@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Usage: scripts/verify/formal/comms/run.sh [--out DIR] [Spec or Cfg name...]
-# Checks each rule of each model in its own TLC run and compares the verdicts
-# with expected.txt. Exit 0: every verdict matches. Exit 1: a verdict differs.
-# Exit 2: TLC could not run or ended in an error.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)

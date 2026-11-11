@@ -1,12 +1,4 @@
 ---------------------------- MODULE CommsDelivery ----------------------------
-(* One receiver session and the messages that agent-comms delivers to it.
-   The coverage table in .claude/skills/verify-mishu-formal-comms/SKILL.md maps
-   every action below to the function in the code that it stands for.
-
-   A step is what Node runs without yielding. A macrotask action (an I/O
-   callback) runs only when `sync` and `mq` are empty. `sync` holds the #pump
-   calls an action made synchronously, in order, with the status each one
-   reads. `mq` is the microtask queue of await continuations. *)
 EXTENDS Naturals, Sequences, FiniteSets
 
 CONSTANTS N, MaxUser

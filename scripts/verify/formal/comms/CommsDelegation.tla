@@ -1,9 +1,4 @@
 --------------------------- MODULE CommsDelegation ---------------------------
-(* Sessions that start child sessions through handoff and assign, and message
-   each other through send_message. The coverage table in
-   .claude/skills/verify-mishu-formal-comms/SKILL.md maps every action to the
-   function in the code. A step is one macrotask with the microtasks it
-   queues: in each step below no other actor's continuation is in that drain. *)
 EXTENDS Naturals, FiniteSets
 
 CONSTANTS K, MaxDepth
@@ -65,7 +60,6 @@ ChildCreateFails(s) ==
   /\ results' = [results EXCEPT ![s] = @ + 1]
   /\ UNCHANGED <<live, parent, st, resultMsgs, msgs, permLog, ended>>
 
-\* The caller's tool call reacts to its child's turn promise settling.
 Settle(c) ==
   LET s == CallerOf(c) IN
   IF call[s].pc \in {"racing", "draining"}

@@ -14,7 +14,7 @@ scripts/verify/formal/comms/run.sh                    # every rule, about 45 s
 scripts/verify/formal/comms/run.sh CommsDeliveryOpen  # one config (or one spec name)
 ```
 
-`run.sh` checks each rule in its own TLC run through the shared runner `scripts/verify/formal/tlc.sh` (tla2tools 1.7.4, pinned by sha256, cached in `~/.cache/mishu-formal`, Java 21). It compares each verdict with `scripts/verify/formal/comms/expected.txt`.
+`run.sh` checks each rule in its own TLC run through the shared runner `scripts/verify/formal/tlc.sh` (tla2tools 1.7.4, pinned by sha256, cached in `~/.cache/mishu-formal`, Java 21). It compares each verdict with `scripts/verify/formal/comms/expected.txt`, whose lines read `spec cfg rule verdict`.
 
 - Exit 0. Every verdict matches `expected.txt`, including the rules recorded as `breaks`, which are known findings.
 - Exit 1. A line is marked `MISMATCH`. Either a rule that held now breaks (a new bug or a model that no longer fits the code) or a known finding now holds (the code was fixed, so change its line to `holds`).
