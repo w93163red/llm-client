@@ -30,3 +30,5 @@ Preconditions: `MISHU_VERIFY_MODE=real` (Vite and server) or `built` (server ser
 - Scenarios refuse to run in a mock run: they throw before touching the page.
 - The fake agent finishes a background shell at once, so the Shells row reads `done`, not running. The server forces `tool.end` when a turn ends.
 - Every launch uses its own data directory (`$RUN/data`), so sessions never leak between runs or into `~/.mishu`.
+
+Agent-to-agent flows against the real server are in [Agent comms](./agent-comms.md).

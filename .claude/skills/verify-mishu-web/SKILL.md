@@ -1,6 +1,6 @@
 ---
 name: verify-mishu-web
-description: Drive the Mishu web UI (apps/web, Vite + React) in headless Chrome, against the in-browser mock or the real apps/server with the fake ACP agent, to prove shell layout, the Active list, streaming chat, the approval card, right-panel tabs, the theme toggle, the new-session screen and reload replay. Use after any change under apps/web, apps/server's HTTP or SSE routes, or the protocol API types, or when asked to show the web UI working, before claiming a UI change is done.
+description: Drive the Mishu web UI (apps/web, Vite + React) in headless Chrome, against the in-browser mock or the real apps/server with the fake ACP agent, to prove shell layout, the Active list, streaming chat, the approval card, right-panel tabs, the theme toggle, the new-session screen, agent-to-agent delegation (Active children, child chip, Tasks and Messages tabs) and reload replay. Use after any change under apps/web, apps/server's HTTP or SSE routes, or the protocol API types, or when asked to show the web UI working, before claiming a UI change is done.
 ---
 
 # Verify the Mishu web UI
@@ -45,15 +45,16 @@ Read-only. Checks that the launcher process is alive, that the listener on the p
 ```bash
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" shell-layout active-list streaming-chat approval-card panel-tabs theme
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-welcome real-pong real-edit real-shells real-reload
+node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-handoff real-assign real-queue real-blocked
 ```
 
 The first line is for a mock run. The `real-*` scenarios need a real or built run and throw at once in a mock run. The mock scenarios still work in a real run because `?mock=1` selects the mock, but they prove nothing about the server.
 
 `drive.ts` starts its own headless Chrome (`--remote-debugging-port` on a free port, a throwaway profile), talks Chrome DevTools Protocol over Node's built-in `WebSocket`, and runs each named scenario from `scripts/scenarios/`. No Playwright. Real mouse events (`Input.dispatchMouseEvent`) and real text input are used for clicks and typing. Each scenario prints `PASS` or `FAIL` lines, saves screenshots under `$RUN/<scenario>/`, and `$RUN/result.json` holds every check. Exit 1 when any check failed.
 
-Stable handles, in the order the app exposes them: `aria-label` on the rail (`App`), sidebar (`Sessions`), side panel and icon buttons (`New session`, `Show side panel`, `Close side panel`), and `data-testid` on `session-row`, `child-chip`, `active-row` (with `data-group`), `active-list`, `bridge-widget`, `session-title`, `agent-chip`, `new-session`, `agent-picker`, `agent-option-<id>`, `start-button`, `draft-row`, `transcript`, `user-bubble`, `assistant-text`, `tool-row`, `working-row`, `composer`, `context-meter`, `approval-card`, `permission-<kind>`, `side-panel`, `panel-tab-<id>`, `shell-row`, `shells-view`, `review-view`, `theme-toggle`. A `tool-row` carries `data-status` (`pending`, `in_progress`, `completed`, `failed`). Prefer these over coordinates.
+Stable handles, in the order the app exposes them: `aria-label` on the rail (`App`), sidebar (`Sessions`), side panel and icon buttons (`New session`, `Show side panel`, `Close side panel`), and `data-testid` on `session-row`, `child-chip`, `active-row` (with `data-group`), `active-list`, `bridge-widget`, `session-title`, `agent-chip`, `new-session`, `agent-picker`, `agent-option-<id>`, `start-button`, `draft-row`, `transcript`, `user-bubble`, `assistant-text`, `tool-row`, `working-row`, `composer`, `context-meter`, `approval-card`, `permission-<kind>`, `side-panel`, `panel-tab-<id>`, `shell-row`, `shells-view`, `review-view`, `tasks-view`, `task-row` (with `data-state`), `messages-view`, `message-row` (with `data-state`), `message-state`, `child-link` (on a tool row), `parent-link` (in the header), `theme-toggle`. A `tool-row` carries `data-status` (`pending`, `in_progress`, `completed`, `failed`). Prefer these over coordinates.
 
-Deep links: `#/new` opens the welcome screen, `?mock=1#/sessions/<id>` opens a session. Mock ids: `s-fix-flaky` (running, 3 subagents), `s-tracing` (needs approval), `s-review`, `s-timers`, `s-ci`. `?theme=light|dark` forces a theme for one page load.
+Deep links: `#/new` opens the welcome screen, `?mock=1#/sessions/<id>` opens a session. Mock ids: `s-fix-flaky` (running, 3 delegated children, a handoff and an assign row, one queued and one delivered message), `s-tracing` (needs approval), `s-review`, `s-timers`, `s-ci`. `?theme=light|dark` forces a theme for one page load.
 
 One-off screenshot without a scenario:
 
@@ -84,5 +85,7 @@ Stops Chrome (by the pid in `chrome.pid`, only if a drive crashed) and the launc
 - Do not run two verifications on the same port. `launch.sh` exits 2 when it sees a foreign listener.
 - `drive.ts` needs Node 24 or later (type stripping and global `WebSocket`).
 - Never pick Claude Code, Codex or OpenCode in a real run: the registry marks them installed when `npx` is on PATH, and they would start a real agent. The scenarios always pick `fake`.
+- `launch.sh` exports `MISHU_FAKE_AGENT_SLOW_CHUNK_MS` (default 1200) so the fake agent's `slow` prompt lasts about 12 s; the comms scenarios need a child that stays busy.
+- Do not reload the page many times in one drive: `inBothThemes` switches `data-theme` instead of loading `?theme=`, because repeated reloads in one headless Chrome left sockets open and later `fetch` calls hung.
 - `built` mode needs `apps/web` to build; the launcher waits up to 60 seconds for the first answer.
 - A run's server data lives in `$RUN/data`. It stays after cleanup with the rest of the evidence.
