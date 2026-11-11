@@ -11,6 +11,7 @@ out="$root/.scratch/formal-comms/run-$(date +%Y%m%d-%H%M%S)"
 if [ "${1:-}" = "--out" ]; then out=$2; shift 2; fi
 models=("$@")
 mkdir -p "$out/cfg"
+out=$(cd "$out" && pwd)
 
 mismatches=0
 while read -r model name rule expected; do
