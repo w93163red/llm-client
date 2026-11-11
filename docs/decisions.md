@@ -535,6 +535,94 @@ Topic `sicko-code`, worktree `~/.worktrees/llm-client-sicko-code`, cut from main
 | 03:07 | Hand breaks | Reviewer: dropping the agent-cancelled restore or the cancel-time restore each turns a skill-review test red. Side turn: rethrowing every error turns 3 tests red, swallowing every error turns the live-agent test red. `expectTypeOf`: flipping either assertion fails tsc |
 | 03:08 | Skills | plugin-host 45 PASS; server doctor 7 ok, an old session file (firstMessageSent, seenAt) listed as `started` and `unseen`; skill-review basic 22 PASS and fork 9 PASS; agent-comms 24 PASS |
 
+## Formal-web workstream
+
+Topic `formal-web`, worktree `~/.worktrees/llm-client-formal-web`, cut from main at 0953a89 and merged with main at a28074f. Skill: `.claude/skills/verify-mishu-formal-web/`. Run: `npm run verify:formal:web`.
+
+### Decisions
+| ID | Decision | Why | Rejected |
+|---|---|---|---|
+| FW1 | Target: the transcript the web shows for a session. (a) Each agent message, thought, prompt and tool call is shown once, with its chunks in order, across session/load replays. (b) After a turn ends, no tool row runs and the view is idle. (c) Across reconnects, server restarts, bfcache and session switches, there is at most one stream and each event is applied once, in order. | A break here shows wrong text to every user of every agent. The example tests reach only hand-written orders, and replays after a restart were not tested at all. | Only the stream lifecycle. It is a small state machine already covered by F3's hand breaks and `real-bfcache`. |
+| FW2 | The candidate "the cursor resumes from the last applied event" is changed for bfcache. F3 reopens with no cursor and resets, so the property is "the view equals the server log applied once", not "it resumes". | That is what the code does on purpose (F3). | Holding the code to a resume it never promised. |
+| FW3 | Tool: fast-check 4.10.2 property tests on the real code, not TLA+. The transcript check runs the real `UpdateMapper`, `conversationReducer`, `isRunning`, `tools` and `withReviews`. The stream check runs the real `useConversation` and `createHttpApi().openEvents` in jsdom, with a fake `EventSource` and a server model built on the real `resolveCursor`. | The promises are about what this code does on every input. A TLA+ model would test a copy. Event order inside one SSE stream is fixed by the server, so the only interleavings are the commands, which the generator orders freely. | TLA+ for the lifecycle. A hand model of the reducer. |
+| FW4 | The glue that runs no real code is copied from the source: `serverLog` (from `prompt`, `#finishTurn`, `#failTurn`, `#load` and `SessionStore.append`) and `framesFor` (from `serveEvents`). The skill's coverage record names each copy. A server restart can lose up to 3 events that were sent but not yet written, because `append` notifies listeners before `appendFile`. | Running `SessionService` would need a live agent for each generated case. | Driving the real server per case. |
+| FW5 | The properties live in `apps/web/test/formal/*.prop.{ts,tsx}` with their own vitest config (node and jsdom projects, as D-SC8 does), outside `npm test`. | Five properties fail on the current code (findings). `npm test` must stay green, and the properties must not be weakened. | `it.fails` (hides a fix as a failure). |
+| FW6 | Prior art: fast-check model-based testing (fast-check.dev/docs/advanced/model-based-testing) for the command sequence and per-step invariants. The WHATWG HTML EventSource processing model, for `Last-Event-ID` on reconnect and for no dispatch after `close()`. | Standing rule: borrow structure before modelling. | |
+
+### Findings
+Each finding has a red property in `npm run verify:formal:web`. No product code was changed.
+| ID | Finding | Shortest counterexample |
+|---|---|---|
+| FW-F1 | After a failed prompt, the view stays "running". `#failTurn` writes the forced tool ends and an `error`, with no `status`. The reducer keeps `run.state` `running`, so the working row and Stop stay, and reasoning blocks keep streaming, until the next turn. | `#1 user`, `#2 status running`, `#3 error`. Real server with the fake agent, prompt `please fail`: same three events; `fold-sse.ts` gives `run.state: running` (`.work/verify-evidence/formal-web/20261111-032416/`). |
+| FW-F2 | After a server restart, `session/load` writes the agent's replayed thoughts again, so the reasoning text shows twice. `#chunk` checks known ids only for messages, and `KnownHistory.messageIds` holds only `assistant` ids. The claude-agent-acp 0.106.0 replay sends thinking with the message id, per its source. This was not run against a real agent. | `#6 reasoning.delta r1.0`, `#7 status idle`, then replayed `#8 reasoning.delta r1.0` gives `"r1.0#0 r1.0#0 "`. |
+| FW-F3 | Thought chunks without a `messageId` all get `thought-0` until `#anonymous` moves, so a later turn's reasoning joins the first turn's block. Which agents omit the id was not checked. | `#3 reasoning.delta thought-0 "r0.0#0 "` … `#7 reasoning.delta thought-0 "r1.0#0 "` gives one block. |
+| FW-F4 | Replayed message chunks without a `messageId` are not recognised as known, so each old answer shows again after a restart. | `#3–4 message-1 "m0.0#0 "`, then the replay writes `#9–10 message-2 "m0.0#0 "`. |
+| FW-F5 | Message chunks interleaved by id (`m1, m2, m1`) close and reopen `m1`; its second `assistant` event replaces the first part. No agent is known to interleave ids, so whether this can happen is a guess. | `#7 assistant m1.0 "m1.0#0 "` … `#11 assistant m1.0 "m1.0#1 "` leaves `"m1.0#1 "`. |
+
+### Log
+| Time | Unit | Result |
+|---|---|---|
+| 03:20 | Transcript properties | 4 green, 5 red (FW-F1 to FW-F5). Hand breaks turn each green one red: dropping the replay id check in `#chunk` (messages across restarts), replacing instead of appending in `appendDelta` (both message and thought integrity), dropping the forced ends in `endTurn` or ignoring `tool.end` status (tool rows), and `>` for `>=` in `withReviews` (review timeline). |
+| 03:22 | Stream property | Green. Hand breaks turn it red: `<` for `<=` in the seq check, no reset on a session switch, no close on `pagehide`, no close on unmount, and `onReset` not wired or `reset` keeping the state (once the restart can lose an unflushed tail). |
+| 03:24 | FW-F1 end to end | Real server with the fake agent: prompt `please fail` writes `user`, `status running` and `error`; the real reducer stays `running`. |
+| 06:04 | Skill proof | Followed the skill on a scratch break that drops the seq check entirely. The stream property went red with `append assistant.delta, deliver, drop with boundary repeat`. Restored, the run was back to the 5 known reds. With 300 runs it missed this break, so the stream property now runs 1000 times (6 of 6 runs caught it). Evidence: `.work/verify-evidence/formal-web/skill-proof-20261111-060443/`. |
+| 06:15 | Sicko | Comment Sicko over `git diff main...HEAD`: no comments, 0 deletions. Its one code note was applied: the three spellings of the base timestamp are now one exported `BASE` in `server-log.ts`. |
+
+## Formal-shell workstream
+
+### Decisions
+| # | Decision | Why | Alternative |
+|---|---|---|---|
+| FS1 | Target: the supervisor, flock and lifeline as one TLA+ model (`ShellSupervisor.tla`) of two shells on one data dir. Second, cheaper target: the cookie gate, fuzzed on the real code. The coordinator's candidates are kept. The data-dir property is added because S4 and S6 promise one server per data dir. | Supervisor bugs need a crash, a kill or a quit at a particular point between goroutine steps. The Go tests reach a few such points by timing. The gate is small and already tested, so fuzzing it costs little. | Only the gate. That code has the highest stakes, but tests already cover it. |
+| FS2 | TLA+ with TLC through the shared `scripts/verify/formal/tlc.sh`. One action is one Go step between channel operations, `s.mu` sections and syscalls, plus Node startup, lifeline EOF and close in `main.ts`. Every action names its function in the skill's coverage table. | The open question is event order. Go has no model checker that covers processes, signals and flock. | A Go stress test. It samples interleavings and does not enumerate them. |
+| FS3 | Go native fuzzing for the gate: raw HTTP/1.x bytes go to a real `http.Server` running `proxy.New`, through an in-memory listener, and the gate forwards to a stand-in Node over real TCP. Three oracles: the request reached Node, the Node side saw the secret in a Cookie header, and the Host header. None of them reuses gate code. | It runs the real handler and Go's own request parser, so no model is needed. A TCP client listener ran out of ephemeral ports after about 1M execs, and the in-memory listener avoids that. Waiting for `StateClosed` before each check stops a late forward from being blamed on the next input. | `testing/quick` on `http.Request` values. That skips the parser. |
+| FS4 | Bounds: 2 shells, at most 2 environment failures (crashes plus readiness timeouts), weak fairness on code steps. Assumption A1 says SIGKILL kills the group before `TermGrace` ends. Ports are not modeled. The check takes about 60 s and 314k states. | These bounds are enough to reach every pair of shell, supervisor and Node states with a restart in between, and the run stays short enough for every change. | Larger bounds. Each failure triples the state count. |
+| FS5 | Each property is seen failing on a mutant that mirrors a code break (`scripts/mutants.ts`, 8 mutants, all caught). The finding config must keep failing until F1 is fixed. | A check never seen failing proves nothing, and the mutants rerun on every check. | Edit the model once by hand. |
+| FS6 | Prior art: the restart lifecycle and the bounded restart intensity of Erlang's one-for-one supervisor (erlang.org `sup_princ`), which is the shape that `firebreak` (hex.pm) generates TLA+ for. Crashes and kills are environment actions with a budget. | No open-source TLA+ spec of an OS process supervisor with a lifeline turned up. | |
+
+### Findings
+| # | Finding | Counterexample |
+|---|---|---|
+| F1 | Two Mishu servers can run on one data dir. The flock guards the shell, not the server. | Shell A runs `cmd.Start` for Node A. Shell A gets SIGKILL, so the kernel drops its flock. Node A is still in `await createMishuServer` and has no lifeline listener yet. Shell B's `lock.Acquire` then succeeds and its `runOnce` starts Node B while Node A lives. Node A later sees EOF and closes, and that close ends with `store.flush()`. TLC finds this in 8 states. `repro-data-dir.sh` on the real binary had both servers alive in 3 of 4 attempts. Not fixed (product code). |
+
+### Log
+| Time | Unit | Result |
+|---|---|---|
+| 03:19 | Model | `ShellSupervisor.cfg`: 916,827 states, 314,143 distinct, no error, 59 s. `ShellSupervisorDataDir.cfg`: `OneNodePerDataDir` violated in 8 states |
+| 06:05 | F1 on the binary | `repro-data-dir.sh 4`: overlap in attempts 2 to 4. In attempt 1, shell A had no Node yet at 0.1 s. No process left over |
+| 06:06 | Mutants and fuzz | 8 of 8 mutants caught in 15 s. FuzzGate ran 1.3M execs in 30 s with no finding. A prefix compare in `matches` was caught in 10 s (`Cookie:mishu_shell` with an empty value reached Node) |
+| 06:09 | Skill proof | `npm run verify:formal:shell` with the prefix-compare break: FuzzGate FAIL, the other four checks PASS. Dropping `cmd.ExtraFiles` in `runOnce` and then the matching action in the model makes `NoNodeOutlivesShell` fail. Both breaks restored |
+| 06:20 | Comment Sicko | 14 comments deleted: the model banner, 8 property comments, 2 environment-action comments, the `AfterSigterm` note, and the `settle` note in `gate_fuzz_test.go`. 25 action comments cut to one `\* <file> <function>` tag each. All applied. `npm run verify:formal:shell` passes again with 5 PASS |
+
+## Formal-skill-review workstream
+
+Topic `formal-skill-review`, worktree `~/.worktrees/llm-client-formal-skill-review`. Model and configs in `scripts/verify/formal/skill-review/`, skill `.claude/skills/verify-mishu-formal-skill-review`, run `npm run verify:formal:skill-review`. No product code changed.
+
+### Decisions
+| ID | Decision | Why | Rejected |
+|---|---|---|---|
+| FSR1 | The target is the runner in `Reviewer` (`#pump`, `#observe`, `#execute`, `#cancelRunning`, `close`, `update`) with `SessionTracker` and the side turn. The three candidate promises are kept. One is overruled for inline reviews: an inline review is a turn of the session, so `SessionService.prompt` refuses the user's message with a conflict while it runs. The cancel is a side-turn promise (SR5), and the model checks it as `UserMessageWins`. | SR13 and D-SC5 were both lost re-arms that only showed up under timing. Tests hit them 1 time in 10 or less. Their window is an order of awaits, which a model checker enumerates. | Fast-check over the tracker alone (no interleavings); the settings parser (low harm). |
+| FSR2 | TLA+ with TLC 1.7.4 through the shared `scripts/verify/formal/tlc.sh`. The whole state is one record `x`, so that one action can apply the statements of one await-to-await stretch in code order. | The question is the order of events. A record lets `TurnEnd` say "append idle, observe, queue, `#pump`, then the inline continuation" the way `#finishTurn` and the microtask chain run it. | PlusCal (one process per async closure doubles the bookkeeping); one variable per field (no sequential composition inside a step). |
+| FSR3 | Two ghost fields. `callsNoLoggedReviewCovered` counts tool calls not covered by a review that the log records as run, and `callsSinceLatestReviewBegan` counts tool calls since the latest review began. "Lost" and "repeated" are stated against them, and the log outcome decides "run". | The tracker count alone cannot say whether a review is owed. The log is the record the user sees. | The agent's view of whether it reviewed, which a racing natural end after a cancel makes undecidable for the code. |
+| FSR4 | The regression configs leave out the interleavings of the reported findings (constant `Exclude`). Each finding has its own config that must keep failing, and each property has a `break-*` config that must fail. | The run stays green, so a new regression shows. A fixed finding shows as an unexpected pass. | A red default run; weakening the properties. |
+| FSR5 | Bounds: two sessions at threshold 1 with counts capped at 1, with liveness (189,312 states, about 12 s), and one session at threshold 2 with counts up to 2. All 14 configs run in about 55 s. | Two sessions with counts up to 2 grew past 4.5 million states in a minute. One count above the threshold is enough to tell restored from reset. | Larger bounds per run. |
+| FSR6 | Prior art: Markus Kuppe's `BlockingQueue` spec (github.com/lemmy/BlockingQueue). Borrowed: lost wake-ups are checked as liveness, with weak fairness only on the system's own steps (here awaits, timers and the agent ending review turns), never on the environment (the user and the user's turns). | A search found no open-source TLA+ model of a JavaScript await runner with cancellation to borrow. | |
+
+### Findings (current code, reported, not fixed)
+| ID | Property | Counterexample in the code's words |
+|---|---|---|
+| FSR-F1 | `UserMessageWins` | A user message arrives while an inline review awaits `snapshot`. `#cancelRunning` marks it `user-message`, but the inline branch of `#execute` never reads `interruption`, so after the user's turn the review turn runs anyway. The log says "cancelled" while `#conclude` keeps its skill edits. |
+| FSR-F2 | `ReviewNeverLost` | An inline review turn fails. Its user event had set the count to 0, and `#execute` restores only for side turns, so the review is no longer owed. Reproduced on the real code (fake agent `crash` in the review prompt, 5 of 5 runs). |
+| FSR-F3 | `NoRepeatReview` | While `#conclude` of a review that ran awaits its log write, a user message makes `#cancelRunning` restore the count, and the next turn end reviews the same work again. Reproduced on the real code (inline, threshold 3, `pong` sent at the review's idle: two "nothing saved" entries with `toolCalls` 3, 5 of 5 runs). |
+| FSR-F4 | `NoRepeatReview` | A review starts from the queue while its session's own turn still runs. That turn ends before the review's prompt and queues a job with the same count, which runs a second review over work the first one covered. |
+| FSR-F5 | `CloseCancelsSideTurn` | `Reviewer.close` while a side-turn review awaits `snapshot` or `sessions.sideTurn`. `#running.side` is still null and no interruption is set, so the side prompt is sent after close and never cancelled. |
+
+### Log
+| Time | Unit | Result |
+|---|---|---|
+| 06:09 | Model | `regression` (2 sessions, liveness) and `regression-threshold-2` pass. The five finding configs violate their properties. Seven breaks each violate theirs. `reset-after-snapshot` is the order before D-SC5 and violates `ReviewNeverLost` in 6 steps, which confirms D-SC5 |
+| 06:11 | Real-code repro | FSR-F2 and FSR-F3, each 5 of 5, in a scratch vitest file that was then deleted |
+
 ## Formal-comms workstream
 
 Topic `formal-comms`, worktree `~/.worktrees/llm-client-formal-comms`, cut from main at 0953a89 and fast-forwarded to a28074f before modeling. The skill is `.claude/skills/verify-mishu-formal-comms`. Run it with `scripts/verify/formal/comms/run.sh`.
