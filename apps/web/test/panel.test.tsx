@@ -67,6 +67,29 @@ describe('side panel', () => {
     expect(screen.getByTestId('files-view').textContent).toContain('src/retry.ts')
   })
 
+  it('shows only the selected tab label when five tabs would overflow, and names the others by tooltip and aria-label', () => {
+    const extra = [
+      { plugin: 'demo', id: 'notes', order: 10, payload: { label: 'Notes' } },
+      { plugin: 'demo', id: 'plan', order: 11, payload: { label: 'Plan' } },
+    ]
+    panel('core/review', { tabs: [...BUILTIN_PANEL_TABS, ...extra] })
+    const tabs = within(screen.getByRole('tablist')).getAllByRole('tab')
+    const labels = tabs.map((tab) => ({ text: tab.querySelector('span')?.textContent, hidden: tab.querySelector('span')?.hidden, title: tab.title, name: tab.getAttribute('aria-label') }))
+    expect(labels).toEqual([
+      { text: 'Shells', hidden: true, title: 'Shells', name: 'Shells, 2' },
+      { text: 'Review', hidden: false, title: 'Review', name: null },
+      { text: 'Files', hidden: true, title: 'Files', name: 'Files' },
+      { text: 'Notes', hidden: true, title: 'Notes', name: 'Notes' },
+      { text: 'Plan', hidden: true, title: 'Plan', name: 'Plan' },
+    ])
+  })
+
+  it('keeps every label visible with three tabs', () => {
+    panel('core/shells')
+    const hidden = within(screen.getByRole('tablist')).getAllByRole('tab').map((tab) => tab.querySelector('span')?.hidden)
+    expect(hidden).toEqual([false, false, false])
+  })
+
   it('reports tab clicks and the close button', () => {
     const onSelectTab = vi.fn()
     const onClose = vi.fn()
