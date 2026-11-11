@@ -23,6 +23,7 @@ export interface RigOptions {
   readonly fork?: boolean
   readonly idleFallbackMs?: number
   readonly reviewDelayMs?: number
+  readonly reviewSteps?: number
 }
 
 export async function tempDir(): Promise<string> {
@@ -59,6 +60,7 @@ export async function startRig(options: RigOptions = {}): Promise<Rig> {
     MISHU_FAKE_FORK: options.fork === true ? '1' : '0',
     MISHU_FAKE_REVIEW_PLAN: planFile,
     MISHU_FAKE_REVIEW_DELAY_MS: String(options.reviewDelayMs ?? 0),
+    MISHU_FAKE_REVIEW_STEPS: String(options.reviewSteps ?? 0),
   }
   const host = new PluginHost({
     builtins: {

@@ -112,14 +112,14 @@ describe('reset on a skill write', () => {
     const r = await rig()
     const id = await newSession(r)
     await say(r, id, 'tools 3')
-    await say(r, id, `writeskill ${join(r.dir, 'elsewhere', 'SKILL.md')}`)
+    await say(r, id, `writeskill ${join(r.dir, 'other-skills', 'x', 'SKILL.md')}`)
     expect(r.review.toolCalls(id)).toBe(4)
   })
 })
 
 describe('never twice in one turn', () => {
   it('runs one review although the review turn itself makes tool calls', async () => {
-    const r = await rig()
+    const r = await rig({ reviewSteps: 5 })
     await r.review.update({ threshold: 3 })
     await r.plan([{ path: join(r.library, 'a', 'SKILL.md'), content: '---\nname: a\n---\nbody\n' }])
     const id = await newSession(r)
@@ -302,6 +302,13 @@ describe('provenance and limits', () => {
     expect(r.review.log()[1]).toMatchObject({ outcome: { kind: 'patched', skills: ['mine'] } })
     expect(await readFile(path, 'utf8')).toBe(skillMd('changed by the agent'))
     expect(await r.review.skills()).toMatchObject([{ name: 'mine', owner: 'user', autoUpdate: true }])
+
+    await r.review.setAutoUpdate('mine', false)
+    await r.plan([{ path, content: skillMd('changed again') }])
+    await say(r, id, 'tools 3')
+    await waitFor(() => r.review.log().length === 3, 'the third review')
+    expect(r.review.log()[2]).toMatchObject({ outcome: { kind: 'proposed', skills: ['mine'] } })
+    expect(await readFile(path, 'utf8')).toBe(skillMd('changed by the agent'))
   })
 
   it('refuses a body over the limit and lets an oversized file shrink', async () => {

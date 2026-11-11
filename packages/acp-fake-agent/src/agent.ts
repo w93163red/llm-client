@@ -12,6 +12,7 @@ export interface FakeAgentOptions {
   readonly fork?: boolean
   readonly reviewPlanFile?: string
   readonly reviewDelayMs?: number
+  readonly reviewSteps?: number
 }
 
 const ForkParams = z.object({ sessionId: z.string().min(1), cwd: z.string().min(1) })
@@ -85,7 +86,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
-  const { stateDir, slowChunks = 10, slowChunkMs = 200, fork = false, reviewPlanFile, reviewDelayMs = 0 } = options
+  const { stateDir, slowChunks = 10, slowChunkMs = 200, fork = false, reviewPlanFile, reviewDelayMs = 0, reviewSteps = 0 } = options
   const sessions = new Map<string, Live>()
   if (stateDir) mkdirSync(stateDir, { recursive: true })
 
@@ -196,6 +197,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     if (signal.aborted) return 'cancelled'
     const plan = readPlan(reviewPlanFile)
     for (const { path, content } of plan) await writeFile(client, sessionId, path, content)
+    await runSteps(client, sessionId, reviewSteps)
     await say(client, sessionId, plan.length === 0 ? 'Nothing worth saving.' : `Saved ${String(plan.length)} skill file(s).`)
     return 'end_turn'
   }

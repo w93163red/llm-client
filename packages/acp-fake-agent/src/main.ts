@@ -9,6 +9,7 @@ const app = createFakeAgent({
   fork: process.env['MISHU_FAKE_FORK'] === '1',
   ...(reviewPlanFile ? { reviewPlanFile } : {}),
   reviewDelayMs: Number(process.env['MISHU_FAKE_REVIEW_DELAY_MS'] ?? 0),
+  reviewSteps: Number(process.env['MISHU_FAKE_REVIEW_STEPS'] ?? 0),
 })
 const connection = app.connect(ndJsonStream(Writable.toWeb(process.stdout), Readable.toWeb(process.stdin)))
 void connection.closed.then(() => {
