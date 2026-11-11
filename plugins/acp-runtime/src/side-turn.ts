@@ -28,6 +28,15 @@ export interface SideTurn {
   cancel(): Promise<void>
 }
 
+const AGENT_GONE_CODES = new Set(['EPIPE', 'ERR_STREAM_PREMATURE_CLOSE', 'ERR_STREAM_DESTROYED', 'ERR_STREAM_WRITE_AFTER_END'])
+
+// The process can exit before the connection notices, so a late write fails with a stream error rather than a typed one.
+function agentGone(error: unknown): boolean {
+  if (!(error instanceof Error)) return false
+  const { code } = error as NodeJS.ErrnoException
+  return error.name === 'AbortError' || error.message === 'ACP connection closed' || (code !== undefined && AGENT_GONE_CODES.has(code))
+}
+
 const FORK_METHOD = 'session/fork'
 const ForkResponse = z.object({ sessionId: z.string().min(1) })
 
@@ -91,6 +100,9 @@ export async function startSideTurn(adapter: Adapter, session: Session, options:
     forked,
     events,
     done,
-    cancel: () => adapter.agent.notify(methods.agent.session.cancel, { sessionId: sideId }).catch(() => undefined),
+    cancel: () =>
+      adapter.agent.notify(methods.agent.session.cancel, { sessionId: sideId }).catch((error: unknown) => {
+        if (!agentGone(error)) throw error
+      }),
   }
 }

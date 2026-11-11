@@ -135,7 +135,7 @@ export class Reviewer implements SkillReviewService {
     this.#closed = true
     this.#stopObserving?.()
     clearTimeout(this.#timer)
-    void this.#running?.side?.cancel()
+    void this.#cancelSide(this.#running?.side)
   }
 
   settings(): ReviewSettings {
@@ -286,7 +286,15 @@ export class Reviewer implements SkillReviewService {
     if (!running) return
     running.cancelled = true
     tracker.restore(running.toolCalls)
-    await running.side?.cancel()
+    await this.#cancelSide(running.side)
+  }
+
+  async #cancelSide(side: SideTurn | null | undefined): Promise<void> {
+    try {
+      await side?.cancel()
+    } catch (error) {
+      this.#onProblem(`skill-review: could not cancel the review: ${error instanceof Error ? error.message : String(error)}`)
+    }
   }
 
   #ownership(): Ownership {
@@ -334,7 +342,7 @@ export class Reviewer implements SkillReviewService {
           ...(settings.reviewModel === null ? {} : { model: settings.reviewModel }),
         })
         running.side = side
-        if (running.cancelled) await side.cancel()
+        if (running.cancelled) await this.#cancelSide(side)
         const result = await side.done
         if (result.kind === 'failed') failure = result.message
         reply = finalReply(side.events)
