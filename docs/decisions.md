@@ -1,0 +1,42 @@
+# Mishu overnight build: decision trail
+
+The user started this run on 2026-11-10 at about 22:40 local time with "开始做 我睡觉了" ("go ahead and build it; I'm going to sleep"). The run builds the foundation in the worktree ~/.worktrees/llm-client-foundation on branch `foundation`. Commits stay local and nothing is pushed.
+
+## Exit condition, checked at the end
+The run is done when all six checks below pass. Each check names the command or evidence that proves it.
+
+- E1. In the worktree, `npm test`, `npm run typecheck` and `npm run lint` all pass.
+- E2. Plugin host:
+  - Built-in plugins load through cordis.
+  - A bad manifest is reported as `invalid-manifest`, with the path of the first field that failed.
+  - A plugin that throws while it starts is rolled back, and the other plugins keep running.
+  - Safe mode boots with only the essential built-ins.
+  - Each of these has a test.
+- E3. ACP runtime plugin:
+  - Against the fake ACP agent in the repo, a prompt produces streamed assistant text, and a permission request goes out and its answer comes back.
+  - One real agent, asked to "reply with pong", answers with "pong".
+- E4. Server SSE:
+  - If the stream is cut, the client resumes from Last-Event-ID with no gap and no duplicate event.
+  - A cursor from before a server restart triggers `reset`.
+  - Both behaviours have tests.
+- E5. Web UI: against the fake agent, the shell renders the sessions list and the Active list, the chat, the composer, the approval card and the right panel tabs taken from slots. Headless screenshots prove it in both light and dark theme. Sending a message streams back a reply.
+- E6. agent-comms: a loopback MCP server exposes handoff, assign and send_message, with tests that use two fake agents.
+
+## Decisions
+| # | Decision | Why | Alternative |
+|---|---|---|---|
+| D1 | Build order: plugin host first, then ACP runtime as a built-in plugin, then server and SSE, then the web UI, then agent-comms. The Go shell and packaging come later. | The user said keeping the plugin design is the top priority. The architecture brief had put the plugin host at phase 8, so this run moves it to the front. | Keep the brief's order. |
+| D2 | npm workspaces, not pnpm. | pnpm is not installed. npm 11 ships with Node 25. Installing a global tool unattended is out of scope. | Install pnpm. |
+| D3 | Web client is a Vite + React 19 single-page app. The API server is a plain Node HTTP server. | The spec renders the first screen client-only with SSR off, so Next's SSR buys nothing. A plain Node server also keeps the plugin host as a single long-lived singleton, without dev hot reload (HMR) re-instantiating it. Laziness Protocol. | Next 16 as the spec has it. |
+| D4 | `@deepseek-ai/cordis` 4.1.0 provides the core contexts and services. The loader is our own and thin. | From the plugin-architecture brief §3. cordis's own loader pulls in a native addon. | Use the full cordis loader. |
+| D5 | Host API numbering restarts at 1.0. | Version 1.3 belonged to the original app's earlier agent runtime (architecture brief §4.4). | Keep 1.3. |
+| D6 | Mockup open decisions left to defaults: the list is named "Active"; top-level sessions appear in both lists, as herdr does; no hover actions on Active rows. | The user went to sleep without choosing. Each default is reversible. | Ask in the morning. |
+| D7 | Commits carry no Claude attribution trailer. | The global CLAUDE.md says "Commits are authored by me alone." | Add the session trailer. |
+| D8 | Toolchain pinned exactly: TypeScript 6.0.3, vitest 4.1.12, ESLint 10.14.0, typescript-eslint 8.72.2, @types/node 25.9.9. | typescript-eslint 8.72.2 declares `typescript >=4.8.4 <6.1.0`, so TypeScript 7 is out. vitest 5.1.0 declares engines `^22.12 \|\| ^24 \|\| >=26`, which excludes the local Node 25.6.1; vitest 4.1.12 declares `>=24`. | TypeScript 7 with no type-aware lint; vitest 5 with an engine warning. |
+| D9 | Repo rules live in the lint config: `noInlineConfig` (an `eslint-disable` comment does nothing and warns), `--max-warnings 0` (that warning fails lint), `ban-ts-comment` (no `@ts-ignore`; `@ts-expect-error` needs a description), and a `no-restricted-syntax` ban on side-effect-only imports. | The rules are enforced by a check, not by memory. | Write them in a README. |
+| D10 | Packages ship TypeScript source (`exports` points at `src/*.ts`), use `.ts` import specifiers, and compile with `erasableSyntaxOnly` and `rewriteRelativeImportExtensions`. | Vitest and Node 25 type stripping both run the source with no build step, and a later emit build still works. | A `tsc -b` build per package before tests. |
+
+## Log
+| Time | Unit | Result | Predicate moved |
+|---|---|---|---|
+| 22:45 | 1. Scaffold: npm workspaces, tsconfig, vitest, ESLint flat config | `npm test`, `npm run typecheck`, `npm run lint` pass; a probe file with a side-effect import fails lint | E1 started |
