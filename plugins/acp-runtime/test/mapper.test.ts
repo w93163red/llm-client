@@ -119,7 +119,7 @@ describe('the end of a turn', () => {
     expect(mapper.failTurn('boom', 'prompt')).toEqual([
       { kind: 'tool.end', toolCallId: 't1', ok: false, output: '', fullOutputLength: 0, durationMs: 300 },
       { kind: 'error', message: 'boom', source: 'prompt' },
-      { kind: 'status', status: { state: 'idle', stopReason: 'cancelled' } },
+      { kind: 'status', status: { state: 'idle', stopReason: 'failed' } },
     ])
   })
 })

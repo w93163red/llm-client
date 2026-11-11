@@ -76,15 +76,16 @@ describe('turn end', () => {
     )
   })
 
-  it('shows the run idle with nothing streaming once a turn has ended, by end_turn, cancelled or failure', () => {
+  it('shows the run idle, with the outcome of its turn, and nothing streaming once a turn has ended, by end_turn, cancelled or failure', () => {
     fc.assert(
       fc.property(scriptArbitrary(everyShape), (script) => {
         const { events, turnEnds } = serverLog(script)
-        for (const end of turnEnds) {
+        for (const [turn, end] of turnEnds.entries()) {
+          const outcome = script.turns[turn]?.outcome
           const state = fold(events.slice(0, end))
           const streaming = state.blocks.flatMap((b) => ((b.type === 'assistant' || b.type === 'reasoning') && b.streaming ? [b.messageId] : []))
           const story = `after #${String(end)}, server log:\n${narrate(events.slice(0, end))}`
-          expect(state.run.state, story).toBe('idle')
+          expect(state.run, story).toEqual({ state: 'idle', stopReason: outcome === 'fail' ? 'failed' : outcome })
           expect(streaming, story).toEqual([])
         }
       }),

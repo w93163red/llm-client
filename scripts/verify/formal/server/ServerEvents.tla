@@ -110,8 +110,9 @@ Restart ==
     /\ epoch < MaxEpoch
     /\ \E torn \in (IF unwrittenIds = <<>> THEN {FALSE} ELSE BOOLEAN) :
         LET crashed == IF torn THEN Append(disk, [id |-> Head(unwrittenIds), whole |-> FALSE]) ELSE disk
-            opened == Reopen(crashed)
-        IN /\ disk' = crashed
+            kept == SelectSeq(crashed, LAMBDA line : line.whole)
+            opened == Reopen(kept)
+        IN /\ disk' = kept
            /\ present' = opened.ok
            /\ log' = opened.events
     /\ logAtEpochEnd' = [logAtEpochEnd EXCEPT ![epoch] = log]

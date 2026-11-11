@@ -76,7 +76,7 @@ DeliverPerm ==
     /\ agentToMishu # <<>>
     /\ Head(agentToMishu).k = "perm"
     /\ LET r == Head(agentToMishu).r
-       IN IF status \in Busy
+       IN IF status \in Busy /\ ~stoppedThisTurn
           THEN /\ pending' = pending \union {r}
                /\ log' = Append(log, Msg("request", r))
                /\ status' = "needs-permission"
@@ -126,10 +126,14 @@ AgentEnds ==
 DeliverDone ==
     /\ agentToMishu # <<>>
     /\ Head(agentToMishu).k = "done"
-    /\ status' = IF status \in Busy THEN "idle" ELSE status
+    /\ IF status \in Busy
+       THEN /\ ResolveAll(pending)
+            /\ mishuToAgent' = mishuToAgent \o Answers(pending)
+            /\ status' = "idle"
+       ELSE UNCHANGED <<pending, log, mishuToAgent, status>>
     /\ agentToMishu' = Tail(agentToMishu)
     /\ promptsInFlight' = promptsInFlight - 1
-    /\ UNCHANGED <<pending, log, mishuToAgent, agentTurn, agentAwaitedAnswers, alive, promptsSent, nextRequestId, stoppedThisTurn>>
+    /\ UNCHANGED <<agentTurn, agentAwaitedAnswers, alive, promptsSent, nextRequestId, stoppedThisTurn>>
 
 AgentDies ==
     /\ alive

@@ -104,6 +104,19 @@ describe('mock backend', () => {
     expect(view.state().title).toBe('say hi')
   })
 
+  it('ends a failing prompt with an error and an idle status whose outcome is failed, not cancelled', async () => {
+    const { clock, advance } = manualClock(START)
+    const api = createMockApi(clock)
+    const created = await api.createSession({ agent: 'claude', cwd: '/Users/demo/code/relay-sdk' })
+    const view = watch(api, created.id)
+    advance(1)
+    await api.prompt(created.id, 'please fail')
+    advance(10_000)
+    expect(view.state().run).toEqual({ state: 'idle', stopReason: 'failed' })
+    expect(view.state().blocks.map((block) => block.type)).toEqual(['user', 'error'])
+    expect((await api.listSessions()).find((s) => s.id === created.id)?.status).toBe('failed')
+  })
+
   it('clears the unseen flag when the session is marked seen', async () => {
     const { clock } = manualClock(START)
     const api = createMockApi(clock)

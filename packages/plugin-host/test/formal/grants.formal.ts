@@ -45,7 +45,7 @@ function firstOutside(asked: Grants, caps: Grants): Path | null {
   return null
 }
 
-const F4_DUPLICATE_WRITE_CAPS: Grants = {
+const DUPLICATE_WRITE_CAPS: Grants = {
   writes: [
     { system: 'mail', name: 'push', gate: 'human' },
     { system: 'mail', name: 'push', gate: 'card' },
@@ -76,7 +76,7 @@ describe('parsePluginManifest grant caps over every generated grants and caps', 
         if (outside === null) expect(result).toMatchObject({ kind: 'ok' })
         else expect(result).toEqual({ kind: 'invalid-manifest', path: ['mishu', 'grants', ...outside].join('.'), message: "exceeds the profile's grant caps" })
       }),
-      { numRuns: NUM_RUNS, examples: [[{ writes: [{ system: 'mail', name: 'push', gate: 'card' }] }, F4_DUPLICATE_WRITE_CAPS]] },
+      { numRuns: NUM_RUNS, examples: [[{ writes: [{ system: 'mail', name: 'push', gate: 'card' }] }, DUPLICATE_WRITE_CAPS]] },
     )
   })
 })

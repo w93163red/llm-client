@@ -38,7 +38,7 @@ const body: fc.Arbitrary<Record<string, unknown>> = fc.oneof(
   fc.record({ kind: pick('tool.end'), toolCallId: pick('t1', 't2'), ok: fc.boolean(), output: pick('', 'out'), fullOutputLength: fc.constant(3), durationMs: fc.constant(5) }),
   fc.record({ kind: pick('permission.request'), requestId: pick('p1', 'p2'), title: pick('Edit?'), options: fc.constant([{ optionId: 'o1', name: 'Allow', kind: 'allow_once' }]) }),
   fc.record({ kind: pick('permission.resolved'), requestId: pick('p1', 'p2'), outcome: fc.constant({ outcome: 'cancelled' }) }),
-  fc.record({ kind: pick('status'), status: pick({ state: 'running' }, { state: 'idle', stopReason: 'end_turn' }, { state: 'idle', stopReason: 'cancelled' }) }),
+  fc.record({ kind: pick('status'), status: pick({ state: 'running' }, { state: 'idle', stopReason: 'end_turn' }, { state: 'idle', stopReason: 'cancelled' }, { state: 'idle', stopReason: 'failed' }) }),
   fc.record({ kind: pick('plan'), entries: fc.constant([{ content: 'step', priority: 'high', status: 'pending' }]) }),
   fc.record({ kind: pick('title'), text: pick('One', 'Two') }),
   fc.record({ kind: pick('usage'), used: fc.nat({ max: 9 }), size: fc.constant(10) }),

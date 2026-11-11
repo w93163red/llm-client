@@ -13,8 +13,6 @@ interface Accumulating {
   text: string
 }
 
-const FAILED_TURN_STOP_REASON: StopReason = 'cancelled'
-
 type IdlessKind = 'message' | 'thought'
 
 class IdlessIds {
@@ -131,7 +129,7 @@ export class UpdateMapper {
   }
 
   failTurn(message: string, source: 'prompt' | 'agent'): EventDraft[] {
-    return [...this.endTurn(), { kind: 'error', message, source }, { kind: 'status', status: { state: 'idle', stopReason: FAILED_TURN_STOP_REASON } }]
+    return [...this.endTurn(), { kind: 'error', message, source }, { kind: 'status', status: { state: 'idle', stopReason: 'failed' } }]
   }
 
   #mapUserChunk(update: Extract<SessionUpdate, { sessionUpdate: 'user_message_chunk' }>): EventDraft[] {

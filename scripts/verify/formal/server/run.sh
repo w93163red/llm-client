@@ -44,9 +44,10 @@ check_prop() {
 }
 
 mutant() {
-  local label=$1 spec=$2 base=$3 target=$4 expect=$5 before=$6 after=$7
+  local label=$1 spec=$2 base=$3 target=$4 expect=$5
+  shift 5
   local dir="$OUT/mutants/$label"
-  node "$HERE/mutate.ts" "$HERE/$spec" "$dir" "$before" "$after"
+  node "$HERE/mutate.ts" "$HERE/$spec" "$dir" "$@"
   {
     sed -n '/^INVARIANTS/q;/^PROPERTIES/q;p' "$HERE/$base"
     echo "$target"
@@ -57,13 +58,10 @@ mutant() {
 
 echo "evidence: $OUT"
 check_tlc ServerEvents "$HERE/ServerEvents.tla" "$HERE/ServerEvents.cfg" pass
-check_tlc "ServerEvents F1" "$HERE/ServerEvents.tla" "$HERE/ServerEvents.F1.cfg" 'fail (Invariant SessionSurvives is violated)'
 check_tlc PermissionLifecycle "$HERE/PermissionLifecycle.tla" "$HERE/PermissionLifecycle.cfg" pass
-check_tlc "PermissionLifecycle F2" "$HERE/PermissionLifecycle.tla" "$HERE/PermissionLifecycle.F2.cfg" 'fail (Invariant NoneLeftPending is violated)'
 check_tlc PermissionCooperative "$HERE/PermissionLifecycle.tla" "$HERE/PermissionCooperative.cfg" pass
-check_tlc "PermissionCooperative F3" "$HERE/PermissionLifecycle.tla" "$HERE/PermissionCooperative.F3.cfg" 'fail (Temporal properties were violated)'
 check_prop resume.prop resume.prop.ts pass
-check_prop "survives.prop F1" survives.prop.ts fail
+check_prop survives.prop survives.prop.ts pass
 
 if [ "${1:-}" = --mutants ]; then
   mutant epoch-ignored ServerEvents.tla ServerEvents.cfg 'INVARIANT OneEpoch' 'fail (Invariant OneEpoch is violated)' \
@@ -80,22 +78,29 @@ if [ "${1:-}" = --mutants ]; then
     "disk' = Append(disk, [id |-> Head(unwrittenIds), whole |-> TRUE])
     /\\ unwrittenIds' = Tail(unwrittenIds)" "disk' = Append(disk, [id |-> unwrittenIds[Len(unwrittenIds)], whole |-> TRUE])
     /\\ unwrittenIds' = SubSeq(unwrittenIds, 1, Len(unwrittenIds) - 1)"
-  mutant fix-torn-tail ServerEvents.tla ServerEvents.F1.cfg 'INVARIANT SessionSurvives' pass \
-    "/\\ disk' = crashed" "/\\ disk' = SelectSeq(crashed, LAMBDA line : line.whole)"
+  mutant torn-tail-kept ServerEvents.tla ServerEvents.cfg 'INVARIANT SessionSurvives' 'fail (Invariant SessionSurvives is violated)' \
+    'kept == SelectSeq(crashed, LAMBDA line : line.whole)' 'kept == crashed'
   mutant answer-twice PermissionLifecycle.tla PermissionCooperative.cfg 'INVARIANT AnsweredAtMostOnce' 'fail (Invariant AnsweredAtMostOnce is violated)' \
     "/\\ pending' = pending \\ S" "/\\ pending' = pending"
   mutant prompt-while-running PermissionLifecycle.tla PermissionCooperative.cfg 'INVARIANT OnePromptAtATime' 'fail (Invariant OnePromptAtATime is violated)' \
     '/\ status \in {"idle", "failed"}' '/\ status \in {"idle", "failed", "running"}'
   mutant fail-keeps-pending PermissionLifecycle.tla PermissionCooperative.cfg 'INVARIANT NoneLeftPending' 'fail (Invariant NoneLeftPending is violated)' \
-    "THEN /\\ ResolveAll(pending)" "THEN /\\ ResolveAll({})"
-  mutant fix-late-requests PermissionLifecycle.tla PermissionLifecycle.F2.cfg 'INVARIANT NoneLeftPending' pass \
-    'IN IF status \in Busy' 'IN IF status \in Busy /\ ~stoppedThisTurn'
-  mutant fix-late-requests-stop PermissionLifecycle.tla PermissionCooperative.F3.cfg 'PROPERTY StopEndsTurn' pass \
-    'IN IF status \in Busy' 'IN IF status \in Busy /\ ~stoppedThisTurn'
+    "promptsInFlight > 0
+       THEN /\\ ResolveAll(pending)" "promptsInFlight > 0
+       THEN /\\ ResolveAll({})"
+  mutant late-request-stored PermissionLifecycle.tla PermissionCooperative.cfg 'PROPERTY StopEndsTurn' 'fail (Temporal properties were violated)' \
+    'IN IF status \in Busy /\ ~stoppedThisTurn' 'IN IF status \in Busy'
+  mutant late-request-stored-and-kept PermissionLifecycle.tla PermissionLifecycle.cfg 'INVARIANT NoneLeftPending' 'fail (Invariant NoneLeftPending is violated)' \
+    'IN IF status \in Busy /\ ~stoppedThisTurn' 'IN IF status \in Busy' \
+    '    /\ Head(agentToMishu).k = "done"
+    /\ IF status \in Busy
+       THEN /\ ResolveAll(pending)' '    /\ Head(agentToMishu).k = "done"
+    /\ IF status \in Busy
+       THEN /\ ResolveAll({})'
 fi
 
 if [ "$mismatches" -gt 0 ]; then
   echo "$mismatches check(s) differ from the expected outcome; see the logs above" >&2
   exit 1
 fi
-echo "every check matches: F1, F2 and F3 are the known findings; everything else passes"
+echo "every check matches"

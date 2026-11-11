@@ -153,7 +153,6 @@ it('GapFree, OneEpoch, Agrees and CaughtUp over cuts, reloads, restarts and cras
         life.store.save(session())
         await life.store.flush()
         let durable = 0
-        let crashed = false
         for (const command of commands) {
           switch (command.op) {
             case 'append': {
@@ -183,13 +182,10 @@ it('GapFree, OneEpoch, Agrees and CaughtUp over cuts, reloads, restarts and cras
               browser.cut()
               history.set(life.server.epoch, logOf(life))
               await life.server.close()
-              durable = command.op === 'crash' ? await cutQueuedBytes(eventsFile(dir), durable, command.keepPermille) : await fileSize(eventsFile(dir))
-              if (command.op === 'crash') crashed = true
+              if (command.op === 'crash') await cutQueuedBytes(eventsFile(dir), durable, command.keepPermille)
               life = await startLifetime(dir)
-              if (life.store.get(SESSION_ID) === undefined) {
-                expect(crashed, 'a session is lost only after a crash tore its event file (F1, checked by survives.prop.ts)').toBe(true)
-                return
-              }
+              durable = await fileSize(eventsFile(dir))
+              expect(life.store.get(SESSION_ID)?.id, `session ${SESSION_ID} is listed after the ${command.op}`).toBe(SESSION_ID)
               break
             }
           }
