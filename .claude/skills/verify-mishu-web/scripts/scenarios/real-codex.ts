@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { startSessionFromWelcome } from '../scenario.ts'
 import type { Scenario } from '../scenario.ts'
 
-const EDIT = 'Edit: run exactly this one shell command in the current folder and nothing else: echo hello world > notes.txt . If the sandbox blocks it, ask for approval to run it.'
+const EDIT = readFileSync(join(import.meta.dirname, '..', '..', '..', 'verify-mishu-server', 'scripts', 'codex-edit-prompt.txt'), 'utf8').trim()
 
 export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   if (info.mode === 'mock') throw new Error('real-codex needs a real-server run: launch with MISHU_VERIFY_MODE=real')

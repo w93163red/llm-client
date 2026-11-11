@@ -66,7 +66,7 @@ strict_mode() {
   curl -fsS "$MISHU_VERIFY_URL/api/agents" | jq -r '.agents[] | select(.id=="codex") | .strictMode | select(.via=="session-mode") | .modeId'
 }
 # Codex denies a patch in read-only mode without asking, but asks before a shell command, so the prompt names one.
-EDIT_PROMPT='Edit: run exactly this one shell command in the current folder and nothing else: echo hello world > notes.txt . If the sandbox blocks it, ask for approval to run it.'
+EDIT_PROMPT=$(<"$S/codex-edit-prompt.txt")
 
 echo "== target: $TARGET, model under test: $MODEL"
 
