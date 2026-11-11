@@ -15,7 +15,7 @@ The shell shows one WKWebView window titled Mishu. Closing it only hides it; the
 
 ## Driving it with the scripts
 
-- `$S/launch.sh app`, then `$S/doctor.sh`, then `$S/drive.sh window`. The check reads `lsappinfo`, the `webkit=true` lines in `shell.log`, and `windows.txt` from a CoreGraphics window list (owner pid, bounds, layer, on-screen flag; no Screen Recording needed).
+- `$S/launch.sh app`, then `$S/doctor.sh`, then `$S/drive.sh window`. The check reads `lsappinfo`, the proxy's `page request ... webkit=true` lines in `shell.log`, and `windows.txt` from a CoreGraphics window list (owner pid, bounds, layer, on-screen flag; no Screen Recording needed).
 - `$S/cleanup.sh` quits the app with SIGTERM.
 
 ## Gotchas
