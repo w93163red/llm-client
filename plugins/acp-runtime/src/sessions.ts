@@ -73,6 +73,7 @@ export class SessionService {
   readonly #clock: () => number
   readonly #live = new Map<string, Live>()
   readonly #adapters = new Map<AgentId, Promise<Adapter>>()
+  readonly #turns = new Set<Promise<TurnResult>>()
 
   constructor(options: SessionServiceOptions) {
     this.#store = options.store
@@ -165,6 +166,8 @@ export class SessionService {
           return exit === undefined ? this.#failTurn(id, live, message, 'prompt') : this.#failTurn(id, live, exit, 'agent')
         },
       )
+    this.#turns.add(done)
+    void done.finally(() => this.#turns.delete(done))
     return { done }
   }
 
@@ -215,6 +218,8 @@ export class SessionService {
     }
     const adapters = await Promise.allSettled([...this.#adapters.values()])
     await Promise.all(adapters.flatMap((a) => (a.status === 'fulfilled' ? [a.value.close()] : [])))
+    // Killing the adapters fails the running turns; let them write their last events before the flush.
+    await Promise.all(this.#turns)
     await this.#store.flush()
   }
 

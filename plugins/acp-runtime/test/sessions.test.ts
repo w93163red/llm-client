@@ -1,4 +1,4 @@
-import { rm } from 'node:fs/promises'
+import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { TranscriptEvent } from '@mishu/protocol'
@@ -285,6 +285,24 @@ describe('restart and session/load', () => {
 
     expect(second.sessions.get(id)?.config).toEqual({ model: 'fake-smart' })
     expect(second.sessions.events(id).find((e) => e.kind === 'assistant')).toMatchObject({ text: 'model: fake-smart' })
+  })
+})
+
+describe('close', () => {
+  it('lets a running turn write its last events before it returns, and writes nothing afterwards', async () => {
+    const runtime = await start()
+    const { id } = await newFake(runtime)
+    await runtime.sessions.prompt(id, 'slow')
+    await waitFor(() => runtime.sessions.events(id).some((e) => e.kind === 'assistant.delta'), 'the first delta')
+
+    await runtime.sessions.close()
+    const atClose = runtime.sessions.events(id).length
+    await new Promise((resolve) => setTimeout(resolve, 400))
+
+    expect(runtime.sessions.events(id).length).toBe(atClose)
+    expect(runtime.sessions.events(id).at(-1)).toMatchObject({ kind: 'error', source: 'agent' })
+    const onDisk = (await readFile(join(dir, 'sessions', `${id}.events.jsonl`), 'utf8')).trim().split('\n')
+    expect(onDisk.length).toBe(atClose)
   })
 })
 
