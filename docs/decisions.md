@@ -568,6 +568,32 @@ Each finding has a red property in `npm run verify:formal:web`. No product code 
 | 06:04 | Skill proof | Followed the skill on a scratch break that drops the seq check entirely. The stream property went red with `append assistant.delta, deliver, drop with boundary repeat`. Restored, the run was back to the 5 known reds. With 300 runs it missed this break, so the stream property now runs 1000 times (6 of 6 runs caught it). Evidence: `.work/verify-evidence/formal-web/skill-proof-20261111-060443/`. |
 | 06:15 | Sicko | Comment Sicko over `git diff main...HEAD`: no comments, 0 deletions. Its one code note was applied: the three spellings of the base timestamp are now one exported `BASE` in `server-log.ts`. |
 
+## Formal-shell workstream
+
+### Decisions
+| # | Decision | Why | Alternative |
+|---|---|---|---|
+| FS1 | Target: the supervisor, flock and lifeline as one TLA+ model (`ShellSupervisor.tla`) of two shells on one data dir. Second, cheaper target: the cookie gate, fuzzed on the real code. The coordinator's candidates are kept. The data-dir property is added because S4 and S6 promise one server per data dir. | Supervisor bugs need a crash, a kill or a quit at a particular point between goroutine steps. The Go tests reach a few such points by timing. The gate is small and already tested, so fuzzing it costs little. | Only the gate. That code has the highest stakes, but tests already cover it. |
+| FS2 | TLA+ with TLC through the shared `scripts/verify/formal/tlc.sh`. One action is one Go step between channel operations, `s.mu` sections and syscalls, plus Node startup, lifeline EOF and close in `main.ts`. Every action names its function in the skill's coverage table. | The open question is event order. Go has no model checker that covers processes, signals and flock. | A Go stress test. It samples interleavings and does not enumerate them. |
+| FS3 | Go native fuzzing for the gate: raw HTTP/1.x bytes go to a real `http.Server` running `proxy.New`, through an in-memory listener, and the gate forwards to a stand-in Node over real TCP. Three oracles: the request reached Node, the Node side saw the secret in a Cookie header, and the Host header. None of them reuses gate code. | It runs the real handler and Go's own request parser, so no model is needed. A TCP client listener ran out of ephemeral ports after about 1M execs, and the in-memory listener avoids that. Waiting for `StateClosed` before each check stops a late forward from being blamed on the next input. | `testing/quick` on `http.Request` values. That skips the parser. |
+| FS4 | Bounds: 2 shells, at most 2 environment failures (crashes plus readiness timeouts), weak fairness on code steps. Assumption A1 says SIGKILL kills the group before `TermGrace` ends. Ports are not modeled. The check takes about 60 s and 314k states. | These bounds are enough to reach every pair of shell, supervisor and Node states with a restart in between, and the run stays short enough for every change. | Larger bounds. Each failure triples the state count. |
+| FS5 | Each property is seen failing on a mutant that mirrors a code break (`scripts/mutants.ts`, 8 mutants, all caught). The finding config must keep failing until F1 is fixed. | A check never seen failing proves nothing, and the mutants rerun on every check. | Edit the model once by hand. |
+| FS6 | Prior art: the restart lifecycle and the bounded restart intensity of Erlang's one-for-one supervisor (erlang.org `sup_princ`), which is the shape that `firebreak` (hex.pm) generates TLA+ for. Crashes and kills are environment actions with a budget. | No open-source TLA+ spec of an OS process supervisor with a lifeline turned up. | |
+
+### Findings
+| # | Finding | Counterexample |
+|---|---|---|
+| F1 | Two Mishu servers can run on one data dir. The flock guards the shell, not the server. | Shell A runs `cmd.Start` for Node A. Shell A gets SIGKILL, so the kernel drops its flock. Node A is still in `await createMishuServer` and has no lifeline listener yet. Shell B's `lock.Acquire` then succeeds and its `runOnce` starts Node B while Node A lives. Node A later sees EOF and closes, and that close ends with `store.flush()`. TLC finds this in 8 states. `repro-data-dir.sh` on the real binary had both servers alive in 3 of 4 attempts. Not fixed (product code). |
+
+### Log
+| Time | Unit | Result |
+|---|---|---|
+| 03:19 | Model | `ShellSupervisor.cfg`: 916,827 states, 314,143 distinct, no error, 59 s. `ShellSupervisorDataDir.cfg`: `OneNodePerDataDir` violated in 8 states |
+| 06:05 | F1 on the binary | `repro-data-dir.sh 4`: overlap in attempts 2 to 4. In attempt 1, shell A had no Node yet at 0.1 s. No process left over |
+| 06:06 | Mutants and fuzz | 8 of 8 mutants caught in 15 s. FuzzGate ran 1.3M execs in 30 s with no finding. A prefix compare in `matches` was caught in 10 s (`Cookie:mishu_shell` with an empty value reached Node) |
+| 06:09 | Skill proof | `npm run verify:formal:shell` with the prefix-compare break: FuzzGate FAIL, the other four checks PASS. Dropping `cmd.ExtraFiles` in `runOnce` and then the matching action in the model makes `NoNodeOutlivesShell` fail. Both breaks restored |
+| 06:20 | Comment Sicko | 14 comments deleted: the model banner, 8 property comments, 2 environment-action comments, the `AfterSigterm` note, and the `settle` note in `gate_fuzz_test.go`. 25 action comments cut to one `\* <file> <function>` tag each. All applied. `npm run verify:formal:shell` passes again with 5 PASS |
+
 ## Formal-server workstream
 
 Branch `formal-server`, worktree `~/.worktrees/llm-client-formal-server`, cut from main at 0953a89 and merged up to a28074f. It verifies the server's event log, SSE resume and permission lifecycle. No product code changed.
