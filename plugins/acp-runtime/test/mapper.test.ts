@@ -84,6 +84,30 @@ describe('assistant messages', () => {
   })
 })
 
+describe('the end of a turn', () => {
+  const toolInFlight: SessionUpdate = { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'Hang', kind: 'execute', status: 'in_progress' }
+
+  it('closes a finished turn with an idle status that carries the stop reason', () => {
+    const mapper = new UpdateMapper(clock(100, 400))
+    run(mapper, [chunk('m1', 'hi'), toolInFlight])
+    expect(mapper.finishTurn({ stopReason: 'max_tokens' })).toEqual([
+      { kind: 'assistant', messageId: 'm1', text: 'hi' },
+      { kind: 'tool.end', toolCallId: 't1', ok: false, output: '', fullOutputLength: 0, durationMs: 300 },
+      { kind: 'status', status: { state: 'idle', stopReason: 'max_tokens' } },
+    ])
+  })
+
+  it('closes a failed turn with the error and then an idle status', () => {
+    const mapper = new UpdateMapper(clock(100, 400))
+    run(mapper, [toolInFlight])
+    expect(mapper.finishTurn({ failure: { message: 'boom', source: 'prompt' } })).toEqual([
+      { kind: 'tool.end', toolCallId: 't1', ok: false, output: '', fullOutputLength: 0, durationMs: 300 },
+      { kind: 'error', message: 'boom', source: 'prompt' },
+      { kind: 'status', status: { state: 'idle', stopReason: 'cancelled' } },
+    ])
+  })
+})
+
 describe('tools', () => {
   it('maps a completed tool to start, updates and exactly one end', () => {
     const mapper = new UpdateMapper(clock(1000, 1250))

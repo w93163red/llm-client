@@ -1,5 +1,5 @@
 import type { SessionUpdate, ToolCallContent, ToolCallUpdate } from '@agentclientprotocol/sdk'
-import type { EventDraft, ToolContent, ToolKind, ToolStatus } from '@mishu/protocol'
+import type { EventDraft, StopReason, ToolContent, ToolKind, ToolStatus } from '@mishu/protocol'
 import { previewOutput } from './preview.ts'
 
 interface OpenTool {
@@ -12,6 +12,10 @@ interface Accumulating {
   readonly id: string
   text: string
 }
+
+export type TurnOutcome =
+  | { readonly stopReason: StopReason }
+  | { readonly failure: { readonly message: string; readonly source: 'prompt' | 'agent' } }
 
 export interface KnownHistory {
   readonly messageIds: ReadonlySet<string>
@@ -88,6 +92,15 @@ export class UpdateMapper {
     }
     for (const [toolCallId, tool] of this.#open) drafts.push(this.#end(toolCallId, tool, false))
     this.#open.clear()
+    return drafts
+  }
+
+  // Every turn end writes the same closing `status`, so a client never has to infer idle from an error.
+  // A failed prompt reports `cancelled`: the turn did not complete, and the error event says why.
+  finishTurn(outcome: TurnOutcome): EventDraft[] {
+    const drafts = this.endTurn()
+    if ('failure' in outcome) drafts.push({ kind: 'error', ...outcome.failure })
+    drafts.push({ kind: 'status', status: { state: 'idle', stopReason: 'failure' in outcome ? 'cancelled' : outcome.stopReason } })
     return drafts
   }
 

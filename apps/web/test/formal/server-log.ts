@@ -141,12 +141,7 @@ export function serverLog(script: Script): ServerLog {
     }
     append([{ kind: 'user', id: `user-${String(t)}`, text: turn.prompt, images: [] }, { kind: 'status', status: { state: 'running' } }])
     for (const step of turn.steps) append(mapper.map(updateOf(step, shape)))
-    const closing = mapper.endTurn()
-    append(
-      turn.outcome === 'fail'
-        ? [...closing, { kind: 'error', message: 'scripted failure', source: 'prompt' }]
-        : [...closing, { kind: 'status', status: { state: 'idle', stopReason: turn.outcome } }],
-    )
+    append(mapper.finishTurn(turn.outcome === 'fail' ? { failure: { message: 'scripted failure', source: 'prompt' } } : { stopReason: turn.outcome }))
     turnEnds.push(events.length)
   })
   return { events, turnEnds }

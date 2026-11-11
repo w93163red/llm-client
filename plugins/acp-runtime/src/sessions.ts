@@ -401,9 +401,9 @@ export class SessionService {
 
   #finishTurn(id: string, live: Live, stopReason: StopReason): TurnResult {
     if (live.status !== 'running' && live.status !== 'needs-permission') return { kind: 'stopped', stopReason }
-    const closing = live.mapper.endTurn()
+    const closing = live.mapper.finishTurn({ stopReason })
     this.#transition(live, 'done')
-    this.#append(id, [...closing, { kind: 'status', status: { state: 'idle', stopReason } }])
+    this.#append(id, closing)
     this.#update(id, { finishedAt: this.#iso(), unseen: true })
     return { kind: 'stopped', stopReason }
   }
@@ -417,7 +417,7 @@ export class SessionService {
   #failTurn(id: string, live: Live, message: string, source: 'prompt' | 'agent'): TurnResult {
     if (live.status !== 'running' && live.status !== 'needs-permission') return { kind: 'failed', message }
     for (const [requestId, pending] of live.pending) this.#resolvePermission(id, live, requestId, pending, CANCELLED)
-    this.#append(id, [...live.mapper.endTurn(), { kind: 'error', message, source }])
+    this.#append(id, live.mapper.finishTurn({ failure: { message, source } }))
     this.#transition(live, 'fail')
     this.#update(id, { finishedAt: this.#iso(), unseen: true })
     return { kind: 'failed', message }
