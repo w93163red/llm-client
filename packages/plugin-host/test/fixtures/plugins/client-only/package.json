@@ -1,0 +1,13 @@
+{
+  "name": "client-only",
+  "version": "1.0.0",
+  "type": "module",
+  "exports": {
+    "./client": "./client.js"
+  },
+  "mishu": {
+    "manifestVersion": 1,
+    "bundle": { "patch": "./mishu.patch.yml" },
+    "client": { "platform": "web" }
+  }
+}
