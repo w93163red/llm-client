@@ -425,8 +425,9 @@ export class SessionService {
   #failTurn(id: string, live: Live, message: string, source: 'prompt' | 'agent'): TurnResult {
     if (live.status !== 'running' && live.status !== 'needs-permission') return { kind: 'failed', message }
     this.#settlePermissions(id, live)
-    this.#append(id, live.mapper.failTurn(message, source))
+    const closing = live.mapper.failTurn(message, source)
     this.#transition(live, 'fail')
+    this.#append(id, closing)
     this.#update(id, { finishedAt: this.#iso(), unseen: true })
     return { kind: 'failed', message }
   }
