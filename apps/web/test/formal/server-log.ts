@@ -111,7 +111,7 @@ function updateOf(step: Step, shape: Shape): SessionUpdate {
   }
 }
 
-const BASE = Date.parse('2026-11-11T00:00:00.000Z')
+export const BASE = Date.parse('2026-11-11T00:00:00.000Z')
 
 export function serverLog(script: Script): ServerLog {
   const { shape } = script

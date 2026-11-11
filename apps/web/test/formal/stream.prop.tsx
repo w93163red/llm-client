@@ -6,7 +6,7 @@ import { Epoch, TranscriptEvent, formatCursor, resolveCursor } from '@mishu/prot
 import { createHttpApi } from '../../src/api/client.ts'
 import type { ConversationState } from '../../src/conversation/reducer.ts'
 import { useConversation } from '../../src/state/useConversation.ts'
-import { fold } from './server-log.ts'
+import { BASE, fold } from './server-log.ts'
 
 const RUNS = 1000
 
@@ -145,7 +145,7 @@ function createWorld() {
     open: () => sources.filter((source) => source.readyState !== FakeEventSource.CLOSED),
     append(id: SessionId, bodies: readonly Record<string, unknown>[]) {
       for (const draft of bodies) {
-        const event = TranscriptEvent.parse({ ...draft, seq: logs[id].length + 1, ts: new Date(Date.UTC(2026, 10, 11, 0, 0, logs[id].length)).toISOString() })
+        const event = TranscriptEvent.parse({ ...draft, seq: logs[id].length + 1, ts: new Date(BASE + logs[id].length * 1000).toISOString() })
         logs[id].push(event)
         for (const source of sources) {
           if (source.session === id && source.readyState !== FakeEventSource.CLOSED) source.queue.push(eventFrame(event))

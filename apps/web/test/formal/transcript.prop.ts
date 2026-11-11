@@ -5,7 +5,7 @@ import { conversationReducer, initialConversation } from '../../src/conversation
 import type { ConversationState } from '../../src/conversation/reducer.ts'
 import { withReviews } from '../../src/conversation/reviews.ts'
 import type { ReviewLogEntry } from '../../src/api/skill-review.ts'
-import { fold, narrate, scriptArbitrary, serverLog } from './server-log.ts'
+import { BASE, fold, narrate, scriptArbitrary, serverLog } from './server-log.ts'
 import type { Script, Shape } from './server-log.ts'
 
 const RUNS = 400
@@ -95,7 +95,7 @@ describe('turn end', () => {
 
 const reviewEntry = fc.nat({ max: 40 }).map((second): ReviewLogEntry => ({
   id: `review-${String(second)}`,
-  at: new Date(Date.parse('2026-11-11T00:00:00.000Z') + second * 1000).toISOString(),
+  at: new Date(BASE + second * 1000).toISOString(),
   session: 's1',
   agent: 'claude',
   title: 'Skill review',
