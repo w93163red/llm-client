@@ -32,6 +32,7 @@ try {
       await scenario({ page: browser.page, base, run, shot: (label) => browser.page.screenshot(join(dir, `${label}.png`)), check })
     } catch (error) {
       check(`scenario ran to the end: ${error instanceof Error ? error.message : String(error)}`, false)
+      await browser.page.screenshot(join(dir, 'failure.png'))
     }
     results.push({ scenario: name, checks })
   }

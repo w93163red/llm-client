@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { PermissionOptionKind, SessionView, SlotEntryView } from '@mishu/protocol'
 import type { Api } from '../api/client.ts'
 import { cx } from '../lib/cx.ts'
 import { defaultSession } from '../sessions/active.ts'
+import { childLinks, parentOf } from '../sessions/comms.ts'
 import { ApiProvider } from '../state/api-context.tsx'
 import { useRoute } from '../state/route.ts'
 import { useSessions } from '../state/useSessions.ts'
 import { useNow } from '../state/useNow.ts'
 import { useTheme } from '../state/theme.ts'
+import { useComms } from '../state/useComms.ts'
 import { useConversation } from '../state/useConversation.ts'
 import { useReviewLog } from '../state/useReviewLog.ts'
 import { useSlot } from '../state/useSlot.ts'
@@ -17,8 +19,9 @@ import { NewSession } from './NewSession.tsx'
 import { Rail } from './Rail.tsx'
 import { SettingsDialog } from './settings/SettingsDialog.tsx'
 import { Sidebar } from './Sidebar.tsx'
-import { SidePanel, SUBAGENT_PREFIX } from './SidePanel.tsx'
+import { SidePanel } from './SidePanel.tsx'
 import { BUILTIN_PANEL_TABS, WidgetSlot } from './slots.tsx'
+import type { ChildLink } from './ToolRow.tsx'
 import styles from './App.module.css'
 
 const NO_ENTRIES: readonly SlotEntryView[] = []
@@ -32,8 +35,9 @@ export function App({ api }: { api: Api }) {
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [panelOpen, setPanelOpen] = useState(true)
   const [panelTab, setPanelTab] = useState('core/shells')
-  const [subagentIds, setSubagentIds] = useState<readonly string[]>([])
   const panelTabs = useSlot(api, 'panel.tab', BUILTIN_PANEL_TABS)
+  const childrenSlot = useSlot(api, 'sessions.children', NO_ENTRIES)
+  const opensOnChip = childrenSlot[0]?.payload['opens']
   const settingsSections = useSlot(api, 'settings.section', NO_ENTRIES)
 
   const creating = route.kind === 'new' || (route.kind === 'none' && loaded && sessions.length === 0)
@@ -65,18 +69,21 @@ export function App({ api }: { api: Api }) {
   }, [])
 
   const openChildren = useCallback((parent: SessionView) => {
-    const kids = sessions.filter((session) => session.parent === parent.id)
-    const first = kids.find((kid) => kid.status === 'running' || kid.status === 'needs-permission') ?? kids[0]
-    setSubagentIds((known) => [...known, ...kids.map((kid) => kid.id).filter((id) => !known.includes(id))])
-    if (first !== undefined) showTab(`${SUBAGENT_PREFIX}${first.id}`)
-  }, [sessions, showTab])
+    select(parent.id)
+    if (typeof opensOnChip === 'string') showTab(opensOnChip)
+  }, [select, showTab, opensOnChip])
 
-  const closeSubagent = useCallback((id: string) => {
-    setSubagentIds((known) => known.filter((id_) => id_ !== id))
-    setPanelTab((current) => (current === `${SUBAGENT_PREFIX}${id}` ? 'core/shells' : current))
-  }, [])
+  const sessionsKey = sessions.map((session) => `${session.id}:${session.status}:${session.runningSince ?? ''}`).join('|')
+  const comms = useComms(api, selectedId, `${sessionsKey}#${String(conversation.lastSeq)}`)
+  const links = useMemo(
+    () => (selectedId === null ? new Map<string, string>() : childLinks(conversation.blocks, selectedId, comms.teams)),
+    [conversation.blocks, selectedId, comms.teams],
+  )
+  const childOf = useCallback((toolCallId: string): ChildLink | undefined => {
+    const child = sessions.find((session) => session.id === links.get(toolCallId))
+    return child === undefined ? undefined : { id: child.id, title: child.title, agent: child.agent }
+  }, [links, sessions])
 
-  const openSubagents = subagentIds.flatMap((id) => sessions.find((session) => session.id === id) ?? [])
   const send = useCallback(async (text: string) => {
     if (selectedId === null) return
     await api.prompt(selectedId, text)
@@ -103,12 +110,14 @@ export function App({ api }: { api: Api }) {
           now={now}
           footer={<WidgetSlot entries={widgets} />}
           onSelect={select}
+          showChildren={typeof opensOnChip === 'string'}
           onOpenChildren={openChildren}
           onCollapse={() => { setSidebarOpen(false) }}
         />
         <main className={styles['main']}>
           <MainHeader
             session={selected}
+            parent={selected === null ? null : parentOf(selected, sessions)}
             title={conversation.title}
             sidebarOpen={sidebarOpen}
             panelOpen={panelOpen}
@@ -127,6 +136,7 @@ export function App({ api }: { api: Api }) {
               session={selected}
               state={conversation}
               now={now}
+              childOf={childOf}
               reviews={reviews}
               onOpenShells={() => { showTab('core/shells') }}
               onSend={send}
@@ -137,15 +147,13 @@ export function App({ api }: { api: Api }) {
         </main>
         {panelOpen && selected !== null && (
           <SidePanel
-            api={api}
             tabs={panelTabs}
-            subagents={openSubagents}
             activeTab={panelTab}
             conversation={conversation}
             agent={selected.agent}
+            comms={{ sessionId: selected.id, sessions, teams: comms.teams, messages: comms.messages }}
             now={now}
             onSelectTab={setPanelTab}
-            onCloseSubagent={closeSubagent}
             onClose={() => { setPanelOpen(false) }}
           />
         )}

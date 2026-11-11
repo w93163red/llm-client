@@ -8,6 +8,7 @@ import styles from './MainHeader.module.css'
 
 export interface MainHeaderProps {
   session: SessionView | null
+  parent: SessionView | null
   drafting: boolean
   title: string | null
   sidebarOpen: boolean
@@ -22,7 +23,7 @@ function appModeLabel(mode: string): string {
   return mode.charAt(0).toUpperCase() + mode.slice(1)
 }
 
-export function MainHeader({ session, drafting, title, sidebarOpen, panelOpen, onNewSession, onShowSidebar, onTogglePanel, onOpenReview }: MainHeaderProps) {
+export function MainHeader({ session, parent, drafting, title, sidebarOpen, panelOpen, onNewSession, onShowSidebar, onTogglePanel, onOpenReview }: MainHeaderProps) {
   return (
     <header className={styles['header']}>
       {!sidebarOpen && <IconButton icon={PanelLeftOpen} label="Show sidebar" onClick={onShowSidebar} />}
@@ -35,7 +36,14 @@ export function MainHeader({ session, drafting, title, sidebarOpen, panelOpen, o
       {session !== null && (
         <>
           <div className={styles['crumbs']}>
-            <span className={styles['crumb']} title={session.cwd}>{basename(session.cwd)}</span>
+            {parent === null ? (
+              <span className={styles['crumb']} title={session.cwd}>{basename(session.cwd)}</span>
+            ) : (
+              <a className={styles['parent']} href={`#/sessions/${encodeURIComponent(parent.id)}`} title="Back to the parent session" data-testid="parent-link">
+                <AgentTile agent={parent.agent} size="sm" />
+                {`from ${parent.title}`}
+              </a>
+            )}
             <span className={styles['sep']}>/</span>
             <span className={styles['current']} data-testid="session-title">{title ?? session.title}</span>
           </div>

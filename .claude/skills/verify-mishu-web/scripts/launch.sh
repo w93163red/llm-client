@@ -26,6 +26,7 @@ if [ "$mode" = real ] && busy "$api_port"; then
   exit 2
 fi
 
+export MISHU_FAKE_AGENT_SLOW_CHUNK_MS=${MISHU_FAKE_AGENT_SLOW_CHUNK_MS:-1200}
 mkdir -p "$dir/workspace" "$dir/data"
 cd "$repo"
 set -m

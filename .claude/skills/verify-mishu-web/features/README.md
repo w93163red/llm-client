@@ -34,6 +34,7 @@ Each feature file starts with an H1 and one paragraph. It then uses exactly four
 - [Approval card](./approval-card.md) covers the permission card replacing the composer and answering it.
 - [New session](./new-session.md) covers the welcome screen: folder, agent picker with not-installed agents disabled, first message.
 - [Real server end to end](./real-server.md) covers pong, edit with approval, background shells and reload replay against `apps/server`.
-- [Right panel tabs](./panel-tabs.md) covers slot-fed tabs, subagent transcript tabs and closing the panel.
+- [Right panel tabs](./panel-tabs.md) covers slot-fed tabs, the conditional Tasks and Messages tabs and closing the panel.
+- [Agent comms](./agent-comms.md) covers delegated sessions: the Active list "from" line, the child chip, tool row and header links, the Tasks and Messages tabs, and live updates, against the real server.
 - [Skills settings and skill review rows](./skills-settings.md) covers the Settings dialog, the Skills page, saving the threshold across a reload, the review log, ownership and the transcript row.
 - [Theme](./theme.md) covers light, dark, system and persistence.

@@ -169,6 +169,8 @@ describe('GET /api/slots/:slot', () => {
         entries: [
           { plugin: 'review', id: 'files', order: 1, payload: { label: 'Files', widthRem: 28 } },
           { plugin: 'review', id: 'review', order: 2, payload: { label: 'Review' } },
+          { plugin: 'agent-comms', id: 'tasks', order: 10, payload: { label: 'Tasks' } },
+          { plugin: 'agent-comms', id: 'messages', order: 11, payload: { label: 'Messages' } },
         ],
       })
       expect(await api(withTabs, 'GET', '/api/slots/rail.entry')).toEqual({ status: 200, json: { slot: 'rail.entry', entries: [] } })

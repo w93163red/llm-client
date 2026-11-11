@@ -1,4 +1,4 @@
-import { FileText, GitCompare, Files, SquareTerminal } from 'lucide-react'
+import { FileText, GitCompare, Files, ListChecks, MessagesSquare, SquareTerminal } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
@@ -7,7 +7,10 @@ import { backgroundShells, changedFiles, diffsOf, isRunning, summarizeTool, tool
 import type { Block, ToolBlock } from '../conversation/reducer.ts'
 import { formatElapsed, secondsBetween } from '../lib/format.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
+import { membersOf, tasksOf, teamOf, waitingCount } from '../sessions/comms.ts'
 import { AgentTile } from './AgentTile.tsx'
+import { MessagesView, TasksView } from './CommsViews.tsx'
+import type { CommsContext } from './CommsViews.tsx'
 import { DiffCard } from './DiffCard.tsx'
 import { StateDot } from './StateDot.tsx'
 import styles from './PanelViews.module.css'
@@ -16,10 +19,12 @@ export interface PanelContext {
   blocks: readonly Block[]
   agent: AgentId
   now: number
+  comms: CommsContext
 }
 
 export interface PanelView {
   icon: LucideIcon
+  visible?: (context: PanelContext) => boolean
   count: (context: PanelContext) => number | null
   View: (props: PanelContext) => ReactNode
 }
@@ -116,8 +121,30 @@ function FilesView({ blocks }: PanelContext) {
   )
 }
 
+function teamSize({ comms }: PanelContext): number {
+  const team = teamOf(comms.teams, comms.sessionId)
+  return team === null ? 0 : membersOf(team).length
+}
+
+const inATeam = (context: PanelContext) => teamSize(context) > 1
+
 export const PANEL_VIEWS: Readonly<Record<string, PanelView>> = {
   'core/shells': { icon: SquareTerminal, count: ({ blocks }) => backgroundShells(blocks).length, View: ShellsView },
   'core/review': { icon: GitCompare, count: ({ blocks }) => changedFiles(blocks).length, View: ReviewView },
   'core/files': { icon: Files, count: () => null, View: FilesView },
+  'agent-comms/tasks': {
+    icon: ListChecks,
+    visible: inATeam,
+    count: ({ comms }) => {
+      const team = teamOf(comms.teams, comms.sessionId)
+      return team === null ? null : tasksOf(team).length
+    },
+    View: ({ comms, now }) => <TasksView comms={comms} now={now} />,
+  },
+  'agent-comms/messages': {
+    icon: MessagesSquare,
+    visible: inATeam,
+    count: ({ comms }) => waitingCount(comms.messages),
+    View: ({ comms }) => <MessagesView comms={comms} />,
+  },
 }

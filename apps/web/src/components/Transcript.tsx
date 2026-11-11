@@ -12,6 +12,7 @@ import { PlanRow } from './PlanRow.tsx'
 import { ReasoningRow } from './ReasoningRow.tsx'
 import { ReviewMarker, ReviewRow } from './ReviewRow.tsx'
 import { ToolRow } from './ToolRow.tsx'
+import type { ChildLink } from './ToolRow.tsx'
 import { WorkingRow } from './WorkingRow.tsx'
 import styles from './Transcript.module.css'
 
@@ -41,13 +42,14 @@ export interface TranscriptProps {
   state: ConversationState
   agent: AgentId
   now: number
+  childOf?: ((toolCallId: string) => ChildLink | undefined) | undefined
   reviews?: readonly ReviewLogEntry[] | undefined
   onOpenShells: () => void
 }
 
 const NO_REVIEWS: readonly ReviewLogEntry[] = []
 
-export function Transcript({ state, agent, now, reviews = NO_REVIEWS, onOpenShells }: TranscriptProps) {
+export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, onOpenShells }: TranscriptProps) {
   const scroller = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
 
@@ -74,7 +76,7 @@ export function Transcript({ state, agent, now, reviews = NO_REVIEWS, onOpenShel
               <div key={`p-${String(index)}`} className={styles['proc']}>
                 {segment.blocks.map((block, i) => {
                   if (block.type === 'tool') {
-                    return <ToolRow key={block.toolCallId} tool={block} waitingForApproval={waiting.has(block.toolCallId)} now={now} onOpenShells={onOpenShells} />
+                    return <ToolRow key={block.toolCallId} tool={block} child={childOf?.(block.toolCallId)} waitingForApproval={waiting.has(block.toolCallId)} now={now} onOpenShells={onOpenShells} />
                   }
                   if (block.type === 'reasoning') return <ReasoningRow key={block.messageId} text={block.text} streaming={block.streaming} />
                   return <PlanRow key={`plan-${String(i)}`} plan={block} />

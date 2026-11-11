@@ -61,6 +61,30 @@ it("retries after a 503 and gives up after 3 attempts", async () => {
 });
 \`\`\``
 
+const REVIEW_PROMPT = 'Review the patch to computeDelay() and look for other callers.'
+const TIMERS_PROMPT = 'Find other tests that rely on real timers.'
+const CI_PROMPT = 'Reproduce the failure inside the CI container image.'
+
+export const MOCK_DELEGATIONS: Readonly<Record<string, { via: 'handoff' | 'assign'; prompt: string }>> = {
+  's-review': { via: 'handoff', prompt: REVIEW_PROMPT },
+  's-timers': { via: 'assign', prompt: TIMERS_PROMPT },
+  's-ci': { via: 'assign', prompt: CI_PROMPT },
+}
+
+export interface MockMessage {
+  readonly from: string
+  readonly to: string
+  readonly kind: 'message' | 'result'
+  readonly text: string
+  readonly state: 'queued' | 'delivered'
+  readonly agoMs: number
+}
+
+export const MOCK_MESSAGES: readonly MockMessage[] = [
+  { from: 's-timers', to: 's-fix-flaky', kind: 'result', text: 'Two other tests wait on real timers: pool.test.ts and stream.test.ts.', state: 'delivered', agoMs: 8 * 60_000 },
+  { from: 's-fix-flaky', to: 's-review', kind: 'message', text: 'Also check packages/client/test/poll.test.ts before you finish.', state: 'queued', agoMs: 20_000 },
+]
+
 const STILL_RUNNING = 'The 200-run stress loop is still going. Codex is checking the patch for other callers of `computeDelay()`.'
 
 const SHELL_HEAD = ' RUN  v3.2.4 packages/client\n'
@@ -183,6 +207,9 @@ function mainSession(now: number): SessionSeed {
       rawInput: { command: 'pnpm vitest run test/retry.test.ts --repeat 200', run_in_background: true },
     }),
     turn({ kind: 'tool.update', toolCallId: 't-shell-1', status: 'in_progress', content: [], output: shellOutput(1) }),
+    turn({ kind: 'tool.start', toolCallId: 't-assign-1', title: 'mcp assign', toolKind: 'other', rawInput: { agent: 'opencode', prompt: TIMERS_PROMPT } }),
+    turn({ kind: 'tool.end', toolCallId: 't-assign-1', ok: true, output: 'Assigned to session s-timers (opencode).', fullOutputLength: 40, durationMs: 120 }),
+    turn({ kind: 'tool.start', toolCallId: 't-handoff-1', title: 'mcp handoff', toolKind: 'other', rawInput: { agent: 'codex', prompt: REVIEW_PROMPT } }),
     turn({ kind: 'tool.start', toolCallId: 't-edit-1', title: 'Edit', toolKind: 'edit', rawInput: { file_path: 'packages/client/src/retry.ts' } }),
     turn({
       kind: 'tool.update',
@@ -255,7 +282,7 @@ function childSessions(now: number, parent: string): SessionSeed[] {
       session: sessionOf({ id: 's-review', agent: 'codex', cwd: RELAY, title: 'Review the retry patch', updatedAt: now, parent }),
       unseen: false,
       history: [
-        review({ kind: 'user', id: 'u1', text: 'Review the patch to computeDelay() and look for other callers.', images: [] }, 0),
+        review({ kind: 'user', id: 'u1', text: REVIEW_PROMPT, images: [] }, 0),
         review({ kind: 'status', status: { state: 'running' } }),
         review({ kind: 'tool.start', toolCallId: 'c-search-1', title: 'Search', toolKind: 'search', rawInput: { pattern: 'computeDelay', path: 'packages' } }),
         review({ kind: 'tool.end', toolCallId: 'c-search-1', ok: true, output: '3 matches', fullOutputLength: 9, durationMs: 55 }),
@@ -266,7 +293,7 @@ function childSessions(now: number, parent: string): SessionSeed[] {
       session: sessionOf({ id: 's-timers', agent: 'opencode', cwd: RELAY, title: 'Find other real-timer tests', updatedAt: now - 8 * MINUTE, parent }),
       unseen: true,
       history: [
-        search({ kind: 'user', id: 'u1', text: 'Find other tests that rely on real timers.', images: [] }, 0),
+        search({ kind: 'user', id: 'u1', text: TIMERS_PROMPT, images: [] }, 0),
         search({ kind: 'status', status: { state: 'running' } }),
         search({ kind: 'tool.start', toolCallId: 'o-search-1', title: 'Search', toolKind: 'search', rawInput: { pattern: 'setTimeout', path: 'packages/client/test' } }),
         search({ kind: 'tool.end', toolCallId: 'o-search-1', ok: true, output: '2 matches', fullOutputLength: 9, durationMs: 60 }),
@@ -278,7 +305,7 @@ function childSessions(now: number, parent: string): SessionSeed[] {
       session: sessionOf({ id: 's-ci', agent: 'codex', cwd: RELAY, title: 'Reproduce in the CI image', updatedAt: now - 19 * MINUTE, parent }),
       unseen: true,
       history: [
-        repro({ kind: 'user', id: 'u1', text: 'Reproduce the failure inside the CI container image.', images: [] }, 0),
+        repro({ kind: 'user', id: 'u1', text: CI_PROMPT, images: [] }, 0),
         repro({ kind: 'status', status: { state: 'running' } }),
         repro({ kind: 'tool.start', toolCallId: 'x-run-1', title: 'Run', toolKind: 'execute', rawInput: { command: 'docker run ci-image pnpm test' } }),
         repro({ kind: 'tool.end', toolCallId: 'x-run-1', ok: false, output: 'docker: command not found', fullOutputLength: 25, durationMs: 90 }),

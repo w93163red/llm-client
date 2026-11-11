@@ -1,0 +1,28 @@
+.body { flex: 1; min-height: 0; padding: 10px 8px 16px; display: flex; flex-direction: column; gap: 4px; }
+.sec { display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 9px; }
+.secTitle { font-size: 13px; line-height: 24px; font-weight: 500; }
+.secSub { font-size: 12px; line-height: 16px; color: var(--label-tertiary); }
+.note { margin: 8px 9px 0; font-size: 12px; line-height: 17px; color: var(--label-caption); }
+.group { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+.task { display: flex; flex-direction: column; gap: 3px; padding: 7px 9px; border-radius: var(--r-md); color: inherit; text-decoration: none; min-width: 0; }
+.task:hover { background: var(--hover); }
+.t1, .t2 { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.t1 { font-size: 13px; line-height: 20px; }
+.t2 { font-size: 12px; line-height: 18px; color: var(--label-tertiary); }
+.title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.via { padding: 0 7px; border-radius: 999px; font-size: 11px; line-height: 17px; background: var(--bg-module); color: var(--label-secondary); }
+.state { white-space: nowrap; }
+.el { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.msg { display: flex; flex-direction: column; gap: 3px; padding: 7px 9px; border-radius: var(--r-md); }
+.msg:hover { background: var(--hover); }
+.route { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 18px; color: var(--label-secondary); min-width: 0; }
+.route svg { width: 12px; height: 12px; flex: none; color: var(--label-tertiary); }
+.party { display: inline-flex; align-items: center; gap: 5px; min-width: 0; color: inherit; text-decoration: none; }
+.party:hover .partyName { text-decoration: underline; }
+.partyName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 120px; }
+.when { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--label-tertiary); }
+.text { font-size: 13px; line-height: 18px; color: var(--label-primary); display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.st { font-size: 12px; line-height: 16px; color: var(--label-tertiary); }
+.msg[data-state="blocked"] .st { color: var(--warn); }
+.msg[data-state="failed"] .st { color: var(--error); }

@@ -35,7 +35,7 @@ describe('agent-comms over the HTTP API', () => {
 
     const teams = await api(server, 'GET', '/api/comms/teams')
     expect(teams.status).toBe(200)
-    expect(teams.json).toMatchObject({ teams: [{ id: lead, title: 'lead', depth: 0, children: [{ agent: 'fake', depth: 1, title: 'Assignment: pong', children: [] }] }] })
+    expect(teams.json).toMatchObject({ teams: [{ id: lead, title: 'lead', depth: 0, children: [{ agent: 'fake', depth: 1, title: 'Assignment: pong', via: 'assign', prompt: 'pong', children: [] }] }] })
     const messages = await api(server, 'GET', `/api/comms/messages?session=${lead}`)
     expect(messages.json).toMatchObject({ messages: [{ to: lead, kind: 'result', state: 'delivered', text: 'pong' }] })
     expect(await api(server, 'GET', '/api/comms/messages?session=nobody')).toEqual({ status: 200, json: { messages: [] } })
@@ -45,5 +45,19 @@ describe('agent-comms over the HTTP API', () => {
     if (!server) throw new Error('no server')
     const slot = await api(server, 'GET', '/api/slots/sessions.widget')
     expect(slot.json).toEqual({ slot: 'sessions.widget', entries: [{ plugin: 'agent-comms', id: 'bridge', order: 0, payload: {} }] })
+  })
+
+  it('contributes the Tasks and Messages panel tabs and the child-count chip', async () => {
+    if (!server) throw new Error('no server')
+    const tabs = await api(server, 'GET', '/api/slots/panel.tab')
+    expect(tabs.json).toEqual({
+      slot: 'panel.tab',
+      entries: [
+        { plugin: 'agent-comms', id: 'tasks', order: 10, payload: { label: 'Tasks' } },
+        { plugin: 'agent-comms', id: 'messages', order: 11, payload: { label: 'Messages' } },
+      ],
+    })
+    const chip = await api(server, 'GET', '/api/slots/sessions.children')
+    expect(chip.json).toEqual({ slot: 'sessions.children', entries: [{ plugin: 'agent-comms', id: 'children', order: 0, payload: { opens: 'agent-comms/tasks' } }] })
   })
 })

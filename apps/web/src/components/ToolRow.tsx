@@ -1,10 +1,13 @@
-import { Brain, FilePenLine, FileText, Globe, PanelRight, Repeat, Search, SquareTerminal, Trash2, Wrench, FolderInput } from 'lucide-react'
+import { Brain, FilePenLine, FileText, Globe, PanelRight, Repeat, Search, Send, SquareTerminal, Trash2, Wrench, FolderInput } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useState } from 'react'
-import type { ToolKind } from '@mishu/protocol'
+import type { AgentId, ToolKind } from '@mishu/protocol'
 import { diffsOf, isBackgroundShell, isRunning, summarizeTool } from '../conversation/derive.ts'
 import type { ToolBlock } from '../conversation/reducer.ts'
 import { formatElapsed, secondsBetween } from '../lib/format.ts'
+import { AGENT_NAMES } from '../sessions/agents.ts'
+import { delegationOf } from '../sessions/comms.ts'
+import { AgentTile } from './AgentTile.tsx'
 import { Disclosure } from './Disclosure.tsx'
 import { DiffCard } from './DiffCard.tsx'
 import { IconButton } from './IconButton.tsx'
@@ -25,14 +28,26 @@ const ICONS: Record<ToolKind, LucideIcon> = {
 
 const SHORT_OUTPUT = 24
 
+export interface ChildLink {
+  readonly id: string
+  readonly title: string
+  readonly agent: AgentId
+}
+
+function delegationTitle(via: 'handoff' | 'assign', agent: unknown): string {
+  const name = typeof agent === 'string' && Object.hasOwn(AGENT_NAMES, agent) ? AGENT_NAMES[agent as AgentId] : String(agent)
+  return `${via === 'handoff' ? 'Handoff' : 'Assign'} to ${name}`
+}
+
 export interface ToolRowProps {
   tool: ToolBlock
+  child?: ChildLink | undefined
   waitingForApproval: boolean
   now: number
   onOpenShells: () => void
 }
 
-export function ToolRow({ tool, waitingForApproval, now, onOpenShells }: ToolRowProps) {
+export function ToolRow({ tool, child, waitingForApproval, now, onOpenShells }: ToolRowProps) {
   const diffs = diffsOf(tool)
   const [toggled, setToggled] = useState<boolean | null>(null)
   const open = toggled ?? (diffs.length > 0 && !waitingForApproval)
@@ -41,9 +56,13 @@ export function ToolRow({ tool, waitingForApproval, now, onOpenShells }: ToolRow
   const shortOutput = tool.output !== '' && tool.output.length <= SHORT_OUTPUT && !tool.output.includes('\n')
   const hasBody = diffs.length > 0 || (tool.output !== '' && !shortOutput)
   const background = isBackgroundShell(tool) && running
+  const delegation = delegationOf(tool)
+  const agentArg = (tool.rawInput as { agent?: unknown } | null)?.agent
 
   const summaryText =
-    summary.kind === 'none' ? undefined : (
+    delegation !== null
+      ? delegation.prompt
+      : summary.kind === 'none' ? undefined : (
       <span className={summary.kind === 'path' ? styles['path'] : summary.kind === 'command' ? styles['command'] : undefined}>
         {summary.text}
         {waitingForApproval ? ', waiting for approval' : ''}
@@ -54,12 +73,21 @@ export function ToolRow({ tool, waitingForApproval, now, onOpenShells }: ToolRow
     <Disclosure
       testId="tool-row"
       status={tool.status}
-      icon={ICONS[tool.toolKind]}
-      title={tool.title === '' ? tool.toolKind : tool.title}
+      icon={delegation === null ? ICONS[tool.toolKind] : Send}
+      title={delegation === null ? (tool.title === '' ? tool.toolKind : tool.title) : delegationTitle(delegation.via, agentArg)}
       summary={summaryText ?? (waitingForApproval ? 'waiting for approval' : undefined)}
       {...(shortOutput && diffs.length === 0 ? { meta: tool.output } : {})}
       {...(diffs.length > 0 ? { counts: { added: diffs.reduce((n, d) => n + d.added, 0), removed: diffs.reduce((n, d) => n + d.removed, 0) } } : {})}
-      {...(background
+      {...(child !== undefined
+        ? {
+            end: (
+              <a className={styles['child']} href={`#/sessions/${encodeURIComponent(child.id)}`} title={`Open ${child.title}`} data-testid="child-link" data-session-id={child.id}>
+                <AgentTile agent={child.agent} size="sm" />
+                Open session
+              </a>
+            ),
+          }
+        : background
         ? {
             end: (
               <>
