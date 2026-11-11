@@ -31,10 +31,10 @@ async function stateDir(): Promise<string> {
   return dir
 }
 
-function start(dir?: string): Harness {
+function start(dir?: string, env: Record<string, string> = {}): Harness {
   const child = spawn(process.execPath, [FAKE_AGENT_ENTRY], {
     stdio: ['pipe', 'pipe', 'inherit'],
-    env: { ...process.env, ...(dir ? { MISHU_FAKE_AGENT_STATE_DIR: dir } : {}) },
+    env: { ...process.env, ...(dir ? { MISHU_FAKE_AGENT_STATE_DIR: dir } : {}), ...env },
   })
   children.push(child)
   const updates: SessionUpdate[] = []
@@ -159,6 +159,16 @@ describe('fake agent', () => {
     expect(stop).toBe('end_turn')
     expect(Date.now() - started).toBeGreaterThanOrEqual(1900)
     expect(h.updates.filter((u) => u.sessionUpdate === 'agent_message_chunk').length).toBe(10)
+  })
+
+  it('takes the pause between slow chunks from MISHU_FAKE_AGENT_SLOW_CHUNK_MS', async () => {
+    const h = start(undefined, { MISHU_FAKE_AGENT_SLOW_CHUNK_MS: '300' })
+    const id = await h.newSession()
+    const started = Date.now()
+
+    await h.prompt(id, 'slow')
+
+    expect(Date.now() - started).toBeGreaterThanOrEqual(2900)
   })
 
   it('replays history with the original message ids when a new process loads the session', async () => {
