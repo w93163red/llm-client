@@ -56,7 +56,7 @@ $S/wait-status.sh $ID idle
 $S/sse.sh $ID pong 2
 ```
 
-The features cover: sessions, prompt streaming, permissions, SSE resume, agents registry, and real Codex.
+The features cover: sessions, prompt streaming, permissions, SSE resume, agents registry, the data-dir lock, and real Codex.
 
 ## Real Codex
 

@@ -1,15 +1,15 @@
 ---------------------------- MODULE SkillReview ----------------------------
 EXTENDS Naturals, Sequences, FiniteSets
 
-CONSTANTS Sessions, Threshold, MaxCount, Break, Exclude
+CONSTANTS Sessions, Threshold, MaxCount, Break, FailedTurnCountsAsDue
 
 Breaks == {"none", "reset-after-snapshot", "restore-at-end", "no-cancel-after-start",
-           "no-restore-agent-cancel", "no-running-guard", "no-timer", "keep-timer-on-close"}
+           "no-restore-agent-cancel", "no-running-guard", "no-timer", "keep-timer-on-close",
+           "cancel-in-conclude", "inline-ignores-interruption",
+           "close-ignores-starting-side", "inline-failure-not-restored",
+           "inline-starts-while-busy"}
 
-Findings == {"inline-runs-after-interruption", "inline-failure", "message-during-conclude",
-             "job-queued-during-review", "close-before-side-turn"}
-
-ASSUME Break \in Breaks /\ Threshold \in 1..MaxCount /\ Exclude \subseteq Findings
+ASSUME Break \in Breaks /\ Threshold \in 1..MaxCount /\ FailedTurnCountsAsDue \in BOOLEAN
 
 ExecuteSlots == IF Break = "no-running-guard" THEN {1, 2} ELSE {1}
 NoSlot == 0
@@ -34,7 +34,7 @@ TypeOK ==
   /\ x.jobCalls \in [Sessions -> Counts]
   /\ x.deadlinePassed \in [Sessions -> BOOLEAN]
   /\ x.run \in [ExecuteSlots -> [pc : Pcs, s : Sessions, n : Counts, style : {"inline", "side"},
-                         interruption : {"none", "user", "agent"}, hasSide : BOOLEAN]]
+                         interruption : {"none", "user", "agent", "closed"}, hasSide : BOOLEAN]]
   /\ x.running \in ExecuteSlots \cup {NoSlot}
   /\ x.sideLive \in [ExecuteSlots -> BOOLEAN] /\ x.sideCancel \in [ExecuteSlots -> BOOLEAN]
   /\ x.timer \in BOOLEAN /\ x.enabled \in BOOLEAN /\ x.style \in {"inline", "side"}
@@ -64,12 +64,13 @@ Begin(y, i, r) ==
 Pump(y) ==
   IF (y.running # NoSlot /\ Break # "no-running-guard") \/ y.closed THEN y
   ELSE IF ~y.enabled THEN [y EXCEPT !.queue = <<>>, !.deadlinePassed = [s \in Sessions |-> FALSE]]
-  ELSE LET waits == y.style = "side" /\ Busy(y)
-           ready == {i \in 1..Len(y.queue) : ~waits \/ y.deadlinePassed[y.queue[i]]}
+  ELSE LET waitsForIdle == y.style = "side" /\ Busy(y)
+           waitsForItsSession(s) == y.style = "inline" /\ y.status[s] = "busy" /\ Break # "inline-starts-while-busy"
+           ready == {i \in 1..Len(y.queue) : (~waitsForIdle \/ y.deadlinePassed[y.queue[i]]) /\ ~waitsForItsSession(y.queue[i])}
            free == {r \in ExecuteSlots : y.run[r].pc = "none"}
        IN IF ready # {} /\ free # {}
             THEN Begin([y EXCEPT !.timer = FALSE], Min(ready), Min(free))
-            ELSE [y EXCEPT !.timer = Len(y.queue) > 0 /\ Break # "no-timer"]
+            ELSE [y EXCEPT !.timer = waitsForIdle /\ Len(y.queue) > 0 /\ Break # "no-timer"]
 Enqueue(y, s) ==
   IF s \in Range(y.queue) THEN [y EXCEPT !.jobCalls[s] = y.count[s]]
   ELSE [y EXCEPT !.queue = Append(y.queue, s), !.jobCalls[s] = y.count[s], !.deadlinePassed[s] = FALSE]
@@ -77,7 +78,9 @@ Enqueue(y, s) ==
 RestoresCount(R, failure) ==
   CASE Break = "restore-at-end" -> R.interruption # "none" \/ (failure /\ R.style # "inline")
     [] Break = "no-restore-agent-cancel" -> R.interruption = "none" /\ failure /\ R.style # "inline"
-    [] OTHER -> R.interruption # "user" /\ (R.interruption = "agent" \/ (failure /\ R.style # "inline"))
+    [] Break = "inline-failure-not-restored" ->
+         R.interruption \notin {"user", "closed"} /\ (R.interruption = "agent" \/ (failure /\ R.style # "inline"))
+    [] OTHER -> R.interruption \notin {"user", "closed"} /\ (R.interruption = "agent" \/ failure)
 
 LoggedAsRun(R, failure) == ~failure /\ R.interruption = "none"
 
@@ -91,16 +94,13 @@ Settle(y, r, failure) ==
 
 CancelRunning(y, s) ==
   LET r == y.running IN
-  IF r = NoSlot \/ y.run[r].s # s THEN y
+  IF r = NoSlot \/ y.run[r].s # s \/ (y.run[r].pc = "conclude" /\ Break # "cancel-in-conclude") THEN y
   ELSE LET y1 == [y EXCEPT !.run[r].interruption = "user"]
            y2 == IF Break = "restore-at-end" THEN y1 ELSE [y1 EXCEPT !.count[s] = y.run[r].n]
        IN IF y.run[r].hasSide THEN [y2 EXCEPT !.sideCancel[r] = y.sideLive[r] \/ y.sideCancel[r]] ELSE y2
 
 UserSend(s) ==
   /\ x.status[s] \in {"idle", "failed"}
-  /\ ~("message-during-conclude" \in Exclude /\ \E r \in ExecuteSlots : x.run[r].pc = "conclude" /\ x.run[r].s = s)
-  /\ ~("inline-runs-after-interruption" \in Exclude
-       /\ \E r \in ExecuteSlots : x.run[r].pc \in {"snapshot", "inlinePrompt"} /\ x.run[r].style = "inline" /\ x.run[r].s = s)
   /\ LET y == [x EXCEPT !.status[s] = "busy", !.reviewTurn[s] = FALSE]
      IN x' = IF x.closed THEN y ELSE CancelRunning(y, s)
 ToolCall(s) ==
@@ -109,9 +109,6 @@ ToolCall(s) ==
                     !.callsNoLoggedReviewCovered[s] = Cap(@ + 1), !.callsSinceLatestReviewBegan[s] = Cap(@ + 1)]
 TurnEnd(s, reason) ==
   /\ x.status[s] = "busy"
-  /\ ~("job-queued-during-review" \in Exclude
-       /\ \E r \in ExecuteSlots : x.run[r].pc \in {"snapshot", "inlinePrompt", "sideStart"} /\ x.run[r].s = s
-                         /\ x.run[r].interruption = "none")
   /\ LET y == [x EXCEPT !.status[s] = "idle", !.reviewTurn[s] = FALSE]
          due == ~x.reviewTurn[s] /\ reason = "end_turn" /\ x.count[s] >= Threshold
          y1 == IF x.closed THEN y
@@ -120,10 +117,11 @@ TurnEnd(s, reason) ==
      IN x' = IF x.reviewTurn[s] /\ waiting # {} THEN Settle(y1, Min(waiting), FALSE) ELSE y1
 TurnFail(s) ==
   /\ x.status[s] = "busy"
-  /\ ~("inline-failure" \in Exclude /\ x.reviewTurn[s])
   /\ LET y == [x EXCEPT !.status[s] = "failed", !.reviewTurn[s] = FALSE]
+         due == FailedTurnCountsAsDue /\ ~x.reviewTurn[s] /\ x.count[s] >= Threshold
+         y1 == IF x.closed THEN y ELSE Pump(IF due /\ x.enabled THEN Enqueue(y, s) ELSE y)
          waiting == {r \in ExecuteSlots : x.run[r].pc = "inlineDone" /\ x.run[r].s = s}
-     IN x' = IF x.reviewTurn[s] /\ waiting # {} THEN Settle(y, Min(waiting), TRUE) ELSE y
+     IN x' = IF x.reviewTurn[s] /\ waiting # {} THEN Settle(y1, Min(waiting), TRUE) ELSE y1
 
 AfterSnapshot(r) ==
   /\ x.run[r].pc = "snapshot"
@@ -135,14 +133,17 @@ AfterSnapshot(r) ==
 InlinePrompt(r) ==
   /\ x.run[r].pc = "inlinePrompt"
   /\ LET s == x.run[r].s IN
-     IF x.status[s] = "busy" THEN x' = Settle(x, r, TRUE)
+     IF x.run[r].interruption # "none" /\ Break # "inline-ignores-interruption" THEN x' = Settle(x, r, FALSE)
+     ELSE IF x.status[s] = "busy" THEN x' = Settle(x, r, TRUE)
      ELSE x' = [x EXCEPT !.status[s] = "busy", !.reviewTurn[s] = TRUE,
                          !.count[s] = IF x.closed THEN @ ELSE 0, !.callsSinceLatestReviewBegan[s] = 0,
                          !.run[r].pc = "inlineDone"]
 SideStart(r) ==
   /\ x.run[r].pc = "sideStart"
   /\ x' = [x EXCEPT !.sideLive[r] = TRUE, !.run[r].hasSide = TRUE, !.run[r].pc = "awaitDone",
-                    !.sideCancel[r] = x.run[r].interruption = "user" /\ Break # "no-cancel-after-start"]
+                    !.sideCancel[r] = Break # "no-cancel-after-start"
+                                      /\ IF Break = "close-ignores-starting-side" THEN x.run[r].interruption = "user"
+                                         ELSE x.run[r].interruption # "none"]
 SideStartFail(r) ==
   /\ x.run[r].pc = "sideStart"
   /\ x' = Settle(x, r, TRUE)
@@ -170,10 +171,11 @@ TimerFire ==
   /\ x' = Pump([x EXCEPT !.timer = FALSE])
 Close ==
   /\ ~x.closed
-  /\ ~("close-before-side-turn" \in Exclude /\ \E r \in ExecuteSlots : x.run[r].pc \in {"snapshot", "sideStart"} /\ x.run[r].style = "side")
   /\ LET r == x.running
          y == [x EXCEPT !.closed = TRUE, !.timer = IF Break = "keep-timer-on-close" THEN @ ELSE FALSE]
-     IN x' = IF r # NoSlot /\ x.run[r].hasSide THEN [y EXCEPT !.sideCancel[r] = x.sideLive[r] \/ @] ELSE y
+         stoppable == r # NoSlot /\ x.run[r].pc \in {"snapshot", "inlinePrompt", "sideStart", "awaitDone"}
+         y1 == IF stoppable THEN [y EXCEPT !.run[r].interruption = IF @ = "none" THEN "closed" ELSE @] ELSE y
+     IN x' = IF r # NoSlot /\ x.run[r].hasSide THEN [y1 EXCEPT !.sideCancel[r] = x.sideLive[r] \/ @] ELSE y1
 
 UserActions ==
   \/ \E s \in Sessions : UserSend(s) \/ ToolCall(s) \/ TurnFail(s)
@@ -214,7 +216,10 @@ CloseClearsTimer == x.closed => ~x.timer
 
 CloseCancelsSideTurn == x.closed => \A r \in ExecuteSlots : x.sideLive[r] => x.sideCancel[r]
 
+WaitsForItsSession(s) == x.style = "inline" /\ x.status[s] = "busy"
+
 QueuedJobStarts ==
   \A s \in Sessions :
-    (s \in Range(x.queue) /\ x.enabled /\ ~x.closed) ~> (s \notin Range(x.queue) \/ ~x.enabled \/ x.closed)
+    (s \in Range(x.queue) /\ x.enabled /\ ~x.closed /\ ~WaitsForItsSession(s))
+      ~> (s \notin Range(x.queue) \/ ~x.enabled \/ x.closed \/ WaitsForItsSession(s))
 =============================================================================

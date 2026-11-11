@@ -78,6 +78,17 @@ const mutants: readonly Mutant[] = [
     /\ UNCHANGED <<shell, cancelled, lockHolder, gen, current, node, lifeline, exited, ready, failures>>`,
   },
   {
+    name: 'no-server-lock',
+    codeBreak: 'createMishuServer does not call acquireDataDirLock before it opens the store',
+    property: 'OneServerPerDataDir',
+    temporal: false,
+    from: String.raw`    /\ node[n] = "starting"
+    /\ \A m \in Nodes : node[m] \notin Holding
+`,
+    to: String.raw`    /\ node[n] = "starting"
+`,
+  },
+  {
     name: 'no-restart',
     codeBreak: 'loop returns after the first runOnce instead of restarting',
     property: 'RestartAfterDeath',

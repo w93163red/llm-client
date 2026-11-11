@@ -33,11 +33,14 @@ interface Job {
   readonly queuedAt: number
 }
 
-type Interruption = 'user-message' | 'agent-cancelled'
+type Interruption = 'user-message' | 'agent-cancelled' | 'closed'
+
+type Phase = 'snapshot' | 'prompting' | 'concluding'
 
 interface Running {
   readonly session: string
   readonly toolCalls: number
+  phase: Phase
   side: SideTurn | null
   interruption: Interruption | null
 }
@@ -46,14 +49,15 @@ const LOG_LIMIT = 200
 const READ_ONLY_KINDS = new Set(['read', 'search', 'think', 'fetch'])
 const NON_INTERACTIVE_MODES = new Set(['headless', 'scheduled'])
 
-function shouldRestoreToolCalls(interruption: Interruption | null, style: ReviewLogEntry['style'], failed: boolean): boolean {
+function shouldRestoreToolCalls(interruption: Interruption | null, failed: boolean): boolean {
   switch (interruption) {
     case 'user-message':
+    case 'closed':
       return false
     case 'agent-cancelled':
       return true
     case null:
-      return failed && style !== 'inline'
+      return failed
   }
 }
 
@@ -152,7 +156,7 @@ export class Reviewer implements SkillReviewService {
     this.#closed = true
     this.#stopObserving?.()
     clearTimeout(this.#timer)
-    void this.#cancelSide(this.#running?.side)
+    void this.#stopForClose()
   }
 
   settings(): ReviewSettings {
@@ -268,8 +272,8 @@ export class Reviewer implements SkillReviewService {
     return true
   }
 
-  #busy(): boolean {
-    return this.#sessions.list().some((s) => s.status === 'running' || s.status === 'needs-permission')
+  #busy(session?: string): boolean {
+    return this.#sessions.list().some((s) => (session === undefined || s.id === session) && (s.status === 'running' || s.status === 'needs-permission'))
   }
 
   #pump(): void {
@@ -281,6 +285,7 @@ export class Reviewer implements SkillReviewService {
     clearTimeout(this.#timer)
     let nextWake = Infinity
     for (const job of this.#jobs.values()) {
+      if (this.#settings.style === 'inline' && this.#busy(job.session)) continue
       const waits = this.#settings.style === 'fork' && this.#settings.waitUntilIdle && this.#busy()
       const deadline = job.queuedAt + this.#idleFallbackMs
       if (waits && this.#clock() < deadline) {
@@ -288,7 +293,7 @@ export class Reviewer implements SkillReviewService {
         continue
       }
       this.#jobs.delete(job.session)
-      this.#running = { session: job.session, toolCalls: job.toolCalls, side: null, interruption: null }
+      this.#running = { session: job.session, toolCalls: job.toolCalls, phase: 'snapshot', side: null, interruption: null }
       void this.#execute(job).finally(() => {
         this.#running = null
         this.#pump()
@@ -300,10 +305,18 @@ export class Reviewer implements SkillReviewService {
 
   async #cancelRunning(tracker: SessionTracker): Promise<void> {
     const running = this.#running
-    if (!running) return
+    if (!running || running.phase === 'concluding') return
     running.interruption = 'user-message'
     tracker.restore(running.toolCalls)
     await this.#cancelSide(running.side)
+  }
+
+  #stopForClose(): Promise<void> {
+    const running = this.#running
+    if (running === null || running.phase === 'concluding') return Promise.resolve()
+    if (running.phase === 'prompting' && running.side === null) return Promise.resolve()
+    running.interruption ??= 'closed'
+    return this.#cancelSide(running.side)
   }
 
   async #cancelSide(side: SideTurn | null | undefined): Promise<void> {
@@ -347,10 +360,14 @@ export class Reviewer implements SkillReviewService {
     let failure: string | null = null
     try {
       if (style === 'inline') {
-        const turn = await this.#sessions.prompt(job.session, prompt, REVIEW_DISPLAY, 'skill-review')
-        const result = await turn.done
-        if (result.kind === 'failed') failure = result.message
-        reply = finalReply(this.#sessions.events(job.session).slice(marker))
+        await this.#sessions.load(job.session)
+        if (running.interruption === null) {
+          running.phase = 'prompting'
+          const turn = await this.#sessions.prompt(job.session, prompt, REVIEW_DISPLAY, 'skill-review')
+          const result = await turn.done
+          if (result.kind === 'failed') failure = result.message
+          reply = finalReply(this.#sessions.events(job.session).slice(marker))
+        }
       } else {
         const side = await this.#sessions.sideTurn(job.session, {
           prompt,
@@ -359,7 +376,8 @@ export class Reviewer implements SkillReviewService {
           ...(settings.reviewModel === null ? {} : { model: settings.reviewModel }),
         })
         running.side = side
-        if (running.interruption === 'user-message') await this.#cancelSide(side)
+        running.phase = 'prompting'
+        if (running.interruption !== null) await this.#cancelSide(side)
         const result = await side.done
         if (result.kind === 'failed') failure = result.message
         reply = finalReply(side.events)
@@ -368,7 +386,8 @@ export class Reviewer implements SkillReviewService {
     } catch (error) {
       failure = errorText(error)
     }
-    if (shouldRestoreToolCalls(running.interruption, style, failure !== null)) tracker.restore(job.toolCalls)
+    running.phase = 'concluding'
+    if (shouldRestoreToolCalls(running.interruption, failure !== null)) tracker.restore(job.toolCalls)
     await this.#conclude(job, view, style, before, reply, failure, running.interruption)
   }
 
