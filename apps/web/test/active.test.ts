@@ -1,7 +1,6 @@
-import { Session } from '@mishu/protocol'
+import { Session, SessionView } from '@mishu/protocol'
 import { describe, expect, it } from 'vitest'
-import { SessionSummary } from '../src/api/types.ts'
-import type { LiveStatus } from '../src/api/types.ts'
+import type { LiveStatus } from '@mishu/protocol'
 import { activeSessions, activeSubtitle } from '../src/sessions/active.ts'
 
 const BASE = Date.parse('2026-11-10T12:00:00.000Z')
@@ -10,9 +9,9 @@ function session(
   id: string,
   status: LiveStatus,
   over: { unseen?: boolean; parent?: string; created?: number; updated?: number; archived?: boolean; agent?: string; cwd?: string } = {},
-): SessionSummary {
+): SessionView {
   const iso = (offsetMin: number) => new Date(BASE + offsetMin * 60_000).toISOString()
-  return SessionSummary.parse({
+  return SessionView.parse({
     ...Session.parse({
       id,
       agent: over.agent ?? 'claude',

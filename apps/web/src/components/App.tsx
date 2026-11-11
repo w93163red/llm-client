@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { PermissionOptionKind } from '@mishu/protocol'
+import type { PermissionOptionKind, SessionView, SlotEntryView } from '@mishu/protocol'
 import type { Api } from '../api/client.ts'
-import type { SessionSummary } from '../api/types.ts'
 import { cx } from '../lib/cx.ts'
 import { defaultSession } from '../sessions/active.ts'
 import { ApiProvider } from '../state/api-context.tsx'
-import { useRouteSession } from '../state/route.ts'
+import { useRoute } from '../state/route.ts'
 import { useSessions } from '../state/useSessions.ts'
 import { useNow } from '../state/useNow.ts'
 import { useTheme } from '../state/theme.ts'
@@ -13,26 +12,33 @@ import { useConversation } from '../state/useConversation.ts'
 import { useSlot } from '../state/useSlot.ts'
 import { Conversation } from './Conversation.tsx'
 import { MainHeader } from './MainHeader.tsx'
+import { NewSession } from './NewSession.tsx'
 import { Rail } from './Rail.tsx'
 import { Sidebar } from './Sidebar.tsx'
 import { SidePanel, SUBAGENT_PREFIX } from './SidePanel.tsx'
-import { FALLBACK_PANEL_TABS, FALLBACK_WIDGETS, WidgetSlot } from './slots.tsx'
+import { BUILTIN_PANEL_TABS, WidgetSlot } from './slots.tsx'
 import styles from './App.module.css'
+
+const NO_ENTRIES: readonly SlotEntryView[] = []
 
 export function App({ api }: { api: Api }) {
   const [theme, cycleTheme] = useTheme()
-  const { sessions, error, refresh } = useSessions(api)
+  const { sessions, loaded, error, refresh } = useSessions(api)
   const now = useNow(1000)
-  const widgets = useSlot(api, 'sessions.widget', FALLBACK_WIDGETS)
-  const [routeId, select] = useRouteSession()
+  const widgets = useSlot(api, 'sessions.widget', NO_ENTRIES)
+  const { route, select, startNew } = useRoute()
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [panelOpen, setPanelOpen] = useState(true)
   const [panelTab, setPanelTab] = useState('core/shells')
   const [subagentIds, setSubagentIds] = useState<readonly string[]>([])
-  const panelTabs = useSlot(api, 'panel.tab', FALLBACK_PANEL_TABS)
+  const panelTabs = useSlot(api, 'panel.tab', BUILTIN_PANEL_TABS)
 
-  const selected: SessionSummary | null =
-    sessions.find((session) => session.id === routeId) ?? (routeId === null ? defaultSession(sessions) : null)
+  const creating = route.kind === 'new' || (route.kind === 'none' && loaded && sessions.length === 0)
+  const selected: SessionView | null = creating
+    ? null
+    : route.kind === 'session'
+      ? (sessions.find((session) => session.id === route.id) ?? null)
+      : defaultSession(sessions)
 
   const conversation = useConversation(api, selected?.id ?? null)
 
@@ -42,12 +48,10 @@ export function App({ api }: { api: Api }) {
     void api.markSeen(markSeen).then(refresh)
   }, [api, markSeen, refresh])
 
-  const newSession = useCallback(async () => {
-    if (selected === null) return
-    const created = await api.createSession({ agent: selected.agent, cwd: selected.cwd })
+  const started = useCallback(async (session: SessionView) => {
     await refresh()
-    select(created.id)
-  }, [api, refresh, select, selected])
+    select(session.id)
+  }, [refresh, select])
 
   const selectedId = selected?.id ?? null
 
@@ -56,7 +60,7 @@ export function App({ api }: { api: Api }) {
     setPanelOpen(true)
   }, [])
 
-  const openChildren = useCallback((parent: SessionSummary) => {
+  const openChildren = useCallback((parent: SessionView) => {
     const kids = sessions.filter((session) => session.parent === parent.id)
     const first = kids.find((kid) => kid.status === 'running' || kid.status === 'needs-permission') ?? kids[0]
     setSubagentIds((known) => [...known, ...kids.map((kid) => kid.id).filter((id) => !known.includes(id))])
@@ -85,12 +89,13 @@ export function App({ api }: { api: Api }) {
 
   return (
     <ApiProvider api={api}>
-      <div className={cx(styles['app'], !sidebarOpen && styles['noSidebar'], !panelOpen && styles['noPanel'])}>
+      <div className={cx(styles['app'], !sidebarOpen && styles['noSidebar'], !(panelOpen && selected !== null) && styles['noPanel'])}>
         <Rail theme={theme} onCycleTheme={cycleTheme} />
         <Sidebar
           sessions={sessions}
           error={error}
           selectedId={selected?.id ?? null}
+          drafting={creating}
           now={now}
           footer={<WidgetSlot entries={widgets} />}
           onSelect={select}
@@ -103,13 +108,16 @@ export function App({ api }: { api: Api }) {
             title={conversation.title}
             sidebarOpen={sidebarOpen}
             panelOpen={panelOpen}
-            onNewSession={() => void newSession()}
+            drafting={creating}
+            onNewSession={startNew}
             onShowSidebar={() => { setSidebarOpen(true) }}
             onTogglePanel={() => { setPanelOpen(!panelOpen) }}
             onOpenReview={() => { showTab('core/review') }}
           />
-          {selected === null ? (
-            <div className={styles['blank']}>Select a session</div>
+          {creating ? (
+            <NewSession api={api} sessions={sessions} onCreated={(session) => void started(session)} />
+          ) : selected === null ? (
+            <div className={styles['blank']}>{loaded ? 'Session not found' : 'Loading sessions'}</div>
           ) : (
             <Conversation
               session={selected}

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createHttpApi } from '../src/api/client.ts'
+import { ApiRequestError, createHttpApi } from '../src/api/client.ts'
 import { mockRequested } from '../src/api/index.ts'
-import { eventStream } from './fixtures.ts'
+import { eventStream, summary } from './fixtures.ts'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -36,8 +36,30 @@ describe('http api', () => {
     await expect(createHttpApi().cancel('s1')).rejects.toThrow('POST /api/sessions/s1/cancel failed with 500')
   })
 
+  it('surfaces the server error code and message from the ApiError body', async () => {
+    const body = { error: { code: 'agent-unavailable', message: 'codex is not installed' } }
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify(body), { status: 502 }))))
+    const failure = await createHttpApi().createSession({ agent: 'codex', cwd: '/work' }).catch((error: unknown) => error)
+    expect(failure).toBeInstanceOf(ApiRequestError)
+    expect(failure).toMatchObject({ message: 'codex is not installed', status: 502, code: 'agent-unavailable' })
+  })
+
+  it('reads sessions, agents and slot entries out of their response envelopes', async () => {
+    const view = summary('s1', 'Hello', 'running', { runningAgo: 5 })
+    stubFetch({ sessions: [view] })
+    expect(await createHttpApi().listSessions()).toEqual([view])
+
+    const agent = { id: 'fake', command: 'node', args: [], envDropPatterns: [], strictMode: { via: 'agent-config' }, installed: true }
+    stubFetch({ agents: [agent] })
+    expect(await createHttpApi().listAgents()).toEqual([agent])
+
+    const entry = { plugin: 'core', id: 'shells', order: 0, payload: { label: 'Shells' } }
+    stubFetch({ slot: 'panel.tab', entries: [entry] })
+    expect(await createHttpApi().slot('panel.tab')).toEqual([entry])
+  })
+
   it('rejects a session list that does not match the contract', async () => {
-    stubFetch([{ id: 's1' }])
+    stubFetch({ sessions: [{ id: 's1' }] })
     await expect(createHttpApi().listSessions()).rejects.toThrow()
   })
 })

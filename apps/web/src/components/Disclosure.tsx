@@ -16,13 +16,14 @@ export interface DisclosureProps {
   tone?: 'running' | 'stopped' | 'error' | undefined
   expandable: boolean
   testId?: string
+  status?: string
   children?: ReactNode
 }
 
-export function Disclosure({ icon: Icon, title, summary, meta, counts, end, open, onToggle, tone, expandable, testId, children }: DisclosureProps) {
+export function Disclosure({ icon: Icon, title, summary, meta, counts, end, open, onToggle, tone, expandable, testId, status, children }: DisclosureProps) {
   const shimmer = tone === 'running' ? styles['shimmer'] : undefined
   return (
-    <div className={styles['wrap']} data-testid={testId}>
+    <div className={styles['wrap']} data-testid={testId} data-status={status}>
       <div className={cx(styles['row'], open && styles['open'], tone === 'stopped' && styles['stopped'], tone === 'error' && styles['error'])}>
         <button type="button" className={styles['main']} aria-expanded={expandable ? open : undefined} onClick={expandable ? onToggle : undefined}>
           <span className={styles['lead']}>

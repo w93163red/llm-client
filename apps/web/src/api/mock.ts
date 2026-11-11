@@ -1,9 +1,8 @@
-import { AgentRegistryEntry, Session, SessionId, TranscriptEvent } from '@mishu/protocol'
-import type { AgentId, SlotName } from '@mishu/protocol'
+import { AgentInfo, Session, SessionId, TranscriptEvent } from '@mishu/protocol'
+import type { AgentId, CreateSessionRequest, LiveStatus, PermissionAnswerRequest, SessionView, SlotEntryView, SlotName } from '@mishu/protocol'
 import type { Api, EventStreamHandlers } from './client.ts'
 import { seedScenario } from './mock-scenario.ts'
 import type { NewEvent, ScriptControls, SessionSeed } from './mock-scenario.ts'
-import type { CreateSessionRequest, LiveStatus, PermissionAnswer, SessionSummary, SlotContribution } from './types.ts'
 
 export interface MockSession {
   readonly base: Session
@@ -26,23 +25,19 @@ export interface MockClock {
 const WORDS_PER_CHUNK = 3
 const CHUNK_MS = 70
 
-const AGENTS: AgentRegistryEntry[] = (['claude', 'codex', 'opencode', 'dsh'] as const).map((id) =>
-  AgentRegistryEntry.parse({
+const AGENTS: AgentInfo[] = (['claude', 'codex', 'opencode', 'dsh'] as const).map((id) =>
+  AgentInfo.parse({
     id,
     command: id,
     args: [],
-    envDrop: [],
+    envDropPatterns: [],
     strictMode: { via: 'session-mode', modeId: 'default' },
+    installed: id !== 'dsh',
   }),
 )
 
-const SLOT_TABLE: Partial<Record<SlotName, SlotContribution[]>> = {
-  'panel.tab': [
-    { plugin: 'core', id: 'shells', payload: { label: 'Shells' } },
-    { plugin: 'core', id: 'review', payload: { label: 'Review' } },
-    { plugin: 'core', id: 'files', payload: { label: 'Files' } },
-  ],
-  'sessions.widget': [{ plugin: 'agent-comms', id: 'bridge', payload: {} }],
+const SLOT_TABLE: Partial<Record<SlotName, SlotEntryView[]>> = {
+  'sessions.widget': [{ plugin: 'agent-comms', id: 'bridge', order: 0, payload: {} }],
 }
 
 export const realClock: MockClock = {
@@ -116,7 +111,7 @@ export function createMockApi(clock: MockClock = realClock): Api {
     return m.failed ? 'failed' : 'idle'
   }
 
-  function summarize(m: MockSession): SessionSummary {
+  function summarize(m: MockSession): SessionView {
     const last = m.events.at(-1)
     return {
       ...m.base,
@@ -185,7 +180,7 @@ export function createMockApi(clock: MockClock = realClock): Api {
       if (m.running) push(m, { kind: 'status', status: { state: 'idle', stopReason: 'cancelled' } })
       return Promise.resolve()
     },
-    answerPermission(id, answer: PermissionAnswer) {
+    answerPermission(id, answer: PermissionAnswerRequest) {
       const m = get(id)
       push(m, { kind: 'permission.resolved', requestId: answer.requestId, outcome: { outcome: 'selected', kind: answer.kind } })
       const allowed = answer.kind === 'allow_once' || answer.kind === 'allow_always'

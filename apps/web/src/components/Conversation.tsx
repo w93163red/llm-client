@@ -1,5 +1,4 @@
-import type { PermissionOptionKind } from '@mishu/protocol'
-import type { SessionSummary } from '../api/types.ts'
+import type { PermissionOptionKind, SessionView } from '@mishu/protocol'
 import type { ConversationState } from '../conversation/reducer.ts'
 import { ApprovalCard } from './ApprovalCard.tsx'
 import { Composer } from './Composer.tsx'
@@ -7,7 +6,7 @@ import { Transcript } from './Transcript.tsx'
 import styles from './Conversation.module.css'
 
 export interface ConversationProps {
-  session: SessionSummary
+  session: SessionView
   state: ConversationState
   now: number
   onOpenShells: () => void
