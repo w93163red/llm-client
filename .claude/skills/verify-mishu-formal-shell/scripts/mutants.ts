@@ -133,7 +133,7 @@ for (const mutant of picked) {
       '',
     ].join('\n'),
   )
-  const run = spawnSync('sh', [join(repo, 'scripts/verify/formal/tlc.sh'), join(dir, 'ShellSupervisor.tla')], {
+  const run = spawnSync(join(repo, 'scripts/verify/formal/tlc.sh'), [join(dir, 'ShellSupervisor.tla')], {
     cwd: dir,
     encoding: 'utf8',
   })

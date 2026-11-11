@@ -15,14 +15,14 @@ status=0
 pass() { echo "PASS $*" | tee -a "$EVID/run.log"; }
 fail() { echo "FAIL $*" | tee -a "$EVID/run.log"; status=1; }
 
-sh "$TLC" "$MODEL/ShellSupervisor.tla" "$MODEL/ShellSupervisor.cfg" >"$EVID/tlc-supervisor.out" 2>&1 || true
+"$TLC" "$MODEL/ShellSupervisor.tla" "$MODEL/ShellSupervisor.cfg" >"$EVID/tlc-supervisor.out" 2>&1 || true
 if grep -q "Model checking completed. No error has been found." "$EVID/tlc-supervisor.out"; then
   pass "ShellSupervisor: $(grep -E '^[0-9]+ states generated' "$EVID/tlc-supervisor.out")"
 else
   fail "ShellSupervisor: read $EVID/tlc-supervisor.out with /statechart"
 fi
 
-sh "$TLC" "$MODEL/ShellSupervisor.tla" "$MODEL/ShellSupervisorDataDir.cfg" >"$EVID/tlc-data-dir.out" 2>&1 || true
+"$TLC" "$MODEL/ShellSupervisor.tla" "$MODEL/ShellSupervisorDataDir.cfg" >"$EVID/tlc-data-dir.out" 2>&1 || true
 if grep -q "Invariant OneNodePerDataDir is violated" "$EVID/tlc-data-dir.out"; then
   pass "known finding F1 still reproduces: a killed shell's Node outlives the flock (see SKILL.md, Findings)"
 else
