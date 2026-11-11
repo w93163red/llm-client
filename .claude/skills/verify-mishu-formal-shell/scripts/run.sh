@@ -17,17 +17,12 @@ fail() { echo "FAIL $*" | tee -a "$EVID/run.log"; status=1; }
 
 "$TLC" "$MODEL/ShellSupervisor.tla" "$MODEL/ShellSupervisor.cfg" >"$EVID/tlc-supervisor.out" 2>&1 || true
 if grep -q "Model checking completed. No error has been found." "$EVID/tlc-supervisor.out"; then
-  pass "ShellSupervisor: $(grep -E '^[0-9]+ states generated' "$EVID/tlc-supervisor.out")"
+  pass "ShellSupervisor, with OneServerPerDataDir: $(grep -E '^[0-9]+ states generated' "$EVID/tlc-supervisor.out")"
 else
   fail "ShellSupervisor: read $EVID/tlc-supervisor.out with /statechart"
 fi
 
-"$TLC" "$MODEL/ShellSupervisor.tla" "$MODEL/ShellSupervisorDataDir.cfg" >"$EVID/tlc-data-dir.out" 2>&1 || true
-if grep -q "Invariant OneNodePerDataDir is violated" "$EVID/tlc-data-dir.out"; then
-  pass "known finding F1 still reproduces: a killed shell's Node outlives the flock (see SKILL.md, Findings)"
-else
-  fail "finding F1 no longer reproduces; if the code changed on purpose, update Findings in SKILL.md and this check"
-fi
+bash "$SKILL/scripts/repro-data-dir.sh" "${REPRO_ATTEMPTS:-5}" >"$EVID/repro-data-dir.out" 2>&1 && pass "repro-data-dir.sh: no two servers on one data dir, $(tail -1 "$EVID/repro-data-dir.out" | sed -E 's/; evidence.*//')" || fail "repro-data-dir.sh: $EVID/repro-data-dir.out"
 
 (cd "$REPO" && node "$SKILL/scripts/mutants.ts") >"$EVID/mutants.out" 2>&1 && pass "every model mutant is caught" || fail "a mutant was missed or is stale: $EVID/mutants.out"
 

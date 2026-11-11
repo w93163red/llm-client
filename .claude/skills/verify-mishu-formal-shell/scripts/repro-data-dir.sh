@@ -7,11 +7,16 @@ need go node lsof pgrep
 
 ATTEMPTS=${1:-3}
 KILL_AFTER=${KILL_AFTER:-0.1}
+SESSIONS=${SESSIONS:-2000}
 SCRATCH=$REPO/.scratch/formal-shell
 BIN=$SCRATCH/mishu-shell
 EVID=$(evidence_root "$REPO" formal-shell)/repro-data-dir-$(date +%Y%m%d-%H%M%S)
+SEED=$SCRATCH/seed
 mkdir -p "$SCRATCH" "$EVID"
 (cd "$REPO/apps/shell" && MACOSX_DEPLOYMENT_TARGET=13.0 go build -o "$BIN" .) 2>"$EVID/build.err"
+
+rm -rf "$SEED"
+node --no-warnings "$SKILL/scripts/seed-sessions.ts" "$SEED" "$SESSIONS" >"$EVID/seed.out"
 
 A=0 B=0 NODE_A=""
 stop_all() {
@@ -28,9 +33,10 @@ shell() {
 }
 
 reproduced=0
+stuck=0
 for attempt in $(seq 1 "$ATTEMPTS"); do
   DATA=$SCRATCH/repro-data-dir/$attempt
-  rm -rf "$DATA" && mkdir -p "$DATA"
+  rm -rf "$DATA" && mkdir -p "$(dirname "$DATA")" && cp -R "$SEED" "$DATA"
   B=0 NODE_A=""
   A=$(shell)
   sleep "$KILL_AFTER"
@@ -39,19 +45,33 @@ for attempt in $(seq 1 "$ATTEMPTS"); do
   wait "$A" 2>/dev/null || true
   B=$(shell)
   together=""
-  for _ in $(seq 1 400); do
+  for _ in $(seq 1 1000); do
     kill -0 "$NODE_A" 2>/dev/null || break
     NODE_B=$(pgrep -P "$B" || true)
-    [ -n "$NODE_B" ] && { together="server $NODE_A of killed shell $A and server $NODE_B of shell $B"; break; }
+    listening=$(grep -c "Mishu server listening" "$DATA/server.log" 2>/dev/null || true)
+    if [ -n "$NODE_B" ] && [ "${listening:-0}" -ge 2 ]; then together="server $NODE_A of killed shell $A and server $NODE_B of shell $B, both past startup"; break; fi
   done
   if [ -n "$together" ]; then
     reproduced=$((reproduced + 1))
     echo "attempt $attempt: OVERLAP $together, both on $DATA" | tee -a "$EVID/repro.log"
   else
-    echo "attempt $attempt: no overlap (server ${NODE_A:-none} of shell $A gone before shell $B started a server)" | tee -a "$EVID/repro.log"
+    served=""
+    for _ in $(seq 1 200); do
+      served=$(sed -n 's/.*"serverPid":\([0-9]*\).*/\1/p' "$DATA/shell-state.json" 2>/dev/null || true)
+      [ -n "$served" ] && [ "$served" != 0 ] && [ "$served" != "$NODE_A" ] && break
+      served=""
+      sleep 0.1
+    done
+    if [ -n "$served" ]; then
+      echo "attempt $attempt: no overlap (server ${NODE_A:-none} of shell $A was gone first; shell $B then served from $served)" | tee -a "$EVID/repro.log"
+    else
+      stuck=$((stuck + 1))
+      echo "attempt $attempt: STUCK shell $B never got a server after server ${NODE_A:-none} of shell $A exited" | tee -a "$EVID/repro.log"
+    fi
   fi
   stop_all
   cp "$DATA/server.log" "$EVID/server-$attempt.log" 2>/dev/null || true
 done
 B=0 NODE_A=""
-echo "F1 reproduced in $reproduced of $ATTEMPTS attempts; evidence: $EVID" | tee -a "$EVID/repro.log"
+echo "overlap in $reproduced of $ATTEMPTS attempts, shell B stuck without a server in $stuck; evidence: $EVID" | tee -a "$EVID/repro.log"
+[ "$reproduced" = 0 ] && [ "$stuck" = 0 ]
