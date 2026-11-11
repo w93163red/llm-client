@@ -886,14 +886,14 @@ Topic `fix-plugin-host-findings`, worktree `~/.worktrees/llm-client-fix-plugin-h
 ### Log
 | Time | Unit | Result |
 |---|---|---|
-| 07:10 | D-FX1 | Removing the `apply-failed` dispose: `host.test.ts` 19 passed in 6 of 6 runs, formal check unchanged. Commit 68f1e4f |
-| 07:20 | D-FX2 | Unit test `disposes within a deadline ...` goes red (`expected 'hung' to be 'disposed'`) with the old `host.ts`, green with the fix. `breaks.ts` `shutdown`: RED (`dispose() did not return within 200 ms`). Commit 5184308 |
-| 07:32 | D-FX3 | Unit test `tears down the effects, slot entries and service of a plugin whose apply hangs` red on the old source. Breaks: no `#tearDown` is caught by `effects:` and `rollback:`, `#tearDown` for every plugin by `isolation:`. Commit 8212091 |
-| 07:48 | D-FX4 | 1500-run search found the counterexample in D-FX4 against the first rule. After the change: 3000 runs pass (11 properties, about 6 min). Hand breaks of `#nextToStart`: dropping the provided-now fallback turns two unit tests and `containment:` red; waiting for the last declarer only turns one unit test and `containment:` red. Commit a323294 |
-| 07:55 | D-FX5 | Unit test `allows a write that any cap ... allows` red on the old `grants.ts`; `exactness:` red when only the first cap counts. Commit 93b221b |
-| 08:05 | Skills | Formal check 11 passed, 0 expected fail. `breaks.ts` 17 of 17. Plugin-host drive `trial-rollback` has a hung consumer of `greeter`: red on main's `host.ts` (command killed, exit 13), green now |
-| 08:20 | Comment Sicko | 3 comment lines deleted in `host.ts` (two above `#nextToStart`, half of the `timeout` comment). Two comments kept, both about cordis: the missing `inject` (re-adding it turns `disposes within a deadline` red) and the unawaited `fiber.dispose()` (awaiting it turns three tests red). No finding left open. Commit 09e4dbf |
-| 08:35 | Merge main and recheck | decisions.md kept both sides. `npm test` 489 passed, 1 skipped; typecheck, lint and web build pass. Formal check 11 passed; `breaks.ts` 17 of 17 (one earlier run under load printed 16 of 17, the next run 17 of 17). verify-mishu-plugin-host: `drive.sh all` 49 PASS, 0 FAIL; verify-mishu-server: launch, doctor, create session, prompt, SSE, `restart.sh` (which closes the server and starts a new one) and cleanup all pass |
+| 06:48 | D-FX1 | Removing the `apply-failed` dispose: `host.test.ts` 19 passed in 6 of 6 runs, formal check unchanged. Commit 68f1e4f |
+| 06:49 | D-FX2 | Unit test `disposes within a deadline ...` goes red (`expected 'hung' to be 'disposed'`) with the old `host.ts`, green with the fix. `breaks.ts` `shutdown`: RED (`dispose() did not return within 200 ms`). Commit 5184308 |
+| 06:52 | D-FX3 | Unit test `tears down the effects, slot entries and service of a plugin whose apply hangs` red on the old source. Breaks: no `#tearDown` is caught by `effects:` and `rollback:`, `#tearDown` for every plugin by `isolation:`. Commit 8212091 |
+| 07:04 | D-FX4 | 1500-run search found the counterexample in D-FX4 against the first rule. After the change: 3000 runs pass (11 properties, about 6 min). Hand breaks of `#nextToStart`: dropping the provided-now fallback turns two unit tests and `containment:` red; waiting for the last declarer only turns one unit test and `containment:` red. Commit a323294 |
+| 07:06 | D-FX5 | Unit test `allows a write that any cap ... allows` red on the old `grants.ts`; `exactness:` red when only the first cap counts. Commit 93b221b |
+| 07:09 | Skills | Formal check 11 passed, 0 expected fail. `breaks.ts` 17 of 17. Plugin-host drive `trial-rollback` has a hung consumer of `greeter`: red on main's `host.ts` (command killed, exit 13), green now |
+| 07:13 | Comment Sicko | 3 comment lines deleted in `host.ts` (two above `#nextToStart`, half of the `timeout` comment). Two comments kept, both about cordis: the missing `inject` (re-adding it turns `disposes within a deadline` red) and the unawaited `fiber.dispose()` (awaiting it turns three tests red). No finding left open. Commit 09e4dbf |
+| 07:14 | Merge main and recheck | decisions.md kept both sides. `npm test` 489 passed, 1 skipped; typecheck, lint and web build pass. Formal check 11 passed; `breaks.ts` 17 of 17 (one earlier run under load printed 16 of 17, the next run 17 of 17). verify-mishu-plugin-host: `drive.sh all` 49 PASS, 0 FAIL; verify-mishu-server: launch, doctor, create session, prompt, SSE, `restart.sh` (which closes the server and starts a new one) and cleanup all pass |
 
 ### Findings status
 | Finding | Status |
