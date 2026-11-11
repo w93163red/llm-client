@@ -236,8 +236,8 @@ export class Comms {
     if (!message) return
     this.#delivering.add(to)
     try {
-      const turn = await this.#sessions.promptIfIdle(to, frameMessage(message, this.#sessions.get(message.from)))
-      if (turn !== undefined) this.#queue.markDelivered(message.id)
+      const offer = await this.#sessions.promptIfIdle(to, frameMessage(message, this.#sessions.get(message.from)))
+      if (offer.kind === 'started') this.#queue.markDelivered(message.id)
     } catch (error) {
       this.#queue.markFailed(message.id, error instanceof Error ? error.message : String(error))
     } finally {

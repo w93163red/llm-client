@@ -45,6 +45,8 @@ export interface Turn {
   readonly done: Promise<TurnResult>
 }
 
+export type TurnOffer = { readonly kind: 'started'; readonly turn: Turn } | { readonly kind: 'deferred' }
+
 interface PendingPermission {
   readonly options: readonly PermissionOption[]
   readonly resolve: (response: RequestPermissionResponse) => void
@@ -186,14 +188,12 @@ export class SessionService {
     }
   }
 
-  // Delivery for queued agent messages. It is a mailbox, not a second caller: while the session is opening, busy
-  // or claimed by a waiting prompt() it hands the message back (undefined) and lets the caller keep it queued.
-  async promptIfIdle(id: string, text: string): Promise<Turn | undefined> {
+  async promptIfIdle(id: string, text: string): Promise<TurnOffer> {
     const { live } = this.#find(id)
     await this.#ensureLive(id)
     const startable = live.adapter !== null && (live.status === 'idle' || live.status === 'failed')
-    if (!startable || live.promptsWaiting > 0) return undefined
-    return this.#startTurn(id, live, text, text)
+    if (!startable || live.promptsWaiting > 0) return { kind: 'deferred' }
+    return { kind: 'started', turn: this.#startTurn(id, live, text, text) }
   }
 
   #startTurn(id: string, live: Live, text: string, display: string, origin?: UserOrigin): Turn {

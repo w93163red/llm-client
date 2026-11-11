@@ -50,7 +50,7 @@ Both findings recorded by the first run are fixed. The design is a mailbox that 
 1. **NeverLost.** A message to a session whose agent was being opened used to end `failed`.
    - Path A: the user prompts a closed session and a child messages it, so both `prompt` calls wait on `live.opening`. The user resumes first, so the message's `prompt` threw `session is running`.
    - Path B: `#open` had run `#attach` and was still awaiting `session/load`. `#ensureLive` returned at once because `live.adapter` was set, and `#transition(live, 'prompt')` threw `session is closed`.
-   - The fix. `#ensureLive` waits on `live.opening` first, even when `live.adapter` is set. `Comms.#pump` calls `SessionService.promptIfIdle`, which returns `undefined` instead of throwing when the receiver is not idle or failed after it is live. The message stays queued, and the next status change runs `#pump` again.
+   - The fix. `#ensureLive` waits on `live.opening` first, even when `live.adapter` is set. `Comms.#pump` calls `SessionService.promptIfIdle`, which returns `{ kind: 'deferred' }` instead of throwing when the receiver is not idle or failed after it is live. The message stays queued, and the next status change runs `#pump` again.
 2. **UserPromptNeverPreempted.** The message's `prompt` used to win the turn, and the user's `POST /api/sessions/:id/prompt` was refused. Now `prompt` counts itself in `live.promptsWaiting` from its call until its turn starts, and `promptIfIdle` yields while the count is above zero, in whichever order the two resumed.
 
 The model's `UserPrompts` action (`userBusy` is `live.promptsWaiting > 0`) stands for any prompt caller that runs in its own macrotask. That covers the server route and skill-review's inline review, which awaits a library snapshot before it prompts.
@@ -96,7 +96,7 @@ Files: `plugins/agent-comms/src/comms.ts`, `queue.ts`, `team.ts`, `plugins/acp-r
 | a `PumpOn` item in `sync` | the `onStatus` listener in the `Comms` constructor (`refresh`, then `#pump`), and `Comms.#enqueue` |
 | `SendMessage` | `comms.ts` `Comms.sendMessage`, `Comms.#enqueue`; `queue.ts` `MessageQueue.enqueue` |
 | `Pump`, `EnsureLive` | `comms.ts` `Comms.#pump` up to `await this.#sessions.promptIfIdle`; `sessions.ts` `SessionService.promptIfIdle` up to `await this.#ensureLive`; `#ensureLive` (join `live.opening` first, then return if `live.adapter` is set, else start `#open`); `#open` up to its first await |
-| `MessagePromptResumes`, `MessageOutcome` | `sessions.ts` `SessionService.promptIfIdle` after `await this.#ensureLive`: it yields (`undefined`) when `live.promptsWaiting > 0`, the adapter is null or the status is not `idle` or `failed`, and otherwise `#startTurn` |
+| `MessagePromptResumes`, `MessageOutcome` | `sessions.ts` `SessionService.promptIfIdle` after `await this.#ensureLive`: it yields (`{ kind: 'deferred' }`) when `live.promptsWaiting > 0`, the adapter is null or the status is not `idle` or `failed`, and otherwise `#startTurn` |
 | `PumpSettles` | `comms.ts` `Comms.#pump` after its await: `markDelivered` for a started turn, nothing for a yield, `markFailed` for a throw, then `#delivering.delete` and the next `#pump` |
 | `UserPrompts` | `server.ts` route `POST /api/sessions/:id/prompt` to `SessionService.prompt` up to `await this.#ensureLive`, which has already done `live.promptsWaiting += 1` |
 | `UserPromptResumes` | `SessionService.prompt` after `await this.#ensureLive` for the user's call: `#startTurn`, then `promptsWaiting -= 1` |
