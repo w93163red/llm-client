@@ -23,7 +23,7 @@ The shell starts `node apps/server/src/main.ts` on a free loopback port and show
 - `$S/drive.sh orphan` (needs its own run, ends it) `kill -9`s the shell pid and waits for the server pid to vanish.
 
 - The `lock-wait` proof runs on the real binary and server in `.claude/skills/verify-mishu-formal-shell/scripts/repro-data-dir.sh`: it kills shell A mid-start, starts shell B, and counts the two log lines in B's `shell.log`.
-- `lock-give-up`: hold the data dir with `acquireDataDirLock` from `apps/server/src/data-dir-lock.ts` in a helper Node process, start the shell on that dir headless, and wait about 65 s. Expect exit code 1 and `mishu: the server cannot start`. The window dialog is not reachable without Accessibility grants.
+- `lock-give-up`: hold the data dir with `acquireDataDirLock` from `apps/server/src/data-dir-lock.ts` in a helper Node process, start the shell on that dir headless, and wait about 65 s. Expect exit code 1 and `mishu: the server cannot start`. The window-mode dialog is checked by `$S/drive.sh dialog` (see window.md).
 
 ## Gotchas
 

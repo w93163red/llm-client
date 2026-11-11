@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
+[ "${1:-}" = dialog ] && exec "$(dirname "$0")/dialog.sh"
 need curl jq lsof ps perl
 load_state
 cd "$VERIFY_EVID" || exit 2

@@ -1,0 +1,11 @@
+ObjC.import('CoreGraphics')
+
+function run(argv) {
+  const pid = Number(argv[0])
+  const info = $.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, $.kCGNullWindowID)
+  const windows = ObjC.deepUnwrap(ObjC.castRefToObject(info))
+  const rows = windows
+    .filter((w) => w.kCGWindowOwnerPID === pid)
+    .map((w) => `${w.kCGWindowNumber} ${w.kCGWindowLayer} ${Math.round(w.kCGWindowBounds.Width)} ${Math.round(w.kCGWindowBounds.Height)}`)
+  return rows.join('\n')
+}
