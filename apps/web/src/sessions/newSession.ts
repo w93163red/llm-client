@@ -9,7 +9,7 @@ export function newSessionDefaults(sessions: readonly SessionView[], agents: rea
   const latest = sessions.reduce<SessionView | null>((best, s) => (best === null || s.updatedAt > best.updatedAt ? s : best), null)
   const usable = (id: AgentId | undefined) => agents.find((agent) => agent.id === id && agent.installed)?.id
   return {
-    agent: usable(latest?.agent) ?? agents.find((agent) => agent.installed)?.id ?? null,
+    agent: usable(latest?.agent) ?? usable('fake') ?? agents.find((agent) => agent.installed)?.id ?? null,
     cwd: latest?.cwd ?? '',
   }
 }

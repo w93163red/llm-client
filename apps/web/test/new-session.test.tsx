@@ -11,7 +11,7 @@ import { summary } from './fixtures.ts'
 
 afterEach(cleanup)
 
-const agent = (id: 'claude' | 'codex' | 'dsh', installed: boolean) =>
+const agent = (id: 'claude' | 'codex' | 'dsh' | 'fake', installed: boolean) =>
   AgentInfo.parse({ id, command: `${id}-acp`, args: [], envDrop: [], strictMode: { via: 'session-mode', modeId: 'default' }, installed })
 
 function stubApi(over: Partial<Api> = {}): Api {
@@ -28,6 +28,10 @@ describe('newSessionDefaults', () => {
     const newer = { ...summary('b', 'B', 'idle', { agent: 'codex', updatedAgo: 5 }), cwd: '/work/b' }
     expect(newSessionDefaults([older, newer], [agent('claude', true), agent('codex', true)])).toEqual({ agent: 'codex', cwd: '/work/b' })
     expect(newSessionDefaults([older, newer], [agent('claude', true), agent('codex', false)])).toEqual({ agent: 'claude', cwd: '/work/b' })
+  })
+
+  it('prefers the fake agent over a real one when it is listed and no session says otherwise', () => {
+    expect(newSessionDefaults([], [agent('claude', true), agent('fake', true)]).agent).toBe('fake')
   })
 
   it('has no agent when none is installed and no folder when there are no sessions', () => {
