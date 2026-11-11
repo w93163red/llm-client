@@ -57,6 +57,7 @@ interface Live {
   adapter: Adapter | null
   readonly mapper: UpdateMapper
   readonly pending: Map<string, PendingPermission>
+  stopRequested: boolean
   detach: (() => void) | null
   opening: Promise<void> | null
 }
@@ -216,6 +217,7 @@ export class SessionService {
   async cancel(id: string): Promise<void> {
     const { live, session } = this.#find(id)
     if (live.status !== 'running' && live.status !== 'needs-permission') return
+    live.stopRequested = true
     for (const [requestId, pending] of live.pending) this.#resolvePermission(id, live, requestId, pending, CANCELLED)
     if (live.adapter && session.agentSessionId) {
       await live.adapter.agent.notify(methods.agent.session.cancel, { sessionId: session.agentSessionId })
@@ -263,7 +265,7 @@ export class SessionService {
   }
 
   #freshLive(id: string): Live {
-    return { id, status: 'closed', runningSince: null, adapter: null, mapper: new UpdateMapper(this.#clock), pending: new Map(), detach: null, opening: null }
+    return { id, status: 'closed', runningSince: null, adapter: null, mapper: new UpdateMapper(this.#clock), pending: new Map(), stopRequested: false, detach: null, opening: null }
   }
 
   #find(id: string): { session: Session; live: Live } {
@@ -367,7 +369,7 @@ export class SessionService {
   }
 
   #onPermission(id: string, live: Live, request: RequestPermissionRequest, signal: AbortSignal): Promise<RequestPermissionResponse> {
-    if (live.status !== 'running' && live.status !== 'needs-permission') return Promise.resolve(CANCELLED)
+    if ((live.status !== 'running' && live.status !== 'needs-permission') || live.stopRequested) return Promise.resolve(CANCELLED)
     const requestId = randomUUID()
     return new Promise((resolve) => {
       live.pending.set(requestId, { options: request.options, resolve })
@@ -399,8 +401,14 @@ export class SessionService {
     pending.resolve(response)
   }
 
+  #settlePermissions(id: string, live: Live): void {
+    for (const [requestId, pending] of live.pending) this.#resolvePermission(id, live, requestId, pending, CANCELLED)
+    live.stopRequested = false
+  }
+
   #finishTurn(id: string, live: Live, stopReason: StopReason): TurnResult {
     if (live.status !== 'running' && live.status !== 'needs-permission') return { kind: 'stopped', stopReason }
+    this.#settlePermissions(id, live)
     const closing = live.mapper.finishTurn(stopReason)
     this.#transition(live, 'done')
     this.#append(id, closing)
@@ -416,7 +424,7 @@ export class SessionService {
 
   #failTurn(id: string, live: Live, message: string, source: 'prompt' | 'agent'): TurnResult {
     if (live.status !== 'running' && live.status !== 'needs-permission') return { kind: 'failed', message }
-    for (const [requestId, pending] of live.pending) this.#resolvePermission(id, live, requestId, pending, CANCELLED)
+    this.#settlePermissions(id, live)
     this.#append(id, live.mapper.failTurn(message, source))
     this.#transition(live, 'fail')
     this.#update(id, { finishedAt: this.#iso(), unseen: true })

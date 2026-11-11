@@ -44,9 +44,10 @@ check_prop() {
 }
 
 mutant() {
-  local label=$1 spec=$2 base=$3 target=$4 expect=$5 before=$6 after=$7
+  local label=$1 spec=$2 base=$3 target=$4 expect=$5
+  shift 5
   local dir="$OUT/mutants/$label"
-  node "$HERE/mutate.ts" "$HERE/$spec" "$dir" "$before" "$after"
+  node "$HERE/mutate.ts" "$HERE/$spec" "$dir" "$@"
   {
     sed -n '/^INVARIANTS/q;/^PROPERTIES/q;p' "$HERE/$base"
     echo "$target"
@@ -84,15 +85,22 @@ if [ "${1:-}" = --mutants ]; then
   mutant prompt-while-running PermissionLifecycle.tla PermissionCooperative.cfg 'INVARIANT OnePromptAtATime' 'fail (Invariant OnePromptAtATime is violated)' \
     '/\ status \in {"idle", "failed"}' '/\ status \in {"idle", "failed", "running"}'
   mutant fail-keeps-pending PermissionLifecycle.tla PermissionCooperative.cfg 'INVARIANT NoneLeftPending' 'fail (Invariant NoneLeftPending is violated)' \
-    "THEN /\\ ResolveAll(pending)" "THEN /\\ ResolveAll({})"
-  mutant fix-late-requests PermissionLifecycle.tla PermissionLifecycle.F2.cfg 'INVARIANT NoneLeftPending' pass \
-    'IN IF status \in Busy' 'IN IF status \in Busy /\ ~stoppedThisTurn'
-  mutant fix-late-requests-stop PermissionLifecycle.tla PermissionCooperative.F3.cfg 'PROPERTY StopEndsTurn' pass \
-    'IN IF status \in Busy' 'IN IF status \in Busy /\ ~stoppedThisTurn'
+    "promptsInFlight > 0
+       THEN /\\ ResolveAll(pending)" "promptsInFlight > 0
+       THEN /\\ ResolveAll({})"
+  mutant late-request-stored PermissionLifecycle.tla PermissionCooperative.cfg 'PROPERTY StopEndsTurn' 'fail (Temporal properties were violated)' \
+    'IN IF status \in Busy /\ ~stoppedThisTurn' 'IN IF status \in Busy'
+  mutant late-request-stored-and-kept PermissionLifecycle.tla PermissionLifecycle.cfg 'INVARIANT NoneLeftPending' 'fail (Invariant NoneLeftPending is violated)' \
+    'IN IF status \in Busy /\ ~stoppedThisTurn' 'IN IF status \in Busy' \
+    '    /\ Head(agentToMishu).k = "done"
+    /\ IF status \in Busy
+       THEN /\ ResolveAll(pending)' '    /\ Head(agentToMishu).k = "done"
+    /\ IF status \in Busy
+       THEN /\ ResolveAll({})'
 fi
 
 if [ "$mismatches" -gt 0 ]; then
   echo "$mismatches check(s) differ from the expected outcome; see the logs above" >&2
   exit 1
 fi
-echo "every check matches: F1, F2 and F3 are the known findings; everything else passes"
+echo "every check matches"
