@@ -1,0 +1,9 @@
+.app {
+  position: relative; display: grid; grid-template-columns: 56px 280px minmax(0, 1fr) 380px;
+  grid-template-rows: 100%; height: 100vh; width: 100vw; background: var(--bg-base);
+}
+.noSidebar { grid-template-columns: 56px 0 minmax(0, 1fr) 380px; }
+.noPanel { grid-template-columns: 56px 280px minmax(0, 1fr) 0; }
+.noSidebar.noPanel { grid-template-columns: 56px 0 minmax(0, 1fr) 0; }
+.main { position: relative; display: flex; flex-direction: column; min-width: 0; background: var(--bg-base); }
+.blank { flex: 1; display: grid; place-items: center; color: var(--label-tertiary); font-size: 14px; }

@@ -1,0 +1,35 @@
+# Mishu web verification map
+
+This directory is the maintained source for verifying the user-facing behavior of the Mishu web UI. Read this index before driving the app, then use the matching feature file.
+
+## Baseline preconditions
+
+- Launch with `scripts/launch.sh` and require `scripts/doctor.sh` to exit 0.
+- Every URL carries `?mock=1`. The mock backend seeds the same sessions on each page load.
+- Never drive an instance this run did not start.
+
+## Driving conventions
+
+- Use `scripts/drive.ts <run-dir> <scenario>`. The scenario named in each feature file is the recipe.
+- Prefer `aria-label` and `data-testid` handles over CSS selectors or coordinates.
+- Treat quoted labels and ids as literal.
+
+## Proof and skip reporting
+
+- Capture the user action and the resulting state, not only the final screen.
+- UI proof includes a full-window screenshot at 1440x900 with the Mishu brand visible.
+- Record the feature file and scenario name with every artifact.
+- Report an unreachable path with the attempted command. Do not report a skipped entry point as verified through a different path.
+
+## Feature entry contract
+
+Each feature file starts with an H1 and one paragraph. It then uses exactly four H2 sections: `Sub-features`, `How to get to it (user POV)`, `Driving it with drive.ts`, `Gotchas`.
+
+## Features
+
+- [Shell layout](./shell-layout.md) covers the rail, sessions sidebar, folder groups, child-count chip, bridge widget, header and composer chrome.
+- [Active list](./active-list.md) covers ordering, the second line and opening a session from a row.
+- [Streaming chat](./streaming-chat.md) covers streamed markdown, tool rows, the working row and sending a message.
+- [Approval card](./approval-card.md) covers the permission card replacing the composer and answering it.
+- [Right panel tabs](./panel-tabs.md) covers slot-fed tabs, subagent transcript tabs and closing the panel.
+- [Theme](./theme.md) covers light, dark, system and persistence.

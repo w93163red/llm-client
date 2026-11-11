@@ -1,0 +1,16 @@
+.working { display: flex; align-items: center; gap: 8px; height: 28px; margin-top: 4px; font-size: 12px; }
+.text {
+  --shimmer-base: color-mix(in srgb, var(--business) 70%, var(--label-tertiary));
+  background: linear-gradient(105deg, var(--shimmer-base) 0 40%, var(--label-shimmer) 50%, var(--shimmer-base) 60% 100%);
+  background-size: 300% 100%; background-position: 100% 0;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: shimmer 1.8s steps(48) .3s infinite;
+}
+.mark {
+  width: 14px; height: 14px; border-radius: 4px; background: color-mix(in srgb, var(--business) 75%, var(--label-tertiary));
+  display: grid; place-items: center; color: #fff; animation: pulse 1.6s ease-in-out infinite;
+}
+.mark svg { width: 10px; height: 10px; }
+@keyframes pulse { 50% { opacity: .45; } }
+.bg { color: var(--label-tertiary); font-size: 12px; }
+.bg:hover { color: var(--label-secondary); text-decoration: underline; text-underline-offset: 2px; }

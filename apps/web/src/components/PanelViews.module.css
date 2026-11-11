@@ -1,0 +1,23 @@
+.body { flex: 1; min-height: 0; padding: 10px 8px 16px; display: flex; flex-direction: column; gap: 4px; }
+.sec { display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 9px; }
+.secIcon { color: var(--label-tertiary); display: flex; }
+.secIcon svg { width: 14px; height: 14px; }
+.secTitle { font-size: 13px; line-height: 24px; font-weight: 500; }
+.secSub { font-size: 12px; line-height: 16px; color: var(--label-tertiary); }
+.shRow { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 6px 0 9px; border-radius: var(--r-md); font-size: 12px; width: 100%; text-align: left; }
+.shRow:hover, .shRow[aria-expanded="true"] { background: var(--hover); }
+.cmd { flex: 1; min-width: 0; font: 11.5px/18px var(--font-mono); color: var(--label-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.el { font-size: 11px; color: var(--label-tertiary); font-variant-numeric: tabular-nums; }
+.tagSuccess, .tagDanger { padding: 1px 8px; border-radius: 999px; font-size: 11px; line-height: 17px; font-weight: 500; white-space: nowrap; }
+.tagSuccess { background: color-mix(in srgb, var(--success) 10%, transparent); color: var(--success-label); }
+.tagDanger { background: color-mix(in srgb, var(--error) 10%, transparent); color: var(--error); }
+.shMeta { padding: 0 9px 6px 31px; font-size: 12px; color: var(--label-tertiary); display: flex; gap: 6px; align-items: center; white-space: nowrap; overflow: hidden; }
+.shOut {
+  margin: 2px 6px 10px 31px; border-radius: var(--r-md); background: var(--code-bg); box-shadow: inset 0 0 0 .5px var(--border-l1);
+  padding: 8px 12px; font: 11px/18px var(--font-mono); color: var(--label-secondary); white-space: pre; overflow: hidden;
+}
+.note { margin: 8px 9px 0; font-size: 12px; line-height: 17px; color: var(--label-caption); }
+.file { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 9px; border-radius: var(--r-md); color: var(--label-tertiary); }
+.file:hover { background: var(--hover); }
+.file svg { width: 14px; height: 14px; flex: none; }
+@supports (corner-shape: round) { .tagSuccess, .tagDanger { corner-shape: round; } }

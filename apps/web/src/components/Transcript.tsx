@@ -1,0 +1,100 @@
+import { useEffect, useRef } from 'react'
+import type { AgentId } from '@mishu/protocol'
+import { backgroundShells, isRunning } from '../conversation/derive.ts'
+import type { Block, ConversationState } from '../conversation/reducer.ts'
+import { formatClock } from '../lib/format.ts'
+import { cx } from '../lib/cx.ts'
+import { Markdown } from './Markdown.tsx'
+import { PlanRow } from './PlanRow.tsx'
+import { ReasoningRow } from './ReasoningRow.tsx'
+import { ToolRow } from './ToolRow.tsx'
+import { WorkingRow } from './WorkingRow.tsx'
+import styles from './Transcript.module.css'
+
+type ProcessBlock = Exclude<Block, { type: 'user' | 'assistant' | 'error' }>
+
+type Segment =
+  | { kind: 'block'; block: Exclude<Block, ProcessBlock> }
+  | { kind: 'process'; blocks: ProcessBlock[] }
+
+export function segmentBlocks(blocks: readonly Block[]): Segment[] {
+  const segments: Segment[] = []
+  for (const block of blocks) {
+    if (block.type === 'user' || block.type === 'assistant' || block.type === 'error') {
+      segments.push({ kind: 'block', block })
+      continue
+    }
+    const last = segments.at(-1)
+    if (last?.kind === 'process') last.blocks.push(block)
+    else segments.push({ kind: 'process', blocks: [block] })
+  }
+  return segments
+}
+
+const PIN_DISTANCE = 80
+
+export interface TranscriptProps {
+  state: ConversationState
+  agent: AgentId
+  now: number
+  onOpenShells: () => void
+}
+
+export function Transcript({ state, agent, now, onOpenShells }: TranscriptProps) {
+  const scroller = useRef<HTMLDivElement>(null)
+  const pinned = useRef(true)
+
+  useEffect(() => {
+    const element = scroller.current
+    if (element && pinned.current) element.scrollTop = element.scrollHeight
+  })
+
+  const onScroll = () => {
+    const element = scroller.current
+    if (element) pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < PIN_DISTANCE
+  }
+
+  const waiting = new Set(state.permissions.map((permission) => permission.toolCallId))
+  const runningShells = backgroundShells(state.blocks).filter(isRunning).length
+  const segments = segmentBlocks(state.blocks)
+
+  return (
+    <div ref={scroller} className={cx(styles['scroller'], 'scroll')} data-testid="transcript" onScroll={onScroll}>
+      <div className={styles['col']}>
+        {segments.map((segment, index) => {
+          if (segment.kind === 'process') {
+            return (
+              <div key={`p-${String(index)}`} className={styles['proc']}>
+                {segment.blocks.map((block, i) => {
+                  if (block.type === 'tool') {
+                    return <ToolRow key={block.toolCallId} tool={block} waitingForApproval={waiting.has(block.toolCallId)} now={now} onOpenShells={onOpenShells} />
+                  }
+                  if (block.type === 'reasoning') return <ReasoningRow key={block.messageId} text={block.text} streaming={block.streaming} />
+                  return <PlanRow key={`plan-${String(i)}`} plan={block} />
+                })}
+              </div>
+            )
+          }
+          const { block } = segment
+          if (block.type === 'user') {
+            return (
+              <div key={block.id} className={styles['turn']}>
+                <div className={styles['bubble']} data-testid="user-bubble">{block.text}</div>
+                <div className={styles['meta']}>{formatClock(block.at)}</div>
+              </div>
+            )
+          }
+          if (block.type === 'assistant') return <Markdown key={block.messageId} text={block.text} streaming={block.streaming} />
+          return (
+            <div key={`error-${String(index)}`} className={styles['error']} role="alert">
+              {block.message}
+            </div>
+          )
+        })}
+        {state.run.state === 'running' && state.permissions.length === 0 && (
+          <WorkingRow agent={agent} since={state.run.since} now={now} shellsInBackground={runningShells} onOpenShells={onOpenShells} />
+        )}
+      </div>
+    </div>
+  )
+}
