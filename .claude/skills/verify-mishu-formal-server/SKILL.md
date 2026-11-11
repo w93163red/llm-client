@@ -9,7 +9,7 @@ Tests check the cases someone wrote down. This check covers every order of steps
 
 1. **SSE resume.** A browser that reconnects with its last event id, also after a server restart, gets every later event once and in order, never one from before its cursor, and gets `reset` when its cursor cannot be served. If this breaks, the chat shows duplicated, missing or foreign messages.
 2. **Crash recovery.** A crash or restart reopens every session with a prefix of its log. If this breaks, a session and its whole history vanish from the list.
-3. **Permission lifecycle.** Each request is resolved at most once, one prompt runs at a time, and no request stays open after its turn ends; stop ends the turn without the user answering anything. If this breaks, an approval card hangs forever or Stop does not stop.
+3. **Permission lifecycle.** Each request is resolved at most once, one prompt runs at a time, and no request stays open after its turn ends, for any reason; a request that arrives after Stop is answered cancelled at once, so Stop ends the turn without the user answering anything. If this breaks, an approval card hangs forever or Stop does not stop.
 
 ## Run
 
@@ -20,7 +20,7 @@ npm run verify:formal:server -- --mutants    # also proves each property can fai
 
 Needs node 24+, java 11+ (`scripts/verify/formal/tlc.sh` pins tla2tools 1.7.4 by sha256 and caches it in `~/.cache/mishu-formal`). Logs go to `.work/verify-evidence/formal-server/<timestamp>/` in the main checkout (override the root with `MISHU_VERIFY_EVIDENCE_ROOT`). `MISHU_FORMAL_RUNS` (default 150) and `MISHU_FORMAL_SEED` steer the fast-check runs.
 
-Each line reads `ok` or `MISMATCH`, the check, and its outcome. The run exits 0 only when every outcome is the expected one. Today the expected outcomes include three known findings (F1 to F3 below), which fail on purpose. A known finding that starts to pass also shows `MISMATCH`: the code was fixed, so change its expectation in `run.sh` to `pass`, fold its config into the main one, and update the findings here and in `docs/decisions.md`.
+Each line reads `ok` or `MISMATCH`, the check, and its outcome. The run exits 0 only when every outcome is the expected one. Every check expects `pass`, every mutant expects its one failing property. When the code has a defect the checks cannot yet pass: add its own config (`<Spec>.Fn.cfg`) and an expected `fail (...)` line in `run.sh`, so the rest stays a usable regression check, and list it under Known findings.
 
 ## The checks
 
@@ -28,24 +28,22 @@ All files are in `scripts/verify/formal/server/`.
 
 | Check | What it runs | Properties |
 |---|---|---|
-| `ServerEvents` | TLC on `ServerEvents.tla` with `ServerEvents.cfg` | `GapFree`, `OneEpoch`, `Agrees`, `CaughtUp`, `RestartKeepsPrefix` |
-| `ServerEvents F1` | same spec, `ServerEvents.F1.cfg` | `SessionSurvives` |
-| `PermissionLifecycle` | TLC on `PermissionLifecycle.tla`, agent may drop its requests once cancelled | `AnsweredAtMostOnce`, `OnePromptAtATime`, `StopEndsTurn` |
-| `PermissionLifecycle F2` | same agent, `PermissionLifecycle.F2.cfg` | `NoneLeftPending`, `StatusShowsPending` |
-| `PermissionCooperative` | agent always waits for its answers | all five invariants |
-| `PermissionCooperative F3` | same agent, `PermissionCooperative.F3.cfg` | `StopEndsTurn` |
+| `ServerEvents` | TLC on `ServerEvents.tla` with `ServerEvents.cfg` | `GapFree`, `OneEpoch`, `Agrees`, `CaughtUp`, `SessionSurvives`, `RestartKeepsPrefix` |
+| `PermissionLifecycle` | TLC on `PermissionLifecycle.tla`, agent may drop its requests once cancelled | `AnsweredAtMostOnce`, `OnePromptAtATime`, `StatusShowsPending`, `NoneLeftPending`, `StopEndsTurn` |
+| `PermissionCooperative` | agent always waits for its answers | the same five |
 | `resume.prop` | fast-check, real `createMishuServer`, `SessionStore`, `serveEvents` over HTTP, a browser stand-in | `GapFree`, `OneEpoch`, `Agrees`, `CaughtUp` |
-| `survives.prop F1` | fast-check, real `SessionStore` on real files, crashes cut the file at a random byte | `SessionSurvives`, `RestartKeepsPrefix` |
+| `survives.prop` | fast-check, real `SessionStore` on real files, crashes cut the file at a random byte | `SessionSurvives`, `RestartKeepsPrefix` |
 
-The `--mutants` run copies a spec with one change (`mutate.ts`, which refuses unless the text occurs exactly once) and checks it against the one property that change should break. `fix-torn-tail` and `fix-late-requests` are fixes for F1 to F3 and must pass.
+The `--mutants` run copies a spec with one change (`mutate.ts`, which refuses unless the text occurs exactly once) and checks it against the one property that change should break. `torn-tail-kept` puts F1 back, and `late-request-stored` and `late-request-stored-and-kept` put F2 and F3 back; each must fail its property, which shows the checks can still see those three defects.
 
 ## Known findings
 
-- **F1. A torn last line plus one more append loses the session.** `SessionStore.open` drops an unparsable last line of `<id>.events.jsonl` but leaves it in the file. The next `appendFile` glues the new line onto it, so that line is now in the middle and does not parse. The next `open` skips the whole session. Shortest run (TLC and fast-check agree): append events, the process dies while the write is half done, restart, append one event, restart. The session is gone from `GET /api/sessions` and its events stream answers 404.
-- **F2. A permission request that crosses Stop on the pipe stays open forever.** `cancel` resolves only the requests already in `live.pending`. A request the agent sent before it read `session/cancel` arrives afterwards; `#onPermission` adds it, the session shows `needs-permission`. If the agent then ends the turn without waiting for that answer, `#finishTurn` moves to `idle` and leaves the request in `live.pending`. The card stays open, no `permission.resolved` is ever written, and the next prompt runs `running` with a stale request in `pending`.
-- **F3. Stop does not stop when such a request crosses it.** Same crossing with an agent that keeps waiting for its answer: the turn stays `needs-permission` until the user answers or presses Stop again.
+None open. Fixed:
 
-The models show each of these is reachable under what ACP allows an agent to do. Whether a given real agent drops or keeps waiting on such a request is not checked here.
+- **F1. A torn last line plus one more append lost the session.** `SessionStore.open` dropped an unparsable last line of `<id>.events.jsonl` but left it in the file; the next `appendFile` glued onto it and the next `open` skipped the session. Fixed in the fix-server-findings workstream: `recoverEvents` counts a record only once its newline is on disk and truncates what follows the last newline before anything appends (Kafka `LogSegment.recover` truncates to the last valid entry; LevelDB's log reader and the SQLite WAL end the log at the last valid record; sources in `docs/decisions.md`, FS-F1). The model's `Restart` keeps only whole lines.
+- **F2 and F3. A permission request that crossed Stop stayed open, or kept the turn from ending.** `#onPermission` now answers cancelled at once when `live.stopRequested` is set (`cancel` sets it) and `#settlePermissions` resolves every pending request when the turn ends, `#finishTurn` as well as `#failTurn`. The model's `DeliverPerm` does the first (`~stoppedThisTurn`) and `DeliverDone` the second.
+
+The models show the crossing is reachable under what ACP allows an agent to do. Whether a given real agent drops or keeps waiting on such a request is not checked here. The fake agent reproduces it deterministically with the prompt `ask after-stop wait` or `ask after-stop abandon`.
 
 ## Read a result
 
@@ -59,15 +57,20 @@ Before you call it a bug, walk the path against the code:
 
 ## Coverage record
 
-Sync commit: `a47cf5a` (main, the sicko-followup merge; `exitedSoon` became `lostReason` and `parseStoredSession` lost its old-shape migration, and the model was rechecked against both). At that commit the verification describes these functions. When any of them changes, rerun this skill, recheck the coverage record below, and move the sync commit only after the run matches and the record still holds.
+Sync commit: `4a1e8a2` (fix-server-findings, merged with main at 4d52fdf; the models were rechecked against `recoverEvents`, `stopRequested` and `#settlePermissions`, and against the earlier `lostReason`, `parseStoredSession` and `UpdateMapper.finishTurn` changes). At that commit the verification describes these functions. When any of them changes, rerun this skill, recheck the coverage record below, and move the sync commit only after the run matches and the record still holds.
 
 | Code | Checked by |
 |---|---|
 | `apps/server/src/sse.ts`: `serveEvents`, `startOf`, `eventFrame`, `namedFrame` | ServerEvents `Connect`, `Receive`, `Cut`; `resume.prop` |
 | `apps/server/src/server.ts`: `createMishuServer` (`newEpoch`, the `/api/sessions/:id/events` route and its snapshot plus subscribe) | ServerEvents `Connect`, `Restart`; `resume.prop` |
 | `packages/protocol/src/cursor.ts`: `resolveCursor`, `parseCursor`, `formatCursor`, `newEpoch` | ServerEvents `Start`; `resume.prop` |
-| `plugins/acp-runtime/src/store.ts`: `SessionStore.open`, `parseEvents`, `append`, `subscribe`, `#enqueue`, `flush` | ServerEvents `StoreAppend`, `Write`, `Restart`, `Reopen`; `survives.prop`, `resume.prop` |
-| `plugins/acp-runtime/src/sessions.ts`: `prompt`, `cancel`, `answerPermission`, `#onPermission`, `#resolvePermission`, `#finishTurn`, `#failTurn`, `#adapterLost` | PermissionLifecycle |
+| `plugins/acp-runtime/src/store.ts`: `SessionStore.open`, `recoverEvents` (truncates the torn tail), `parseEvents`, `append`, `subscribe`, `#enqueue`, `flush` | ServerEvents `StoreAppend`, `Write`, `Restart`, `Reopen`; `survives.prop`, `resume.prop` |
+| `plugins/acp-runtime/src/sessions.ts`: `prompt` | PermissionLifecycle `Prompt` (the model clears `stoppedThisTurn` here; the code clears `stopRequested` when the turn ends, which is the same because the agent's requests for a turn arrive before its end of turn) |
+| `sessions.ts`: `cancel` | `Cancel` (`stopRequested` is `stoppedThisTurn`; resolves every pending request, then `session/cancel`) |
+| `sessions.ts`: `#onPermission` | `DeliverPerm` (busy and not stopped: pending, `permission.request`, `needs-permission`; otherwise answered cancelled with no event) |
+| `sessions.ts`: `answerPermission`, `#resolvePermission` | `Answer`, `ResolveAll` |
+| `sessions.ts`: `#finishTurn`, `#settlePermissions` | `DeliverDone` (resolves every pending request, then idle) |
+| `sessions.ts`: `#failTurn`, `#adapterLost`, `#explainFailure` | `DeliverGone` (resolves every pending request, then failed) |
 | `plugins/acp-runtime/src/adapter.ts`: `lostReason`, the `requestPermission` handler | PermissionLifecycle `DeliverGone`, `DeliverPerm` |
 | `plugins/acp-runtime/src/status.ts`: `LIVE_TRANSITIONS`, `nextStatus` | PermissionLifecycle `status` |
 | `apps/web/src/conversation/reducer.ts`: `reset` | ServerEvents `Receive` |

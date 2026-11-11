@@ -28,9 +28,12 @@ export type PermissionOptionKind = z.infer<typeof PermissionOptionKind>
 export const StopReason = z.enum(['end_turn', 'max_tokens', 'max_turn_requests', 'refusal', 'cancelled'])
 export type StopReason = z.infer<typeof StopReason>
 
+export const TurnOutcome = z.enum([...StopReason.options, 'failed'])
+export type TurnOutcome = z.infer<typeof TurnOutcome>
+
 export const RunStatus = z.discriminatedUnion('state', [
   z.object({ state: z.literal('running') }),
-  z.object({ state: z.literal('idle'), stopReason: StopReason }),
+  z.object({ state: z.literal('idle'), stopReason: TurnOutcome }),
 ])
 export type RunStatus = z.infer<typeof RunStatus>
 

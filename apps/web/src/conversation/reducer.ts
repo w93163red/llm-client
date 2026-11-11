@@ -1,4 +1,4 @@
-import type { PermissionOptionKind, StopReason, ToolContent, ToolKind, ToolStatus, TranscriptEvent, UserOrigin } from '@mishu/protocol'
+import type { PermissionOptionKind, ToolContent, ToolKind, ToolStatus, TranscriptEvent, TurnOutcome, UserOrigin } from '@mishu/protocol'
 
 export interface UserBlock {
   readonly type: 'user'
@@ -55,7 +55,7 @@ export interface PendingPermission {
 }
 
 export type RunState =
-  | { readonly state: 'idle'; readonly stopReason: StopReason | null }
+  | { readonly state: 'idle'; readonly stopReason: TurnOutcome | null }
   | { readonly state: 'running'; readonly since: string }
 
 export interface TurnEnd {

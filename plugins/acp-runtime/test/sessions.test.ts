@@ -142,7 +142,7 @@ describe('prompting a fake agent session', () => {
     expect(runtime.sessions.get(id)?.status).toBe('failed')
     expect(runtime.sessions.events(id).slice(-2)).toMatchObject([
       { kind: 'error', source: 'prompt' },
-      { kind: 'status', status: { state: 'idle', stopReason: 'cancelled' } },
+      { kind: 'status', status: { state: 'idle', stopReason: 'failed' } },
     ])
 
     await (await runtime.sessions.prompt(id, 'pong')).done
@@ -172,7 +172,7 @@ describe('prompting a fake agent session', () => {
     expect(runtime.sessions.get(id)?.status).toBe('failed')
     expect(runtime.sessions.events(id).slice(-2)).toMatchObject([
       { kind: 'error', source: 'agent' },
-      { kind: 'status', status: { state: 'idle', stopReason: 'cancelled' } },
+      { kind: 'status', status: { state: 'idle', stopReason: 'failed' } },
     ])
 
     const again = await (await runtime.sessions.prompt(id, 'pong')).done
@@ -244,6 +244,66 @@ describe('permissions', () => {
     const events = runtime.sessions.events(id)
     expect(events.filter((e) => e.kind === 'permission.resolved')).toMatchObject([{ outcome: { outcome: 'cancelled' } }])
     expect(events.filter((e) => e.kind === 'tool.end')).toMatchObject([{ ok: false }])
+  })
+
+  it('answers cancelled at once a request that crosses Stop on the pipe, and ends the turn when the agent waits for it', async () => {
+    const runtime = await start()
+    const { id } = await newFake(runtime)
+    const turn = await runtime.sessions.prompt(id, 'ask after-stop wait')
+    await waitFor(() => runtime.sessions.events(id).some((e) => e.kind === 'assistant.delta'), 'the agent to be ready for Stop')
+
+    await runtime.sessions.cancel(id)
+    const result = await Promise.race([turn.done, new Promise((resolve) => setTimeout(resolve, 3000, 'still waiting'))])
+
+    expect(result).toEqual({ kind: 'stopped', stopReason: 'cancelled' })
+    expect(kinds(runtime.sessions.events(id))).not.toContain('permission.request')
+    expect(runtime.sessions.get(id)?.status).toBe('idle')
+  })
+
+  it('leaves no request pending when the agent ends the turn after a request that crossed Stop', async () => {
+    const runtime = await start()
+    const { id } = await newFake(runtime)
+    const turn = await runtime.sessions.prompt(id, 'ask after-stop abandon')
+    await waitFor(() => runtime.sessions.events(id).some((e) => e.kind === 'assistant.delta'), 'the agent to be ready for Stop')
+
+    await runtime.sessions.cancel(id)
+    await turn.done
+
+    expect(kinds(runtime.sessions.events(id))).not.toContain('permission.request')
+    expect(runtime.sessions.get(id)?.status).toBe('idle')
+    expect(await (await runtime.sessions.prompt(id, 'pong')).done).toEqual({ kind: 'stopped', stopReason: 'end_turn' })
+  })
+
+  it('resolves every pending request as cancelled when the turn ends without an answer', async () => {
+    const runtime = await start()
+    const { id } = await newFake(runtime)
+
+    const result = await (await runtime.sessions.prompt(id, 'ask now abandon')).done
+
+    expect(result).toEqual({ kind: 'stopped', stopReason: 'end_turn' })
+    const events = runtime.sessions.events(id)
+    const request = pendingRequest(events)
+    expect(events.filter((e) => e.kind === 'permission.resolved')).toMatchObject([{ requestId: request.requestId, outcome: { outcome: 'cancelled' } }])
+    expect(events.findIndex((e) => e.kind === 'permission.resolved')).toBeLessThan(events.findIndex((e) => e.kind === 'status' && e.status.state === 'idle'))
+    expect(() => {
+      runtime.sessions.answerPermission(id, request.requestId, 'allow_once')
+    }).toThrow(new SessionError('not-found', `no pending permission request ${request.requestId}`))
+  })
+
+  it('does not carry a Stop over to the next turn', async () => {
+    const runtime = await start()
+    const { id } = await newFake(runtime)
+    const first = await runtime.sessions.prompt(id, 'slow')
+    await waitFor(() => runtime.sessions.events(id).some((e) => e.kind === 'assistant.delta'), 'the first delta')
+    await runtime.sessions.cancel(id)
+    await first.done
+
+    const second = await runtime.sessions.prompt(id, 'edit notes')
+    await waitFor(() => runtime.sessions.get(id)?.status === 'needs-permission', 'needs-permission')
+    const request = pendingRequest(runtime.sessions.events(id))
+    runtime.sessions.answerPermission(id, request.requestId, 'allow_once')
+
+    expect(await second.done).toEqual({ kind: 'stopped', stopReason: 'end_turn' })
   })
 })
 
@@ -347,7 +407,7 @@ describe('close', () => {
     expect(runtime.sessions.events(id).length).toBe(atClose)
     expect(runtime.sessions.events(id).slice(-2)).toMatchObject([
       { kind: 'error', source: 'agent' },
-      { kind: 'status', status: { state: 'idle', stopReason: 'cancelled' } },
+      { kind: 'status', status: { state: 'idle', stopReason: 'failed' } },
     ])
     const onDisk = (await readFile(join(dir, 'sessions', `${id}.events.jsonl`), 'utf8')).trim().split('\n')
     expect(onDisk.length).toBe(atClose)

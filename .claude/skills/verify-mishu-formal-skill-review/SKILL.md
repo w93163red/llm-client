@@ -69,7 +69,9 @@ To tell a real bug from a modeling error, replay the trace against the code, ste
 
 ## Coverage record
 
-Sync commit: `7a9d629` (the fix-review-findings branch, "Start a queued inline review only when its own session is idle"). The covered code last changed there: the `phase` of a running review, the `closed` interruption, `shouldRestoreToolCalls(interruption, failed)`, the inline job that waits for its session, and `#failTurn` setting the failed status before it appends the idle event. At that commit the model describes the code. Move it forward only after you have checked that the model still describes the code at the new commit, and after `npm run verify:formal:skill-review` has passed there.
+Sync commit: `4a1e8a2` (fix-server-findings, merged with main at 4d52fdf, which holds the fix-review-findings branch). The covered code last changed in fix-review-findings (7a9d629): the `phase` of a running review, the `closed` interruption, `shouldRestoreToolCalls(interruption, failed)`, the inline job that waits for its session, and `#failTurn` setting the failed status before it appends the idle event. At that commit the model describes the code. Move it forward only after you have checked that the model still describes the code at the new commit, and after `npm run verify:formal:skill-review` has passed there.
+
+`SessionTracker.feed` also names `failed` next to `cancelled` since fix-server-findings: a failed turn reports `stopReason` `failed`, and the tracker treats it as it treated `cancelled`.
 
 | Model action or operator | Code |
 |---|---|
@@ -81,7 +83,7 @@ Sync commit: `7a9d629` (the fix-review-findings branch, "Start a queued inline r
 | `SideFinish` | `#execute` after `await side.done` (`interruption ??= 'agent-cancelled'`) |
 | `Settle`, `RestoresCount`, `LoggedAsRun` | `phase = 'concluding'` and `shouldRestoreToolCalls(interruption, failed)` in `plugins/skill-review/src/reviewer.ts`, both set at the end of `#execute` in one step, and the outcome choice in `Reviewer.#conclude` |
 | `Finish` | the `.finally` in `#pump` (`#running = null`, then `#pump`) |
-| `UserSend`, `ToolCall`, `TurnEnd`, `TurnFail` | `SessionService.prompt`, `#onUpdate`, `#finishTurn` (idle status), `#failTurn` (status `failed`, then `error` and `status idle` with stop reason `cancelled` through `UpdateMapper.failTurn`; the idle event pumps the reviewer and the tracker returns `review-ended` or `null`, never `due`). `FailedTurnCountsAsDue` is the tracker's rule for it |
+| `UserSend`, `ToolCall`, `TurnEnd`, `TurnFail` | `SessionService.prompt`, `#onUpdate`, `#finishTurn` (idle status), `#failTurn` (status `failed`, then `error` and `status idle` with stop reason `failed` through `UpdateMapper.failTurn`; the idle event pumps the reviewer and the tracker returns `review-ended` or `null`, never `due`). `FailedTurnCountsAsDue` is the tracker's rule for it |
 | `Update`, `UpdatePump` | `Reviewer.update` (settings assigned after `await mkdir`, `#pump` after `await #persist` and `await onSettings`) |
 | `TimerFire`, `Expire` | the `setTimeout` in `#pump`; `job.queuedAt + idleFallbackMs` |
 | `Close` | `Reviewer.close` (`#closed`, `#stopObserving`, `clearTimeout`, `#stopForClose`: sets `interruption = 'closed'` and cancels the side turn, but only for a review in `snapshot` or a side review in `prompting`) |

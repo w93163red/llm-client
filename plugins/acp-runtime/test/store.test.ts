@@ -116,6 +116,41 @@ describe('SessionStore', () => {
     expect(problems).toEqual([`skipped ${join(dir, 'sessions', 'b.json')}: ${join(dir, 'sessions', 'b.events.jsonl')}:1 is not valid JSON`])
   })
 
+  it('keeps the session when an event is appended after a crash tore the last line', async () => {
+    const eventsPath = join(dir, 'sessions', 'a.events.jsonl')
+    const first = await SessionStore.open({ dir })
+    first.save(session('a'))
+    first.append('a', [{ kind: 'title', text: 'one' }], '2026-11-10T22:42:00.000Z')
+    await first.flush()
+    await appendFile(eventsPath, '{"seq":2,"ts":"2026-11-10T22:42:01.000Z","kind":"title","te')
+
+    const second = await SessionStore.open({ dir })
+    second.append('a', [{ kind: 'title', text: 'two' }], '2026-11-10T22:42:02.000Z')
+    await second.flush()
+    const problems: string[] = []
+    const third = await SessionStore.open({ dir, onProblem: (m) => problems.push(m) })
+
+    expect(problems).toEqual([])
+    expect(third.events('a').map((event) => (event.kind === 'title' ? [event.seq, event.text] : []))).toEqual([[1, 'one'], [2, 'two']])
+    expect((await readFile(eventsPath, 'utf8')).split('\n')).toHaveLength(3)
+  })
+
+  it('drops a last line that is valid JSON but has no newline, because its write did not finish', async () => {
+    const eventsPath = join(dir, 'sessions', 'a.events.jsonl')
+    const first = await SessionStore.open({ dir })
+    first.save(session('a'))
+    first.append('a', [{ kind: 'title', text: 'one' }], '2026-11-10T22:42:00.000Z')
+    await first.flush()
+    await appendFile(eventsPath, '{"seq":2,"ts":"2026-11-10T22:42:01.000Z","kind":"title","text":"cut"}')
+
+    const second = await SessionStore.open({ dir })
+    second.append('a', [{ kind: 'title', text: 'two' }], '2026-11-10T22:42:02.000Z')
+    await second.flush()
+
+    const third = await SessionStore.open({ dir })
+    expect(third.events('a').map((event) => (event.kind === 'title' ? [event.seq, event.text] : []))).toEqual([[1, 'one'], [2, 'two']])
+  })
+
   it('skips a session file that fails validation', async () => {
     const problems: string[] = []
     const store = await SessionStore.open({ dir })

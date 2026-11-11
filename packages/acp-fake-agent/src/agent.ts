@@ -251,6 +251,19 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     return 'end_turn'
   }
 
+  async function askFlow(client: AgentContext, sessionId: string, timing: 'now' | 'after-stop', waits: boolean, signal: AbortSignal): Promise<StopReason> {
+    await say(client, sessionId, timing === 'now' ? 'asking' : 'waiting for stop')
+    if (timing === 'after-stop' && !signal.aborted) await new Promise<void>((resolve) => { signal.addEventListener('abort', () => { resolve() }, { once: true }) })
+    const answer = client.request(methods.client.session.requestPermission, {
+      sessionId,
+      toolCall: { toolCallId: `t-${randomUUID()}`, title: 'Edit notes.txt', kind: 'edit', rawInput: { path: 'notes.txt' } },
+      options: [...PERMISSION_OPTIONS],
+    })
+    if (waits) await answer
+    else answer.catch(() => undefined)
+    return signal.aborted ? 'cancelled' : 'end_turn'
+  }
+
   async function writeFile(client: AgentContext, sessionId: string, path: string, content: string): Promise<void> {
     const toolCallId = `t-${randomUUID()}`
     await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId, title: `Write ${path}`, kind: 'edit', status: 'in_progress', rawInput: { file_path: path } }, true)
@@ -303,6 +316,8 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
   }
 
   async function runPrompt(client: AgentContext, sessionId: string, text: string, signal: AbortSignal): Promise<StopReason> {
+    const ask = /\bask (now|after-stop) (wait|abandon)\b/.exec(text)
+    if (ask) return askFlow(client, sessionId, ask[1] === 'now' ? 'now' : 'after-stop', ask[2] === 'wait', signal)
     const directive = parseToolDirective(text)
     if (directive) return toolFlow(client, sessionId, directive.tool, directive.args, signal)
     const lower = text.toLowerCase()

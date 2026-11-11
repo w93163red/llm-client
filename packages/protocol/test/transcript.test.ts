@@ -47,4 +47,10 @@ describe('TranscriptEvent', () => {
     expect(TranscriptEvent.safeParse({ ...base, status: { state: 'idle', stopReason: 'end_turn' } }).success).toBe(true)
     expect(TranscriptEvent.safeParse({ ...base, status: { state: 'idle' } }).success).toBe(false)
   })
+
+  it('names a failed turn as its own outcome and rejects an unknown one', () => {
+    const base = { seq: 3, ts: '2026-11-10T22:41:00.000Z', kind: 'status' }
+    expect(TranscriptEvent.safeParse({ ...base, status: { state: 'idle', stopReason: 'failed' } }).success).toBe(true)
+    expect(TranscriptEvent.safeParse({ ...base, status: { state: 'idle', stopReason: 'crashed' } }).success).toBe(false)
+  })
 })

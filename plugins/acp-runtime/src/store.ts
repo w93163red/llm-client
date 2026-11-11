@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, readdir, readFile, rename, truncate, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Session, TranscriptEvent } from '@mishu/protocol'
 import type { EventDraft } from '@mishu/protocol'
@@ -26,21 +26,33 @@ function parseStoredSession(raw: unknown): Session {
 }
 
 function parseEvents(text: string, path: string): TranscriptEvent[] {
-  const lines = text.split('\n')
   const events: TranscriptEvent[] = []
-  for (const [index, line] of lines.entries()) {
+  for (const [index, line] of text.split('\n').entries()) {
     if (line === '') continue
     let json: unknown
     try {
       json = JSON.parse(line)
     } catch {
-      if (index === lines.length - 1) break
       throw new Error(`${path}:${String(index + 1)} is not valid JSON`)
     }
     const parsed = TranscriptEvent.safeParse(json)
     if (!parsed.success) throw new Error(`${path}:${String(index + 1)}: ${parsed.error.issues[0]?.message ?? 'invalid event'}`)
     events.push(parsed.data)
   }
+  return events
+}
+
+async function recoverEvents(path: string): Promise<TranscriptEvent[]> {
+  let bytes: Buffer
+  try {
+    bytes = await readFile(path)
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return []
+    throw error
+  }
+  const end = bytes.lastIndexOf('\n') + 1
+  const events = parseEvents(bytes.toString('utf8', 0, end), path)
+  if (end < bytes.length) await truncate(path, end)
   return events
 }
 
@@ -64,12 +76,7 @@ export class SessionStore {
       const path = join(store.#dir, name)
       try {
         const session = parseStoredSession(JSON.parse(await readFile(path, 'utf8')))
-        let events: TranscriptEvent[] = []
-        try {
-          events = parseEvents(await readFile(store.#eventsPath(session.id), 'utf8'), store.#eventsPath(session.id))
-        } catch (error) {
-          if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error
-        }
+        const events = await recoverEvents(store.#eventsPath(session.id))
         store.#entries.set(session.id, { session, events, listeners: new Set() })
       } catch (error) {
         onProblem(`skipped ${path}: ${error instanceof Error ? error.message : String(error)}`)
