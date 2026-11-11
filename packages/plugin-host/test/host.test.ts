@@ -272,6 +272,37 @@ describe('PluginHost trial rollback', () => {
     expect(panelTabs(host)).toEqual(['files/files:Files'])
   })
 
+  it('disposes within a deadline although a failed plugin injects a service of an active one and its apply never returned', async () => {
+    const effects: string[] = []
+    const host = hostWith(
+      {
+        greeter: {
+          provides: [GreeterService],
+          apply(ctx) {
+            ctx.provide(GreeterService, { greet: () => 'hi' })
+            ctx.effect(() => () => effects.push('greeter cleanup'))
+          },
+        },
+        header: {
+          inject: [GreeterService],
+          apply: () => new Promise<void>(() => {}),
+        },
+      },
+      { applyTimeoutMs: 20 },
+    )
+    await host.boot()
+    expect(host.statuses()).toEqual([
+      { name: 'greeter', state: 'active' },
+      { name: 'header', state: 'failed', error: { code: 'apply-timeout', message: 'apply did not finish within 20 ms' } },
+    ])
+
+    const outcome = await Promise.race([host.dispose().then(() => 'disposed'), new Promise<string>((resolve) => setTimeout(resolve, 1000, 'hung'))])
+
+    expect(outcome).toBe('disposed')
+    expect(effects).toEqual(['greeter cleanup'])
+    expect(host.service(GreeterService)).toBeUndefined()
+  })
+
   it('refuses calls from a plugin context after its plugin failed', async () => {
     let captured: PluginContext | undefined
     const host = hostWith({

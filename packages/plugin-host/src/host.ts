@@ -189,9 +189,9 @@ export class PluginHost {
       return
     }
     this.#set(entry, { name: entry.name, state: 'starting' })
+    // No cordis `inject`: it makes a provider's unload wait for every dependent's apply, so one hung consumer would hang dispose().
     const fiber = this.#root.plugin({
       name: entry.name,
-      inject: inject.map((key) => key.name),
       apply: (ctx: Context) => entry.plugin.apply(this.#contextFor(entry, ctx)),
     })
     entry.fiber = fiber

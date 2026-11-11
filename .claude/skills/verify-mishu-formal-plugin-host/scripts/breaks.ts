@@ -21,6 +21,13 @@ const BREAKS: readonly Break[] = [
     property: 'sole-provider',
   },
   {
+    name: 'a consumer is a cordis dependent of its provider',
+    file: HOST,
+    from: "    const fiber = this.#root.plugin({\n      name: entry.name,\n      apply",
+    to: "    const fiber = this.#root.plugin({\n      name: entry.name,\n      inject: inject.map((key) => key.name),\n      apply",
+    property: 'shutdown',
+  },
+  {
     name: 'skip the missing-service check before apply',
     file: HOST,
     from: 'const missing = inject.find((key) => this.#root.get(key.name) === undefined)',
