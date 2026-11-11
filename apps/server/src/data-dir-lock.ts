@@ -15,13 +15,11 @@ export interface DataDirLock {
   release(): void
 }
 
-// Node has no flock. SQLite's exclusive lock is a kernel byte-range lock on the file, so it goes
-// away with the process however it dies, and a pid file would need a stale-file takeover that races.
-// An in-memory journal keeps a killed server from leaving a hot journal next to the lock file.
 export async function acquireDataDirLock(dataDir: string): Promise<DataDirLock> {
   await mkdir(dataDir, { recursive: true })
   const db = new DatabaseSync(join(dataDir, 'server.lock'), { timeout: 0 })
   try {
+    // SQLite leaves a server.lock-journal behind when killed holding BEGIN EXCLUSIVE; a memory journal leaves none.
     db.exec('PRAGMA journal_mode = MEMORY')
     db.exec('BEGIN EXCLUSIVE')
   } catch (error) {
