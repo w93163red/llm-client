@@ -161,6 +161,17 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Fatalf("timed out waiting for %s", what)
 }
 
+func stillAlive(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(300 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		if !cond() {
+			t.Fatalf("%s did not stay alive", what)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
 func alive(pid int) bool { return syscall.Kill(pid, 0) == nil }
 
 func ready(t *testing.T, l *leaks, sup *Supervisor) Instance {
@@ -302,13 +313,23 @@ func TestClosingTheLifelineStopsTheShellAndItsServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.track(shell.cmd.Process.Pid, shell.serverPid)
-	time.Sleep(200 * time.Millisecond)
-	if !alive(shell.cmd.Process.Pid) {
-		t.Fatal("the fake shell exited while its lifeline was open")
+	exited := make(chan struct{})
+	go func() {
+		_ = shell.cmd.Wait()
+		close(exited)
+	}()
+	hasExited := func() bool {
+		select {
+		case <-exited:
+			return true
+		default:
+			return false
+		}
 	}
+	stillAlive(t, "the fake shell with its lifeline open", func() bool { return !hasExited() })
 
 	_ = shell.lifeline.Close()
-	_ = shell.cmd.Wait()
+	waitFor(t, "the fake shell to exit", hasExited)
 
 	waitFor(t, "server to stop with the shell", func() bool { return !alive(shell.serverPid) })
 }
