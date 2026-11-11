@@ -56,6 +56,12 @@ describe('AgentRegistry', () => {
     expect(registry.childEnv(codex)).toEqual({ PATH: '/bin', CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'cli', CLAUDE_CODE_SSE_PORT: '1', CLAUDE_CONFIG_DIR: '/c', HOME: '/h' })
   })
 
+  it('starts with no capabilities when the cache file is corrupt', async () => {
+    await writeFile(join(dir, 'agent-capabilities.json'), '{not json')
+    const registry = await AgentRegistry.open({ dataDir: dir, env: {} })
+    expect((await registry.list()).map((a) => a.capabilities)).toEqual([undefined, undefined, undefined, undefined])
+  })
+
   it('keeps capabilities from initialize across a restart', async () => {
     const first = await AgentRegistry.open({ dataDir: dir, env: {} })
     await first.recordCapabilities('opencode', { loadSession: true, mcpCapabilities: { http: true } })
