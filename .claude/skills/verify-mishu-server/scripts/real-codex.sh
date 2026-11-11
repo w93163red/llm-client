@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# CODEX_CONFIG='{"model":"gpt-6-luna","model_reasoning_effort":"low"}' at launch sets the default model of every
-# Codex session, including a handoff child, when the account's tokens-per-minute limit rejects the default model.
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 need curl jq lsof
@@ -38,7 +36,6 @@ events() {
 }
 assistant_text() { jq -r 'select(.kind=="assistant") | .text' | tr 'A-Z' 'a-z'; }
 final_stop() { jq -r 'select(.kind=="status" and .status.state=="idle") | .status.stopReason' | tail -1; }
-# The default Codex model can exceed the account's tokens-per-minute limit, so every session picks a small one first.
 new_session() {
   mkdir -p "$WORK/$1"
   local body id
