@@ -25,6 +25,7 @@ export const AgentCapabilities = z.looseObject({
       sse: z.boolean().optional(),
     })
     .optional(),
+  sessionCapabilities: z.looseObject({ fork: z.unknown().optional() }).optional(),
 })
 export type AgentCapabilities = z.infer<typeof AgentCapabilities>
 

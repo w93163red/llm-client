@@ -10,6 +10,7 @@ export { McpServerRegistry } from './mcp.ts'
 export type { McpServerSource, McpSessionInfo } from './mcp.ts'
 export { SessionError, SessionService } from './sessions.ts'
 export type { CreateOptions, StatusListener, Turn, TurnResult } from './sessions.ts'
+export type { SideTurn, SideTurnOptions, SideTurnPermission, SideTurnResult } from './side-turn.ts'
 
 export const AgentsService = defineService<AgentRegistry>('agents')
 export const SessionsService = defineService<SessionService>('sessions')

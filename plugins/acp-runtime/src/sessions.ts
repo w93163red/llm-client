@@ -20,6 +20,8 @@ import type { SessionSink } from './adapter.ts'
 import type { AgentRegistry } from './agents.ts'
 import type { McpServerRegistry, McpSessionInfo } from './mcp.ts'
 import { UpdateMapper } from './mapper.ts'
+import { startSideTurn } from './side-turn.ts'
+import type { SideTurn, SideTurnOptions } from './side-turn.ts'
 import { nextStatus } from './status.ts'
 import type { LiveInput } from './status.ts'
 import type { SessionStore } from './store.ts'
@@ -120,6 +122,10 @@ export class SessionService {
     return this.#store.subscribe(id, listener)
   }
 
+  observe(observer: (id: string, events: readonly TranscriptEvent[]) => void): () => void {
+    return this.#store.observe(observer)
+  }
+
   onStatus(listener: StatusListener): () => void {
     this.#statusListeners.add(listener)
     return () => {
@@ -169,7 +175,7 @@ export class SessionService {
     return this.#view(session)
   }
 
-  async prompt(id: string, text: string): Promise<Turn> {
+  async prompt(id: string, text: string, display = text): Promise<Turn> {
     const { live, session } = this.#find(id)
     await this.#ensureLive(id)
     const adapter = live.adapter
@@ -178,7 +184,7 @@ export class SessionService {
     live.runningSince = this.#iso()
     const retitle = !session.titleLocked && !session.firstMessageSent && titleFromPrompt(text) !== ''
     this.#update(id, { firstMessageSent: true, ...(retitle ? { title: titleFromPrompt(text) } : {}) })
-    this.#append(id, [{ kind: 'user', id: randomUUID(), text, images: [] }, { kind: 'status', status: { state: 'running' } }])
+    this.#append(id, [{ kind: 'user', id: randomUUID(), text: display, images: [] }, { kind: 'status', status: { state: 'running' } }])
     const agentSessionId = session.agentSessionId
     const done = adapter.agent
       .request(methods.agent.session.prompt, { sessionId: agentSessionId, prompt: [{ type: 'text', text }] })
@@ -192,6 +198,14 @@ export class SessionService {
     this.#turns.add(done)
     void done.finally(() => this.#turns.delete(done))
     return { done }
+  }
+
+  async sideTurn(id: string, options: SideTurnOptions): Promise<SideTurn> {
+    const { session } = this.#find(id)
+    const live = await this.#ensureLive(id)
+    const { adapter } = live
+    if (adapter === null) throw new SessionError('conflict', 'session has no live agent')
+    return this.#call(() => startSideTurn(adapter, session, options, this.#clock))
   }
 
   async cancel(id: string): Promise<void> {
@@ -389,8 +403,9 @@ export class SessionService {
 
   #finishTurn(id: string, live: Live, stopReason: StopReason): TurnResult {
     if (live.status !== 'running' && live.status !== 'needs-permission') return { kind: 'stopped', stopReason }
-    this.#append(id, [...live.mapper.endTurn(), { kind: 'status', status: { state: 'idle', stopReason } }])
+    const closing = live.mapper.endTurn()
     this.#transition(live, 'done')
+    this.#append(id, [...closing, { kind: 'status', status: { state: 'idle', stopReason } }])
     this.#update(id, { finishedAt: this.#finishedAt(id) })
     return { kind: 'stopped', stopReason }
   }

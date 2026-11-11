@@ -1,0 +1,398 @@
+import { randomUUID } from 'node:crypto'
+import { mkdir, stat, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { AgentRegistry, SessionService, SideTurn } from '@mishu/acp-runtime'
+import type { AgentId, PermissionOptionKind, SessionView, TranscriptEvent } from '@mishu/protocol'
+import { ReviewLogEntry } from './service.ts'
+import type { OutcomeKind, ReviewState, SkillReviewService, SkillRow } from './service.ts'
+import { judge, loadRegistry, saveRegistry, skillOf, snapshot } from './library.ts'
+import type { Judgement, Registry } from './library.ts'
+import { buildDigest, buildReviewPrompt, REVIEW_DISPLAY } from './prompt.ts'
+import type { Ownership } from './prompt.ts'
+import { SkillReviewError } from './service.ts'
+import { SessionTracker } from './tracker.ts'
+import type { TrackerSignal } from './tracker.ts'
+import { ReviewSettings, readJson, writeJson } from './settings.ts'
+import type { ReviewSettingsPatch } from './settings.ts'
+
+export interface ReviewerOptions {
+  readonly sessions: SessionService
+  readonly agents: AgentRegistry
+  readonly dir: string
+  readonly settings: ReviewSettings
+  readonly idleFallbackMs: number
+  readonly clock?: () => number
+  readonly onProblem?: (message: string) => void
+  readonly onSettings?: (settings: ReviewSettings) => Promise<void>
+}
+
+interface Job {
+  readonly session: string
+  readonly toolCalls: number
+  readonly queuedAt: number
+}
+
+interface Running {
+  readonly session: string
+  side: SideTurn | null
+  cancelled: boolean
+}
+
+const LOG_LIMIT = 200
+const READ_ONLY_KINDS = new Set(['read', 'search', 'think', 'fetch'])
+const NON_INTERACTIVE_MODES = new Set(['headless', 'scheduled'])
+
+function finalReply(events: readonly TranscriptEvent[]): string {
+  const last = events.findLast((event) => event.kind === 'assistant')
+  return last?.kind === 'assistant' ? last.text.trim().split('\n').at(-1) ?? '' : ''
+}
+
+function outcomeOf(judgement: Judgement): { kind: OutcomeKind; skills: string[] } {
+  const saved = judgement.created
+  const patched = judgement.patched.map((p) => p.skill)
+  if (saved.length > 0) return { kind: 'saved', skills: [...saved, ...patched] }
+  if (patched.length > 0) return { kind: 'patched', skills: patched }
+  const proposed = judgement.reverted.filter((r) => r.why === 'user-owned').map((r) => r.skill)
+  if (proposed.length > 0) return { kind: 'proposed', skills: proposed }
+  const blocked = judgement.reverted.map((r) => r.skill)
+  if (blocked.length > 0) return { kind: 'blocked', skills: blocked }
+  return { kind: 'nothing', skills: [] }
+}
+
+function lineFor(kind: OutcomeKind, skills: readonly string[], detail: string): string {
+  const names = skills.join(', ')
+  switch (kind) {
+    case 'saved':
+      return `Skill review: saved ${names}`
+    case 'patched':
+      return `Skill review: patched ${names}`
+    case 'proposed':
+      return `Skill review: proposed a change to ${names}`
+    case 'blocked':
+      return `Skill review: refused a change to ${names}`
+    case 'nothing':
+      return 'Skill review: nothing saved'
+    case 'cancelled':
+      return 'Skill review: cancelled'
+    case 'failed':
+      return `Skill review: failed (${detail})`
+  }
+}
+
+export class Reviewer implements SkillReviewService {
+  readonly #sessions: SessionService
+  readonly #agents: AgentRegistry
+  readonly #dir: string
+  readonly #idleFallbackMs: number
+  readonly #clock: () => number
+  readonly #onProblem: (message: string) => void
+  readonly #onSettings: (settings: ReviewSettings) => Promise<void>
+  readonly #trackers = new Map<string, SessionTracker>()
+  readonly #jobs = new Map<string, Job>()
+  readonly #listeners = new Set<(entry: ReviewLogEntry) => void>()
+  #settings: ReviewSettings
+  #registry: Registry = {}
+  #log: ReviewLogEntry[] = []
+  #running: Running | null = null
+  #timer: NodeJS.Timeout | undefined
+  #stopObserving: (() => void) | null = null
+  #closed = false
+  #writes: Promise<unknown> = Promise.resolve()
+
+  constructor(options: ReviewerOptions) {
+    this.#sessions = options.sessions
+    this.#agents = options.agents
+    this.#dir = options.dir
+    this.#settings = options.settings
+    this.#idleFallbackMs = options.idleFallbackMs
+    this.#clock = options.clock ?? Date.now
+    this.#onProblem = options.onProblem ?? ((message) => { console.error(message) })
+    this.#onSettings = options.onSettings ?? (() => Promise.resolve())
+  }
+
+  async start(): Promise<void> {
+    this.#registry = await loadRegistry(this.#path('provenance.json'))
+    const stored = await readJson(this.#path('log.json'))
+    const parsed = ReviewLogEntry.array().safeParse(stored)
+    this.#log = parsed.success ? parsed.data : []
+    for (const session of this.#sessions.list()) {
+      const tracker = new SessionTracker()
+      for (const event of this.#sessions.events(session.id)) tracker.feed(event, this.#settings.library, this.#settings.threshold)
+      this.#trackers.set(session.id, tracker)
+    }
+    this.#stopObserving = this.#sessions.observe((id, events) => {
+      try {
+        this.#observe(id, events)
+      } catch (error) {
+        this.#onProblem(`skill-review: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    })
+  }
+
+  close(): void {
+    this.#closed = true
+    this.#stopObserving?.()
+    clearTimeout(this.#timer)
+    void this.#running?.side?.cancel()
+  }
+
+  settings(): ReviewSettings {
+    return this.#settings
+  }
+
+  async update(patch: ReviewSettingsPatch): Promise<ReviewSettings> {
+    const merged = ReviewSettings.safeParse({ ...this.#settings, ...patch })
+    if (!merged.success) throw new SkillReviewError('bad-request', merged.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '))
+    await mkdir(merged.data.library, { recursive: true })
+    this.#settings = merged.data
+    await this.#persist('settings.json', merged.data)
+    await this.#onSettings(merged.data)
+    this.#pump()
+    return merged.data
+  }
+
+  async skills(): Promise<SkillRow[]> {
+    const files = await snapshot(this.#settings.library)
+    const names = new Set([...files.keys()].filter((f) => f.endsWith('/SKILL.md')).map(skillOf))
+    const rows: SkillRow[] = []
+    for (const name of [...names].sort()) rows.push(await this.#row(name))
+    return rows
+  }
+
+  async setAutoUpdate(name: string, autoUpdate: boolean): Promise<SkillRow> {
+    const files = await snapshot(this.#settings.library)
+    if (!files.has(`${name}/SKILL.md`)) throw new SkillReviewError('not-found', `no skill ${name}`)
+    const entry = this.#registry[name] ?? { createdBy: 'user' as const, autoUpdate: false }
+    this.#registry = { ...this.#registry, [name]: { ...entry, autoUpdate } }
+    await this.#persistRegistry()
+    return this.#row(name)
+  }
+
+  log(session?: string): readonly ReviewLogEntry[] {
+    return session === undefined ? this.#log : this.#log.filter((entry) => entry.session === session)
+  }
+
+  state(): ReviewState {
+    return {
+      running: this.#running?.session ?? null,
+      queued: [...this.#jobs.values()].map((job) => ({ session: job.session, since: new Date(job.queuedAt).toISOString() })),
+    }
+  }
+
+  subscribe(listener: (entry: ReviewLogEntry) => void): () => void {
+    this.#listeners.add(listener)
+    return () => {
+      this.#listeners.delete(listener)
+    }
+  }
+
+  toolCalls(session: string): number {
+    return this.#trackers.get(session)?.count ?? 0
+  }
+
+  #path(name: string): string {
+    return join(this.#dir, name)
+  }
+
+  #persist(name: string, value: unknown): Promise<void> {
+    const write = this.#writes.then(() => writeJson(this.#path(name), value))
+    this.#writes = write.catch((error: unknown) => {
+      this.#onProblem(`skill-review: could not write ${name}: ${error instanceof Error ? error.message : String(error)}`)
+    })
+    return write
+  }
+
+  #persistRegistry(): Promise<void> {
+    return saveRegistry(this.#path('provenance.json'), this.#registry)
+  }
+
+  async #row(name: string): Promise<SkillRow> {
+    const entry = this.#registry[name]
+    const lastChange = entry?.lastChange ?? (await this.#fileTime(name))
+    return { name, owner: entry?.createdBy ?? 'user', autoUpdate: entry?.autoUpdate ?? false, lastChange }
+  }
+
+  async #fileTime(name: string): Promise<SkillRow['lastChange']> {
+    try {
+      const info = await stat(join(this.#settings.library, name, 'SKILL.md'))
+      return { at: info.mtime.toISOString(), summary: 'Edited by you' }
+    } catch {
+      return null
+    }
+  }
+
+  #observe(id: string, events: readonly TranscriptEvent[]): void {
+    let tracker = this.#trackers.get(id)
+    if (!tracker) {
+      tracker = new SessionTracker()
+      this.#trackers.set(id, tracker)
+    }
+    const { library, threshold } = this.#settings
+    let signal: TrackerSignal = null
+    for (const event of events) {
+      if (event.kind === 'user' && event.text !== REVIEW_DISPLAY && this.#running?.session === id) void this.#cancelRunning()
+      signal = tracker.feed(event, library, threshold) ?? signal
+    }
+    if (signal === 'due' && this.#eligible(id)) {
+      this.#jobs.set(id, { session: id, toolCalls: tracker.count, queuedAt: this.#jobs.get(id)?.queuedAt ?? this.#clock() })
+    }
+    if (events.some((event) => event.kind === 'status' && event.status.state === 'idle')) this.#pump()
+  }
+
+  #eligible(id: string): boolean {
+    const { enabled, includeSubagents, skipNonInteractive } = this.#settings
+    if (!enabled || this.#closed) return false
+    const session = this.#sessions.get(id)
+    if (!session) return false
+    if (session.parent !== undefined && !includeSubagents) return false
+    if (NON_INTERACTIVE_MODES.has(session.appMode) && skipNonInteractive) return false
+    return true
+  }
+
+  #busy(): boolean {
+    return this.#sessions.list().some((s) => s.status === 'running' || s.status === 'needs-permission')
+  }
+
+  #forkable(agent: AgentId): boolean {
+    const fork = this.#agents.get(agent)?.capabilities?.sessionCapabilities?.fork
+    return fork !== undefined && fork !== null
+  }
+
+  #pump(): void {
+    if (this.#running !== null || this.#closed) return
+    if (!this.#settings.enabled) {
+      this.#jobs.clear()
+      return
+    }
+    clearTimeout(this.#timer)
+    let nextWake = Infinity
+    for (const job of this.#jobs.values()) {
+      const waits = this.#settings.style === 'fork' && this.#settings.waitUntilIdle && this.#busy()
+      const deadline = job.queuedAt + this.#idleFallbackMs
+      if (waits && this.#clock() < deadline) {
+        nextWake = Math.min(nextWake, deadline)
+        continue
+      }
+      this.#jobs.delete(job.session)
+      this.#running = { session: job.session, side: null, cancelled: false }
+      void this.#execute(job).finally(() => {
+        this.#running = null
+        this.#pump()
+      })
+      return
+    }
+    if (nextWake !== Infinity) this.#timer = setTimeout(() => { this.#pump() }, Math.max(0, nextWake - this.#clock()))
+  }
+
+  async #cancelRunning(): Promise<void> {
+    const running = this.#running
+    if (!running) return
+    running.cancelled = true
+    await running.side?.cancel()
+  }
+
+  #ownership(): Ownership {
+    const entries = Object.entries(this.#registry)
+    return {
+      agent: entries.filter(([, e]) => e.createdBy === 'agent').map(([name]) => name),
+      user: entries.filter(([, e]) => e.createdBy === 'user' && !e.autoUpdate).map(([name]) => name),
+      autoUpdate: entries.filter(([, e]) => e.createdBy === 'user' && e.autoUpdate).map(([name]) => name),
+    }
+  }
+
+  async #execute(job: Job): Promise<void> {
+    const view = this.#sessions.get(job.session)
+    if (!view) return
+    const settings = this.#settings
+    const tracker = this.#trackers.get(job.session)
+    const running = this.#running
+    if (!tracker || !running) return
+    const style: ReviewLogEntry['style'] = settings.style === 'inline' ? 'inline' : this.#forkable(view.agent) ? 'fork' : 'fresh'
+    const before = await snapshot(settings.library)
+    const marker = this.#sessions.events(job.session).length
+    const prompt = buildReviewPrompt({
+      template: settings.prompt,
+      toolCalls: job.toolCalls,
+      library: settings.library,
+      bodyLimit: settings.bodyLimit,
+      refsLimit: settings.refsLimit,
+      ownership: this.#ownership(),
+      ...(style === 'fresh' ? { digest: buildDigest(this.#sessions.events(job.session)) } : {}),
+    })
+    let reply = ''
+    let failure: string | null = null
+    try {
+      if (style === 'inline') {
+        const turn = await this.#sessions.prompt(job.session, prompt, REVIEW_DISPLAY)
+        const result = await turn.done
+        if (result.kind === 'failed') failure = result.message
+        reply = finalReply(this.#sessions.events(job.session).slice(marker))
+      } else {
+        tracker.reset()
+        const side = await this.#sessions.sideTurn(job.session, {
+          prompt,
+          mode: style === 'fork' ? 'fork' : 'fresh',
+          decide: (request) => this.#decide(request),
+          ...(settings.reviewModel === null ? {} : { model: settings.reviewModel }),
+        })
+        running.side = side
+        if (running.cancelled) await side.cancel()
+        const result = await side.done
+        if (result.kind === 'failed') failure = result.message
+        reply = finalReply(side.events)
+        if (running.cancelled || (result.kind === 'stopped' && result.stopReason === 'cancelled')) running.cancelled = true
+      }
+    } catch (error) {
+      failure = error instanceof Error ? error.message : String(error)
+    }
+    if (failure !== null && style !== 'inline') tracker.restore(job.toolCalls)
+    if (running.cancelled) tracker.restore(job.toolCalls)
+    await this.#conclude(job, view, style, before, reply, failure, running.cancelled)
+  }
+
+  #decide(request: { toolKind: string | undefined; title: string; rawInput: unknown }): PermissionOptionKind {
+    if (request.toolKind !== undefined && READ_ONLY_KINDS.has(request.toolKind)) return 'allow_once'
+    const text = `${request.title}\n${JSON.stringify(request.rawInput ?? '')}`
+    return text.includes(`${this.#settings.library}/`) ? 'allow_once' : 'reject_once'
+  }
+
+  async #conclude(job: Job, view: SessionView, style: ReviewLogEntry['style'], before: Awaited<ReturnType<typeof snapshot>>, reply: string, failure: string | null, cancelled: boolean): Promise<void> {
+    const at = new Date(this.#clock()).toISOString()
+    const id = randomUUID()
+    const proposals = join(this.#dir, 'proposals', id)
+    const keptFiles: string[] = []
+    const after = await snapshot(this.#settings.library)
+    const judgement = await judge(this.#settings.library, before, after, this.#registry, this.#settings, async (file, content) => {
+      const path = join(proposals, file)
+      await mkdir(join(path, '..'), { recursive: true })
+      await writeFile(path, content)
+      keptFiles.push(file)
+    })
+    const applied = [...judgement.created, ...judgement.patched.map((p) => p.skill)]
+    for (const skill of applied) {
+      const previous = this.#registry[skill]
+      this.#registry = {
+        ...this.#registry,
+        [skill]: { ...(previous ?? { createdBy: 'agent' as const, autoUpdate: true }), lastChange: { at, summary: view.title, session: job.session } },
+      }
+    }
+    if (applied.length > 0) await this.#persistRegistry()
+    const outcome = failure !== null ? { kind: 'failed' as const, skills: [] } : cancelled ? { kind: 'cancelled' as const, skills: [] } : outcomeOf(judgement)
+    const entry: ReviewLogEntry = {
+      id,
+      at,
+      session: job.session,
+      agent: view.agent,
+      title: view.title,
+      toolCalls: job.toolCalls,
+      style,
+      outcome,
+      line: lineFor(outcome.kind, outcome.skills, failure ?? ''),
+      reply,
+      ...(keptFiles.length > 0 ? { proposals } : {}),
+    }
+    this.#log = [...this.#log, entry].slice(-LOG_LIMIT)
+    await this.#persist('log.json', this.#log)
+    for (const listener of this.#listeners) listener(entry)
+  }
+}
