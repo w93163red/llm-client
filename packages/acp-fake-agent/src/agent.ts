@@ -162,6 +162,9 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     return loaded
   }
 
+  const reportSystemError = (client: AgentContext, sessionId: string): Promise<void> =>
+    emit(client, sessionId, { sessionUpdate: 'session_info_update', _meta: { codex: { threadStatus: { type: 'systemError' } } } }, false)
+
   async function emit(client: AgentContext, sessionId: string, update: SessionUpdate, remember: boolean): Promise<void> {
     if (remember) {
       const session = find(sessionId)
@@ -344,11 +347,11 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       return 'end_turn'
     }
     if (lower.includes('silenterr')) {
-      await emit(client, sessionId, { sessionUpdate: 'session_info_update', _meta: { codex: { threadStatus: { type: 'systemError' } } } }, false)
+      await reportSystemError(client, sessionId)
       return 'end_turn'
     }
     if (lower.includes('syserr')) {
-      await emit(client, sessionId, { sessionUpdate: 'session_info_update', _meta: { codex: { threadStatus: { type: 'systemError' } } } }, false)
+      await reportSystemError(client, sessionId)
       await say(client, sessionId, 'rate limit reached')
       return 'end_turn'
     }
