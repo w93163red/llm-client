@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -487,9 +488,9 @@ func TestOtherExitCodesStillCountAsCrashesAndRestart(t *testing.T) {
 	}
 }
 
-func TestLockWaitBacksOffAndCaps(t *testing.T) {
+func TestRefusalStreakBacksOffAndCaps(t *testing.T) {
 	cfg := Config{LockRetryMin: 500 * time.Millisecond, LockRetryMax: 5 * time.Second, LockWaitLimit: time.Minute}
-	var wait lockWait
+	var wait refusalStreak
 	now := time.Unix(0, 0)
 	var got []time.Duration
 	for range 6 {
@@ -508,5 +509,19 @@ func TestLockWaitBacksOffAndCaps(t *testing.T) {
 	}
 	if _, err := wait.next(cfg, now.Add(time.Minute)); !errors.Is(err, ErrDataDirLocked) {
 		t.Fatalf("after the limit err = %v, want ErrDataDirLocked", err)
+	}
+}
+
+func TestExitDataDirLockedMatchesTheServer(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "server", "src", "main.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	match := regexp.MustCompile(`EXIT_DATA_DIR_LOCKED = (\d+)`).FindSubmatch(raw)
+	if match == nil {
+		t.Fatal("apps/server/src/main.ts no longer defines EXIT_DATA_DIR_LOCKED")
+	}
+	if got := string(match[1]); got != strconv.Itoa(int(ExitDataDirLocked)) {
+		t.Fatalf("server exits with %s when the data dir is locked, the supervisor waits on %d", got, ExitDataDirLocked)
 	}
 }

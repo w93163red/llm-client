@@ -113,7 +113,7 @@ const mutants: readonly Mutant[] = [
   },
   {
     name: 'wait-unbounded',
-    codeBreak: 'lockWait.next never returns the give-up error',
+    codeBreak: 'refusalStreak.next never returns the give-up error',
     property: 'WaitIsBounded',
     temporal: false,
     from: String.raw`    /\ IF waits[s] + 1 > MaxWaits`,

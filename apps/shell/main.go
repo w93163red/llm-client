@@ -98,8 +98,6 @@ func (f *front) finish() int {
 	return 0
 }
 
-// startupError is non-nil once the supervisor has given up on a server that
-// cannot take its data dir.
 func (f *front) startupError() error {
 	if err := f.sup.Err(); err != nil {
 		return fmt.Errorf("the server cannot start (%w); quit the other Mishu using %s and open Mishu again", err, f.cfg.dataDir)

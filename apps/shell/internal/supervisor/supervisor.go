@@ -21,8 +21,6 @@ const firstExtraFD = 3
 
 type ExitCode int
 
-// ExitDataDirLocked is what the server exits with when another server holds
-// its data dir (EXIT_DATA_DIR_LOCKED in apps/server/src/main.ts).
 const ExitDataDirLocked ExitCode = 3
 
 var ErrDataDirLocked = errors.New("another Mishu server still holds the data dir")
@@ -156,7 +154,7 @@ func (s *Supervisor) Err() error {
 }
 
 func (s *Supervisor) loop(ctx context.Context) {
-	var wait lockWait
+	var wait refusalStreak
 	for ctx.Err() == nil {
 		err := s.runOnce(ctx)
 		s.set(nil)
@@ -179,7 +177,7 @@ func (s *Supervisor) loop(ctx context.Context) {
 				s.cfg.Log.Warn("waiting for the previous server to release the data dir", "limit", s.cfg.LockWaitLimit)
 			}
 		} else {
-			wait = lockWait{}
+			wait = refusalStreak{}
 			s.mu.Lock()
 			s.restarts++
 			s.mu.Unlock()
@@ -193,13 +191,12 @@ func (s *Supervisor) loop(ctx context.Context) {
 	}
 }
 
-// lockWait is one unbroken run of refused starts. Any other outcome ends it.
-type lockWait struct {
+type refusalStreak struct {
 	since    time.Time
 	attempts int
 }
 
-func (w *lockWait) next(cfg Config, now time.Time) (time.Duration, error) {
+func (w *refusalStreak) next(cfg Config, now time.Time) (time.Duration, error) {
 	if w.attempts == 0 {
 		w.since = now
 	}
