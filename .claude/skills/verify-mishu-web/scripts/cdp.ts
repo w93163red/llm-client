@@ -173,7 +173,6 @@ export async function launchChrome(options: { pidFile: string; width?: number; h
   const { width = 1440, height = 900 } = options
   const port = await freePort()
   const profile = mkdtempSync(join(tmpdir(), 'mishu-verify-chrome-'))
-  // Navigating away parks the old document in the back/forward cache with its open EventSource streams; two sockets leaked per navigation until Chrome stopped answering fetch.
   const child = spawn(
     CHROME,
     ['--headless=new', `--remote-debugging-port=${String(port)}`, `--user-data-dir=${profile}`, `--window-size=${String(width)},${String(height)}`, '--hide-scrollbars', '--disable-features=BackForwardCache', 'about:blank'],
