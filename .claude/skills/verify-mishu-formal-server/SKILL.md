@@ -59,7 +59,7 @@ Before you call it a bug, walk the path against the code:
 
 ## Coverage record
 
-Sync commit: `a28074f` (main). At that commit the verification describes these functions. When any of them changes, rerun this skill, recheck the code map in the spec headers, and move the sync commit only after the run matches and the map still holds.
+Sync commit: `1c15732` (main). At that commit the verification describes these functions. When any of them changes, rerun this skill, recheck the code map in the spec headers, and move the sync commit only after the run matches and the map still holds.
 
 | Code | Checked by |
 |---|---|

@@ -596,7 +596,7 @@ Each finding has a red property in `npm run verify:formal:web`. No product code 
 
 ## Formal-server workstream
 
-Branch `formal-server`, worktree `~/.worktrees/llm-client-formal-server`, cut from main at 0953a89 and merged up to a28074f. It verifies the server's event log, SSE resume and permission lifecycle. No product code changed.
+Branch `formal-server`, worktree `~/.worktrees/llm-client-formal-server`, cut from main at 0953a89 and merged up to 1c15732. It verifies the server's event log, SSE resume and permission lifecycle. No product code changed.
 
 ### Decisions
 | ID | Decision | Why | Alternative |
@@ -623,3 +623,4 @@ Branch `formal-server`, worktree `~/.worktrees/llm-client-formal-server`, cut fr
 | 06:11 | Checks | `npm run verify:formal:server -- --mutants`: all 20 outcomes as expected. Mutants epoch-ignored (OneEpoch), epoch-reused (Agrees), cursor-ignored and no-reset-frame (GapFree), no-live-frame (CaughtUp), unchained-writes (RestartKeepsPrefix), answer-twice, prompt-while-running, fail-keeps-pending each fail their property; fix-torn-tail and fix-late-requests (Mishu cancels a request that arrives after Stop) pass F1 to F3 |
 | 06:12 | Skill proof | Following the skill with `event.seq >= afterSeq` in `sse.ts`: `MISMATCH resume.prop`, GapFree `[1, 1]`; after restoring, every check matches |
 | 06:18 | Sicko | All findings applied: about 75 comment lines deleted, the `#resolvePermission` pointer moved into the code map, variables renamed so they read without comments (`unwrittenIds`, `unreceivedFrames`, `browserEvents`, `logAtEpochEnd`, `agentToMishu`, `mishuToAgent`, `stoppedThisTurn` and others), and the two silent early returns in `resume.prop.ts` replaced by assertions: the events route must serve a listed session, and a session may be lost only after a crash (F1). The mutant run matches again |
+| 06:23 | Merge and sync | Merged main to 1c15732; the covered files are unchanged since a28074f. `tlc.sh` takes main's mode (644), so `run.sh` calls it with `sh`. `npm test` (453 pass), typecheck, lint, web build and `verify:formal:server -- --mutants` (20 of 20 as expected) pass. Sync commit 1c15732. `apps/web/test/usePoll.test.tsx` raised an unhandled `window is not defined` in 3 of 7 full runs under load 30; it passes alone 5 of 5 and is outside this workstream |
