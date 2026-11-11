@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Writes SUMMARY.md and checksums.txt into RUN_DIR from what drive.sh recorded.
 source "$(dirname "$0")/common.sh"
 need_run_dir
 {

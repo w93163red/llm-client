@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Read-only. Exit 0 means the inspect command is worth driving.
 source "$(dirname "$0")/common.sh"
 status=0
 ok() { echo "ok   $*"; }

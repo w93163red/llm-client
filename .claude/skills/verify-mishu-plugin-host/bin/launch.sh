@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Prints the run directory on stdout. Export it as RUN_DIR for the other helpers.
 source "$(dirname "$0")/common.sh"
 
 [[ -d "$REPO/node_modules/@deepseek-ai/cordis" ]] || (cd "$REPO" && npm ci >&2)

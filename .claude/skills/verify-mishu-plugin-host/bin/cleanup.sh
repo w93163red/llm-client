@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Removes the scratch directory a run created. Never touches the evidence directory.
 source "$(dirname "$0")/common.sh"
 need_run_dir
 scratch="$(cat "$RUN_DIR/scratch-path")"

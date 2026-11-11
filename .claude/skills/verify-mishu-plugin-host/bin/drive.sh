@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Usage: RUN_DIR=<launch output> bin/drive.sh <manifest-validation|load-order-services|slot-contributions|trial-rollback|safe-mode|host-api-gate|all>
 source "$(dirname "$0")/common.sh"
 need_run_dir
 

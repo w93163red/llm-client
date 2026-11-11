@@ -18,7 +18,6 @@ need_run_dir() {
   [[ -n "${RUN_DIR:-}" && -f "$RUN_DIR/meta.json" ]] || die "set RUN_DIR to the directory printed by bin/launch.sh"
 }
 
-# run_cli <outdir> <cli args...>: runs the inspect CLI from the repo root, records command, stdout, stderr and exit code in <outdir>.
 run_cli() {
   local out="$1"
   shift
@@ -37,7 +36,6 @@ run_cli() {
   return 0
 }
 
-# check <description> <jq filter on the last run_cli report.json that must print true>
 check() {
   local out="$OUT" description="$1" filter="$2" result
   result="$(jq -r "def p(n): .plugins[] | select(.dir | endswith(\"/\" + n)); $filter" "$out/report.json" 2>&1)" || result="jq error: $result"
