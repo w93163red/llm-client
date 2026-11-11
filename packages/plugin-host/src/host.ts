@@ -162,8 +162,6 @@ export class PluginHost {
     return { safeMode: this.#safeMode, skipped }
   }
 
-  // A plugin waits for every other plugin that declares a service it injects to finish starting, whether or not that one provides it.
-  // Chosen one at a time, so a cycle can fall back on what is actually provided now: a failed declarer provides nothing.
   #nextToStart(waiting: readonly Entry[]): Entry {
     const injects = (entry: Entry) => entry.plugin.inject ?? []
     const waitsFor = (entry: Entry, key: ServiceRef) => waiting.some((other) => other !== entry && declares(other.plugin.provides, key.name))
@@ -202,7 +200,7 @@ export class PluginHost {
       }
       case 'timeout':
         this.#fail(entry, { code: 'apply-timeout', message: `apply did not finish within ${String(this.#applyTimeoutMs)} ms` })
-        // cordis settles this only when the hung apply does, so nothing awaits it; #fail already tore the effects down.
+        // cordis settles this only when the hung apply does.
         void fiber.dispose()
         return
     }
