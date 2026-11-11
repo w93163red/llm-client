@@ -7,14 +7,14 @@ const NUM_RUNS = Number(process.env['MISHU_FORMAL_RUNS'] ?? '400')
 
 type Check = (run: Run) => readonly string[]
 
-function holds(check: Check, counterexample?: Scenario) {
+function holds(check: Check, ...counterexamples: readonly Scenario[]) {
   return async () => {
     await fc.assert(
       fc.asyncProperty(scenario, async (input) => {
         const violations = check(await runScenario(input))
         if (violations.length > 0) throw new Error(violations.join('\n'))
       }),
-      { numRuns: NUM_RUNS, examples: counterexample === undefined ? [] : [[counterexample]] },
+      { numRuns: NUM_RUNS, examples: counterexamples.map((example) => [example]) },
     )
   }
 }
@@ -191,6 +191,15 @@ const F3_LAST_DECLARER_ONLY: Scenario = {
   ],
 }
 
+const CYCLE_BROKEN_AT_AN_ABSENT_SERVICE: Scenario = {
+  safeMode: false,
+  plugins: [
+    plugin({ provides: ['beta'], steps: [{ kind: 'provide', service: 'beta' }] }),
+    plugin({ provides: ['beta'], inject: ['alpha'] }),
+    plugin({ provides: ['alpha'], inject: ['beta'], steps: [{ kind: 'provide', service: 'alpha' }] }),
+  ],
+}
+
 describe('PluginHost.boot over every generated plugin set', { timeout: 600_000 }, () => {
   it('order: an active plugin started after an active provider of every service it injects', holds(order))
   it('blame: every end state has its cause in the plugin itself or in safe mode', holds(blame))
@@ -200,5 +209,5 @@ describe('PluginHost.boot over every generated plugin set', { timeout: 600_000 }
   it('gate: the host refuses provide or use of an undeclared service, and every call after failure', holds(gate))
   it('shutdown: host.dispose returns', holds(shutdown, F1_DISPOSE_HANGS))
   it('effects: a plugin that is not active has no live effect', holds(effects, F2_TIMED_OUT_EFFECT_STAYS))
-  it('containment: missing-service fails a plugin only when no active plugin provides what it injects', holds(containment, F3_LAST_DECLARER_ONLY))
+  it('containment: missing-service fails a plugin only when no active plugin provides what it injects', holds(containment, F3_LAST_DECLARER_ONLY, CYCLE_BROKEN_AT_AN_ABSENT_SERVICE))
 })
