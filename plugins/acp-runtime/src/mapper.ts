@@ -68,9 +68,9 @@ export class UpdateMapper {
   readonly #ended = new Set<string>()
   #message: Accumulating | null = null
   #user: Accumulating | null = null
-  #anonymous = 0
-  #thoughtCount = 0
-  #openThought: string | null = null
+  #anonymousUsers = 0
+  #anonymousCount = { message: 0, thought: 0 }
+  #anonymousOpen: { message: string | null; thought: string | null } = { message: null, thought: null }
   #systemError = false
   #replay: { readonly known: KnownHistory; usersSeen: number } | null = null
 
@@ -80,8 +80,8 @@ export class UpdateMapper {
 
   startReplay(known: KnownHistory): void {
     this.#replay = { known, usersSeen: 0 }
-    this.#thoughtCount = 0
-    this.#openThought = null
+    this.#anonymousCount = { message: 0, thought: 0 }
+    this.#anonymousOpen = { message: null, thought: null }
   }
 
   endReplay(): EventDraft[] {
@@ -120,7 +120,7 @@ export class UpdateMapper {
 
   #mapUserChunk(update: Extract<SessionUpdate, { sessionUpdate: 'user_message_chunk' }>): EventDraft[] {
     if (this.#replay === null || update.content.type !== 'text') return []
-    const id = update.messageId ?? this.#user?.id ?? `user-${String(++this.#anonymous)}`
+    const id = update.messageId ?? this.#user?.id ?? `user-${String(++this.#anonymousUsers)}`
     const startsUser = this.#user?.id !== id
     const drafts = this.#user && this.#user.id !== id ? this.#closeUser() : []
     if (startsUser) drafts.push(...this.#closeAgentOutput())
@@ -171,11 +171,11 @@ export class UpdateMapper {
 
   #chunk(messageId: string | null | undefined, text: string, thought: boolean): EventDraft[] {
     if (thought) {
-      const id = messageId ?? (this.#openThought ??= `thought-${String(++this.#thoughtCount)}`)
+      const id = messageId ?? this.#anonymousId('thought')
       return this.#replay?.known.thoughtIds.has(id) ? [] : [{ kind: 'reasoning.delta', messageId: id, text }]
     }
-    if (messageId !== null && messageId !== undefined && this.#replay?.known.messageIds.has(messageId)) return []
-    const id = messageId ?? this.#message?.id ?? `message-${String(++this.#anonymous)}`
+    const id = messageId ?? this.#message?.id ?? this.#anonymousId('message')
+    if (this.#replay?.known.messageIds.has(id)) return []
     const drafts = this.#message && this.#message.id !== id ? this.#closeMessage() : []
     this.#message ??= { id, text: '' }
     this.#message.text += text
@@ -183,9 +183,14 @@ export class UpdateMapper {
     return drafts
   }
 
-  // A thought with no id belongs to its turn: the turn end live, the next user message in a replay.
+  // An id-less message or thought belongs to its turn, which ends at the turn end live and at the next user message in a replay.
+  // Its id is its position among the session's id-less ones, so a replay writes the id the live turn did.
+  #anonymousId(kind: 'message' | 'thought'): string {
+    return (this.#anonymousOpen[kind] ??= `${kind}-${String(++this.#anonymousCount[kind])}`)
+  }
+
   #closeAgentOutput(): EventDraft[] {
-    this.#openThought = null
+    this.#anonymousOpen = { message: null, thought: null }
     return this.#closeMessage()
   }
 

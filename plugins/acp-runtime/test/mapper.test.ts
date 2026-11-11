@@ -244,6 +244,33 @@ describe('thoughts without an id', () => {
   })
 })
 
+describe('messages without an id', () => {
+  const user = (text: string): SessionUpdate => ({ sessionUpdate: 'user_message_chunk', content: { type: 'text', text } })
+
+  it('matches a replayed message to the stored one by its position among the id-less messages', () => {
+    const mapper = new UpdateMapper()
+    mapper.startReplay({ messageIds: new Set(['message-1']), thoughtIds: new Set(), toolCallIds: new Set(), userMessages: 1 })
+    const replayed = [...run(mapper, [user('q1'), chunk(null, 'old '), chunk(null, 'answer'), user('q2'), chunk(null, 'new')]), ...mapper.endReplay()]
+    expect(replayed).toEqual([
+      { kind: 'user', id: 'user-2', text: 'q2', images: [] },
+      { kind: 'assistant.delta', messageId: 'message-2', text: 'new' },
+      { kind: 'assistant', messageId: 'message-2', text: 'new' },
+    ])
+    expect(run(mapper, [chunk(null, 'live')])).toEqual([{ kind: 'assistant.delta', messageId: 'message-3', text: 'live' }])
+  })
+
+  it('counts again from the first message when the same mapper replays a second time', () => {
+    const mapper = new UpdateMapper()
+    run(mapper, [chunk(null, 'a')])
+    mapper.endTurn()
+    run(mapper, [chunk(null, 'b')])
+    mapper.endTurn()
+    mapper.startReplay({ messageIds: new Set(['message-1', 'message-2']), thoughtIds: new Set(), toolCallIds: new Set(), userMessages: 2 })
+    expect([...run(mapper, [user('q1'), chunk(null, 'a'), user('q2'), chunk(null, 'b')]), ...mapper.endReplay()]).toEqual([])
+    expect(run(mapper, [chunk(null, 'c')])).toEqual([{ kind: 'assistant.delta', messageId: 'message-3', text: 'c' }])
+  })
+})
+
 describe('replay of a loaded session', () => {
   const known = { messageIds: new Set(['m1']), thoughtIds: new Set(['r1']), toolCallIds: new Set(['t1']), userMessages: 1 }
   const userChunk = (messageId: string, text: string): SessionUpdate => ({
