@@ -8,7 +8,7 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
   check('working row names the agent, elapsed time and background shells', /^Claude Code is working, \d+m \d+s1 shell in background$/.test(working ?? ''), working)
   await page.waitFor('[...document.querySelectorAll("[data-testid=assistant-text]")].some((e) => e.textContent.includes("stress loop is still going"))', 15000)
   check('assistant text streamed in as markdown with inline code', (await page.count('[data-testid="assistant-text"] code')) >= 2)
-  check('tool rows exist, one per call', (await page.count('[data-testid="tool-row"]')) === 6, await page.count('[data-testid="tool-row"]'))
+  check('tool rows exist, one per call', (await page.count('[data-testid="tool-row"]')) === 8, await page.count('[data-testid="tool-row"]'))
 
   await page.click('button[aria-label="New session"]')
   await page.waitForSelector('[data-testid="new-session"]')

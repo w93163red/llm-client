@@ -22,12 +22,19 @@ export type CommsMessage = z.infer<typeof CommsMessage>
 export const CommsMessagesResponse = z.object({ messages: z.array(CommsMessage) })
 export type CommsMessagesResponse = z.infer<typeof CommsMessagesResponse>
 
+export const DelegationKind = z.enum(['handoff', 'assign'])
+export type DelegationKind = z.infer<typeof DelegationKind>
+
 export interface TeamNode {
   readonly id: SessionId
   readonly agent: AgentId
   readonly title: string
   readonly status: LiveStatus
   readonly depth: number
+  readonly createdAt: string
+  readonly via?: DelegationKind | undefined
+  readonly prompt?: string | undefined
+  readonly endedAt?: string | undefined
   readonly children: readonly TeamNode[]
 }
 
@@ -37,6 +44,10 @@ export const TeamNode: z.ZodType<TeamNode> = z.object({
   title: z.string(),
   status: LiveStatus,
   depth: z.number().int().nonnegative(),
+  createdAt: IsoTime,
+  via: DelegationKind.optional(),
+  prompt: z.string().optional(),
+  endedAt: IsoTime.optional(),
   get children() {
     return z.array(TeamNode)
   },

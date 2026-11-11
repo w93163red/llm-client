@@ -43,6 +43,7 @@ function view(state: ConversationState, handlers: Partial<{ onAnswer: (id: strin
       session={summary('main', 'Fix flaky retry test', 'needs-permission')}
       state={state}
       now={NOW}
+      childOf={() => undefined}
       onOpenShells={() => undefined}
       onSend={handlers.onSend ?? (() => Promise.resolve())}
       onStop={handlers.onStop ?? (() => undefined)}

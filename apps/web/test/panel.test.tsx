@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createMockApi } from '../src/api/mock.ts'
 import { SidePanel } from '../src/components/SidePanel.tsx'
 import { BUILTIN_PANEL_TABS } from '../src/components/slots.tsx'
 import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
 import type { ConversationState } from '../src/conversation/reducer.ts'
-import { eventStream, NOW, summary } from './fixtures.ts'
+import { eventStream, NOW } from './fixtures.ts'
 
 afterEach(cleanup)
 
@@ -27,15 +26,13 @@ const withShellsAndEdit = stateFrom([
 function panel(activeTab: string, over: Partial<Parameters<typeof SidePanel>[0]> = {}) {
   return render(
     <SidePanel
-      api={createMockApi()}
       tabs={BUILTIN_PANEL_TABS}
-      subagents={[]}
       activeTab={activeTab}
       conversation={withShellsAndEdit}
       agent="claude"
+      comms={{ sessionId: 'main', sessions: [], teams: [], messages: [] }}
       now={NOW}
       onSelectTab={() => undefined}
-      onCloseSubagent={() => undefined}
       onClose={() => undefined}
       {...over}
     />,
@@ -78,13 +75,5 @@ describe('side panel', () => {
     expect(onSelectTab).toHaveBeenCalledExactlyOnceWith('core/review')
     fireEvent.click(screen.getByRole('button', { name: 'Close side panel' }))
     expect(onClose).toHaveBeenCalledOnce()
-  })
-
-  it('renders a subagent tab with its title and a close button', () => {
-    const onCloseSubagent = vi.fn()
-    panel('core/shells', { subagents: [summary('c1', 'Review the retry patch', 'running', { agent: 'codex', parent: 'main' })], onCloseSubagent })
-    expect(screen.getByTestId('panel-tab-subagent').textContent).toContain('Review the retry patch')
-    fireEvent.click(screen.getByRole('button', { name: 'Close Review the retry patch' }))
-    expect(onCloseSubagent).toHaveBeenCalledExactlyOnceWith('c1')
   })
 })

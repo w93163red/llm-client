@@ -1,14 +1,6 @@
 #!/usr/bin/env bash
-# Drives Codex through the running Mishu server: pong, strict mode with Allow once and with Reject,
-# a model chosen through the config option that survives a server restart, and Codex as the child
-# of an agent-comms handoff from a fake-agent parent.
-#
-# MISHU_CODEX_TARGET=real (default) spends the user's Codex quota (about 5 turns) and needs
-# MISHU_REAL_CODEX=1. Launch it with CODEX_CONFIG='{"model":"gpt-6-luna","model_reasoning_effort":"low"}'
-# when the account's tokens-per-minute limit rejects the default model: that sets the default for
-# every Codex session, including the child of a handoff.
-# MISHU_CODEX_STEPS picks steps (default: pong allow reject model handoff). MISHU_CODEX_TARGET=fake runs the same flow against the codex profile of the
-# fake agent, so launch with MISHU_DEV_FAKE_CODEX=1; it needs no network.
+# CODEX_CONFIG='{"model":"gpt-6-luna","model_reasoning_effort":"low"}' at launch sets the default model of every
+# Codex session, including a handoff child, when the account's tokens-per-minute limit rejects the default model.
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 need curl jq lsof
@@ -40,14 +32,14 @@ jqq() { jq -e "$@" >/dev/null; }
 check() { local what=$1; shift; if "$@"; then ok "$what"; else bad "$what"; fi; }
 
 api() { "$S/call.sh" "$@" 2>/dev/null; }
-events() { # ID NAME -> prints the transcript as one JSON object per line
+events() {
   "$S/sse.sh" "$1" "$2" 2 >/dev/null
   grep '^data: {"seq"' "$MISHU_VERIFY_EVID/sse-$2.txt" | sed 's/^data: //'
 }
 assistant_text() { jq -r 'select(.kind=="assistant") | .text' | tr 'A-Z' 'a-z'; }
 final_stop() { jq -r 'select(.kind=="status" and .status.state=="idle") | .status.stopReason' | tail -1; }
 # The default Codex model can exceed the account's tokens-per-minute limit, so every session picks a small one first.
-new_session() { # NAME [AGENT_MODE] -> prints the session id
+new_session() {
   mkdir -p "$WORK/$1"
   local body id
   body=$(jq -nc --arg cwd "$WORK/$1" --arg mode "${2:-}" '{agent:"codex",cwd:$cwd,title:"real-codex"} + (if $mode=="" then {} else {agentMode:$mode} end)')
@@ -58,8 +50,7 @@ new_session() { # NAME [AGENT_MODE] -> prints the session id
 }
 prompt() { api POST "/api/sessions/$1/prompt" "$(jq -nc --arg t "$2" '{text:$t}')" >/dev/null; }
 wait_for() { "$S/wait-status.sh" "$1" "$2" "${3:-$TURN_WAIT}" >/dev/null; }
-# Answers every approval card of the turn with KIND until the session is idle.
-answer_all() { # ID KIND NAME
+answer_all() {
   local id=$1 kind=$2 name=$3 round=0 status req end=$(( $(date +%s) + TURN_WAIT ))
   while [ "$(date +%s)" -le "$end" ]; do
     status=$(curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq -r --arg id "$id" '.sessions[] | select(.id==$id) | .status')
@@ -140,7 +131,6 @@ if [ "$TARGET" = fake ]; then
   check "model: the agent reports the chosen model" grep -q "model: $MODEL" < <(assistant_text <"$MISHU_VERIFY_EVID/model.jsonl")
 else
   ROLLOUT=$(find "${CODEX_HOME:-$HOME/.codex}/sessions" -name "rollout-*$AGENT_SESSION.jsonl" | head -1)
-  # Only the model field of the last turn is read; the rollout holds the conversation and stays where it is.
   USED=$(jq -r 'select(.type=="turn_context") | .payload.model' "$ROLLOUT" | tail -1)
   echo "rollout turn_context model after the restart: $USED" | tee -a "$MISHU_VERIFY_EVID/real-codex-summary.txt"
   check "model: the last Codex turn ran on $MODEL" test "$USED" = "$MODEL"

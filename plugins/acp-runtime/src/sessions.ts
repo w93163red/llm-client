@@ -488,7 +488,7 @@ export class SessionService {
     return agentSessionId
   }
 
-  // Codex and Claude reset the model on load, so the stored choices are sent again. One the agent now refuses (a model dropped by an upgrade) must not block the session.
+  // Codex and Claude reset the model on load, so the stored choices are sent again.
   async #restoreSettings(id: string, live: Live, adapter: Adapter, session: Session, agentSessionId: string): Promise<void> {
     const attempts: [string, () => Promise<unknown>][] = Object.entries(session.config).map(([configId, value]) => [
       `the ${configId} setting ${value}`,
