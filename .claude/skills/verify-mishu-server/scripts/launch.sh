@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Starts `npm run dev:server` on a free port with a throwaway data dir, waits until it answers,
-# and records the run in .scratch/verify-server/current.env.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 need node npm curl jq lsof

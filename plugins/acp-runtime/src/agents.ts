@@ -74,13 +74,17 @@ export class AgentRegistry {
 
   static async open(options: AgentRegistryOptions): Promise<AgentRegistry> {
     const registry = new AgentRegistry(options)
-    try {
-      const cached = CapabilityCache.parse(JSON.parse(await readFile(registry.#cachePath, 'utf8')))
-      for (const [id, capabilities] of Object.entries(cached)) registry.#capabilities.set(AgentId.parse(id), capabilities)
-    } catch {
-      // No cache yet, or an unreadable one: capabilities are learned again at the next initialize.
-    }
+    const cached = await registry.#readCache()
+    for (const [id, capabilities] of Object.entries(cached)) registry.#capabilities.set(AgentId.parse(id), capabilities)
     return registry
+  }
+
+  async #readCache(): Promise<z.infer<typeof CapabilityCache>> {
+    try {
+      return CapabilityCache.parse(JSON.parse(await readFile(this.#cachePath, 'utf8')))
+    } catch {
+      return {}
+    }
   }
 
   get(id: AgentId): AgentRegistryEntry | undefined {
@@ -109,7 +113,6 @@ export class AgentRegistry {
     await writeFile(this.#cachePath, JSON.stringify(Object.fromEntries(this.#capabilities)))
   }
 
-  // The adapter's environment: ours without the entry's envDrop names, plus the entry's own env.
   childEnv(entry: AgentRegistryEntry): NodeJS.ProcessEnv {
     const kept: NodeJS.ProcessEnv = {}
     for (const [name, value] of Object.entries(this.#env)) {

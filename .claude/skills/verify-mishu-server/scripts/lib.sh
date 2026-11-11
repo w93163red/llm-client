@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Sourced by the other scripts. Do not run it.
 SKILL_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 REPO=$(cd "$SKILL_DIR/../../.." && pwd)
 STATE_DIR=$REPO/.scratch/verify-server
@@ -21,12 +20,11 @@ need() {
   done
 }
 
-descendants() { # pids below $1, deepest first
+descendants() {
   local pid
   for pid in $(pgrep -P "$1" 2>/dev/null); do descendants "$pid"; echo "$pid"; done
 }
 
-# stop_tree PID: stops PID and the processes below it. Never matches by name.
 stop_tree() {
   local victims pid alive
   if ! ps -o command= -p "$1" 2>/dev/null | grep -q 'dev:server'; then

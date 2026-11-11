@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# sse.sh SESSION_ID NAME [SECONDS] [LAST_EVENT_ID]
-# Reads GET /api/sessions/:id/events for SECONDS (default 3) and saves the raw stream to
-# sse-NAME.txt and the response headers to sse-NAME.headers.txt. With LAST_EVENT_ID it sends
-# that value as the Last-Event-ID header. Safe to run in the background while you act.
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 need curl

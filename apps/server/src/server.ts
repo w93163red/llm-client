@@ -101,9 +101,7 @@ export async function createMishuServer(options: MishuServerOptions): Promise<Mi
       res,
       url,
       {
-        lastSeq: () => sessions.lastSeq(id),
-        history: (afterSeq) => sessions.events(id).filter((event) => event.seq > afterSeq),
-        subscribe: (listener) => sessions.subscribe(id, listener),
+        attach: (listener) => ({ snapshot: [...sessions.events(id)], detach: sessions.subscribe(id, listener) }),
       },
       { epoch, heartbeatMs: options.heartbeatMs ?? 15_000 },
     )

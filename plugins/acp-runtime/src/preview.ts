@@ -5,7 +5,6 @@ export interface Preview {
   readonly fullOutputLength: number
 }
 
-// Lengths count UTF-16 code units, like String.length. The cut never leaves half a surrogate pair.
 export function previewOutput(text: string): Preview {
   if (text.length <= PREVIEW_LIMIT) return { output: text, fullOutputLength: text.length }
   const lastUnit = text.charCodeAt(PREVIEW_LIMIT - 1)

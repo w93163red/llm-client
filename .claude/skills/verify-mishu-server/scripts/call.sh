@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# call.sh METHOD PATH [JSON_BODY]
-# Sends one request to our instance and saves request, status and response under the evidence dir
-# as NN-<slug>.{request.txt,status.txt,response.json}. Stdout is the response body (pretty JSON);
-# the status line goes to stderr. Set EXPECT=<code> to require a status
-# (default: any status below 400).
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 need curl jq

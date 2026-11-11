@@ -55,7 +55,6 @@ export type ApiErrorCode = z.infer<typeof ApiErrorCode>
 export const ApiError = z.object({ error: z.object({ code: ApiErrorCode, message: z.string() }) })
 export type ApiError = z.infer<typeof ApiError>
 
-// Named SSE frames besides the plain event frame (`id` + `data`).
 export const ResetFrame = z.object({ reason: z.enum(['stale-epoch', 'malformed', 'out-of-range']) })
 export type ResetFrame = z.infer<typeof ResetFrame>
 

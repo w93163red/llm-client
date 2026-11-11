@@ -160,10 +160,8 @@ export class SessionService {
       .then(
         (response): TurnResult => this.#finishTurn(id, live, response.stopReason),
         async (error: unknown): Promise<TurnResult> => {
-          // A dead adapter closes the stream and ends the process at nearly the same moment; prefer the exit reason.
-          const exit = await Promise.race([adapter.closed, delay(EXIT_GRACE_MS)])
-          const message = error instanceof Error ? error.message : String(error)
-          return exit === undefined ? this.#failTurn(id, live, message, 'prompt') : this.#failTurn(id, live, exit, 'agent')
+          const failure = await this.#explainFailure(adapter, error)
+          return this.#failTurn(id, live, failure.message, failure.source)
         },
       )
     this.#turns.add(done)
@@ -206,7 +204,6 @@ export class SessionService {
 
   markSeen(id: string): void {
     const { session } = this.#find(id)
-    // Timestamps have millisecond resolution; keep "seen" from landing before a finish in the same millisecond.
     const at = Math.max(this.#clock(), session.finishedAt ? Date.parse(session.finishedAt) : 0)
     this.#update(id, { seenAt: new Date(at).toISOString() })
   }
@@ -218,7 +215,6 @@ export class SessionService {
     }
     const adapters = await Promise.allSettled([...this.#adapters.values()])
     await Promise.all(adapters.flatMap((a) => (a.status === 'fulfilled' ? [a.value.close()] : [])))
-    // Killing the adapters fails the running turns; let them write their last events before the flush.
     await Promise.all(this.#turns)
     await this.#store.flush()
   }
@@ -362,6 +358,12 @@ export class SessionService {
     return { kind: 'stopped', stopReason }
   }
 
+  async #explainFailure(adapter: Adapter, error: unknown): Promise<{ message: string; source: 'prompt' | 'agent' }> {
+    const exit = await Promise.race([adapter.closed, delay(EXIT_GRACE_MS)])
+    if (exit !== undefined) return { message: exit, source: 'agent' }
+    return { message: error instanceof Error ? error.message : String(error), source: 'prompt' }
+  }
+
   #failTurn(id: string, live: Live, message: string, source: 'prompt' | 'agent'): TurnResult {
     if (live.status !== 'running' && live.status !== 'needs-permission') return { kind: 'failed', message }
     for (const [requestId, pending] of live.pending) this.#resolvePermission(id, live, requestId, pending, CANCELLED)
@@ -377,7 +379,6 @@ export class SessionService {
       live.adapter = null
       live.detach?.()
       live.detach = null
-      // A running turn fails through its own rejected prompt request; an idle session just loses its handle.
       if (live.status === 'idle') this.#transition(live, 'close')
     }
   }

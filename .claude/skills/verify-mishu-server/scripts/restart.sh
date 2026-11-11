@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Stops our server and starts a new process on the same port and data dir. The epoch changes;
-# stored sessions and events stay.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 need npm curl lsof

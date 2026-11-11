@@ -48,7 +48,6 @@ function parseFrame(text: string): Frame {
   return frame
 }
 
-// Reads frames until `until` says stop, then cuts the connection.
 export async function readFrames(
   server: MishuServer,
   path: string,

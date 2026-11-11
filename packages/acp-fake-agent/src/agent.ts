@@ -5,7 +5,6 @@ import { agent, methods, RequestError } from '@agentclientprotocol/sdk'
 import type { AgentApp, AgentContext, ContentBlock, PermissionOption, PermissionOptionKind, SessionConfigOption, SessionUpdate, StopReason } from '@agentclientprotocol/sdk'
 
 export interface FakeAgentOptions {
-  // When set, each session's history is kept here so a later process can `session/load` it.
   readonly stateDir?: string
   readonly slowChunks?: number
   readonly slowChunkMs?: number
@@ -14,7 +13,6 @@ export interface FakeAgentOptions {
 const MODELS = ['fake-fast', 'fake-smart'] as const
 const DEFAULT_MODEL = 'fake-fast'
 
-// Option ids differ from the kinds on purpose: a client has to answer by kind.
 const PERMISSION_OPTIONS: readonly PermissionOption[] = [
   { optionId: 'opt-yes', name: 'Allow once', kind: 'allow_once' },
   { optionId: 'opt-always', name: 'Always allow', kind: 'allow_always' },
@@ -77,20 +75,22 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     writeFileSync(file(id), JSON.stringify(stored))
   }
 
+  function readStored(id: string): Stored | undefined {
+    try {
+      return JSON.parse(readFileSync(file(id), 'utf8')) as Stored
+    } catch {
+      return undefined
+    }
+  }
+
   function find(id: string): Live {
     const live = sessions.get(id)
     if (live) return live
-    if (stateDir) {
-      try {
-        const stored = JSON.parse(readFileSync(file(id), 'utf8')) as Stored
-        const loaded: Live = { ...stored, turn: null }
-        sessions.set(id, loaded)
-        return loaded
-      } catch {
-        // Falls through to the not-found error below.
-      }
-    }
-    throw RequestError.resourceNotFound(id)
+    const stored = stateDir ? readStored(id) : undefined
+    if (!stored) throw RequestError.resourceNotFound(id)
+    const loaded: Live = { ...stored, turn: null }
+    sessions.set(id, loaded)
+    return loaded
   }
 
   async function emit(client: AgentContext, sessionId: string, update: SessionUpdate, remember: boolean): Promise<void> {
@@ -216,7 +216,6 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     })
     .onRequest(methods.agent.session.load, async ({ params, client }) => {
       const session = find(params.sessionId)
-      // Like Codex and Claude, a loaded session starts again on the default model.
       session.model = DEFAULT_MODEL
       for (const update of session.updates) await emit(client, params.sessionId, update, false)
       return { configOptions: [modelOption(session.model)] }

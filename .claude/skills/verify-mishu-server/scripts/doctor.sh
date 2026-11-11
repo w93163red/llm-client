@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# Read-only. Answers: is the instance on record alive, ours, and the build we expect?
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 need curl jq lsof ps
 load_state
 
 fail=0
-check() { # check "<label>" <command...>
+check() {
   local label=$1; shift
   if "$@" >/dev/null 2>&1; then echo "ok    $label"; else echo "FAIL  $label"; fail=1; fi
 }
@@ -14,7 +13,7 @@ check() { # check "<label>" <command...>
 check "recorded pid $MISHU_VERIFY_PID is alive" kill -0 "$MISHU_VERIFY_PID"
 
 owner=$(lsof -nP -iTCP:"$MISHU_VERIFY_PORT" -sTCP:LISTEN -t 2>/dev/null | head -1)
-is_ours() { # the listener must be the recorded pid or one of its descendants
+is_ours() {
   local pid=$owner
   while [ -n "$pid" ] && [ "$pid" != 1 ] && [ "$pid" != 0 ]; do
     [ "$pid" = "$MISHU_VERIFY_PID" ] && return 0

@@ -26,7 +26,6 @@ function withTimeout<T>(promise: Promise<T>, ms: number, what: string): Promise<
   })
 }
 
-// One adapter process shared by every session of one agent kind.
 export class Adapter {
   readonly capabilities: AgentCapabilities
   readonly agent: ClientContext

@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# wait-status.sh SESSION_ID STATUS [TIMEOUT_SECONDS]
-# Polls GET /api/sessions until the session shows STATUS (idle, running, needs-permission, failed, closed).
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 need curl jq

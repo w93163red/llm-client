@@ -7,7 +7,6 @@ export const LIVE_TRANSITIONS = {
   idle: { prompt: 'running', close: 'closed' },
   running: { 'permission-requested': 'needs-permission', done: 'idle', fail: 'failed', close: 'closed' },
   'needs-permission': { 'permission-answered': 'running', done: 'idle', fail: 'failed', close: 'closed' },
-  // A failed prompt leaves the agent session usable; a lost adapter needs `open` first.
   failed: { prompt: 'running', open: 'idle', close: 'closed' },
 } as const satisfies Record<LiveStatus, Partial<Record<LiveInput, LiveStatus>>>
 

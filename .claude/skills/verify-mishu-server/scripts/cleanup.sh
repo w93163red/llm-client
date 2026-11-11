@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Stops the instance this skill started (by recorded pid and its own process tree only) and removes
-# the scratch data dir. Evidence is kept.
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 need lsof ps

@@ -46,8 +46,6 @@ function isSystemError(update: SessionUpdate): boolean {
   return typeof codex === 'object' && codex !== null && 'threadStatus' in codex && codex.threadStatus === 'systemError'
 }
 
-// Turns the ACP update stream of one session into transcript event drafts.
-// A tool gets exactly one tool.end: from its terminal status, or forced by endTurn().
 export class UpdateMapper {
   readonly #now: () => number
   readonly #open = new Map<string, OpenTool>()
@@ -62,7 +60,6 @@ export class UpdateMapper {
     this.#now = now
   }
 
-  // While replaying a loaded session, drop what the stored transcript already holds.
   startReplay(known: KnownHistory): void {
     this.#replay = { known, usersSeen: 0 }
   }

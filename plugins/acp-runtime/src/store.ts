@@ -27,7 +27,6 @@ function parseEvents(text: string, path: string): TranscriptEvent[] {
     try {
       json = JSON.parse(line)
     } catch {
-      // A crash mid-append leaves a cut-off last line. Anywhere else it is corruption.
       if (index === lines.length - 1) break
       throw new Error(`${path}:${String(index + 1)} is not valid JSON`)
     }
@@ -38,8 +37,6 @@ function parseEvents(text: string, path: string): TranscriptEvent[] {
   return events
 }
 
-// Session records are JSON files, transcripts are append-only JSONL. Memory is the read path;
-// disk writes follow in order through one queue.
 export class SessionStore {
   readonly #dir: string
   readonly #entries = new Map<string, Entry>()
