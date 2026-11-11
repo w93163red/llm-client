@@ -74,8 +74,6 @@ func (c *connCounter) track(_ net.Conn, state http.ConnState) {
 	}
 }
 
-// The server marks a connection closed only after its handler returned, so
-// every forward this input caused has reached Node by then.
 func (c *connCounter) settle(t *testing.T) {
 	for deadline := time.Now().Add(10 * time.Second); c.closed.Load() != c.opened.Load(); time.Sleep(time.Millisecond) {
 		if time.Now().After(deadline) {
