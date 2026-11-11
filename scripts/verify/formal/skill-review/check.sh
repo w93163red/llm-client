@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Runs every TLC config of SkillReview.tla and compares each result with the
-# expected one: the regression config passes, each finding and each break
-# violates the property named below.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -34,7 +31,7 @@ result() {
   if grep -q 'Model checking completed. No error has been found.' "$1"; then
     echo pass
   elif grep -q 'Temporal properties were violated' "$1"; then
-    echo QueuedJobStarts
+    sed -n 's/^PROPERTIES //p' "$2"
   else
     sed -n 's/^Error: Invariant \([A-Za-z]*\) is violated\.$/\1/p' "$1" | head -n 1 | grep . || echo error
   fi
@@ -46,7 +43,7 @@ for cfg in "$here"/cfg/*.cfg; do
   log="$out/$name.out"
   "$here/../tlc.sh" "$here/SkillReview.tla" "$cfg" >"$log" 2>&1 || true
   want=$(expect "$name")
-  got=$(result "$log")
+  got=$(result "$log" "$cfg")
   if [ "$got" = "$want" ]; then
     printf 'ok    %-42s %s\n' "$name" "$got"
   else

@@ -35,7 +35,7 @@ Files, all in `scripts/verify/formal/skill-review/`: `SkillReview.tla` (the mode
 | `CloseCancelsSideTurn` | After `Reviewer.close` every live side turn has been sent `session/cancel`. | A review runs on after the plugin stopped. |
 | `QueuedJobStarts` (liveness) | A queued job starts, unless reviews are switched off or the reviewer closes. | A job waits forever, for example a lost timer wake-up. |
 
-"Covered" means covered by a review that the log records as run: any outcome but `cancelled` or `failed`. The model tracks it in two ghost fields, `unreviewed` and `since`. They exist only in the model.
+"Covered" means covered by a review that the log records as run: any outcome but `cancelled` or `failed`. The model tracks it in two ghost fields, `callsNoLoggedReviewCovered` and `callsSinceLatestReviewBegan`. They exist only in the model. In the model, the review style `"side"` stands for the code's `style: 'fork'`, which `#execute` runs as `fork` or `fresh`.
 
 ## Configs
 
@@ -75,7 +75,7 @@ Sync commit: `a28074f` (main, "Log the sicko-code release"). At that commit the 
 | `AfterSnapshot`, `InlinePrompt` | `#execute` after `await snapshot`; `SessionService.prompt` in `plugins/acp-runtime/src/sessions.ts` (busy check through `nextStatus` in `status.ts`, then the user event with origin `skill-review`) |
 | `SideStart`, `SideStartFail` | `#execute` around `await this.#sessions.sideTurn`; `SessionService.sideTurn`, `startSideTurn` in `plugins/acp-runtime/src/side-turn.ts` |
 | `SideFinish` | `#execute` after `await side.done` (`interruption ??= 'agent-cancelled'`) |
-| `Settle` | the restore condition at the end of `#execute` (sicko-followup is extracting it into a named function in reviewer.ts; point this row at that function once it lands) and the outcome choice in `Reviewer.#conclude` |
+| `Settle`, `RestoresCount`, `LoggedAsRun` | the restore condition at the end of `#execute` (sicko-followup is extracting it into a named function in reviewer.ts; point this row at that function once it lands) and the outcome choice in `Reviewer.#conclude` |
 | `Finish` | the `.finally` in `#pump` (`#running = null`, then `#pump`) |
 | `UserSend`, `ToolCall`, `TurnEnd`, `TurnFail` | `SessionService.prompt`, `#onUpdate`, `#finishTurn` (idle status), `#failTurn` (error, status `failed`, no idle) |
 | `Update`, `UpdatePump` | `Reviewer.update` (settings assigned after `await mkdir`, `#pump` after `await #persist` and `await onSettings`) |
@@ -87,9 +87,9 @@ A change to any function in this table needs a look at the model, even when the 
 
 ## Bounds and assumptions
 
-- At most two sessions, threshold 1 or 2, tool-call counts capped at 2, and two `#execute` slots. The second slot is used only by `break-no-running-guard`.
+- At most two sessions, threshold 1 or 2, tool-call counts capped at 2, and one `#execute` slot (`ExecuteSlots`; two under `break-no-running-guard`, so that a second review can start).
 - `waitUntilIdle` is on, and `enabled` and `style` change through `update`. `threshold`, `includeSubagents`, `skipNonInteractive` and the session kinds are fixed. One `update` is in flight at a time.
-- `needs-permission` counts as `running`. Skill writes that reset the count, the restart replay in `Reviewer.start`, the library judge, and the log and registry writes are left out.
+- The session status `"busy"` is the code's `running` or `needs-permission`, which `Reviewer.#busy` also treats as one. Skill writes that reset the count, the restart replay in `Reviewer.start`, the library judge, and the log and registry writes are left out.
 - Fairness: awaits resolve, side turns and inline review turns end, timers fire and deadlines pass. The user's own turns may run forever, and the user never has to act.
 - Every `.catch` that reports through `onProblem` is assumed not to throw.
 
