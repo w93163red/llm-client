@@ -568,6 +568,92 @@ Each finding has a red property in `npm run verify:formal:web`. No product code 
 | 06:04 | Skill proof | Followed the skill on a scratch break that drops the seq check entirely. The stream property went red with `append assistant.delta, deliver, drop with boundary repeat`. Restored, the run was back to the 5 known reds. With 300 runs it missed this break, so the stream property now runs 1000 times (6 of 6 runs caught it). Evidence: `.work/verify-evidence/formal-web/skill-proof-20261111-060443/`. |
 | 06:15 | Sicko | Comment Sicko over `git diff main...HEAD`: no comments, 0 deletions. Its one code note was applied: the three spellings of the base timestamp are now one exported `BASE` in `server-log.ts`. |
 
+## Formal-shell workstream
+
+### Decisions
+| # | Decision | Why | Alternative |
+|---|---|---|---|
+| FS1 | Target: the supervisor, flock and lifeline as one TLA+ model (`ShellSupervisor.tla`) of two shells on one data dir. Second, cheaper target: the cookie gate, fuzzed on the real code. The coordinator's candidates are kept. The data-dir property is added because S4 and S6 promise one server per data dir. | Supervisor bugs need a crash, a kill or a quit at a particular point between goroutine steps. The Go tests reach a few such points by timing. The gate is small and already tested, so fuzzing it costs little. | Only the gate. That code has the highest stakes, but tests already cover it. |
+| FS2 | TLA+ with TLC through the shared `scripts/verify/formal/tlc.sh`. One action is one Go step between channel operations, `s.mu` sections and syscalls, plus Node startup, lifeline EOF and close in `main.ts`. Every action names its function in the skill's coverage table. | The open question is event order. Go has no model checker that covers processes, signals and flock. | A Go stress test. It samples interleavings and does not enumerate them. |
+| FS3 | Go native fuzzing for the gate: raw HTTP/1.x bytes go to a real `http.Server` running `proxy.New`, through an in-memory listener, and the gate forwards to a stand-in Node over real TCP. Three oracles: the request reached Node, the Node side saw the secret in a Cookie header, and the Host header. None of them reuses gate code. | It runs the real handler and Go's own request parser, so no model is needed. A TCP client listener ran out of ephemeral ports after about 1M execs, and the in-memory listener avoids that. Waiting for `StateClosed` before each check stops a late forward from being blamed on the next input. | `testing/quick` on `http.Request` values. That skips the parser. |
+| FS4 | Bounds: 2 shells, at most 2 environment failures (crashes plus readiness timeouts), weak fairness on code steps. Assumption A1 says SIGKILL kills the group before `TermGrace` ends. Ports are not modeled. The check takes about 60 s and 314k states. | These bounds are enough to reach every pair of shell, supervisor and Node states with a restart in between, and the run stays short enough for every change. | Larger bounds. Each failure triples the state count. |
+| FS5 | Each property is seen failing on a mutant that mirrors a code break (`scripts/mutants.ts`, 8 mutants, all caught). The finding config must keep failing until F1 is fixed. | A check never seen failing proves nothing, and the mutants rerun on every check. | Edit the model once by hand. |
+| FS6 | Prior art: the restart lifecycle and the bounded restart intensity of Erlang's one-for-one supervisor (erlang.org `sup_princ`), which is the shape that `firebreak` (hex.pm) generates TLA+ for. Crashes and kills are environment actions with a budget. | No open-source TLA+ spec of an OS process supervisor with a lifeline turned up. | |
+
+### Findings
+| # | Finding | Counterexample |
+|---|---|---|
+| F1 | Two Mishu servers can run on one data dir. The flock guards the shell, not the server. | Shell A runs `cmd.Start` for Node A. Shell A gets SIGKILL, so the kernel drops its flock. Node A is still in `await createMishuServer` and has no lifeline listener yet. Shell B's `lock.Acquire` then succeeds and its `runOnce` starts Node B while Node A lives. Node A later sees EOF and closes, and that close ends with `store.flush()`. TLC finds this in 8 states. `repro-data-dir.sh` on the real binary had both servers alive in 3 of 4 attempts. Not fixed (product code). |
+
+### Log
+| Time | Unit | Result |
+|---|---|---|
+| 03:19 | Model | `ShellSupervisor.cfg`: 916,827 states, 314,143 distinct, no error, 59 s. `ShellSupervisorDataDir.cfg`: `OneNodePerDataDir` violated in 8 states |
+| 06:05 | F1 on the binary | `repro-data-dir.sh 4`: overlap in attempts 2 to 4. In attempt 1, shell A had no Node yet at 0.1 s. No process left over |
+| 06:06 | Mutants and fuzz | 8 of 8 mutants caught in 15 s. FuzzGate ran 1.3M execs in 30 s with no finding. A prefix compare in `matches` was caught in 10 s (`Cookie:mishu_shell` with an empty value reached Node) |
+| 06:09 | Skill proof | `npm run verify:formal:shell` with the prefix-compare break: FuzzGate FAIL, the other four checks PASS. Dropping `cmd.ExtraFiles` in `runOnce` and then the matching action in the model makes `NoNodeOutlivesShell` fail. Both breaks restored |
+| 06:20 | Comment Sicko | 14 comments deleted: the model banner, 8 property comments, 2 environment-action comments, the `AfterSigterm` note, and the `settle` note in `gate_fuzz_test.go`. 25 action comments cut to one `\* <file> <function>` tag each. All applied. `npm run verify:formal:shell` passes again with 5 PASS |
+
+## Formal-skill-review workstream
+
+Topic `formal-skill-review`, worktree `~/.worktrees/llm-client-formal-skill-review`. Model and configs in `scripts/verify/formal/skill-review/`, skill `.claude/skills/verify-mishu-formal-skill-review`, run `npm run verify:formal:skill-review`. No product code changed.
+
+### Decisions
+| ID | Decision | Why | Rejected |
+|---|---|---|---|
+| FSR1 | The target is the runner in `Reviewer` (`#pump`, `#observe`, `#execute`, `#cancelRunning`, `close`, `update`) with `SessionTracker` and the side turn. The three candidate promises are kept. One is overruled for inline reviews: an inline review is a turn of the session, so `SessionService.prompt` refuses the user's message with a conflict while it runs. The cancel is a side-turn promise (SR5), and the model checks it as `UserMessageWins`. | SR13 and D-SC5 were both lost re-arms that only showed up under timing. Tests hit them 1 time in 10 or less. Their window is an order of awaits, which a model checker enumerates. | Fast-check over the tracker alone (no interleavings); the settings parser (low harm). |
+| FSR2 | TLA+ with TLC 1.7.4 through the shared `scripts/verify/formal/tlc.sh`. The whole state is one record `x`, so that one action can apply the statements of one await-to-await stretch in code order. | The question is the order of events. A record lets `TurnEnd` say "append idle, observe, queue, `#pump`, then the inline continuation" the way `#finishTurn` and the microtask chain run it. | PlusCal (one process per async closure doubles the bookkeeping); one variable per field (no sequential composition inside a step). |
+| FSR3 | Two ghost fields. `callsNoLoggedReviewCovered` counts tool calls not covered by a review that the log records as run, and `callsSinceLatestReviewBegan` counts tool calls since the latest review began. "Lost" and "repeated" are stated against them, and the log outcome decides "run". | The tracker count alone cannot say whether a review is owed. The log is the record the user sees. | The agent's view of whether it reviewed, which a racing natural end after a cancel makes undecidable for the code. |
+| FSR4 | The regression configs leave out the interleavings of the reported findings (constant `Exclude`). Each finding has its own config that must keep failing, and each property has a `break-*` config that must fail. | The run stays green, so a new regression shows. A fixed finding shows as an unexpected pass. | A red default run; weakening the properties. |
+| FSR5 | Bounds: two sessions at threshold 1 with counts capped at 1, with liveness (189,312 states, about 12 s), and one session at threshold 2 with counts up to 2. All 14 configs run in about 55 s. | Two sessions with counts up to 2 grew past 4.5 million states in a minute. One count above the threshold is enough to tell restored from reset. | Larger bounds per run. |
+| FSR6 | Prior art: Markus Kuppe's `BlockingQueue` spec (github.com/lemmy/BlockingQueue). Borrowed: lost wake-ups are checked as liveness, with weak fairness only on the system's own steps (here awaits, timers and the agent ending review turns), never on the environment (the user and the user's turns). | A search found no open-source TLA+ model of a JavaScript await runner with cancellation to borrow. | |
+
+### Findings (current code, reported, not fixed)
+| ID | Property | Counterexample in the code's words |
+|---|---|---|
+| FSR-F1 | `UserMessageWins` | A user message arrives while an inline review awaits `snapshot`. `#cancelRunning` marks it `user-message`, but the inline branch of `#execute` never reads `interruption`, so after the user's turn the review turn runs anyway. The log says "cancelled" while `#conclude` keeps its skill edits. |
+| FSR-F2 | `ReviewNeverLost` | An inline review turn fails. Its user event had set the count to 0, and `#execute` restores only for side turns, so the review is no longer owed. Reproduced on the real code (fake agent `crash` in the review prompt, 5 of 5 runs). |
+| FSR-F3 | `NoRepeatReview` | While `#conclude` of a review that ran awaits its log write, a user message makes `#cancelRunning` restore the count, and the next turn end reviews the same work again. Reproduced on the real code (inline, threshold 3, `pong` sent at the review's idle: two "nothing saved" entries with `toolCalls` 3, 5 of 5 runs). |
+| FSR-F4 | `NoRepeatReview` | A review starts from the queue while its session's own turn still runs. That turn ends before the review's prompt and queues a job with the same count, which runs a second review over work the first one covered. |
+| FSR-F5 | `CloseCancelsSideTurn` | `Reviewer.close` while a side-turn review awaits `snapshot` or `sessions.sideTurn`. `#running.side` is still null and no interruption is set, so the side prompt is sent after close and never cancelled. |
+
+### Log
+| Time | Unit | Result |
+|---|---|---|
+| 06:09 | Model | `regression` (2 sessions, liveness) and `regression-threshold-2` pass. The five finding configs violate their properties. Seven breaks each violate theirs. `reset-after-snapshot` is the order before D-SC5 and violates `ReviewNeverLost` in 6 steps, which confirms D-SC5 |
+| 06:11 | Real-code repro | FSR-F2 and FSR-F3, each 5 of 5, in a scratch vitest file that was then deleted |
+
+## Formal-server workstream
+
+Branch `formal-server`, worktree `~/.worktrees/llm-client-formal-server`, cut from main at 0953a89 and merged up to 1c15732. It verifies the server's event log, SSE resume and permission lifecycle. No product code changed.
+
+### Decisions
+| ID | Decision | Why | Alternative |
+|---|---|---|---|
+| FS1 | Target: SSE resume across cuts, reloads, crashes and restarts, together with the event file it is served from. The permission lifecycle is a second, smaller spec. | Confirms the coordinator's pick. A break shows the user duplicated, missing or foreign messages, and the existing tests cover one cut and one clean restart, never a crash during a write. Reading `store.ts` showed the restart path rests on what `SessionStore.open` recovers, so the store is in the model. The permission spec was cheap and the code read pointed at an open question in `#finishTurn`. | Only the cursor function; it is a few lines that are atomic by construction. |
+| FS2 | Tools: TLA+ with TLC (`scripts/verify/formal/tlc.sh`) for the interleavings of server writes, file writes, browser frames, cuts and restarts, and of the agent pipe. fast-check 4.10.2 for the real `SessionStore` on real files and the real `createMishuServer` over HTTP. | TLC checks every order inside the bounds; fast-check runs the real code, so a hand break in `sse.ts`, `cursor.ts` or `server.ts` turns it red. | A hand model of the cursor function under fast-check. |
+| FS3 | Bounds: ServerEvents 5 appends and 4 lifetimes (157 722 distinct states); PermissionLifecycle 3 requests, 2 prompts, one Stop per turn; 150 fast-check runs of 4 to 30 steps. | All checks and the mutants finish in about 30 s. | |
+| FS4 | Known findings stay in the check. Each one has its own config (`*.F1.cfg` and so on) and `run.sh` expects it to fail; a finding that starts to pass, or any other property that fails, is a `MISMATCH` and exit 1. | The property is never weakened, and the command stays usable as a regression check. | One config that is red until the findings are fixed. |
+| FS5 | Prior art: record ids and per-epoch log comparison follow hachikuji/kafka-specification (`KafkaReplication.tla`, KIP-320: a fresh id per write and replicas compared entry by entry); its leader epoch plays the role of Mishu's server epoch. The browser side follows the WHATWG EventSource rules for the last event ID buffer. | Kafka's epochs exist for the same reason: an offset alone cannot tell a reused position after truncation. | |
+
+### Findings
+| ID | Finding | Counterexample |
+|---|---|---|
+| F1 | A crash that tears the last line of `<id>.events.jsonl`, followed by one more append, loses the session at the next start. `parseEvents` drops a bad last line but leaves it in the file; the next `appendFile` glues onto it, the bad line is no longer last, and `SessionStore.open` skips the session. | Append, the process dies mid-write, restart, append one event, restart: the session is gone from `GET /api/sessions`. fast-check on the real store shrinks to the same four steps. |
+| F2 | A permission request that crosses Stop on the pipe is never resolved if the agent ends the turn without waiting for it. `cancel` resolves only what is in `live.pending`; `#finishTurn` does not resolve the rest. | Prompt; Stop; the agent, not yet having read the cancel, asks for permission; `#onPermission` stores it (`needs-permission`); the agent reads the cancel and ends the turn; `#finishTurn` sets `idle` with the request still pending. The next prompt runs with that stale request. |
+| F3 | With an agent that waits for that answer instead, Stop does not end the turn. | Same crossing; the session stays `needs-permission` until the user answers or presses Stop again. |
+
+### Log
+| Time | Unit | Result |
+|---|---|---|
+| 03:13 | F1 by hand | A vitest repro on the real store: torn tail, append, reopen, the session is undefined |
+| 03:23 | Hand breaks on real code | `resume.prop`: dropping the epoch check in `resolveCursor`, ignoring `afterSeq` in `serveEvents` and not subscribing in the events route each turn it red (the first two only after the step mix was weighted toward reconnects) |
+| 06:10 | Modeling error | The first permission spec let `Prompt` reach the agent at once, so a stale `session/cancel` cancelled the next turn. Prompts now travel the pipe in order like every other message |
+| 06:11 | Checks | `npm run verify:formal:server -- --mutants`: all 20 outcomes as expected. Mutants epoch-ignored (OneEpoch), epoch-reused (Agrees), cursor-ignored and no-reset-frame (GapFree), no-live-frame (CaughtUp), unchained-writes (RestartKeepsPrefix), answer-twice, prompt-while-running, fail-keeps-pending each fail their property; fix-torn-tail and fix-late-requests (Mishu cancels a request that arrives after Stop) pass F1 to F3 |
+| 06:12 | Skill proof | Following the skill with `event.seq >= afterSeq` in `sse.ts`: `MISMATCH resume.prop`, GapFree `[1, 1]`; after restoring, every check matches |
+| 06:18 | Sicko | All findings applied: about 75 comment lines deleted, the `#resolvePermission` pointer moved into the code map, variables renamed so they read without comments (`unwrittenIds`, `unreceivedFrames`, `browserEvents`, `logAtEpochEnd`, `agentToMishu`, `mishuToAgent`, `stoppedThisTurn` and others), and the two silent early returns in `resume.prop.ts` replaced by assertions: the events route must serve a listed session, and a session may be lost only after a crash (F1). The mutant run matches again |
+| 06:23 | Merge and sync | Merged main to 1c15732; the covered files are unchanged since a28074f. `tlc.sh` takes main's mode (644), so `run.sh` calls it with `sh`. `npm test` (453 pass), typecheck, lint, web build and `verify:formal:server -- --mutants` (20 of 20 as expected) pass. Sync commit 1c15732. `apps/web/test/usePoll.test.tsx` raised an unhandled `window is not defined` in 3 of 7 full runs under load 30; it passes alone 5 of 5 and is outside this workstream |
+
 ## Fix-usepoll-teardown workstream
 Topic `fix-usepoll-teardown`, worktree `~/.worktrees/llm-client-fix-usepoll-teardown`, cut from main at c8ddfb4.
 
