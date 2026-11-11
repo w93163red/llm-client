@@ -1,0 +1,275 @@
+import { Context } from '@deepseek-ai/cordis'
+import type { Fiber } from '@deepseek-ai/cordis'
+import { PluginName } from '@mishu/protocol'
+import type { HostApiVersion, SlotName, SlotPayload } from '@mishu/protocol'
+import { checkHostApi, HOST_API } from './host-api.ts'
+import { canTransition } from './lifecycle.ts'
+import type { ServiceKey } from './services.ts'
+import { SlotRegistry } from './slots.ts'
+import type { SlotView } from './slots.ts'
+
+export interface SlotEntry<S extends SlotName> {
+  readonly id: string
+  readonly order?: number
+  readonly payload: SlotPayload<S>
+}
+
+export interface PluginContext {
+  readonly name: PluginName
+  readonly hostApi: HostApiVersion
+  provide<T>(key: ServiceKey<T>, value: T): void
+  use<T>(key: ServiceKey<T>): T
+  contribute<S extends SlotName>(slot: S, entry: SlotEntry<S>): () => Promise<void>
+  effect(setup: () => () => void): void
+}
+
+export interface BuiltinPlugin {
+  readonly essential?: boolean
+  readonly minHostApi?: HostApiVersion
+  readonly provides?: readonly ServiceKey<unknown>[]
+  readonly inject?: readonly ServiceKey<unknown>[]
+  apply(ctx: PluginContext): void | Promise<void>
+}
+
+export type BuiltinRegistry = Readonly<Record<string, BuiltinPlugin>>
+
+export type PluginErrorCode = 'host-too-old' | 'host-api-unsupported' | 'apply-failed' | 'apply-timeout' | 'missing-service'
+
+export interface PluginError {
+  readonly code: PluginErrorCode
+  readonly message: string
+}
+
+export type PluginStatus =
+  | { readonly name: PluginName; readonly state: 'installed' | 'starting' | 'active' }
+  | { readonly name: PluginName; readonly state: 'failed'; readonly error: PluginError }
+  | { readonly name: PluginName; readonly state: 'disabled'; readonly reason: 'safe-mode' }
+
+export interface BootReport {
+  readonly safeMode: boolean
+  readonly skipped: readonly PluginName[]
+}
+
+export interface PluginHostOptions {
+  readonly builtins: BuiltinRegistry
+  readonly safeMode?: boolean
+  readonly applyTimeoutMs?: number
+}
+
+interface Entry {
+  readonly name: PluginName
+  readonly plugin: BuiltinPlugin
+  status: PluginStatus
+  fiber: Fiber | null
+  retired: boolean
+}
+
+type Settled = { readonly kind: 'ok' } | { readonly kind: 'threw'; readonly error: unknown } | { readonly kind: 'timeout' }
+
+function settle(fiber: PromiseLike<unknown>, ms: number): Promise<Settled> {
+  let timer: NodeJS.Timeout | undefined
+  const timeout = new Promise<Settled>((resolve) => {
+    timer = setTimeout(() => {
+      resolve({ kind: 'timeout' })
+    }, ms)
+  })
+  const done = Promise.resolve(fiber).then<Settled, Settled>(
+    () => ({ kind: 'ok' }),
+    (error: unknown) => ({ kind: 'threw', error }),
+  )
+  return Promise.race([done, timeout]).finally(() => {
+    clearTimeout(timer)
+  })
+}
+
+function declares(keys: readonly ServiceKey<unknown>[] | undefined, key: ServiceKey<unknown>): boolean {
+  return (keys ?? []).some((k) => k.name === key.name)
+}
+
+// Providers before their consumers; registry order breaks ties. Plugins caught in a
+// cycle go last and fail the missing-service check instead of hanging the boot.
+function startOrder(entries: readonly Entry[]): Entry[] {
+  const providerOf = new Map<string, Entry>()
+  for (const entry of entries) {
+    for (const key of entry.plugin.provides ?? []) providerOf.set(key.name, entry)
+  }
+  const placed = new Set<Entry>()
+  let progressed = true
+  while (progressed) {
+    progressed = false
+    for (const entry of entries) {
+      if (placed.has(entry)) continue
+      const ready = (entry.plugin.inject ?? []).every((key) => {
+        const provider = providerOf.get(key.name)
+        return provider === undefined || provider === entry || placed.has(provider)
+      })
+      if (ready) {
+        placed.add(entry)
+        progressed = true
+      }
+    }
+  }
+  return [...placed, ...entries.filter((entry) => !placed.has(entry))]
+}
+
+export class PluginHost {
+  readonly hostApi: HostApiVersion = HOST_API
+  readonly #root = new Context()
+  readonly #slots = new SlotRegistry()
+  readonly #entries: readonly Entry[]
+  readonly #started: Entry[] = []
+  readonly #safeMode: boolean
+  readonly #applyTimeoutMs: number
+  #boot: Promise<BootReport> | null = null
+
+  constructor(options: PluginHostOptions) {
+    this.#safeMode = options.safeMode ?? false
+    this.#applyTimeoutMs = options.applyTimeoutMs ?? 5000
+    this.#entries = Object.entries(options.builtins).map(([raw, plugin]) => {
+      const parsed = PluginName.safeParse(raw)
+      if (!parsed.success) throw new TypeError(`built-in plugin name "${raw}" is invalid: ${parsed.error.issues[0]?.message ?? ''}`)
+      return { name: parsed.data, plugin, status: { name: parsed.data, state: 'installed' }, fiber: null, retired: false }
+    })
+  }
+
+  get slots(): SlotView {
+    return this.#slots
+  }
+
+  status(name: string): PluginStatus | undefined {
+    return this.#entries.find((entry) => entry.name === name)?.status
+  }
+
+  statuses(): readonly PluginStatus[] {
+    return this.#entries.map((entry) => entry.status)
+  }
+
+  boot(): Promise<BootReport> {
+    this.#boot ??= this.#run()
+    return this.#boot
+  }
+
+  async dispose(): Promise<void> {
+    await this.#boot
+    for (const entry of this.#started.splice(0).reverse()) {
+      const wasActive = entry.status.state === 'active'
+      entry.retired = true
+      if (wasActive) await entry.fiber?.dispose()
+    }
+  }
+
+  async #run(): Promise<BootReport> {
+    const skipped: PluginName[] = []
+    const startable: Entry[] = []
+    for (const entry of this.#entries) {
+      if (this.#safeMode && entry.plugin.essential !== true) {
+        this.#set(entry, { name: entry.name, state: 'disabled', reason: 'safe-mode' })
+        skipped.push(entry.name)
+        continue
+      }
+      const check = entry.plugin.minHostApi === undefined ? null : checkHostApi(entry.plugin.minHostApi, this.hostApi)
+      if (check && check.kind !== 'compatible') {
+        this.#fail(entry, { code: check.kind, message: check.message })
+        continue
+      }
+      startable.push(entry)
+    }
+    for (const entry of startOrder(startable)) await this.#start(entry)
+    return { safeMode: this.#safeMode, skipped }
+  }
+
+  async #start(entry: Entry): Promise<void> {
+    const inject = entry.plugin.inject ?? []
+    const missing = inject.find((key) => this.#root.get(key.name) === undefined)
+    if (missing) {
+      this.#fail(entry, { code: 'missing-service', message: this.#missingServiceMessage(missing.name) })
+      return
+    }
+    this.#set(entry, { name: entry.name, state: 'starting' })
+    const fiber = this.#root.plugin({
+      name: entry.name,
+      inject: inject.map((key) => key.name),
+      apply: (ctx: Context) => entry.plugin.apply(this.#contextFor(entry, ctx)),
+    })
+    entry.fiber = fiber
+    this.#started.push(entry)
+    const outcome = await settle(fiber, this.#applyTimeoutMs)
+    switch (outcome.kind) {
+      case 'ok':
+        this.#set(entry, { name: entry.name, state: 'active' })
+        return
+      case 'threw': {
+        const message = outcome.error instanceof Error ? outcome.error.message : String(outcome.error)
+        this.#fail(entry, { code: 'apply-failed', message })
+        await fiber.dispose()
+        return
+      }
+      case 'timeout':
+        this.#fail(entry, { code: 'apply-timeout', message: `apply did not finish within ${String(this.#applyTimeoutMs)} ms` })
+        // dispose() waits for the hung apply, so the host drops the slot entries itself.
+        this.#slots.removePlugin(entry.name)
+        void fiber.dispose()
+        return
+    }
+  }
+
+  #contextFor(entry: Entry, ctx: Context): PluginContext {
+    const { name, plugin } = entry
+    const assertRunning = () => {
+      if (entry.retired) throw new Error(`plugin ${name} is no longer running`)
+    }
+    return {
+      name,
+      hostApi: this.hostApi,
+      provide: (key, value) => {
+        assertRunning()
+        if (!declares(plugin.provides, key)) throw new Error(`plugin ${name} provides "${key.name}" without declaring it`)
+        ctx.provide(key.name, value)
+      },
+      use: <T>(key: ServiceKey<T>): T => {
+        assertRunning()
+        if (!declares(plugin.inject, key)) throw new Error(`plugin ${name} uses "${key.name}" without injecting it`)
+        const value: unknown = ctx.get(key.name)
+        if (value === undefined) throw new Error(`service "${key.name}" is not available`)
+        // Only a plugin that declared this key in `provides` can store it, through the typed provide() above.
+        return value as T
+      },
+      contribute: (slot, { id, order = 0, payload }) => {
+        assertRunning()
+        return ctx.effect(() => this.#slots.add({ slot, plugin: name, id, order, payload }), `slot ${slot}#${id}`)
+      },
+      effect: (setup) => {
+        assertRunning()
+        ctx.effect(setup)
+      },
+    }
+  }
+
+  #missingServiceMessage(service: string): string {
+    const provider = this.#entries.find((entry) => declares(entry.plugin.provides, { name: service }))
+    if (!provider) return `needs service "${service}", which no plugin provides`
+    switch (provider.status.state) {
+      case 'failed':
+        return `needs service "${service}"; its provider ${provider.name} failed: ${provider.status.error.message}`
+      case 'disabled':
+        return `needs service "${service}"; its provider ${provider.name} is disabled (${provider.status.reason})`
+      case 'active':
+        return `needs service "${service}", which ${provider.name} declares but never provided`
+      case 'installed':
+      case 'starting':
+        return `needs service "${service}"; its provider ${provider.name} has not started (dependency cycle)`
+    }
+  }
+
+  #fail(entry: Entry, error: PluginError): void {
+    entry.retired = true
+    this.#set(entry, { name: entry.name, state: 'failed', error })
+  }
+
+  #set(entry: Entry, next: PluginStatus): void {
+    if (!canTransition(entry.status.state, next.state)) {
+      throw new Error(`plugin ${entry.name}: illegal transition ${entry.status.state} -> ${next.state}`)
+    }
+    entry.status = next
+  }
+}
