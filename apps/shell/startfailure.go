@@ -7,6 +7,6 @@ type startFailureDialog interface {
 }
 
 func announceStartFailure(f *front, dialog startFailureDialog, quit func()) {
-	<-f.sup.Failed()
+	<-f.sup.GaveUp()
 	dialog.Show(startFailureTitle, f.startupError().Error(), quit)
 }

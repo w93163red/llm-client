@@ -77,7 +77,7 @@ func run() int {
 		fmt.Println("MISHU_LAUNCH_URL=" + f.launchURL)
 		select {
 		case <-signals:
-		case <-f.sup.Failed():
+		case <-f.sup.GaveUp():
 		}
 		return f.finish()
 	}
