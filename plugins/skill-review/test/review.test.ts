@@ -68,6 +68,7 @@ describe('trigger threshold', () => {
     const [entry] = r.review.log()
     expect(entry).toMatchObject({ session: id, toolCalls: 5, style: 'inline', outcome: { kind: 'nothing', skills: [] }, line: 'Skill review: nothing saved', reply: 'Nothing worth saving.' })
     expect(reviewRows(r, id)).toHaveLength(1)
+    expect(reviewRows(r, id)[0]).toMatchObject({ origin: 'skill-review' })
     expect(r.review.toolCalls(id)).toBe(0)
   })
 

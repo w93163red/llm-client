@@ -14,6 +14,7 @@ import type {
   SessionView,
   StopReason,
   TranscriptEvent,
+  UserOrigin,
 } from '@mishu/protocol'
 import { Adapter } from './adapter.ts'
 import type { SessionSink } from './adapter.ts'
@@ -175,7 +176,7 @@ export class SessionService {
     return this.#view(session)
   }
 
-  async prompt(id: string, text: string, display = text): Promise<Turn> {
+  async prompt(id: string, text: string, display = text, origin?: UserOrigin): Promise<Turn> {
     const { live, session } = this.#find(id)
     await this.#ensureLive(id)
     const adapter = live.adapter
@@ -184,7 +185,7 @@ export class SessionService {
     live.runningSince = this.#iso()
     const retitle = !session.titleLocked && !session.firstMessageSent && titleFromPrompt(text) !== ''
     this.#update(id, { firstMessageSent: true, ...(retitle ? { title: titleFromPrompt(text) } : {}) })
-    this.#append(id, [{ kind: 'user', id: randomUUID(), text: display, images: [] }, { kind: 'status', status: { state: 'running' } }])
+    this.#append(id, [{ kind: 'user', id: randomUUID(), text: display, images: [], ...(origin ? { origin } : {}) }, { kind: 'status', status: { state: 'running' } }])
     const agentSessionId = session.agentSessionId
     const done = adapter.agent
       .request(methods.agent.session.prompt, { sessionId: agentSessionId, prompt: [{ type: 'text', text }] })

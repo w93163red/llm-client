@@ -40,8 +40,11 @@ export const RetryHint = z.discriminatedUnion('action', [
 ])
 export type RetryHint = z.infer<typeof RetryHint>
 
+export const UserOrigin = z.enum(['skill-review'])
+export type UserOrigin = z.infer<typeof UserOrigin>
+
 export const TranscriptEvent = z.discriminatedUnion('kind', [
-  event('user', { id: z.string().min(1), text: z.string(), images: z.array(ImageAttachment) }),
+  event('user', { id: z.string().min(1), text: z.string(), images: z.array(ImageAttachment), origin: UserOrigin.optional() }),
   event('assistant.delta', { messageId: z.string().min(1), text: z.string() }),
   event('assistant', { messageId: z.string().min(1), text: z.string() }),
   event('reasoning.delta', { messageId: z.string().min(1), text: z.string() }),

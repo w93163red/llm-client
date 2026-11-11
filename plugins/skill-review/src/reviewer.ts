@@ -319,7 +319,7 @@ export class Reviewer implements SkillReviewService {
     let failure: string | null = null
     try {
       if (style === 'inline') {
-        const turn = await this.#sessions.prompt(job.session, prompt, REVIEW_DISPLAY)
+        const turn = await this.#sessions.prompt(job.session, prompt, REVIEW_DISPLAY, 'skill-review')
         const result = await turn.done
         if (result.kind === 'failed') failure = result.message
         reply = finalReply(this.#sessions.events(job.session).slice(marker))

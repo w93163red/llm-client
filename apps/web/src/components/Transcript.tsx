@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { AgentId } from '@mishu/protocol'
 import { backgroundShells, isRunning } from '../conversation/derive.ts'
 import type { ConversationState } from '../conversation/reducer.ts'
-import { REVIEW_TURN_TEXT, withReviews } from '../conversation/reviews.ts'
+import { withReviews } from '../conversation/reviews.ts'
 import type { TimelineBlock } from '../conversation/reviews.ts'
 import type { ReviewLogEntry } from '../api/skill-review.ts'
 import { formatClock } from '../lib/format.ts'
@@ -86,7 +86,7 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, o
           }
           const { block } = segment
           if (block.type === 'review') return <ReviewRow key={block.entry.id} entry={block.entry} />
-          if (block.type === 'user' && block.text === REVIEW_TURN_TEXT) return <ReviewMarker key={block.id} text={block.text} />
+          if (block.type === 'user' && block.origin === 'skill-review') return <ReviewMarker key={block.id} text={block.text} />
           if (block.type === 'user') {
             return (
               <div key={block.id} className={styles['turn']}>
