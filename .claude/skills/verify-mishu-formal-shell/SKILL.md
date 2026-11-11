@@ -46,7 +46,7 @@ Sync commit: `754a38e`. The model and the fuzz harness were checked against the 
 | `LoopChecksCtx`, `AfterRunChecksCtx`, `RestartDelayOver`, `DelayCancelled`, `UnsetCurrent` | `internal/supervisor/supervisor.go` `loop` |
 | `CrashCounted` | `loop`, the `else` branch: `s.restarts++` and the `server exited, restarting` log, reset of the `refusalStreak` run |
 | `RefusalWaits`, `BackoffOver`, `BackoffCancelled` | `loop`, the `errors.Is(err, ErrDataDirLocked)` branch: `refusalStreak.next` returns the backoff or the give-up error, the first refusal logs `waiting for the previous server to release the data dir`, then the `select` on `time.After(delay)` |
-| `ShellSeesFailure` | `main.go` `run` (headless `select` on `f.sup.Failed()`) and `finish`, `app.go` `runWindow` (the `Mishu could not start` dialog): the shell shuts down and exits 1 |
+| `ShellSeesFailure` | `main.go` `run` (headless `select` on `f.sup.GaveUp()`) and `finish`, `app.go` `runWindow` (the `Mishu could not start` dialog): the shell shuts down and exits 1 |
 | `StartNode` | `runOnce`: `freePort`, `os.Pipe`, `cmd.Start` with `Setpgid` and `ExtraFiles`, the `cmd.Wait` and `waitReady` goroutines |
 | `ExitedBeforeReady`, `SawReady`, `NotReadyTerminates` | `runOnce` first `select`; `ExitedBeforeReady` returns `ErrDataDirLocked` when `exitCode(waitErr) == ExitDataDirLocked`, which is what `NodeRefused` leaves behind |
 | `SetCurrent` | `runOnce` `s.set(&Instance{...})`, read by the proxy `Target` in `main.go` `startFront` |
@@ -78,7 +78,7 @@ The lock is held by a node in state `locked`, `ready` or `closing`, so it is rel
 | `no-restart` | `loop` returns after the first crash | `RestartAfterDeath` |
 | `locked-exit-counted-as-crash` | `runOnce` returns the generic exit error for exit code 3, so `loop` counts a restart and logs a crash | `RefusalsAreNotCrashes` |
 | `wait-unbounded` | `refusalStreak.next` never returns the give-up error | `WaitIsBounded` |
-| `give-up-silent` | `run` and `runWindow` ignore `sup.Failed()` | `GiveUpIsSurfaced` |
+| `give-up-silent` | `run` and `runWindow` ignore `sup.GaveUp()` | `GiveUpIsSurfaced` |
 | `backoff-never-ends` | `loop` waits on a backoff timer that never fires | `RetryAfterRefusal` |
 | `done-never-closed` | `Start` drops `defer close(s.done)` | `QuitFinishes` |
 

@@ -74,7 +74,7 @@ func runWindow(f *front, signals <-chan os.Signal) error {
 		app.Quit()
 	}()
 	go func() {
-		<-f.sup.Failed()
+		<-f.sup.GaveUp()
 		dialog := app.Dialog.Error().
 			SetTitle("Mishu could not start").
 			SetMessage(f.startupError().Error())

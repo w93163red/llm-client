@@ -92,13 +92,13 @@ type Supervisor struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 
-	failed  chan struct{}
+	gaveUp  chan struct{}
 	failure error
 }
 
 func New(cfg Config) *Supervisor {
 	cfg.withDefaults()
-	return &Supervisor{cfg: cfg, done: make(chan struct{}), failed: make(chan struct{})}
+	return &Supervisor{cfg: cfg, done: make(chan struct{}), gaveUp: make(chan struct{})}
 }
 
 func (s *Supervisor) OnChange(fn func(*Instance)) { s.onChange = fn }
@@ -143,9 +143,7 @@ func (s *Supervisor) set(inst *Instance) {
 	}
 }
 
-// Failed is closed when the supervisor stops retrying because the data dir
-// stayed locked past LockWaitLimit. Err then says why.
-func (s *Supervisor) Failed() <-chan struct{} { return s.failed }
+func (s *Supervisor) GaveUp() <-chan struct{} { return s.gaveUp }
 
 func (s *Supervisor) Err() error {
 	s.mu.Lock()
@@ -170,7 +168,7 @@ func (s *Supervisor) loop(ctx context.Context) {
 				s.mu.Lock()
 				s.failure = giveUp
 				s.mu.Unlock()
-				close(s.failed)
+				close(s.gaveUp)
 				return
 			}
 			if wait.attempts == 1 {

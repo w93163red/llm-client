@@ -433,7 +433,7 @@ func TestLockedExitIsWaitedOutAndNotCountedAsACrash(t *testing.T) {
 		t.Errorf("a refused start was logged as a crash\n%s", out)
 	}
 	select {
-	case <-sup.Failed():
+	case <-sup.GaveUp():
 		t.Fatal("supervisor gave up although the data dir was released")
 	default:
 	}
@@ -453,7 +453,7 @@ func TestDataDirHeldPastTheLimitIsReportedAndStopsTheRetries(t *testing.T) {
 	sup := start(t, cfg)
 
 	select {
-	case <-sup.Failed():
+	case <-sup.GaveUp():
 	case <-time.After(5 * time.Second):
 		t.Fatal("supervisor kept waiting past LockWaitLimit")
 	}
@@ -482,7 +482,7 @@ func TestOtherExitCodesStillCountAsCrashesAndRestart(t *testing.T) {
 		t.Errorf("a crash was logged as waiting for the data dir\n%s", log.String())
 	}
 	select {
-	case <-sup.Failed():
+	case <-sup.GaveUp():
 		t.Fatal("a crash loop must not give up")
 	default:
 	}
