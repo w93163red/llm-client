@@ -63,6 +63,7 @@ interface Entry {
   status: PluginStatus
   fiber: Fiber | null
   retired: boolean
+  readonly teardowns: Set<() => unknown>
 }
 
 type Settled = { readonly kind: 'ok' } | { readonly kind: 'threw'; readonly error: unknown } | { readonly kind: 'timeout' }
@@ -127,7 +128,7 @@ export class PluginHost {
     this.#entries = Object.entries(options.builtins).map(([raw, plugin]) => {
       const parsed = PluginName.safeParse(raw)
       if (!parsed.success) throw new TypeError(`built-in plugin name "${raw}" is invalid: ${parsed.error.issues[0]?.message ?? ''}`)
-      return { name: parsed.data, plugin, status: { name: parsed.data, state: 'installed' }, fiber: null, retired: false }
+      return { name: parsed.data, plugin, status: { name: parsed.data, state: 'installed' }, fiber: null, retired: false, teardowns: new Set() }
     })
   }
 
@@ -208,14 +209,10 @@ export class PluginHost {
       }
       case 'timeout':
         this.#fail(entry, { code: 'apply-timeout', message: `apply did not finish within ${String(this.#applyTimeoutMs)} ms` })
-        this.#dropSlotsNowAndDisposeInBackground(entry.name, fiber)
+        // cordis settles this only when the hung apply does, so nothing awaits it; #fail already tore the effects down.
+        void fiber.dispose()
         return
     }
-  }
-
-  #dropSlotsNowAndDisposeInBackground(plugin: PluginName, fiber: Fiber): void {
-    this.#slots.removePlugin(plugin)
-    void fiber.dispose()
   }
 
   #contextFor(entry: Entry, ctx: Context): PluginContext {
@@ -230,7 +227,7 @@ export class PluginHost {
         assertRunning()
         if (!declares(plugin.provides, key.name)) throw new Error(`plugin ${name} provides "${key.name}" without declaring it`)
         if (!key.accepts(value)) throw new Error(`plugin ${name} provides "${key.name}" with a value its key rejects`)
-        ctx.provide(key.name, value)
+        entry.teardowns.add(ctx.provide(key.name, value))
       },
       use: <T>(key: ServiceKey<T>): T => {
         assertRunning()
@@ -241,11 +238,16 @@ export class PluginHost {
       },
       contribute: (slot, { id, order = 0, payload }) => {
         assertRunning()
-        return ctx.effect(() => this.#slots.add({ slot, plugin: name, id, order, payload }), `slot ${slot}#${id}`)
+        const dispose = ctx.effect(() => this.#slots.add({ slot, plugin: name, id, order, payload }), `slot ${slot}#${id}`)
+        entry.teardowns.add(dispose)
+        return () => {
+          entry.teardowns.delete(dispose)
+          return dispose()
+        }
       },
       effect: (setup) => {
         assertRunning()
-        ctx.effect(setup)
+        entry.teardowns.add(ctx.effect(setup))
       },
     }
   }
@@ -268,7 +270,19 @@ export class PluginHost {
 
   #fail(entry: Entry, error: PluginError): void {
     entry.retired = true
+    this.#tearDown(entry)
     this.#set(entry, { name: entry.name, state: 'failed', error })
+  }
+
+  #tearDown(entry: Entry): void {
+    for (const teardown of [...entry.teardowns].reverse()) {
+      new Promise((resolve) => {
+        resolve(teardown())
+      }).catch((error: unknown) => {
+        this.#root.logger.error(error)
+      })
+    }
+    entry.teardowns.clear()
   }
 
   #set(entry: Entry, next: PluginStatus): void {

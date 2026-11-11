@@ -205,6 +205,6 @@ describe('PluginHost.boot over every generated plugin set', { timeout: 600_000 }
   it('teardown: after host.dispose no slot entry, service or effect of an active plugin remains', holds(teardown))
   it('gate: the host refuses provide or use of an undeclared service, and every call after failure', holds(gate))
   it('shutdown: host.dispose returns', holds(shutdown, F1_DISPOSE_HANGS))
-  it.fails('FINDING F2 effects: a plugin that is not active has no live effect', holds(effects, F2_TIMED_OUT_EFFECT_STAYS))
+  it('effects: a plugin that is not active has no live effect', holds(effects, F2_TIMED_OUT_EFFECT_STAYS))
   it.fails('FINDING F3 containment: missing-service fails a plugin only when no active plugin provides what it injects', holds(containment, F3_LAST_DECLARER_ONLY))
 })

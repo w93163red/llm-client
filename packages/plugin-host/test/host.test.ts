@@ -272,6 +272,34 @@ describe('PluginHost trial rollback', () => {
     expect(panelTabs(host)).toEqual(['files/files:Files'])
   })
 
+  it('tears down the effects, slot entries and service of a plugin whose apply hangs, without waiting for the apply', async () => {
+    const effects: string[] = []
+    const host = hostWith(
+      {
+        hung: {
+          provides: [GreeterService],
+          apply(ctx) {
+            ctx.provide(GreeterService, { greet: () => 'half-started' })
+            ctx.effect(() => {
+              effects.push('hung setup')
+              return () => effects.push('hung cleanup')
+            })
+            ctx.contribute('panel.tab', { id: 'hung', payload: { label: 'Hung' } })
+            return new Promise<void>(() => {})
+          },
+        },
+      },
+      { applyTimeoutMs: 20 },
+    )
+
+    await host.boot()
+
+    expect(host.status('hung')).toMatchObject({ state: 'failed', error: { code: 'apply-timeout' } })
+    expect(effects).toEqual(['hung setup', 'hung cleanup'])
+    expect(panelTabs(host)).toEqual([])
+    expect(host.service(GreeterService)).toBeUndefined()
+  })
+
   it('disposes within a deadline although a failed plugin injects a service of an active one and its apply never returned', async () => {
     const effects: string[] = []
     const host = hostWith(
