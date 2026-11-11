@@ -43,6 +43,7 @@ export interface PlanBlock {
 export interface ErrorBlock {
   readonly type: 'error'
   readonly message: string
+  readonly endedTurn?: true
 }
 
 export type Block = UserBlock | AssistantBlock | ReasoningBlock | ToolBlock | PlanBlock | ErrorBlock
@@ -120,6 +121,12 @@ function stopStreaming(blocks: readonly Block[]): readonly Block[] {
   return blocks.map((block) =>
     (block.type === 'assistant' || block.type === 'reasoning') && block.streaming ? { ...block, streaming: false } : block,
   )
+}
+
+function markFailedTurn(blocks: readonly Block[], outcome: TurnOutcome): readonly Block[] {
+  const last = blocks.at(-1)
+  if (outcome !== 'failed' || last?.type !== 'error') return blocks
+  return [...blocks.slice(0, -1), { ...last, endedTurn: true }]
 }
 
 function emptyTool(toolCallId: string, startedAt: string): ToolBlock {
@@ -211,7 +218,7 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
         : {
             ...state,
             run: { state: 'idle', stopReason: event.status.stopReason },
-            blocks: stopStreaming(blocks),
+            blocks: markFailedTurn(stopStreaming(blocks), event.status.stopReason),
             turnEnds: [...state.turnEnds, { at: event.ts, blocks: blocks.length }],
           }
     case 'title':

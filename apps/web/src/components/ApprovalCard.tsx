@@ -26,6 +26,7 @@ export interface ApprovalCardProps {
   agent: AgentId
   modeLabel: string | undefined
   onAnswer: (kind: PermissionOptionKind) => Promise<void>
+  onStop: () => void
 }
 
 function Heading({ title, path }: { title: string; path: string | null }) {
@@ -38,7 +39,7 @@ function Heading({ title, path }: { title: string; path: string | null }) {
   )
 }
 
-export function ApprovalCard({ permission, tool, agent, modeLabel, onAnswer }: ApprovalCardProps) {
+export function ApprovalCard({ permission, tool, agent, modeLabel, onAnswer, onStop }: ApprovalCardProps) {
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const diff = tool === undefined ? undefined : diffsOf(tool)[0]
@@ -91,6 +92,9 @@ export function ApprovalCard({ permission, tool, agent, modeLabel, onAnswer }: A
             </>
           )}
         </span>
+        <button type="button" className={cx(styles['btn'], styles['outline'])} data-testid="approval-stop" onClick={onStop}>
+          Stop
+        </button>
         {options.map((option) => (
           <button
             key={option.optionId}

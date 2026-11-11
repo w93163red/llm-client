@@ -56,7 +56,7 @@ describe('approval card', () => {
     expect(card.textContent).toContain(`Edit ${EDIT_PATH}`)
     expect(card.textContent).toContain('+1 −1')
     expect(card.textContent).toContain('await vi.runAllTimersAsync();')
-    expect(screen.getAllByRole('button').filter((b) => card.contains(b)).map((b) => b.textContent)).toEqual(['Reject', 'Allow once', 'Always allow'])
+    expect(screen.getAllByRole('button').filter((b) => card.contains(b)).map((b) => b.textContent)).toEqual(['Stop', 'Reject', 'Allow once', 'Always allow'])
     expect(screen.queryByTestId('composer')).toBeNull()
     expect(screen.getByTestId('tool-row').textContent).toContain('waiting for approval')
   })
@@ -66,6 +66,13 @@ describe('approval card', () => {
     view(stateFrom(waitingForEdit), { onAnswer })
     fireEvent.click(screen.getByRole('button', { name: 'Allow once' }))
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('perm-1', 'allow_once')
+  })
+
+  it('stops the turn from the card, so Stop stays reachable while the composer is hidden', () => {
+    const onStop = vi.fn()
+    view(stateFrom(waitingForEdit), { onStop })
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
+    expect(onStop).toHaveBeenCalledOnce()
   })
 
   it('maps Reject to reject_once and Always allow to allow_always', () => {
@@ -113,6 +120,27 @@ describe('transcript', () => {
     const rows = screen.getAllByTestId('tool-row')
     expect(rows).toHaveLength(1)
     expect(rows[0]?.textContent).toBe('Reada.ts84 lines')
+  })
+
+  it('labels a turn that ended in failure and shows its error, with the composer ready and no working row', () => {
+    view(stateFrom([
+      { kind: 'user', id: 'u1', text: 'please fail', images: [] },
+      { kind: 'status', status: { state: 'running' } },
+      { kind: 'error', message: 'Internal error: scripted failure', source: 'prompt' },
+      { kind: 'status', status: { state: 'idle', stopReason: 'failed' } },
+    ]))
+    expect(screen.getByRole('alert').textContent).toBe('Turn failed. Internal error: scripted failure')
+    expect(screen.queryByTestId('working-row')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Send' })).toBeTruthy()
+  })
+
+  it('shows an error that did not end the turn without the failure label', () => {
+    view(stateFrom([
+      { kind: 'status', status: { state: 'running' } },
+      { kind: 'error', message: 'tool crashed', source: 'agent' },
+      { kind: 'status', status: { state: 'idle', stopReason: 'end_turn' } },
+    ]))
+    expect(screen.getByRole('alert').textContent).toBe('tool crashed')
   })
 
   it('gives a long tool title its full text as a tooltip', () => {

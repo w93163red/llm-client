@@ -117,6 +117,19 @@ describe('mock backend', () => {
     expect((await api.listSessions()).find((s) => s.id === created.id)?.status).toBe('failed')
   })
 
+  it('resolves the pending request as cancelled when Stop is pressed, so the card goes away', async () => {
+    const { clock, advance } = manualClock(START)
+    const api = createMockApi(clock)
+    const view = watch(api, 's-tracing')
+    advance(1)
+    expect(view.state().permissions).toHaveLength(1)
+    await api.cancel('s-tracing')
+    expect(view.state().permissions).toEqual([])
+    expect(view.events.some((event) => event.kind === 'permission.resolved' && event.outcome.outcome === 'cancelled')).toBe(true)
+    expect(view.state().run).toEqual({ state: 'idle', stopReason: 'cancelled' })
+    expect((await api.listSessions()).find((s) => s.id === 's-tracing')?.status).toBe('idle')
+  })
+
   it('clears the unseen flag when the session is marked seen', async () => {
     const { clock } = manualClock(START)
     const api = createMockApi(clock)

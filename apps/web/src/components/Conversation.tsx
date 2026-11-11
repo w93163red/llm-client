@@ -45,6 +45,7 @@ export function Conversation({ session, state, now, childOf, reviews, onOpenShel
               agent={session.agent}
               modeLabel={session.agentMode}
               onAnswer={(kind) => onAnswer(permission.requestId, kind)}
+              onStop={onStop}
             />
           )}
         </div>

@@ -54,9 +54,18 @@ describe('a failed turn', () => {
     ])
     expect(state.blocks).toEqual([
       { type: 'assistant', messageId: 'a', text: 'half', streaming: false },
-      { type: 'error', message: 'boom' },
+      { type: 'error', message: 'boom', endedTurn: true },
     ])
     expect(state.run).toEqual({ state: 'idle', stopReason: 'failed' })
+  })
+
+  it('does not mark an error that the turn survived', () => {
+    const state = run([
+      { kind: 'status', status: { state: 'running' } },
+      { kind: 'error', message: 'tool crashed', source: 'agent' },
+      { kind: 'status', status: { state: 'idle', stopReason: 'end_turn' } },
+    ])
+    expect(state.blocks).toEqual([{ type: 'error', message: 'tool crashed' }])
   })
 })
 

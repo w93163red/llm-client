@@ -221,7 +221,7 @@ export function createMockApi(clock: MockClock = realClock): Api {
     },
     cancel(id) {
       const m = get(id)
-      m.pending.clear()
+      for (const requestId of [...m.pending]) push(m, { kind: 'permission.resolved', requestId, outcome: { outcome: 'cancelled' } })
       if (m.running) push(m, { kind: 'status', status: { state: 'idle', stopReason: 'cancelled' } })
       return Promise.resolve()
     },
