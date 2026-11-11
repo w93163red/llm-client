@@ -39,7 +39,7 @@ Read-only. Checks that the launcher process is alive, that the listener on the p
 
 ```bash
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" shell-layout active-list streaming-chat approval-card panel-tabs theme settings-skills
-node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-welcome real-pong real-edit real-shells real-reload real-skill-review
+node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-welcome real-pong real-edit real-shells real-reload real-bfcache real-skill-review
 MISHU_REAL_CODEX=1 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-codex
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-handoff real-assign real-queue real-blocked
 ```

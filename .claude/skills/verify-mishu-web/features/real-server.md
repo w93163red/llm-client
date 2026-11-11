@@ -8,6 +8,7 @@ The web app talks to `apps/server` over HTTP and SSE, with the fake ACP agent be
 - `edit` sends an edit prompt, answers the approval card with Allow once, and sees the tool row reach `completed`.
 - `shells` sends a background prompt. The fake agent emits an `execute` tool call with `rawInput.run_in_background`, and the Shells tab lists it.
 - `reload` reloads the page and sees the transcript again, replayed over SSE from the server.
+- `bfcache` wraps `EventSource` to track streams, fires `pagehide` and `pageshow` with `persisted: true`, and sees the stream close, then reopen with a replay that shows the transcript once.
 
 ## How to get to it (user POV)
 
@@ -18,12 +19,13 @@ The web app talks to `apps/server` over HTTP and SSE, with the fake ACP agent be
 
 Preconditions: `MISHU_VERIFY_MODE=real` (Vite and server) or `built` (server serves `apps/web/dist` on one port) at launch, and a doctor run that exits 0.
 
-- **Run.** `node scripts/drive.ts "$RUN" real-welcome real-pong real-edit real-shells real-reload`.
+- **Run.** `node scripts/drive.ts "$RUN" real-welcome real-pong real-edit real-shells real-reload real-bfcache`.
 - **pong.** `[data-testid="assistant-text"]` equals `pong`, `[data-testid="agent-chip"]` reads Fake agent, and `GET /api/sessions` shows the typed folder as `cwd`.
 - **edit.** Prompt `edit notes.txt please`. `[data-testid="approval-card"]` appears, `[data-testid="permission-allow_once"]` is clicked, then `[data-testid="tool-row"]` has `data-status="completed"` and the text `Edited notes.txt` follows. The Review tab reads `1 file changed`.
 - **shells.** Prompt `start the watcher in the background`. `[data-testid="panel-tab-shells"]` reads `Shells1` and one `[data-testid="shell-row"]` contains `npm run watch`.
 - **reload.** `Page.reload`, then the same hash is open with one user bubble `pong` and one assistant text `pong`.
-- **Proof.** `real-pong/pong.png`, `real-edit/before-allow-once.png`, `real-edit/after-allow-once.png`, `real-shells/shells.png`, `real-reload/before-reload.png`, `real-reload/after-reload.png`.
+- **bfcache.** `window.__streams` counts the open `EventSource`s: one while the session is open, zero after `pagehide`, one again after a persisted `pageshow`, with one user bubble and one assistant text. The events are dispatched, not a real back-forward navigation.
+- **Proof.** `real-pong/pong.png`, `real-edit/before-allow-once.png`, `real-edit/after-allow-once.png`, `real-shells/shells.png`, `real-reload/before-reload.png`, `real-reload/after-reload.png`, `real-bfcache/after-pageshow.png`.
 
 ## Gotchas
 
