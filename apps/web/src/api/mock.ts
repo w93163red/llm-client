@@ -2,6 +2,7 @@ import { AgentInfo, Session, SessionId, TranscriptEvent } from '@mishu/protocol'
 import type { AgentId, CreateSessionRequest, LiveStatus, PermissionAnswerRequest, SessionView, SlotEntryView, SlotName } from '@mishu/protocol'
 import type { Api, EventStreamHandlers } from './client.ts'
 import { seedScenario } from './mock-scenario.ts'
+import { createMockSkillReview } from './mock-skill-review.ts'
 import type { NewEvent, ScriptControls, SessionSeed } from './mock-scenario.ts'
 
 export interface MockSession {
@@ -33,11 +34,15 @@ const AGENTS: AgentInfo[] = (['claude', 'codex', 'opencode', 'dsh'] as const).ma
     envDropPatterns: [],
     strictMode: { via: 'session-mode', modeId: 'default' },
     installed: id !== 'dsh',
+    ...(id === 'claude' ? { capabilities: { sessionCapabilities: { fork: {} } } } : {}),
   }),
 )
 
 const SLOT_TABLE: Partial<Record<SlotName, SlotEntryView[]>> = {
   'sessions.widget': [{ plugin: 'agent-comms', id: 'bridge', order: 0, payload: {} }],
+  'settings.section': [
+    { plugin: 'skill-review', id: 'self-improvement', order: 20, payload: { title: 'Self-improvement', page: { id: 'skills', label: 'Skills', icon: 'book-open' } } },
+  ],
 }
 
 export const realClock: MockClock = {
@@ -203,6 +208,7 @@ export function createMockApi(clock: MockClock = realClock): Api {
       return Promise.resolve()
     },
     slot: (name) => Promise.resolve(SLOT_TABLE[name] ?? []),
+    skillReview: createMockSkillReview(clock.now()),
     openEvents(id, handlers) {
       const m = get(id)
       let open = true

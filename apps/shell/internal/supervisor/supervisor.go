@@ -192,7 +192,7 @@ func (s *Supervisor) runOnce(ctx context.Context) error {
 	select {
 	case <-exited:
 		killGroup(pgid, syscall.SIGKILL)
-		return fmt.Errorf("exited before ready: %w", orNil(waitErr))
+		return fmt.Errorf("exited before ready: %w", exitError(waitErr))
 	case err := <-ready:
 		if err != nil {
 			s.terminate(pgid, exited)
@@ -206,14 +206,14 @@ func (s *Supervisor) runOnce(ctx context.Context) error {
 	select {
 	case <-exited:
 		killGroup(pgid, syscall.SIGKILL)
-		return orNil(waitErr)
+		return exitError(waitErr)
 	case <-ctx.Done():
 		s.terminate(pgid, exited)
 		return ctx.Err()
 	}
 }
 
-func orNil(err error) error {
+func exitError(err error) error {
 	if err == nil {
 		return errors.New("clean exit")
 	}

@@ -14,7 +14,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -148,13 +147,8 @@ func startFront(cfg config) (*front, error) {
 			return nil, false
 		}
 		return inst.ServerURL(), true
-	})
-	f.httpSrv = &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == proxy.EnterPath || r.URL.Path == "/" {
-			f.log.Info("page request", "path", r.URL.Path, "webkit", strings.Contains(r.UserAgent(), "AppleWebKit"))
-		}
-		front.ServeHTTP(w, r)
-	})}
+	}, f.log)
+	f.httpSrv = &http.Server{Handler: front}
 	go func() { _ = f.httpSrv.Serve(listener) }()
 	f.sup.Start(context.Background())
 	return f, nil

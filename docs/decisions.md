@@ -203,6 +203,12 @@ Branch `agent-comms`, worktree `~/.worktrees/llm-client-agent-comms`, cut from m
 | S6 | The data dir (`MISHU_DATA_DIR`, default `~/.mishu`) holds `shell.lock` (flock, holder pid inside), `shell-state.json` (mode 0600: pid, ports, launch URL), `shell.log` and `server.log`. A second instance on the same dir exits 3. | The verification skill finds the launch URL and ports from the state file without scraping logs. The kernel drops the flock if the shell dies. | A fixed lock path in `~/.mishu`. It breaks isolated verification runs. |
 | S7 | The tray item is a text label "Mishu" with Show and Quit. There is no icon or `.icns` yet. | Wails gives the tray cheaply. Art is not part of this task. | Generate a placeholder icon. |
 | S8 | Not verified by script: the quit confirmation dialog, tray clicks and hide-on-close. They need Accessibility or Screen Recording grants. | The skill reports what it can see (Foreground app, WKWebView fetch, CoreGraphics window) and states the rest as not verified. | Grant the terminal those permissions. Not mine to change. |
+| S9 | Supervisor test helpers now have a lifeline to the process that launched them, and every test fails if a pid it started is still alive when it ends. Root cause of the stranded `supervisor.test` processes: the fake shell (the test binary re-exec'd with `SUP_ROLE=parent`) was stopped only by a deferred `Kill`, so a test run that ends without running defers (go test timeout panic, a killed harness) left it, and its server, running with parent pid 1. The fake shell now exits on stdin EOF after `sup.Stop()`, and the hanging fake server reads its lifeline too. `TestHelpersDieWhenTheTestBinaryDies` kills a stand-in test binary and asserts the helpers die. | The production design (lifeline pipe, S4) was never applied to the test helpers. A pid check in `t.Cleanup` catches a leak the moment a test adds one. | Kill by process group from the test only, which does not run when the test binary dies. |
+| S10 | `orNil` is `exitError`. | The old name said the opposite of what it does (nil becomes `errors.New("clean exit")`). Comment Sicko finding, accepted. | Keep the name. |
+| S11 | The `page request ... webkit=` log moved from `startFront` into `proxy.New` (new `*slog.Logger` argument), tested in `proxy_test.go`; the window check in `verify-mishu-shell` reads the same line and its docs say where it comes from. | A log line a verification script depends on is behavior, so it lives in the tested package. The line text is unchanged. | Keep it in `main.go` untested. |
+| S12 | `verify-mishu-shell/scripts/lib.sh` derives the evidence root from `git rev-parse --path-format=absolute --git-common-dir` (the main checkout's `.work`) instead of a hardcoded path; unused `proxy_url()` deleted. | Works from any worktree or clone. The other `verify-mishu-*` skills still hardcode the root. Left for their owners, not shared code of this task. | Change every verify skill now. |
+| S13 | `build-app.sh` no longer swallows a `codesign` failure; `set -e` aborts with codesign's own message. | An unsigned bundle that looks built hides a broken build. | Keep the `echo` fallback. |
+| S14 | The lifeline `close` and `error` handlers in `apps/server/src/main.ts` are one function `onShellGone`. | Identical bodies. | Leave both. |
 
 ### Log
 | Time | Unit | Result | Predicate moved |
@@ -211,6 +217,9 @@ Branch `agent-comms`, worktree `~/.worktrees/llm-client-agent-comms`, cut from m
 | 23:49 | Headless smoke of the built binary | 403 without cookie, 302 with cookie, `kill -9` of Node restarts on a new port, SIGTERM leaves no server, second instance exits 3 | E3 |
 | 23:50 | Real `.app` via `open -n` | LaunchServices Foreground, 1279x851 on-screen window, shell log shows WKWebView fetching the enter URL then `/` | E3 |
 | 00:20 | Go tests (`-race`) for lock, proxy, sessions, supervisor, then eleven hand breaks | Ten go red. `FlushInterval: 0` stays green because Go's reverse proxy flushes streamed responses of unknown length by itself. Replacing the forward with a buffering recorder goes red in the streaming test | E3 |
+
+| 00:30 | Fix round: S9 to S14 | Leak reproduced with `go test -timeout 20ms..120ms`: `supervisor.test` fake shell plus its server orphaned to pid 1 (my pids killed by pid; the two old pids 14994 and 74393 left alone). After the fix the same loop and a 12-timeout sweep leave nothing. Hand breaks red: fake shell lifeline removed (`TestHelpersDieWhenTheTestBinaryDies`), `t.Cleanup(sup.Stop)` removed (leak check names the pid), proxy webkit test (UA check and `/` path removed, log call removed). `verify-mishu-shell` proven again: `drive.sh all` 33 PASS 0 FAIL, `window` 3 PASS, `orphan` 6 PASS, evidence under `.work/verify-evidence/shell/` | none |
+| 00:45 | Comment Sicko over `git diff main...HEAD` | 11 comment lines deleted (the `page request` note in `proxy.go`, four comments in `supervisor_test.go`), all accepted; none rejected. It also called S9 to S14 long. Kept, since this log is the record | none |
 
 ## Fix-rawinput workstream
 
@@ -256,3 +265,30 @@ Task T7, branch `skill-review`. The plugin is `plugins/skill-review`; the design
 - UI wiring (settings page, transcript row). The data and routes exist.
 - Which skills folder each real agent reads. The app library is passed to the agent by path in the prompt; linking it into each agent's own skills folder needs checking per agent.
 - A real-agent review run (only the fake agent was driven).
+
+## Skill-review UI workstream
+
+Task T13, branch `skill-review-ui`, worktree `~/.worktrees/llm-client-skill-review-ui`, cut from main at 44220fd. It builds the web side of the skill-review plugin: the Settings dialog, the Skills page and the transcript row. Commits stay local.
+
+### Decisions
+| # | Decision | Why | Alternative |
+|---|---|---|---|
+| SU1 | The rail Settings button opens a dialog laid out like the mockup (nav of pages on the left, page on the right, scrim over the app). The location is the hash `#/settings/<page>/<skill>`. The session route is kept underneath and restored on close. This reverses W11 for Settings only. | A hash route makes the link in a transcript row and a reload work. The app behind the dialog stays where it was. | A page that replaces the main area; modal state in React only. |
+| SU2 | The nav is built from the `settings.section` slot. A contribution becomes a page only when its payload has `page: {id, label, icon}` and the web registry has a component for `plugin/id`. The skill-review plugin payload gained `page: {id: 'skills', label: 'Skills', icon: 'book-open'}`. Sections the mockup shows without a serving plugin (Agents, General, Storage, Plugins) are not drawn. | The user asked for the list to come from the slot and for unserved sections to be left out. The addition to the plugin is one optional field. | A fixed nav in the web app. |
+| SU3 | The web has its own zod schemas for the skill-review routes (`api/skill-review.ts`) and reaches them through `Api.skillReview`. The URLs are fixed in the client. | `@mishu/skill-review` is a node package; the web bundle must not import it. | Move the schemas into `@mishu/protocol` (a shared-package change for one consumer). |
+| SU4 | Settings save at once, like the mockup. Switches and the run style save on change. Number fields save on Enter or blur, and an out-of-range value goes back to the stored one with `aria-invalid` shown while typing. A refused save shows the server message and reloads the stored settings. The prompt has its own Edit and Save. | The mockup has no draft bar for this page. The server is the validator; the client range check only avoids a round trip. | A draft bar with Save and Discard. |
+| SU5 | Background fork is disabled, with a reason in the hint, when no installed agent has `sessionCapabilities.fork`. A stored `fork` value stays selected so it can be switched back. Agent capabilities exist only after a session ran on that agent. | The plugin falls back to a fresh session when fork is missing, so the setting is accepted but not what the label says. | Leave the option on and explain the fallback. |
+| SU6 | The review row comes from `GET /api/skill-review/log?session=` polled every 2 s, not from the transcript. The reducer records `turnEnds` (time and block count at each idle status). A row goes after the last turn that ended at or before the entry time; an entry with no such turn goes at the end. | The log is the only source, as SR10 decided, and no event marks a fork review that ends later. Blocks carry no times, so turn ends are the anchor. | Add a `notice` event kind; time-stamp every block. |
+| SU7 | The inline review turn, a user row with the text `Skill review (automatic)`, is shown as a quiet marker, not as a message bubble. The text is a constant copied from `REVIEW_DISPLAY`. | SR3 made it a display text so the user sees one quiet row. | Show it as a user bubble. |
+| SU8 | Not drawn: the Open skill library, Reveal, skill sync repo and other-skill-folders blocks, the review model picker, Open diff. | No route serves them. The library path is shown as text. | Inert controls. |
+
+### Log
+| Time | Unit | Result | Predicate moved |
+|---|---|---|---|
+| 00:44 | Settings dialog, Skills page, transcript rows, mock backend | 88 web tests pass (15 new). Eleven hand breaks (turn-end lookup, line split, range bounds, fork gate, wait-until-idle gate, close route, turn ends, rollback, owner switch, order, marker): each turned at least one test red, after the 10001 case was added | none (UI) |
+| 00:52 | `verify-mishu-web` scenarios `settings-skills` (mock) and `real-skill-review` (real) | Mock: 53 checks pass (14 new, 39 older). Real: the five older scenarios pass; `real-skill-review` drove the threshold to 2 through the UI, kept it across a reload, ran two inline reviews with the fake agent and saw `saved probe-skill` then `patched probe-skill` in the transcript | none (UI) |
+| 00:54 | Comment Sicko, merge of main, final proof run | 5 comment lines deleted, `at` renamed `blocksBeforeEndOf`. Rejected: moving `REVIEW_DISPLAY` to protocol and reading the page id from the slot payload in `skillHash` (shared-package change for one consumer, SU3 and SU7). After the merge: 373 tests, lint, typecheck and build pass; `verify-mishu-skill-review` doctor ok and `drive.sh basic` 22 pass 0 fail | none (UI) |
+
+### Not done
+- Open diff and Open reply links in Recent reviews; the log keeps the reply text but no route serves a diff.
+- A real-agent review (the fake agent only).

@@ -63,7 +63,7 @@ Proof standards:
 
 - Use only what a user's machine exposes: the URL in the state file, HTTP, pids, ports and the lock file. Do not edit the data dir or call into Go.
 - A refusal is proved by the status code and by the request not reaching the server. An action is proved by its result: after `kill -9`, the new port answers and the old one is closed; after quit, no pid, no process-group member, no listener and no lock holder remain.
-- The window check cannot read the page or click the tray or the quit dialog without Screen Recording and Accessibility grants. It proves the app is Foreground, that WKWebView fetched `/__mishu/enter` then `/` (the shell logs `webkit=true`), and that CoreGraphics lists an on-screen window. Report the rest (quit confirmation dialog text, tray menu, hide on close) as not verified by this skill. The count that drives the dialog is covered by Go tests.
+- The window check cannot read the page or click the tray or the quit dialog without Screen Recording and Accessibility grants. It proves the app is Foreground, that WKWebView fetched `/__mishu/enter` then `/` (the proxy logs each page load as `page request path=... webkit=...` into `shell.log`; `internal/proxy` tests that line), and that CoreGraphics lists an on-screen window. Report the rest (quit confirmation dialog text, tray menu, hide on close) as not verified by this skill. The count that drives the dialog is covered by Go tests.
 - Report a scenario you could not reach with the command you tried and the unmet precondition.
 
 ## Cleanup

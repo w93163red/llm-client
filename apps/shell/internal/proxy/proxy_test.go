@@ -3,6 +3,7 @@ package proxy
 import (
 	"bufio"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -22,7 +23,7 @@ func front(t *testing.T, upstream http.Handler) (*httptest.Server, *http.Client)
 	if err != nil {
 		t.Fatal(err)
 	}
-	front := httptest.NewServer(New(secret, func() (*url.URL, bool) { return backURL, true }))
+	front := httptest.NewServer(New(secret, func() (*url.URL, bool) { return backURL, true }, slog.New(slog.NewTextHandler(io.Discard, nil))))
 	t.Cleanup(front.Close)
 	jar, err := cookiejar.New(nil)
 	if err != nil {
@@ -145,7 +146,7 @@ func TestStreamedFramesArriveBeforeTheResponseEnds(t *testing.T) {
 }
 
 func TestNoServerAnswersWithStartingPage(t *testing.T) {
-	front := httptest.NewServer(New(secret, func() (*url.URL, bool) { return nil, false }))
+	front := httptest.NewServer(New(secret, func() (*url.URL, bool) { return nil, false }, slog.New(slog.NewTextHandler(io.Discard, nil))))
 	defer front.Close()
 	req, _ := http.NewRequest(http.MethodGet, front.URL+"/", nil)
 	req.AddCookie(&http.Cookie{Name: CookieName, Value: secret})
@@ -157,5 +158,34 @@ func TestNoServerAnswersWithStartingPage(t *testing.T) {
 	_ = res.Body.Close()
 	if res.StatusCode != http.StatusServiceUnavailable || !strings.Contains(string(body), "Starting Mishu") {
 		t.Fatalf("got %d %q", res.StatusCode, body)
+	}
+}
+
+func TestPageLoadsAreLoggedWithTheirEngine(t *testing.T) {
+	var logged strings.Builder
+	gate := New(secret, func() (*url.URL, bool) { return nil, false }, slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{
+		ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
+			if a.Key == slog.TimeKey {
+				return slog.Attr{}
+			}
+			return a
+		},
+	})))
+
+	for _, probe := range []struct{ path, agent string }{
+		{EnterPath + "?s=" + secret, "Mozilla/5.0 AppleWebKit/605.1.15"},
+		{"/", "curl/8.7.1"},
+		{"/api/agents", "Mozilla/5.0 AppleWebKit/605.1.15"},
+	} {
+		req := httptest.NewRequest(http.MethodGet, probe.path, nil)
+		req.Host = "127.0.0.1:1"
+		req.Header.Set("User-Agent", probe.agent)
+		gate.ServeHTTP(httptest.NewRecorder(), req)
+	}
+
+	want := "level=INFO msg=\"page request\" path=/__mishu/enter webkit=true\n" +
+		"level=INFO msg=\"page request\" path=/ webkit=false\n"
+	if logged.String() != want {
+		t.Fatalf("log = %q, want %q", logged.String(), want)
 	}
 }
