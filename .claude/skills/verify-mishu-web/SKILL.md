@@ -12,7 +12,7 @@ All commands run from the repo root (or worktree root). Evidence goes to `<main 
 ## Launch
 
 ```bash
-export MISHU_WEB_PORT=5199            # optional; default 5173. Pick a free port when another dev server runs.
+export MISHU_WEB_PORT=5199
 RUN=$(.claude/skills/verify-mishu-web/scripts/launch.sh)
 ```
 
