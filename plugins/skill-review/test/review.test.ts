@@ -356,22 +356,24 @@ describe('counting tool calls after a review ends', () => {
     expect(r.review.log().map((entry) => entry.toolCalls)).toEqual([3, 3])
   })
 
-  it('does not count the tool calls of a failed inline review again', async () => {
-    const r = await rig({ fork: true })
-    const prompt = r.sessions.prompt.bind(r.sessions)
-    vi.spyOn(r.sessions, 'prompt').mockImplementation(async (id, text, display, origin) => {
-      const turn = await prompt(id, text, display, origin)
-      return origin === 'skill-review' ? { ...turn, done: turn.done.then(() => ({ kind: 'failed' as const, message: 'boom' })) } : turn
-    })
-    await r.review.update({ threshold: 2, style: 'inline', waitUntilIdle: false })
+  it('counts the tool calls of an inline review whose agent crashed again at the next turn end', async () => {
+    const r = await rig()
+    await r.review.update({ threshold: 3, style: 'inline', waitUntilIdle: false, prompt: 'crash {toolCalls}' })
     const id = await newSession(r)
 
     await say(r, id, 'tools 3')
     await waitFor(() => r.review.log().length === 1, 'the failed review')
-    await say(r, id, 'pong')
-    await pause(500)
+    expect(r.review.log()[0]?.line).toMatch(/^Skill review: failed \(/)
+    expect(r.review.toolCalls(id)).toBe(3)
 
-    expect(r.review.log()).toHaveLength(1)
+    await r.review.update({ prompt: 'Review {toolCalls}' })
+    await say(r, id, 'pong')
+    await waitFor(() => r.review.log().length === 2, 'the review after the crash')
+
+    expect(r.review.log().map((entry) => ({ line: entry.line, toolCalls: entry.toolCalls }))).toEqual([
+      { line: expect.stringMatching(/^Skill review: failed \(/) as string, toolCalls: 3 },
+      { line: 'Skill review: nothing saved', toolCalls: 3 },
+    ])
   })
 
   it('does not count the tool calls of a finished fork review again', async () => {

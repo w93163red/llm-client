@@ -12,7 +12,7 @@ expect() {
   case "$1" in
     regression | regression-threshold-2) echo pass ;;
     inline-runs-after-interruption) echo pass ;;
-    finding-inline-failure) echo ReviewNeverLost ;;
+    inline-failure) echo pass ;;
     message-during-conclude) echo pass ;;
     finding-job-queued-during-review) echo NoRepeatReview ;;
     close-before-side-turn) echo pass ;;
@@ -24,6 +24,7 @@ expect() {
     break-cancel-in-conclude) echo NoRepeatReview ;;
     break-inline-ignores-interruption) echo UserMessageWins ;;
     break-close-ignores-starting-side) echo CloseCancelsSideTurn ;;
+    break-inline-failure-not-restored) echo ReviewNeverLost ;;
     break-keep-timer-on-close) echo CloseClearsTimer ;;
     break-no-timer) echo QueuedJobStarts ;;
     *) echo unknown ;;

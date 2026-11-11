@@ -6,12 +6,13 @@ CONSTANTS Sessions, Threshold, MaxCount, Break, Exclude
 Breaks == {"none", "reset-after-snapshot", "restore-at-end", "no-cancel-after-start",
            "no-restore-agent-cancel", "no-running-guard", "no-timer", "keep-timer-on-close",
            "cancel-in-conclude", "inline-ignores-interruption",
-           "close-ignores-starting-side"}
+           "close-ignores-starting-side", "inline-failure-not-restored"}
 
-Findings == {"inline-failure", "job-queued-during-review"}
+Findings == {"job-queued-during-review"}
 
 ASSUME Break \in Breaks /\ Threshold \in 1..MaxCount /\ Exclude \subseteq Findings
 
+FailedTurnCountsAsDue == FALSE
 ExecuteSlots == IF Break = "no-running-guard" THEN {1, 2} ELSE {1}
 NoSlot == 0
 
@@ -78,7 +79,9 @@ Enqueue(y, s) ==
 RestoresCount(R, failure) ==
   CASE Break = "restore-at-end" -> R.interruption # "none" \/ (failure /\ R.style # "inline")
     [] Break = "no-restore-agent-cancel" -> R.interruption = "none" /\ failure /\ R.style # "inline"
-    [] OTHER -> R.interruption \notin {"user", "closed"} /\ (R.interruption = "agent" \/ (failure /\ R.style # "inline"))
+    [] Break = "inline-failure-not-restored" ->
+         R.interruption \notin {"user", "closed"} /\ (R.interruption = "agent" \/ (failure /\ R.style # "inline"))
+    [] OTHER -> R.interruption \notin {"user", "closed"} /\ (R.interruption = "agent" \/ failure)
 
 LoggedAsRun(R, failure) == ~failure /\ R.interruption = "none"
 
@@ -118,9 +121,9 @@ TurnEnd(s, reason) ==
      IN x' = IF x.reviewTurn[s] /\ waiting # {} THEN Settle(y1, Min(waiting), FALSE) ELSE y1
 TurnFail(s) ==
   /\ x.status[s] = "busy"
-  /\ ~("inline-failure" \in Exclude /\ x.reviewTurn[s])
   /\ LET y == [x EXCEPT !.status[s] = "failed", !.reviewTurn[s] = FALSE]
-         y1 == IF x.closed THEN y ELSE Pump(y)
+         due == FailedTurnCountsAsDue /\ ~x.reviewTurn[s] /\ x.count[s] >= Threshold
+         y1 == IF x.closed THEN y ELSE Pump(IF due /\ x.enabled THEN Enqueue(y, s) ELSE y)
          waiting == {r \in ExecuteSlots : x.run[r].pc = "inlineDone" /\ x.run[r].s = s}
      IN x' = IF x.reviewTurn[s] /\ waiting # {} THEN Settle(y1, Min(waiting), TRUE) ELSE y1
 
