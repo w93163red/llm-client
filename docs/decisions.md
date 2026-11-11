@@ -611,5 +611,5 @@ Topic `formal-plugin-host`, worktree `~/.worktrees/llm-client-formal-plugin-host
 ### Log
 | Time | Unit | Result |
 |---|---|---|
-| 06:17 | Properties and skill | 8 pass, 4 expected fail (F1 to F4), about 50 s; stable in three runs, one beside a lint run. `breaks.ts`: 13 of 13 hand breaks caught. Removing `await fiber.dispose()` on the `apply-failed` branch changes nothing observable, because cordis already rolls back a rejected apply |
+| 06:17 | Properties and skill | 8 pass, 4 expected fail (F1 to F4), about 50 s; green in both full runs after `tick` became a microtask, one beside a lint run. `breaks.ts`: 13 of 13 hand breaks caught. Removing `await fiber.dispose()` on the `apply-failed` branch changes nothing observable, because cordis already rolls back a rejected apply |
 | 06:25 | Merge main 1c15732 and recheck | Every function in the coverage record is unchanged since a28074f. Formal check 8 pass, 4 expected fail; `breaks.ts` 13 of 13; scratch break (no `entry.retired = true` in `#fail`) caught by `gate:`; typecheck, lint and web build pass. `npm test`: 453 pass, 1 skipped, but it exits 1 on unhandled `window is not defined` rejections from `apps/web/test/usePoll.test.tsx` (main code, not in this diff; that file passes alone). Comment Sicko: 0 findings |
