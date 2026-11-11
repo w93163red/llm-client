@@ -169,6 +169,14 @@ function mainSession(now: number): SessionSeed {
     turn({ kind: 'tool.end', toolCallId: 't-search-1', ok: true, output: '2 matches', fullOutputLength: 9, durationMs: 40 }),
     turn({
       kind: 'tool.start',
+      toolCallId: 't-shell-0',
+      title: 'Run',
+      toolKind: 'execute',
+      rawInput: { command: 'pnpm tsc --noEmit -p packages/client', run_in_background: true },
+    }),
+    turn({ kind: 'tool.end', toolCallId: 't-shell-0', ok: true, output: '', fullOutputLength: 0, durationMs: 6000 }),
+    turn({
+      kind: 'tool.start',
       toolCallId: 't-shell-1',
       title: 'Run',
       toolKind: 'execute',

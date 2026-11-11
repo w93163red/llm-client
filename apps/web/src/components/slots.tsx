@@ -4,6 +4,12 @@ import { BridgeWidget } from './BridgeWidget.tsx'
 
 export const slotKey = (entry: Pick<SlotContribution, 'plugin' | 'id'>) => `${entry.plugin}/${entry.id}`
 
+export const FALLBACK_PANEL_TABS: readonly SlotContribution[] = [
+  { plugin: 'core', id: 'shells', payload: { label: 'Shells' } },
+  { plugin: 'core', id: 'review', payload: { label: 'Review' } },
+  { plugin: 'core', id: 'files', payload: { label: 'Files' } },
+]
+
 export const FALLBACK_WIDGETS: readonly SlotContribution[] = [{ plugin: 'agent-comms', id: 'bridge', payload: {} }]
 
 const WIDGETS: Readonly<Record<string, ComponentType>> = {
