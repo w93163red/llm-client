@@ -10,12 +10,7 @@ echo "TLC output: $out"
 
 expect() {
   case "$1" in
-    regression | regression-threshold-2 | failed-turn-is-due) echo pass ;;
-    inline-runs-after-interruption) echo pass ;;
-    inline-failure) echo pass ;;
-    message-during-conclude) echo pass ;;
-    job-queued-during-review) echo pass ;;
-    close-before-side-turn) echo pass ;;
+    regression | regression-threshold-2 | failed-turn-is-due | inline-runs-after-interruption | inline-failure | message-during-conclude | job-queued-during-review | close-before-side-turn) echo pass ;;
     break-reset-after-snapshot) echo ReviewNeverLost ;;
     break-restore-at-end) echo ReviewNeverLost ;;
     break-no-restore-agent-cancel) echo ReviewNeverLost ;;

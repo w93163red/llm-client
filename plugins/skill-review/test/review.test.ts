@@ -30,6 +30,10 @@ async function newSession(r: Rig): Promise<string> {
   return (await r.sessions.create({ agent: 'fake', cwd: '/work' })).id
 }
 
+async function fillLibrary(r: Rig): Promise<void> {
+  for (let i = 0; i < 1500; i++) await writeText(join(r.library, 'big', `file-${String(i)}.md`), 'x\n')
+}
+
 const reviewRows = (r: Rig, id: string) => r.sessions.events(id).filter((e) => e.kind === 'user' && e.origin === 'skill-review')
 
 describe('counting tool calls', () => {
@@ -277,7 +281,7 @@ describe('a user message before an inline review starts its turn', () => {
     const r = await rig()
     await r.review.update({ threshold: 2, style: 'inline', waitUntilIdle: false })
     await r.plan([{ path: join(r.library, 'a', 'SKILL.md'), content: 'x\n' }])
-    for (let i = 0; i < 1500; i++) await writeText(join(r.library, 'big', `file-${String(i)}.md`), 'x\n')
+    await fillLibrary(r)
     const id = await newSession(r)
     let spoke = false
     const stop = r.sessions.observe((sessionId, events) => {
@@ -302,7 +306,7 @@ describe('closing the reviewer before a fork review starts its turn', () => {
     const r = await rig({ fork: true, reviewDelayMs: 400 })
     await r.review.update({ threshold: 2, style: 'fork', waitUntilIdle: false })
     await r.plan([{ path: join(r.library, 'a', 'SKILL.md'), content: 'x\n' }])
-    for (let i = 0; i < 1500; i++) await writeText(join(r.library, 'big', `file-${String(i)}.md`), 'x\n')
+    await fillLibrary(r)
     const id = await newSession(r)
     let closed: Promise<void> | undefined
     const stop = r.sessions.observe((sessionId, events) => {
@@ -326,7 +330,7 @@ describe('a queued inline review whose session is working', () => {
   it('waits for the turn to end and then reviews the session once, with the turn included', async () => {
     const r = await rig({ reviewDelayMs: 500 })
     await r.review.update({ threshold: 2, style: 'inline', waitUntilIdle: false })
-    for (let i = 0; i < 1500; i++) await writeText(join(r.library, 'big', `file-${String(i)}.md`), 'x\n')
+    await fillLibrary(r)
     const other = await newSession(r)
     const id = await newSession(r)
     await say(r, other, 'tools 3')
