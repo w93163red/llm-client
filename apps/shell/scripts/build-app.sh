@@ -7,7 +7,10 @@ APP=$SHELL_DIR/build/Mishu.app
 NODE=$(command -v node || true)
 
 [ -n "$NODE" ] || { echo "node not found on PATH" >&2; exit 1; }
+[ -d "$REPO/node_modules" ] || { echo "run npm ci first" >&2; exit 1; }
 [ -f "$REPO/apps/server/src/main.ts" ] || { echo "apps/server/src/main.ts missing" >&2; exit 1; }
+
+(cd "$REPO" && npm -w apps/web run build >/dev/null)
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -39,7 +42,7 @@ cat >"$APP/Contents/Info.plist" <<'PLIST'
 PLIST
 
 cat >"$APP/Contents/Resources/shell.json" <<JSON
-{"node": "$NODE", "serverEntry": "$REPO/apps/server/src/main.ts"}
+{"node": "$NODE", "serverEntry": "$REPO/apps/server/src/main.ts", "webDir": "$REPO/apps/web/dist"}
 JSON
 
 codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || echo "codesign skipped; the bundle stays unsigned" >&2

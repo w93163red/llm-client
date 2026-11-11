@@ -17,12 +17,14 @@ const minNodeMajor = 24
 type bundleConfig struct {
 	Node        string `json:"node"`
 	ServerEntry string `json:"serverEntry"`
+	WebDir      string `json:"webDir"`
 }
 
 type config struct {
 	dataDir   string
 	argv      []string
 	serverCwd string
+	webDir    string
 	headless  bool
 }
 
@@ -47,6 +49,7 @@ func loadConfig(env func(string) string, exe string) (config, error) {
 	if err != nil {
 		return cfg, err
 	}
+	cfg.webDir = bundled.WebDir
 	cfg.argv = []string{node, entry}
 	cfg.serverCwd = filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(entry))))
 	return cfg, nil

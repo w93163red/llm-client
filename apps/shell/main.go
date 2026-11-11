@@ -135,7 +135,7 @@ func startFront(cfg config) (*front, error) {
 	f.sup = supervisor.New(supervisor.Config{
 		Argv: cfg.argv,
 		Dir:  cfg.serverCwd,
-		Env:  os.Environ(),
+		Env:  append([]string{"MISHU_WEB_DIR=" + cfg.webDir}, os.Environ()...),
 		Out:  serverLog,
 		Log:  f.log,
 	})

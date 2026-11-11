@@ -40,6 +40,9 @@ gate() {
   curl -s -b "$JAR" -D gate-cookie.headers.txt -o gate-cookie.body.json "$BASE/api/agents"
   check "gate: cookie request reaches the server (200, registry has fake)" bash -c "grep -q '^HTTP/1.1 200' gate-cookie.headers.txt && jq -e '.agents | map(.id) | index(\"fake\")' gate-cookie.body.json"
 
+  curl -s -b "$JAR" -D gate-root.headers.txt -o gate-root.body.html "$BASE/"
+  check "gate: GET / with the cookie serves the web app through the proxy (HTML with the root element)" bash -c "grep -q '^HTTP/1.1 200' gate-root.headers.txt && grep -qi 'content-type: text/html' gate-root.headers.txt && grep -q 'id=\"root\"' gate-root.body.html"
+
   local sport
   sport=$(shell_state serverPort)
   check "gate: the server itself answers on its own 127.0.0.1 port" curl -fs "http://127.0.0.1:$sport/api/agents" -o /dev/null
