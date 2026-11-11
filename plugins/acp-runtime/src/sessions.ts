@@ -21,7 +21,7 @@ import { Adapter } from './adapter.ts'
 import type { SessionSink } from './adapter.ts'
 import type { AgentRegistry } from './agents.ts'
 import type { McpServerRegistry, McpSessionInfo } from './mcp.ts'
-import { UpdateMapper } from './mapper.ts'
+import { knownHistory, UpdateMapper } from './mapper.ts'
 import { startSideTurn } from './side-turn.ts'
 import type { SideTurn, SideTurnOptions } from './side-turn.ts'
 import { nextStatus } from './status.ts'
@@ -463,11 +463,7 @@ export class SessionService {
   async #load(id: string, live: Live, adapter: Adapter, session: Session, agentSessionId: string, mcpServers: McpServer[]): Promise<string> {
     if (adapter.capabilities.loadSession !== true) throw new SessionError('agent-unavailable', `${session.agent} cannot load sessions`)
     const events = this.#store.events(id)
-    live.mapper.startReplay({
-      messageIds: new Set(events.flatMap((e) => (e.kind === 'assistant' ? [e.messageId] : []))),
-      toolCallIds: new Set(events.flatMap((e) => (e.kind === 'tool.start' ? [e.toolCallId] : []))),
-      userMessages: events.filter((e) => e.kind === 'user').length,
-    })
+    live.mapper.startReplay(knownHistory(events))
     this.#attach(id, live, adapter, agentSessionId)
     try {
       await adapter.agent.request(methods.agent.session.load, { sessionId: agentSessionId, cwd: session.cwd, mcpServers })

@@ -1,7 +1,7 @@
 import fc from 'fast-check'
 import { TranscriptEvent } from '@mishu/protocol'
 import type { EventDraft } from '@mishu/protocol'
-import { UpdateMapper } from '../../../../plugins/acp-runtime/src/mapper.ts'
+import { knownHistory, UpdateMapper } from '../../../../plugins/acp-runtime/src/mapper.ts'
 import { conversationReducer, initialConversation } from '../../src/conversation/reducer.ts'
 import type { ConversationState } from '../../src/conversation/reducer.ts'
 
@@ -128,11 +128,7 @@ export function serverLog(script: Script): ServerLog {
   script.turns.forEach((turn, t) => {
     if (turn.restartBefore) {
       mapper = new UpdateMapper(() => clock)
-      mapper.startReplay({
-        messageIds: new Set(events.flatMap((e) => (e.kind === 'assistant' ? [e.messageId] : []))),
-        toolCallIds: new Set(events.flatMap((e) => (e.kind === 'tool.start' ? [e.toolCallId] : []))),
-        userMessages: events.filter((e) => e.kind === 'user').length,
-      })
+      mapper.startReplay(knownHistory(events))
       for (const past of script.turns.slice(0, t)) {
         append(mapper.map({ sessionUpdate: 'user_message_chunk', content: { type: 'text', text: past.prompt }, ...(shape.messageIds ? { messageId: `u-${past.prompt}` } : {}) }))
         for (const step of past.steps) append(mapper.map(updateOf(step, shape)))

@@ -1,5 +1,5 @@
 import type { SessionUpdate, ToolCallContent, ToolCallUpdate } from '@agentclientprotocol/sdk'
-import type { EventDraft, StopReason, ToolContent, ToolKind, ToolStatus } from '@mishu/protocol'
+import type { EventDraft, StopReason, ToolContent, ToolKind, ToolStatus, TranscriptEvent } from '@mishu/protocol'
 import { previewOutput } from './preview.ts'
 
 interface OpenTool {
@@ -19,8 +19,18 @@ export type TurnOutcome =
 
 export interface KnownHistory {
   readonly messageIds: ReadonlySet<string>
+  readonly thoughtIds: ReadonlySet<string>
   readonly toolCallIds: ReadonlySet<string>
   readonly userMessages: number
+}
+
+export function knownHistory(events: readonly TranscriptEvent[]): KnownHistory {
+  return {
+    messageIds: new Set(events.flatMap((e) => (e.kind === 'assistant' ? [e.messageId] : []))),
+    thoughtIds: new Set(events.flatMap((e) => (e.kind === 'reasoning.delta' ? [e.messageId] : []))),
+    toolCallIds: new Set(events.flatMap((e) => (e.kind === 'tool.start' ? [e.toolCallId] : []))),
+    userMessages: events.filter((e) => e.kind === 'user').length,
+  }
 }
 
 function contentOf(blocks: readonly ToolCallContent[] | null | undefined): ToolContent[] {
@@ -155,6 +165,7 @@ export class UpdateMapper {
 
   #chunk(messageId: string | null | undefined, text: string, thought: boolean): EventDraft[] {
     if (thought) {
+      if (messageId !== null && messageId !== undefined && this.#replay?.known.thoughtIds.has(messageId)) return []
       return [{ kind: 'reasoning.delta', messageId: messageId ?? `thought-${String(this.#anonymous)}`, text }]
     }
     if (messageId !== null && messageId !== undefined && this.#replay?.known.messageIds.has(messageId)) return []
