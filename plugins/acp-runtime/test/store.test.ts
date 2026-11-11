@@ -58,6 +58,27 @@ describe('SessionStore', () => {
     expect(second.lastSeq('a')).toBe(4)
   })
 
+  it('reloads a tool.start whose rawInput was undefined when it was written', async () => {
+    const problems: string[] = []
+    const first = await SessionStore.open({ dir })
+    first.save(session('a'))
+    first.append(
+      'a',
+      [
+        { kind: 'tool.start', toolCallId: 't1', title: 'Never finishes', toolKind: 'execute', rawInput: undefined },
+        { kind: 'tool.end', toolCallId: 't1', ok: false, output: '', fullOutputLength: 0, durationMs: 5 },
+      ],
+      '2026-11-10T22:42:00.000Z',
+    )
+    await first.flush()
+
+    const second = await SessionStore.open({ dir, onProblem: (m) => problems.push(m) })
+
+    expect(problems).toEqual([])
+    expect(second.get('a')?.id).toBe('a')
+    expect(second.events('a').map((e) => `${String(e.seq)}:${e.kind}`)).toEqual(['1:tool.start', '2:tool.end'])
+  })
+
   it('persists a changed session record', async () => {
     const first = await SessionStore.open({ dir })
     first.save(session('a'))
