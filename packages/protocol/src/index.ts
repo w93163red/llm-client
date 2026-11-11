@@ -34,4 +34,4 @@ export {
   TranscriptEvent,
 } from './transcript.ts'
 export type { EventDraft, TranscriptEventKind, TranscriptEventOf } from './transcript.ts'
-export { CommsMessage, CommsMessageState, CommsMessagesResponse, CommsTeamsResponse, TeamNode } from './comms.ts'
+export { CommsMessage, CommsMessageState, CommsMessagesResponse, CommsTeamsResponse, DelegationKind, TeamNode } from './comms.ts'
