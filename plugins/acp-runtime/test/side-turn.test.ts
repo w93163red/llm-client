@@ -151,14 +151,17 @@ describe('side turns', () => {
       await expect(side.cancel()).rejects.toThrow('agent rejected the cancel')
     })
 
-    it.each([
-      ['a closed stream', Object.assign(new Error('write EPIPE'), { code: 'EPIPE' })],
-      ['a premature close', Object.assign(new Error('Premature close'), { code: 'ERR_STREAM_PREMATURE_CLOSE' })],
-      ['an abort', new DOMException('The operation was aborted', 'AbortError')],
-      ['a closed connection', new Error('ACP connection closed')],
-    ])('ignores %s', async (_name, error) => {
+    it('ignores a cancel sent while the agent is exiting', async () => {
       const { adapter, side } = await liveSideTurn()
-      vi.spyOn(adapter.agent, 'notify').mockRejectedValue(error)
+      const closing = adapter.close()
+
+      await expect(side.cancel()).resolves.toBeUndefined()
+      await closing
+    })
+
+    it('ignores a cancel sent after the agent has exited', async () => {
+      const { adapter, side } = await liveSideTurn()
+      await adapter.close()
 
       await expect(side.cancel()).resolves.toBeUndefined()
     })

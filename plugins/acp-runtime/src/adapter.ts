@@ -26,6 +26,8 @@ function withTimeout<T>(promise: Promise<T>, ms: number, what: string): Promise<
   })
 }
 
+export const EXIT_GRACE_MS = 200
+
 export class Adapter {
   readonly capabilities: AgentCapabilities
   readonly agent: ClientContext
@@ -127,6 +129,16 @@ export class Adapter {
     return () => {
       if (this.#sinks.get(sessionId) === sink) this.#sinks.delete(sessionId)
     }
+  }
+
+  async exitedWithin(ms: number): Promise<string | undefined> {
+    let timer: NodeJS.Timeout | undefined
+    const none = new Promise<undefined>((resolve) => {
+      timer = setTimeout(resolve, ms, undefined)
+    })
+    return Promise.race([this.closed, none]).finally(() => {
+      clearTimeout(timer)
+    })
   }
 
   async close(): Promise<void> {

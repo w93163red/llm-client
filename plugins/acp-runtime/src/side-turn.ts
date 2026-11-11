@@ -3,6 +3,7 @@ import type { PermissionOption, RequestPermissionRequest, RequestPermissionRespo
 import { supportsFork, TranscriptEvent } from '@mishu/protocol'
 import type { PermissionOptionKind, Session } from '@mishu/protocol'
 import { z } from 'zod'
+import { EXIT_GRACE_MS } from './adapter.ts'
 import type { Adapter } from './adapter.ts'
 import { UpdateMapper } from './mapper.ts'
 
@@ -26,15 +27,6 @@ export interface SideTurn {
   readonly events: readonly TranscriptEvent[]
   readonly done: Promise<SideTurnResult>
   cancel(): Promise<void>
-}
-
-const AGENT_GONE_CODES = new Set(['EPIPE', 'ERR_STREAM_PREMATURE_CLOSE'])
-const ACP_CLOSED_MESSAGE = 'ACP connection closed'
-
-function agentGone(error: unknown): boolean {
-  if (!(error instanceof Error)) return false
-  const { code } = error as NodeJS.ErrnoException
-  return error.name === 'AbortError' || error.message === ACP_CLOSED_MESSAGE || (code !== undefined && AGENT_GONE_CODES.has(code))
 }
 
 const FORK_METHOD = 'session/fork'
@@ -101,8 +93,8 @@ export async function startSideTurn(adapter: Adapter, session: Session, options:
     events,
     done,
     cancel: () =>
-      adapter.agent.notify(methods.agent.session.cancel, { sessionId: sideId }).catch((error: unknown) => {
-        if (!agentGone(error)) throw error
+      adapter.agent.notify(methods.agent.session.cancel, { sessionId: sideId }).catch(async (error: unknown) => {
+        if ((await adapter.exitedWithin(EXIT_GRACE_MS)) === undefined) throw error
       }),
   }
 }
