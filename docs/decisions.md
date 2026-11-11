@@ -596,7 +596,7 @@ Each finding had a red property in `npm run verify:formal:web`. No product code 
 
 ## Formal-skill-review workstream
 
-Topic `formal-skill-review`, worktree `~/.worktrees/llm-client-formal-skill-review`. Model and configs in `scripts/verify/formal/skill-review/`, skill `.claude/skills/verify-mishu-formal-skill-review`, run `npm run verify:formal:skill-review`. No product code changed.
+Topic `formal-skill-review`, worktree `~/.worktrees/llm-client-formal-skill-review`. Model and configs in `scripts/verify/formal/skill-review/`, skill `.claude/skills/verify-mishu-formal-skill-review`, run `npm run verify:formal:skill-review`. No product code changed in this workstream.
 
 ### Decisions
 | ID | Decision | Why | Rejected |
@@ -608,14 +608,14 @@ Topic `formal-skill-review`, worktree `~/.worktrees/llm-client-formal-skill-revi
 | FSR5 | Bounds: two sessions at threshold 1 with counts capped at 1, with liveness (189,312 states, about 12 s), and one session at threshold 2 with counts up to 2. All 14 configs run in about 55 s. | Two sessions with counts up to 2 grew past 4.5 million states in a minute. One count above the threshold is enough to tell restored from reset. | Larger bounds per run. |
 | FSR6 | Prior art: Markus Kuppe's `BlockingQueue` spec (github.com/lemmy/BlockingQueue). Borrowed: lost wake-ups are checked as liveness, with weak fairness only on the system's own steps (here awaits, timers and the agent ending review turns), never on the environment (the user and the user's turns). | A search found no open-source TLA+ model of a JavaScript await runner with cancellation to borrow. | |
 
-### Findings (current code, reported, not fixed)
+### Findings (reported here, all five fixed by the Fix-review-findings workstream below)
 | ID | Property | Counterexample in the code's words |
 |---|---|---|
-| FSR-F1 | `UserMessageWins` | A user message arrives while an inline review awaits `snapshot`. `#cancelRunning` marks it `user-message`, but the inline branch of `#execute` never reads `interruption`, so after the user's turn the review turn runs anyway. The log says "cancelled" while `#conclude` keeps its skill edits. |
-| FSR-F2 | `ReviewNeverLost` | An inline review turn fails. Its user event had set the count to 0, and `#execute` restores only for side turns, so the review is no longer owed. Reproduced on the real code (fake agent `crash` in the review prompt, 5 of 5 runs). |
-| FSR-F3 | `NoRepeatReview` | While `#conclude` of a review that ran awaits its log write, a user message makes `#cancelRunning` restore the count, and the next turn end reviews the same work again. Reproduced on the real code (inline, threshold 3, `pong` sent at the review's idle: two "nothing saved" entries with `toolCalls` 3, 5 of 5 runs). |
-| FSR-F4 | `NoRepeatReview` | A review starts from the queue while its session's own turn still runs. That turn ends before the review's prompt and queues a job with the same count, which runs a second review over work the first one covered. |
-| FSR-F5 | `CloseCancelsSideTurn` | `Reviewer.close` while a side-turn review awaits `snapshot` or `sessions.sideTurn`. `#running.side` is still null and no interruption is set, so the side prompt is sent after close and never cancelled. |
+| FSR-F1 | `UserMessageWins` | A user message arrives while an inline review awaits `snapshot`. `#cancelRunning` marks it `user-message`, but the inline branch of `#execute` never reads `interruption`, so after the user's turn the review turn runs anyway. The log says "cancelled" while `#conclude` keeps its skill edits. Fixed in 7d841c9. |
+| FSR-F2 | `ReviewNeverLost` | An inline review turn fails. Its user event had set the count to 0, and `#execute` restores only for side turns, so the review is no longer owed. Reproduced on the real code (fake agent `crash` in the review prompt, 5 of 5 runs). Fixed in 70d4a63. |
+| FSR-F3 | `NoRepeatReview` | While `#conclude` of a review that ran awaits its log write, a user message makes `#cancelRunning` restore the count, and the next turn end reviews the same work again. Reproduced on the real code (inline, threshold 3, `pong` sent at the review's idle: two "nothing saved" entries with `toolCalls` 3, 5 of 5 runs). Fixed in 5480167. |
+| FSR-F4 | `NoRepeatReview` | A review starts from the queue while its session's own turn still runs. That turn ends before the review's prompt and queues a job with the same count, which runs a second review over work the first one covered. Fixed in 7a9d629. |
+| FSR-F5 | `CloseCancelsSideTurn` | `Reviewer.close` while a side-turn review awaits `snapshot` or `sessions.sideTurn`. `#running.side` is still null and no interruption is set, so the side prompt is sent after close and never cancelled. Fixed in 51efa1d. |
 
 ### Log
 | Time | Unit | Result |
@@ -630,11 +630,11 @@ Branch `formal-server`, worktree `~/.worktrees/llm-client-formal-server`, cut fr
 ### Decisions
 | ID | Decision | Why | Alternative |
 |---|---|---|---|
-| FS1 | Target: SSE resume across cuts, reloads, crashes and restarts, together with the event file it is served from. The permission lifecycle is a second, smaller spec. | Confirms the coordinator's pick. A break shows the user duplicated, missing or foreign messages, and the existing tests cover one cut and one clean restart, never a crash during a write. Reading `store.ts` showed the restart path rests on what `SessionStore.open` recovers, so the store is in the model. The permission spec was cheap and the code read pointed at an open question in `#finishTurn`. | Only the cursor function; it is a few lines that are atomic by construction. |
-| FS2 | Tools: TLA+ with TLC (`scripts/verify/formal/tlc.sh`) for the interleavings of server writes, file writes, browser frames, cuts and restarts, and of the agent pipe. fast-check 4.10.2 for the real `SessionStore` on real files and the real `createMishuServer` over HTTP. | TLC checks every order inside the bounds; fast-check runs the real code, so a hand break in `sse.ts`, `cursor.ts` or `server.ts` turns it red. | A hand model of the cursor function under fast-check. |
-| FS3 | Bounds: ServerEvents 5 appends and 4 lifetimes (157 722 distinct states); PermissionLifecycle 3 requests, 2 prompts, one Stop per turn; 150 fast-check runs of 4 to 30 steps. | All checks and the mutants finish in about 30 s. | |
-| FS4 | Known findings stay in the check. Each one has its own config (`*.F1.cfg` and so on) and `run.sh` expects it to fail; a finding that starts to pass, or any other property that fails, is a `MISMATCH` and exit 1. | The property is never weakened, and the command stays usable as a regression check. | One config that is red until the findings are fixed. |
-| FS5 | Prior art: record ids and per-epoch log comparison follow hachikuji/kafka-specification (`KafkaReplication.tla`, KIP-320: a fresh id per write and replicas compared entry by entry); its leader epoch plays the role of Mishu's server epoch. The browser side follows the WHATWG EventSource rules for the last event ID buffer. | Kafka's epochs exist for the same reason: an offset alone cannot tell a reused position after truncation. | |
+| FV1 | Target: SSE resume across cuts, reloads, crashes and restarts, together with the event file it is served from. The permission lifecycle is a second, smaller spec. | Confirms the coordinator's pick. A break shows the user duplicated, missing or foreign messages, and the existing tests cover one cut and one clean restart, never a crash during a write. Reading `store.ts` showed the restart path rests on what `SessionStore.open` recovers, so the store is in the model. The permission spec was cheap and the code read pointed at an open question in `#finishTurn`. | Only the cursor function; it is a few lines that are atomic by construction. |
+| FV2 | Tools: TLA+ with TLC (`scripts/verify/formal/tlc.sh`) for the interleavings of server writes, file writes, browser frames, cuts and restarts, and of the agent pipe. fast-check 4.10.2 for the real `SessionStore` on real files and the real `createMishuServer` over HTTP. | TLC checks every order inside the bounds; fast-check runs the real code, so a hand break in `sse.ts`, `cursor.ts` or `server.ts` turns it red. | A hand model of the cursor function under fast-check. |
+| FV3 | Bounds: ServerEvents 5 appends and 4 lifetimes (157 722 distinct states); PermissionLifecycle 3 requests, 2 prompts, one Stop per turn; 150 fast-check runs of 4 to 30 steps. | All checks and the mutants finish in about 30 s. | |
+| FV4 | Known findings stay in the check. Each one has its own config (`*.F1.cfg` and so on) and `run.sh` expects it to fail; a finding that starts to pass, or any other property that fails, is a `MISMATCH` and exit 1. | The property is never weakened, and the command stays usable as a regression check. | One config that is red until the findings are fixed. |
+| FV5 | Prior art: record ids and per-epoch log comparison follow hachikuji/kafka-specification (`KafkaReplication.tla`, KIP-320: a fresh id per write and replicas compared entry by entry); its leader epoch plays the role of Mishu's server epoch. The browser side follows the WHATWG EventSource rules for the last event ID buffer. | Kafka's epochs exist for the same reason: an offset alone cannot tell a reused position after truncation. | |
 
 ### Findings
 | ID | Finding | Counterexample |
@@ -724,7 +724,7 @@ Topic `fix-web-findings`, worktree `~/.worktrees/llm-client-fix-web-findings`, c
 
 ## Formal-comms workstream
 
-Topic `formal-comms`, worktree `~/.worktrees/llm-client-formal-comms`, cut from main at 0953a89 and fast-forwarded to a28074f before modeling. The skill is `.claude/skills/verify-mishu-formal-comms`. Run it with `scripts/verify/formal/comms/run.sh`.
+Topic `formal-comms`, worktree `~/.worktrees/llm-client-formal-comms`, cut from main at 0953a89 and fast-forwarded to a28074f before modeling. The skill is `.claude/skills/verify-mishu-formal-comms`. Run it with `npm run verify:formal:comms`.
 
 ### Decisions
 | ID | Decision | Why | Rejected |
@@ -764,7 +764,6 @@ Topic `fix-usepoll-teardown`, worktree `~/.worktrees/llm-client-fix-usepoll-tear
 |---|---|---|
 | 06:22 | Reproduce | `npm test` on c8ddfb4: 6 of 6 runs exit 1, 451 passed and 1 skipped, 2 unhandled `ReferenceError: window is not defined` from `usePoll.ts:21` (`setValue`) via `dispatchSetState`. `usePoll.test.tsx` alone: 3 of 3 exit 0. |
 | 06:35 | Fix | 5 of 5 full runs exit 0, plus two runs at once both exit 0. Typecheck, lint and the web build pass. Hand break: without `setupFiles` and with the original test file, the full run exits 1 again. With the added unmount test and no `setupFiles` it exited 0 in 4 of 4 runs, so the leak is a race against the interval phase and the setup file is what makes it deterministic. |
-
 ## Fix-data-dir-lock workstream
 
 Branch `fix-data-dir-lock`, cut from main at 9ce6804. It fixes Formal-shell F1: two Mishu servers could run on one data dir.
@@ -791,3 +790,60 @@ Branch `fix-data-dir-lock`, cut from main at 9ce6804. It fixes Formal-shell F1: 
 | 06:42 | Repro, fix reverted | `repro-data-dir.sh 10`: overlap in 9 of 10 attempts (attempt 1 had no server A yet) |
 | 06:43 | Repro, fixed | `repro-data-dir.sh 12`: overlap in 0 of 12, shell B served after A exited in 12 of 12 |
 | 06:46 | Model | `ShellSupervisor.cfg`: 809,013 states, 289,961 distinct, no error, 58 s, including `OneServerPerDataDir`. 9 of 9 mutants caught in 11 s |
+
+## Fix-review-findings workstream
+
+Topic `fix-review-findings`, worktree `~/.worktrees/llm-client-fix-review-findings`, cut from main at 1c7dfc6 and merged with c3e0dbd (fix-web-findings) before any fix. Fixes the five findings of the Formal-skill-review workstream without touching a property, except the liveness one noted in FRF5. Code: `Reviewer` in plugins/skill-review/src/reviewer.ts and `SessionService.#failTurn` in plugins/acp-runtime/src/sessions.ts.
+
+### Decisions
+| ID | Decision | Why | Rejected |
+|---|---|---|---|
+| FRF1 | Each running review carries a `phase`: `snapshot` (nothing sent to the agent yet), `prompting` (the review turn or side turn exists), `concluding` (the outcome is settled and the log is being written). `#execute` sets `concluding` in the same synchronous stretch in which it decides whether to restore the count. `#cancelRunning` and `#stopForClose` both read the phase. | One state per review that cancel and close read, instead of one flag per finding. The model's `pc` already had these three regions. | One boolean per window (`snapshotDone`, `concluded`, ...). |
+| FRF2 | F3: a user message while the review is `concluding` changes nothing. The review ran, the log will say so, and its tool calls are covered. | Before, `#cancelRunning` restored the count there and the next turn end reviewed the same work again. | Restoring and dropping the duplicate job later. |
+| FRF3 | F1: the inline branch first awaits `sessions.load` (the only slow part of `SessionService.prompt` when the session is not live), then reads `interruption`. Interrupted: no review turn is sent, nothing is restored (the cancel already did), and `#conclude` logs `cancelled`. After the check, `prompt` only waits for microtasks, so the check and the user event are one step, as the model's `InlinePrompt` assumes. | The check must sit directly before the prompt. Without `load`, `ensureLive` could take a real round trip between the check and the user event. | A new abort parameter on `SessionService.prompt` (a shared-code change). |
+| FRF4 | F5: `Interruption` gains `closed`. `Reviewer.close` sets it on a running review that has not started a turn it cannot stop (`snapshot`, or `prompting` with a side turn) and cancels the side turn. `#execute` cancels a side turn at once when `interruption` is set, whatever the value. A running inline review turn is left alone, as before: the reviewer has no way to stop a session turn. `closed` never restores. | A review that close stopped is logged `cancelled`, and its prompt never runs unobserved. | Reading `#closed` in `#execute` next to `interruption` (two flags for one fact). |
+| FRF5 | F4: an inline job waits until its own session is idle. `#pump` skips it while `#busy(session)`, and the idle event of that session pumps again. The queued-job liveness property is stated for the case the job is not waiting on its own session (`WaitsForItsSession`): a session whose turn never ends blocks its inline review for good, and the model does not claim otherwise. A fork job keeps the idle fallback timer. | Starting the review while the session's own turn runs made that turn end before the review's prompt, so the review covered it and the job queued at the turn end reviewed it again. The promise change is deliberate: the old text claimed a job always starts. | Dropping the job queued during `snapshot` (a user message in the same window would then lose work); a timer fallback for inline jobs (it would start the review while the turn runs, which is the finding). |
+| FRF6 | F2: `shouldRestoreToolCalls(interruption, failed)`: no interruption restores on any failure, inline or side. | A failed review is owed again at the next turn end, as for a side review. The old rule (D-SF2) restored only side reviews, so an inline review that crashed was lost. An agent that keeps crashing on the review prompt is retried once per turn end, as a failing fork review already was. | Restoring only when the agent process died. |
+| FRF7 | `SessionService.#failTurn` now sets the `failed` status before it appends the events of the failed turn, as `#finishTurn` already did for `done`. | After fix-web-findings, `#failTurn` appends `status idle` and that wakes `Reviewer.#pump`. With the old order the pump saw the session still `running`, so an inline job that waited for its own session (FRF5) was never woken. | Pumping from a status listener (a second wake-up path). |
+| FRF8 | Model: `Findings` and `Exclude` are gone. Each fix has a plain config named after its finding (single session, one property) and a `break-*` config that reverts only that fix (`cancel-in-conclude`, `inline-ignores-interruption`, `close-ignores-starting-side`, `inline-failure-not-restored`, `inline-starts-while-busy`). `TurnFail` is its own action, and the constant `FailedTurnCountsAsDue` says whether the tracker queues a review at a failed turn. It is FALSE in every config, because the tracker returns `null` for an idle with stop reason `cancelled`, which is what a failed turn carries today. The config `failed-turn-is-due` sets it TRUE and passes all properties, so if fix-server-findings gives a failed turn its own stop reason and the tracker treats it as due, the model is already checked for it and the change is that one constant. | The user wants the findings as normal configs, and a break per fix proves that the config can fail. | Keeping `Exclude` for configs that no longer need it. |
+
+### Findings
+| ID | Fixed in | Break that turns it red again |
+|---|---|---|
+| FSR-F1 `UserMessageWins` | 7d841c9 | skip the `interruption` check before the review prompt; config `break-inline-ignores-interruption`; test "cancels the review instead of running its turn after the message" |
+| FSR-F2 `ReviewNeverLost` | 70d4a63 | `shouldRestoreToolCalls` returns false for `null`; config `break-inline-failure-not-restored`; test "counts the tool calls of an inline review whose agent crashed again" (fake agent `crash` in the review prompt) |
+| FSR-F3 `NoRepeatReview` | 5480167 | drop the `concluding` check in `#cancelRunning`; config `break-cancel-in-conclude`; test "does not give the review its tool calls back" |
+| FSR-F4 `NoRepeatReview` | 7a9d629 | drop the `#busy(job.session)` skip in `#pump`; config `break-inline-starts-while-busy`; test "waits for the turn to end and then reviews the session once" |
+| FSR-F5 `CloseCancelsSideTurn` | 51efa1d | cancel the side turn only for `user-message`; config `break-close-ignores-starting-side`; test "cancels the side turn that is sent afterwards" |
+
+### Log
+| Time | Unit | Result |
+|---|---|---|
+| 06:48 | Merge | Main at c3e0dbd merged. `TurnFail` and the coverage row were stale (FX1: error, then `status idle` with `stopReason: cancelled`, which pumps). Fixed `#failTurn` order (ab6527e) and the model (a8a6b1d) first. |
+| 06:50 | F3 5480167 | Real-code test (inline, threshold 3, `pong` sent from an observer at the review's idle): red 3 of 3 without the `concluding` check, with two "nothing saved" entries; green 3 of 3 with it. Config `message-during-conclude` passes, `break-cancel-in-conclude` violates `NoRepeatReview`. |
+| 06:55 | F1 7d841c9 | Test with a 1500-file library (a slow snapshot) and a `pong` from an observer: red 3 of 3 with the `interruption` check turned off, green 3 of 3. `break-inline-ignores-interruption` violates `UserMessageWins`. |
+| 06:59 | F5 51efa1d | Test: `host.dispose()` while a fork review awaits its snapshot; the skill file the side turn would write is absent. Red 3 of 3 when `#execute` cancels only for `user-message`. `break-close-ignores-starting-side` violates `CloseCancelsSideTurn`. |
+| 07:02 | F2 70d4a63 | Real-code test with the fake agent `crash` in the review prompt: `toolCalls()` is 3 after the failure and the next turn end reviews again. Red 3 of 3 with `return false` for no interruption (it read 0). `break-inline-failure-not-restored` violates `ReviewNeverLost`. The old mocked test that pinned the lost review was replaced. |
+| 07:06 | F4 7a9d629 | Test: a queued job of a session whose turn waits for a permission, released when the other session's review logs. Fixed: one review with `toolCalls` 4. Without the `#busy(job.session)` skip: `[3, 4]` in 2 of 3 runs, a timeout in the third. `break-inline-starts-while-busy` violates `NoRepeatReview`. |
+| 07:10 | Sicko | Comment Sicko over `git diff main...HEAD` found no comments to delete (0 lines). Two findings, both applied in 1f1ba9e: a lint error in the new sessions test (`restrict-template-expressions`, now `?? 'missing'`) and `FailedTurnCountsAsDue == FALSE`, a dead operator, which became a TLC constant with its own passing config `failed-turn-is-due` (FRF8). |
+| 07:20 | Merge and checks | Main merged (decisions.md kept both sides; only `mapper.ts` changed in covered neighbours, two deleted lines, so the model still describes the code). `npm test` 482 pass 1 skipped, typecheck, lint, web build pass. `verify:formal:skill-review`: 20 of 20 `ok` (8 configs pass, 12 `break-*` configs fail as named), no expected failure of the code. `verify-mishu-skill-review` basic 22, fork 9, fallback 2 PASS; `verify-mishu-agent-comms drive.sh all` 24 PASS. Evidence in `.work/verify-evidence/{skill-review,agent-comms,formal-skill-review}/`. Sync commit of the formal skill: 7a9d629. |
+
+## Tlc-tidy workstream
+
+Branch `tlc-tidy`, worktree `~/.worktrees/llm-client-tlc-tidy`, cut from main at ee4445f. It fixes the leaked metadir in `scripts/verify/formal/tlc.sh` (finding FC9) and tidies the six formal commands.
+
+### Decisions
+| ID | Decision | Why | Alternative |
+|---|---|---|---|
+| TT1 | `tlc.sh` runs Java in the background and waits for it. An EXIT trap kills Java if it still runs, waits for it, and removes the metadir. INT and TERM traps call `exit`, which fires the EXIT trap. The exit code of TLC passes through. | `exec` replaced the shell, so the trap never ran and each run left a `tmp.*` directory. A shell that waits on a foreground Java would not clean up when only the shell gets a signal, and would leave Java running. | Keep the foreground call and the trap (a signal sent to the shell alone leaves Java running and the metadir behind); a fixed metadir under a known path (two parallel runs would share it). |
+| TT2 | Every caller runs `tlc.sh` directly, and the script stays mode 100755. | The `sh` prefix was a workaround for the mode 644 that a merge once produced. | |
+| TT3 | `npm run verify:formal:comms` runs `scripts/verify/formal/comms/run.sh`. | All six formal checks now start as `npm run verify:formal:<subsystem>`. | |
+| TT4 | The formal-server decisions are FV1 to FV5. They shared FS1 to FS5 with the formal-shell section, and nothing outside `docs/decisions.md` referred to them. | A decision id must name one decision. | |
+| TT5 | Cleanup of old leaks removed only `tmp.*` directories in `$TMPDIR` that this user owns, that hold a TLC states directory with TLC files, and that no running process names as its `-metadir`. The empty `tmp.*` directories were left alone because they hold no TLC metadata. | A directory can be deleted only on proof that it is a TLC leak. | |
+
+### Log
+| Unit | Result |
+|---|---|
+| Leak, before | With the old script, each of five runs (pass, fail, Ctrl-C, SIGINT to the shell only, SIGTERM to the shell only) left one new `tmp.*` directory; the three interrupted runs left a metadir with TLC state files |
+| Leak, after | The same five runs leave no new `tmp.*` directory and no new Java process. Exit codes are 0, 12, 130, 130 and 143 |
+| Final | `npm test`, typecheck, lint and web build pass. All six `npm run verify:formal:*` match their skills: comms 21 of 21 verdicts, plugin-host 8 passed and 4 expected fail, server every check as expected, shell 916827 states and 5 PASS, skill-review 14 of 14, web 10 passed |

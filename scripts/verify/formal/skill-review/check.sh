@@ -10,17 +10,17 @@ echo "TLC output: $out"
 
 expect() {
   case "$1" in
-    regression | regression-threshold-2) echo pass ;;
-    finding-inline-runs-after-interruption) echo UserMessageWins ;;
-    finding-inline-failure) echo ReviewNeverLost ;;
-    finding-message-during-conclude) echo NoRepeatReview ;;
-    finding-job-queued-during-review) echo NoRepeatReview ;;
-    finding-close-before-side-turn) echo CloseCancelsSideTurn ;;
+    regression | regression-threshold-2 | failed-turn-is-due | inline-runs-after-interruption | inline-failure | message-during-conclude | job-queued-during-review | close-before-side-turn) echo pass ;;
     break-reset-after-snapshot) echo ReviewNeverLost ;;
     break-restore-at-end) echo ReviewNeverLost ;;
     break-no-restore-agent-cancel) echo ReviewNeverLost ;;
     break-no-cancel-after-start) echo UserMessageWins ;;
     break-no-running-guard) echo AtMostOneReview ;;
+    break-cancel-in-conclude) echo NoRepeatReview ;;
+    break-inline-ignores-interruption) echo UserMessageWins ;;
+    break-close-ignores-starting-side) echo CloseCancelsSideTurn ;;
+    break-inline-failure-not-restored) echo ReviewNeverLost ;;
+    break-inline-starts-while-busy) echo NoRepeatReview ;;
     break-keep-timer-on-close) echo CloseClearsTimer ;;
     break-no-timer) echo QueuedJobStarts ;;
     *) echo unknown ;;
