@@ -59,7 +59,7 @@ Before you call it a bug, walk the path against the code:
 
 ## Coverage record
 
-Sync commit: `1c15732` (main). At that commit the verification describes these functions. When any of them changes, rerun this skill, recheck the coverage record below, and move the sync commit only after the run matches and the record still holds.
+Sync commit: `a47cf5a` (main, the sicko-followup merge; `exitedSoon` became `lostReason` and `parseStoredSession` lost its old-shape migration, and the model was rechecked against both). At that commit the verification describes these functions. When any of them changes, rerun this skill, recheck the coverage record below, and move the sync commit only after the run matches and the record still holds.
 
 | Code | Checked by |
 |---|---|
@@ -68,7 +68,7 @@ Sync commit: `1c15732` (main). At that commit the verification describes these f
 | `packages/protocol/src/cursor.ts`: `resolveCursor`, `parseCursor`, `formatCursor`, `newEpoch` | ServerEvents `Start`; `resume.prop` |
 | `plugins/acp-runtime/src/store.ts`: `SessionStore.open`, `parseEvents`, `append`, `subscribe`, `#enqueue`, `flush` | ServerEvents `StoreAppend`, `Write`, `Restart`, `Reopen`; `survives.prop`, `resume.prop` |
 | `plugins/acp-runtime/src/sessions.ts`: `prompt`, `cancel`, `answerPermission`, `#onPermission`, `#resolvePermission`, `#finishTurn`, `#failTurn`, `#adapterLost` | PermissionLifecycle |
-| `plugins/acp-runtime/src/adapter.ts`: `exitedSoon`, the `requestPermission` handler | PermissionLifecycle `DeliverGone`, `DeliverPerm` |
+| `plugins/acp-runtime/src/adapter.ts`: `lostReason`, the `requestPermission` handler | PermissionLifecycle `DeliverGone`, `DeliverPerm` |
 | `plugins/acp-runtime/src/status.ts`: `LIVE_TRANSITIONS`, `nextStatus` | PermissionLifecycle `status` |
 | `apps/web/src/conversation/reducer.ts`: `reset` | ServerEvents `Receive` |
 
