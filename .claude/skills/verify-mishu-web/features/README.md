@@ -34,6 +34,7 @@ Each feature file starts with an H1 and one paragraph. It then uses exactly four
 - [Approval card](./approval-card.md) covers the permission card replacing the composer and answering it.
 - [New session](./new-session.md) covers the welcome screen: folder, agent picker with not-installed agents disabled, first message.
 - [Real server end to end](./real-server.md) covers pong, edit with approval, background shells and reload replay against `apps/server`.
+- [Real Codex in the web UI](./real-codex.md) covers Codex chosen on the welcome screen: pong, the `Ask before edits` toggle, the approval card with Allow once and Reject. Gated by `MISHU_REAL_CODEX=1`.
 - [Right panel tabs](./panel-tabs.md) covers slot-fed tabs, subagent transcript tabs and closing the panel.
 - [Skills settings and skill review rows](./skills-settings.md) covers the Settings dialog, the Skills page, saving the threshold across a reload, the review log, ownership and the transcript row.
 - [Theme](./theme.md) covers light, dark, system and persistence.

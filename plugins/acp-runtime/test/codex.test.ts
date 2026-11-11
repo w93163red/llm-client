@@ -145,6 +145,18 @@ describe('Codex across a restart', () => {
     expect(second.sessions.events(id).flatMap((e) => (e.kind === 'assistant' ? [e.text] : []))).toEqual(['model: fake-smart'])
   })
 
+  it('sends a setting chosen right after the restart to the renewed agent session', async () => {
+    const first = await start()
+    const { id } = await first.sessions.create({ agent: 'codex', cwd: work })
+    await stop(first)
+
+    const second = await start()
+    await second.sessions.setConfig(id, 'model', 'fake-smart')
+    await (await second.sessions.prompt(id, 'which model')).done
+
+    expect(second.sessions.events(id).flatMap((e) => (e.kind === 'assistant' ? [e.text] : []))).toEqual(['model: fake-smart'])
+  })
+
   it('opens the session and reports the setting when a stored model is no longer offered', async () => {
     const first = await start()
     const { id } = await first.sessions.create({ agent: 'codex', cwd: work })

@@ -290,3 +290,64 @@ Task T13, branch `skill-review-ui`, worktree `~/.worktrees/llm-client-skill-revi
 ### Not done
 - Open diff and Open reply links in Recent reviews; the log keeps the reply text but no route serves a diff.
 - A real-agent review (the fake agent only).
+
+## Codex workstream
+
+Task T16, branch `codex`, worktree `~/.worktrees/llm-client-codex`, cut from main at e308e6c. It makes Codex a first-class, proven ACP agent. Commits stay local. Codex was registered and mapped before this task, but only Claude Code had met a real agent (E3, D31).
+
+### Decisions
+| # | Decision | Why | Alternative |
+|---|---|---|---|
+| X1 | Codex runs on the adapter's bundled `@openai/codex`. Mishu does not set `CODEX_PATH`. A user can still export `CODEX_PATH` and `CODEX_HOME`: the registry passes the whole environment through to the Codex adapter (test in `agents.test.ts`). | Measured 2026-11-11. `npm view` says codex-acp 2.6.0 is the latest, and it pins `@openai/codex ^0.166.0` (0.166.0 in the npx cache). The installed CLI is 0.156.1, older than the pin, and `session/new` through it lists 38 models against 50 for the bundled one. Both start and answer `initialize` and `session/new`. Login and config live in `~/.codex` either way, and the real turns ran on the bundled build with the user's login without any `authenticate` call. A pinned adapter with a CLI that drifts on its own would make runs differ between machines. | Set `CODEX_PATH=~/.local/bin/codex` to share the exact CLI the user runs. |
+| X2 | The mapper reads Codex's failure flag as `_meta.codex.threadStatus.type === 'systemError'`. A bare string no longer matches. | The adapter sends the app-server `ThreadStatus` object (`{"type":"systemError"}`, see `thread/status/changed` in the adapter source and `ThreadStatus.ts` from `codex app-server generate-ts`). The old comparison with the string could never be true. A real rate-limit turn proved the fix: the transcript got the `error` event (`pong.jsonl` seq 7, evidence below). | Accept both shapes. |
+| X3 | A systemError that arrives with no assistant text still produces one `error` event at turn end, and the flag is cleared at turn end. A systemError replayed by `session/load` is ignored. | Otherwise the flag leaked into the next turn's first message, or every load of a failed thread raised a stale error. | Clear the flag only when a message closes. |
+| X4 | A session that was never prompted gets a fresh `session/new` when it is reopened, instead of `session/load`. After a renew, `prompt`, `setConfig` and `sideTurn` read the new `agentSessionId`. | Measured: Codex writes its rollout on the first turn, so `session/load` of an empty session fails with `no rollout found for thread id`. Mishu would mark the session `gone` and lose a model chosen before the first message. | Keep it as `gone`. |
+| X5 | After a load, a stored setting that the agent now refuses becomes an `error` event ("could not restore the model setting ...") and the session still opens. | Codex's model list changes between builds (38 against 50 models above), so a stored model can vanish. The old loop threw and left the session half attached. | Fail the load. |
+| X6 | The welcome screen has an `Ask before edits` chip. It shows when the agent's registry strict mode is a session mode, and it sends that mode as `agentMode` on create. | The server and registry already supported strict mode, but no screen could choose it, so the approval card could not be reached from the UI for Codex. | A setting in the Settings dialog. |
+| X7 | `handoff` and `assign` return the child's error text as a refusal ("session X reported an error: ...") when the child's turn raised an `error` event. | The real run showed a Codex child that hit a rate limit and ended `end_turn`. The parent got the rate-limit text as a successful answer. | Leave it to the parent to read the text. |
+| X8 | `MISHU_DEV_FAKE_CODEX=1` registers the fake agent under the `codex` id with `MISHU_FAKE_PROFILE=codex`. The profile has Codex's four modes (`read-only`, `workspace-write`, `agent`, `agent-full-access`), asks only in `read-only`, writes `notes.txt` in the session folder, leaves the tool `in_progress` and ends `cancelled` after a reject, resets model and mode on load, refuses `session/load` for a session with no turn, and sends the real systemError shape. | Every Codex fact above can then be tested and rehearsed without network. | A separate fake binary. |
+| X9 | The real-Codex checks are `verify-mishu-server/scripts/real-codex.sh` and the web scenario `real-codex`. Both refuse to start without `MISHU_REAL_CODEX=1`, unless `MISHU_CODEX_TARGET=fake` is set. Nothing else sets either variable, so CI, `npm test` and the release gate never run them. `MISHU_REAL_AGENT=codex` still selects the old one-turn vitest smoke. | They spend the user's Codex quota. | A vitest file per check. |
+
+### Checked against the real adapter (codex-acp 2.6.0, Codex 0.166.0 bundled)
+| Claim in the ACP skill | Result | Evidence |
+|---|---|---|
+| Bundles its own codex unless `CODEX_PATH` is set | True. `startCodexConnection` spawns `CODEX_PATH`, else `@openai/codex/bin/codex.js`. | adapter source; probe with both |
+| Strict mode is `mode=read-only` | True for the mode id and the approval card. The `agent` mode is the default and never asks. A patch in `read-only` is denied with no card, so only a shell command reaches an approval. The card offers `allow_once`, `allow_always` (execpolicy amendment) and `reject_once`, with option ids `allow_once`, `accept_execpolicy_amendment` and `cancel`. | `allow.jsonl`, `reject.jsonl` below |
+| Model is a `session/set_config_option` with category `model`; Codex resets it on load | True, and not only the model. `reasoning_effort` and `mode` also fall back to `gpt-5.6-sol`, `xhigh` and `agent` on load. Mishu sends config and mode again after every load. | `.scratch/probe3.out`; `model.jsonl` |
+| After a reject Codex leaves the tool `in_progress` and ends `cancelled` | Half true for 2.6.0. It ends `cancelled`, but this version already sends `tool_call_update failed` before that. Mishu still closes open tools at turn end (test). | `reject.jsonl` seq 28 to 35 |
+| Rate limits arrive as assistant text plus systemError | True, with a prefix `Warning: Falling back from WebSockets to HTTPS transport.` and an object-shaped flag (X2). The account's limit is 10000 tokens per minute and the default model's request is about 18000, so the default model is refused. | `pong.jsonl` in the first run |
+| (new) `session/load` of a session with no turn | Fails with `no rollout found` (X4). | probe |
+| (new) The injected HTTP MCP server | Accepted. The adapter forwards only `url` and headers. Codex called `mcp.mishu-agent-comms.list_agents` and it completed in 2.3 s. The adapter skips a Mishu server whose name the user's own Codex config already defines. | `handoff-child.jsonl` |
+| (new) MCP tool timeout | Codex's documented default is 60 s per tool call (config reference, `mcp_servers.<id>.tool_timeout_sec`). Not measured here. The adapter cannot pass a timeout, so a Codex parent that calls `handoff` (default wait 600 s) is cut off at 60 s. Use `assign` for long work. | docs; adapter source |
+| (new) Default model | `CODEX_CONFIG='{"model":"gpt-6-luna","model_reasoning_effort":"low"}' ` set on the server changes the default for every Codex session, including a handoff child (probe: new session reports `gpt-6-luna[low]`). | probe |
+
+### Exit condition E3 for Codex
+One real Codex agent, asked to "reply with the single word pong", answers "pong" through the real Mishu server API and through the web UI. The real runs used `gpt-6-luna` at low effort because the account rejects the default model.
+
+- API pong, streamed in deltas, `end_turn`: `/Users/ling/code/llm-client/.work/verify-evidence/server/20261111-011652/pong.jsonl`.
+- API strict mode, Allow once, the file changed: `/Users/ling/code/llm-client/.work/verify-evidence/server/20261111-011923/allow.jsonl` (`real-codex-summary.txt` beside it).
+- API strict mode, Reject, tool ended failed, turn idle, no file: `/Users/ling/code/llm-client/.work/verify-evidence/server/20261111-011652/reject.jsonl`.
+- API model set through the config option, server restarted, session loaded, the next turn ran on the chosen model (`gpt-6-luna` against the default `gpt-5.6-sol`, read from the rollout's `turn_context`): `.../server/20261111-011652/model.jsonl`, `real-codex-summary.txt`.
+- API handoff from a fake parent to a Codex child, which called `list_agents` on the injected MCP server and answered `pong`: `.../server/20261111-011923/handoff-parent.jsonl`, `handoff-child.jsonl`.
+- Real rate limit shown as an `error` event: `.../server/20261111-011406/pong.jsonl` seq 4 to 8.
+- Web UI, three real turns (pong, strict Allow once, strict Reject), 13 checks pass: `/Users/ling/code/llm-client/.work/verify-evidence/web/20261111-012130-real/` (`result.json`, `real-codex/*.png`).
+- Offline rehearsals of the same script and scenario against the codex profile: 0 failed, and 13 checks pass.
+
+### Log
+| Time | Unit | Result | Predicate moved |
+|---|---|---|---|
+| 01:05 | systemError shape, flag lifecycle (X2, X3) | mapper cases pass; four hand breaks go red | E3 Codex |
+| 01:07 | Codex profile of the fake agent, `MISHU_DEV_FAKE_CODEX`, renew and restore on load (X4, X5, X8) | 9 cases in `codex.test.ts`; eight hand breaks go red | E3 Codex |
+| 01:13 | `real-codex.sh` rehearsed offline | 0 failed | E3 Codex |
+| 01:14 | First real run | Default model refused (TPM). Found the real systemError, so X2 is proven. Model set per session after that | E3 Codex |
+| 01:16 to 01:19 | Real runs: pong, reject, model and restart passed. Allow had no card (patch denied) and the handoff child hit the rate limit, so the prompt now names a shell command and X7 was added | E3 Codex |
+| 01:19 | Real run of allow and handoff | 0 failed | E3 Codex |
+| 01:21 | Real web scenario `real-codex` | 13 checks pass | E3 Codex |
+
+Real Codex turns spent: 13 (three of them refused by the rate limit, one denied by the sandbox with no approval).
+
+### Not done
+- The model has no control in the web UI. The route exists; only the API proof covers it.
+- A rate limit was seen only for the default model. A systemError with no text was never seen from the real adapter.
+- The MCP tool timeout was read from the docs, not measured.
+- The ACP skill at `~/.claude/skills/acp-client-for-coding-agents/SKILL.md` is the user's own and still says the systemError flag is a bare string and that a reject leaves the tool open. It was not edited.
