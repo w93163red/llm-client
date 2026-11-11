@@ -17,7 +17,7 @@ It takes about 8 s. It runs vitest with `apps/web/test/formal/vitest.config.ts` 
 
 ## The properties
 
-`apps/web/test/formal/transcript.prop.ts`. The generator writes an ACP agent script: turns of message and thought chunks, tool calls and updates in any order, and an outcome of `end_turn`, `cancelled` or a failed prompt. Some turns can have a server restart before them; the agent then replays the whole history through `session/load` with the original ids. `server-log.ts` runs the script through the real `UpdateMapper` and appends the drafts the way `SessionService` does. The real `conversationReducer` then folds the log.
+`apps/web/test/formal/transcript.prop.ts`. The generator writes an ACP agent script: turns of message and thought chunks, tool calls and updates in any order, and an outcome of `end_turn`, `cancelled` or a failed prompt. Some turns can have a server restart before them; the agent then replays the whole history through `session/load` with the original ids. `server-log.ts` runs the script through the real `UpdateMapper` (`map`, `finishTurn`, `knownHistory`, `startReplay`, `endReplay`) and appends the drafts the way `SessionService` does. The real `conversationReducer` then folds the log.
 
 1. **Transcript integrity**, once per agent shape (ids or no ids on messages and thoughts, messages interleaved or not, restarts or not). At every event, each assistant or reasoning block shows a prefix of one message the agent said. At the end, each message and thought is shown exactly once with its chunks joined in order, each prompt once, and each tool call once.
 2. **Tool rows settle.** After every turn end, no tool row is `pending` or `in_progress` (`isRunning` in derive.ts).
@@ -28,23 +28,9 @@ It takes about 8 s. It runs vitest with `apps/web/test/formal/vitest.config.ts` 
 
 5. **Stream lifecycle.** After every command, at most one stream is open. It is for the shown session, and no stream is open while the page is hidden or no session is shown. The view equals the session's log applied once, in order, up to `lastSeq`. Before a reset arrives, the log can be one the server lost in a crash. At the end, the view is caught up, `synced`, and equal to the server's log, and unmount closes the stream.
 
-## Known findings (red on purpose)
-
-These five tests fail on the code at the sync commit. Each is a real defect, not a modelling error. Do not weaken a property to turn it green. Fix the code, and then the test passes.
-
-| Test | What the user sees | Code |
-|---|---|---|
-| turn end > shows the run idle... | A failed prompt (`#failTurn`) writes the forced `tool.end`s and an `error`, but no `status` event. The reducer keeps `run.state` `running`, so `Transcript` keeps the working row and the composer keeps Stop until the next turn. Reasoning blocks keep `streaming`. Shortest log: `#1 user`, `#2 status running`, `#3 error`. Seen on the real server with the fake agent and the prompt `please fail`. | `applyEvent` in reducer.ts. `#failTurn` in sessions.ts. |
-| thoughts with ids, across server restarts... | After a restart, `session/load` replays thought chunks with their original `messageId`. `#chunk` drops a known id only for messages, and `KnownHistory.messageIds` holds only `assistant` ids, so `reasoning.delta` is written again and `appendDelta` doubles the reasoning text. The claude-agent-acp replay sends thinking through the same path, with the message id. | `UpdateMapper.#chunk` in mapper.ts. `#load` in sessions.ts. |
-| thoughts without ids, no restart | Thought chunks without a `messageId` all get `thought-${#anonymous}`, which does not change between turns. Turn 2's reasoning is appended to turn 1's reasoning block. | `UpdateMapper.#chunk` |
-| messages without ids, across server restarts... | Replayed message chunks without a `messageId` are not recognised as known. They are written as `message-N` and shown a second time. | `UpdateMapper.#chunk` |
-| messages with ids, interleaved... | Chunks `m1, m2, m1` close `m1` and open it again with only the new text. The second `assistant` event for `m1` replaces the first part. No agent is known to interleave message ids; this is a guess about reachability. | `UpdateMapper.#chunk` and `#closeMessage`, `applyEvent` case `assistant` |
-
-When a fix lands, its test turns green. Remove its row and record the fix in docs/decisions.md.
-
 ## Read a counterexample
 
-fast-check shrinks a failure and prints three things: the seed, the shrunk input (`Counterexample:`), and the assertion message. In the message, the server log is one line per event, such as `#7 reasoning.delta thought-0 "r1.0#0 "`. The stream test lists the commands it ran. Chunk text names its message: `m1.0#2` is message 0 of turn 1, chunk 2, and `r` is a thought. A garbled block therefore shows which messages were joined. Rerun the same case with `fc.assert(..., { seed, path })` from the printed values.
+fast-check shrinks a failure and prints three things: the seed, the shrunk input (`Counterexample:`), and the assertion message. In the message, the server log is one line per event, such as `#7 reasoning.delta thought-1 "r1.0#0 "`. The stream test lists the commands it ran. Chunk text names its message: `m1.0#2` is message 0 of turn 1, chunk 2, and `r` is a thought. A garbled block therefore shows which messages were joined. Rerun the same case with `fc.assert(..., { seed, path })` from the printed values.
 
 Real bug or modelling error:
 - Read the log. If `serveEvents`, `SessionService` or the browser can write that same sequence, it is a real bug. Fold it through the real reducer with `scripts/fold-sse.ts` (below).
@@ -59,7 +45,7 @@ Real bug or modelling error:
 node .claude/skills/verify-mishu-formal-web/scripts/fold-sse.ts <evidence>/sse-<name>.txt
 ```
 
-The first finding was confirmed this way. Evidence: `<main checkout>/.work/verify-evidence/formal-web/20261111-032416/` (`sse-fail.txt`, `fold-fail.json`). Launch with `MISHU_VERIFY_EVIDENCE_ROOT="$(git rev-parse --path-format=absolute --git-common-dir)/../.work/verify-evidence/formal-web"` so new evidence lands next to it. Clean up with that skill's `cleanup.sh`.
+It found and then confirmed the fix for a failed prompt (`please fail`, which left `run.state` running). Evidence: `<main checkout>/.work/verify-evidence/formal-web/20261111-032416/` (before) and `<main checkout>/.work/verify-evidence/fix-web-findings/` (before and after). Launch with `MISHU_VERIFY_EVIDENCE_ROOT="$(git rev-parse --path-format=absolute --git-common-dir)/../.work/verify-evidence/formal-web"` so new evidence lands next to it. Clean up with that skill's `cleanup.sh`.
 
 ## Bounds and what is not covered
 
@@ -73,7 +59,8 @@ The first finding was confirmed this way. Evidence: `<main checkout>/.work/verif
   - the `problem` action;
   - EventSource giving up with a CLOSED error;
   - rendering in components.
-- The transcript check runs the real mapper and reducer. It copies the glue in `SessionService.prompt`, `#finishTurn`, `#failTurn` and `#load` into `serverLog`, so a change there must be copied by hand. The same goes for `serveEvents` and `framesFor`.
+- The transcript check runs the real mapper and reducer. It copies the glue in `SessionService.prompt` (the `user` and `running` events) into `serverLog`, so a change there must be copied by hand. The turn end (`UpdateMapper.finishTurn`, used by `#finishTurn` and `#failTurn`) and the replay history (`knownHistory`, used by `#load`) are the real code. The same copy rule goes for `serveEvents` and `framesFor`.
+- A replayed message or thought without an id is matched to the stored one by position (`message-k`, `thought-k`). The check assumes the agent replays every one of them, in order, and that a user message separates replayed turns.
 
 ## Coverage record
 
@@ -85,9 +72,10 @@ The first finding was confirmed this way. Evidence: `<main checkout>/.work/verif
 | apps/web/src/state/useConversation.ts: `useConversation` | run | stream.prop.tsx |
 | apps/web/src/api/client.ts: `createHttpApi().openEvents` | run | stream.prop.tsx |
 | packages/protocol/src/cursor.ts: `resolveCursor`, `formatCursor` | run | stream.prop.tsx |
-| plugins/acp-runtime/src/mapper.ts: `UpdateMapper` (`map`, `endTurn`, `startReplay`, `endReplay`) | run | transcript.prop.ts |
-| plugins/acp-runtime/src/sessions.ts: `prompt` (user + running), `#finishTurn`, `#failTurn`, `#load` (KnownHistory) | modelled in `serverLog` | transcript.prop.ts |
+| plugins/acp-runtime/src/mapper.ts: `UpdateMapper` (`map`, `endTurn`, `finishTurn`, `startReplay`, `endReplay`), `knownHistory` | run | transcript.prop.ts |
+| plugins/acp-runtime/src/sessions.ts: `prompt` (user + running) | modelled in `serverLog` | transcript.prop.ts |
+| plugins/acp-runtime/src/sessions.ts: `#finishTurn`, `#failTurn`, `#load` | call the run code above; their own ordering is covered by sessions.test.ts | transcript.prop.ts |
 | plugins/acp-runtime/src/store.ts: `SessionStore.append` (seq from 1, listeners before the disk write) | modelled in `serverLog` and `restart` | both |
 | apps/server/src/sse.ts: `serveEvents`, `startOf` | modelled in `framesFor` | stream.prop.tsx |
 
-Sync commit: `a28074f` (main). The coverage above was confirmed against the code at that commit. When the covered code changes, reread the modelled rows against it, rerun, and only then move this commit forward.
+Sync commit: `SYNC` (main). The coverage above was confirmed against the code at that commit. When the covered code changes, reread the modelled rows against it, rerun, and only then move this commit forward.
