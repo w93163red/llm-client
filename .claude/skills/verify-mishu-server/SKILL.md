@@ -44,7 +44,7 @@ Read `features/README.md`, then the feature file that matches the change. Each f
 - `$S/call.sh METHOD PATH [JSON]` sends one request and saves request, status and body as numbered files in the evidence dir. Stdout is the body; the status line goes to stderr. `EXPECT=404 $S/call.sh ...` requires a specific status.
 - `$S/wait-status.sh SESSION_ID STATUS [SECONDS]` waits until `GET /api/sessions` shows that live status.
 - `$S/sse.sh SESSION_ID NAME [SECONDS] [LAST_EVENT_ID]` reads the event stream and saves the raw frames as `sse-NAME.txt`.
-- `$S/restart.sh` stops our server and starts a new one on the same port and data dir, to prove state survives a restart and that old cursors reset.
+- `$S/restart.sh` stops our server and starts a new one on the same port and data dir (and the same `MISHU_DEV_FAKE_CODEX`, which `launch.sh` records in `current.env`), to prove state survives a restart and that old cursors reset.
 
 A minimal pass over the main path:
 

@@ -30,6 +30,9 @@ export MISHU_VERIFY_EVID=$EVID
 export MISHU_VERIFY_SCRATCH=$SCRATCH
 export MISHU_VERIFY_DATA=$SCRATCH/data
 STATE_EOF
+if [ -n "${MISHU_DEV_FAKE_CODEX:-}" ]; then
+  echo "export MISHU_DEV_FAKE_CODEX=$MISHU_DEV_FAKE_CODEX" >>"$STATE"
+fi
 
 for _ in $(seq 1 100); do
   if curl -fsS "http://127.0.0.1:$PORT/api/agents" >/dev/null 2>&1; then
