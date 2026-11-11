@@ -1,29 +1,21 @@
 import { Wrench, X } from 'lucide-react'
-import type { Api } from '../api/client.ts'
-import type { SessionView, SlotEntryView } from '@mishu/protocol'
+import type { SlotEntryView } from '@mishu/protocol'
 import type { ConversationState } from '../conversation/reducer.ts'
 import { cx } from '../lib/cx.ts'
-import { useConversation } from '../state/useConversation.ts'
-import { AgentTile } from './AgentTile.tsx'
 import { IconButton } from './IconButton.tsx'
 import { PANEL_VIEWS } from './PanelViews.tsx'
 import type { PanelContext } from './PanelViews.tsx'
 import { slotKey } from './slots.tsx'
-import { Transcript } from './Transcript.tsx'
 import styles from './SidePanel.module.css'
 
-export const SUBAGENT_PREFIX = 'subagent:'
-
 export interface SidePanelProps {
-  api: Api
   tabs: readonly SlotEntryView[]
-  subagents: readonly SessionView[]
   activeTab: string
   conversation: ConversationState
   agent: PanelContext['agent']
+  comms: PanelContext['comms']
   now: number
   onSelectTab: (key: string) => void
-  onCloseSubagent: (sessionId: string) => void
   onClose: () => void
 }
 
@@ -32,22 +24,18 @@ function labelOf(entry: SlotEntryView): string {
   return typeof label === 'string' ? label : entry.id
 }
 
-function SubagentView({ api, session, now }: { api: Api; session: SessionView; now: number }) {
-  const state = useConversation(api, session.id)
-  return <Transcript state={state} agent={session.agent} now={now} onOpenShells={() => undefined} />
-}
-
-export function SidePanel({ api, tabs, subagents, activeTab, conversation, agent, now, onSelectTab, onCloseSubagent, onClose }: SidePanelProps) {
-  const context: PanelContext = { blocks: conversation.blocks, agent, now }
-  const activeSubagent = activeTab.startsWith(SUBAGENT_PREFIX) ? subagents.find((s) => s.id === activeTab.slice(SUBAGENT_PREFIX.length)) : undefined
-  const activeEntry = tabs.find((entry) => slotKey(entry) === activeTab)
+export function SidePanel({ tabs, activeTab, conversation, agent, comms, now, onSelectTab, onClose }: SidePanelProps) {
+  const context: PanelContext = { blocks: conversation.blocks, agent, now, comms }
+  const shown = tabs.filter((entry) => PANEL_VIEWS[slotKey(entry)]?.visible?.(context) ?? true)
+  const activeEntry = shown.find((entry) => slotKey(entry) === activeTab) ?? shown[0]
+  const activeKey = activeEntry === undefined ? null : slotKey(activeEntry)
   const ActiveView = activeEntry === undefined ? undefined : PANEL_VIEWS[slotKey(activeEntry)]?.View
 
   return (
     <aside className={styles['panel']} aria-label="Side panel" data-testid="side-panel">
       <div className={styles['strip']}>
         <div className={styles['tabs']} role="tablist">
-          {tabs.map((entry) => {
+          {shown.map((entry) => {
             const key = slotKey(entry)
             const view = PANEL_VIEWS[key]
             const Icon = view?.icon ?? Wrench
@@ -57,9 +45,9 @@ export function SidePanel({ api, tabs, subagents, activeTab, conversation, agent
                 key={key}
                 type="button"
                 role="tab"
-                aria-selected={key === activeTab}
+                aria-selected={key === activeKey}
                 data-testid={`panel-tab-${entry.id}`}
-                className={cx(styles['tab'], key === activeTab && styles['active'])}
+                className={cx(styles['tab'], key === activeKey && styles['active'])}
                 onClick={() => { onSelectTab(key) }}
               >
                 <Icon />
@@ -68,28 +56,13 @@ export function SidePanel({ api, tabs, subagents, activeTab, conversation, agent
               </button>
             )
           })}
-          {subagents.map((session) => {
-            const key = `${SUBAGENT_PREFIX}${session.id}`
-            return (
-              <span key={key} className={cx(styles['tab'], styles['sub'], key === activeTab && styles['active'])} data-testid="panel-tab-subagent">
-                <button type="button" role="tab" aria-selected={key === activeTab} className={styles['subMain']} title={`Subagent transcript: ${session.title}`} onClick={() => { onSelectTab(key) }}>
-                  <AgentTile agent={session.agent} size="sm" />
-                  <span className={styles['ellipsis']}>{session.title}</span>
-                </button>
-                <button type="button" className={styles['subClose']} aria-label={`Close ${session.title}`} onClick={() => { onCloseSubagent(session.id) }}>
-                  <X />
-                </button>
-              </span>
-            )
-          })}
         </div>
         <span className={styles['spacer']} />
         <IconButton icon={X} label="Close side panel" onClick={onClose} />
       </div>
       <div className={cx(styles['content'], 'scroll')}>
-        {activeSubagent !== undefined && <SubagentView key={activeSubagent.id} api={api} session={activeSubagent} now={now} />}
-        {activeSubagent === undefined && ActiveView !== undefined && <ActiveView {...context} />}
-        {activeSubagent === undefined && ActiveView === undefined && <div className={styles['empty']}>This tab has no view yet.</div>}
+        {ActiveView !== undefined && <ActiveView {...context} />}
+        {ActiveView === undefined && <div className={styles['empty']}>This tab has no view yet.</div>}
       </div>
     </aside>
   )

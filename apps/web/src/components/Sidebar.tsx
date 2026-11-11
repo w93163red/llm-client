@@ -20,13 +20,14 @@ export interface SidebarProps {
   selectedId: string | null
   drafting: boolean
   now: number
+  showChildren: boolean
   footer: ReactNode
   onSelect: (id: string) => void
   onOpenChildren: (parent: SessionView) => void
   onCollapse: () => void
 }
 
-export function Sidebar({ sessions, error, selectedId, drafting, now, footer, onSelect, onOpenChildren, onCollapse }: SidebarProps) {
+export function Sidebar({ sessions, error, selectedId, drafting, now, showChildren, footer, onSelect, onOpenChildren, onCollapse }: SidebarProps) {
   const [query, setQuery] = useState('')
   const [folderOpen, setFolderOpen] = useState<Readonly<Record<string, boolean>>>({})
   const [olderOpen, setOlderOpen] = useState<Readonly<Record<string, boolean>>>({})
@@ -43,7 +44,7 @@ export function Sidebar({ sessions, error, selectedId, drafting, now, footer, on
       key={session.id}
       session={session}
       selected={session.id === selectedId}
-      subagents={children.get(session.id) ?? []}
+      subagents={showChildren ? (children.get(session.id) ?? []) : []}
       now={now}
       onSelect={onSelect}
       onOpenChildren={onOpenChildren}

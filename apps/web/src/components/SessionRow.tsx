@@ -42,7 +42,7 @@ export function SessionRow({ session, selected, subagents, now, onSelect, onOpen
           type="button"
           className={styles['kids']}
           title={childSummary(subagents)}
-          aria-label={`Open ${String(subagents.length)} subagent sessions of ${session.title}`}
+          aria-label={`Show ${String(subagents.length)} delegated tasks of ${session.title}`}
           data-testid="child-chip"
           onClick={() => { onOpenChildren(session) }}
         >

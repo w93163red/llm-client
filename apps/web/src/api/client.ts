@@ -1,5 +1,5 @@
-import { AgentsResponse, ApiError, SessionsResponse, SessionView, SlotResponse, TranscriptEvent } from '@mishu/protocol'
-import type { AgentInfo, ApiErrorCode, CreateSessionRequest, PermissionAnswerRequest, SlotEntryView, SlotName } from '@mishu/protocol'
+import { AgentsResponse, ApiError, CommsMessagesResponse, CommsTeamsResponse, SessionsResponse, SessionView, SlotResponse, TranscriptEvent } from '@mishu/protocol'
+import type { AgentInfo, ApiErrorCode, CommsMessage, TeamNode, CreateSessionRequest, PermissionAnswerRequest, SlotEntryView, SlotName } from '@mishu/protocol'
 
 export interface EventStreamHandlers {
   onEvent(event: TranscriptEvent): void
@@ -17,6 +17,8 @@ export interface Api {
   answerPermission(sessionId: string, answer: PermissionAnswerRequest): Promise<void>
   markSeen(sessionId: string): Promise<void>
   slot(name: SlotName): Promise<SlotEntryView[]>
+  commsTeams(): Promise<TeamNode[]>
+  commsMessages(sessionId: string): Promise<CommsMessage[]>
   openEvents(sessionId: string, handlers: EventStreamHandlers): () => void
 }
 
@@ -68,6 +70,8 @@ export function createHttpApi(): Api {
     answerPermission: async (id, answer) => { await send(sessionPath(id, 'permission'), 'POST', answer) },
     markSeen: async (id) => { await send(sessionPath(id, 'seen'), 'POST', {}) },
     slot: async (name) => SlotResponse.parse(await send(`/api/slots/${name}`, 'GET')).entries,
+    commsTeams: async () => CommsTeamsResponse.parse(await send('/api/comms/teams', 'GET')).teams,
+    commsMessages: async (id) => CommsMessagesResponse.parse(await send(`/api/comms/messages?session=${encodeURIComponent(id)}`, 'GET')).messages,
     openEvents(id, handlers) {
       const source = new EventSource(sessionPath(id, 'events'))
       source.addEventListener('message', (message: MessageEvent<string>) => {

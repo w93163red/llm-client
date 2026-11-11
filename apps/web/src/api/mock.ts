@@ -1,7 +1,7 @@
 import { AgentInfo, Session, SessionId, TranscriptEvent } from '@mishu/protocol'
-import type { AgentId, CreateSessionRequest, LiveStatus, PermissionAnswerRequest, SessionView, SlotEntryView, SlotName } from '@mishu/protocol'
+import type { AgentId, CommsMessage, CreateSessionRequest, LiveStatus, PermissionAnswerRequest, SessionView, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
 import type { Api, EventStreamHandlers } from './client.ts'
-import { seedScenario } from './mock-scenario.ts'
+import { MOCK_DELEGATIONS, MOCK_MESSAGES, seedScenario } from './mock-scenario.ts'
 import type { NewEvent, ScriptControls, SessionSeed } from './mock-scenario.ts'
 
 export interface MockSession {
@@ -38,6 +38,11 @@ const AGENTS: AgentInfo[] = (['claude', 'codex', 'opencode', 'dsh'] as const).ma
 
 const SLOT_TABLE: Partial<Record<SlotName, SlotEntryView[]>> = {
   'sessions.widget': [{ plugin: 'agent-comms', id: 'bridge', order: 0, payload: {} }],
+  'panel.tab': [
+    { plugin: 'agent-comms', id: 'tasks', order: 10, payload: { label: 'Tasks' } },
+    { plugin: 'agent-comms', id: 'messages', order: 11, payload: { label: 'Messages' } },
+  ],
+  'sessions.children': [{ plugin: 'agent-comms', id: 'children', order: 0, payload: { opens: 'agent-comms/tasks' } }],
 }
 
 export const realClock: MockClock = {
@@ -157,6 +162,33 @@ export function createMockApi(clock: MockClock = realClock): Api {
 
   for (const seed of seedScenario(clock.now())) add(seed)
 
+  function teams(): TeamNode[] {
+    const views = [...sessions.values()].map(summarize)
+    const node = (view: SessionView, depth: number): TeamNode => ({
+      id: SessionId.parse(view.id),
+      agent: view.agent,
+      title: view.title,
+      status: view.status,
+      depth,
+      createdAt: view.createdAt,
+      ...MOCK_DELEGATIONS[view.id],
+      children: views.filter((child) => child.parent === view.id).map((child) => node(child, depth + 1)),
+    })
+    return views.filter((view) => view.parent === undefined && views.some((child) => child.parent === view.id)).map((root) => node(root, 0))
+  }
+
+  function messagesOf(id: string): CommsMessage[] {
+    return MOCK_MESSAGES.filter((m) => m.from === id || m.to === id).map((m, index) => ({
+      id: `mock-message-${String(index)}`,
+      from: SessionId.parse(m.from),
+      to: SessionId.parse(m.to),
+      kind: m.kind,
+      text: m.text,
+      state: m.state,
+      createdAt: iso(clock.now() - m.agoMs),
+    }))
+  }
+
   return {
     listAgents: () => Promise.resolve(AGENTS),
     listSessions: () => Promise.resolve([...sessions.values()].map(summarize)),
@@ -203,6 +235,8 @@ export function createMockApi(clock: MockClock = realClock): Api {
       return Promise.resolve()
     },
     slot: (name) => Promise.resolve(SLOT_TABLE[name] ?? []),
+    commsTeams: () => Promise.resolve(teams()),
+    commsMessages: (id) => Promise.resolve(messagesOf(id)),
     openEvents(id, handlers) {
       const m = get(id)
       let open = true
