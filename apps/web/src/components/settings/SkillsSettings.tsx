@@ -301,6 +301,7 @@ export function SkillsSettings({ entry, focusSkill }: SectionProps) {
         )}
       </div>
 
+      {(log.failed || skills.failed) && <div className={styles['quiet']} role="status">Could not refresh. Showing what was loaded last.</div>}
       <ReviewList entries={log.value ?? []} now={now} />
       <SkillTable skills={skills.value ?? []} focus={focusSkill} toggle={toggle} now={now} />
     </section>

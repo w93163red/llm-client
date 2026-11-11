@@ -30,7 +30,7 @@ export function Disclosure({ icon: Icon, title, summary, meta, counts, end, open
             <Icon className={styles['icon']} />
             {expandable && <ChevronDown className={styles['chev']} />}
           </span>
-          <span className={cx(styles['title'], shimmer)}>{title}</span>
+          <span className={cx(styles['title'], shimmer)} title={title}>{title}</span>
           {summary !== undefined && <span className={styles['dot']} />}
           {summary !== undefined && <span className={cx(styles['summary'], shimmer)}>{summary}</span>}
           {meta !== undefined && <span className={styles['meta']}>{meta}</span>}

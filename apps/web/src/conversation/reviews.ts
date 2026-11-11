@@ -1,8 +1,6 @@
 import type { ReviewLogEntry } from '../api/skill-review.ts'
 import type { Block, TurnEnd } from './reducer.ts'
 
-export const REVIEW_TURN_TEXT = 'Skill review (automatic)'
-
 export interface ReviewBlock {
   readonly type: 'review'
   readonly entry: ReviewLogEntry

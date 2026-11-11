@@ -60,6 +60,15 @@ describe('observing every session', () => {
     expect(user).toMatchObject({ text: 'Quiet note' })
     expect(sessions.events(id).find((e) => e.kind === 'assistant')).toMatchObject({ text: 'pong' })
   })
+
+  it('marks the user row with the origin of the prompt, and leaves ordinary prompts unmarked', async () => {
+    const { sessions } = await start()
+    const { id } = await sessions.create({ agent: 'fake', cwd: '/work' })
+    await (await sessions.prompt(id, 'pong')).done
+    await (await sessions.prompt(id, 'pong', 'Skill review (automatic)', 'skill-review')).done
+    const users = sessions.events(id).flatMap((e) => (e.kind === 'user' ? [{ text: e.text, origin: e.origin }] : []))
+    expect(users).toEqual([{ text: 'pong', origin: undefined }, { text: 'Skill review (automatic)', origin: 'skill-review' }])
+  })
 })
 
 describe('side turns', () => {

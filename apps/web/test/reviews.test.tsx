@@ -99,12 +99,19 @@ describe('Transcript review rows', () => {
 
   it('shows an inline review turn as a quiet marker, not as a message from the user', () => {
     const state = replay([
-      { second: 0, kind: 'user', id: 'u1', text: 'Skill review (automatic)', images: [] },
+      { second: 0, kind: 'user', id: 'u1', text: 'Skill review (automatic)', images: [], origin: 'skill-review' },
       { second: 1, kind: 'status', status: { state: 'idle', stopReason: 'end_turn' } },
     ])
     render(<Transcript state={state} agent="claude" now={NOW} onOpenShells={() => undefined} />)
     expect(screen.getByTestId('review-marker').textContent).toBe('Skill review (automatic)')
     expect(screen.queryByTestId('user-bubble')).toBeNull()
+  })
+
+  it('shows a user message that merely has the review text as a normal bubble', () => {
+    const state = replay([{ second: 0, kind: 'user', id: 'u1', text: 'Skill review (automatic)', images: [] }])
+    render(<Transcript state={state} agent="claude" now={NOW} onOpenShells={() => undefined} />)
+    expect(screen.getByTestId('user-bubble').textContent).toBe('Skill review (automatic)')
+    expect(screen.queryByTestId('review-marker')).toBeNull()
   })
 })
 

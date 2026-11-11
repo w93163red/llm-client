@@ -1,4 +1,4 @@
-import type { DelegationKind, LiveStatus, SessionView, TeamNode } from '@mishu/protocol'
+import type { LiveStatus, SessionView, TeamNode } from '@mishu/protocol'
 
 export const MAX_DEPTH = 2
 
@@ -18,13 +18,7 @@ export function isDeliverable(status: LiveStatus | undefined): boolean {
   return status === 'idle' || status === 'failed' || status === 'closed'
 }
 
-export interface Delegated {
-  readonly via: DelegationKind
-  readonly prompt: string
-  readonly endedAt?: string
-}
-
-export function buildTeams(sessions: readonly SessionView[], delegations: ReadonlyMap<string, Delegated> = new Map()): TeamNode[] {
+export function buildTeams(sessions: readonly SessionView[]): TeamNode[] {
   const known = new Set(sessions.map((s) => s.id))
   const byParent = new Map<string, SessionView[]>()
   for (const session of sessions) {
@@ -38,7 +32,7 @@ export function buildTeams(sessions: readonly SessionView[], delegations: Readon
     status: session.status,
     depth,
     createdAt: session.createdAt,
-    ...delegations.get(session.id),
+    ...session.delegation,
     children: (byParent.get(session.id) ?? []).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map((child) => node(child, depth + 1)),
   })
   return sessions

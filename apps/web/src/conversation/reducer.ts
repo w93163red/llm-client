@@ -1,10 +1,11 @@
-import type { PermissionOptionKind, StopReason, ToolContent, ToolKind, ToolStatus, TranscriptEvent } from '@mishu/protocol'
+import type { PermissionOptionKind, StopReason, ToolContent, ToolKind, ToolStatus, TranscriptEvent, UserOrigin } from '@mishu/protocol'
 
 export interface UserBlock {
   readonly type: 'user'
   readonly id: string
   readonly text: string
   readonly at: string
+  readonly origin?: UserOrigin
 }
 
 export interface AssistantBlock {
@@ -147,7 +148,7 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
   const { blocks } = state
   switch (event.kind) {
     case 'user':
-      return { ...state, blocks: [...blocks, { type: 'user', id: event.id, text: event.text, at: event.ts }] }
+      return { ...state, blocks: [...blocks, { type: 'user', id: event.id, text: event.text, at: event.ts, ...(event.origin ? { origin: event.origin } : {}) }] }
     case 'assistant.delta':
       return { ...state, blocks: appendDelta(blocks, 'assistant', event.messageId, event.text) }
     case 'reasoning.delta':

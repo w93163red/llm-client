@@ -7,6 +7,7 @@ import type {
   AgentId,
   ApiErrorCode,
   CreateSessionRequest,
+  Delegation,
   EventDraft,
   LiveStatus,
   PermissionOptionKind,
@@ -14,6 +15,7 @@ import type {
   SessionView,
   StopReason,
   TranscriptEvent,
+  UserOrigin,
 } from '@mishu/protocol'
 import { Adapter } from './adapter.ts'
 import type { SessionSink } from './adapter.ts'
@@ -68,6 +70,7 @@ export interface SessionServiceOptions {
 
 export interface CreateOptions {
   readonly parent?: SessionId
+  readonly delegation?: Pick<Delegation, 'via' | 'prompt'>
 }
 
 export type StatusListener = (id: string, status: LiveStatus) => void
@@ -161,6 +164,7 @@ export class SessionService {
       gone: false,
       archivedAt: null,
       ...(options.parent ? { parent: options.parent } : {}),
+      ...(options.delegation ? { delegation: options.delegation } : {}),
       createdAt: now,
       updatedAt: now,
     }
@@ -175,7 +179,7 @@ export class SessionService {
     return this.#view(session)
   }
 
-  async prompt(id: string, text: string, display = text): Promise<Turn> {
+  async prompt(id: string, text: string, display = text, origin?: UserOrigin): Promise<Turn> {
     const { live } = this.#find(id)
     await this.#ensureLive(id)
     const { session } = this.#find(id)
@@ -185,7 +189,7 @@ export class SessionService {
     live.runningSince = this.#iso()
     const retitle = !session.titleLocked && !session.firstMessageSent && titleFromPrompt(text) !== ''
     this.#update(id, { firstMessageSent: true, ...(retitle ? { title: titleFromPrompt(text) } : {}) })
-    this.#append(id, [{ kind: 'user', id: randomUUID(), text: display, images: [] }, { kind: 'status', status: { state: 'running' } }])
+    this.#append(id, [{ kind: 'user', id: randomUUID(), text: display, images: [], ...(origin ? { origin } : {}) }, { kind: 'status', status: { state: 'running' } }])
     const agentSessionId = session.agentSessionId
     const done = adapter.agent
       .request(methods.agent.session.prompt, { sessionId: agentSessionId, prompt: [{ type: 'text', text }] })
@@ -199,6 +203,11 @@ export class SessionService {
     this.#turns.add(done)
     void done.finally(() => this.#turns.delete(done))
     return { done }
+  }
+
+  endDelegation(id: string): void {
+    const delegation = this.#store.get(id)?.delegation
+    if (delegation && delegation.endedAt === undefined) this.#update(id, { delegation: { ...delegation, endedAt: this.#iso() } })
   }
 
   async sideTurn(id: string, options: SideTurnOptions): Promise<SideTurn> {

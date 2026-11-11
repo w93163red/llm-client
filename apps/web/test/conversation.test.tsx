@@ -117,6 +117,12 @@ describe('transcript', () => {
     expect(rows).toHaveLength(1)
     expect(rows[0]?.textContent).toBe('Reada.ts84 lines')
   })
+
+  it('gives a long tool title its full text as a tooltip', () => {
+    const title = 'Write /Users/ling/code/llm-client/apps/web/src/components/very/long/directory/name/ToolRowWithAnExtremelyLongFileName.tsx'
+    view(stateFrom([{ kind: 'tool.start', toolCallId: 't1', title, toolKind: 'edit', rawInput: { file_path: '/Users/ling/x.tsx' } }]))
+    expect(screen.getByText(title).getAttribute('title')).toBe(title)
+  })
 })
 
 describe('composer', () => {

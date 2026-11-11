@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { AgentId } from './agents.ts'
 import { LiveStatus } from './api.ts'
-import { IsoTime, SessionId } from './session.ts'
+import { DelegationKind, IsoTime, SessionId } from './session.ts'
 
 export const CommsMessageState = z.enum(['queued', 'blocked', 'delivered', 'failed'])
 export type CommsMessageState = z.infer<typeof CommsMessageState>
@@ -21,9 +21,6 @@ export type CommsMessage = z.infer<typeof CommsMessage>
 
 export const CommsMessagesResponse = z.object({ messages: z.array(CommsMessage) })
 export type CommsMessagesResponse = z.infer<typeof CommsMessagesResponse>
-
-export const DelegationKind = z.enum(['handoff', 'assign'])
-export type DelegationKind = z.infer<typeof DelegationKind>
 
 export interface TeamNode {
   readonly id: SessionId
