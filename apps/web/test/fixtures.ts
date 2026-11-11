@@ -23,6 +23,7 @@ export function summary(id: string, title: string, status: LiveStatus, over: { a
       title,
       titleLocked: true,
       started: true,
+      unseen: over.unseen ?? false,
       unsent: [],
       gone: false,
       archivedAt: null,
@@ -31,7 +32,6 @@ export function summary(id: string, title: string, status: LiveStatus, over: { a
       updatedAt: iso(over.updatedAgo ?? 10),
     }),
     status,
-    unseen: over.unseen ?? false,
     ...(over.runningAgo === undefined ? {} : { runningSince: iso(over.runningAgo) }),
   })
 }

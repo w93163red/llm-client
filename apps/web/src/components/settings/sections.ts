@@ -28,6 +28,10 @@ const ICONS: Readonly<Record<string, LucideIcon>> = {
 
 const PageField = z.object({ page: z.object({ id: z.string().min(1), label: z.string().min(1), icon: z.string().optional() }) })
 
+export function skillsPageId(entries: readonly SlotEntryView[]): string | null {
+  return settingsPages(entries).find((page) => page.Section === SkillsSettings)?.id ?? null
+}
+
 export function settingsPages(entries: readonly SlotEntryView[]): SettingsPage[] {
   return entries.flatMap((entry) => {
     const Section = SECTIONS[`${entry.plugin}/${entry.id}`]

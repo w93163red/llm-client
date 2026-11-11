@@ -6,8 +6,9 @@ import type { SlotEntryView } from '@mishu/protocol'
 import { createMockApi } from '../src/api/mock.ts'
 import type { Api } from '../src/api/client.ts'
 import { SettingsDialog } from '../src/components/settings/SettingsDialog.tsx'
-import { settingsPages } from '../src/components/settings/sections.ts'
+import { settingsPages, skillsPageId } from '../src/components/settings/sections.ts'
 import { ApiProvider } from '../src/state/api-context.tsx'
+import { SkillsPageProvider } from '../src/state/skills-page.tsx'
 import { Rail } from '../src/components/Rail.tsx'
 
 beforeEach(() => {
@@ -28,7 +29,9 @@ const agent = (id: 'claude' | 'codex', capabilities?: object) =>
 function open(api: Api, route: { page: string | null; skill: string | null } = { page: 'skills', skill: null }, entries: readonly SlotEntryView[] = [SKILL_REVIEW]) {
   return render(
     <ApiProvider api={api}>
-      <SettingsDialog entries={entries} route={route} onClose={() => undefined} />
+      <SkillsPageProvider page={skillsPageId(entries)}>
+        <SettingsDialog entries={entries} route={route} onClose={() => undefined} />
+      </SkillsPageProvider>
     </ApiProvider>,
   )
 }
@@ -42,6 +45,18 @@ describe('settings pages', () => {
       { plugin: 'agent-comms', id: 'bridge', order: 3, payload: {} },
     ]
     expect(settingsPages(entries).map((page) => [page.id, page.label])).toEqual([['skills', 'Skills']])
+  })
+
+  it('names the skills page by what the plugin payload says, or null when no plugin offers one', () => {
+    const renamed: SlotEntryView = { ...SKILL_REVIEW, payload: { page: { id: 'learning', label: 'Learning' } } }
+    expect(skillsPageId([renamed])).toBe('learning')
+    expect(skillsPageId([])).toBeNull()
+  })
+
+  it('links a skill under the page id the payload gives', async () => {
+    const renamed: SlotEntryView = { ...SKILL_REVIEW, payload: { page: { id: 'learning', label: 'Learning' } } }
+    open(createMockApi(), { page: 'learning', skill: null }, [renamed])
+    expect((await screen.findAllByRole('link', { name: 'rebuild-app-from-spec-document' })).map((link) => link.getAttribute('href'))).toContain('#/settings/learning/rebuild-app-from-spec-document')
   })
 
   it('shows the Skills page in the nav and says so when no plugin adds a page', async () => {

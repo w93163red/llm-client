@@ -117,6 +117,7 @@ function sessionOf(fields: {
     title: fields.title,
     titleLocked: true,
     started: true,
+    unseen: false,
     usage: { used: 28000, size: 200000, at: stamp },
     unsent: [],
     gone: false,

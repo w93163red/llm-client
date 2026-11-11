@@ -275,6 +275,7 @@ function newSession(id: string, agent: AgentId, cwd: string, title: string, now:
     title,
     titleLocked: false,
     started: false,
+    unseen: false,
     unsent: [],
     gone: false,
     archivedAt: null,

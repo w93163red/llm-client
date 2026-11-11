@@ -4,10 +4,11 @@ import { act } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { ReviewLogEntry } from '../src/api/skill-review.ts'
 import { Transcript } from '../src/components/Transcript.tsx'
+import { SkillsPageProvider } from '../src/state/skills-page.tsx'
 import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
 import type { ConversationState } from '../src/conversation/reducer.ts'
 import { reviewLine, withReviews } from '../src/conversation/reviews.ts'
-import { parseHash, parseSettingsHash, settingsHash, skillHash, useRoute } from '../src/state/route.ts'
+import { parseHash, parseSettingsHash, settingsHash, useRoute } from '../src/state/route.ts'
 import { NOW } from './fixtures.ts'
 import { TranscriptEvent } from '@mishu/protocol'
 
@@ -71,7 +72,11 @@ describe('reviewLine', () => {
 
 describe('Transcript review rows', () => {
   it('shows "Skill review: patched <skill>" linking to the skill in Settings, between the turns', () => {
-    render(<Transcript state={TWO_TURNS} agent="claude" now={NOW} reviews={[entry({ second: 21 })]} onOpenShells={() => undefined} />)
+    render(
+      <SkillsPageProvider page="skills">
+        <Transcript state={TWO_TURNS} agent="claude" now={NOW} reviews={[entry({ second: 21 })]} onOpenShells={() => undefined} />
+      </SkillsPageProvider>,
+    )
     const row = screen.getByTestId('review-row')
     expect(row.textContent).toBe('Skill review: patched vitest-fake-timers')
     expect(within(row).getByRole('link', { name: 'vitest-fake-timers' }).getAttribute('href')).toBe('#/settings/skills/vitest-fake-timers')
@@ -97,6 +102,13 @@ describe('Transcript review rows', () => {
     expect(within(rows[1] as HTMLElement).queryByRole('link')).toBeNull()
   })
 
+  it('names a skill without a link while no plugin offers a skills page', () => {
+    render(<Transcript state={TWO_TURNS} agent="claude" now={NOW} reviews={[entry({ second: 21 })]} onOpenShells={() => undefined} />)
+    const row = screen.getByTestId('review-row')
+    expect(row.textContent).toBe('Skill review: patched vitest-fake-timers')
+    expect(within(row).queryByRole('link')).toBeNull()
+  })
+
   it('shows an inline review turn as a quiet marker, not as a message from the user', () => {
     const state = replay([
       { second: 0, kind: 'user', id: 'u1', text: 'Skill review (automatic)', images: [], origin: 'skill-review' },
@@ -118,7 +130,7 @@ describe('Transcript review rows', () => {
 describe('settings routes', () => {
   it('builds and parses settings hashes and leaves session routes alone', () => {
     expect(settingsHash('skills')).toBe('#/settings/skills')
-    expect(skillHash('dot files')).toBe('#/settings/skills/dot%20files')
+    expect(settingsHash('skills', 'dot files')).toBe('#/settings/skills/dot%20files')
     expect(parseSettingsHash('#/settings/skills/dot%20files')).toEqual({ page: 'skills', skill: 'dot files' })
     expect(parseSettingsHash('#/settings')).toEqual({ page: null, skill: null })
     expect(parseSettingsHash('#/sessions/a')).toBeNull()
@@ -135,7 +147,7 @@ describe('settings routes', () => {
     await waitFor(() => { expect(result.current.settings).toEqual({ page: null, skill: null }) })
     expect(result.current.route).toEqual({ kind: 'session', id: 'a' })
 
-    act(() => { window.location.hash = skillHash('dotfiles') })
+    act(() => { window.location.hash = settingsHash('skills', 'dotfiles') })
     await waitFor(() => { expect(result.current.settings).toEqual({ page: 'skills', skill: 'dotfiles' }) })
 
     act(() => { result.current.closeSettings() })

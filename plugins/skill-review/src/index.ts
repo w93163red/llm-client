@@ -8,7 +8,7 @@ import type { ReviewSettings } from './settings.ts'
 
 export { AutoUpdateRequest, SkillReviewError, SkillReviewKey } from './service.ts'
 export type { OutcomeKind, ReviewLogEntry, ReviewState, SkillReviewService, SkillRow } from './service.ts'
-export { DEFAULT_PROMPT, REVIEW_DISPLAY } from './prompt.ts'
+export { DEFAULT_PROMPT } from './prompt.ts'
 export { ReviewSettings, ReviewSettingsPatch } from './settings.ts'
 
 export interface SkillReviewOptions {

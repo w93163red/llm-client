@@ -1,7 +1,7 @@
 import { BookOpen } from 'lucide-react'
 import type { ReviewLogEntry } from '../api/skill-review.ts'
 import { reviewLine } from '../conversation/reviews.ts'
-import { skillHash } from '../state/route.ts'
+import { SkillLink } from '../state/skills-page.tsx'
 import styles from './ReviewRow.module.css'
 
 export function ReviewRow({ entry }: { entry: ReviewLogEntry }) {
@@ -14,7 +14,7 @@ export function ReviewRow({ entry }: { entry: ReviewLogEntry }) {
         {skills.map((skill, index) => (
           <span key={skill}>
             {index > 0 && ', '}
-            <a className={styles['skill']} href={skillHash(skill)}>{skill}</a>
+            <SkillLink skill={skill} className={styles['skill']} />
           </span>
         ))}
       </span>
