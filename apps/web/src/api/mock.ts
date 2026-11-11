@@ -31,7 +31,7 @@ const AGENTS: AgentRegistryEntry[] = (['claude', 'codex', 'opencode', 'dsh'] as 
     id,
     command: id,
     args: [],
-    envDrop: [],
+    envDropPatterns: [],
     strictMode: { via: 'session-mode', modeId: 'default' },
   }),
 )

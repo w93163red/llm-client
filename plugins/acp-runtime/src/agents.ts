@@ -14,25 +14,25 @@ export function builtinEntries(env: NodeJS.ProcessEnv, dataDir: string): AgentRe
       id: 'claude',
       command: 'npx',
       args: ['-y', '@agentclientprotocol/claude-agent-acp@0.106.0'],
-      envDrop: CLAUDE_ENV_DROP,
+      envDropPatterns: CLAUDE_ENV_DROP,
       strictMode: { via: 'session-mode', modeId: 'default' },
     },
     {
       id: 'codex',
       command: 'npx',
       args: ['-y', '@agentclientprotocol/codex-acp@2.6.0'],
-      envDrop: [],
+      envDropPatterns: [],
       strictMode: { via: 'session-mode', modeId: 'read-only' },
     },
-    { id: 'opencode', command: 'opencode', args: ['acp'], envDrop: [], strictMode: { via: 'agent-config' } },
-    { id: 'dsh', command: 'dsh', args: ['--profile', 'acp'], envDrop: [], strictMode: { via: 'agent-config' } },
+    { id: 'opencode', command: 'opencode', args: ['acp'], envDropPatterns: [], strictMode: { via: 'agent-config' } },
+    { id: 'dsh', command: 'dsh', args: ['--profile', 'acp'], envDropPatterns: [], strictMode: { via: 'agent-config' } },
   ]
   if (env['MISHU_DEV_FAKE_AGENT'] === '1') {
     entries.push({
       id: 'fake',
       command: process.execPath,
       args: [FAKE_AGENT_ENTRY],
-      envDrop: [],
+      envDropPatterns: [],
       env: { MISHU_FAKE_AGENT_STATE_DIR: join(dataDir, 'fake-agent') },
       strictMode: { via: 'agent-config' },
     })
@@ -116,7 +116,7 @@ export class AgentRegistry {
   childEnv(entry: AgentRegistryEntry): NodeJS.ProcessEnv {
     const kept: NodeJS.ProcessEnv = {}
     for (const [name, value] of Object.entries(this.#env)) {
-      const dropped = entry.envDrop.some((pattern) => (pattern.endsWith('*') ? name.startsWith(pattern.slice(0, -1)) : name === pattern))
+      const dropped = entry.envDropPatterns.some((pattern) => (pattern.endsWith('*') ? name.startsWith(pattern.slice(0, -1)) : name === pattern))
       if (!dropped) kept[name] = value
     }
     return { ...kept, ...entry.env }

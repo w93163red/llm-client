@@ -41,7 +41,7 @@ describe('AgentRegistryEntry', () => {
       id: 'opencode',
       command: 'opencode',
       args: ['acp'],
-      envDrop: [],
+      envDropPatterns: [],
       env: { FOO: 'bar' },
       strictMode: { via: 'agent-config' },
     })

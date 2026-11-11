@@ -20,7 +20,7 @@ Preconditions:
 
 - `launch.sh` and `doctor.sh` passed.
 
-- **List.** Run `$S/call.sh GET /api/agents`. The ids are `claude, codex, opencode, dsh, fake` in that order. `claude` has `npx -y @agentclientprotocol/claude-agent-acp@0.106.0`, `codex` has `npx -y @agentclientprotocol/codex-acp@2.6.0`, `opencode` has `opencode acp`, `dsh` has `dsh --profile acp`. `claude` has `envDrop` `["CLAUDECODE","CLAUDE_CODE_*"]`.
+- **List.** Run `$S/call.sh GET /api/agents`. The ids are `claude, codex, opencode, dsh, fake` in that order. `claude` has `npx -y @agentclientprotocol/claude-agent-acp@0.106.0`, `codex` has `npx -y @agentclientprotocol/codex-acp@2.6.0`, `opencode` has `opencode acp`, `dsh` has `dsh --profile acp`. `claude` has `envDropPatterns` `["CLAUDECODE","CLAUDE_CODE_*"]`.
 - **Install status.** `fake` shows `installed` true. The others show what the machine has: compare with `command -v opencode`, `command -v dsh` and `command -v npx` (an agent run through `npx` counts as installed when `npx` is on `PATH`).
 - **Capabilities.** Before any session `fake` has no `capabilities`. Create a session as in `sessions.md`, run `GET /api/agents` again, and `fake` now has `capabilities` with `loadSession` true. The cache file `$MISHU_VERIFY_DATA/agent-capabilities.json` holds the same value.
 - **Unavailable.** If `command -v dsh` prints nothing, run `EXPECT=502 $S/call.sh POST /api/sessions '{"agent":"dsh","cwd":"/tmp"}'`. The body is `{"error":{"code":"agent-unavailable","message":"dsh is not installed"}}`. If `dsh` is installed on this machine, report this sub-feature as not reachable, with that precondition, and do not substitute another agent.
