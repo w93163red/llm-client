@@ -7,7 +7,7 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
   const card = (await page.text('[data-testid="approval-card"]')) ?? ''
   check('card replaces the composer', (await page.count('[data-testid="composer"]')) === 0)
   check('card shows the edit and its diff', card.includes('Edit packages/client/test/retry.test.ts') && card.includes('await vi.runAllTimersAsync();'), card)
-  check('Reject, Allow once and Always allow are offered', JSON.stringify(await page.texts('[data-testid="approval-card"] button')) === JSON.stringify(['Reject', 'Allow once', 'Always allow']))
+  check('Stop, Reject, Allow once and Always allow are offered', JSON.stringify(await page.texts('[data-testid="approval-card"] button')) === JSON.stringify(['Stop', 'Reject', 'Allow once', 'Always allow']))
   check('the session needs you in the Active list', (await page.texts('[data-testid="active-row"][data-group="needs-you"]')).length === 1)
   await shot('before-allow-once')
 

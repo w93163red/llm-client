@@ -30,6 +30,8 @@ Each feature file starts with an H1 and one paragraph. It then uses exactly four
 
 - [Shell layout](./shell-layout.md) covers the rail, sessions sidebar, folder groups, child-count chip, bridge widget, header and composer chrome.
 - [Active list](./active-list.md) covers ordering, the second line and opening a session from a row.
+- [Failed turn](./failed-turn.md) covers the `Turn failed.` row, the idle composer, the `Failed` marker, reload replay and recovery, in mock and real runs.
+- [Stop during a permission request](./stop-during-permission.md) covers Stop on the approval card, a request that arrives after Stop and reload, against the real server.
 - [Streaming chat](./streaming-chat.md) covers streamed markdown, tool rows, the working row and sending a message.
 - [Approval card](./approval-card.md) covers the permission card replacing the composer and answering it.
 - [New session](./new-session.md) covers the welcome screen: folder, agent picker with not-installed agents disabled, first message.
