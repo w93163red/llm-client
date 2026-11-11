@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "workspaces": [
+    "apps/*",
     "packages/*",
     "plugins/*"
   ],
@@ -11,8 +12,9 @@
   },
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
-    "lint": "eslint . --max-warnings 0"
+    "typecheck": "tsc --noEmit -p tsconfig.json && npm -w apps/web run typecheck",
+    "lint": "eslint . --max-warnings 0",
+    "dev:web": "npm -w apps/web run dev"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
