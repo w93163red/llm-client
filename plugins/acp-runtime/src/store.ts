@@ -42,10 +42,7 @@ function parseEvents(text: string, path: string): TranscriptEvent[] {
   return events
 }
 
-// Torn-tail recovery as in Kafka's LogSegment.recover (truncate to the last valid entry) and the
-// SQLite WAL (frames after the last valid one are ignored and overwritten): a record counts once its
-// newline is on disk, and what follows the last newline is cut off before the first append.
-async function readEvents(path: string): Promise<TranscriptEvent[]> {
+async function recoverEvents(path: string): Promise<TranscriptEvent[]> {
   let bytes: Buffer
   try {
     bytes = await readFile(path)
@@ -79,7 +76,7 @@ export class SessionStore {
       const path = join(store.#dir, name)
       try {
         const session = parseStoredSession(JSON.parse(await readFile(path, 'utf8')))
-        const events = await readEvents(store.#eventsPath(session.id))
+        const events = await recoverEvents(store.#eventsPath(session.id))
         store.#entries.set(session.id, { session, events, listeners: new Set() })
       } catch (error) {
         onProblem(`skipped ${path}: ${error instanceof Error ? error.message : String(error)}`)

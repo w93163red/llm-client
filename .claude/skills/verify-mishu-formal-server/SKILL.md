@@ -40,7 +40,7 @@ The `--mutants` run copies a spec with one change (`mutate.ts`, which refuses un
 
 None open. Fixed:
 
-- **F1. A torn last line plus one more append lost the session.** `SessionStore.open` dropped an unparsable last line of `<id>.events.jsonl` but left it in the file; the next `appendFile` glued onto it and the next `open` skipped the session. Fixed in the fix-server-findings workstream: `readEvents` counts a record only once its newline is on disk and truncates what follows the last newline before anything appends (Kafka `LogSegment.recover`, the SQLite WAL). The model's `Restart` keeps only whole lines.
+- **F1. A torn last line plus one more append lost the session.** `SessionStore.open` dropped an unparsable last line of `<id>.events.jsonl` but left it in the file; the next `appendFile` glued onto it and the next `open` skipped the session. Fixed in the fix-server-findings workstream: `recoverEvents` counts a record only once its newline is on disk and truncates what follows the last newline before anything appends (Kafka `LogSegment.recover`, the SQLite WAL). The model's `Restart` keeps only whole lines.
 - **F2 and F3. A permission request that crossed Stop stayed open, or kept the turn from ending.** `#onPermission` now answers cancelled at once when `live.stopRequested` is set (`cancel` sets it) and `#settlePermissions` resolves every pending request when the turn ends, `#finishTurn` as well as `#failTurn`. The model's `DeliverPerm` does the first (`~stoppedThisTurn`) and `DeliverDone` the second.
 
 The models show the crossing is reachable under what ACP allows an agent to do. Whether a given real agent drops or keeps waiting on such a request is not checked here. The fake agent reproduces it deterministically with the prompt `ask after-stop wait` or `ask after-stop abandon`.
@@ -57,14 +57,14 @@ Before you call it a bug, walk the path against the code:
 
 ## Coverage record
 
-Sync commit: `5bfb570` (fix-server-findings, merged with main at acd8670; the models were rechecked against `readEvents`, `stopRequested` and `#settlePermissions`, and against the earlier `lostReason`, `parseStoredSession` and `UpdateMapper.finishTurn` changes). At that commit the verification describes these functions. When any of them changes, rerun this skill, recheck the coverage record below, and move the sync commit only after the run matches and the record still holds.
+Sync commit: `5bfb570` (fix-server-findings, merged with main at acd8670; the models were rechecked against `recoverEvents`, `stopRequested` and `#settlePermissions`, and against the earlier `lostReason`, `parseStoredSession` and `UpdateMapper.finishTurn` changes). At that commit the verification describes these functions. When any of them changes, rerun this skill, recheck the coverage record below, and move the sync commit only after the run matches and the record still holds.
 
 | Code | Checked by |
 |---|---|
 | `apps/server/src/sse.ts`: `serveEvents`, `startOf`, `eventFrame`, `namedFrame` | ServerEvents `Connect`, `Receive`, `Cut`; `resume.prop` |
 | `apps/server/src/server.ts`: `createMishuServer` (`newEpoch`, the `/api/sessions/:id/events` route and its snapshot plus subscribe) | ServerEvents `Connect`, `Restart`; `resume.prop` |
 | `packages/protocol/src/cursor.ts`: `resolveCursor`, `parseCursor`, `formatCursor`, `newEpoch` | ServerEvents `Start`; `resume.prop` |
-| `plugins/acp-runtime/src/store.ts`: `SessionStore.open`, `readEvents` (truncates the torn tail), `parseEvents`, `append`, `subscribe`, `#enqueue`, `flush` | ServerEvents `StoreAppend`, `Write`, `Restart`, `Reopen`; `survives.prop`, `resume.prop` |
+| `plugins/acp-runtime/src/store.ts`: `SessionStore.open`, `recoverEvents` (truncates the torn tail), `parseEvents`, `append`, `subscribe`, `#enqueue`, `flush` | ServerEvents `StoreAppend`, `Write`, `Restart`, `Reopen`; `survives.prop`, `resume.prop` |
 | `plugins/acp-runtime/src/sessions.ts`: `prompt` | PermissionLifecycle `Prompt` (the model clears `stoppedThisTurn` here; the code clears `stopRequested` when the turn ends, which is the same because the agent's requests for a turn arrive before its end of turn) |
 | `sessions.ts`: `cancel` | `Cancel` (`stopRequested` is `stoppedThisTurn`; resolves every pending request, then `session/cancel`) |
 | `sessions.ts`: `#onPermission` | `DeliverPerm` (busy and not stopped: pending, `permission.request`, `needs-permission`; otherwise answered cancelled with no event) |
