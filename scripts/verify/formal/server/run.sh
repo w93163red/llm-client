@@ -32,7 +32,7 @@ tlc_outcome() {
 check_tlc() {
   local label=$1 spec=$2 cfg=$3 expect=$4
   local log="$OUT/$label.out"
-  sh "$TLC" "$spec" "$cfg" >"$log" 2>&1 || true
+  "$TLC" "$spec" "$cfg" >"$log" 2>&1 || true
   report "$label" "$expect" "$(tlc_outcome "$log")" "$log"
 }
 

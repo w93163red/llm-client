@@ -1,5 +1,4 @@
 #!/bin/sh
-# Usage: scripts/verify/formal/tlc.sh <Spec.tla> [<Spec.cfg>] [extra TLC args...]
 set -eu
 VERSION=1.7.4
 SHA256=936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
@@ -20,5 +19,17 @@ SPEC=$1; shift
 CFG="${SPEC%.tla}.cfg"
 case "${1:-}" in *.cfg) CFG=$1; shift ;; esac
 META=$(mktemp -d)
-trap 'rm -rf "$META"' EXIT
-exec "$JAVA" -XX:+UseParallelGC -cp "$JAR" tlc2.TLC -metadir "$META" -workers auto -config "$CFG" "$@" "$SPEC"
+pid=
+cleanup() {
+  [ -z "$pid" ] || { kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; }
+  rm -rf "$META"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+"$JAVA" -XX:+UseParallelGC -cp "$JAR" tlc2.TLC -metadir "$META" -workers auto -config "$CFG" "$@" "$SPEC" &
+pid=$!
+status=0
+wait "$pid" || status=$?
+pid=
+exit "$status"

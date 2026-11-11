@@ -51,6 +51,7 @@ Init ==
          closed |-> FALSE, callsNoLoggedReviewCovered |-> [s \in Sessions |-> 0], callsSinceLatestReviewBegan |-> [s \in Sessions |-> 0]]
 
 Busy(y) == \E s \in Sessions : y.status[s] = "busy"
+WaitsForItsSession(y, s) == y.style = "inline" /\ y.status[s] = "busy"
 
 Begin(y, i, r) ==
   LET s == y.queue[i]
@@ -65,7 +66,7 @@ Pump(y) ==
   IF (y.running # NoSlot /\ Break # "no-running-guard") \/ y.closed THEN y
   ELSE IF ~y.enabled THEN [y EXCEPT !.queue = <<>>, !.deadlinePassed = [s \in Sessions |-> FALSE]]
   ELSE LET waitsForIdle == y.style = "side" /\ Busy(y)
-           waitsForItsSession(s) == y.style = "inline" /\ y.status[s] = "busy" /\ Break # "inline-starts-while-busy"
+           waitsForItsSession(s) == WaitsForItsSession(y, s) /\ Break # "inline-starts-while-busy"
            ready == {i \in 1..Len(y.queue) : (~waitsForIdle \/ y.deadlinePassed[y.queue[i]]) /\ ~waitsForItsSession(y.queue[i])}
            free == {r \in ExecuteSlots : y.run[r].pc = "none"}
        IN IF ready # {} /\ free # {}
@@ -216,10 +217,8 @@ CloseClearsTimer == x.closed => ~x.timer
 
 CloseCancelsSideTurn == x.closed => \A r \in ExecuteSlots : x.sideLive[r] => x.sideCancel[r]
 
-WaitsForItsSession(s) == x.style = "inline" /\ x.status[s] = "busy"
-
 QueuedJobStarts ==
   \A s \in Sessions :
-    (s \in Range(x.queue) /\ x.enabled /\ ~x.closed /\ ~WaitsForItsSession(s))
-      ~> (s \notin Range(x.queue) \/ ~x.enabled \/ x.closed \/ WaitsForItsSession(s))
+    (s \in Range(x.queue) /\ x.enabled /\ ~x.closed /\ ~WaitsForItsSession(x, s))
+      ~> (s \notin Range(x.queue) \/ ~x.enabled \/ x.closed \/ WaitsForItsSession(x, s))
 =============================================================================
