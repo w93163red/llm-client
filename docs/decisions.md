@@ -535,6 +535,39 @@ Topic `sicko-code`, worktree `~/.worktrees/llm-client-sicko-code`, cut from main
 | 03:07 | Hand breaks | Reviewer: dropping the agent-cancelled restore or the cancel-time restore each turns a skill-review test red. Side turn: rethrowing every error turns 3 tests red, swallowing every error turns the live-agent test red. `expectTypeOf`: flipping either assertion fails tsc |
 | 03:08 | Skills | plugin-host 45 PASS; server doctor 7 ok, an old session file (firstMessageSent, seenAt) listed as `started` and `unseen`; skill-review basic 22 PASS and fork 9 PASS; agent-comms 24 PASS |
 
+## Formal-web workstream
+
+Topic `formal-web`, worktree `~/.worktrees/llm-client-formal-web`, cut from main at 0953a89 and merged with main at a28074f. Skill: `.claude/skills/verify-mishu-formal-web/`. Run: `npm run verify:formal:web`.
+
+### Decisions
+| ID | Decision | Why | Rejected |
+|---|---|---|---|
+| FW1 | Target: the transcript the web shows for a session. (a) Each agent message, thought, prompt and tool call is shown once, with its chunks in order, across session/load replays. (b) After a turn ends, no tool row runs and the view is idle. (c) Across reconnects, server restarts, bfcache and session switches, there is at most one stream and each event is applied once, in order. | A break here shows wrong text to every user of every agent. The example tests reach only hand-written orders, and replays after a restart were not tested at all. | Only the stream lifecycle. It is a small state machine already covered by F3's hand breaks and `real-bfcache`. |
+| FW2 | The candidate "the cursor resumes from the last applied event" is changed for bfcache. F3 reopens with no cursor and resets, so the property is "the view equals the server log applied once", not "it resumes". | That is what the code does on purpose (F3). | Holding the code to a resume it never promised. |
+| FW3 | Tool: fast-check 4.10.2 property tests on the real code, not TLA+. The transcript check runs the real `UpdateMapper`, `conversationReducer`, `isRunning`, `tools` and `withReviews`. The stream check runs the real `useConversation` and `createHttpApi().openEvents` in jsdom, with a fake `EventSource` and a server model built on the real `resolveCursor`. | The promises are about what this code does on every input. A TLA+ model would test a copy. Event order inside one SSE stream is fixed by the server, so the only interleavings are the commands, which the generator orders freely. | TLA+ for the lifecycle. A hand model of the reducer. |
+| FW4 | The glue that runs no real code is copied from the source: `serverLog` (from `prompt`, `#finishTurn`, `#failTurn`, `#load` and `SessionStore.append`) and `framesFor` (from `serveEvents`). The skill's coverage record names each copy. A server restart can lose up to 3 events that were sent but not yet written, because `append` notifies listeners before `appendFile`. | Running `SessionService` would need a live agent for each generated case. | Driving the real server per case. |
+| FW5 | The properties live in `apps/web/test/formal/*.prop.{ts,tsx}` with their own vitest config (node and jsdom projects, as D-SC8 does), outside `npm test`. | Five properties fail on the current code (findings). `npm test` must stay green, and the properties must not be weakened. | `it.fails` (hides a fix as a failure). |
+| FW6 | Prior art: fast-check model-based testing (fast-check.dev/docs/advanced/model-based-testing) for the command sequence and per-step invariants. The WHATWG HTML EventSource processing model, for `Last-Event-ID` on reconnect and for no dispatch after `close()`. | Standing rule: borrow structure before modelling. | |
+
+### Findings
+Each finding has a red property in `npm run verify:formal:web`. No product code was changed.
+| ID | Finding | Shortest counterexample |
+|---|---|---|
+| FW-F1 | After a failed prompt, the view stays "running". `#failTurn` writes the forced tool ends and an `error`, with no `status`. The reducer keeps `run.state` `running`, so the working row and Stop stay, and reasoning blocks keep streaming, until the next turn. | `#1 user`, `#2 status running`, `#3 error`. Real server with the fake agent, prompt `please fail`: same three events; `fold-sse.ts` gives `run.state: running` (`.work/verify-evidence/formal-web/20261111-032416/`). |
+| FW-F2 | After a server restart, `session/load` writes the agent's replayed thoughts again, so the reasoning text shows twice. `#chunk` checks known ids only for messages, and `KnownHistory.messageIds` holds only `assistant` ids. The claude-agent-acp 0.106.0 replay sends thinking with the message id, per its source. This was not run against a real agent. | `#6 reasoning.delta r1.0`, `#7 status idle`, then replayed `#8 reasoning.delta r1.0` gives `"r1.0#0 r1.0#0 "`. |
+| FW-F3 | Thought chunks without a `messageId` all get `thought-0` until `#anonymous` moves, so a later turn's reasoning joins the first turn's block. Which agents omit the id was not checked. | `#3 reasoning.delta thought-0 "r0.0#0 "` … `#7 reasoning.delta thought-0 "r1.0#0 "` gives one block. |
+| FW-F4 | Replayed message chunks without a `messageId` are not recognised as known, so each old answer shows again after a restart. | `#3–4 message-1 "m0.0#0 "`, then the replay writes `#9–10 message-2 "m0.0#0 "`. |
+| FW-F5 | Message chunks interleaved by id (`m1, m2, m1`) close and reopen `m1`; its second `assistant` event replaces the first part. No agent is known to interleave ids, so whether this can happen is a guess. | `#7 assistant m1.0 "m1.0#0 "` … `#11 assistant m1.0 "m1.0#1 "` leaves `"m1.0#1 "`. |
+
+### Log
+| Time | Unit | Result |
+|---|---|---|
+| 03:20 | Transcript properties | 4 green, 5 red (FW-F1 to FW-F5). Hand breaks turn each green one red: dropping the replay id check in `#chunk` (messages across restarts), replacing instead of appending in `appendDelta` (both message and thought integrity), dropping the forced ends in `endTurn` or ignoring `tool.end` status (tool rows), and `>` for `>=` in `withReviews` (review timeline). |
+| 03:22 | Stream property | Green. Hand breaks turn it red: `<` for `<=` in the seq check, no reset on a session switch, no close on `pagehide`, no close on unmount, and `onReset` not wired or `reset` keeping the state (once the restart can lose an unflushed tail). |
+| 03:24 | FW-F1 end to end | Real server with the fake agent: prompt `please fail` writes `user`, `status running` and `error`; the real reducer stays `running`. |
+| 06:04 | Skill proof | Followed the skill on a scratch break that drops the seq check entirely. The stream property went red with `append assistant.delta, deliver, drop with boundary repeat`. Restored, the run was back to the 5 known reds. With 300 runs it missed this break, so the stream property now runs 1000 times (6 of 6 runs caught it). Evidence: `.work/verify-evidence/formal-web/skill-proof-20261111-060443/`. |
+| 06:15 | Sicko | Comment Sicko over `git diff main...HEAD`: no comments, 0 deletions. Its one code note was applied: the three spellings of the base timestamp are now one exported `BASE` in `server-log.ts`. |
+
 ## Sicko-followup workstream
 
 Topic `sicko-followup`, worktree `~/.worktrees/llm-client-sicko-followup`, cut from main at a28074f. The four Comment Sicko findings the release agent left from the sicko-code merge, all fixed. Each is its own commit.
