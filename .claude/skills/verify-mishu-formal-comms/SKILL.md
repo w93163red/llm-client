@@ -16,8 +16,8 @@ npm run verify:formal:comms -- CommsDeliveryOpen  # one config (or one spec name
 
 `run.sh` checks each rule in its own TLC run through the shared runner `scripts/verify/formal/tlc.sh` (tla2tools 1.7.4, pinned by sha256, cached in `~/.cache/mishu-formal`, Java 21). It compares each verdict with `scripts/verify/formal/comms/expected.txt`, whose lines read `spec cfg rule verdict`.
 
-- Exit 0. Every verdict matches `expected.txt`, including the rules recorded as `breaks`, which are known findings.
-- Exit 1. A line is marked `MISMATCH`. Either a rule that held now breaks (a new bug or a model that no longer fits the code) or a known finding now holds (the code was fixed, so change its line to `holds`).
+- Exit 0. Every verdict matches `expected.txt`. A rule recorded as `breaks` would be a known finding. Today all 21 lines are `holds`.
+- Exit 1. A line is marked `MISMATCH`. Either a rule that held now breaks (a new bug or a model that no longer fits the code) or a rule recorded as `breaks` now holds (the code was fixed, so change its line to `holds`).
 - Exit 2. TLC did not finish. The log path is printed.
 
 TLC output goes to `.scratch/formal-comms/run-<time>/<Cfg>-<Rule>.out` (gitignored), or to `--out DIR`.
@@ -28,10 +28,10 @@ TLC output goes to `.scratch/formal-comms/run-<time>/<Cfg>-<Rule>.out` (gitignor
 |---|---|---|---|
 | CommsDelivery, CommsDeliveryOpen | NeverDeliveredTwice | Each message starts at most one turn of its receiver. | An agent acts twice on one request. |
 | same | OldestFirst | Messages start turns in the order they were sent, and none is delivered while an older one waits. | Replies and instructions arrive out of order. |
-| same | NeverLost | A message ends `failed` only when the receiver's agent cannot be reached, never because the receiver was busy. | A message is dropped and its sender is never told. |
+| same | NeverLost | A message ends `failed` only when the receiver's agent cannot be reached, never because the receiver was busy or still opening. | A message is dropped and its sender is never told. |
 | same | HeldWhileWaitingOnUser | A waiting message is `blocked` exactly while the receiver is `needs-permission`, and `queued` otherwise. | The Messages tab shows the wrong reason a message waits. |
 | same | MessageNeverAnswersPermission | Only the user, or the end of the turn, settles the receiver's permission request. | An agent message counts as the user's consent. |
-| same | UserPromptNeverPreempted | A prompt the user sends to a session that is idle, closed or failed is never refused because a message took the turn. | The user's own prompt gets an error. |
+| same | UserPromptNeverPreempted | A prompt the user sends to a session that is idle, closed or failed is never refused because a message took the turn; a message yields to a waiting user prompt. | The user's own prompt gets an error. |
 | CommsDelivery | EveryMessageSettles | Every waiting message ends up `delivered` or `failed`. | A message waits forever. |
 | CommsDelegation | DepthCapped | No session created through the tools is deeper than 2. | Delegation chains grow without bound. |
 | CommsDelegation | OneResultPerCall | Each handoff or assign returns one tool result, and each assign sends at most one result message. | The caller gets two answers. |
@@ -41,16 +41,19 @@ TLC output goes to `.scratch/formal-comms/run-<time>/<Cfg>-<Rule>.out` (gitignor
 | CommsDelegation | EveryCallAnswers | Every tool call eventually returns, and every assign eventually sends its result message. | A caller waits forever. |
 | all | NoDeadlock | The model never reaches a state with no step out. | |
 
-`CommsDeliveryOpen` is `CommsDelivery` with `CONSTRAINT ReceiverStaysOpen`, meaning no `#open` is in flight. NeverLost and UserPromptNeverPreempted break in the full model, so this scope keeps them able to catch new bugs.
+`CommsDeliveryOpen` is `CommsDelivery` with `CONSTRAINT ReceiverStaysOpen`, meaning no `#open` is in flight. It was added while NeverLost and UserPromptNeverPreempted broke in the full model, so that they could still catch new bugs outside `#open`. It stays as a cheap smaller scope.
 
-## Known findings (the `breaks` lines in expected.txt)
+## Fixed findings
 
-1. **NeverLost.** A message to a session whose agent is being opened is marked `failed` and never delivered. Both paths below were confirmed on the real code.
-   - Path A: the user prompts a closed session, so `SessionService.prompt` starts `#open`. A child calls `send_message` to that session, and `Comms.#pump` calls `prompt` too. Both wait on the same `live.opening` promise. The user's prompt resumes first and moves the session to `running`. The message's prompt then throws `session is running; "prompt" is not allowed`, and `#pump` calls `markFailed`.
-   - Path B, the shortest TLC trace: `#open` has run `#attach` and is still awaiting `session/load` or `#restoreSettings`. A message arrives. `#ensureLive` returns at once because `live.adapter` is set. `#transition(live, 'prompt')` throws `session is closed; "prompt" is not allowed`. This path follows from the code but was not hit in a timing sweep, because the fake agent's load is short.
-2. **UserPromptNeverPreempted.** This is the mirror of path A. When the message called `prompt` first, it wins the turn, and the user's prompt is refused with the same conflict error.
+Both findings recorded by the first run are fixed. The design is a mailbox that holds a message for a receiver that is not ready. Akka's `Stash` (`unstashAll` when an actor finishes starting) and Akka's priority mailbox are the prior art. See docs/decisions.md, "Fix-comms-findings workstream".
 
-The model's `UserPrompts` action stands for any prompt caller that runs in its own macrotask. That covers the server route and skill-review's inline review, which awaits a library snapshot before it prompts.
+1. **NeverLost.** A message to a session whose agent was being opened used to end `failed`.
+   - Path A: the user prompts a closed session and a child messages it, so both `prompt` calls wait on `live.opening`. The user resumes first, so the message's `prompt` threw `session is running`.
+   - Path B: `#open` had run `#attach` and was still awaiting `session/load`. `#ensureLive` returned at once because `live.adapter` was set, and `#transition(live, 'prompt')` threw `session is closed`.
+   - The fix. `#ensureLive` waits on `live.opening` first, even when `live.adapter` is set. `Comms.#pump` calls `SessionService.promptIfIdle`, which returns `{ kind: 'deferred' }` instead of throwing when the receiver is not idle or failed after it is live. The message stays queued, and the next status change runs `#pump` again.
+2. **UserPromptNeverPreempted.** The message's `prompt` used to win the turn, and the user's `POST /api/sessions/:id/prompt` was refused. Now `prompt` counts itself in `live.promptsWaiting` from its call until its turn starts, and `promptIfIdle` yields while the count is above zero, in whichever order the two resumed.
+
+The model's `UserPrompts` action (`userBusy` is `live.promptsWaiting > 0`) stands for any prompt caller that runs in its own macrotask. That covers the server route and skill-review's inline review, which awaits a library snapshot before it prompts.
 
 ## Read a result
 
@@ -80,7 +83,7 @@ For drift that built up across commits made without this skill, use `/maintain-f
 
 ## Coverage
 
-Sync commit: f2724bb (the formal-comms merge into main; since 866856e the covered sessions.ts changed only in what `#finishTurn`, `#failTurn` and `#load` append and in `#explainFailure` calling `Adapter.lostReason`, none of which changes a live status transition or a permission settle; both models describe `plugins/agent-comms/src`, `plugins/acp-runtime/src/sessions.ts` and `status.ts`, and `apps/server/src/server.ts` at this commit).
+Sync commit: 03fd6af (the fix-comms-findings merge of main; since f2724bb the covered files changed in the mailbox fix, in `createMishuServer` taking the data-dir lock before it starts, and in `#failTurn` holding its closing events in a local, none of which touches a route, a status transition or a permission settle other than the fix, so both models describe `plugins/agent-comms/src`, `plugins/acp-runtime/src/sessions.ts` and `status.ts`, and `apps/server/src/server.ts` at this commit).
 
 Files: `plugins/agent-comms/src/comms.ts`, `queue.ts`, `team.ts`, `plugins/acp-runtime/src/sessions.ts`, `status.ts`, `apps/server/src/server.ts`.
 
@@ -92,11 +95,11 @@ Files: `plugins/agent-comms/src/comms.ts`, `queue.ts`, `team.ts`, `plugins/acp-r
 | `Deliverable`, `WaitingState`, `Refreshed`, `Oldest` | `team.ts` `isDeliverable`; `queue.ts` `waitingState`, `MessageQueue.refresh`, `MessageQueue.oldestWaiting` |
 | a `PumpOn` item in `sync` | the `onStatus` listener in the `Comms` constructor (`refresh`, then `#pump`), and `Comms.#enqueue` |
 | `SendMessage` | `comms.ts` `Comms.sendMessage`, `Comms.#enqueue`; `queue.ts` `MessageQueue.enqueue` |
-| `Pump` | `comms.ts` `Comms.#pump` up to `await this.#sessions.prompt`; `sessions.ts` `SessionService.prompt` up to `await this.#ensureLive`; `#ensureLive`; `#open` up to its first await |
-| `MessagePromptResumes` | `sessions.ts` `SessionService.prompt` after `await this.#ensureLive` (`#transition(live, 'prompt')`, which can throw) for the message's call |
-| `PumpSettles` | `comms.ts` `Comms.#pump` after its await: `markDelivered` or `markFailed`, `#delivering.delete`, the next `#pump` |
-| `UserPrompts` | `server.ts` route `POST /api/sessions/:id/prompt` to `SessionService.prompt` up to `await this.#ensureLive` |
-| `UserPromptResumes` | `SessionService.prompt` after `await this.#ensureLive` for the user's call |
+| `Pump`, `EnsureLive` | `comms.ts` `Comms.#pump` up to `await this.#sessions.promptIfIdle`; `sessions.ts` `SessionService.promptIfIdle` up to `await this.#ensureLive`; `#ensureLive` (join `live.opening` first, then return if `live.adapter` is set, else start `#open`); `#open` up to its first await |
+| `MessagePromptResumes`, `MessageOutcome` | `sessions.ts` `SessionService.promptIfIdle` after `await this.#ensureLive`: it yields (`{ kind: 'deferred' }`) when `live.promptsWaiting > 0`, the adapter is null or the status is not `idle` or `failed`, and otherwise `#startTurn` |
+| `PumpSettles` | `comms.ts` `Comms.#pump` after its await: `markDelivered` for a started turn, nothing for a yield, `markFailed` for a throw, then `#delivering.delete` and the next `#pump` |
+| `UserPrompts` | `server.ts` route `POST /api/sessions/:id/prompt` to `SessionService.prompt` up to `await this.#ensureLive`, which has already done `live.promptsWaiting += 1` |
+| `UserPromptResumes` | `SessionService.prompt` after `await this.#ensureLive` for the user's call: `#startTurn`, then `promptsWaiting -= 1` |
 | `OpenAttaches` | `sessions.ts` `#load` or `#renew` calling `#attach` |
 | `OpenFinishes` | `sessions.ts` `#open`'s last line `#transition(live, 'open')` |
 | `OpeningSettles` | `#ensureLive`'s `live.opening.then(() => live)` resuming the callers that waited, in the order they called |

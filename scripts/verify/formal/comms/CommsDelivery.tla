@@ -42,14 +42,19 @@ Quiet == sync = <<>> /\ mq = <<>>
 Micro == sync = <<>> /\ mq /= <<>>
 
 EnsureLive(w) ==
-  IF adapter THEN mq' = Append(mq, Cont(w, "ok")) /\ UNCHANGED <<waiters, opening>>
-  ELSE IF opening THEN waiters' = Append(waiters, w) /\ UNCHANGED <<mq, opening>>
+  IF opening THEN waiters' = Append(waiters, w) /\ UNCHANGED <<mq, opening>>
+  ELSE IF adapter THEN mq' = Append(mq, Cont(w, "ok")) /\ UNCHANGED <<waiters, opening>>
   ELSE opening' = TRUE /\ waiters' = <<w>> /\ UNCHANGED mq
 
 PromptOutcome(r) ==
   IF r /= "ok" THEN r
   ELSE IF ~adapter THEN "agent"
   ELSE IF Step(status, "prompt") = "conflict" THEN "busy"
+  ELSE "ok"
+
+MessageOutcome(r) ==
+  IF r /= "ok" THEN r
+  ELSE IF userBusy \/ ~adapter \/ Step(status, "prompt") = "conflict" THEN "yield"
   ELSE "ok"
 
 Init ==
@@ -95,7 +100,7 @@ OpeningSettles ==
 MessagePromptResumes ==
   /\ Micro
   /\ Head(mq).w = "pump"
-  /\ LET res == PromptOutcome(Head(mq).r) IN
+  /\ LET res == MessageOutcome(Head(mq).r) IN
      /\ outcome' = res
      /\ mq' = Append(Tail(mq), Cont("settle", "none"))
      /\ IF res = "ok"
@@ -111,8 +116,10 @@ PumpSettles ==
   /\ Micro
   /\ Head(mq).w = "settle"
   /\ mq' = Tail(mq)
-  /\ q' = [q EXCEPT ![inflight] = IF outcome = "ok" THEN "delivered" ELSE "failed"]
-  /\ why' = IF outcome = "ok" THEN why ELSE [why EXCEPT ![inflight] = outcome]
+  /\ q' = [q EXCEPT ![inflight] = CASE outcome = "ok" -> "delivered"
+                                     [] outcome = "yield" -> q[inflight]
+                                     [] OTHER -> "failed"]
+  /\ why' = IF outcome \in {"ok", "yield"} THEN why ELSE [why EXCEPT ![inflight] = outcome]
   /\ delivering' = FALSE
   /\ inflight' = 0
   /\ outcome' = "none"
