@@ -127,6 +127,18 @@ describe('Skills page', () => {
     })
   })
 
+  it('keeps the skill list and says so quietly when a refresh fails', async () => {
+    const base = createMockApi()
+    let calls = 0
+    const skills = () => (++calls === 1 ? base.skillReview.skills() : Promise.reject(new Error('offline')))
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    open({ ...base, skillReview: { ...base.skillReview, skills } })
+    expect(await screen.findAllByTestId('skill-row')).toHaveLength(4)
+    expect(screen.queryByRole('status')).toBeNull()
+    await screen.findByText('Could not refresh. Showing what was loaded last.', {}, { timeout: 4000 })
+    expect(screen.getAllByTestId('skill-row')).toHaveLength(4)
+  })
+
   it('marks the skill named by the route', async () => {
     open(createMockApi(), { page: 'skills', skill: 'dotfiles' })
     const rows = await screen.findAllByTestId('skill-row')
