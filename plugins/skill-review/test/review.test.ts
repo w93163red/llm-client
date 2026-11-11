@@ -288,6 +288,56 @@ describe('a review the agent cancelled itself', () => {
   })
 })
 
+describe('counting tool calls after a review ends', () => {
+  const failedTurn = { done: Promise.resolve({ kind: 'failed' as const, message: 'boom' }) }
+
+  it('counts the tool calls of a failed fork review again at the next turn end', async () => {
+    const r = await rig({ fork: true })
+    const sideTurn = r.sessions.sideTurn.bind(r.sessions)
+    vi.spyOn(r.sessions, 'sideTurn').mockImplementation(async (id, options) => ({ ...(await sideTurn(id, options)), ...failedTurn }))
+    await r.review.update({ threshold: 2, style: 'fork', waitUntilIdle: false })
+    const id = await newSession(r)
+
+    await say(r, id, 'tools 3')
+    await waitFor(() => r.review.log().length === 1, 'the failed review')
+    await say(r, id, 'pong')
+    await waitFor(() => r.review.log().length === 2, 'the review after the failure')
+
+    expect(r.review.log().map((entry) => entry.toolCalls)).toEqual([3, 3])
+  })
+
+  it('does not count the tool calls of a failed inline review again', async () => {
+    const r = await rig({ fork: true })
+    const prompt = r.sessions.prompt.bind(r.sessions)
+    vi.spyOn(r.sessions, 'prompt').mockImplementation(async (id, text, display, origin) => {
+      const turn = await prompt(id, text, display, origin)
+      return origin === 'skill-review' ? { ...turn, done: turn.done.then(() => ({ kind: 'failed' as const, message: 'boom' })) } : turn
+    })
+    await r.review.update({ threshold: 2, style: 'inline', waitUntilIdle: false })
+    const id = await newSession(r)
+
+    await say(r, id, 'tools 3')
+    await waitFor(() => r.review.log().length === 1, 'the failed review')
+    await say(r, id, 'pong')
+    await pause(500)
+
+    expect(r.review.log()).toHaveLength(1)
+  })
+
+  it('does not count the tool calls of a finished fork review again', async () => {
+    const r = await rig({ fork: true })
+    await r.review.update({ threshold: 2, style: 'fork', waitUntilIdle: false })
+    const id = await newSession(r)
+
+    await say(r, id, 'tools 3')
+    await waitFor(() => r.review.log().length === 1, 'the review')
+    await say(r, id, 'pong')
+    await pause(500)
+
+    expect(r.review.log()).toHaveLength(1)
+  })
+})
+
 describe('a cancel the agent refuses', () => {
   it('is reported as a problem and does not become an unhandled rejection', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)

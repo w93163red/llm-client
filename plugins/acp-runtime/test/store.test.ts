@@ -127,44 +127,38 @@ describe('SessionStore', () => {
     expect(problems.length).toBe(1)
   })
 
-  it('loads a session file written before started and unseen existed', async () => {
-    const legacy = (id: string, extra: Record<string, unknown>) =>
-      writeFile(
-        join(dir, 'sessions', `${id}.json`),
-        JSON.stringify({
-          id,
-          agent: 'fake',
-          owner: 'ling',
-          cwd: '/work',
-          extraDirs: [],
-          appMode: 'default',
-          config: {},
-          title: id,
-          titleLocked: false,
-          firstMessageSent: true,
-          unsent: [],
-          gone: false,
-          archivedAt: null,
-          createdAt: '2026-11-10T22:41:00.000Z',
-          updatedAt: '2026-11-10T22:41:00.000Z',
-          ...extra,
-        }),
-      )
+  it('refuses a session file in the old shape and names the file', async () => {
+    const path = join(dir, 'sessions', 'old.json')
     await mkdir(join(dir, 'sessions'), { recursive: true })
-    await legacy('finished', { finishedAt: '2026-11-10T22:42:00.000Z' })
-    await legacy('seen', { finishedAt: '2026-11-10T22:42:00.000Z', seenAt: '2026-11-10T22:42:00.000Z' })
-    await legacy('finished-again', { finishedAt: '2026-11-10T22:43:00.000Z', seenAt: '2026-11-10T22:42:00.000Z' })
-    await legacy('never-finished', {})
+    await writeFile(
+      path,
+      JSON.stringify({
+        id: 'old',
+        agent: 'fake',
+        owner: 'ling',
+        cwd: '/work',
+        extraDirs: [],
+        appMode: 'default',
+        config: {},
+        title: 'old',
+        titleLocked: false,
+        firstMessageSent: true,
+        unsent: [],
+        gone: false,
+        finishedAt: '2026-11-10T22:42:00.000Z',
+        seenAt: '2026-11-10T22:42:00.000Z',
+        archivedAt: null,
+        createdAt: '2026-11-10T22:41:00.000Z',
+        updatedAt: '2026-11-10T22:41:00.000Z',
+      }),
+    )
     const problems: string[] = []
 
     const store = await SessionStore.open({ dir, onProblem: (m) => problems.push(m) })
 
-    expect(problems).toEqual([])
-    expect(store.list().map((s) => [s.id, s.started, s.unseen]).sort()).toEqual([
-      ['finished', true, true],
-      ['finished-again', true, true],
-      ['never-finished', true, false],
-      ['seen', true, false],
+    expect(store.list()).toEqual([])
+    expect(problems).toEqual([
+      `skipped ${path}: not a current session file: started: Invalid input: expected boolean, received undefined; unseen: Invalid input: expected boolean, received undefined; file: Unrecognized keys: "firstMessageSent", "seenAt"`,
     ])
   })
 

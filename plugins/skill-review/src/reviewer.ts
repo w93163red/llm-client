@@ -46,6 +46,17 @@ const LOG_LIMIT = 200
 const READ_ONLY_KINDS = new Set(['read', 'search', 'think', 'fetch'])
 const NON_INTERACTIVE_MODES = new Set(['headless', 'scheduled'])
 
+function shouldRestoreToolCalls(interruption: Interruption | null, style: ReviewLogEntry['style'], failed: boolean): boolean {
+  switch (interruption) {
+    case 'user-message':
+      return false
+    case 'agent-cancelled':
+      return true
+    case null:
+      return failed && style !== 'inline'
+  }
+}
+
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
@@ -357,9 +368,7 @@ export class Reviewer implements SkillReviewService {
     } catch (error) {
       failure = errorText(error)
     }
-    if (running.interruption !== 'user-message' && (running.interruption === 'agent-cancelled' || (failure !== null && style !== 'inline'))) {
-      tracker.restore(job.toolCalls)
-    }
+    if (shouldRestoreToolCalls(running.interruption, style, failure !== null)) tracker.restore(job.toolCalls)
     await this.#conclude(job, view, style, before, reply, failure, running.interruption)
   }
 

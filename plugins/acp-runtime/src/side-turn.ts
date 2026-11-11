@@ -92,8 +92,8 @@ export async function startSideTurn(adapter: Adapter, session: Session, options:
     events,
     done,
     cancel: () =>
-      adapter.agent.notify(methods.agent.session.cancel, { sessionId: sideId }).catch(async (error: unknown) => {
-        if ((await adapter.exitedSoon()) === undefined) throw error
+      adapter.agent.notify(methods.agent.session.cancel, { sessionId: sideId }).catch((error: unknown) => {
+        if (adapter.lostReason() === undefined) throw error
       }),
   }
 }

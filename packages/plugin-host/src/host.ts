@@ -209,11 +209,14 @@ export class PluginHost {
       }
       case 'timeout':
         this.#fail(entry, { code: 'apply-timeout', message: `apply did not finish within ${String(this.#applyTimeoutMs)} ms` })
-        // dispose() waits for the hung apply, so the host drops the slot entries itself.
-        this.#slots.removePlugin(entry.name)
-        void fiber.dispose()
+        this.#dropSlotsNowAndDisposeInBackground(entry.name, fiber)
         return
     }
+  }
+
+  #dropSlotsNowAndDisposeInBackground(plugin: PluginName, fiber: Fiber): void {
+    this.#slots.removePlugin(plugin)
+    void fiber.dispose()
   }
 
   #contextFor(entry: Entry, ctx: Context): PluginContext {

@@ -409,7 +409,7 @@ export class SessionService {
   }
 
   async #explainFailure(adapter: Adapter, error: unknown): Promise<{ message: string; source: 'prompt' | 'agent' }> {
-    const exit = await adapter.exitedSoon()
+    const exit = await adapter.lostReason()
     if (exit !== undefined) return { message: exit, source: 'agent' }
     return { message: error instanceof Error ? error.message : String(error), source: 'prompt' }
   }
