@@ -16,7 +16,7 @@ export {
   SlotResponse,
   SyncedFrame,
 } from './api.ts'
-export { AgentCapabilities, AgentId, AgentRegistryEntry, StrictMode } from './agents.ts'
+export { AgentCapabilities, AgentId, AgentRegistryEntry, StrictMode, supportsFork } from './agents.ts'
 export { Epoch, formatCursor, newEpoch, parseCursor, resolveCursor } from './cursor.ts'
 export type { Cursor, CursorResolution } from './cursor.ts'
 export { BundlePath, Grants, HostApiVersion, PluginManifest, PluginName, ServiceName } from './manifest.ts'

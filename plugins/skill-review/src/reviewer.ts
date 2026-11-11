@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AgentRegistry, SessionService, SideTurn } from '@mishu/acp-runtime'
-import type { AgentId, PermissionOptionKind, SessionView, TranscriptEvent } from '@mishu/protocol'
+import { supportsFork } from '@mishu/protocol'
+import type { PermissionOptionKind, SessionView, TranscriptEvent } from '@mishu/protocol'
 import { ReviewLogEntry } from './service.ts'
 import type { OutcomeKind, ReviewState, SkillReviewService, SkillRow } from './service.ts'
 import { judge, loadRegistry, saveRegistry, skillOf, snapshot } from './library.ts'
@@ -253,11 +254,6 @@ export class Reviewer implements SkillReviewService {
     return this.#sessions.list().some((s) => s.status === 'running' || s.status === 'needs-permission')
   }
 
-  #forkable(agent: AgentId): boolean {
-    const fork = this.#agents.get(agent)?.capabilities?.sessionCapabilities?.fork
-    return fork !== undefined && fork !== null
-  }
-
   #pump(): void {
     if (this.#running !== null || this.#closed) return
     if (!this.#settings.enabled) {
@@ -307,7 +303,7 @@ export class Reviewer implements SkillReviewService {
     const tracker = this.#trackers.get(job.session)
     const running = this.#running
     if (!tracker || !running) return
-    const style: ReviewLogEntry['style'] = settings.style === 'inline' ? 'inline' : this.#forkable(view.agent) ? 'fork' : 'fresh'
+    const style: ReviewLogEntry['style'] = settings.style === 'inline' ? 'inline' : supportsFork(this.#agents.get(view.agent)?.capabilities) ? 'fork' : 'fresh'
     const before = await snapshot(settings.library)
     const marker = this.#sessions.events(job.session).length
     const prompt = buildReviewPrompt({

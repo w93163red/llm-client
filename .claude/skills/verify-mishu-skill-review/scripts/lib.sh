@@ -3,14 +3,14 @@ SKILL_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 REPO=$(cd "$SKILL_DIR/../../.." && pwd)
 STATE_DIR=$REPO/.scratch/verify-skill-review
 STATE=$STATE_DIR/current.env
-EVIDENCE_ROOT=${MISHU_VERIFY_EVIDENCE_ROOT:-/Users/ling/code/llm-client/.work/verify-evidence/skill-review}
+MAIN_CHECKOUT=$(dirname "$(git -C "$REPO" rev-parse --path-format=absolute --git-common-dir)")
+export EVIDENCE_ROOT=${MISHU_VERIFY_EVIDENCE_ROOT:-$MAIN_CHECKOUT/.work/verify-evidence/skill-review}
 
 load_state() {
   if [ ! -f "$STATE" ]; then
     echo "no verification run is active; start one with scripts/launch.sh" >&2
     exit 2
   fi
-  # shellcheck disable=SC1090
   . "$STATE"
 }
 

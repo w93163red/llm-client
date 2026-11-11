@@ -29,6 +29,11 @@ export const AgentCapabilities = z.looseObject({
 })
 export type AgentCapabilities = z.infer<typeof AgentCapabilities>
 
+export function supportsFork(capabilities: AgentCapabilities | undefined): boolean {
+  const fork = capabilities?.sessionCapabilities?.fork
+  return fork !== undefined && fork !== null
+}
+
 export const AgentRegistryEntry = z.object({
   id: AgentId,
   command: z.string().min(1),

@@ -1,6 +1,6 @@
 import { methods } from '@agentclientprotocol/sdk'
 import type { PermissionOption, RequestPermissionRequest, RequestPermissionResponse } from '@agentclientprotocol/sdk'
-import { TranscriptEvent } from '@mishu/protocol'
+import { supportsFork, TranscriptEvent } from '@mishu/protocol'
 import type { PermissionOptionKind, Session } from '@mishu/protocol'
 import { z } from 'zod'
 import type { Adapter } from './adapter.ts'
@@ -31,11 +31,6 @@ export interface SideTurn {
 const FORK_METHOD = 'session/fork'
 const ForkResponse = z.object({ sessionId: z.string().min(1) })
 
-export function canFork(adapter: Adapter): boolean {
-  const fork = adapter.capabilities.sessionCapabilities?.fork
-  return fork !== undefined && fork !== null
-}
-
 function answer(options: readonly PermissionOption[], kind: PermissionOptionKind): RequestPermissionResponse {
   const wanted = options.find((o) => o.kind === kind)
   const fallback = options.find((o) => o.kind === 'reject_once' || o.kind === 'reject_always')
@@ -47,7 +42,7 @@ export async function startSideTurn(adapter: Adapter, session: Session, options:
   const { agentSessionId } = session
   if (agentSessionId === undefined) throw new Error('session has no agent session')
   const forked = options.mode === 'fork'
-  if (forked && !canFork(adapter)) throw new Error(`${session.agent} does not support session/fork`)
+  if (forked && !supportsFork(adapter.capabilities)) throw new Error(`${session.agent} does not support session/fork`)
   const created = forked
     ? ForkResponse.parse(await adapter.agent.request(FORK_METHOD, { sessionId: agentSessionId, cwd: session.cwd, mcpServers: [] }))
     : await adapter.agent.request(methods.agent.session.new, { cwd: session.cwd, mcpServers: [] })
