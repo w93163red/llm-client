@@ -1,15 +1,16 @@
 import { spawn } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:net'
-import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { reserveFreePorts } from '../../../../scripts/verify/ports.ts'
 
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 
 interface CdpReply {
-  id: number
+  id?: number
+  method?: string
+  params?: unknown
   result?: unknown
   error?: { message: string }
 }
@@ -22,17 +23,6 @@ interface EvalResult {
 interface Box {
   x: number
   y: number
-}
-
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = createServer()
-    server.once('error', reject)
-    server.listen(0, '127.0.0.1', () => {
-      const { port } = server.address() as AddressInfo
-      server.close(() => { resolve(port) })
-    })
-  })
 }
 
 async function pageSocketUrl(port: number): Promise<string> {
@@ -52,11 +42,16 @@ export class Page {
   readonly #socket: WebSocket
   #nextId = 1
   readonly #pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>()
+  readonly events: { method: string; params: unknown }[] = []
 
   constructor(socket: WebSocket) {
     this.#socket = socket
     socket.addEventListener('message', (event) => {
       const message = JSON.parse(String(event.data)) as CdpReply
+      if (message.id === undefined) {
+        this.events.push({ method: message.method ?? '', params: message.params })
+        return
+      }
       const waiter = this.#pending.get(message.id)
       if (!waiter) return
       this.#pending.delete(message.id)
@@ -88,6 +83,13 @@ export class Page {
     await this.eval('window.__beforeReload = true')
     await this.send('Page.reload')
     await this.waitFor('window.__beforeReload === undefined && document.readyState === "complete"', 15000)
+  }
+
+  async goBack(): Promise<void> {
+    const { currentIndex, entries } = (await this.send('Page.getNavigationHistory')) as { currentIndex: number; entries: { id: number }[] }
+    const previous = entries[currentIndex - 1]
+    if (previous === undefined) throw new Error('goBack: there is no previous history entry')
+    await this.send('Page.navigateToHistoryEntry', { entryId: previous.id })
   }
 
   async waitFor(expression: string, timeoutMs = 10000): Promise<void> {
@@ -169,13 +171,19 @@ export interface Browser {
   stop: () => void
 }
 
-export async function launchChrome(options: { pidFile: string; width?: number; height?: number }): Promise<Browser> {
-  const { width = 1440, height = 900 } = options
-  const port = await freePort()
+export interface ChromeOptions {
+  width?: number
+  height?: number
+  backForwardCache?: boolean
+}
+
+export async function launchChrome(options: ChromeOptions & { pidFile: string }): Promise<Browser> {
+  const { width = 1440, height = 900, backForwardCache = false } = options
+  const [port = 0] = await reserveFreePorts(1)
   const profile = mkdtempSync(join(tmpdir(), 'mishu-verify-chrome-'))
   const child = spawn(
     CHROME,
-    ['--headless=new', `--remote-debugging-port=${String(port)}`, `--user-data-dir=${profile}`, `--window-size=${String(width)},${String(height)}`, '--hide-scrollbars', '--disable-features=BackForwardCache', 'about:blank'],
+    ['--headless=new', `--remote-debugging-port=${String(port)}`, `--user-data-dir=${profile}`, `--window-size=${String(width)},${String(height)}`, '--hide-scrollbars', ...(backForwardCache ? [] : ['--disable-features=BackForwardCache']), 'about:blank'],
     { stdio: 'ignore' },
   )
   writeFileSync(options.pidFile, String(child.pid))

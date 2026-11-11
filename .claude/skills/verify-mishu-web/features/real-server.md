@@ -8,7 +8,7 @@ The web app talks to `apps/server` over HTTP and SSE, with the fake ACP agent be
 - `edit` sends an edit prompt, answers the approval card with Allow once, and sees the tool row reach `completed`.
 - `shells` sends a background prompt. The fake agent emits an `execute` tool call with `rawInput.run_in_background`, and the Shells tab lists it.
 - `reload` reloads the page and sees the transcript again, replayed over SSE from the server.
-- `bfcache` wraps `EventSource` to track streams, fires `pagehide` and `pageshow` with `persisted: true`, and sees the stream close, then reopen with a replay that shows the transcript once.
+- `bfcache` navigates away from an open session and back with Chrome's history, in a Chrome that has the back/forward cache on, and sees the page restored with its JavaScript state, its stream closed on the way out and reopened with a replay that shows the transcript once.
 
 ## How to get to it (user POV)
 
@@ -24,13 +24,14 @@ Preconditions: `MISHU_VERIFY_MODE=real` (Vite and server) or `built` (server ser
 - **edit.** Prompt `edit notes.txt please`. `[data-testid="approval-card"]` appears, `[data-testid="permission-allow_once"]` is clicked, then `[data-testid="tool-row"]` has `data-status="completed"` and the text `Edited notes.txt` follows. The Review tab reads `1 file changed`.
 - **shells.** Prompt `start the watcher in the background`. `[data-testid="panel-tab-shells"]` reads `Shells1` and one `[data-testid="shell-row"]` contains `npm run watch`.
 - **reload.** `Page.reload`, then the same hash is open with one user bubble `pong` and one assistant text `pong`.
-- **bfcache.** `window.__streams` counts the open `EventSource`s: one while the session is open, zero after `pagehide`, one again after a persisted `pageshow`, with one user bubble and one assistant text. The events are dispatched, not a real back-forward navigation.
-- **Proof.** `real-pong/pong.png`, `real-edit/before-allow-once.png`, `real-edit/after-allow-once.png`, `real-shells/shells.png`, `real-reload/before-reload.png`, `real-reload/after-reload.png`, `real-bfcache/after-pageshow.png`.
+- **bfcache.** `drive.ts` starts a second Chrome for this scenario with the back/forward cache on (the shared Chrome has it off, see Gotchas). The page navigates to `/api/agents`, then `Page.navigateToHistoryEntry` goes back. Passing means no `Page.backForwardCacheNotUsed` event, a marker set before leaving still on `window`, the `pageshow` events `[false, true]`, `window.__streams` holding two `EventSource`s of which the first is closed, and one user bubble and one assistant text after the replay. A browser that never restores fails the first three.
+- **Proof.** `real-pong/pong.png`, `real-edit/before-allow-once.png`, `real-edit/after-allow-once.png`, `real-shells/shells.png`, `real-reload/before-reload.png`, `real-reload/after-reload.png`, `real-bfcache/after-restore.png`.
 
 ## Gotchas
 
 - Scenarios refuse to run in a mock run: they throw before touching the page.
 - The fake agent finishes a background shell at once, so the Shells row reads `done`, not running. The server forces `tool.end` when a turn ends.
+- The shared Chrome starts with `--disable-features=BackForwardCache`: pages kept in the cache leave their `EventSource` sockets open and starve the dev server's connections. Only `real-bfcache` gets a Chrome with the cache on, through the `chrome` option its module exports, and `cleanup.sh` stops it like the shared one.
 - Every launch uses its own data directory (`$RUN/data`), so sessions never leak between runs or into `~/.mishu`.
 
 Agent-to-agent flows against the real server are in [Agent comms](./agent-comms.md).

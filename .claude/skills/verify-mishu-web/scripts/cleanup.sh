@@ -9,11 +9,12 @@ port=$(field port)
 api_port=$(field apiPort)
 mode=$(field mode)
 
-if [ -f "$dir/chrome.pid" ]; then
-  chrome=$(cat "$dir/chrome.pid")
+for pidfile in "$dir"/chrome*.pid; do
+  [ -f "$pidfile" ] || continue
+  chrome=$(cat "$pidfile")
   kill "$chrome" 2>/dev/null && echo "stopped chrome $chrome"
-  rm -f "$dir/chrome.pid"
-fi
+  rm -f "$pidfile"
+done
 if kill -0 "$pid" 2>/dev/null; then
   kill -- "-$pid" 2>/dev/null
   echo "stopped server group $pid"

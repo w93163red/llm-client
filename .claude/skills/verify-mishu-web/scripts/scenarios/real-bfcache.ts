@@ -1,35 +1,43 @@
 import { startSessionFromWelcome } from '../scenario.ts'
 import type { Scenario } from '../scenario.ts'
 
-const TRACK_STREAMS = `(() => {
+export const chrome = { backForwardCache: true }
+
+const TRACK_PAGE = `(() => {
   const Native = window.EventSource
   window.__streams = []
+  window.__pageshows = []
   window.EventSource = class extends Native {
     constructor(...args) {
       super(...args)
       window.__streams.push(this)
     }
   }
+  window.addEventListener('pageshow', (event) => window.__pageshows.push(event.persisted))
 })()`
 const OPEN_STREAMS = 'window.__streams.filter((s) => s.readyState !== 2).length'
+const PONG = 'document.querySelector("[data-testid=assistant-text]")?.textContent === "pong"'
 
 export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   if (info.mode === 'mock') throw new Error('real-bfcache needs a real-server run: launch with MISHU_VERIFY_MODE=real or built')
+  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: TRACK_PAGE })
   await page.goto(`${base}?theme=light#/new`)
   await startSessionFromWelcome({ page, message: 'pong', folder: info.workspace, agent: 'fake' })
-  await page.waitFor('document.querySelector("[data-testid=assistant-text]")?.textContent === "pong"', 15000)
-
-  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: TRACK_STREAMS })
-  await page.reload()
-  await page.waitFor('document.querySelector("[data-testid=assistant-text]")?.textContent === "pong"', 15000)
+  await page.waitFor(PONG, 15000)
   check('an open session holds one event stream', (await page.eval<number>(OPEN_STREAMS)) === 1)
+  await page.eval('window.__sameDocument = true')
 
-  await page.eval('window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }))')
-  check('pagehide closes the event stream', (await page.eval<number>(OPEN_STREAMS)) === 0)
+  await page.goto(`${base}api/agents`)
+  await page.goBack()
+  await page.waitFor('!location.pathname.startsWith("/api/") && document.readyState === "complete"', 15000)
 
-  await page.eval('window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))')
-  await page.waitFor(`${OPEN_STREAMS} === 1 && document.querySelector("[data-testid=assistant-text]")?.textContent === "pong"`, 15000)
-  check('a persisted pageshow reopens one stream', (await page.eval<number>('window.__streams.length')) === 2 && (await page.eval<number>(OPEN_STREAMS)) === 1)
+  const notUsed = page.events.filter((event) => event.method === 'Page.backForwardCacheNotUsed')
+  check('Chrome restored the page from the back/forward cache', notUsed.length === 0, notUsed)
+  check('the restored page is the same document', await page.eval<boolean>('window.__sameDocument === true'))
+  const pageshows = await page.eval<boolean[]>('window.__pageshows')
+  check('the restore is a persisted pageshow', pageshows.length === 2 && pageshows[0] === false && pageshows[1] === true, pageshows)
+  await page.waitFor(`${OPEN_STREAMS} === 1 && ${PONG}`, 15000)
+  check('leaving closed the first stream and the restore opened a second', (await page.eval<number>('window.__streams.length')) === 2 && (await page.eval<number>('window.__streams[0].readyState')) === 2)
   check('the replay after the reopen shows the transcript once', (await page.count('[data-testid="user-bubble"]')) === 1 && (await page.count('[data-testid="assistant-text"]')) === 1)
-  await shot('after-pageshow')
+  await shot('after-restore')
 }
