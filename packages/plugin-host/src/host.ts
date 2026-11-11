@@ -5,7 +5,7 @@ import type { HostApiVersion, SlotName, SlotPayload } from '@mishu/protocol'
 import { checkHostApi, HOST_API } from './host-api.ts'
 import { canTransition } from './lifecycle.ts'
 import { checkedService } from './services.ts'
-import type { ServiceKey } from './services.ts'
+import type { ServiceKey, ServiceRef } from './services.ts'
 import { SlotRegistry } from './slots.ts'
 import type { SlotView } from './slots.ts'
 
@@ -27,8 +27,8 @@ export interface PluginContext {
 export interface BuiltinPlugin {
   readonly essential?: boolean
   readonly minHostApi?: HostApiVersion
-  readonly provides?: readonly ServiceKey<unknown>[]
-  readonly inject?: readonly ServiceKey<unknown>[]
+  readonly provides?: readonly ServiceRef[]
+  readonly inject?: readonly ServiceRef[]
   apply(ctx: PluginContext): void | Promise<void>
 }
 
@@ -83,7 +83,7 @@ function settle(fiber: PromiseLike<unknown>, ms: number): Promise<Settled> {
   })
 }
 
-function declares(keys: readonly ServiceKey<unknown>[] | undefined, name: string): boolean {
+function declares(keys: readonly ServiceRef[] | undefined, name: string): boolean {
   return (keys ?? []).some((key) => key.name === name)
 }
 

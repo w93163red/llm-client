@@ -1,4 +1,4 @@
-import { appendFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -128,10 +128,29 @@ describe('SessionStore', () => {
   })
 
   it('loads a session file written before started and unseen existed', async () => {
-    const current = Object.fromEntries(Object.entries(session('a')).filter(([key]) => key !== 'started' && key !== 'unseen'))
     const legacy = (id: string, extra: Record<string, unknown>) =>
-      writeFile(join(dir, 'sessions', `${id}.json`), JSON.stringify({ ...current, id, firstMessageSent: true, ...extra }))
-    await SessionStore.open({ dir })
+      writeFile(
+        join(dir, 'sessions', `${id}.json`),
+        JSON.stringify({
+          id,
+          agent: 'fake',
+          owner: 'ling',
+          cwd: '/work',
+          extraDirs: [],
+          appMode: 'default',
+          config: {},
+          title: id,
+          titleLocked: false,
+          firstMessageSent: true,
+          unsent: [],
+          gone: false,
+          archivedAt: null,
+          createdAt: '2026-11-10T22:41:00.000Z',
+          updatedAt: '2026-11-10T22:41:00.000Z',
+          ...extra,
+        }),
+      )
+    await mkdir(join(dir, 'sessions'), { recursive: true })
     await legacy('finished', { finishedAt: '2026-11-10T22:42:00.000Z' })
     await legacy('seen', { finishedAt: '2026-11-10T22:42:00.000Z', seenAt: '2026-11-10T22:42:00.000Z' })
     await legacy('finished-again', { finishedAt: '2026-11-10T22:43:00.000Z', seenAt: '2026-11-10T22:42:00.000Z' })

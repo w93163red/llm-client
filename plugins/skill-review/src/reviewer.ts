@@ -357,9 +357,10 @@ export class Reviewer implements SkillReviewService {
     } catch (error) {
       failure = errorText(error)
     }
-    const countLost = running.interruption === 'agent-cancelled' || (failure !== null && style !== 'inline')
-    if (countLost && running.interruption !== 'user-message') tracker.restore(job.toolCalls)
-    await this.#conclude(job, view, style, before, reply, failure, running.interruption !== null)
+    if (running.interruption !== 'user-message' && (running.interruption === 'agent-cancelled' || (failure !== null && style !== 'inline'))) {
+      tracker.restore(job.toolCalls)
+    }
+    await this.#conclude(job, view, style, before, reply, failure, running.interruption)
   }
 
   #decide(request: { toolKind: string | undefined; title: string; rawInput: unknown }): PermissionOptionKind {
@@ -368,7 +369,7 @@ export class Reviewer implements SkillReviewService {
     return text.includes(`${this.#settings.library}/`) ? 'allow_once' : 'reject_once'
   }
 
-  async #conclude(job: Job, view: SessionView, style: ReviewLogEntry['style'], before: Awaited<ReturnType<typeof snapshot>>, reply: string, failure: string | null, cancelled: boolean): Promise<void> {
+  async #conclude(job: Job, view: SessionView, style: ReviewLogEntry['style'], before: Awaited<ReturnType<typeof snapshot>>, reply: string, failure: string | null, interruption: Interruption | null): Promise<void> {
     const at = new Date(this.#clock()).toISOString()
     const id = randomUUID()
     const proposals = join(this.#dir, 'proposals', id)
@@ -389,7 +390,7 @@ export class Reviewer implements SkillReviewService {
       }
     }
     if (applied.length > 0) await this.#persistRegistry()
-    const outcome = failure !== null ? { kind: 'failed' as const, skills: [] } : cancelled ? { kind: 'cancelled' as const, skills: [] } : outcomeOf(judgement)
+    const outcome = failure !== null ? { kind: 'failed' as const, skills: [] } : interruption !== null ? { kind: 'cancelled' as const, skills: [] } : outcomeOf(judgement)
     const entry: ReviewLogEntry = {
       id,
       at,

@@ -64,7 +64,7 @@
   background: var(--switch-thumb); box-shadow: 0 1px 2px rgba(0, 0, 0, .15); transition: transform 120ms ease; corner-shape: round;
 }
 .switch:checked { background: var(--ink); }
-.switch:checked::after { transform: translateX(16px); background: light-dark(#fff, #151517); }
+.switch:checked::after { transform: translateX(16px); background: var(--bg-base); }
 .switch:disabled { opacity: .5; cursor: default; }
 
 .segmented { display: inline-flex; gap: 2px; padding: 4px; border-radius: var(--r-md); background: var(--hover); flex: none; }

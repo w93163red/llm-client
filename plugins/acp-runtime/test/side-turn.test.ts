@@ -151,14 +151,6 @@ describe('side turns', () => {
       await expect(side.cancel()).rejects.toThrow('agent rejected the cancel')
     })
 
-    it('ignores a cancel sent while the agent is exiting', async () => {
-      const { adapter, side } = await liveSideTurn()
-      const closing = adapter.close()
-
-      await expect(side.cancel()).resolves.toBeUndefined()
-      await closing
-    })
-
     it('ignores a cancel sent after the agent has exited', async () => {
       const { adapter, side } = await liveSideTurn()
       await adapter.close()

@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { REVIEW_DISPLAY } from '../src/prompt.ts'
 import { pause, removeDir, seedSession, startRig, tempDir, waitFor, writeText } from './helpers.ts'
 import type { Rig } from './helpers.ts'
 
@@ -77,7 +78,7 @@ describe('trigger threshold', () => {
     const id = await newSession(r)
 
     await say(r, id, 'tools 3')
-    await say(r, id, 'Skill review (automatic)')
+    await say(r, id, REVIEW_DISPLAY)
 
     expect(r.review.toolCalls(id)).toBe(3)
   })

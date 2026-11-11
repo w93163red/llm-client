@@ -1,20 +1,15 @@
 import { ServiceName } from '@mishu/protocol'
 
-export interface ServiceKey<T> {
+export interface ServiceRef {
   readonly name: string
+}
+
+export interface ServiceKey<T> extends ServiceRef {
   readonly accepts: (value: unknown) => value is T
 }
 
 export function defineService<T>(name: string, accepts: (value: unknown) => value is T): ServiceKey<T> {
   return { name: ServiceName.parse(name), accepts }
-}
-
-export function nameOnly(name: string): ServiceKey<object> {
-  return defineService(name, (value): value is object => typeof value === 'object' && value !== null)
-}
-
-export function hasMethods(value: unknown, names: readonly string[]): boolean {
-  return typeof value === 'object' && value !== null && names.every((name) => name in value && typeof Reflect.get(value, name) === 'function')
 }
 
 export function checkedService<T>(key: ServiceKey<T>, value: unknown): T | undefined {

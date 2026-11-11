@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { defineService, hasMethods, PluginHost } from '@mishu/plugin-host'
+import { defineService, PluginHost } from '@mishu/plugin-host'
 import type { BuiltinRegistry, PluginContext } from '@mishu/plugin-host'
 
 interface Greeter {
   greet(name: string): string
 }
 
-const GreeterService = defineService('greeter', (value): value is Greeter => hasMethods(value, ['greet']))
+const isGreeter = (value: unknown): value is Greeter => typeof value === 'object' && value !== null && 'greet' in value && typeof value.greet === 'function'
+
+const GreeterService = defineService('greeter', isGreeter)
 
 const hosts: PluginHost[] = []
 
@@ -80,7 +82,7 @@ describe('PluginHost service()', () => {
     await host.boot()
 
     expect(host.service(GreeterService)?.greet('Ling')).toBe('hello Ling')
-    expect(host.service(defineService('other', (value): value is Greeter => hasMethods(value, ['greet'])))).toBeUndefined()
+    expect(host.service(defineService('other', isGreeter))).toBeUndefined()
   })
 
   it('returns undefined again once the provider is disposed', async () => {

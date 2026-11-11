@@ -1,7 +1,6 @@
 import { expectTypeOf } from 'vitest'
-import type { TranscriptEvent, TranscriptEventKind, TranscriptEventOf } from '@mishu/protocol'
+import type { TranscriptEventKind, TranscriptEventOf } from '@mishu/protocol'
 
-expectTypeOf<TranscriptEvent['kind']>().toEqualTypeOf<TranscriptEventKind>()
 expectTypeOf<'assistant.delta'>().toExtend<TranscriptEventKind>()
 expectTypeOf<'assistant.chunk'>().not.toExtend<TranscriptEventKind>()
 

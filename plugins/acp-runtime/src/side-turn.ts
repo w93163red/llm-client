@@ -3,7 +3,6 @@ import type { PermissionOption, RequestPermissionRequest, RequestPermissionRespo
 import { supportsFork, TranscriptEvent } from '@mishu/protocol'
 import type { PermissionOptionKind, Session } from '@mishu/protocol'
 import { z } from 'zod'
-import { EXIT_GRACE_MS } from './adapter.ts'
 import type { Adapter } from './adapter.ts'
 import { UpdateMapper } from './mapper.ts'
 
@@ -94,7 +93,7 @@ export async function startSideTurn(adapter: Adapter, session: Session, options:
     done,
     cancel: () =>
       adapter.agent.notify(methods.agent.session.cancel, { sessionId: sideId }).catch(async (error: unknown) => {
-        if ((await adapter.exitedWithin(EXIT_GRACE_MS)) === undefined) throw error
+        if ((await adapter.exitedSoon()) === undefined) throw error
       }),
   }
 }

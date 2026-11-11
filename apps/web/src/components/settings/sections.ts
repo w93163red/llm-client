@@ -18,8 +18,10 @@ export interface SettingsPage {
   readonly Section: ComponentType<SectionProps>
 }
 
+const SKILLS_SECTION = 'skill-review/self-improvement'
+
 const SECTIONS: Readonly<Record<string, ComponentType<SectionProps>>> = {
-  'skill-review/self-improvement': SkillsSettings,
+  [SKILLS_SECTION]: SkillsSettings,
 }
 
 const ICONS: Readonly<Record<string, LucideIcon>> = {
@@ -29,7 +31,7 @@ const ICONS: Readonly<Record<string, LucideIcon>> = {
 const PageField = z.object({ page: z.object({ id: z.string().min(1), label: z.string().min(1), icon: z.string().optional() }) })
 
 export function skillsPageId(entries: readonly SlotEntryView[]): string | null {
-  return settingsPages(entries).find((page) => page.Section === SkillsSettings)?.id ?? null
+  return settingsPages(entries).find((page) => `${page.entry.plugin}/${page.entry.id}` === SKILLS_SECTION)?.id ?? null
 }
 
 export function settingsPages(entries: readonly SlotEntryView[]): SettingsPage[] {

@@ -20,7 +20,7 @@ interface Entry {
   readonly listeners: Set<Listener>
 }
 
-const StoredFields = z.object({
+const StoredSession = z.looseObject({
   started: z.boolean().optional(),
   firstMessageSent: z.boolean().optional(),
   unseen: z.boolean().optional(),
@@ -28,11 +28,11 @@ const StoredFields = z.object({
   finishedAt: IsoTime.optional(),
 })
 
-export function parseStoredSession(raw: unknown): Session {
-  const stored = StoredFields.parse(raw)
+function parseStoredSession(raw: unknown): Session {
+  const stored = StoredSession.parse(raw)
   const unseenByTimes = stored.finishedAt !== undefined && (stored.seenAt === undefined || stored.finishedAt > stored.seenAt)
   return Session.parse({
-    ...z.record(z.string(), z.unknown()).parse(raw),
+    ...stored,
     started: stored.started ?? stored.firstMessageSent,
     unseen: stored.unseen ?? unseenByTimes,
   })

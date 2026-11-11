@@ -17,7 +17,7 @@ import type {
   TranscriptEvent,
   UserOrigin,
 } from '@mishu/protocol'
-import { Adapter, EXIT_GRACE_MS } from './adapter.ts'
+import { Adapter } from './adapter.ts'
 import type { SessionSink } from './adapter.ts'
 import type { AgentRegistry } from './agents.ts'
 import type { McpServerRegistry, McpSessionInfo } from './mcp.ts'
@@ -409,7 +409,7 @@ export class SessionService {
   }
 
   async #explainFailure(adapter: Adapter, error: unknown): Promise<{ message: string; source: 'prompt' | 'agent' }> {
-    const exit = await adapter.exitedWithin(EXIT_GRACE_MS)
+    const exit = await adapter.exitedSoon()
     if (exit !== undefined) return { message: exit, source: 'agent' }
     return { message: error instanceof Error ? error.message : String(error), source: 'prompt' }
   }

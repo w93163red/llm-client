@@ -6,7 +6,6 @@ import { PluginHost } from './host.ts'
 import type { BuiltinPlugin, PluginContext, PluginStatus } from './host.ts'
 import type { PluginState } from './lifecycle.ts'
 import { readPluginManifest } from './manifest.ts'
-import { nameOnly } from './services.ts'
 
 export type FolderErrorCode = 'not-bundle' | 'invalid-manifest' | 'entry-unloadable' | 'entry-invalid' | 'duplicate-name'
 
@@ -72,8 +71,8 @@ async function loadFolder(dir: string, caps: Grants, startOrder: string[]): Prom
   const plugin: BuiltinPlugin = {
     essential: entry.essential === true,
     ...(mishu.minHostApi === undefined ? {} : { minHostApi: mishu.minHostApi }),
-    provides: (mishu.builtin?.provides ?? []).map(nameOnly),
-    inject: (mishu.builtin?.inject ?? []).map(nameOnly),
+    provides: (mishu.builtin?.provides ?? []).map((name) => ({ name })),
+    inject: (mishu.builtin?.inject ?? []).map((name) => ({ name })),
     apply: (ctx: PluginContext) => {
       startOrder.push(name)
       return entry.apply(ctx)

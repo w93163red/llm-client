@@ -1,6 +1,6 @@
-import { nameOnly } from '@mishu/plugin-host'
+import { defineService } from '@mishu/plugin-host'
 
-const Greeter = nameOnly('greeter')
+const Greeter = defineService('greeter', (value) => typeof value === 'object' && value !== null && typeof value.greet === 'function')
 
 export default {
   apply(ctx) {

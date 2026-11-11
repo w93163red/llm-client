@@ -56,7 +56,7 @@
   --scroll-thumb-hover: light-dark(#d4d4d4, #545557);
 
   --info: light-dark(#4176e6, #5686fe);
-  --info-hover: light-dark(#7aaaff, #7aaaff);
+  --info-hover: #7aaaff;
   --link: light-dark(#4176e6, #7aaaff);
   --business: light-dark(#4176e6, #7aaaff);
   --business-tertiary: light-dark(#e4edfd, #34415b);
