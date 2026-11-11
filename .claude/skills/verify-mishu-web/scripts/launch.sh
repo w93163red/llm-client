@@ -2,11 +2,12 @@
 set -euo pipefail
 
 repo=$(git rev-parse --show-toplevel)
-common=$(cd "$(git rev-parse --git-common-dir)/.." && pwd)
+common=$(cd "$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)
 root=${MISHU_VERIFY_EVIDENCE:-$common/.work/verify-evidence/web}
 mode=${MISHU_VERIFY_MODE:-mock}
-port=${MISHU_WEB_PORT:-5173}
-api_port=${MISHU_PORT:-4317}
+read -r free_web free_api < <(node "$(dirname "$0")/free-port.ts" 2)
+port=${MISHU_WEB_PORT:-$free_web}
+api_port=${MISHU_PORT:-$free_api}
 run=$(date +%Y%m%d-%H%M%S)-$mode
 dir=$root/$run
 

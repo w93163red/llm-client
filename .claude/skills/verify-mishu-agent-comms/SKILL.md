@@ -46,7 +46,7 @@ Each flow creates its own sessions through `POST /api/sessions`, prompts them th
 
 ## Evidence
 
-Evidence goes to `/Users/ling/code/llm-client/.work/verify-evidence/agent-comms/<timestamp>/` (override the root with `MISHU_VERIFY_EVIDENCE_ROOT`): one request, status and response file per call, `sse-*.txt` transcripts, `drive-summary.txt`, `server.log`. Proof standards:
+Evidence goes to `<main checkout>/.work/verify-evidence/agent-comms/<timestamp>/` (override the root with `MISHU_VERIFY_EVIDENCE_ROOT`): one request, status and response file per call, `sse-*.txt` transcripts, `drive-summary.txt`, `server.log`. Proof standards:
 
 - Use public routes only. Never write into the data dir or call the runtime from a script.
 - Prove an action by the resulting state: a handoff by the caller's final assistant text and the team tree, a queued message by `GET /api/comms/messages`, not by the 202 alone.

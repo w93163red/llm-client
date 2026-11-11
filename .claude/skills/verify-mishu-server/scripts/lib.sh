@@ -3,7 +3,8 @@ SKILL_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 REPO=$(cd "$SKILL_DIR/../../.." && pwd)
 STATE_DIR=$REPO/.scratch/verify-server
 STATE=$STATE_DIR/current.env
-EVIDENCE_ROOT=${MISHU_VERIFY_EVIDENCE_ROOT:-/Users/ling/code/llm-client/.work/verify-evidence/server}
+COMMON=$(cd "$(git -C "$REPO" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)
+EVIDENCE_ROOT=${MISHU_VERIFY_EVIDENCE_ROOT:-$COMMON/.work/verify-evidence/server}
 
 load_state() {
   if [ ! -f "$STATE" ]; then

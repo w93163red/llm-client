@@ -8,7 +8,7 @@ description: Drive the Mishu web UI (apps/web, Vite + React) in headless Chrome,
 The surface is a single-page app. A run has one of three modes, chosen at launch with `MISHU_VERIFY_MODE`:
 
 - `mock` (default): Vite dev server, and every URL carries `?mock=1` so the in-browser mock backend answers. It scripts the mockup scenario: a running Claude Code session with subagents, one session waiting for approval, background shells.
-- `real`: `npm run dev`, which starts `apps/server` with the fake ACP agent (`MISHU_PORT`, default 4317) and the Vite dev server (`MISHU_WEB_PORT`, default 5173) with `/api` proxied. No `?mock=1`.
+- `real`: `npm run dev`, which starts `apps/server` with the fake ACP agent (`MISHU_PORT`) and the Vite dev server (`MISHU_WEB_PORT`) with `/api` proxied. No `?mock=1`.
 - `built`: `npm run start`, where `apps/server` serves `apps/web/dist` and the API on one port (`MISHU_PORT`). The launcher builds the web app first.
 
 Real runs use an empty data directory under the run directory and a `workspace` folder the scenarios type into the welcome screen.
@@ -18,19 +18,14 @@ All commands run from the repo root (or worktree root). Evidence goes to `<main 
 ## Launch
 
 ```bash
-export MISHU_WEB_PORT=5199
 RUN=$(.claude/skills/verify-mishu-web/scripts/launch.sh)
 
-export MISHU_WEB_PORT=5199 MISHU_PORT=4399 MISHU_VERIFY_MODE=real
-RUN=$(.claude/skills/verify-mishu-web/scripts/launch.sh)
+RUN=$(MISHU_VERIFY_MODE=real .claude/skills/verify-mishu-web/scripts/launch.sh)
 
-export MISHU_PORT=4399 MISHU_VERIFY_MODE=built
-RUN=$(.claude/skills/verify-mishu-web/scripts/launch.sh)
+RUN=$(MISHU_VERIFY_MODE=built .claude/skills/verify-mishu-web/scripts/launch.sh)
 ```
 
-The first block is a mock run, the second a real run, the third a built run. Use one at a time.
-
-`launch.sh` refuses to start when a port already has a listener it did not start. It runs the mode's npm script in its own process group, waits until `GET /` answers, writes `run.json` (pid, ports, mode, workspace, LAN address) into the run directory and prints that directory as the last line. It also prints the local and LAN URLs to stderr. Open the printed URL yourself to look at the app.
+The first block is a mock run, the second a real run, the third a built run. `launch.sh` picks free ports itself, so runs in other worktrees do not collide; read them from `$RUN/run.json` or the URLs it prints. Set `MISHU_WEB_PORT` or `MISHU_PORT` only to pin one on purpose. `launch.sh` refuses to start when a pinned port already has a listener it did not start. It runs the mode's npm script in its own process group, waits until `GET /` answers, writes `run.json` (pid, ports, mode, workspace, LAN address) into the run directory and prints that directory as the last line. It also prints the local and LAN URLs to stderr. Open the printed URL yourself to look at the app.
 
 ## Doctor
 
@@ -82,7 +77,6 @@ Stops Chrome (by the pid in `chrome.pid`, only if a drive crashed) and the launc
 ## Gotchas
 
 - The mock stream timers run in the browser, so a screenshot taken 1 to 2 seconds after load shows the paragraph mid-stream. Scenarios wait for the text they assert on.
-- Do not run two verifications on the same port. `launch.sh` exits 2 when it sees a foreign listener.
 - `drive.ts` needs Node 24 or later (type stripping and global `WebSocket`).
 - `real-skill-review` changes the threshold to 2 and writes the fake agent's plan file (`plan` in `run.json`); run it once per launch.
 - Never pick Claude Code, Codex or OpenCode in a real run: the registry marks them installed when `npx` is on PATH, and they would start a real agent. The scenarios always pick `fake`.
