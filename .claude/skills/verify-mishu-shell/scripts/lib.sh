@@ -12,7 +12,6 @@ load_state() {
     echo "no verification run is active; start one with scripts/launch.sh" >&2
     exit 2
   fi
-  # shellcheck disable=SC1090
   . "$STATE"
 }
 
