@@ -1,0 +1,163 @@
+import { ArrowUp, Check, ChevronDown, Folder } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import type { KeyboardEvent } from 'react'
+import type { AgentId, AgentInfo, SessionView } from '@mishu/protocol'
+import type { Api } from '../api/client.ts'
+import { cx } from '../lib/cx.ts'
+import { AGENT_NAMES } from '../sessions/agents.ts'
+import { agentDetail, cwdProblem, newSessionDefaults } from '../sessions/newSession.ts'
+import { AgentTile } from './AgentTile.tsx'
+import styles from './NewSession.module.css'
+
+export interface NewSessionProps {
+  api: Api
+  sessions: readonly SessionView[]
+  onCreated: (session: SessionView) => void
+}
+
+export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
+  const [agents, setAgents] = useState<readonly AgentInfo[] | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [pickedAgent, setPickedAgent] = useState<AgentId | null>(null)
+  const [typedCwd, setTypedCwd] = useState<string | null>(null)
+  const [text, setText] = useState('')
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState<string | null>(null)
+  const created = useRef<SessionView | null>(null)
+
+  useEffect(() => {
+    let current = true
+    api.listAgents().then(
+      (loaded) => { if (current) setAgents(loaded) },
+      (error: unknown) => { if (current) setLoadError(error instanceof Error ? error.message : 'Could not load the agents.') },
+    )
+    return () => { current = false }
+  }, [api])
+
+  const defaults = agents === null ? null : newSessionDefaults(sessions, agents)
+  const agent = pickedAgent ?? defaults?.agent ?? null
+  const cwd = typedCwd ?? defaults?.cwd ?? ''
+  const chosen = agents?.find((entry) => entry.id === agent)
+  const folderProblem = cwdProblem(cwd)
+  const message = text.trim()
+  const canSend = !busy && chosen !== undefined && folderProblem === null && message !== ''
+
+  const send = async () => {
+    if (!canSend) return
+    setBusy(true)
+    setFailure(null)
+    try {
+      created.current ??= await api.createSession({ agent: chosen.id, cwd: cwd.trim() })
+      await api.prompt(created.current.id, message)
+      onCreated(created.current)
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'The server refused the request.'
+      setFailure(created.current === null ? `Could not start the session: ${reason}` : `The session was created but the message was not sent: ${reason}`)
+      setBusy(false)
+    }
+  }
+
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault()
+      void send()
+    }
+  }
+
+  return (
+    <div className={styles['stage']} data-testid="new-session">
+      <div className={styles['hero']}>
+        <div className={styles['title']}>
+          <div className={styles['mark']}>
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+              <path d="M6.2 12.5 9.2 3.5" />
+              <path d="M9.6 12.5l2.2-6.5" />
+            </svg>
+          </div>
+          <h1>Mishu</h1>
+          <span className={styles['cap']}>alpha</span>
+        </div>
+
+        <label className={styles['ws']}>
+          <Folder />
+          <input
+            className={styles['cwd']}
+            aria-label="Folder"
+            placeholder="/absolute/path/to/your/project"
+            spellCheck={false}
+            value={cwd}
+            disabled={created.current !== null}
+            onChange={(event) => { setTypedCwd(event.target.value) }}
+          />
+        </label>
+
+        <div className={styles['composer']}>
+          <textarea
+            className={styles['editor']}
+            aria-label="Message"
+            placeholder="Describe the task"
+            rows={2}
+            value={text}
+            onChange={(event) => { setText(event.target.value) }}
+            onKeyDown={onKeyDown}
+          />
+          {(failure ?? loadError) !== null && <div className={styles['failure']} role="alert">{failure ?? loadError}</div>}
+          {folderProblem !== null && cwd !== '' && <div className={styles['failure']}>{folderProblem}</div>}
+          <div className={styles['bar']}>
+            <button
+              type="button"
+              className={cx(styles['chip'], menuOpen && styles['open'])}
+              title="Agent"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              data-testid="agent-picker"
+              disabled={created.current !== null}
+              onClick={() => { setMenuOpen(!menuOpen) }}
+            >
+              {chosen !== undefined && <AgentTile agent={chosen.id} />}
+              {chosen === undefined ? 'No agent available' : AGENT_NAMES[chosen.id]}
+              <ChevronDown className={styles['chev']} />
+            </button>
+            <span className={styles['spacer']} />
+            <button type="button" className={styles['send']} aria-label="Send" title="Send" data-testid="start-button" disabled={!canSend} onClick={() => void send()}>
+              <ArrowUp />
+            </button>
+          </div>
+
+          {menuOpen && agents !== null && (
+            <div className={styles['menu']} role="menu" aria-label="Agent">
+              <div className={styles['menuLabel']}>Run this session with</div>
+              {agents.map((entry) => (
+                <button
+                  key={entry.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={entry.id === agent}
+                  aria-disabled={!entry.installed}
+                  className={cx(styles['item'], !entry.installed && styles['missing'])}
+                  data-testid={`agent-option-${entry.id}`}
+                  onClick={() => {
+                    if (!entry.installed) return
+                    setPickedAgent(entry.id)
+                    setMenuOpen(false)
+                  }}
+                >
+                  <AgentTile agent={entry.id} />
+                  <span className={styles['who']}>
+                    <span className={styles['nm']}>
+                      {AGENT_NAMES[entry.id]}
+                      {!entry.installed && <span className={styles['tag']}>Not installed</span>}
+                    </span>
+                    <span className={styles['sub']}>{agentDetail(entry)}</span>
+                  </span>
+                  {entry.id === agent && <Check className={styles['check']} />}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

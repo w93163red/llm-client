@@ -118,6 +118,22 @@ describe('fake agent', () => {
     expect(stop).toBe('end_turn')
   })
 
+  it('starts a background shell as an execute tool call with run_in_background set', async () => {
+    const h = start()
+    const id = await h.newSession()
+
+    const stop = await h.prompt(id, 'run it in the background')
+
+    expect(stop).toBe('end_turn')
+    expect(h.updates.find((u) => u.sessionUpdate === 'tool_call')).toMatchObject({
+      kind: 'execute',
+      title: 'npm run watch',
+      rawInput: { command: 'npm run watch', run_in_background: true },
+    })
+    expect(h.updates.filter((u) => u.sessionUpdate === 'tool_call_update').map((u) => u.status)).toEqual(['completed'])
+    expect(textOf(h.updates, 'agent_message_chunk')).toBe('Started a background shell')
+  })
+
   it('stops a slow prompt with "cancelled" when session/cancel arrives', async () => {
     const h = start()
     const id = await h.newSession()

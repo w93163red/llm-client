@@ -11,6 +11,9 @@
     "node": ">=24"
   },
   "scripts": {
+    "dev": "node scripts/dev.ts",
+    "start": "npm -w apps/web run build && MISHU_WEB_DIR=apps/web/dist node apps/server/src/main.ts",
+    "start:lan": "MISHU_HOST=0.0.0.0 npm run start",
     "dev:server": "MISHU_DEV_FAKE_AGENT=1 node apps/server/src/main.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json && npm -w apps/web run typecheck",

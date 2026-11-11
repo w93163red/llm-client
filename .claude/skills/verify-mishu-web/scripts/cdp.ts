@@ -84,6 +84,12 @@ export class Page {
     await this.waitFor('document.readyState === "complete"', 15000)
   }
 
+  async reload(): Promise<void> {
+    await this.eval('window.__beforeReload = true')
+    await this.send('Page.reload')
+    await this.waitFor('window.__beforeReload === undefined && document.readyState === "complete"', 15000)
+  }
+
   async waitFor(expression: string, timeoutMs = 10000): Promise<void> {
     const deadline = Date.now() + timeoutMs
     for (;;) {
@@ -129,6 +135,12 @@ export class Page {
 
   async type(selector: string, text: string): Promise<void> {
     await this.click(selector)
+    await this.send('Input.insertText', { text })
+  }
+
+  async replaceText(selector: string, text: string): Promise<void> {
+    await this.click(selector)
+    await this.eval(`document.querySelector(${JSON.stringify(selector)}).select()`)
     await this.send('Input.insertText', { text })
   }
 

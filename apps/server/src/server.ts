@@ -18,6 +18,7 @@ import { builtins } from './builtins.ts'
 import { HttpError, readJson, sendError, sendJson } from './http.ts'
 import { Router } from './router.ts'
 import { serveEvents } from './sse.ts'
+import { serveStatic } from './static.ts'
 
 export interface MishuServerOptions {
   readonly dataDir: string
@@ -26,6 +27,7 @@ export interface MishuServerOptions {
   readonly env?: NodeJS.ProcessEnv
   readonly heartbeatMs?: number
   readonly builtins?: BuiltinRegistry
+  readonly webDir?: string | undefined
 }
 
 export interface MishuServer {
@@ -134,8 +136,9 @@ export async function createMishuServer(options: MishuServerOptions): Promise<Mi
 
   const server: Server = createServer((req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? '/', 'http://localhost')
-    router
-      .dispatch(req, res, url)
+    const { webDir } = options
+    const dispatched = webDir === undefined || url.pathname.startsWith('/api/') ? router.dispatch(req, res, url) : serveStatic(req, res, url.pathname, webDir)
+    dispatched
       .catch((error: unknown) => {
         if (res.headersSent) {
           res.destroy()

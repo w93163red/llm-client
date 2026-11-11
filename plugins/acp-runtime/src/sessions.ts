@@ -23,6 +23,7 @@ import { UpdateMapper } from './mapper.ts'
 import { nextStatus } from './status.ts'
 import type { LiveInput } from './status.ts'
 import type { SessionStore } from './store.ts'
+import { titleFromPrompt } from './title.ts'
 
 export class SessionError extends Error {
   readonly code: Exclude<ApiErrorCode, 'internal'>
@@ -48,6 +49,7 @@ interface PendingPermission {
 interface Live {
   readonly id: string
   status: LiveStatus
+  runningSince: string | null
   adapter: Adapter | null
   readonly mapper: UpdateMapper
   readonly pending: Map<string, PendingPermission>
@@ -173,7 +175,9 @@ export class SessionService {
     const adapter = live.adapter
     if (adapter === null || session.agentSessionId === undefined) throw new SessionError('conflict', 'session has no live agent')
     this.#transition(live, 'prompt')
-    this.#update(id, { firstMessageSent: true })
+    live.runningSince = this.#iso()
+    const retitle = !session.titleLocked && !session.firstMessageSent && titleFromPrompt(text) !== ''
+    this.#update(id, { firstMessageSent: true, ...(retitle ? { title: titleFromPrompt(text) } : {}) })
     this.#append(id, [{ kind: 'user', id: randomUUID(), text, images: [] }, { kind: 'status', status: { state: 'running' } }])
     const agentSessionId = session.agentSessionId
     const done = adapter.agent
@@ -241,7 +245,7 @@ export class SessionService {
   }
 
   #freshLive(id: string): Live {
-    return { id, status: 'closed', adapter: null, mapper: new UpdateMapper(this.#clock), pending: new Map(), detach: null, opening: null }
+    return { id, status: 'closed', runningSince: null, adapter: null, mapper: new UpdateMapper(this.#clock), pending: new Map(), detach: null, opening: null }
   }
 
   #find(id: string): { session: Session; live: Live } {
@@ -252,9 +256,11 @@ export class SessionService {
   }
 
   #view(session: Session): SessionView {
-    const status = this.#live.get(session.id)?.status ?? 'closed'
+    const live = this.#live.get(session.id)
+    const status = live?.status ?? 'closed'
     const unseen = session.finishedAt !== undefined && (session.seenAt === undefined || session.finishedAt > session.seenAt)
-    return { ...session, status, unseen }
+    const busy = status === 'running' || status === 'needs-permission'
+    return { ...session, status, unseen, ...(busy && live?.runningSince ? { runningSince: live.runningSince } : {}) }
   }
 
   #iso(): string {

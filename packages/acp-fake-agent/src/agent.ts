@@ -207,6 +207,14 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', rawOutput: 'x'.repeat(2500) }, true)
       return 'end_turn'
     }
+    if (lower.includes('background')) {
+      const toolCallId = `t-${randomUUID()}`
+      const rawInput = { command: 'npm run watch', run_in_background: true }
+      await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId, title: 'npm run watch', kind: 'execute', status: 'in_progress', rawInput }, true)
+      await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', rawOutput: 'watching for changes' }, true)
+      await say(client, sessionId, 'Started a background shell')
+      return 'end_turn'
+    }
     if (lower.includes('orphan')) {
       const toolCallId = `t-${randomUUID()}`
       await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId, title: 'Never finishes', kind: 'execute', status: 'in_progress' }, true)

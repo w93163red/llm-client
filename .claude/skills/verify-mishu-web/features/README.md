@@ -5,7 +5,8 @@ This directory is the maintained source for verifying the user-facing behavior o
 ## Baseline preconditions
 
 - Launch with `scripts/launch.sh` and require `scripts/doctor.sh` to exit 0.
-- Every URL carries `?mock=1`. The mock backend seeds the same sessions on each page load.
+- Mock runs (the default): every URL carries `?mock=1`. The mock backend seeds the same sessions on each page load.
+- Real-server runs (`MISHU_VERIFY_MODE=real` or `built`): no `?mock=1`. The server starts with the fake ACP agent and an empty, throwaway data directory.
 - Never drive an instance this run did not start.
 
 ## Driving conventions
@@ -31,5 +32,7 @@ Each feature file starts with an H1 and one paragraph. It then uses exactly four
 - [Active list](./active-list.md) covers ordering, the second line and opening a session from a row.
 - [Streaming chat](./streaming-chat.md) covers streamed markdown, tool rows, the working row and sending a message.
 - [Approval card](./approval-card.md) covers the permission card replacing the composer and answering it.
+- [New session](./new-session.md) covers the welcome screen: folder, agent picker with not-installed agents disabled, first message.
+- [Real server end to end](./real-server.md) covers pong, edit with approval, background shells and reload replay against `apps/server`.
 - [Right panel tabs](./panel-tabs.md) covers slot-fed tabs, subagent transcript tabs and closing the panel.
 - [Theme](./theme.md) covers light, dark, system and persistence.

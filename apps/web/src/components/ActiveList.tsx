@@ -1,4 +1,4 @@
-import type { SessionSummary } from '../api/types.ts'
+import type { SessionView } from '@mishu/protocol'
 import { formatCompact, secondsBetween } from '../lib/format.ts'
 import { cx } from '../lib/cx.ts'
 import { activeGroup, activeSessions, activeSubtitle } from '../sessions/active.ts'
@@ -14,7 +14,7 @@ const TITLES: Record<ActiveGroup, string> = {
   unseen: 'Finished, not opened yet',
 }
 
-function statusText(session: SessionSummary, group: ActiveGroup, now: number): { text: string; tone: 'warn' | 'err' | null } {
+function statusText(session: SessionView, group: ActiveGroup, now: number): { text: string; tone: 'warn' | 'err' | null } {
   if (group === 'needs-you') return { text: 'needs you', tone: 'warn' }
   if (group === 'running') {
     return { text: session.runningSince === undefined ? '' : formatCompact(secondsBetween(session.runningSince, now)), tone: null }
@@ -23,7 +23,7 @@ function statusText(session: SessionSummary, group: ActiveGroup, now: number): {
 }
 
 export interface ActiveListProps {
-  sessions: readonly SessionSummary[]
+  sessions: readonly SessionView[]
   selectedId: string | null
   now: number
   onSelect: (id: string) => void

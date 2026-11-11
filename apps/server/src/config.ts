@@ -5,6 +5,7 @@ export interface ServerConfig {
   readonly dataDir: string
   readonly host: string
   readonly port: number
+  readonly webDir: string | undefined
 }
 
 export function resolveConfig(env: NodeJS.ProcessEnv, home: string = homedir()): ServerConfig {
@@ -15,5 +16,6 @@ export function resolveConfig(env: NodeJS.ProcessEnv, home: string = homedir()):
     dataDir: env['MISHU_DATA_DIR'] || join(home, '.mishu'),
     host: env['MISHU_HOST'] || '127.0.0.1',
     port,
+    webDir: env['MISHU_WEB_DIR'] || undefined,
   }
 }
