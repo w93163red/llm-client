@@ -747,3 +747,20 @@ Topic `formal-comms`, worktree `~/.worktrees/llm-client-formal-comms`, cut from 
 | 06:22 | Hand breaks B1 to B8 | Each break plus its model mirror turned its own rule red (B1 and B2 NeverLost, B3 HeldWhileWaitingOnUser, B4 MessageNeverAnswersPermission, B5 HandoffReturnsAfterChildStops, B6 EveryCallAnswers, B7 DepthCapped, B8 AllowListHolds). The agent-comms vitest suite (32 cases) caught every break except B5. Restored with `git checkout` |
 | 06:25 | Skill proof | Followed the skill on a fresh scratch break (no re-pump after a failed prompt). `run.sh` exit 1, with NoDeadlock and EveryMessageSettles flipped. The trace was a failed `#open` that left the second message queued forever. After the restore: exit 0, 21 of 21 match. The run also showed that a relative `--out` broke `run.sh`, which is now fixed |
 | 06:40 | Merge main (fa399ce) | `git diff a28074f 866856e` touches nothing under `plugins/agent-comms/src`, `plugins/acp-runtime/src` or `apps/server/src/server.ts`, so every action still points at the same code. `tlc.sh` is byte-identical to the shared copy. Sync commit moved to 866856e |
+
+## Fix-usepoll-teardown workstream
+Topic `fix-usepoll-teardown`, worktree `~/.worktrees/llm-client-fix-usepoll-teardown`, cut from main at c8ddfb4.
+
+### Decisions
+| ID | Decision | Why | Rejected |
+|---|---|---|---|
+| UT1 | Root cause: `usePoll.test.tsx` rendered hooks and never unmounted them. Vitest runs without globals, so Testing Library does not register its own `afterEach(cleanup)`. The 10 ms interval of the first test kept firing after the file finished, and one tick called `setValue` after jsdom had removed `window`. | `usePoll` itself is correct: the effect clears its interval and sets `live = false` on unmount. The other dom test files call `cleanup` by hand and this one did not. | A change to `usePoll.ts`. There is no product bug. |
+| UT2 | Fix: one `setupFiles` entry on the `dom` project (`apps/web/test/setup.ts`) registers `afterEach(cleanup)` for every dom test file. | The same omission would hit the next test file. The per-file `afterEach(cleanup)` lines were removed. | Adding `afterEach(cleanup)` to this one file. `globals: true`, which changes every file. |
+| UT3 | Added a `usePoll` test that unmounts and asserts no further loads. | It pins the teardown the hook already has: removing `clearInterval` turns it red (11 calls where 5 were expected). | |
+| UT4 | No `dangerouslyIgnoreUnhandledErrors`, no catch around the error. | The error was a real leak. | |
+
+### Log
+| Time | Unit | Result |
+|---|---|---|
+| 06:22 | Reproduce | `npm test` on c8ddfb4: 6 of 6 runs exit 1, 451 passed and 1 skipped, 2 unhandled `ReferenceError: window is not defined` from `usePoll.ts:21` (`setValue`) via `dispatchSetState`. `usePoll.test.tsx` alone: 3 of 3 exit 0. |
+| 06:35 | Fix | 5 of 5 full runs exit 0, plus two runs at once both exit 0. Typecheck, lint and the web build pass. Hand break: without `setupFiles` and with the original test file, the full run exits 1 again. With the added unmount test and no `setupFiles` it exited 0 in 4 of 4 runs, so the leak is a race against the interval phase and the setup file is what makes it deterministic. |

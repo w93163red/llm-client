@@ -38,4 +38,16 @@ describe('usePoll', () => {
     await waitFor(() => { expect(result.current.failed).toBe(true) })
     expect(result.current.value).toBeNull()
   })
+
+  it('stops polling when the component unmounts', async () => {
+    let calls = 0
+    const load = () => Promise.resolve(++calls)
+    const { result, unmount } = renderHook(() => usePoll(load, 10))
+    await waitFor(() => { expect(result.current.value).toBeGreaterThanOrEqual(3) })
+
+    unmount()
+    const atUnmount = calls
+    await new Promise((done) => setTimeout(done, 60))
+    expect(calls).toBe(atUnmount)
+  })
 })

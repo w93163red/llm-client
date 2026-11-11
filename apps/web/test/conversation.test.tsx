@@ -1,11 +1,9 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
 import { Conversation } from '../src/components/Conversation.tsx'
 import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
 import type { ConversationState } from '../src/conversation/reducer.ts'
 import { eventStream, NOW, summary } from './fixtures.ts'
-
-afterEach(cleanup)
 
 function stateFrom(bodies: Record<string, unknown>[]): ConversationState {
   const next = eventStream()

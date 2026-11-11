@@ -1,6 +1,6 @@
-import { cleanup, render, renderHook, screen, waitFor, within } from '@testing-library/react'
+import { render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { act } from 'react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { ReviewLogEntry } from '../src/api/skill-review.ts'
 import { Transcript } from '../src/components/Transcript.tsx'
 import { SkillsPageProvider } from '../src/state/skills-page.tsx'
@@ -10,8 +10,6 @@ import { reviewLine, withReviews } from '../src/conversation/reviews.ts'
 import { parseHash, parseSettingsHash, settingsHash, useRoute } from '../src/state/route.ts'
 import { NOW } from './fixtures.ts'
 import { TranscriptEvent } from '@mishu/protocol'
-
-afterEach(cleanup)
 
 const at = (second: number) => new Date(Date.parse('2026-11-10T12:00:00.000Z') + second * 1000).toISOString()
 
