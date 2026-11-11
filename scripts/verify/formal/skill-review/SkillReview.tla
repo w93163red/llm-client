@@ -122,8 +122,9 @@ TurnFail(s) ==
   /\ x.status[s] = "busy"
   /\ ~("inline-failure" \in Exclude /\ x.reviewTurn[s])
   /\ LET y == [x EXCEPT !.status[s] = "failed", !.reviewTurn[s] = FALSE]
+         y1 == IF x.closed THEN y ELSE Pump(y)
          waiting == {r \in ExecuteSlots : x.run[r].pc = "inlineDone" /\ x.run[r].s = s}
-     IN x' = IF x.reviewTurn[s] /\ waiting # {} THEN Settle(y, Min(waiting), TRUE) ELSE y
+     IN x' = IF x.reviewTurn[s] /\ waiting # {} THEN Settle(y1, Min(waiting), TRUE) ELSE y1
 
 AfterSnapshot(r) ==
   /\ x.run[r].pc = "snapshot"
