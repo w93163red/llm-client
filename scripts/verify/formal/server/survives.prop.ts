@@ -24,7 +24,7 @@ it('SessionSurvives and RestartKeepsPrefix: every crash and restart reopens the 
           if (command.op !== 'restart' && command.op !== 'crash') continue
           const before = texts(store)
           await store.flush()
-          durable = command.op === 'crash' ? await cutQueuedBytes(eventsFile(dir), durable, command.keepPermille) : await fileSize(eventsFile(dir))
+          if (command.op === 'crash') await cutQueuedBytes(eventsFile(dir), durable, command.keepPermille)
           store = await SessionStore.open({ dir, onProblem: () => undefined })
           durable = await fileSize(eventsFile(dir))
           expect(store.get(SESSION_ID)?.id, `session ${SESSION_ID} is listed after the ${command.op}`).toBe(SESSION_ID)
