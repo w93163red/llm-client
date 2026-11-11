@@ -4,12 +4,14 @@ import type { SessionView } from '@mishu/protocol'
 
 export interface SessionsState {
   readonly sessions: readonly SessionView[]
+  readonly loaded: boolean
   readonly error: string | null
   readonly refresh: () => Promise<void>
 }
 
 export function useSessions(api: Api, intervalMs = 2000): SessionsState {
   const [sessions, setSessions] = useState<readonly SessionView[]>([])
+  const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const refresh = useCallback(async () => {
@@ -19,6 +21,7 @@ export function useSessions(api: Api, intervalMs = 2000): SessionsState {
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Could not load sessions.')
     }
+    setLoaded(true)
   }, [api])
 
   useEffect(() => {
@@ -27,5 +30,5 @@ export function useSessions(api: Api, intervalMs = 2000): SessionsState {
     return () => { clearInterval(timer) }
   }, [refresh, intervalMs])
 
-  return { sessions, error, refresh }
+  return { sessions, loaded, error, refresh }
 }

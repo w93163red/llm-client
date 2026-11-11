@@ -1,4 +1,4 @@
-import { Archive, ChevronRight, Folder, FolderOpen, PanelLeftClose, Search } from 'lucide-react'
+import { Archive, ChevronRight, Folder, FolderOpen, PanelLeftClose, Search, SquarePen } from 'lucide-react'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import type { SessionView } from '@mishu/protocol'
@@ -18,6 +18,7 @@ export interface SidebarProps {
   sessions: readonly SessionView[]
   error: string | null
   selectedId: string | null
+  drafting: boolean
   now: number
   footer: ReactNode
   onSelect: (id: string) => void
@@ -25,7 +26,7 @@ export interface SidebarProps {
   onCollapse: () => void
 }
 
-export function Sidebar({ sessions, error, selectedId, now, footer, onSelect, onOpenChildren, onCollapse }: SidebarProps) {
+export function Sidebar({ sessions, error, selectedId, drafting, now, footer, onSelect, onOpenChildren, onCollapse }: SidebarProps) {
   const [query, setQuery] = useState('')
   const [folderOpen, setFolderOpen] = useState<Readonly<Record<string, boolean>>>({})
   const [olderOpen, setOlderOpen] = useState<Readonly<Record<string, boolean>>>({})
@@ -106,7 +107,14 @@ export function Sidebar({ sessions, error, selectedId, now, footer, onSelect, on
       </div>
       {error !== null && <div className={styles['problem']} role="alert">{error}</div>}
       <div className={cx(styles['list'], 'scroll')} data-testid="session-list">
-        {folders.length === 0 && archived.length === 0 && <div className={styles['empty']}>{searching ? 'No sessions match.' : 'No sessions yet.'}</div>}
+        {drafting && (
+          <div className={styles['draft']} data-testid="draft-row">
+            <SquarePen />
+            New session
+            <span className={styles['draftTag']}>draft</span>
+          </div>
+        )}
+        {!drafting && folders.length === 0 && archived.length === 0 && <div className={styles['empty']}>{searching ? 'No sessions match.' : 'No sessions yet.'}</div>}
         {folders.map(folderBlock)}
         {archived.length > 0 && (
           <div className={styles['group']}>

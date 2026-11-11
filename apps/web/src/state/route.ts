@@ -1,22 +1,35 @@
 import { useCallback, useEffect, useState } from 'react'
 
 const PREFIX = '#/sessions/'
+const NEW_HASH = '#/new'
 
-export function parseHash(hash: string): string | null {
-  if (!hash.startsWith(PREFIX)) return null
+export type Route = { readonly kind: 'none' } | { readonly kind: 'new' } | { readonly kind: 'session'; readonly id: string }
+
+export function parseHash(hash: string): Route {
+  if (hash === NEW_HASH) return { kind: 'new' }
+  if (!hash.startsWith(PREFIX)) return { kind: 'none' }
   const id = decodeURIComponent(hash.slice(PREFIX.length))
-  return id === '' ? null : id
+  return id === '' ? { kind: 'none' } : { kind: 'session', id }
 }
 
-export function useRouteSession(): readonly [string | null, (id: string) => void] {
-  const [id, setId] = useState(() => parseHash(window.location.hash))
+export interface Navigation {
+  readonly route: Route
+  readonly select: (id: string) => void
+  readonly startNew: () => void
+}
+
+export function useRoute(): Navigation {
+  const [route, setRoute] = useState(() => parseHash(window.location.hash))
   useEffect(() => {
-    const onChange = () => { setId(parseHash(window.location.hash)) }
+    const onChange = () => { setRoute(parseHash(window.location.hash)) }
     window.addEventListener('hashchange', onChange)
     return () => { window.removeEventListener('hashchange', onChange) }
   }, [])
-  const select = useCallback((next: string) => {
-    window.location.hash = `${PREFIX}${encodeURIComponent(next)}`
+  const select = useCallback((id: string) => {
+    window.location.hash = `${PREFIX}${encodeURIComponent(id)}`
   }, [])
-  return [id, select]
+  const startNew = useCallback(() => {
+    window.location.hash = NEW_HASH
+  }, [])
+  return { route, select, startNew }
 }
