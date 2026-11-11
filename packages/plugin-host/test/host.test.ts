@@ -65,6 +65,39 @@ describe('PluginHost boot order', () => {
   })
 })
 
+describe('PluginHost service()', () => {
+  it('returns the value a plugin provided, and undefined before boot or for an unprovided key', async () => {
+    const host = hostWith({
+      greeter: {
+        provides: [GreeterService],
+        apply(ctx) {
+          ctx.provide(GreeterService, { greet: (name) => `hello ${name}` })
+        },
+      },
+    })
+    expect(host.service(GreeterService)).toBeUndefined()
+
+    await host.boot()
+
+    expect(host.service(GreeterService)?.greet('Ling')).toBe('hello Ling')
+    expect(host.service(defineService<Greeter>('other'))).toBeUndefined()
+  })
+
+  it('returns undefined again once the provider is disposed', async () => {
+    const host = hostWith({
+      greeter: {
+        provides: [GreeterService],
+        apply(ctx) {
+          ctx.provide(GreeterService, { greet: () => 'hi' })
+        },
+      },
+    })
+    await host.boot()
+    await host.dispose()
+    expect(host.service(GreeterService)).toBeUndefined()
+  })
+})
+
 describe('PluginHost slots', () => {
   it('lists contributions per slot by order, then plugin, then id', async () => {
     const host = hostWith({

@@ -136,6 +136,12 @@ export class PluginHost {
     return this.#slots
   }
 
+  service<T>(key: ServiceKey<T>): T | undefined {
+    const value: unknown = this.#root.get(key.name)
+    // Only a plugin that declared this key in `provides` can store it, through the typed provide().
+    return value as T | undefined
+  }
+
   status(name: string): PluginStatus | undefined {
     return this.#entries.find((entry) => entry.name === name)?.status
   }
