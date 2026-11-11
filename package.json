@@ -19,7 +19,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && npm -w apps/web run typecheck",
     "lint": "eslint . --max-warnings 0",
     "dev:web": "npm -w apps/web run dev",
-    "build:shell": "bash apps/shell/scripts/build-app.sh"
+    "build:shell": "bash apps/shell/scripts/build-app.sh",
+    "verify:formal:shell": "bash .claude/skills/verify-mishu-formal-shell/scripts/run.sh"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
