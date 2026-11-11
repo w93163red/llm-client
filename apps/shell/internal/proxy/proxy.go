@@ -4,10 +4,12 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"strings"
 )
 
 const (
@@ -30,11 +32,12 @@ const startingPage = `<!doctype html><meta charset="utf-8"><meta http-equiv="ref
 type gate struct {
 	secret  string
 	target  Target
+	log     *slog.Logger
 	forward *httputil.ReverseProxy
 }
 
-func New(secret string, target Target) http.Handler {
-	g := &gate{secret: secret, target: target}
+func New(secret string, target Target, log *slog.Logger) http.Handler {
+	g := &gate{secret: secret, target: target, log: log}
 	g.forward = &httputil.ReverseProxy{
 		Rewrite:       g.rewrite,
 		FlushInterval: -1,
@@ -65,7 +68,14 @@ func loopbackHost(host string) bool {
 	return name == "127.0.0.1" || name == "localhost"
 }
 
+func (g *gate) logPageRequest(r *http.Request) {
+	if r.URL.Path == EnterPath || r.URL.Path == "/" {
+		g.log.Info("page request", "path", r.URL.Path, "webkit", strings.Contains(r.UserAgent(), "AppleWebKit"))
+	}
+}
+
 func (g *gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	g.logPageRequest(r)
 	if !loopbackHost(r.Host) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return

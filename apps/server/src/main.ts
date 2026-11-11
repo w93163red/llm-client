@@ -32,11 +32,10 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 const parentPipeFd = Number(process.env['MISHU_PARENT_PIPE_FD'])
 if (Number.isInteger(parentPipeFd) && parentPipeFd > 2) {
   const lifeline = new Socket({ fd: parentPipeFd, readable: true, writable: false })
-  lifeline.on('close', () => {
+  const onShellGone = () => {
     process.kill(process.pid, 'SIGTERM')
-  })
-  lifeline.on('error', () => {
-    process.kill(process.pid, 'SIGTERM')
-  })
+  }
+  lifeline.on('close', onShellGone)
+  lifeline.on('error', onShellGone)
   lifeline.resume()
 }

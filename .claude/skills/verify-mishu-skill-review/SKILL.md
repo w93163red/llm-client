@@ -51,7 +51,7 @@ Helpers for hand driving: `call.sh METHOD PATH [JSON]` (saves request, status, b
 
 ## Evidence
 
-Evidence goes to `<main checkout>/.work/verify-evidence/skill-review/<timestamp>/` (the repo that owns the worktree) (override the root with `MISHU_VERIFY_EVIDENCE_ROOT`): every `call.sh` request, status and response, `drive-<mode>.txt`, and from `evidence.sh` the final settings, log, skill table, slot payload, a copy of the library and the provenance file, `SUMMARY.md` and `checksums.txt`.
+Evidence goes to `<main checkout>/.work/verify-evidence/skill-review/<timestamp>/` (override the root with `MISHU_VERIFY_EVIDENCE_ROOT`): every `call.sh` request, status and response, `drive-<mode>.txt`, and from `evidence.sh` the final settings, log, skill table, slot payload, a copy of the library and the provenance file, `SUMMARY.md` and `checksums.txt`.
 
 Proof standards:
 
