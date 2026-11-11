@@ -59,6 +59,7 @@ interface Live {
   readonly pending: Map<string, PendingPermission>
   detach: (() => void) | null
   opening: Promise<void> | null
+  promptsWaiting: number
 }
 
 export interface SessionServiceOptions {
@@ -176,7 +177,26 @@ export class SessionService {
 
   async prompt(id: string, text: string, display = text, origin?: UserOrigin): Promise<Turn> {
     const { live } = this.#find(id)
+    live.promptsWaiting += 1
+    try {
+      await this.#ensureLive(id)
+      return this.#startTurn(id, live, text, display, origin)
+    } finally {
+      live.promptsWaiting -= 1
+    }
+  }
+
+  // Delivery for queued agent messages. It is a mailbox, not a second caller: while the session is opening, busy
+  // or claimed by a waiting prompt() it hands the message back (undefined) and lets the caller keep it queued.
+  async promptIfIdle(id: string, text: string): Promise<Turn | undefined> {
+    const { live } = this.#find(id)
     await this.#ensureLive(id)
+    const startable = live.adapter !== null && (live.status === 'idle' || live.status === 'failed')
+    if (!startable || live.promptsWaiting > 0) return undefined
+    return this.#startTurn(id, live, text, text)
+  }
+
+  #startTurn(id: string, live: Live, text: string, display: string, origin?: UserOrigin): Turn {
     const { session } = this.#find(id)
     const adapter = live.adapter
     if (adapter === null || session.agentSessionId === undefined) throw new SessionError('conflict', 'session has no live agent')
@@ -263,7 +283,7 @@ export class SessionService {
   }
 
   #freshLive(id: string): Live {
-    return { id, status: 'closed', runningSince: null, adapter: null, mapper: new UpdateMapper(this.#clock), pending: new Map(), detach: null, opening: null }
+    return { id, status: 'closed', runningSince: null, adapter: null, mapper: new UpdateMapper(this.#clock), pending: new Map(), detach: null, opening: null, promptsWaiting: 0 }
   }
 
   #find(id: string): { session: Session; live: Live } {
@@ -435,7 +455,7 @@ export class SessionService {
 
   #ensureLive(id: string): Promise<Live> {
     const { live } = this.#find(id)
-    if (live.adapter !== null) return Promise.resolve(live)
+    if (live.opening === null && live.adapter !== null) return Promise.resolve(live)
     live.opening ??= this.#open(id, live).finally(() => {
       live.opening = null
     })

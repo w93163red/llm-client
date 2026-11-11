@@ -1,7 +1,8 @@
 import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TranscriptEvent } from '@mishu/protocol'
+import { Adapter } from '../src/adapter.ts'
 import { AgentRegistry, SessionError, SessionService } from '../src/index.ts'
 import { SessionStore } from '../src/store.ts'
 import { boot, kinds, removeDir, tempDir, waitFor } from './helpers.ts'
@@ -245,6 +246,31 @@ describe('restart and session/load', () => {
 
     expect(second.sessions.list().map((s) => [s.id, s.status])).toEqual([[id, 'closed']])
     expect(second.sessions.events(id)).toEqual(before)
+  })
+
+  it('makes a prompt that arrives while session/load is in progress wait for the load instead of failing on a closed session', async () => {
+    const first = await start()
+    const { id } = await newFake(first)
+    await (await first.sessions.prompt(id, 'pong')).done
+    await stop(first)
+    const second = await start()
+    const register = Object.getOwnPropertyDescriptor(Adapter.prototype, 'register')?.value as Adapter['register']
+    let racing: ReturnType<typeof second.sessions.prompt> | undefined
+    const spy = vi.spyOn(Adapter.prototype, 'register').mockImplementation(function (this: Adapter, ...args) {
+      const detach = register.apply(this, args)
+      racing ??= second.sessions.prompt(id, 'while loading')
+      return detach
+    })
+
+    try {
+      await second.sessions.load(id)
+    } finally {
+      spy.mockRestore()
+    }
+
+    await expect((await (racing ?? Promise.reject(new Error('the load never attached')))).done).resolves.toEqual({ kind: 'stopped', stopReason: 'end_turn' })
+    expect(second.sessions.get(id)?.status).toBe('idle')
+    expect(second.sessions.events(id).flatMap((e) => (e.kind === 'user' ? [e.text] : []))).toEqual(['pong', 'while loading'])
   })
 
   it('does not duplicate events when the session is loaded and replayed', async () => {
