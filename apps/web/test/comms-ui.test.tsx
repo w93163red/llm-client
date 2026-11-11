@@ -69,7 +69,7 @@ describe('agent-comms in the app, against the mock backend', () => {
 
     const rows = await screen.findAllByTestId('message-row')
     expect(rows.map((row) => [row.getAttribute('data-state'), row.textContent])).toEqual([
-      ['queued', 'CFix flaky retry testXReview the retry patch00:30Also check packages/client/test/poll.test.ts before you finish.Queued until Review the retry patch is idle'],
+      ['queued', expect.stringMatching(/^CFix flaky retry testXReview the retry patch\d\d:\d\dAlso check packages\/client\/test\/poll\.test\.ts before you finish\.Queued until Review the retry patch is idle$/) as unknown],
       ['delivered', expect.stringMatching(/^OFind other real-timer testsCFix flaky retry test\d\d:\d\dTwo other tests wait on real timers: pool\.test\.ts and stream\.test\.ts\.Delivered$/) as unknown],
     ])
   })
