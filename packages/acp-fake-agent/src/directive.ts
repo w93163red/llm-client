@@ -3,10 +3,8 @@ export interface ToolDirective {
   readonly args: Record<string, unknown>
 }
 
-// A directive is one line that starts with `call`; lines before it, such as a preamble added by Mishu, are ignored.
 const DIRECTIVE = /^[ \t]*call[ \t]+([a-z][a-z0-9_]*)[ \t]*(\{.*\})[ \t]*$/im
 
-// Lets a test write `call handoff {agent:'fake', prompt:'pong'}`; strict JSON passes through untouched so nested directives can be escaped.
 function relax(source: string): string {
   return source.replace(/'/g, '"').replace(/([{,]\s*)([A-Za-z_]\w*)\s*:/g, '$1"$2":')
 }

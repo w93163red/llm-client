@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Prints the port of the loopback MCP server: the listener of our process tree that is not the API port.
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 need lsof
