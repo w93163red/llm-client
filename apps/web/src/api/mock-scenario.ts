@@ -116,7 +116,7 @@ function sessionOf(fields: {
     config: fields.agent === 'claude' ? { model: 'claude-opus-5-5', effort: 'High' } : {},
     title: fields.title,
     titleLocked: true,
-    firstMessageSent: true,
+    started: true,
     usage: { used: 28000, size: 200000, at: stamp },
     unsent: [],
     gone: false,

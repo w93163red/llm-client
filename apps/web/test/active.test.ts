@@ -22,7 +22,7 @@ function session(
       config: {},
       title: `Title of ${id}`,
       titleLocked: true,
-      firstMessageSent: true,
+      started: true,
       unsent: [],
       gone: false,
       archivedAt: over.archived === true ? iso(0) : null,

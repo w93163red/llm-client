@@ -24,7 +24,8 @@ const session = (id: string): Session =>
     config: {},
     title: `Session ${id}`,
     titleLocked: false,
-    firstMessageSent: false,
+    started: false,
+    unseen: false,
     unsent: [],
     gone: false,
     archivedAt: null,
@@ -124,6 +125,28 @@ describe('SessionStore', () => {
     const reopened = await SessionStore.open({ dir, onProblem: (m) => problems.push(m) })
     expect(reopened.list().map((s) => s.id)).toEqual(['a'])
     expect(problems.length).toBe(1)
+  })
+
+  it('loads a session file written before started and unseen existed', async () => {
+    const current = Object.fromEntries(Object.entries(session('a')).filter(([key]) => key !== 'started' && key !== 'unseen'))
+    const legacy = (id: string, extra: Record<string, unknown>) =>
+      writeFile(join(dir, 'sessions', `${id}.json`), JSON.stringify({ ...current, id, firstMessageSent: true, ...extra }))
+    await SessionStore.open({ dir })
+    await legacy('finished', { finishedAt: '2026-11-10T22:42:00.000Z' })
+    await legacy('seen', { finishedAt: '2026-11-10T22:42:00.000Z', seenAt: '2026-11-10T22:42:00.000Z' })
+    await legacy('finished-again', { finishedAt: '2026-11-10T22:43:00.000Z', seenAt: '2026-11-10T22:42:00.000Z' })
+    await legacy('never-finished', {})
+    const problems: string[] = []
+
+    const store = await SessionStore.open({ dir, onProblem: (m) => problems.push(m) })
+
+    expect(problems).toEqual([])
+    expect(store.list().map((s) => [s.id, s.started, s.unseen]).sort()).toEqual([
+      ['finished', true, true],
+      ['finished-again', true, true],
+      ['never-finished', true, false],
+      ['seen', true, false],
+    ])
   })
 
   it('delivers new events to subscribers until they unsubscribe', async () => {

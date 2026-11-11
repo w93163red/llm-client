@@ -12,7 +12,7 @@ export type AgentInfo = z.infer<typeof AgentInfo>
 export const AgentsResponse = z.object({ agents: z.array(AgentInfo) })
 export type AgentsResponse = z.infer<typeof AgentsResponse>
 
-export const SessionView = Session.extend({ status: LiveStatus, unseen: z.boolean(), runningSince: IsoTime.optional() })
+export const SessionView = Session.extend({ status: LiveStatus, runningSince: IsoTime.optional() })
 export type SessionView = z.infer<typeof SessionView>
 
 export const SessionsResponse = z.object({ sessions: z.array(SessionView) })

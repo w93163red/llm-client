@@ -22,7 +22,7 @@ export function summary(id: string, title: string, status: LiveStatus, over: { a
       config: {},
       title,
       titleLocked: true,
-      firstMessageSent: true,
+      started: true,
       unsent: [],
       gone: false,
       archivedAt: null,

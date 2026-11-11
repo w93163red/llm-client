@@ -15,7 +15,7 @@ function view(id: string, parent: string | undefined, createdAt: string): Sessio
     config: {},
     title: id,
     titleLocked: false,
-    firstMessageSent: false,
+    started: false,
     unsent: [],
     gone: false,
     archivedAt: null,
