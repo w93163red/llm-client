@@ -575,7 +575,7 @@ Topic `fix-usepoll-teardown`, worktree `~/.worktrees/llm-client-fix-usepoll-tear
 | ID | Decision | Why | Rejected |
 |---|---|---|---|
 | UT1 | Root cause: `usePoll.test.tsx` rendered hooks and never unmounted them. Vitest runs without globals, so Testing Library does not register its own `afterEach(cleanup)`. The 10 ms interval of the first test kept firing after the file finished, and one tick called `setValue` after jsdom had removed `window`. | `usePoll` itself is correct: the effect clears its interval and sets `live = false` on unmount. The other dom test files call `cleanup` by hand and this one did not. | A change to `usePoll.ts`. There is no product bug. |
-| UT2 | Fix: one `setupFiles` entry on the `dom` project (`apps/web/test/setup.ts`) registers `afterEach(cleanup)` for every dom test file. | The same omission would hit the next test file. The per-file `afterEach(cleanup)` lines stay and are harmless. | Adding `afterEach(cleanup)` to this one file. `globals: true`, which changes every file. |
+| UT2 | Fix: one `setupFiles` entry on the `dom` project (`apps/web/test/setup.ts`) registers `afterEach(cleanup)` for every dom test file. | The same omission would hit the next test file. The per-file `afterEach(cleanup)` lines were removed. | Adding `afterEach(cleanup)` to this one file. `globals: true`, which changes every file. |
 | UT3 | Added a `usePoll` test that unmounts and asserts no further loads. | It pins the teardown the hook already has: removing `clearInterval` turns it red (11 calls where 5 were expected). | |
 | UT4 | No `dangerouslyIgnoreUnhandledErrors`, no catch around the error. | The error was a real leak. | |
 
