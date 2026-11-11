@@ -2,14 +2,17 @@ package supervisor
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -32,6 +35,15 @@ func runFakeServer() {
 		_, _ = io.Copy(io.Discard, os.NewFile(3, "life"))
 		os.Exit(0)
 	}()
+	if flag := os.Getenv("SUP_LOCKED_WHILE"); flag != "" {
+		if _, err := os.Stat(flag); err == nil {
+			os.Exit(int(ExitDataDirLocked))
+		}
+	}
+	if code := os.Getenv("SUP_EXIT"); code != "" {
+		n, _ := strconv.Atoi(code)
+		os.Exit(n)
+	}
 	if os.Getenv("SUP_HANG") == "1" {
 		time.Sleep(time.Hour)
 	}
@@ -363,4 +375,138 @@ func TestHelpersDieWhenTheTestBinaryDies(t *testing.T) {
 
 	waitFor(t, "fake shell to notice the dead runner", func() bool { return !alive(shellPid) })
 	waitFor(t, "server to die with the fake shell", func() bool { return !alive(serverPid) })
+}
+
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf strings.Builder
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+func logged(cfg *Config) *syncBuffer {
+	out := &syncBuffer{}
+	cfg.Log = slog.New(slog.NewTextHandler(out, nil))
+	return out
+}
+
+func TestLockedExitIsWaitedOutAndNotCountedAsACrash(t *testing.T) {
+	l := trackLeaks(t)
+	held := filepath.Join(t.TempDir(), "held")
+	if err := os.WriteFile(held, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := fakeConfig([]string{"SUP_LOCKED_WHILE=" + held})
+	cfg.LockRetryMin = 30 * time.Millisecond
+	cfg.LockRetryMax = 60 * time.Millisecond
+	log := logged(&cfg)
+	sup := start(t, cfg)
+
+	time.Sleep(600 * time.Millisecond)
+	if _, ok := sup.Current(); ok {
+		t.Fatal("a server was reported ready while the data dir was held")
+	}
+	if err := os.Remove(held); err != nil {
+		t.Fatal(err)
+	}
+	ready(t, l, sup)
+
+	if got := sup.Restarts(); got != 0 {
+		t.Errorf("Restarts = %d, want 0: a refused start is not a crash", got)
+	}
+	out := log.String()
+	if got := strings.Count(out, "waiting for the previous server to release the data dir"); got != 1 {
+		t.Errorf("waiting message logged %d times, want 1\n%s", got, out)
+	}
+	if strings.Contains(out, "server exited, restarting") {
+		t.Errorf("a refused start was logged as a crash\n%s", out)
+	}
+	select {
+	case <-sup.Failed():
+		t.Fatal("supervisor gave up although the data dir was released")
+	default:
+	}
+}
+
+func TestDataDirHeldPastTheLimitIsReportedAndStopsTheRetries(t *testing.T) {
+	trackLeaks(t)
+	held := filepath.Join(t.TempDir(), "held")
+	if err := os.WriteFile(held, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := fakeConfig([]string{"SUP_LOCKED_WHILE=" + held})
+	cfg.LockRetryMin = 20 * time.Millisecond
+	cfg.LockRetryMax = 40 * time.Millisecond
+	cfg.LockWaitLimit = 400 * time.Millisecond
+	log := logged(&cfg)
+	sup := start(t, cfg)
+
+	select {
+	case <-sup.Failed():
+	case <-time.After(5 * time.Second):
+		t.Fatal("supervisor kept waiting past LockWaitLimit")
+	}
+	if err := sup.Err(); !errors.Is(err, ErrDataDirLocked) {
+		t.Errorf("Err = %v, want ErrDataDirLocked", err)
+	}
+	if got := sup.Restarts(); got != 0 {
+		t.Errorf("Restarts = %d, want 0", got)
+	}
+	if !strings.Contains(log.String(), "gave up waiting for the data dir") {
+		t.Errorf("no give-up line in the log\n%s", log.String())
+	}
+}
+
+func TestOtherExitCodesStillCountAsCrashesAndRestart(t *testing.T) {
+	trackLeaks(t)
+	cfg := fakeConfig([]string{"SUP_EXIT=1"})
+	log := logged(&cfg)
+	sup := start(t, cfg)
+
+	waitFor(t, "two restarts", func() bool { return sup.Restarts() >= 2 })
+	if got := strings.Count(log.String(), "server exited, restarting"); got < 2 {
+		t.Errorf("restart logged %d times, want at least 2\n%s", got, log.String())
+	}
+	if strings.Contains(log.String(), "waiting for the previous server") {
+		t.Errorf("a crash was logged as waiting for the data dir\n%s", log.String())
+	}
+	select {
+	case <-sup.Failed():
+		t.Fatal("a crash loop must not give up")
+	default:
+	}
+}
+
+func TestLockWaitBacksOffAndCaps(t *testing.T) {
+	cfg := Config{LockRetryMin: 500 * time.Millisecond, LockRetryMax: 5 * time.Second, LockWaitLimit: time.Minute}
+	var wait lockWait
+	now := time.Unix(0, 0)
+	var got []time.Duration
+	for range 6 {
+		delay, err := wait.next(cfg, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, delay)
+		now = now.Add(delay)
+	}
+	want := []time.Duration{500 * time.Millisecond, time.Second, 2 * time.Second, 4 * time.Second, 5 * time.Second, 5 * time.Second}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("delays = %v, want %v", got, want)
+		}
+	}
+	if _, err := wait.next(cfg, now.Add(time.Minute)); !errors.Is(err, ErrDataDirLocked) {
+		t.Fatalf("after the limit err = %v, want ErrDataDirLocked", err)
+	}
 }

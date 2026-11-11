@@ -73,6 +73,19 @@ func runWindow(f *front, signals <-chan os.Signal) error {
 		forced.Store(true)
 		app.Quit()
 	}()
+	go func() {
+		<-f.sup.Failed()
+		dialog := app.Dialog.Error().
+			SetTitle("Mishu could not start").
+			SetMessage(f.startupError().Error())
+		quit := dialog.AddButton("Quit")
+		quit.OnClick(func() {
+			forced.Store(true)
+			app.Quit()
+		})
+		dialog.SetDefaultButton(quit)
+		dialog.Show()
+	}()
 	return app.Run()
 }
 
