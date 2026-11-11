@@ -284,7 +284,8 @@ Task T13, branch `skill-review-ui`, worktree `~/.worktrees/llm-client-skill-revi
 | Time | Unit | Result | Predicate moved |
 |---|---|---|---|
 | 00:44 | Settings dialog, Skills page, transcript rows, mock backend | 88 web tests pass (15 new). Eleven hand breaks (turn-end lookup, line split, range bounds, fork gate, wait-until-idle gate, close route, turn ends, rollback, owner switch, order, marker): each turned at least one test red, after the 10001 case was added | none (UI) |
-| 00:52 | `verify-mishu-web` scenarios `settings-skills` (mock) and `real-skill-review` (real) | Mock: 14 new checks and the 39 older ones pass. Real: older scenarios pass; `real-skill-review` drove the threshold to 2 through the UI, kept it across a reload, ran two inline reviews with the fake agent and saw `saved probe-skill` then `patched probe-skill` in the transcript | none (UI) |
+| 00:52 | `verify-mishu-web` scenarios `settings-skills` (mock) and `real-skill-review` (real) | Mock: 53 checks pass (14 new, 39 older). Real: the five older scenarios pass; `real-skill-review` drove the threshold to 2 through the UI, kept it across a reload, ran two inline reviews with the fake agent and saw `saved probe-skill` then `patched probe-skill` in the transcript | none (UI) |
+| 00:54 | Comment Sicko, merge of main, final proof run | 5 comment lines deleted, `at` renamed `blocksBeforeEndOf`. Rejected: moving `REVIEW_DISPLAY` to protocol and reading the page id from the slot payload in `skillHash` (shared-package change for one consumer, SU3 and SU7). After the merge: 373 tests, lint, typecheck and build pass; `verify-mishu-skill-review` doctor ok and `drive.sh basic` 22 pass 0 fail | none (UI) |
 
 ### Not done
 - Open diff and Open reply links in Recent reviews; the log keeps the reply text but no route serves a diff.
