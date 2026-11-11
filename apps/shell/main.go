@@ -75,17 +75,34 @@ func run() int {
 
 	if cfg.headless {
 		fmt.Println("MISHU_LAUNCH_URL=" + f.launchURL)
-		<-signals
-		f.shutdown()
-		return 0
+		select {
+		case <-signals:
+		case <-f.sup.Failed():
+		}
+		return f.finish()
 	}
 	if err := runWindow(f, signals); err != nil {
 		f.log.Error("window failed", "error", err)
 		f.shutdown()
 		return 1
 	}
+	return f.finish()
+}
+
+func (f *front) finish() int {
 	f.shutdown()
+	if err := f.startupError(); err != nil {
+		fmt.Fprintln(os.Stderr, "mishu:", err)
+		return 1
+	}
 	return 0
+}
+
+func (f *front) startupError() error {
+	if err := f.sup.Err(); err != nil {
+		return fmt.Errorf("the server cannot start (%w); quit the other Mishu using %s and open Mishu again", err, f.cfg.dataDir)
+	}
+	return nil
 }
 
 func startFront(cfg config) (*front, error) {

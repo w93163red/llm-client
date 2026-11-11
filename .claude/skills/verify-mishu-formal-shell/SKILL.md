@@ -9,7 +9,7 @@ Two checks, two tools.
 
 | Check | Promise | Harm if broken | Tool |
 |---|---|---|---|
-| `model/ShellSupervisor.tla` | At most one Node child per shell; a shell's proxy forwards only to its newest Node after `waitReady` saw it answer; a dead Node is restarted; a quit leaves no Node; no Node outlives its shell, even after `kill -9` of the shell; two shells never both run a supervisor; at most one server holds the data dir, whether it was started by a shell or standalone, and a server that cannot take the lock exits. | Orphan servers holding the data dir, two servers writing one data dir (the later `store.flush()` overwrites the earlier), the UI talking to a stale or half-started server, a quit that hangs. | TLA+ with TLC: the risk is the order of goroutine, process and signal events, which tests reach by luck. |
+| `model/ShellSupervisor.tla` | At most one Node child per shell; a shell's proxy forwards only to its newest Node after `waitReady` saw it answer; a dead Node is restarted; a quit leaves no Node; no Node outlives its shell, even after `kill -9` of the shell; two shells never both run a supervisor; at most one server holds the data dir, whether it was started by a shell or standalone, and a server that cannot take the lock exits; a refused start is waited out with a bounded backoff, never counted as a crash, and a wait that outlasts its bound reaches the user. | Orphan servers holding the data dir, a restart loop that never ends or never reports, two servers writing one data dir (the later `store.flush()` overwrites the earlier), the UI talking to a stale or half-started server, a quit that hangs. | TLA+ with TLC: the risk is the order of goroutine, process and signal events, which tests reach by luck. |
 | `apps/shell/internal/proxy/gate_fuzz_test.go` `FuzzGate` | A request without the `mishu_shell` cookie never reaches Node, for any raw HTTP/1.x request; the cookie never reaches Node; a non-loopback `Host` never reaches Node. | Any local web page or process could drive the agents. | Go native fuzzing on the real `proxy.New` handler behind a real `http.Server`; the hop to the Node stand-in is real TCP. It runs the code itself, so it needs no hand model. |
 
 ## Run
@@ -20,9 +20,9 @@ npm run verify:formal:shell          # FUZZTIME=2m npm run verify:formal:shell f
 
 `scripts/run.sh` prints one `PASS` or `FAIL` line per check and writes every tool output to `<main checkout>/.work/verify-evidence/formal-shell/<timestamp>/`. It runs:
 
-1. TLC on `ShellSupervisor.cfg` (2 shells, 2 environment failures, about 60 s, 290k distinct states). Must end with `No error has been found`.
+1. TLC on `ShellSupervisor.cfg` (2 shells, 1 environment failure, 2 refused starts, about 65 s, 140k distinct states). Must end with `No error has been found`.
 2. `scripts/repro-data-dir.sh` (5 attempts, `REPRO_ATTEMPTS` to change; about 20 s): the real shell binary and server, see "Data-dir proof" below. Must show no overlap.
-3. `scripts/mutants.ts`: nine copies of the model, each with one code break written in (table below). Each must be caught. `STALE` means a mutant's anchor text no longer matches the model; update the anchor with the model.
+3. `scripts/mutants.ts`: thirteen copies of the model, each with one code break written in (table below). Each must be caught. `STALE` means a mutant's anchor text no longer matches the model; update the anchor with the model.
 4. `go test -race` on the `FuzzGate` seed corpus, then `go test -fuzz` for `FUZZTIME` (default 30 s, about 40k execs/s).
 
 TLC comes from `scripts/verify/formal/tlc.sh` (tla2tools 1.7.4 pinned by sha256, java 21). All six formal skills share that file, so check any change to it with all six `npm run verify:formal:*`.
@@ -35,7 +35,7 @@ TLC comes from `scripts/verify/formal/tlc.sh` (tla2tools 1.7.4 pinned by sha256,
 
 ## Coverage record
 
-Sync commit: `c0ee8ea`. The model and the fuzz harness were checked against the code at this commit. Run `git diff <sync>..HEAD -- apps/shell/main.go apps/shell/app.go apps/shell/internal apps/server/src/main.ts apps/server/src/server.ts apps/server/src/data-dir-lock.ts`. If it shows changes to the functions below, recheck each changed function against its actions, update the model, rerun, and only then move the sync commit forward. For drift built up across many commits, use the pstack `/maintain-formal-verification-skill` skill.
+Sync commit: `754a38e`. The model and the fuzz harness were checked against the code at this commit. Run `git diff <sync>..HEAD -- apps/shell/main.go apps/shell/app.go apps/shell/internal apps/server/src/main.ts apps/server/src/server.ts apps/server/src/data-dir-lock.ts`. If it shows changes to the functions below, recheck each changed function against its actions, update the model, rerun, and only then move the sync commit forward. For drift built up across many commits, use the pstack `/maintain-formal-verification-skill` skill.
 
 | Model action | Code |
 |---|---|
@@ -44,15 +44,18 @@ Sync commit: `c0ee8ea`. The model and the fuzz harness were checked against the 
 | `ShellReleasesLock` | `main.go` `shutdown`: `<-s.done` returned, `os.Remove(stateFile)`, `f.lock.Release()`; `lock.go` `Release` |
 | `ShellKilled` | SIGKILL of the shell: kernel drops the flock and closes the `parentLifeWrite` pipe ends |
 | `LoopChecksCtx`, `AfterRunChecksCtx`, `RestartDelayOver`, `DelayCancelled`, `UnsetCurrent` | `internal/supervisor/supervisor.go` `loop` |
+| `CrashCounted` | `loop`, the `else` branch: `s.restarts++` and the `server exited, restarting` log, reset of the `refusalStreak` run |
+| `RefusalWaits`, `BackoffOver`, `BackoffCancelled` | `loop`, the `errors.Is(err, ErrDataDirLocked)` branch: `refusalStreak.next` returns the backoff or the give-up error, the first refusal logs `waiting for the previous server to release the data dir`, then the `select` on `time.After(delay)` |
+| `ShellSeesFailure` | `main.go` `run` (headless `select` on `f.sup.Failed()`) and `finish`, `app.go` `runWindow` (the `Mishu could not start` dialog): the shell shuts down and exits 1 |
 | `StartNode` | `runOnce`: `freePort`, `os.Pipe`, `cmd.Start` with `Setpgid` and `ExtraFiles`, the `cmd.Wait` and `waitReady` goroutines |
-| `ExitedBeforeReady`, `SawReady`, `NotReadyTerminates` | `runOnce` first `select` |
+| `ExitedBeforeReady`, `SawReady`, `NotReadyTerminates` | `runOnce` first `select`; `ExitedBeforeReady` returns `ErrDataDirLocked` when `exitCode(waitErr) == ExitDataDirLocked`, which is what `NodeRefused` leaves behind |
 | `SetCurrent` | `runOnce` `s.set(&Instance{...})`, read by the proxy `Target` in `main.go` `startFront` |
 | `ExitedWhileServing`, `CancelTerminates` | `runOnce` second `select` |
 | `TermGraceOver`, `SigkillGroup` | `terminate`, `killGroup` |
 | `RunOnceReturns` | `runOnce` `defer parentLifeWrite.Close()` |
 | `WaitReaps` | the `cmd.Wait` goroutine in `runOnce`, `close(exited)` |
 | `ProbeAnswered`, `ProbeCancelled`, `ProbeTimesOut` | `waitReady` |
-| `NodeTakesLock`, `NodeRefused` | `server.ts` `createMishuServer` calling `data-dir-lock.ts` `acquireDataDirLock` before `startServer` opens the store: `BEGIN EXCLUSIVE` on `<data dir>/server.lock` either succeeds or fails with `SQLITE_BUSY`, which becomes `DataDirLockedError`; `main.ts` exits with code 3 on it |
+| `NodeTakesLock`, `NodeRefused` | `server.ts` `createMishuServer` calling `data-dir-lock.ts` `acquireDataDirLock` before `startServer` opens the store: `BEGIN EXCLUSIVE` on `<data dir>/server.lock` either succeeds or fails with `SQLITE_BUSY`, which becomes `DataDirLockedError`; `main.ts` exits with code 3 on it (`ExitDataDirLocked` in the supervisor) |
 | `NodeListens` | `apps/server/src/main.ts` after `await createMishuServer(config)`: SIGTERM handler and lifeline `Socket` installed |
 | `NodeSeesLifelineEOF`, `NodeFinishesClose` | `main.ts` `onShellGone` and the SIGTERM handler (`server.close()`, `process.exit(0)`) |
 | `NodeCrashes` | environment: `kill -9` of Node, a crash, a failed bind |
@@ -72,14 +75,18 @@ The lock is held by a node in state `locked`, `ready` or `closing`, so it is rel
 | `acquire-ignores-flock` | `lock.Acquire` treats `EWOULDBLOCK` as success | `OneSupervisor` |
 | `restart-without-terminate` | `runOnce` returns on a readiness error without `terminate` | `OneNodePerShell` |
 | `no-server-lock` | `createMishuServer` does not call `acquireDataDirLock` | `OneServerPerDataDir` |
-| `no-restart` | `loop` returns after one `runOnce` | `RestartAfterDeath` |
+| `no-restart` | `loop` returns after the first crash | `RestartAfterDeath` |
+| `locked-exit-counted-as-crash` | `runOnce` returns the generic exit error for exit code 3, so `loop` counts a restart and logs a crash | `RefusalsAreNotCrashes` |
+| `wait-unbounded` | `refusalStreak.next` never returns the give-up error | `WaitIsBounded` |
+| `give-up-silent` | `run` and `runWindow` ignore `sup.Failed()` | `GiveUpIsSurfaced` |
+| `backoff-never-ends` | `loop` waits on a backoff timer that never fires | `RetryAfterRefusal` |
 | `done-never-closed` | `Start` drops `defer close(s.done)` | `QuitFinishes` |
 
 When you change a covered function on purpose, change the matching action, then add or update a mutant that writes the old bug back in, so each property is still seen failing.
 
 ## Bounds and assumptions
 
-- Two shells on one data dir, each launched once; at most `MaxFailures = 2` environment failures (Node crashes, readiness timeouts, and refused starts of a Node whose shell is alive) in the whole run. Each shell can start at most 3 Node children.
+- Two shells on one data dir, each launched once; at most `MaxFailures = 1` environment failure (a Node crash or a readiness timeout) and `MaxRefusals = 2` refused starts of a Node whose shell is alive in the whole run. A refused start is not a failure and has its own budget. `MaxWaits = 1`: the supervisor waits out one refusal in a row and gives up on the second, so the model reaches the backoff and the give-up. The code's bound is 60 s of refusals, which the model cannot count, so it counts refusals. Each shell can start at most 4 Node children. `MaxFailures = 2` with these refusal bounds took over 10 minutes, so crashes beyond one are covered by the Go tests, not by the model.
 - A1: after `killGroup(pgid, SIGKILL)` returns, the Node group is dead. The code waits `TermGrace` (3 s) and then returns whether or not `exited` closed; the model does not cover a process that survives SIGKILL for 3 s (a hung disk read).
 - Weak fairness on every code step and on Node startup and close. Crashes, readiness timeouts, quits and kills are never forced.
 - Ports are not modeled: `freePort` closes its listener before Node binds, and `waitReady` does not check that the answer came from its own child.
@@ -87,7 +94,7 @@ When you change a covered function on purpose, change the matching action, then 
 
 ## Data-dir proof on the real binary
 
-`scripts/repro-data-dir.sh [attempts]` builds the shell, seeds a data dir with `SESSIONS` (default 2000) session files so that `createMishuServer` takes about a second, launches shell A headless with the fake agent, sends it SIGKILL after `KILL_AFTER` (0.1 s), launches shell B on a copy of the same data dir, and checks whether server A and a server of shell B were ever both alive after both had printed `Mishu server listening`. It then waits for shell B to serve once A has gone. It exits 1 on any overlap or on a shell B that never serves. With `data-dir-lock.ts` server B logs `another Mishu server is already using <dir>` and is restarted until A has closed. The script stops every process it starts.
+`scripts/repro-data-dir.sh [attempts]` builds the shell, seeds a data dir with `SESSIONS` (default 2000) session files so that `createMishuServer` takes about a second, launches shell A headless with the fake agent, sends it SIGKILL after `KILL_AFTER` (0.1 s), launches shell B on a copy of the same data dir, and checks whether server A and a server of shell B were ever both alive after both had printed `Mishu server listening`. It then waits for shell B to serve once A has gone. It exits 1 on any overlap or on a shell B that never serves. With `data-dir-lock.ts` server B logs `another Mishu server is already using <dir>` and exits 3, and the supervisor of shell B logs `waiting for the previous server to release the data dir` once and retries with a backoff until A has closed. The script also fails when shell B's `shell.log` has a `server exited, restarting` line, or more than one waiting line (restart churn). The script stops every process it starts.
 
 ## Updating this skill
 
