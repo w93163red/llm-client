@@ -71,34 +71,44 @@ func runRunner() {
 		_, _ = io.Copy(io.Discard, os.Stdin)
 		os.Exit(0)
 	}()
-	shell, serverPid, err := spawnFakeShell()
+	shell, err := spawnFakeShell()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
-	fmt.Println(shell.Process.Pid, serverPid)
-	_ = shell.Wait()
+	fmt.Println(shell.cmd.Process.Pid, shell.serverPid)
+	_ = shell.cmd.Wait()
 }
 
-func spawnFakeShell() (*exec.Cmd, int, error) {
-	shell := exec.Command(os.Args[0])
-	shell.Env = append(os.Environ(), "SUP_ROLE=parent")
-	if _, err := shell.StdinPipe(); err != nil {
-		return nil, 0, err
-	}
-	out, err := shell.StdoutPipe()
+// fakeShell is a running fake shell and the server it supervises.
+type fakeShell struct {
+	cmd       *exec.Cmd
+	serverPid int
+	// lifeline is the fake shell's stdin. The shell stops its server and exits when the
+	// lifeline closes, so the owner keeps it open for as long as the shell has to live.
+	lifeline io.WriteCloser
+}
+
+func spawnFakeShell() (*fakeShell, error) {
+	cmd := exec.Command(os.Args[0])
+	cmd.Env = append(os.Environ(), "SUP_ROLE=parent")
+	lifeline, err := cmd.StdinPipe()
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
-	if err := shell.Start(); err != nil {
-		return nil, 0, err
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, err
 	}
 	var serverPid int
 	if _, err := fmt.Fscan(out, &serverPid); err != nil {
-		_ = shell.Process.Kill()
-		return nil, 0, fmt.Errorf("fake shell did not report a server pid: %w", err)
+		_ = cmd.Process.Kill()
+		return nil, fmt.Errorf("fake shell did not report a server pid: %w", err)
 	}
-	return shell, serverPid, nil
+	return &fakeShell{cmd: cmd, serverPid: serverPid, lifeline: lifeline}, nil
 }
 
 func fakeConfig(extraEnv []string) Config {
@@ -273,28 +283,48 @@ func TestServerThatNeverAnswersIsKilledAndRetried(t *testing.T) {
 
 func TestServerExitsWhenTheShellIsKilled(t *testing.T) {
 	l := trackLeaks(t)
-	shell, serverPid, err := spawnFakeShell()
+	shell, err := spawnFakeShell()
 	if err != nil {
 		t.Fatal(err)
 	}
-	l.track(shell.Process.Pid, serverPid)
-	if !alive(serverPid) {
+	l.track(shell.cmd.Process.Pid, shell.serverPid)
+	if !alive(shell.serverPid) {
 		t.Fatal("server is not running")
 	}
 
-	_ = shell.Process.Signal(syscall.SIGKILL)
-	_ = shell.Wait()
+	_ = shell.cmd.Process.Signal(syscall.SIGKILL)
+	_ = shell.cmd.Wait()
 
-	waitFor(t, "server to notice the dead shell", func() bool { return !alive(serverPid) })
+	waitFor(t, "server to notice the dead shell", func() bool { return !alive(shell.serverPid) })
+}
+
+func TestClosingTheLifelineStopsTheShellAndItsServer(t *testing.T) {
+	l := trackLeaks(t)
+	shell, err := spawnFakeShell()
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.track(shell.cmd.Process.Pid, shell.serverPid)
+	time.Sleep(200 * time.Millisecond)
+	if !alive(shell.cmd.Process.Pid) {
+		t.Fatal("the fake shell exited while its lifeline was open")
+	}
+
+	_ = shell.lifeline.Close()
+	_ = shell.cmd.Wait()
+
+	waitFor(t, "server to stop with the shell", func() bool { return !alive(shell.serverPid) })
 }
 
 func TestHelpersDieWhenTheTestBinaryDies(t *testing.T) {
 	l := trackLeaks(t)
 	runner := exec.Command(os.Args[0])
 	runner.Env = append(os.Environ(), "SUP_ROLE=runner")
-	if _, err := runner.StdinPipe(); err != nil {
+	runnerLifeline, err := runner.StdinPipe()
+	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = runnerLifeline.Close() })
 	out, err := runner.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
