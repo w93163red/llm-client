@@ -49,7 +49,7 @@ describe('http api', () => {
     stubFetch({ sessions: [view] })
     expect(await createHttpApi().listSessions()).toEqual([view])
 
-    const agent = { id: 'fake', command: 'node', args: [], envDrop: [], strictMode: { via: 'agent-config' }, installed: true }
+    const agent = { id: 'fake', command: 'node', args: [], envDropPatterns: [], strictMode: { via: 'agent-config' }, installed: true }
     stubFetch({ agents: [agent] })
     expect(await createHttpApi().listAgents()).toEqual([agent])
 
