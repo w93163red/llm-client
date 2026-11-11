@@ -15,7 +15,7 @@ status=0
 pass() { echo "PASS $*" | tee -a "$EVID/run.log"; }
 fail() { echo "FAIL $*" | tee -a "$EVID/run.log"; status=1; }
 
-sh "$TLC" "$MODEL/ShellSupervisor.tla" "$MODEL/ShellSupervisor.cfg" >"$EVID/tlc-supervisor.out" 2>&1 || true
+"$TLC" "$MODEL/ShellSupervisor.tla" "$MODEL/ShellSupervisor.cfg" >"$EVID/tlc-supervisor.out" 2>&1 || true
 if grep -q "Model checking completed. No error has been found." "$EVID/tlc-supervisor.out"; then
   pass "ShellSupervisor, with OneServerPerDataDir: $(grep -E '^[0-9]+ states generated' "$EVID/tlc-supervisor.out")"
 else

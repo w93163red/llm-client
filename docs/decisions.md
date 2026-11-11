@@ -630,11 +630,11 @@ Branch `formal-server`, worktree `~/.worktrees/llm-client-formal-server`, cut fr
 ### Decisions
 | ID | Decision | Why | Alternative |
 |---|---|---|---|
-| FS1 | Target: SSE resume across cuts, reloads, crashes and restarts, together with the event file it is served from. The permission lifecycle is a second, smaller spec. | Confirms the coordinator's pick. A break shows the user duplicated, missing or foreign messages, and the existing tests cover one cut and one clean restart, never a crash during a write. Reading `store.ts` showed the restart path rests on what `SessionStore.open` recovers, so the store is in the model. The permission spec was cheap and the code read pointed at an open question in `#finishTurn`. | Only the cursor function; it is a few lines that are atomic by construction. |
-| FS2 | Tools: TLA+ with TLC (`scripts/verify/formal/tlc.sh`) for the interleavings of server writes, file writes, browser frames, cuts and restarts, and of the agent pipe. fast-check 4.10.2 for the real `SessionStore` on real files and the real `createMishuServer` over HTTP. | TLC checks every order inside the bounds; fast-check runs the real code, so a hand break in `sse.ts`, `cursor.ts` or `server.ts` turns it red. | A hand model of the cursor function under fast-check. |
-| FS3 | Bounds: ServerEvents 5 appends and 4 lifetimes (157 722 distinct states); PermissionLifecycle 3 requests, 2 prompts, one Stop per turn; 150 fast-check runs of 4 to 30 steps. | All checks and the mutants finish in about 30 s. | |
-| FS4 | Known findings stay in the check. Each one has its own config (`*.F1.cfg` and so on) and `run.sh` expects it to fail; a finding that starts to pass, or any other property that fails, is a `MISMATCH` and exit 1. | The property is never weakened, and the command stays usable as a regression check. | One config that is red until the findings are fixed. |
-| FS5 | Prior art: record ids and per-epoch log comparison follow hachikuji/kafka-specification (`KafkaReplication.tla`, KIP-320: a fresh id per write and replicas compared entry by entry); its leader epoch plays the role of Mishu's server epoch. The browser side follows the WHATWG EventSource rules for the last event ID buffer. | Kafka's epochs exist for the same reason: an offset alone cannot tell a reused position after truncation. | |
+| FV1 | Target: SSE resume across cuts, reloads, crashes and restarts, together with the event file it is served from. The permission lifecycle is a second, smaller spec. | Confirms the coordinator's pick. A break shows the user duplicated, missing or foreign messages, and the existing tests cover one cut and one clean restart, never a crash during a write. Reading `store.ts` showed the restart path rests on what `SessionStore.open` recovers, so the store is in the model. The permission spec was cheap and the code read pointed at an open question in `#finishTurn`. | Only the cursor function; it is a few lines that are atomic by construction. |
+| FV2 | Tools: TLA+ with TLC (`scripts/verify/formal/tlc.sh`) for the interleavings of server writes, file writes, browser frames, cuts and restarts, and of the agent pipe. fast-check 4.10.2 for the real `SessionStore` on real files and the real `createMishuServer` over HTTP. | TLC checks every order inside the bounds; fast-check runs the real code, so a hand break in `sse.ts`, `cursor.ts` or `server.ts` turns it red. | A hand model of the cursor function under fast-check. |
+| FV3 | Bounds: ServerEvents 5 appends and 4 lifetimes (157 722 distinct states); PermissionLifecycle 3 requests, 2 prompts, one Stop per turn; 150 fast-check runs of 4 to 30 steps. | All checks and the mutants finish in about 30 s. | |
+| FV4 | Known findings stay in the check. Each one has its own config (`*.F1.cfg` and so on) and `run.sh` expects it to fail; a finding that starts to pass, or any other property that fails, is a `MISMATCH` and exit 1. | The property is never weakened, and the command stays usable as a regression check. | One config that is red until the findings are fixed. |
+| FV5 | Prior art: record ids and per-epoch log comparison follow hachikuji/kafka-specification (`KafkaReplication.tla`, KIP-320: a fresh id per write and replicas compared entry by entry); its leader epoch plays the role of Mishu's server epoch. The browser side follows the WHATWG EventSource rules for the last event ID buffer. | Kafka's epochs exist for the same reason: an offset alone cannot tell a reused position after truncation. | |
 
 ### Findings
 | ID | Finding | Counterexample |
@@ -724,7 +724,7 @@ Topic `fix-web-findings`, worktree `~/.worktrees/llm-client-fix-web-findings`, c
 
 ## Formal-comms workstream
 
-Topic `formal-comms`, worktree `~/.worktrees/llm-client-formal-comms`, cut from main at 0953a89 and fast-forwarded to a28074f before modeling. The skill is `.claude/skills/verify-mishu-formal-comms`. Run it with `scripts/verify/formal/comms/run.sh`.
+Topic `formal-comms`, worktree `~/.worktrees/llm-client-formal-comms`, cut from main at 0953a89 and fast-forwarded to a28074f before modeling. The skill is `.claude/skills/verify-mishu-formal-comms`. Run it with `npm run verify:formal:comms`.
 
 ### Decisions
 | ID | Decision | Why | Rejected |
@@ -764,7 +764,6 @@ Topic `fix-usepoll-teardown`, worktree `~/.worktrees/llm-client-fix-usepoll-tear
 |---|---|---|
 | 06:22 | Reproduce | `npm test` on c8ddfb4: 6 of 6 runs exit 1, 451 passed and 1 skipped, 2 unhandled `ReferenceError: window is not defined` from `usePoll.ts:21` (`setValue`) via `dispatchSetState`. `usePoll.test.tsx` alone: 3 of 3 exit 0. |
 | 06:35 | Fix | 5 of 5 full runs exit 0, plus two runs at once both exit 0. Typecheck, lint and the web build pass. Hand break: without `setupFiles` and with the original test file, the full run exits 1 again. With the added unmount test and no `setupFiles` it exited 0 in 4 of 4 runs, so the leak is a race against the interval phase and the setup file is what makes it deterministic. |
-
 ## Fix-data-dir-lock workstream
 
 Branch `fix-data-dir-lock`, cut from main at 9ce6804. It fixes Formal-shell F1: two Mishu servers could run on one data dir.
@@ -828,3 +827,23 @@ Topic `fix-review-findings`, worktree `~/.worktrees/llm-client-fix-review-findin
 | 07:06 | F4 7a9d629 | Test: a queued job of a session whose turn waits for a permission, released when the other session's review logs. Fixed: one review with `toolCalls` 4. Without the `#busy(job.session)` skip: `[3, 4]` in 2 of 3 runs, a timeout in the third. `break-inline-starts-while-busy` violates `NoRepeatReview`. |
 | 07:10 | Sicko | Comment Sicko over `git diff main...HEAD` found no comments to delete (0 lines). Two findings, both applied in 1f1ba9e: a lint error in the new sessions test (`restrict-template-expressions`, now `?? 'missing'`) and `FailedTurnCountsAsDue == FALSE`, a dead operator, which became a TLC constant with its own passing config `failed-turn-is-due` (FRF8). |
 | 07:20 | Merge and checks | Main merged (decisions.md kept both sides; only `mapper.ts` changed in covered neighbours, two deleted lines, so the model still describes the code). `npm test` 482 pass 1 skipped, typecheck, lint, web build pass. `verify:formal:skill-review`: 20 of 20 `ok` (8 configs pass, 12 `break-*` configs fail as named), no expected failure of the code. `verify-mishu-skill-review` basic 22, fork 9, fallback 2 PASS; `verify-mishu-agent-comms drive.sh all` 24 PASS. Evidence in `.work/verify-evidence/{skill-review,agent-comms,formal-skill-review}/`. Sync commit of the formal skill: 7a9d629. |
+
+## Tlc-tidy workstream
+
+Branch `tlc-tidy`, worktree `~/.worktrees/llm-client-tlc-tidy`, cut from main at ee4445f. It fixes the leaked metadir in `scripts/verify/formal/tlc.sh` (finding FC9) and tidies the six formal commands.
+
+### Decisions
+| ID | Decision | Why | Alternative |
+|---|---|---|---|
+| TT1 | `tlc.sh` runs Java in the background and waits for it. An EXIT trap kills Java if it still runs, waits for it, and removes the metadir. INT and TERM traps call `exit`, which fires the EXIT trap. The exit code of TLC passes through. | `exec` replaced the shell, so the trap never ran and each run left a `tmp.*` directory. A shell that waits on a foreground Java would not clean up when only the shell gets a signal, and would leave Java running. | Keep the foreground call and the trap (a signal sent to the shell alone leaves Java running and the metadir behind); a fixed metadir under a known path (two parallel runs would share it). |
+| TT2 | Every caller runs `tlc.sh` directly, and the script stays mode 100755. | The `sh` prefix was a workaround for the mode 644 that a merge once produced. | |
+| TT3 | `npm run verify:formal:comms` runs `scripts/verify/formal/comms/run.sh`. | All six formal checks now start as `npm run verify:formal:<subsystem>`. | |
+| TT4 | The formal-server decisions are FV1 to FV5. They shared FS1 to FS5 with the formal-shell section, and nothing outside `docs/decisions.md` referred to them. | A decision id must name one decision. | |
+| TT5 | Cleanup of old leaks removed only `tmp.*` directories in `$TMPDIR` that this user owns, that hold a TLC states directory with TLC files, and that no running process names as its `-metadir`. The empty `tmp.*` directories were left alone because they hold no TLC metadata. | A directory can be deleted only on proof that it is a TLC leak. | |
+
+### Log
+| Unit | Result |
+|---|---|
+| Leak, before | With the old script, each of five runs (pass, fail, Ctrl-C, SIGINT to the shell only, SIGTERM to the shell only) left one new `tmp.*` directory; the three interrupted runs left a metadir with TLC state files |
+| Leak, after | The same five runs leave no new `tmp.*` directory and no new Java process. Exit codes are 0, 12, 130, 130 and 143 |
+| Final | `npm test`, typecheck, lint and web build pass. All six `npm run verify:formal:*` match their skills: comms 21 of 21 verdicts, plugin-host 8 passed and 4 expected fail, server every check as expected, shell 916827 states and 5 PASS, skill-review 14 of 14, web 10 passed |
