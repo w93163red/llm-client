@@ -81,6 +81,5 @@ Stops Chrome (by the pid in `chrome.pid`, only if a drive crashed) and the launc
 - `real-skill-review` changes the threshold to 2 and writes the fake agent's plan file (`plan` in `run.json`); run it once per launch.
 - Never pick Claude Code, Codex or OpenCode in a real run: the registry marks them installed when `npx` is on PATH, and they would start a real agent. The scenarios always pick `fake`.
 - `launch.sh` exports `MISHU_FAKE_AGENT_SLOW_CHUNK_MS` (default 1200) so the fake agent's `slow` prompt lasts about 12 s; the comms scenarios need a child that stays busy.
-- Do not reload the page many times in one drive: `inBothThemes` switches `data-theme` instead of loading `?theme=`, because repeated reloads in one headless Chrome left sockets open and later `fetch` calls hung.
 - `built` mode needs `apps/web` to build; the launcher waits up to 60 seconds for the first answer.
 - A run's server data lives in `$RUN/data`. It stays after cleanup with the rest of the evidence.
