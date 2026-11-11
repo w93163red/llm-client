@@ -32,7 +32,6 @@ export const AgentRegistryEntry = z.object({
   id: AgentId,
   command: z.string().min(1),
   args: z.array(z.string()),
-  // A trailing `*` drops every variable with that prefix (`CLAUDE_CODE_*`).
   envDrop: z.array(z.string().min(1)),
   env: z.record(z.string(), z.string()).optional(),
   strictMode: StrictMode,

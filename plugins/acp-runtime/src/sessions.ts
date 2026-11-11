@@ -416,7 +416,6 @@ export class SessionService {
       throw new SessionError('agent-unavailable', message)
     }
     this.#append(id, live.mapper.endReplay())
-    // Codex and Claude reset the model on load; put back what the user chose.
     for (const [configId, value] of Object.entries(session.config)) {
       await adapter.agent.request(methods.agent.session.setConfigOption, { sessionId: session.agentSessionId, configId, value })
     }

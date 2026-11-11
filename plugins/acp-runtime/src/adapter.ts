@@ -32,7 +32,7 @@ export class Adapter {
   readonly closed: Promise<string>
   readonly #child: ChildProcess
   readonly #sinks: Map<string, SessionSink>
-  readonly #orphans: Map<string, SessionUpdate[]>
+  readonly #updatesBeforeRegistration: Map<string, SessionUpdate[]>
   #exited = false
 
   private constructor(parts: {
@@ -40,14 +40,14 @@ export class Adapter {
     agent: ClientContext
     capabilities: AgentCapabilities
     sinks: Map<string, SessionSink>
-    orphans: Map<string, SessionUpdate[]>
+    updatesBeforeRegistration: Map<string, SessionUpdate[]>
     closed: Promise<string>
   }) {
     this.#child = parts.child
     this.agent = parts.agent
     this.capabilities = parts.capabilities
     this.#sinks = parts.sinks
-    this.#orphans = parts.orphans
+    this.#updatesBeforeRegistration = parts.updatesBeforeRegistration
     this.closed = parts.closed
     void this.closed.then(() => {
       this.#exited = true
@@ -72,7 +72,7 @@ export class Adapter {
       })
     })
     const sinks = new Map<string, SessionSink>()
-    const orphans = new Map<string, SessionUpdate[]>()
+    const updatesBeforeRegistration = new Map<string, SessionUpdate[]>()
     const connection = client({ name: 'mishu' })
       .onNotification(methods.client.session.update, ({ params }) => {
         const sink = sinks.get(params.sessionId)
@@ -80,10 +80,9 @@ export class Adapter {
           sink.onUpdate(params.update)
           return
         }
-        // session/new answers before its first updates are handled; hold them until the session registers.
-        const held = orphans.get(params.sessionId) ?? []
+        const held = updatesBeforeRegistration.get(params.sessionId) ?? []
         if (held.length < MAX_ORPHAN_UPDATES) held.push(params.update)
-        orphans.set(params.sessionId, held)
+        updatesBeforeRegistration.set(params.sessionId, held)
       })
       .onRequest(methods.client.session.requestPermission, ({ params, signal }) => {
         const sink = sinks.get(params.sessionId)
@@ -111,7 +110,7 @@ export class Adapter {
         agent: connection.agent,
         capabilities: AgentCapabilities.parse(init.agentCapabilities ?? {}),
         sinks,
-        orphans,
+        updatesBeforeRegistration,
         closed: Promise.race([exited, connection.closed.then(() => `${entry.command} closed its connection`)]),
       })
     } catch (error) {
@@ -122,8 +121,8 @@ export class Adapter {
 
   register(sessionId: string, sink: SessionSink): () => void {
     this.#sinks.set(sessionId, sink)
-    const held = this.#orphans.get(sessionId) ?? []
-    this.#orphans.delete(sessionId)
+    const held = this.#updatesBeforeRegistration.get(sessionId) ?? []
+    this.#updatesBeforeRegistration.delete(sessionId)
     for (const update of held) sink.onUpdate(update)
     return () => {
       if (this.#sinks.get(sessionId) === sink) this.#sinks.delete(sessionId)
