@@ -1,0 +1,16 @@
+{
+  "name": "@mishu/acp-runtime",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@agentclientprotocol/sdk": "2.6.0",
+    "@mishu/acp-fake-agent": "*",
+    "@mishu/plugin-host": "*",
+    "@mishu/protocol": "*",
+    "@modelcontextprotocol/server": "2.4.0"
+  }
+}

@@ -1,0 +1,63 @@
+import { z } from 'zod'
+import { AgentId, AgentRegistryEntry } from './agents.ts'
+import { AbsolutePath, Session } from './session.ts'
+import { PermissionOptionKind } from './transcript.ts'
+
+export const LiveStatus = z.enum(['idle', 'running', 'needs-permission', 'failed', 'closed'])
+export type LiveStatus = z.infer<typeof LiveStatus>
+
+export const AgentInfo = AgentRegistryEntry.extend({ installed: z.boolean() })
+export type AgentInfo = z.infer<typeof AgentInfo>
+
+export const AgentsResponse = z.object({ agents: z.array(AgentInfo) })
+export type AgentsResponse = z.infer<typeof AgentsResponse>
+
+export const SessionView = Session.extend({ status: LiveStatus, unseen: z.boolean() })
+export type SessionView = z.infer<typeof SessionView>
+
+export const SessionsResponse = z.object({ sessions: z.array(SessionView) })
+export type SessionsResponse = z.infer<typeof SessionsResponse>
+
+export const CreateSessionRequest = z.object({
+  agent: AgentId,
+  cwd: AbsolutePath,
+  title: z.string().min(1).optional(),
+  agentMode: z.string().min(1).optional(),
+})
+export type CreateSessionRequest = z.infer<typeof CreateSessionRequest>
+
+export const PromptRequest = z.object({ text: z.string().min(1) })
+export type PromptRequest = z.infer<typeof PromptRequest>
+
+export const PermissionAnswerRequest = z.object({ requestId: z.string().min(1), kind: PermissionOptionKind })
+export type PermissionAnswerRequest = z.infer<typeof PermissionAnswerRequest>
+
+export const SetConfigRequest = z.object({ configId: z.string().min(1), value: z.string().min(1) })
+export type SetConfigRequest = z.infer<typeof SetConfigRequest>
+
+export const OkResponse = z.object({ ok: z.literal(true) })
+export type OkResponse = z.infer<typeof OkResponse>
+
+export const SlotEntryView = z.object({
+  plugin: z.string(),
+  id: z.string(),
+  order: z.number(),
+  payload: z.record(z.string(), z.unknown()),
+})
+export type SlotEntryView = z.infer<typeof SlotEntryView>
+
+export const SlotResponse = z.object({ slot: z.string(), entries: z.array(SlotEntryView) })
+export type SlotResponse = z.infer<typeof SlotResponse>
+
+export const ApiErrorCode = z.enum(['bad-request', 'not-found', 'conflict', 'agent-unavailable', 'internal'])
+export type ApiErrorCode = z.infer<typeof ApiErrorCode>
+
+export const ApiError = z.object({ error: z.object({ code: ApiErrorCode, message: z.string() }) })
+export type ApiError = z.infer<typeof ApiError>
+
+// Named SSE frames besides the plain event frame (`id` + `data`).
+export const ResetFrame = z.object({ reason: z.enum(['stale-epoch', 'malformed', 'out-of-range']) })
+export type ResetFrame = z.infer<typeof ResetFrame>
+
+export const SyncedFrame = z.object({ cursor: z.string() })
+export type SyncedFrame = z.infer<typeof SyncedFrame>

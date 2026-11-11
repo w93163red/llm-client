@@ -100,3 +100,6 @@ export const TranscriptEvent = z.discriminatedUnion('kind', [
 export type TranscriptEvent = z.infer<typeof TranscriptEvent>
 export type TranscriptEventKind = TranscriptEvent['kind']
 export type TranscriptEventOf<K extends TranscriptEventKind> = Extract<TranscriptEvent, { kind: K }>
+
+type WithoutEnvelope<E> = E extends unknown ? Omit<E, 'seq' | 'ts'> : never
+export type EventDraft = WithoutEnvelope<TranscriptEvent>

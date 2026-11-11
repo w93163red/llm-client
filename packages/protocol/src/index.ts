@@ -1,3 +1,21 @@
+export {
+  AgentInfo,
+  AgentsResponse,
+  ApiError,
+  ApiErrorCode,
+  CreateSessionRequest,
+  LiveStatus,
+  OkResponse,
+  PermissionAnswerRequest,
+  PromptRequest,
+  ResetFrame,
+  SessionsResponse,
+  SessionView,
+  SetConfigRequest,
+  SlotEntryView,
+  SlotResponse,
+  SyncedFrame,
+} from './api.ts'
 export { AgentCapabilities, AgentId, AgentRegistryEntry, StrictMode } from './agents.ts'
 export { Epoch, formatCursor, newEpoch, parseCursor, resolveCursor } from './cursor.ts'
 export type { Cursor, CursorResolution } from './cursor.ts'
@@ -15,4 +33,4 @@ export {
   ToolStatus,
   TranscriptEvent,
 } from './transcript.ts'
-export type { TranscriptEventKind, TranscriptEventOf } from './transcript.ts'
+export type { EventDraft, TranscriptEventKind, TranscriptEventOf } from './transcript.ts'

@@ -1,0 +1,214 @@
+import { describe, expect, it } from 'vitest'
+import type { SessionUpdate } from '@agentclientprotocol/sdk'
+import type { EventDraft } from '@mishu/protocol'
+import { UpdateMapper } from '../src/mapper.ts'
+
+function clock(...times: number[]): () => number {
+  let i = 0
+  return () => times[Math.min(i++, times.length - 1)] ?? 0
+}
+
+const chunk = (messageId: string | null, text: string): SessionUpdate => ({
+  sessionUpdate: 'agent_message_chunk',
+  messageId,
+  content: { type: 'text', text },
+})
+
+function run(mapper: UpdateMapper, updates: SessionUpdate[]): EventDraft[] {
+  return updates.flatMap((u) => mapper.map(u))
+}
+
+describe('assistant messages', () => {
+  it('emits deltas as they arrive and one assistant event when the turn ends', () => {
+    const mapper = new UpdateMapper()
+    const live = run(mapper, [chunk('m1', 'po'), chunk('m1', 'ng')])
+    expect(live).toEqual([
+      { kind: 'assistant.delta', messageId: 'm1', text: 'po' },
+      { kind: 'assistant.delta', messageId: 'm1', text: 'ng' },
+    ])
+    expect(mapper.endTurn()).toEqual([{ kind: 'assistant', messageId: 'm1', text: 'pong' }])
+  })
+
+  it('closes a message when a chunk with another messageId arrives', () => {
+    const mapper = new UpdateMapper()
+    const drafts = run(mapper, [chunk('m1', 'one'), chunk('m2', 'two')])
+    expect(drafts).toEqual([
+      { kind: 'assistant.delta', messageId: 'm1', text: 'one' },
+      { kind: 'assistant', messageId: 'm1', text: 'one' },
+      { kind: 'assistant.delta', messageId: 'm2', text: 'two' },
+    ])
+  })
+
+  it('joins chunks without a messageId into one message', () => {
+    const mapper = new UpdateMapper()
+    run(mapper, [chunk(null, 'a'), chunk(null, 'b')])
+    expect(mapper.endTurn()).toEqual([{ kind: 'assistant', messageId: 'message-1', text: 'ab' }])
+  })
+
+  it('reports a Codex systemError message as an error after the assistant event', () => {
+    const mapper = new UpdateMapper()
+    const drafts = run(mapper, [
+      { sessionUpdate: 'session_info_update', _meta: { codex: { threadStatus: 'systemError' } } },
+      chunk('m1', 'rate limit reached'),
+    ])
+    expect(drafts).toEqual([{ kind: 'assistant.delta', messageId: 'm1', text: 'rate limit reached' }])
+    expect(mapper.endTurn()).toEqual([
+      { kind: 'assistant', messageId: 'm1', text: 'rate limit reached' },
+      { kind: 'error', message: 'rate limit reached', source: 'agent' },
+    ])
+  })
+})
+
+describe('tools', () => {
+  it('maps a completed tool to start, updates and exactly one end', () => {
+    const mapper = new UpdateMapper(clock(1000, 1250))
+    const drafts = run(mapper, [
+      { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'Edit a.txt', kind: 'edit', status: 'pending', rawInput: { path: 'a.txt' } },
+      { sessionUpdate: 'tool_call_update', toolCallId: 't1', status: 'in_progress' },
+      {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 't1',
+        status: 'completed',
+        content: [{ type: 'diff', path: 'a.txt', oldText: null, newText: 'hi' }],
+        rawOutput: 'wrote a.txt',
+      },
+      { sessionUpdate: 'tool_call_update', toolCallId: 't1', status: 'completed' },
+    ])
+    expect(drafts).toEqual([
+      { kind: 'tool.start', toolCallId: 't1', title: 'Edit a.txt', toolKind: 'edit', rawInput: { path: 'a.txt' } },
+      { kind: 'tool.update', toolCallId: 't1', status: 'in_progress', content: [] },
+      {
+        kind: 'tool.update',
+        toolCallId: 't1',
+        status: 'completed',
+        content: [{ type: 'diff', path: 'a.txt', oldText: null, newText: 'hi' }],
+        output: 'wrote a.txt',
+      },
+      { kind: 'tool.end', toolCallId: 't1', ok: true, output: 'wrote a.txt', fullOutputLength: 11, durationMs: 250 },
+    ])
+    expect(mapper.endTurn()).toEqual([])
+  })
+
+  it('ends a failed tool with ok false', () => {
+    const mapper = new UpdateMapper(clock(0, 5))
+    const drafts = run(mapper, [
+      { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'Run', kind: 'execute' },
+      { sessionUpdate: 'tool_call_update', toolCallId: 't1', status: 'failed' },
+    ])
+    expect(drafts.map((d) => d.kind === 'tool.end' && d.ok)).toEqual([false, false, false])
+    expect(drafts.at(-1)).toMatchObject({ kind: 'tool.end', ok: false, durationMs: 5 })
+  })
+
+  it('forces tool.end with ok false for a tool still open when the turn ends', () => {
+    const mapper = new UpdateMapper(clock(100, 400))
+    run(mapper, [{ sessionUpdate: 'tool_call', toolCallId: 't1', title: 'Hang', kind: 'execute', status: 'in_progress' }])
+    expect(mapper.endTurn()).toEqual([
+      { kind: 'tool.end', toolCallId: 't1', ok: false, output: '', fullOutputLength: 0, durationMs: 300 },
+    ])
+    expect(mapper.endTurn()).toEqual([])
+  })
+
+  it('cuts a 2500-character output to a 2000-character preview and records the full length', () => {
+    const mapper = new UpdateMapper()
+    const drafts = run(mapper, [
+      { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'Run', kind: 'execute', status: 'in_progress' },
+      { sessionUpdate: 'tool_call_update', toolCallId: 't1', status: 'completed', rawOutput: 'x'.repeat(2500) },
+    ])
+    const end = drafts.at(-1)
+    expect(end).toMatchObject({ kind: 'tool.end', fullOutputLength: 2500, output: 'x'.repeat(2000) })
+  })
+
+  it('starts a tool it first meets as an update', () => {
+    const mapper = new UpdateMapper()
+    const drafts = run(mapper, [{ sessionUpdate: 'tool_call_update', toolCallId: 'late', title: 'Late', status: 'in_progress' }])
+    expect(drafts.map((d) => d.kind)).toEqual(['tool.start', 'tool.update'])
+    expect(drafts[0]).toMatchObject({ toolCallId: 'late', title: 'Late', toolKind: 'other' })
+  })
+
+  it('serializes non-string rawOutput as JSON and reads text content as output', () => {
+    const mapper = new UpdateMapper()
+    const drafts = run(mapper, [
+      { sessionUpdate: 'tool_call', toolCallId: 'a', title: 'A', status: 'completed', rawOutput: { exit: 0 } },
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'b',
+        title: 'B',
+        status: 'completed',
+        content: [{ type: 'content', content: { type: 'text', text: 'hello' } }],
+      },
+    ])
+    expect(drafts.filter((d) => d.kind === 'tool.end').map((d) => d.output)).toEqual(['{"exit":0}', 'hello'])
+  })
+})
+
+describe('other updates', () => {
+  it('maps usage, title, plan and commands', () => {
+    const mapper = new UpdateMapper()
+    const drafts = run(mapper, [
+      { sessionUpdate: 'usage_update', used: 10, size: 200, cost: { amount: 0.5, currency: 'USD' } },
+      { sessionUpdate: 'usage_update', used: 11, size: 200 },
+      { sessionUpdate: 'session_info_update', title: 'Fix build' },
+      { sessionUpdate: 'plan', entries: [{ content: 'step', priority: 'high', status: 'pending' }] },
+      { sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'init', description: 'Set up' }] },
+    ])
+    expect(drafts).toEqual([
+      { kind: 'usage', used: 10, size: 200, cost: 0.5 },
+      { kind: 'usage', used: 11, size: 200 },
+      { kind: 'title', text: 'Fix build' },
+      { kind: 'plan', entries: [{ content: 'step', priority: 'high', status: 'pending' }] },
+      { kind: 'commands', commands: [{ name: 'init', description: 'Set up' }] },
+    ])
+  })
+
+  it('passes thoughts through as reasoning deltas', () => {
+    const mapper = new UpdateMapper()
+    const drafts = run(mapper, [{ sessionUpdate: 'agent_thought_chunk', messageId: 'r1', content: { type: 'text', text: 'hmm' } }])
+    expect(drafts).toEqual([{ kind: 'reasoning.delta', messageId: 'r1', text: 'hmm' }])
+  })
+})
+
+describe('replay of a loaded session', () => {
+  const known = { messageIds: new Set(['m1']), toolCallIds: new Set(['t1']), userMessages: 1 }
+  const userChunk = (messageId: string, text: string): SessionUpdate => ({
+    sessionUpdate: 'user_message_chunk',
+    messageId,
+    content: { type: 'text', text },
+  })
+
+  it('drops messages, tools and user messages the transcript already holds', () => {
+    const mapper = new UpdateMapper()
+    mapper.startReplay(known)
+    const drafts = run(mapper, [
+      userChunk('u1', 'pong'),
+      chunk('m1', 'pong'),
+      { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'Old', kind: 'edit' },
+      { sessionUpdate: 'tool_call_update', toolCallId: 't1', status: 'completed' },
+    ])
+    expect([...drafts, ...mapper.endReplay()]).toEqual([])
+  })
+
+  it('keeps what the transcript lacks: later user messages, new messages and new tools', () => {
+    const mapper = new UpdateMapper()
+    mapper.startReplay(known)
+    const drafts = run(mapper, [
+      userChunk('u1', 'old'),
+      chunk('m1', 'old answer'),
+      userChunk('u2', 'new '),
+      userChunk('u2', 'question'),
+      chunk('m2', 'new answer'),
+      { sessionUpdate: 'tool_call', toolCallId: 't2', title: 'New', kind: 'read', status: 'completed' },
+    ])
+    expect([...drafts, ...mapper.endReplay()].map((d) => d.kind + ':' + ('text' in d ? d.text : ''))).toEqual([
+      'user:new question',
+      'assistant.delta:new answer',
+      'tool.start:',
+      'tool.end:',
+      'assistant:new answer',
+    ])
+  })
+
+  it('does not drop anything outside a replay', () => {
+    const mapper = new UpdateMapper()
+    expect(mapper.map(chunk('m1', 'x'))).toEqual([{ kind: 'assistant.delta', messageId: 'm1', text: 'x' }])
+  })
+})
