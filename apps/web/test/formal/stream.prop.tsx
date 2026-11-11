@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { isDeepStrictEqual } from 'node:util'
 import { act, renderHook } from '@testing-library/react'
 import fc from 'fast-check'
@@ -9,7 +8,7 @@ import type { ConversationState } from '../../src/conversation/reducer.ts'
 import { useConversation } from '../../src/state/useConversation.ts'
 import { fold } from './server-log.ts'
 
-const RUNS = 300
+const RUNS = 1000
 
 type SessionId = 's1' | 's2'
 
@@ -51,7 +50,7 @@ const session = pick<SessionId>('s1', 's2')
 const command: fc.Arbitrary<Command> = fc.oneof(
   { arbitrary: fc.record({ type: pick('append' as const), session, bodies: fc.array(body, { minLength: 1, maxLength: 4 }) }), weight: 4 },
   { arbitrary: fc.record({ type: pick('deliver' as const), frames: fc.integer({ min: 1, max: 8 }) }), weight: 4 },
-  { arbitrary: fc.record({ type: pick('drop' as const), repeatBoundary: fc.boolean() }), weight: 2 },
+  { arbitrary: fc.record({ type: pick('drop' as const), repeatBoundary: fc.boolean() }), weight: 3 },
   { arbitrary: fc.record({ type: pick('restart' as const), unflushed: fc.nat({ max: 3 }) }), weight: 1 },
   { arbitrary: fc.record({ type: pick('hide' as const) }), weight: 1 },
   { arbitrary: fc.record({ type: pick('show' as const) }), weight: 1 },
