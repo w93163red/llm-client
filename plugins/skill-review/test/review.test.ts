@@ -1,0 +1,391 @@
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { REVIEW_DISPLAY } from '../src/index.ts'
+import { pause, removeDir, seedSession, startRig, tempDir, waitFor, writeText } from './helpers.ts'
+import type { Rig } from './helpers.ts'
+
+const rigs: Rig[] = []
+const dirs: string[] = []
+
+afterEach(async () => {
+  for (const rig of rigs.splice(0)) await rig.stop()
+  for (const dir of dirs.splice(0)) await removeDir(dir)
+})
+
+async function rig(options: Parameters<typeof startRig>[0] = {}): Promise<Rig> {
+  const started = await startRig(options)
+  rigs.push(started)
+  dirs.push(started.dir)
+  return started
+}
+
+async function say(r: Rig, id: string, text: string): Promise<void> {
+  const turn = await r.sessions.prompt(id, text)
+  await turn.done
+}
+
+async function newSession(r: Rig): Promise<string> {
+  return (await r.sessions.create({ agent: 'fake', cwd: '/work' })).id
+}
+
+const reviewRows = (r: Rig, id: string) => r.sessions.events(id).filter((e) => e.kind === 'user' && e.text === REVIEW_DISPLAY)
+
+describe('counting tool calls', () => {
+  it('counts every tool call of the session across turns', async () => {
+    const r = await rig()
+    const id = await newSession(r)
+    await say(r, id, 'tools 4')
+    await say(r, id, 'pong')
+    await say(r, id, 'tools 3')
+    expect(r.review.toolCalls(id)).toBe(7)
+  })
+
+  it('keeps counting from the stored transcript after a restart', async () => {
+    const first = await rig()
+    const id = await newSession(first)
+    await say(first, id, 'tools 6')
+    await first.stop()
+    rigs.splice(rigs.indexOf(first), 1)
+
+    const second = await rig({ dir: first.dir })
+    expect(second.review.toolCalls(id)).toBe(6)
+  })
+})
+
+describe('trigger threshold', () => {
+  it('runs one inline review once the count reaches the threshold and not before', async () => {
+    const r = await rig()
+    await r.review.update({ threshold: 5, style: 'inline' })
+    const id = await newSession(r)
+
+    await say(r, id, 'tools 4')
+    await pause(150)
+    expect(r.review.log()).toEqual([])
+
+    await say(r, id, 'tools 1')
+    await waitFor(() => r.review.log().length === 1, 'the review')
+    const [entry] = r.review.log()
+    expect(entry).toMatchObject({ session: id, toolCalls: 5, style: 'inline', outcome: { kind: 'nothing', skills: [] }, line: 'Skill review: nothing saved', reply: 'Nothing worth saving.' })
+    expect(reviewRows(r, id)).toHaveLength(1)
+    expect(r.review.toolCalls(id)).toBe(0)
+  })
+
+  it('uses 15 as the default threshold', async () => {
+    const r = await rig()
+    expect(r.review.settings().threshold).toBe(15)
+    const id = await newSession(r)
+    await say(r, id, 'tools 14')
+    await pause(150)
+    expect(r.review.log()).toEqual([])
+    await say(r, id, 'tools 1')
+    await waitFor(() => r.review.log().length === 1, 'the review')
+  })
+
+  it('does not review when the master switch is off', async () => {
+    const r = await rig()
+    await r.review.update({ threshold: 2, enabled: false })
+    const id = await newSession(r)
+    await say(r, id, 'tools 5')
+    await pause(200)
+    expect(r.review.log()).toEqual([])
+  })
+})
+
+describe('reset on a skill write', () => {
+  it('starts counting again after the agent writes into the library', async () => {
+    const r = await rig()
+    await r.review.update({ threshold: 5 })
+    const id = await newSession(r)
+
+    await say(r, id, 'tools 4')
+    await say(r, id, `writeskill ${join(r.library, 'notes', 'SKILL.md')}`)
+    expect(r.review.toolCalls(id)).toBe(0)
+    await say(r, id, 'tools 4')
+    await pause(200)
+
+    expect(r.review.toolCalls(id)).toBe(4)
+    expect(r.review.log()).toEqual([])
+  })
+
+  it('does not reset when the agent writes a file outside the library', async () => {
+    const r = await rig()
+    const id = await newSession(r)
+    await say(r, id, 'tools 3')
+    await say(r, id, `writeskill ${join(r.dir, 'elsewhere', 'SKILL.md')}`)
+    expect(r.review.toolCalls(id)).toBe(4)
+  })
+})
+
+describe('never twice in one turn', () => {
+  it('runs one review although the review turn itself makes tool calls', async () => {
+    const r = await rig()
+    await r.review.update({ threshold: 3 })
+    await r.plan([{ path: join(r.library, 'a', 'SKILL.md'), content: '---\nname: a\n---\nbody\n' }])
+    const id = await newSession(r)
+
+    await say(r, id, 'tools 5')
+    await waitFor(() => r.review.log().length === 1, 'the review')
+    await pause(300)
+    await say(r, id, 'pong')
+    await pause(300)
+
+    expect(r.review.log()).toHaveLength(1)
+    expect(reviewRows(r, id)).toHaveLength(1)
+  })
+
+  it('queues one job for a session that ends several due turns while another review runs', async () => {
+    const r = await rig({ fork: true, reviewDelayMs: 600 })
+    await r.review.update({ threshold: 2, style: 'fork', waitUntilIdle: false })
+    const first = await newSession(r)
+    const second = await newSession(r)
+
+    await say(r, first, 'tools 3')
+    await waitFor(() => r.review.state().running === first, 'the first review to start')
+    await say(r, second, 'tools 3')
+    await say(r, second, 'tools 3')
+    expect(r.review.state().queued.map((q) => q.session)).toEqual([second])
+
+    await waitFor(() => r.review.log().length === 2, 'both reviews')
+    await pause(900)
+    expect(r.review.log().map((e) => e.session)).toEqual([first, second])
+    expect(r.review.log()[1]?.toolCalls).toBe(6)
+  })
+})
+
+describe('wait until idle', () => {
+  it('holds a fork review while another session works and runs it after that session finishes', async () => {
+    const r = await rig({ fork: true })
+    await r.review.update({ threshold: 2, style: 'fork', waitUntilIdle: true })
+    const busy = await newSession(r)
+    const worker = await newSession(r)
+
+    await say(r, worker, 'tools 3')
+    const slow = await r.sessions.prompt(busy, 'slow')
+    await pause(400)
+    expect(r.review.log()).toEqual([])
+    expect(r.review.state().queued.map((q) => q.session)).toEqual([worker])
+
+    await slow.done
+    await waitFor(() => r.review.log().length === 1, 'the queued review')
+    expect(r.review.log()[0]).toMatchObject({ session: worker, style: 'fork' })
+    expect(r.review.state().queued).toEqual([])
+  })
+
+  it('runs the review anyway once the fallback time has passed', async () => {
+    const r = await rig({ fork: true, idleFallbackMs: 700 })
+    await r.review.update({ threshold: 2, style: 'fork', waitUntilIdle: true })
+    const busy = await newSession(r)
+    const worker = await newSession(r)
+
+    await say(r, worker, 'tools 3')
+    const slow = await r.sessions.prompt(busy, 'slow')
+    const queuedAt = Date.now()
+    await waitFor(() => r.review.log().length === 1, 'the fallback review')
+
+    expect(Date.now() - queuedAt).toBeGreaterThanOrEqual(600)
+    expect(r.sessions.get(busy)?.status).toBe('running')
+    await slow.done
+  })
+
+  it('does not wait when the switch is off', async () => {
+    const r = await rig({ fork: true })
+    await r.review.update({ threshold: 2, style: 'fork', waitUntilIdle: false })
+    const busy = await newSession(r)
+    const worker = await newSession(r)
+    await say(r, worker, 'tools 3')
+    const slow = await r.sessions.prompt(busy, 'slow')
+    await waitFor(() => r.review.log().length === 1, 'the review')
+    expect(r.sessions.get(busy)?.status).toBe('running')
+    await slow.done
+  })
+})
+
+describe('inline or fork', () => {
+  it('forks when the agent advertises session/fork and keeps the review out of the transcript', async () => {
+    const r = await rig({ fork: true })
+    await r.review.update({ threshold: 2, style: 'fork', waitUntilIdle: false })
+    await r.plan([{ path: join(r.library, 'a', 'SKILL.md'), content: '---\nname: a\n---\nbody\n' }])
+    const id = await newSession(r)
+    const before = r.sessions.events(id).length
+
+    await say(r, id, 'tools 3')
+    await waitFor(() => r.review.log().length === 1, 'the review')
+
+    expect(r.review.log()[0]).toMatchObject({ style: 'fork', outcome: { kind: 'saved', skills: ['a'] } })
+    expect(reviewRows(r, id)).toEqual([])
+    expect(r.sessions.events(id).some((e) => e.kind === 'user' && e.text.includes('[skill-review]'))).toBe(false)
+    expect(r.sessions.events(id).length - before).toBeGreaterThan(0)
+    expect(await readFile(join(r.library, 'a', 'SKILL.md'), 'utf8')).toBe('---\nname: a\n---\nbody\n')
+  })
+
+  it('starts a fresh session with a digest when the agent cannot fork', async () => {
+    const r = await rig({ fork: false })
+    await r.review.update({ threshold: 2, style: 'fork', waitUntilIdle: false })
+    const id = await newSession(r)
+
+    await say(r, id, 'tools 3')
+    await waitFor(() => r.review.log().length === 1, 'the review')
+
+    expect(r.review.log()[0]).toMatchObject({ style: 'fresh', outcome: { kind: 'nothing' } })
+    expect(reviewRows(r, id)).toEqual([])
+  })
+
+  it('stays inline when asked to, even if the agent can fork', async () => {
+    const r = await rig({ fork: true })
+    await r.review.update({ threshold: 2, style: 'inline' })
+    const id = await newSession(r)
+    await say(r, id, 'tools 3')
+    await waitFor(() => r.review.log().length === 1, 'the review')
+    expect(r.review.log()[0]).toMatchObject({ style: 'inline' })
+    expect(reviewRows(r, id)).toHaveLength(1)
+  })
+
+  it('cancels a fork review when the user sends a new message, then reviews at the next turn end', async () => {
+    const r = await rig({ fork: true, reviewDelayMs: 1200 })
+    await r.review.update({ threshold: 2, style: 'fork', waitUntilIdle: false })
+    await r.plan([{ path: join(r.library, 'a', 'SKILL.md'), content: 'x\n' }])
+    const id = await newSession(r)
+
+    await say(r, id, 'tools 3')
+    await waitFor(() => r.review.state().running === id, 'the review to start')
+    await pause(100)
+    await say(r, id, 'pong')
+    await waitFor(() => r.review.log().length === 1, 'the cancelled review')
+
+    expect(r.review.log()[0]).toMatchObject({ outcome: { kind: 'cancelled' }, line: 'Skill review: cancelled' })
+
+    await say(r, id, 'pong')
+    await waitFor(() => r.review.log().length === 2, 'the review after the cancel')
+    expect(r.review.log()[1]).toMatchObject({ outcome: { kind: 'saved', skills: ['a'] }, toolCalls: 3 })
+  })
+})
+
+describe('provenance and limits', () => {
+  const skillMd = (body: string) => `---\nname: s\ndescription: d\n---\n${body}\n`
+
+  it('creates agent-owned skills and later patches them', async () => {
+    const r = await rig()
+    await r.review.update({ threshold: 2 })
+    const id = await newSession(r)
+    const path = join(r.library, 'fresh', 'SKILL.md')
+
+    await r.plan([{ path, content: skillMd('one') }])
+    await say(r, id, 'tools 3')
+    await waitFor(() => r.review.log().length === 1, 'the first review')
+    await r.plan([{ path, content: skillMd('one\ntwo') }])
+    await say(r, id, 'tools 3')
+    await waitFor(() => r.review.log().length === 2, 'the second review')
+
+    expect(r.review.log().map((e) => e.line)).toEqual(['Skill review: saved fresh', 'Skill review: patched fresh'])
+    expect(await r.review.skills()).toMatchObject([{ name: 'fresh', owner: 'agent', autoUpdate: true }])
+  })
+
+  it('undoes a patch to a user-owned skill, keeps the proposal, and allows it after auto-update is on', async () => {
+    const r = await rig()
+    await r.review.update({ threshold: 2 })
+    const path = join(r.library, 'mine', 'SKILL.md')
+    await writeText(path, skillMd('original'))
+    const id = await newSession(r)
+
+    await r.plan([{ path, content: skillMd('changed by the agent') }])
+    await say(r, id, 'tools 3')
+    await waitFor(() => r.review.log().length === 1, 'the first review')
+    const [first] = r.review.log()
+    expect(first).toMatchObject({ outcome: { kind: 'proposed', skills: ['mine'] }, line: 'Skill review: proposed a change to mine' })
+    expect(await readFile(path, 'utf8')).toBe(skillMd('original'))
+    expect(await readFile(join(first?.proposals ?? '', 'mine', 'SKILL.md'), 'utf8')).toBe(skillMd('changed by the agent'))
+
+    await r.review.setAutoUpdate('mine', true)
+    await say(r, id, 'tools 3')
+    await waitFor(() => r.review.log().length === 2, 'the second review')
+    expect(r.review.log()[1]).toMatchObject({ outcome: { kind: 'patched', skills: ['mine'] } })
+    expect(await readFile(path, 'utf8')).toBe(skillMd('changed by the agent'))
+    expect(await r.review.skills()).toMatchObject([{ name: 'mine', owner: 'user', autoUpdate: true }])
+  })
+
+  it('refuses a body over the limit and lets an oversized file shrink', async () => {
+    const r = await rig()
+    await r.review.update({ threshold: 2, bodyLimit: 1000 })
+    const id = await newSession(r)
+    const path = join(r.library, 'big', 'SKILL.md')
+
+    await r.plan([{ path, content: skillMd('a'.repeat(1500)) }])
+    await say(r, id, 'tools 3')
+    await waitFor(() => r.review.log().length === 1, 'the over-limit review')
+    expect(r.review.log()[0]).toMatchObject({ outcome: { kind: 'blocked', skills: ['big'] } })
+    await expect(readFile(path, 'utf8')).rejects.toThrow()
+
+    await writeText(path, skillMd('b'.repeat(1500)))
+    await r.review.setAutoUpdate('big', true)
+    await r.plan([{ path, content: skillMd('b'.repeat(1200)) }])
+    await say(r, id, 'tools 3')
+    await waitFor(() => r.review.log().length === 2, 'the shrinking review')
+    expect(r.review.log()[1]).toMatchObject({ outcome: { kind: 'patched', skills: ['big'] } })
+
+    await r.plan([{ path, content: skillMd('b'.repeat(1300)) }])
+    await say(r, id, 'tools 3')
+    await waitFor(() => r.review.log().length === 3, 'the growing review')
+    expect(r.review.log()[2]?.outcome.kind).toBe('blocked')
+    expect(await readFile(path, 'utf8')).toBe(skillMd('b'.repeat(1200)))
+  })
+
+  it('refuses a references file over its limit', async () => {
+    const r = await rig()
+    await r.review.update({ threshold: 2, refsLimit: 2000 })
+    const id = await newSession(r)
+    await r.plan([{ path: join(r.library, 'withrefs', 'references', 'topic.md'), content: 'r'.repeat(2500) }])
+    await say(r, id, 'tools 3')
+    await waitFor(() => r.review.log().length === 1, 'the review')
+    expect(r.review.log()[0]?.outcome.kind).toBe('blocked')
+  })
+
+  it('refuses a skill whose folder name is not kebab-case', async () => {
+    const r = await rig()
+    await r.review.update({ threshold: 2 })
+    const id = await newSession(r)
+    await r.plan([{ path: join(r.library, 'Bad Name', 'SKILL.md'), content: skillMd('x') }])
+    await say(r, id, 'tools 3')
+    await waitFor(() => r.review.log().length === 1, 'the review')
+    expect(r.review.log()[0]?.outcome.kind).toBe('blocked')
+    expect(await r.review.skills()).toEqual([])
+  })
+})
+
+describe('which sessions are reviewed', () => {
+  async function seeded(): Promise<Rig> {
+    const dir = await tempDir()
+    dirs.push(dir)
+    await seedSession(dir, { id: 'child', parent: 'main' })
+    await seedSession(dir, { id: 'nightly', appMode: 'headless' })
+    const r = await startRig({ dir })
+    rigs.push(r)
+    await r.review.update({ threshold: 2 })
+    return r
+  }
+
+  it('skips subagent and non-interactive sessions by default', async () => {
+    const r = await seeded()
+    await say(r, 'child', 'tools 3')
+    await say(r, 'nightly', 'tools 3')
+    await pause(300)
+    expect(r.review.log()).toEqual([])
+    expect(r.review.toolCalls('child')).toBe(3)
+  })
+
+  it('reviews a subagent session once subagents are included', async () => {
+    const r = await seeded()
+    await r.review.update({ includeSubagents: true })
+    await say(r, 'child', 'tools 3')
+    await waitFor(() => r.review.log().length === 1, 'the review')
+    expect(r.review.log()[0]).toMatchObject({ session: 'child' })
+  })
+
+  it('reviews a headless session once skipping them is switched off', async () => {
+    const r = await seeded()
+    await r.review.update({ skipNonInteractive: false })
+    await say(r, 'nightly', 'tools 3')
+    await waitFor(() => r.review.log().length === 1, 'the review')
+    expect(r.review.log()[0]).toMatchObject({ session: 'nightly' })
+  })
+})
