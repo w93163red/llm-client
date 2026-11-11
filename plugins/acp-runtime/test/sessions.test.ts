@@ -337,6 +337,23 @@ describe('a lost adapter', () => {
   })
 })
 
+describe('runningSince', () => {
+  it('is the prompt time while a turn runs and absent before and after', async () => {
+    const runtime = await start()
+    const { id } = await newFake(runtime)
+    expect(runtime.sessions.get(id)).not.toHaveProperty('runningSince')
+
+    const turn = await runtime.sessions.prompt(id, 'slow')
+    const during = runtime.sessions.get(id)
+    expect(during?.status).toBe('running')
+    expect(during?.runningSince).toMatch(/^\d{4}-\d\d-\d\dT/)
+
+    await runtime.sessions.cancel(id)
+    await turn.done
+    expect(runtime.sessions.get(id)).not.toHaveProperty('runningSince')
+  })
+})
+
 describe('unseen', () => {
   it('is set when a turn ends and cleared by markSeen', async () => {
     const runtime = await start()
