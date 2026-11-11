@@ -1,0 +1,154 @@
+import { createServer } from 'node:http'
+import type { IncomingMessage, Server, ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { AgentsService, SessionError, SessionsService } from '@mishu/acp-runtime'
+import { PluginHost } from '@mishu/plugin-host'
+import type { BuiltinRegistry } from '@mishu/plugin-host'
+import {
+  CreateSessionRequest,
+  isSlotName,
+  newEpoch,
+  PermissionAnswerRequest,
+  PromptRequest,
+  SetConfigRequest,
+} from '@mishu/protocol'
+import type { AgentsResponse, Epoch, OkResponse, SessionsResponse, SlotResponse } from '@mishu/protocol'
+import { builtins } from './builtins.ts'
+import { HttpError, readJson, sendError, sendJson } from './http.ts'
+import { Router } from './router.ts'
+import { serveEvents } from './sse.ts'
+
+export interface MishuServerOptions {
+  readonly dataDir: string
+  readonly host: string
+  readonly port: number
+  readonly env?: NodeJS.ProcessEnv
+  readonly heartbeatMs?: number
+  readonly builtins?: BuiltinRegistry
+}
+
+export interface MishuServer {
+  readonly url: string
+  readonly epoch: Epoch
+  readonly pluginHost: PluginHost
+  close(): Promise<void>
+}
+
+const OK: OkResponse = { ok: true }
+
+function toHttpError(error: unknown): HttpError {
+  if (error instanceof HttpError) return error
+  if (error instanceof SessionError) return new HttpError(error.code, error.message)
+  return new HttpError('internal', error instanceof Error ? error.message : String(error))
+}
+
+export async function createMishuServer(options: MishuServerOptions): Promise<MishuServer> {
+  const env = options.env ?? process.env
+  const epoch = newEpoch()
+  const pluginHost = new PluginHost({ builtins: options.builtins ?? builtins({ dataDir: options.dataDir, env }) })
+  await pluginHost.boot()
+  const agents = pluginHost.service(AgentsService)
+  const sessions = pluginHost.service(SessionsService)
+  if (!agents || !sessions) {
+    const failed = pluginHost.statuses().map((s) => `${s.name}: ${s.state}${s.state === 'failed' ? ` (${s.error.message})` : ''}`)
+    await pluginHost.dispose()
+    throw new Error(`the acp-runtime plugin did not start: ${failed.join(', ')}`)
+  }
+
+  const router = new Router()
+  const open = new Set<() => void>()
+
+  router.add('GET', '/api/agents', async (_ctx, res) => {
+    const body: AgentsResponse = { agents: await agents.list() }
+    sendJson(res, 200, body)
+  })
+  router.add('GET', '/api/sessions', (_ctx, res) => {
+    const body: SessionsResponse = { sessions: sessions.list() }
+    sendJson(res, 200, body)
+  })
+  router.add('POST', '/api/sessions', async ({ req }, res) => {
+    const request = await readJson(req, CreateSessionRequest)
+    sendJson(res, 201, await sessions.create(request))
+  })
+  router.add('POST', '/api/sessions/:id/prompt', async ({ req, params }, res) => {
+    const { text } = await readJson(req, PromptRequest)
+    await sessions.prompt(params['id'] ?? '', text)
+    sendJson(res, 202, OK)
+  })
+  router.add('POST', '/api/sessions/:id/cancel', async ({ params }, res) => {
+    await sessions.cancel(params['id'] ?? '')
+    sendJson(res, 200, OK)
+  })
+  router.add('POST', '/api/sessions/:id/permission', async ({ req, params }, res) => {
+    const { requestId, kind } = await readJson(req, PermissionAnswerRequest)
+    sessions.answerPermission(params['id'] ?? '', requestId, kind)
+    sendJson(res, 200, OK)
+  })
+  router.add('POST', '/api/sessions/:id/config', async ({ req, params }, res) => {
+    const { configId, value } = await readJson(req, SetConfigRequest)
+    await sessions.setConfig(params['id'] ?? '', configId, value)
+    sendJson(res, 200, OK)
+  })
+  router.add('POST', '/api/sessions/:id/seen', (ctx, res) => {
+    sessions.markSeen(ctx.params['id'] ?? '')
+    sendJson(res, 200, OK)
+  })
+  router.add('GET', '/api/sessions/:id/events', ({ req, url, params }, res) => {
+    const id = params['id'] ?? ''
+    if (!sessions.get(id)) throw new HttpError('not-found', `no session ${id}`)
+    const end = serveEvents(
+      req,
+      res,
+      url,
+      {
+        lastSeq: () => sessions.lastSeq(id),
+        history: (afterSeq) => sessions.events(id).filter((event) => event.seq > afterSeq),
+        subscribe: (listener) => sessions.subscribe(id, listener),
+      },
+      { epoch, heartbeatMs: options.heartbeatMs ?? 15_000 },
+    )
+    open.add(end)
+    res.once('close', () => open.delete(end))
+  })
+  router.add('GET', '/api/slots/:slot', ({ params }, res) => {
+    const slot = params['slot'] ?? ''
+    if (!isSlotName(slot)) throw new HttpError('not-found', `no slot ${slot}`)
+    const body: SlotResponse = {
+      slot,
+      entries: pluginHost.slots.list(slot).map(({ plugin, id, order, payload }) => ({ plugin, id, order, payload })),
+    }
+    sendJson(res, 200, body)
+  })
+
+  const server: Server = createServer((req: IncomingMessage, res: ServerResponse) => {
+    const url = new URL(req.url ?? '/', 'http://localhost')
+    router
+      .dispatch(req, res, url)
+      .catch((error: unknown) => {
+        if (res.headersSent) {
+          res.destroy()
+          return
+        }
+        sendError(res, toHttpError(error))
+      })
+  })
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(options.port, options.host, resolve)
+  })
+  const { port } = server.address() as AddressInfo
+  const shownHost = options.host.includes(':') ? `[${options.host}]` : options.host
+
+  return {
+    url: `http://${shownHost}:${String(port)}`,
+    epoch,
+    pluginHost,
+    async close() {
+      for (const end of [...open]) end()
+      server.closeAllConnections()
+      await new Promise<void>((resolve) => server.close(() => { resolve() }))
+      await sessions.close()
+      await pluginHost.dispose()
+    },
+  }
+}

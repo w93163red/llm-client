@@ -1,0 +1,19 @@
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+
+export interface ServerConfig {
+  readonly dataDir: string
+  readonly host: string
+  readonly port: number
+}
+
+export function resolveConfig(env: NodeJS.ProcessEnv, home: string = homedir()): ServerConfig {
+  const rawPort = env['MISHU_PORT']
+  const port = rawPort === undefined || rawPort === '' ? 4317 : Number(rawPort)
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error(`MISHU_PORT must be an integer from 0 to 65535, got "${rawPort ?? ''}"`)
+  return {
+    dataDir: env['MISHU_DATA_DIR'] || join(home, '.mishu'),
+    host: env['MISHU_HOST'] || '127.0.0.1',
+    port,
+  }
+}
