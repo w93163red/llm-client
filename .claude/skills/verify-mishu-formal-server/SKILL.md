@@ -57,7 +57,7 @@ Before you call it a bug, walk the path against the code:
 
 ## Coverage record
 
-Sync commit: `0f07f44` (fix-server-findings, merged with main at 450e5f7; the models were rechecked against `recoverEvents`, `stopRequested` and `#settlePermissions`, and against the earlier `lostReason`, `parseStoredSession` and `UpdateMapper.finishTurn` changes). At that commit the verification describes these functions. When any of them changes, rerun this skill, recheck the coverage record below, and move the sync commit only after the run matches and the record still holds.
+Sync commit: `4a1e8a2` (fix-server-findings, merged with main at 4d52fdf; the models were rechecked against `recoverEvents`, `stopRequested` and `#settlePermissions`, and against the earlier `lostReason`, `parseStoredSession` and `UpdateMapper.finishTurn` changes). At that commit the verification describes these functions. When any of them changes, rerun this skill, recheck the coverage record below, and move the sync commit only after the run matches and the record still holds.
 
 | Code | Checked by |
 |---|---|
