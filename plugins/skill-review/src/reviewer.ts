@@ -35,6 +35,7 @@ interface Job {
 
 interface Running {
   readonly session: string
+  readonly toolCalls: number
   side: SideTurn | null
   cancelled: boolean
 }
@@ -231,7 +232,11 @@ export class Reviewer implements SkillReviewService {
     const { library, threshold } = this.#settings
     let signal: TrackerSignal = null
     for (const event of events) {
-      if (event.kind === 'user' && event.text !== REVIEW_DISPLAY && this.#running?.session === id) void this.#cancelRunning()
+      if (event.kind === 'user' && event.text !== REVIEW_DISPLAY && this.#running?.session === id) {
+        // The side turn unwinds asynchronously; the user's turn can end first, and its end must already find the count owed.
+        tracker.restore(this.#running.toolCalls)
+        void this.#cancelRunning()
+      }
       signal = tracker.feed(event, library, threshold) ?? signal
     }
     if (signal === 'due' && this.#eligible(id)) {
@@ -270,7 +275,7 @@ export class Reviewer implements SkillReviewService {
         continue
       }
       this.#jobs.delete(job.session)
-      this.#running = { session: job.session, side: null, cancelled: false }
+      this.#running = { session: job.session, toolCalls: job.toolCalls, side: null, cancelled: false }
       void this.#execute(job).finally(() => {
         this.#running = null
         this.#pump()
