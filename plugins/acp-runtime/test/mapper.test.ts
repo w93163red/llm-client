@@ -217,6 +217,33 @@ describe('other updates', () => {
   })
 })
 
+describe('thoughts without an id', () => {
+  const thought = (text: string): SessionUpdate => ({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text } })
+  const tool: SessionUpdate = { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'Read', kind: 'read', status: 'completed' }
+  const ids = (drafts: EventDraft[]) => drafts.flatMap((d) => (d.kind === 'reasoning.delta' ? [d.messageId] : []))
+
+  it('gives each turn its own thought id and keeps it across a tool call in the turn', () => {
+    const mapper = new UpdateMapper()
+    const first = run(mapper, [thought('a'), tool, thought('b')])
+    mapper.endTurn()
+    const second = run(mapper, [thought('c')])
+    expect(ids(first)).toEqual(['thought-1', 'thought-1'])
+    expect(ids(second)).toEqual(['thought-2'])
+  })
+
+  it('numbers them the same way when a restart replays the turns, and skips the ones it holds', () => {
+    const mapper = new UpdateMapper()
+    mapper.startReplay({ messageIds: new Set(), thoughtIds: new Set(['thought-1']), toolCallIds: new Set(), userMessages: 2 })
+    const user = (text: string): SessionUpdate => ({ sessionUpdate: 'user_message_chunk', content: { type: 'text', text } })
+    const replayed = [...run(mapper, [user('q1'), thought('a'), user('q2'), thought('b'), thought('c')]), ...mapper.endReplay()]
+    expect(replayed).toEqual([
+      { kind: 'reasoning.delta', messageId: 'thought-2', text: 'b' },
+      { kind: 'reasoning.delta', messageId: 'thought-2', text: 'c' },
+    ])
+    expect(ids(run(mapper, [thought('d')]))).toEqual(['thought-3'])
+  })
+})
+
 describe('replay of a loaded session', () => {
   const known = { messageIds: new Set(['m1']), thoughtIds: new Set(['r1']), toolCallIds: new Set(['t1']), userMessages: 1 }
   const userChunk = (messageId: string, text: string): SessionUpdate => ({
