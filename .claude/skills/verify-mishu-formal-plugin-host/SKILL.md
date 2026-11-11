@@ -43,14 +43,9 @@ Grant properties (`grants.formal.ts`), over random `Grants` and caps:
 | `soundness:` | `parsePluginManifest` never accepts a grant that no cap allows. A breach here grants a plugin more than the profile allows. |
 | `exactness:` | It accepts every grant some cap allows, and the `invalid-manifest` path names the first grant no cap allows. |
 
-## Findings fixed
+## History
 
-The first run found four defects, all fixed in the fix-plugin-host-findings workstream (`docs/decisions.md`, D-FX1 to D-FX5). Each fix has a unit test in `packages/plugin-host/test` and a break in `breaks.ts` that turns its property red.
-
-- **F1.** `dispose()` hung when a timed-out plugin injected an active plugin's service. The host no longer passes `inject` to cordis, so no plugin is a cordis dependent of another and a hung apply cannot hold a provider's unload.
-- **F2.** A timed-out plugin's effects stayed set up. `#fail` runs every disposer the plugin's context handed out.
-- **F3.** `startOrder` waited for the last declarer of a service only. `#nextToStart` waits for every other declarer, and breaks a cycle at a plugin whose injected services are all provided now.
-- **F4.** Duplicate write caps: the first won, while `tabs` unions them. Writes union them too.
+The first run found four defects: a `dispose()` that hung on a hung consumer, the effects of a timed-out plugin staying set up, `startOrder` waiting for the last declarer only, and duplicate write caps where the first won. All four are fixed in fix-plugin-host-findings (`docs/decisions.md`, D-FX1 to D-FX6). Each has a unit test in `packages/plugin-host/test` and a break in `breaks.ts` that turns its property red.
 
 A property that a code change turns red is a bug until the counterexample shows otherwise: reproduce it by hand before touching the property.
 
@@ -75,7 +70,7 @@ It applies one hand break at a time to the real source, runs the property that g
 
 ## Coverage record
 
-Sync commit: `93b221b` (the F4 fix, the last product change of fix-plugin-host-findings). The properties describe this code:
+Sync commit: `8fd7f8b` (main, the fix-server-findings release). `packages/plugin-host/src` changed since the last sync only in comments, and at this commit `npm run verify:formal:plugin-host` passes 11 of 11 and `breaks.ts` catches 17 of 17. The properties describe this code:
 
 | File | Functions | Properties |
 |---|---|---|
