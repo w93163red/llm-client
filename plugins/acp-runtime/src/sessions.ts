@@ -366,8 +366,9 @@ export class SessionService {
 
   #finishTurn(id: string, live: Live, stopReason: StopReason): TurnResult {
     if (live.status !== 'running' && live.status !== 'needs-permission') return { kind: 'stopped', stopReason }
-    this.#append(id, [...live.mapper.endTurn(), { kind: 'status', status: { state: 'idle', stopReason } }])
+    const closing = live.mapper.endTurn()
     this.#transition(live, 'done')
+    this.#append(id, [...closing, { kind: 'status', status: { state: 'idle', stopReason } }])
     this.#update(id, { finishedAt: this.#finishedAt(id) })
     return { kind: 'stopped', stopReason }
   }

@@ -236,8 +236,7 @@ export class Reviewer implements SkillReviewService {
     if (signal === 'due' && this.#eligible(id)) {
       this.#jobs.set(id, { session: id, toolCalls: tracker.count, queuedAt: this.#jobs.get(id)?.queuedAt ?? this.#clock() })
     }
-    // The runtime appends the idle status before it flips the session to idle, so look at the world a tick later.
-    if (events.some((event) => event.kind === 'status' && event.status.state === 'idle')) setImmediate(() => { this.#pump() })
+    if (events.some((event) => event.kind === 'status' && event.status.state === 'idle')) this.#pump()
   }
 
   #eligible(id: string): boolean {

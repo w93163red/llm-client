@@ -39,6 +39,19 @@ describe('observing every session', () => {
     expect(seen.flatMap((s) => s.kinds)).toEqual(['user', 'status', 'assistant.delta', 'assistant.delta', 'usage', 'assistant', 'status'])
   })
 
+  it('reports the session as idle by the time the observer sees the idle status', async () => {
+    const { sessions } = await start()
+    const { id } = await sessions.create({ agent: 'fake', cwd: '/work' })
+    const statuses: (string | undefined)[] = []
+    sessions.observe((sessionId, events) => {
+      if (events.some((e) => e.kind === 'status' && e.status.state === 'idle')) statuses.push(sessions.get(sessionId)?.status)
+    })
+
+    await (await sessions.prompt(id, 'pong')).done
+
+    expect(statuses).toEqual(['idle'])
+  })
+
   it('shows the display text in the transcript while the agent gets the real text', async () => {
     const { sessions } = await start()
     const { id } = await sessions.create({ agent: 'fake', cwd: '/work' })

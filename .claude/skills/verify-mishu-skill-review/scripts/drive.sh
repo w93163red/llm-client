@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# usage: drive.sh basic|fork|fallback|all-for-this-run
-# basic:    launch.sh                  settings, threshold, reset, ownership, limits, capability fallback
-# fork:     launch.sh --fork --delay-ms 2500   fork run, wait until idle, cancel by a new message
-# fallback: launch.sh --fork --idle-ms 1000    review runs anyway after the idle fallback
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 need curl jq
@@ -14,7 +10,7 @@ failed=0
 
 ok() { echo "PASS  $1"; pass=$((pass + 1)); }
 bad() { echo "FAIL  $1 ($2)"; failed=$((failed + 1)); }
-expect() { # label [jq args...] jq-filter json
+expect() {
   local label=$1; shift
   local n=$# json filter
   json=${!n}
@@ -28,7 +24,7 @@ say() { call POST "/api/sessions/$1/prompt" "$(jq -n --arg t "$2" '{text: $t}')"
 turn() { say "$1" "$2"; "$S/wait-status.sh" "$1" idle 20 >/dev/null; }
 log() { curl -fsS "$MISHU_VERIFY_URL/api/skill-review/log"; }
 log_len() { log | jq '.entries | length'; }
-trigger() { # session: make one review happen and wait for it
+trigger() {
   local before; before=$(log_len)
   turn "$1" 'tools 3'
   "$S/wait-log.sh" $((before + 1)) 25 >/dev/null

@@ -72,11 +72,9 @@ export async function startSideTurn(adapter: Adapter, session: Session, options:
   })
 
   if (options.model !== undefined) {
-    try {
-      await adapter.agent.request(methods.agent.session.setConfigOption, { sessionId: sideId, configId: 'model', value: options.model })
-    } catch {
-      // A side session on the session's own model is the safe fallback when the agent rejects the pick.
-    }
+    await adapter.agent
+      .request(methods.agent.session.setConfigOption, { sessionId: sideId, configId: 'model', value: options.model })
+      .catch(() => undefined)
   }
 
   collecting = true

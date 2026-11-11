@@ -160,8 +160,8 @@ describe('wait until idle', () => {
     const busy = await newSession(r)
     const worker = await newSession(r)
 
-    await say(r, worker, 'tools 3')
     const slow = await r.sessions.prompt(busy, 'slow')
+    await say(r, worker, 'tools 3')
     await pause(400)
     expect(r.review.log()).toEqual([])
     expect(r.review.state().queued.map((q) => q.session)).toEqual([worker])
@@ -178,9 +178,9 @@ describe('wait until idle', () => {
     const busy = await newSession(r)
     const worker = await newSession(r)
 
-    await say(r, worker, 'tools 3')
     const slow = await r.sessions.prompt(busy, 'slow')
     const queuedAt = Date.now()
+    await say(r, worker, 'tools 3')
     await waitFor(() => r.review.log().length === 1, 'the fallback review')
 
     expect(Date.now() - queuedAt).toBeGreaterThanOrEqual(600)
@@ -193,8 +193,8 @@ describe('wait until idle', () => {
     await r.review.update({ threshold: 2, style: 'fork', waitUntilIdle: false })
     const busy = await newSession(r)
     const worker = await newSession(r)
-    await say(r, worker, 'tools 3')
     const slow = await r.sessions.prompt(busy, 'slow')
+    await say(r, worker, 'tools 3')
     await waitFor(() => r.review.log().length === 1, 'the review')
     expect(r.sessions.get(busy)?.status).toBe('running')
     await slow.done
