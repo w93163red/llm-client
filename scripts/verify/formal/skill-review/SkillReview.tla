@@ -1,7 +1,7 @@
 ---------------------------- MODULE SkillReview ----------------------------
 EXTENDS Naturals, Sequences, FiniteSets
 
-CONSTANTS Sessions, Threshold, MaxCount, Break
+CONSTANTS Sessions, Threshold, MaxCount, Break, FailedTurnCountsAsDue
 
 Breaks == {"none", "reset-after-snapshot", "restore-at-end", "no-cancel-after-start",
            "no-restore-agent-cancel", "no-running-guard", "no-timer", "keep-timer-on-close",
@@ -9,9 +9,8 @@ Breaks == {"none", "reset-after-snapshot", "restore-at-end", "no-cancel-after-st
            "close-ignores-starting-side", "inline-failure-not-restored",
            "inline-starts-while-busy"}
 
-ASSUME Break \in Breaks /\ Threshold \in 1..MaxCount
+ASSUME Break \in Breaks /\ Threshold \in 1..MaxCount /\ FailedTurnCountsAsDue \in BOOLEAN
 
-FailedTurnCountsAsDue == FALSE
 ExecuteSlots == IF Break = "no-running-guard" THEN {1, 2} ELSE {1}
 NoSlot == 0
 
