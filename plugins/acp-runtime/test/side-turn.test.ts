@@ -100,6 +100,17 @@ describe('side turns', () => {
     await expect(sessions.sideTurn(id, { prompt: 'pong', mode: 'fork' })).rejects.toThrow('fake does not support session/fork')
   })
 
+  it('cancels as a no-op once the agent is gone, so a late cancel is not an unhandled rejection', async () => {
+    const { sessions } = await start({ MISHU_FAKE_FORK: '1' })
+    const { id } = await sessions.create({ agent: 'fake', cwd: '/work' })
+    const side = await sessions.sideTurn(id, { prompt: 'slow', mode: 'fork' })
+
+    await sessions.close()
+
+    await expect(side.cancel()).resolves.toBeUndefined()
+    await side.done
+  })
+
   it('answers permission requests with the decision callback', async () => {
     const { sessions } = await start()
     const { id } = await sessions.create({ agent: 'fake', cwd: '/work' })

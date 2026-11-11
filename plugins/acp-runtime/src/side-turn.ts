@@ -91,6 +91,7 @@ export async function startSideTurn(adapter: Adapter, session: Session, options:
     forked,
     events,
     done,
-    cancel: () => adapter.agent.notify(methods.agent.session.cancel, { sessionId: sideId }),
+    // A cancel that arrives after the agent has gone has nothing left to cancel.
+    cancel: () => adapter.agent.notify(methods.agent.session.cancel, { sessionId: sideId }).catch(() => undefined),
   }
 }
