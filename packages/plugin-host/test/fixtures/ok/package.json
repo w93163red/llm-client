@@ -1,0 +1,23 @@
+{
+  "name": "skill-review",
+  "version": "0.3.0-beta.1",
+  "description": "Reviews tool use and writes reusable skills.",
+  "type": "module",
+  "exports": {
+    ".": "./dist/host.js",
+    "./client": "./dist/client.js",
+    "./icon": "./icon.svg"
+  },
+  "files": ["dist/**", "icon.svg"],
+  "mishu": {
+    "manifestVersion": 1,
+    "bundle": { "patch": "./mishu.patch.yml" },
+    "client": { "platform": "web" },
+    "minHostApi": "1.0",
+    "grants": {
+      "writes": [{ "system": "skills", "name": "library", "gate": "human" }],
+      "human": true
+    },
+    "build": { "host": "./src/host.ts", "client": "./src/client.tsx" }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "terminal",
+  "version": "1.0.0",
+  "exports": {
+    ".": "./dist/../../outside.js"
+  },
+  "mishu": {
+    "manifestVersion": 1,
+    "bundle": { "patch": "./mishu.patch.yml" }
+  }
+}
