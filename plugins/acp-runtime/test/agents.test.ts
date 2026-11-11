@@ -56,6 +56,18 @@ describe('AgentRegistry', () => {
     expect(registry.childEnv(codex)).toEqual({ PATH: '/bin', CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'cli', CLAUDE_CODE_SSE_PORT: '1', CLAUDE_CONFIG_DIR: '/c', HOME: '/h' })
   })
 
+  it('treats a trailing * in envDropPatterns as a prefix and any other pattern as an exact name', async () => {
+    const registry = await AgentRegistry.open({
+      dataDir: dir,
+      env: { CLAUDECODE: '1', CLAUDECODE_X: '2', CLAUDE_CODE: '3', CLAUDE_CODE_: '4', CLAUDE_CODE_A: '5' },
+    })
+    const claude = registry.get('claude')
+    if (!claude) throw new Error('registry is missing claude')
+
+    expect(claude.envDropPatterns).toEqual(['CLAUDECODE', 'CLAUDE_CODE_*'])
+    expect(registry.childEnv(claude)).toEqual({ CLAUDECODE_X: '2', CLAUDE_CODE: '3' })
+  })
+
   it('starts with no capabilities when the cache file is corrupt', async () => {
     await writeFile(join(dir, 'agent-capabilities.json'), '{not json')
     const registry = await AgentRegistry.open({ dataDir: dir, env: {} })

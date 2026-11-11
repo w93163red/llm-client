@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { agent, methods, RequestError } from '@agentclientprotocol/sdk'
-import type { AgentApp, AgentContext, ContentBlock, PermissionOption, PermissionOptionKind, SessionConfigOption, SessionUpdate, StopReason } from '@agentclientprotocol/sdk'
+import type { AgentApp, AgentContext, ContentBlock, McpServer, PermissionOption, PermissionOptionKind, SessionConfigOption, SessionUpdate, StopReason } from '@agentclientprotocol/sdk'
+import { parseToolDirective } from './directive.ts'
+import { callMcpTool } from './mcp-call.ts'
 
 export interface FakeAgentOptions {
   readonly stateDir?: string
@@ -27,6 +29,15 @@ interface Stored {
 
 interface Live extends Stored {
   turn: AbortController | null
+  mcpUrl?: string
+}
+
+function firstHttpServer(servers: readonly McpServer[]): string | undefined {
+  if (servers.some((server) => !('type' in server) || server.type !== 'http')) {
+    throw RequestError.invalidParams(undefined, 'only http MCP servers are supported')
+  }
+  for (const server of servers) if ('type' in server && server.type === 'http') return server.url
+  return undefined
 }
 
 function modelOption(current: string): SessionConfigOption {
@@ -153,7 +164,24 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     return 'end_turn'
   }
 
+  async function toolFlow(client: AgentContext, sessionId: string, tool: string, args: Record<string, unknown>, signal: AbortSignal): Promise<StopReason> {
+    const url = find(sessionId).mcpUrl
+    if (url === undefined) {
+      await say(client, sessionId, `no MCP server was injected, cannot call ${tool}`)
+      return 'end_turn'
+    }
+    const toolCallId = `t-${randomUUID()}`
+    await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId, title: `mcp ${tool}`, kind: 'other', status: 'in_progress', rawInput: args }, true)
+    const result = await callMcpTool(url, tool, args, signal)
+    await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: result.isError ? 'failed' : 'completed', rawOutput: result.text }, true)
+    if (signal.aborted) return 'cancelled'
+    await say(client, sessionId, `tool ${tool} ${result.isError ? 'failed' : 'returned'}: ${result.text}`)
+    return 'end_turn'
+  }
+
   async function runPrompt(client: AgentContext, sessionId: string, text: string, signal: AbortSignal): Promise<StopReason> {
+    const directive = parseToolDirective(text)
+    if (directive) return toolFlow(client, sessionId, directive.tool, directive.args, signal)
     const lower = text.toLowerCase()
     const session = find(sessionId)
     if (lower.includes('crash')) process.exit(3)
@@ -213,11 +241,16 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     .onRequest(methods.agent.initialize, () => ({
       protocolVersion: 1,
       agentInfo: { name: 'mishu-fake-agent', version: '0.0.0' },
-      agentCapabilities: { loadSession: true, promptCapabilities: { image: false, audio: false, embeddedContext: false } },
+      agentCapabilities: {
+        loadSession: true,
+        promptCapabilities: { image: false, audio: false, embeddedContext: false },
+        mcpCapabilities: { http: true, sse: false },
+      },
     }))
     .onRequest(methods.agent.session.new, ({ params }) => {
       const sessionId = `fake-${randomUUID()}`
-      const session: Live = { cwd: params.cwd, model: DEFAULT_MODEL, updates: [], turn: null }
+      const mcpUrl = firstHttpServer(params.mcpServers)
+      const session: Live = { cwd: params.cwd, model: DEFAULT_MODEL, updates: [], turn: null, ...(mcpUrl === undefined ? {} : { mcpUrl }) }
       sessions.set(sessionId, session)
       persist(sessionId, session)
       return { sessionId, configOptions: [modelOption(session.model)] }
@@ -225,6 +258,8 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     .onRequest(methods.agent.session.load, async ({ params, client }) => {
       const session = find(params.sessionId)
       session.model = DEFAULT_MODEL
+      const mcpUrl = firstHttpServer(params.mcpServers)
+      if (mcpUrl !== undefined) session.mcpUrl = mcpUrl
       for (const update of session.updates) await emit(client, params.sessionId, update, false)
       return { configOptions: [modelOption(session.model)] }
     })

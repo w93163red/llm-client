@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { userInfo } from 'node:os'
 import { methods, RequestError } from '@agentclientprotocol/sdk'
-import type { PermissionOption, RequestPermissionRequest, RequestPermissionResponse, SessionUpdate } from '@agentclientprotocol/sdk'
+import type { McpServer, PermissionOption, RequestPermissionRequest, RequestPermissionResponse, SessionUpdate } from '@agentclientprotocol/sdk'
 import { SessionId } from '@mishu/protocol'
 import type {
   AgentId,
@@ -18,6 +18,7 @@ import type {
 import { Adapter } from './adapter.ts'
 import type { SessionSink } from './adapter.ts'
 import type { AgentRegistry } from './agents.ts'
+import type { McpServerRegistry, McpSessionInfo } from './mcp.ts'
 import { UpdateMapper } from './mapper.ts'
 import { nextStatus } from './status.ts'
 import type { LiveInput } from './status.ts'
@@ -46,6 +47,7 @@ interface PendingPermission {
 }
 
 interface Live {
+  readonly id: string
   status: LiveStatus
   runningSince: string | null
   adapter: Adapter | null
@@ -58,8 +60,15 @@ interface Live {
 export interface SessionServiceOptions {
   readonly store: SessionStore
   readonly agents: AgentRegistry
+  readonly mcp?: McpServerRegistry
   readonly clock?: () => number
 }
+
+export interface CreateOptions {
+  readonly parent?: SessionId
+}
+
+export type StatusListener = (id: string, status: LiveStatus) => void
 
 const EXIT_GRACE_MS = 200
 
@@ -72,16 +81,19 @@ const CANCELLED: RequestPermissionResponse = { outcome: { outcome: 'cancelled' }
 export class SessionService {
   readonly #store: SessionStore
   readonly #agents: AgentRegistry
+  readonly #mcp: McpServerRegistry | undefined
   readonly #clock: () => number
   readonly #live = new Map<string, Live>()
   readonly #adapters = new Map<AgentId, Promise<Adapter>>()
   readonly #turns = new Set<Promise<TurnResult>>()
+  readonly #statusListeners = new Set<StatusListener>()
 
   constructor(options: SessionServiceOptions) {
     this.#store = options.store
     this.#agents = options.agents
+    this.#mcp = options.mcp
     this.#clock = options.clock ?? Date.now
-    for (const session of this.#store.list()) this.#live.set(session.id, this.#freshLive())
+    for (const session of this.#store.list()) this.#live.set(session.id, this.#freshLive(session.id))
   }
 
   list(): SessionView[] {
@@ -108,15 +120,23 @@ export class SessionService {
     return this.#store.subscribe(id, listener)
   }
 
-  async create(request: CreateSessionRequest): Promise<SessionView> {
+  onStatus(listener: StatusListener): () => void {
+    this.#statusListeners.add(listener)
+    return () => {
+      this.#statusListeners.delete(listener)
+    }
+  }
+
+  async create(request: CreateSessionRequest, options: CreateOptions = {}): Promise<SessionView> {
     const entry = this.#agents.get(request.agent)
     if (!entry) throw new SessionError('not-found', `unknown agent ${request.agent}`)
     if (!(await this.#agents.isInstalled(request.agent))) {
       throw new SessionError('agent-unavailable', `${entry.command} is not installed`)
     }
     const adapter = await this.#adapter(request.agent)
-    const created = await this.#call(() => adapter.agent.request(methods.agent.session.new, { cwd: request.cwd, mcpServers: [] }))
     const id = SessionId.parse(randomUUID())
+    const mcpServers = this.#mcpServers(adapter, { id, agent: request.agent, ...(options.parent ? { parent: options.parent } : {}) })
+    const created = await this.#call(() => adapter.agent.request(methods.agent.session.new, { cwd: request.cwd, mcpServers }))
     const now = this.#iso()
     const session: Session = {
       id,
@@ -134,11 +154,12 @@ export class SessionService {
       unsent: [],
       gone: false,
       archivedAt: null,
+      ...(options.parent ? { parent: options.parent } : {}),
       createdAt: now,
       updatedAt: now,
     }
     this.#store.save(session)
-    const live = this.#freshLive()
+    const live = this.#freshLive(id)
     this.#live.set(id, live)
     this.#attach(id, live, adapter, created.sessionId)
     if (request.agentMode) {
@@ -223,8 +244,8 @@ export class SessionService {
     await this.#store.flush()
   }
 
-  #freshLive(): Live {
-    return { status: 'closed', runningSince: null, adapter: null, mapper: new UpdateMapper(this.#clock), pending: new Map(), detach: null, opening: null }
+  #freshLive(id: string): Live {
+    return { id, status: 'closed', runningSince: null, adapter: null, mapper: new UpdateMapper(this.#clock), pending: new Map(), detach: null, opening: null }
   }
 
   #find(id: string): { session: Session; live: Live } {
@@ -252,11 +273,21 @@ export class SessionService {
   }
 
   #transition(live: Live, input: LiveInput): void {
+    const before = live.status
     try {
       live.status = nextStatus(live.status, input)
     } catch (error) {
       throw new SessionError('conflict', error instanceof Error ? error.message : String(error))
     }
+    if (live.status !== before) for (const listener of this.#statusListeners) listener(live.id, live.status)
+  }
+
+  #mcpServers(adapter: Adapter, session: McpSessionInfo): McpServer[] {
+    const caps = adapter.capabilities.mcpCapabilities
+    return (this.#mcp?.forSession(session) ?? []).filter((server) => {
+      if (!('type' in server)) return true
+      return server.type === 'http' ? caps?.http === true : caps?.sse === true
+    })
   }
 
   #update(id: string, patch: Partial<Session>): void {
@@ -411,7 +442,11 @@ export class SessionService {
     })
     this.#attach(id, live, adapter, session.agentSessionId)
     try {
-      await adapter.agent.request(methods.agent.session.load, { sessionId: session.agentSessionId, cwd: session.cwd, mcpServers: [] })
+      await adapter.agent.request(methods.agent.session.load, {
+        sessionId: session.agentSessionId,
+        cwd: session.cwd,
+        mcpServers: this.#mcpServers(adapter, { id: session.id, agent: session.agent, ...(session.parent ? { parent: session.parent } : {}) }),
+      })
     } catch (error) {
       live.adapter = null
       live.detach?.()

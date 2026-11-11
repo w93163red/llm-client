@@ -1,0 +1,66 @@
+---
+name: verify-mishu-agent-comms
+description: Use to prove that agents talk to each other through Mishu. Launches the real dev server with the fake ACP agent, then drives handoff, assign, send_message, the depth cap, the allow-list, the permission rule and the loopback Host and Origin guard through the public HTTP API, using two fake agents. Reach for it after any change under plugins/agent-comms, the MCP hook in plugins/acp-runtime, the fake agent's tool directive, or the /api/comms routes.
+---
+
+# Verify Mishu agent-to-agent communication
+
+The built-in plugin `plugins/agent-comms` runs a loopback MCP server (Streamable HTTP, 127.0.0.1, random port, a per-session token in the path) and injects it into every ACP session. An agent calls `handoff`, `assign`, `send_message` or `list_agents`, and Mishu starts or prompts another session. This skill starts a real server and lets two fake agents do exactly that, then reads the result from the public API. No login, no network.
+
+The fake agent acts as an MCP client when a prompt line starts with `call <tool> <json>`, for example `call handoff {"agent":"fake","prompt":"pong"}`. Strict JSON nests, so a prompt can carry another directive as an escaped string. Single quotes and bare keys also work for one level.
+
+Prerequisites: `node` 24 or newer, `npm`, `curl`, `jq`, `lsof`. All scripts are in `.claude/skills/verify-mishu-agent-comms/scripts/`; below, `S` is that directory.
+
+```bash
+S=.claude/skills/verify-mishu-agent-comms/scripts
+```
+
+## Launch
+
+```bash
+$S/launch.sh
+```
+
+Runs `npm run dev:server` on a free port with a throwaway data dir under `.scratch/verify-agent-comms/<timestamp>/data` (gitignored). It prints `ready: <url> (pid <pid>)` and the evidence dir. It refuses to start while a recorded run is alive. If it fails, run `$S/cleanup.sh` before retrying. Every other script drives only the instance recorded in `.scratch/verify-agent-comms/current.env`.
+
+## Doctor
+
+```bash
+$S/doctor.sh
+```
+
+Read-only. Checks the recorded pid, that the fake agent is installed, that `sessions.widget` carries `agent-comms/bridge`, that `/api/comms/teams` and `/api/comms/messages` answer, and that our process tree listens on a second port bound to 127.0.0.1 only (the loopback MCP server). Any `FAIL` line means stop and relaunch.
+
+## Drive
+
+```bash
+$S/drive.sh all          # or: handoff assign queue depth allow permissions origin
+```
+
+Each flow creates its own sessions through `POST /api/sessions`, prompts them through `POST /api/sessions/:id/prompt`, and asserts on `GET /api/sessions`, `GET /api/comms/teams`, `GET /api/comms/messages` and the SSE transcript. It prints `PASS` or `FAIL` per check and exits non-zero on any failure. Read `features/README.md` and the matching feature file for what each flow proves and for manual commands. Helpers for manual driving:
+
+- `$S/call.sh METHOD PATH [JSON]` sends one request and saves request, status and body in the evidence dir. `EXPECT=404` requires a status.
+- `$S/wait-status.sh SESSION_ID STATUS [SECONDS]` waits for a live status.
+- `$S/sse.sh SESSION_ID NAME [SECONDS]` saves the raw event stream as `sse-NAME.txt`.
+- `$S/loopback-port.sh` prints the loopback MCP port of our server.
+
+## Evidence
+
+Evidence goes to `/Users/ling/code/llm-client/.work/verify-evidence/agent-comms/<timestamp>/` (override the root with `MISHU_VERIFY_EVIDENCE_ROOT`): one request, status and response file per call, `sse-*.txt` transcripts, `drive-summary.txt`, `server.log`. Proof standards:
+
+- Use public routes only. Never write into the data dir or call the runtime from a script.
+- Prove an action by the resulting state: a handoff by the caller's final assistant text and the team tree, a queued message by `GET /api/comms/messages`, not by the 202 alone.
+- Everything but the agent is the production path (HTTP, SSE, persistence, the MCP server, ACP over stdio). Real agents are a different check; say so if you did not run one.
+- Report a flow you could not reach with the command you tried and the unmet precondition.
+
+## Cleanup
+
+```bash
+$S/cleanup.sh
+```
+
+Kills the recorded pid and the processes below it (never by name), confirms the API port is free, removes the scratch dir and the state file, and keeps the evidence. It prints the evidence path and file count. Run it after every attempt, including failed ones.
+
+## Helpers
+
+`launch.sh`, `doctor.sh`, `drive.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `loopback-port.sh`, `cleanup.sh` are executable and shown above. `lib.sh` is sourced by the others and `free-port.ts` is called by `launch.sh`.

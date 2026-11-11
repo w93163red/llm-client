@@ -3,11 +3,15 @@ import type { ChildProcess } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createServer } from 'node:http'
+import type { Server } from 'node:http'
 import { Readable, Writable } from 'node:stream'
 import { afterEach, describe, expect, it } from 'vitest'
 import { client, methods, ndJsonStream } from '@agentclientprotocol/sdk'
-import type { ClientConnection, PermissionOptionKind, SessionUpdate, StopReason } from '@agentclientprotocol/sdk'
+import type { ClientConnection, McpServer as AcpMcpServer, PermissionOptionKind, SessionUpdate, StopReason } from '@agentclientprotocol/sdk'
+import { createMcpHandler, McpServer } from '@modelcontextprotocol/server'
 import { FAKE_AGENT_ENTRY } from '@mishu/acp-fake-agent'
+import { z } from 'zod'
 
 interface Harness {
   readonly updates: SessionUpdate[]
@@ -15,7 +19,7 @@ interface Harness {
   readonly offered: string[]
   answer: PermissionOptionKind
   prompt(sessionId: string, text: string): Promise<StopReason>
-  newSession(): Promise<string>
+  newSession(mcpUrl?: string): Promise<string>
 }
 
 const children: ChildProcess[] = []
@@ -56,9 +60,10 @@ function start(dir?: string): Harness {
       })
       return response.stopReason
     },
-    async newSession() {
+    async newSession(mcpUrl) {
       await harness.connection.agent.request(methods.agent.initialize, { protocolVersion: 1 })
-      const created = await harness.connection.agent.request(methods.agent.session.new, { cwd: '/work', mcpServers: [] })
+      const mcpServers: AcpMcpServer[] = mcpUrl === undefined ? [] : [{ type: 'http', name: 'tools', url: mcpUrl, headers: [] }]
+      const created = await harness.connection.agent.request(methods.agent.session.new, { cwd: '/work', mcpServers })
       return created.sessionId
     },
   }
@@ -187,5 +192,77 @@ describe('fake agent', () => {
 
     expect(textOf(first.updates, 'agent_message_chunk')).toBe('model: fake-smart')
     expect(textOf(second.updates, 'agent_message_chunk')).toBe('model: fake-fast')
+  })
+
+  describe('as an MCP client', () => {
+    let tools: Server | undefined
+
+    afterEach(() => {
+      tools?.closeAllConnections()
+      tools?.close()
+      tools = undefined
+    })
+
+    async function serveTools(): Promise<string> {
+      const handler = createMcpHandler(() => {
+        const server = new McpServer({ name: 'tools', version: '0.0.0' })
+        server.registerTool('shout', { inputSchema: z.object({ text: z.string() }) }, ({ text }) => ({
+          content: [{ type: 'text', text: text.toUpperCase() }],
+        }))
+        server.registerTool('refuse', { inputSchema: z.object({}) }, () => ({ isError: true, content: [{ type: 'text', text: 'not allowed' }] }))
+        return server
+      })
+      tools = createServer((req, res) => {
+        const chunks: Buffer[] = []
+        req.on('data', (chunk: Buffer) => chunks.push(chunk))
+        req.on('end', () => {
+          const body = Buffer.concat(chunks)
+          const request = new Request(`http://127.0.0.1${req.url ?? '/'}`, {
+            method: req.method ?? 'GET',
+            headers: req.headers as Record<string, string>,
+            ...(req.method === 'POST' ? { body } : {}),
+          })
+          void handler.fetch(request).then(async (response) => {
+            res.writeHead(response.status, Object.fromEntries(response.headers))
+            res.end(Buffer.from(await response.arrayBuffer()))
+          })
+        })
+      })
+      await new Promise<void>((resolve) => tools?.listen(0, '127.0.0.1', resolve))
+      const address = tools.address()
+      if (address === null || typeof address === 'string') throw new Error('no port')
+      return `http://127.0.0.1:${String(address.port)}/mcp`
+    }
+
+    it('calls the named tool with the given arguments and reports the result', async () => {
+      const h = start()
+      const id = await h.newSession(await serveTools())
+
+      const stop = await h.prompt(id, "call shout {text:'quiet'}")
+
+      expect(stop).toBe('end_turn')
+      expect(textOf(h.updates, 'agent_message_chunk')).toBe('tool shout returned: QUIET')
+      expect(h.updates.filter((u) => u.sessionUpdate === 'tool_call').map((u) => u.title)).toEqual(['mcp shout'])
+      expect(h.updates.filter((u) => u.sessionUpdate === 'tool_call_update').at(-1)).toMatchObject({ status: 'completed', rawOutput: 'QUIET' })
+    })
+
+    it('reports a tool-level error as a failed tool call', async () => {
+      const h = start()
+      const id = await h.newSession(await serveTools())
+
+      await h.prompt(id, 'call refuse {}')
+
+      expect(textOf(h.updates, 'agent_message_chunk')).toBe('tool refuse failed: not allowed')
+      expect(h.updates.filter((u) => u.sessionUpdate === 'tool_call_update').at(-1)).toMatchObject({ status: 'failed' })
+    })
+
+    it('says so when the session has no injected MCP server', async () => {
+      const h = start()
+      const id = await h.newSession()
+
+      await h.prompt(id, "call shout {text:'x'}")
+
+      expect(textOf(h.updates, 'agent_message_chunk')).toBe('no MCP server was injected, cannot call shout')
+    })
   })
 })

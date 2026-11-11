@@ -12,7 +12,7 @@ import { summary } from './fixtures.ts'
 afterEach(cleanup)
 
 const agent = (id: 'claude' | 'codex' | 'dsh' | 'fake', installed: boolean) =>
-  AgentInfo.parse({ id, command: `${id}-acp`, args: [], envDrop: [], strictMode: { via: 'session-mode', modeId: 'default' }, installed })
+  AgentInfo.parse({ id, command: `${id}-acp`, args: [], envDropPatterns: [], strictMode: { via: 'session-mode', modeId: 'default' }, installed })
 
 function stubApi(over: Partial<Api> = {}): Api {
   return {

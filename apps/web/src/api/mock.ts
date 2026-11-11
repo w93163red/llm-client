@@ -30,7 +30,7 @@ const AGENTS: AgentInfo[] = (['claude', 'codex', 'opencode', 'dsh'] as const).ma
     id,
     command: id,
     args: [],
-    envDrop: [],
+    envDropPatterns: [],
     strictMode: { via: 'session-mode', modeId: 'default' },
     installed: id !== 'dsh',
   }),
