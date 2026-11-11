@@ -156,6 +156,12 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
   async function runPrompt(client: AgentContext, sessionId: string, text: string, signal: AbortSignal): Promise<StopReason> {
     const lower = text.toLowerCase()
     const session = find(sessionId)
+    if (lower.includes('crash')) process.exit(3)
+    if (lower.includes('title')) {
+      await emit(client, sessionId, { sessionUpdate: 'session_info_update', title: 'Fake title' }, false)
+      await say(client, sessionId, 'titled')
+      return 'end_turn'
+    }
     if (lower.includes('fail')) throw RequestError.internalError(undefined, 'scripted failure')
     if (lower.includes('slow')) {
       const messageId = `m-${randomUUID()}`

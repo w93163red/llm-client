@@ -1,0 +1,34 @@
+import { defineService } from '@mishu/plugin-host'
+import type { BuiltinPlugin } from '@mishu/plugin-host'
+import { AgentRegistry } from './agents.ts'
+import { SessionService } from './sessions.ts'
+import { SessionStore } from './store.ts'
+
+export { AgentRegistry } from './agents.ts'
+export { SessionError, SessionService } from './sessions.ts'
+export type { Turn, TurnResult } from './sessions.ts'
+
+export const AgentsService = defineService<AgentRegistry>('agents')
+export const SessionsService = defineService<SessionService>('sessions')
+
+export interface AcpRuntimeOptions {
+  readonly dataDir: string
+  readonly env?: NodeJS.ProcessEnv
+}
+
+export function acpRuntime({ dataDir, env = process.env }: AcpRuntimeOptions): BuiltinPlugin {
+  return {
+    essential: true,
+    provides: [AgentsService, SessionsService],
+    async apply(ctx) {
+      const agents = await AgentRegistry.open({ dataDir, env })
+      const store = await SessionStore.open({ dir: dataDir })
+      const sessions = new SessionService({ store, agents })
+      ctx.provide(AgentsService, agents)
+      ctx.provide(SessionsService, sessions)
+      ctx.effect(() => () => {
+        void sessions.close()
+      })
+    },
+  }
+}

@@ -1,0 +1,422 @@
+import { randomUUID } from 'node:crypto'
+import { userInfo } from 'node:os'
+import { methods, RequestError } from '@agentclientprotocol/sdk'
+import type { PermissionOption, RequestPermissionRequest, RequestPermissionResponse, SessionUpdate } from '@agentclientprotocol/sdk'
+import { SessionId } from '@mishu/protocol'
+import type {
+  AgentId,
+  ApiErrorCode,
+  CreateSessionRequest,
+  EventDraft,
+  LiveStatus,
+  PermissionOptionKind,
+  Session,
+  SessionView,
+  StopReason,
+  TranscriptEvent,
+} from '@mishu/protocol'
+import { Adapter } from './adapter.ts'
+import type { SessionSink } from './adapter.ts'
+import type { AgentRegistry } from './agents.ts'
+import { UpdateMapper } from './mapper.ts'
+import { nextStatus } from './status.ts'
+import type { LiveInput } from './status.ts'
+import type { SessionStore } from './store.ts'
+
+export class SessionError extends Error {
+  readonly code: Exclude<ApiErrorCode, 'internal'>
+
+  constructor(code: SessionError['code'], message: string) {
+    super(message)
+    this.name = 'SessionError'
+    this.code = code
+  }
+}
+
+export type TurnResult = { readonly kind: 'stopped'; readonly stopReason: StopReason } | { readonly kind: 'failed'; readonly message: string }
+
+export interface Turn {
+  readonly done: Promise<TurnResult>
+}
+
+interface PendingPermission {
+  readonly options: readonly PermissionOption[]
+  readonly resolve: (response: RequestPermissionResponse) => void
+}
+
+interface Live {
+  status: LiveStatus
+  adapter: Adapter | null
+  readonly mapper: UpdateMapper
+  readonly pending: Map<string, PendingPermission>
+  detach: (() => void) | null
+  opening: Promise<void> | null
+}
+
+export interface SessionServiceOptions {
+  readonly store: SessionStore
+  readonly agents: AgentRegistry
+  readonly clock?: () => number
+}
+
+const EXIT_GRACE_MS = 200
+
+function delay(ms: number): Promise<undefined> {
+  return new Promise((resolve) => setTimeout(resolve, ms, undefined))
+}
+
+const CANCELLED: RequestPermissionResponse = { outcome: { outcome: 'cancelled' } }
+
+export class SessionService {
+  readonly #store: SessionStore
+  readonly #agents: AgentRegistry
+  readonly #clock: () => number
+  readonly #live = new Map<string, Live>()
+  readonly #adapters = new Map<AgentId, Promise<Adapter>>()
+
+  constructor(options: SessionServiceOptions) {
+    this.#store = options.store
+    this.#agents = options.agents
+    this.#clock = options.clock ?? Date.now
+    for (const session of this.#store.list()) this.#live.set(session.id, this.#freshLive())
+  }
+
+  list(): SessionView[] {
+    return this.#store
+      .list()
+      .map((session) => this.#view(session))
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  }
+
+  get(id: string): SessionView | undefined {
+    const session = this.#store.get(id)
+    return session ? this.#view(session) : undefined
+  }
+
+  events(id: string): readonly TranscriptEvent[] {
+    return this.#store.events(id)
+  }
+
+  lastSeq(id: string): number {
+    return this.#store.lastSeq(id)
+  }
+
+  subscribe(id: string, listener: (events: readonly TranscriptEvent[]) => void): () => void {
+    return this.#store.subscribe(id, listener)
+  }
+
+  async create(request: CreateSessionRequest): Promise<SessionView> {
+    const entry = this.#agents.get(request.agent)
+    if (!entry) throw new SessionError('not-found', `unknown agent ${request.agent}`)
+    if (!(await this.#agents.isInstalled(request.agent))) {
+      throw new SessionError('agent-unavailable', `${entry.command} is not installed`)
+    }
+    const adapter = await this.#adapter(request.agent)
+    const created = await this.#call(() => adapter.agent.request(methods.agent.session.new, { cwd: request.cwd, mcpServers: [] }))
+    const id = SessionId.parse(randomUUID())
+    const now = this.#iso()
+    const session: Session = {
+      id,
+      agent: request.agent,
+      agentSessionId: created.sessionId,
+      owner: userInfo().username,
+      cwd: request.cwd,
+      extraDirs: [],
+      appMode: 'default',
+      ...(request.agentMode ? { agentMode: request.agentMode } : {}),
+      config: {},
+      title: request.title ?? 'New session',
+      titleLocked: request.title !== undefined,
+      firstMessageSent: false,
+      unsent: [],
+      gone: false,
+      archivedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    }
+    this.#store.save(session)
+    const live = this.#freshLive()
+    this.#live.set(id, live)
+    this.#attach(id, live, adapter, created.sessionId)
+    if (request.agentMode) {
+      await this.#call(() => adapter.agent.request(methods.agent.session.setMode, { sessionId: created.sessionId, modeId: request.agentMode ?? '' }))
+    }
+    this.#transition(live, 'open')
+    return this.#view(session)
+  }
+
+  async prompt(id: string, text: string): Promise<Turn> {
+    const { live, session } = this.#find(id)
+    await this.#ensureLive(id)
+    const adapter = live.adapter
+    if (adapter === null || session.agentSessionId === undefined) throw new SessionError('conflict', 'session has no live agent')
+    this.#transition(live, 'prompt')
+    this.#update(id, { firstMessageSent: true })
+    this.#append(id, [{ kind: 'user', id: randomUUID(), text, images: [] }, { kind: 'status', status: { state: 'running' } }])
+    const agentSessionId = session.agentSessionId
+    const done = adapter.agent
+      .request(methods.agent.session.prompt, { sessionId: agentSessionId, prompt: [{ type: 'text', text }] })
+      .then(
+        (response): TurnResult => this.#finishTurn(id, live, response.stopReason),
+        async (error: unknown): Promise<TurnResult> => {
+          // A dead adapter closes the stream and ends the process at nearly the same moment; prefer the exit reason.
+          const exit = await Promise.race([adapter.closed, delay(EXIT_GRACE_MS)])
+          const message = error instanceof Error ? error.message : String(error)
+          return exit === undefined ? this.#failTurn(id, live, message, 'prompt') : this.#failTurn(id, live, exit, 'agent')
+        },
+      )
+    return { done }
+  }
+
+  async cancel(id: string): Promise<void> {
+    const { live, session } = this.#find(id)
+    if (live.status !== 'running' && live.status !== 'needs-permission') return
+    for (const [requestId, pending] of live.pending) this.#resolvePermission(id, live, requestId, pending, CANCELLED)
+    if (live.adapter && session.agentSessionId) {
+      await live.adapter.agent.notify(methods.agent.session.cancel, { sessionId: session.agentSessionId })
+    }
+  }
+
+  answerPermission(id: string, requestId: string, kind: PermissionOptionKind): void {
+    const { live } = this.#find(id)
+    const pending = live.pending.get(requestId)
+    if (!pending) throw new SessionError('not-found', `no pending permission request ${requestId}`)
+    const option = pending.options.find((o) => o.kind === kind)
+    if (!option) throw new SessionError('bad-request', `request ${requestId} offers no ${kind} option`)
+    this.#resolvePermission(id, live, requestId, pending, { outcome: { outcome: 'selected', optionId: option.optionId } })
+  }
+
+  async setConfig(id: string, configId: string, value: string): Promise<void> {
+    const { session } = this.#find(id)
+    const live = await this.#ensureLive(id)
+    if (live.adapter === null || session.agentSessionId === undefined) throw new SessionError('conflict', 'session has no live agent')
+    const { adapter } = live
+    const agentSessionId = session.agentSessionId
+    await this.#call(() => adapter.agent.request(methods.agent.session.setConfigOption, { sessionId: agentSessionId, configId, value }))
+    this.#update(id, { config: { ...session.config, [configId]: value } })
+  }
+
+  async load(id: string): Promise<void> {
+    this.#find(id)
+    await this.#ensureLive(id)
+  }
+
+  markSeen(id: string): void {
+    const { session } = this.#find(id)
+    // Timestamps have millisecond resolution; keep "seen" from landing before a finish in the same millisecond.
+    const at = Math.max(this.#clock(), session.finishedAt ? Date.parse(session.finishedAt) : 0)
+    this.#update(id, { seenAt: new Date(at).toISOString() })
+  }
+
+  async close(): Promise<void> {
+    for (const live of this.#live.values()) {
+      for (const pending of live.pending.values()) pending.resolve(CANCELLED)
+      live.pending.clear()
+    }
+    const adapters = await Promise.allSettled([...this.#adapters.values()])
+    await Promise.all(adapters.flatMap((a) => (a.status === 'fulfilled' ? [a.value.close()] : [])))
+    await this.#store.flush()
+  }
+
+  #freshLive(): Live {
+    return { status: 'closed', adapter: null, mapper: new UpdateMapper(this.#clock), pending: new Map(), detach: null, opening: null }
+  }
+
+  #find(id: string): { session: Session; live: Live } {
+    const session = this.#store.get(id)
+    const live = this.#live.get(id)
+    if (!session || !live) throw new SessionError('not-found', `no session ${id}`)
+    return { session, live }
+  }
+
+  #view(session: Session): SessionView {
+    const status = this.#live.get(session.id)?.status ?? 'closed'
+    const unseen = session.finishedAt !== undefined && (session.seenAt === undefined || session.finishedAt > session.seenAt)
+    return { ...session, status, unseen }
+  }
+
+  #iso(): string {
+    return new Date(this.#clock()).toISOString()
+  }
+
+  #finishedAt(id: string): string {
+    const seenAt = this.#store.get(id)?.seenAt
+    return new Date(Math.max(this.#clock(), seenAt ? Date.parse(seenAt) + 1 : 0)).toISOString()
+  }
+
+  #transition(live: Live, input: LiveInput): void {
+    try {
+      live.status = nextStatus(live.status, input)
+    } catch (error) {
+      throw new SessionError('conflict', error instanceof Error ? error.message : String(error))
+    }
+  }
+
+  #update(id: string, patch: Partial<Session>): void {
+    const session = this.#store.get(id)
+    if (session) this.#store.save({ ...session, ...patch, updatedAt: this.#iso() })
+  }
+
+  #append(id: string, drafts: readonly EventDraft[]): void {
+    this.#store.append(id, drafts, this.#iso())
+  }
+
+  async #call<T>(run: () => Promise<T>): Promise<T> {
+    try {
+      return await run()
+    } catch (error) {
+      if (error instanceof RequestError) throw new SessionError('agent-unavailable', error.message)
+      throw error
+    }
+  }
+
+  #adapter(kind: AgentId): Promise<Adapter> {
+    const existing = this.#adapters.get(kind)
+    if (existing) return existing
+    const entry = this.#agents.get(kind)
+    if (!entry) return Promise.reject(new SessionError('not-found', `unknown agent ${kind}`))
+    const started = Adapter.start(entry, this.#agents.childEnv(entry)).then(async (adapter) => {
+      await this.#agents.recordCapabilities(kind, adapter.capabilities)
+      void adapter.closed.then(() => {
+        this.#adapters.delete(kind)
+        this.#adapterLost(adapter)
+      })
+      return adapter
+    })
+    this.#adapters.set(kind, started)
+    started.catch(() => this.#adapters.delete(kind))
+    return started
+  }
+
+  #attach(id: string, live: Live, adapter: Adapter, agentSessionId: string): void {
+    live.adapter = adapter
+    live.detach?.()
+    live.detach = adapter.register(agentSessionId, this.#sink(id, live))
+  }
+
+  #sink(id: string, live: Live): SessionSink {
+    return {
+      onUpdate: (update) => {
+        this.#onUpdate(id, live, update)
+      },
+      onPermission: (request, signal) => this.#onPermission(id, live, request, signal),
+    }
+  }
+
+  #onUpdate(id: string, live: Live, update: SessionUpdate): void {
+    const session = this.#store.get(id)
+    if (!session) return
+    const drafts = live.mapper.map(update).filter((draft) => !(draft.kind === 'title' && session.titleLocked))
+    for (const draft of drafts) {
+      if (draft.kind === 'title') this.#update(id, { title: draft.text })
+      if (draft.kind === 'usage') {
+        this.#update(id, { usage: { used: draft.used, size: draft.size, ...(draft.cost === undefined ? {} : { cost: draft.cost }), at: this.#iso() } })
+      }
+    }
+    this.#append(id, drafts)
+  }
+
+  #onPermission(id: string, live: Live, request: RequestPermissionRequest, signal: AbortSignal): Promise<RequestPermissionResponse> {
+    if (live.status !== 'running' && live.status !== 'needs-permission') return Promise.resolve(CANCELLED)
+    const requestId = randomUUID()
+    return new Promise((resolve) => {
+      live.pending.set(requestId, { options: request.options, resolve })
+      signal.addEventListener('abort', () => {
+        const pending = live.pending.get(requestId)
+        if (pending) this.#resolvePermission(id, live, requestId, pending, CANCELLED)
+      })
+      this.#append(id, [
+        {
+          kind: 'permission.request',
+          requestId,
+          title: request.toolCall.title ?? 'Permission needed',
+          options: request.options.map(({ optionId, name, kind }) => ({ optionId, name, kind })),
+          toolCallId: request.toolCall.toolCallId,
+        },
+      ])
+      if (live.status === 'running') this.#transition(live, 'permission-requested')
+    })
+  }
+
+  #resolvePermission(id: string, live: Live, requestId: string, pending: PendingPermission, response: RequestPermissionResponse): void {
+    live.pending.delete(requestId)
+    const { outcome } = response
+    const chosen = outcome.outcome === 'selected' ? pending.options.find((o) => o.optionId === outcome.optionId) : undefined
+    this.#append(id, [
+      { kind: 'permission.resolved', requestId, outcome: chosen ? { outcome: 'selected', kind: chosen.kind } : { outcome: 'cancelled' } },
+    ])
+    if (live.pending.size === 0 && live.status === 'needs-permission') this.#transition(live, 'permission-answered')
+    pending.resolve(response)
+  }
+
+  #finishTurn(id: string, live: Live, stopReason: StopReason): TurnResult {
+    if (live.status !== 'running' && live.status !== 'needs-permission') return { kind: 'stopped', stopReason }
+    this.#append(id, [...live.mapper.endTurn(), { kind: 'status', status: { state: 'idle', stopReason } }])
+    this.#transition(live, 'done')
+    this.#update(id, { finishedAt: this.#finishedAt(id) })
+    return { kind: 'stopped', stopReason }
+  }
+
+  #failTurn(id: string, live: Live, message: string, source: 'prompt' | 'agent'): TurnResult {
+    if (live.status !== 'running' && live.status !== 'needs-permission') return { kind: 'failed', message }
+    for (const [requestId, pending] of live.pending) this.#resolvePermission(id, live, requestId, pending, CANCELLED)
+    this.#append(id, [...live.mapper.endTurn(), { kind: 'error', message, source }])
+    this.#transition(live, 'fail')
+    this.#update(id, { finishedAt: this.#finishedAt(id) })
+    return { kind: 'failed', message }
+  }
+
+  #adapterLost(adapter: Adapter): void {
+    for (const live of this.#live.values()) {
+      if (live.adapter !== adapter) continue
+      live.adapter = null
+      live.detach?.()
+      live.detach = null
+      // A running turn fails through its own rejected prompt request; an idle session just loses its handle.
+      if (live.status === 'idle') this.#transition(live, 'close')
+    }
+  }
+
+  #ensureLive(id: string): Promise<Live> {
+    const { live } = this.#find(id)
+    if (live.adapter !== null) return Promise.resolve(live)
+    live.opening ??= this.#open(id, live).finally(() => {
+      live.opening = null
+    })
+    return live.opening.then(() => live)
+  }
+
+  async #open(id: string, live: Live): Promise<void> {
+    const { session } = this.#find(id)
+    if (session.agentSessionId === undefined || session.gone) throw new SessionError('conflict', 'the agent no longer has this session')
+    const adapter = await this.#adapter(session.agent)
+    if (adapter.capabilities.loadSession !== true) throw new SessionError('agent-unavailable', `${session.agent} cannot load sessions`)
+    const events = this.#store.events(id)
+    live.mapper.startReplay({
+      messageIds: new Set(events.flatMap((e) => (e.kind === 'assistant' ? [e.messageId] : []))),
+      toolCallIds: new Set(events.flatMap((e) => (e.kind === 'tool.start' ? [e.toolCallId] : []))),
+      userMessages: events.filter((e) => e.kind === 'user').length,
+    })
+    this.#attach(id, live, adapter, session.agentSessionId)
+    try {
+      await adapter.agent.request(methods.agent.session.load, { sessionId: session.agentSessionId, cwd: session.cwd, mcpServers: [] })
+    } catch (error) {
+      live.adapter = null
+      live.detach?.()
+      live.detach = null
+      const message = error instanceof Error ? error.message : String(error)
+      if (error instanceof RequestError) this.#update(id, { gone: true })
+      this.#append(id, [{ kind: 'error', message: `could not load the session: ${message}`, source: 'agent' }])
+      throw new SessionError('agent-unavailable', message)
+    }
+    this.#append(id, live.mapper.endReplay())
+    // Codex and Claude reset the model on load; put back what the user chose.
+    for (const [configId, value] of Object.entries(session.config)) {
+      await adapter.agent.request(methods.agent.session.setConfigOption, { sessionId: session.agentSessionId, configId, value })
+    }
+    if (session.agentMode) {
+      await adapter.agent.request(methods.agent.session.setMode, { sessionId: session.agentSessionId, modeId: session.agentMode })
+    }
+    this.#transition(live, 'open')
+  }
+}
