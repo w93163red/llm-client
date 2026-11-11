@@ -84,3 +84,5 @@ The run is done when all six checks below pass. Each check names the command or 
 | 23:15 | Conversation: transcript, tool rows, approval card, composer | 40 vitest cases pass. Approval screenshot taken for `#/sessions/s-tracing` | E5 |
 | 23:16 | Right panel with slot-fed tabs, shells, review, files, subagent transcripts | 45 vitest cases pass | E5 |
 | 23:20 | `verify-mishu-web` skill: launch, doctor, drive (CDP), cleanup, six scenarios, feature map | 31 checks pass against the mock on port 5199, including a real mouse click on Allow once with before and after screenshots | E5 (screenshots in light and dark, approval card) |
+| 23:45 | Comment Sicko over `git diff main...HEAD` | 14 comments deleted. Accepted: named the Active comparators, extracted `folderOrderKey`, added a folders test and a markdown escaping test. Rejected: rewriting the duplicated dark token block with `light-dark()` | E5 |
+| 23:50 | Final proof run of `verify-mishu-web` after the Sicko edits | 39 checks pass; evidence kept under `.work/verify-evidence/web/` | E5 |
