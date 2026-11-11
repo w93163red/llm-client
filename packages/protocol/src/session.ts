@@ -46,6 +46,10 @@ export const Session = z.object({
   usage: SessionUsage.optional(),
   unsent: z.array(UnsentMessage),
   gone: z.boolean(),
+  // The last time a turn ended or failed, and the last time a client opened the session.
+  // A session is unseen while finishedAt is later than seenAt.
+  finishedAt: IsoTime.optional(),
+  seenAt: IsoTime.optional(),
   archivedAt: IsoTime.nullable(),
   parent: SessionId.optional(),
   createdAt: IsoTime,

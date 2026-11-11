@@ -3,3 +3,4 @@ dist/
 *.tsbuildinfo
 .DS_Store
 *复刻规格手册*.html
+.scratch/
