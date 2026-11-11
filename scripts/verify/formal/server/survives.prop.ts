@@ -9,9 +9,9 @@ it('SessionSurvives and RestartKeepsPrefix: every crash and restart reopens the 
   await fc.assert(
     fc.asyncProperty(commandSequence(storeCommands), async (commands) => {
       const dir = await freshDir()
+      let store = await SessionStore.open({ dir, onProblem: () => undefined })
       try {
         const ids = new RecordIds()
-        let store = await SessionStore.open({ dir, onProblem: () => undefined })
         store.save(session())
         await store.flush()
         let durable = 0
@@ -26,12 +26,14 @@ it('SessionSurvives and RestartKeepsPrefix: every crash and restart reopens the 
           await store.flush()
           durable = command.op === 'crash' ? await cutQueuedBytes(eventsFile(dir), durable, command.keepPermille) : await fileSize(eventsFile(dir))
           store = await SessionStore.open({ dir, onProblem: () => undefined })
+          durable = await fileSize(eventsFile(dir))
           expect(store.get(SESSION_ID)?.id, `session ${SESSION_ID} is listed after the ${command.op}`).toBe(SESSION_ID)
           const after = texts(store)
           expect(after, `the reopened log is a prefix of the log before the ${command.op}`).toEqual(before.slice(0, after.length))
           expect(store.events(SESSION_ID).map((event) => event.seq)).toEqual(after.map((_, index) => index + 1))
         }
       } finally {
+        await store.flush()
         await removeDir(dir)
       }
     }),

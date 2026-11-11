@@ -57,13 +57,10 @@ mutant() {
 
 echo "evidence: $OUT"
 check_tlc ServerEvents "$HERE/ServerEvents.tla" "$HERE/ServerEvents.cfg" pass
-check_tlc "ServerEvents F1" "$HERE/ServerEvents.tla" "$HERE/ServerEvents.F1.cfg" 'fail (Invariant SessionSurvives is violated)'
 check_tlc PermissionLifecycle "$HERE/PermissionLifecycle.tla" "$HERE/PermissionLifecycle.cfg" pass
-check_tlc "PermissionLifecycle F2" "$HERE/PermissionLifecycle.tla" "$HERE/PermissionLifecycle.F2.cfg" 'fail (Invariant NoneLeftPending is violated)'
 check_tlc PermissionCooperative "$HERE/PermissionLifecycle.tla" "$HERE/PermissionCooperative.cfg" pass
-check_tlc "PermissionCooperative F3" "$HERE/PermissionLifecycle.tla" "$HERE/PermissionCooperative.F3.cfg" 'fail (Temporal properties were violated)'
 check_prop resume.prop resume.prop.ts pass
-check_prop "survives.prop F1" survives.prop.ts fail
+check_prop survives.prop survives.prop.ts pass
 
 if [ "${1:-}" = --mutants ]; then
   mutant epoch-ignored ServerEvents.tla ServerEvents.cfg 'INVARIANT OneEpoch' 'fail (Invariant OneEpoch is violated)' \
@@ -80,8 +77,8 @@ if [ "${1:-}" = --mutants ]; then
     "disk' = Append(disk, [id |-> Head(unwrittenIds), whole |-> TRUE])
     /\\ unwrittenIds' = Tail(unwrittenIds)" "disk' = Append(disk, [id |-> unwrittenIds[Len(unwrittenIds)], whole |-> TRUE])
     /\\ unwrittenIds' = SubSeq(unwrittenIds, 1, Len(unwrittenIds) - 1)"
-  mutant fix-torn-tail ServerEvents.tla ServerEvents.F1.cfg 'INVARIANT SessionSurvives' pass \
-    "/\\ disk' = crashed" "/\\ disk' = SelectSeq(crashed, LAMBDA line : line.whole)"
+  mutant torn-tail-kept ServerEvents.tla ServerEvents.cfg 'INVARIANT SessionSurvives' 'fail (Invariant SessionSurvives is violated)' \
+    'kept == SelectSeq(crashed, LAMBDA line : line.whole)' 'kept == crashed'
   mutant answer-twice PermissionLifecycle.tla PermissionCooperative.cfg 'INVARIANT AnsweredAtMostOnce' 'fail (Invariant AnsweredAtMostOnce is violated)' \
     "/\\ pending' = pending \\ S" "/\\ pending' = pending"
   mutant prompt-while-running PermissionLifecycle.tla PermissionCooperative.cfg 'INVARIANT OnePromptAtATime' 'fail (Invariant OnePromptAtATime is violated)' \
