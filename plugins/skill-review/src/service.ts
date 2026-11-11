@@ -1,4 +1,4 @@
-import { defineService } from '@mishu/plugin-host'
+import { defineService, hasMethods } from '@mishu/plugin-host'
 import { z } from 'zod'
 import type { ReviewSettings, ReviewSettingsPatch } from './settings.ts'
 
@@ -55,4 +55,6 @@ export interface SkillReviewService {
   toolCalls(session: string): number
 }
 
-export const SkillReviewKey = defineService<SkillReviewService>('skillReview')
+export const SkillReviewKey = defineService('skillReview', (value): value is SkillReviewService =>
+  hasMethods(value, ['settings', 'update', 'skills', 'setAutoUpdate', 'log', 'state', 'subscribe', 'toolCalls']),
+)

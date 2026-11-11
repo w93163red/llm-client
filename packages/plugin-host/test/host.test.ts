@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { defineService, PluginHost } from '@mishu/plugin-host'
+import { defineService, hasMethods, PluginHost } from '@mishu/plugin-host'
 import type { BuiltinRegistry, PluginContext } from '@mishu/plugin-host'
 
 interface Greeter {
   greet(name: string): string
 }
 
-const GreeterService = defineService<Greeter>('greeter')
+const GreeterService = defineService('greeter', (value): value is Greeter => hasMethods(value, ['greet']))
 
 const hosts: PluginHost[] = []
 
@@ -80,7 +80,7 @@ describe('PluginHost service()', () => {
     await host.boot()
 
     expect(host.service(GreeterService)?.greet('Ling')).toBe('hello Ling')
-    expect(host.service(defineService<Greeter>('other'))).toBeUndefined()
+    expect(host.service(defineService('other', (value): value is Greeter => hasMethods(value, ['greet'])))).toBeUndefined()
   })
 
   it('returns undefined again once the provider is disposed', async () => {
@@ -225,7 +225,7 @@ describe('PluginHost trial rollback', () => {
     const host = hostWith({
       greeter: { provides: [GreeterService], apply() {} },
       header: { inject: [GreeterService], apply() {} },
-      orphan: { inject: [defineService<number>('clock')], apply() {} },
+      orphan: { inject: [defineService('clock', (value): value is number => typeof value === 'number')], apply() {} },
     })
     await host.boot()
     expect(host.statuses()).toEqual([
@@ -300,6 +300,41 @@ describe('PluginHost trial rollback', () => {
       state: 'failed',
       error: { code: 'apply-failed', message: 'plugin sneaky provides "greeter" without declaring it' },
     })
+  })
+})
+
+describe('service keys check the value they carry', () => {
+  const Label = defineService('label', (value): value is string => typeof value === 'string' && value !== '')
+
+  it('fails a plugin that provides a value its key rejects', async () => {
+    const host = hostWith({
+      labeller: {
+        provides: [Label],
+        apply(ctx) {
+          ctx.provide(Label, '')
+        },
+      },
+    })
+    await host.boot()
+    expect(host.status('labeller')).toEqual({
+      name: 'labeller',
+      state: 'failed',
+      error: { code: 'apply-failed', message: 'plugin labeller provides "label" with a value its key rejects' },
+    })
+  })
+
+  it('throws when a reader key rejects what another key provided under the same name', async () => {
+    const Lenient = defineService('label', (value): value is object => typeof value === 'object')
+    const host = hostWith({
+      labeller: {
+        provides: [Lenient],
+        apply(ctx) {
+          ctx.provide(Lenient, { text: 'not a string' })
+        },
+      },
+    })
+    await host.boot()
+    expect(() => host.service(Label)).toThrow('service "label" does not have the shape its key expects')
   })
 })
 

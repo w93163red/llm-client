@@ -1,5 +1,5 @@
 import { AgentsService, McpServersService, SessionsService } from '@mishu/acp-runtime'
-import { defineService } from '@mishu/plugin-host'
+import { defineService, hasMethods } from '@mishu/plugin-host'
 import type { BuiltinPlugin } from '@mishu/plugin-host'
 import type { CommsMessage, TeamNode } from '@mishu/protocol'
 import { Comms } from './comms.ts'
@@ -15,7 +15,7 @@ export interface CommsState {
   teams(): TeamNode[]
 }
 
-export const AgentCommsService = defineService<CommsState>('agentComms')
+export const AgentCommsService = defineService('agentComms', (value): value is CommsState => hasMethods(value, ['messages', 'teams']))
 
 export interface AgentCommsOptions {
   readonly allow?: AllowPolicy
