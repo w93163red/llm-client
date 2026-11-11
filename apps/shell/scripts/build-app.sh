@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SHELL_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+REPO=$(cd "$SHELL_DIR/../.." && pwd)
+APP=$SHELL_DIR/build/Mishu.app
+NODE=$(command -v node || true)
+
+[ -n "$NODE" ] || { echo "node not found on PATH" >&2; exit 1; }
+[ -d "$REPO/node_modules" ] || { echo "run npm ci first" >&2; exit 1; }
+[ -f "$REPO/apps/server/src/main.ts" ] || { echo "apps/server/src/main.ts missing" >&2; exit 1; }
+
+(cd "$REPO" && npm -w apps/web run build >/dev/null)
+
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+
+# cgo links Wails' Objective-C against the newest SDK; pin the floor so the binary runs on macOS 13.
+export MACOSX_DEPLOYMENT_TARGET=13.0
+export CGO_CFLAGS="-mmacosx-version-min=13.0"
+export CGO_LDFLAGS="-mmacosx-version-min=13.0"
+(cd "$SHELL_DIR" && go build -o "$APP/Contents/MacOS/Mishu" .)
+
+cat >"$APP/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Mishu</string>
+  <key>CFBundleDisplayName</key><string>Mishu</string>
+  <key>CFBundleIdentifier</key><string>app.mishu.shell</string>
+  <key>CFBundleExecutable</key><string>Mishu</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleVersion</key><string>0.0.0</string>
+  <key>CFBundleShortVersionString</key><string>0.0.0</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSAppTransportSecurity</key>
+  <dict><key>NSAllowsLocalNetworking</key><true/></dict>
+</dict>
+</plist>
+PLIST
+
+cat >"$APP/Contents/Resources/shell.json" <<JSON
+{"node": "$NODE", "serverEntry": "$REPO/apps/server/src/main.ts", "webDir": "$REPO/apps/web/dist"}
+JSON
+
+codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || echo "codesign skipped; the bundle stays unsigned" >&2
+
+echo "built $APP"
