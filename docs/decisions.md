@@ -764,3 +764,22 @@ Topic `fix-usepoll-teardown`, worktree `~/.worktrees/llm-client-fix-usepoll-tear
 |---|---|---|
 | 06:22 | Reproduce | `npm test` on c8ddfb4: 6 of 6 runs exit 1, 451 passed and 1 skipped, 2 unhandled `ReferenceError: window is not defined` from `usePoll.ts:21` (`setValue`) via `dispatchSetState`. `usePoll.test.tsx` alone: 3 of 3 exit 0. |
 | 06:35 | Fix | 5 of 5 full runs exit 0, plus two runs at once both exit 0. Typecheck, lint and the web build pass. Hand break: without `setupFiles` and with the original test file, the full run exits 1 again. With the added unmount test and no `setupFiles` it exited 0 in 4 of 4 runs, so the leak is a race against the interval phase and the setup file is what makes it deterministic. |
+## Tlc-tidy workstream
+
+Branch `tlc-tidy`, worktree `~/.worktrees/llm-client-tlc-tidy`, cut from main at ee4445f. It fixes the leaked metadir in `scripts/verify/formal/tlc.sh` (finding FC9) and tidies the six formal commands.
+
+### Decisions
+| ID | Decision | Why | Alternative |
+|---|---|---|---|
+| TT1 | `tlc.sh` runs Java in the background and waits for it. An EXIT trap kills Java if it still runs, waits for it, and removes the metadir. INT and TERM traps call `exit`, which fires the EXIT trap. The exit code of TLC passes through. | `exec` replaced the shell, so the trap never ran and each run left a `tmp.*` directory. A shell that waits on a foreground Java would not clean up when only the shell gets a signal, and would leave Java running. | Keep the foreground call and the trap (a signal sent to the shell alone leaves Java running and the metadir behind); a fixed metadir under a known path (two parallel runs would share it). |
+| TT2 | Every caller runs `tlc.sh` directly, and the script stays mode 100755. | The `sh` prefix was a workaround for the mode 644 that a merge once produced. | |
+| TT3 | `npm run verify:formal:comms` runs `scripts/verify/formal/comms/run.sh`. | All six formal checks now start as `npm run verify:formal:<subsystem>`. | |
+| TT4 | The formal-server decisions are FV1 to FV5. They shared FS1 to FS5 with the formal-shell section, and nothing outside `docs/decisions.md` referred to them. | A decision id must name one decision. | |
+| TT5 | Cleanup of old leaks removed only `tmp.*` directories in `$TMPDIR` that this user owns, that hold a TLC states directory with TLC files, and that no running process names as its `-metadir`. The empty `tmp.*` directories were left alone because they hold no TLC metadata. | A directory can be deleted only on proof that it is a TLC leak. | |
+
+### Log
+| Unit | Result |
+|---|---|
+| Leak, before | With the old script, each of five runs (pass, fail, Ctrl-C, SIGINT to the shell only, SIGTERM to the shell only) left one new `tmp.*` directory; the three interrupted runs left a metadir with TLC state files |
+| Leak, after | The same five runs leave no new `tmp.*` directory and no new Java process. Exit codes are 0, 12, 130, 130 and 143 |
+| Final | `npm test`, typecheck, lint and web build pass. All six `npm run verify:formal:*` match their skills: comms 21 of 21 verdicts, plugin-host 8 passed and 4 expected fail, server every check as expected, shell 916827 states and 5 PASS, skill-review 14 of 14, web 10 passed |
