@@ -1,0 +1,25 @@
+# Window
+
+The shell shows one WKWebView window titled Mishu. Closing it only hides it; the app keeps running with a menu-bar item whose menu has Show and Quit. Quitting while sessions are running asks for confirmation with the count.
+
+## Sub-features
+
+- `window-open` the app is a Foreground app with an on-screen window, and WKWebView fetched the enter URL then `/`.
+- `window-hide-on-close` closing the window hides it and the process keeps running (not drivable without grants).
+- `tray` menu-bar item with Show and Quit (not drivable without grants).
+- `quit-confirm` Cmd+Q or tray Quit with a running session shows "N session(s) still working" with Quit and Keep Running (not drivable without grants).
+
+## How to get to it (user POV)
+
+- Open `Mishu.app`. The window loads the proxy URL. The red close button hides the window; clicking the Dock icon shows it again.
+
+## Driving it with the scripts
+
+- `$S/launch.sh app`, then `$S/doctor.sh`, then `$S/drive.sh window`. The check reads `lsappinfo`, the `webkit=true` lines in `shell.log`, and `windows.txt` from a CoreGraphics window list (owner pid, bounds, layer, on-screen flag; no Screen Recording needed).
+- `$S/cleanup.sh` quits the app with SIGTERM.
+
+## Gotchas
+
+- Without the Accessibility and Screen Recording grants the window title and pixels are unreadable. Say so in the report instead of claiming the page rendered.
+- `open -n` launches a new instance each time; cleanup kills only the recorded pid.
+- The web UI is not served by the server yet on every branch. A 404 JSON page in the window still proves the proxy path; the page content belongs to the web app's skill.
