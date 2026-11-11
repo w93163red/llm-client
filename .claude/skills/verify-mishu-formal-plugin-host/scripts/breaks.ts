@@ -114,8 +114,8 @@ const BREAKS: readonly Break[] = [
   {
     name: 'a write grant with a looser gate than its cap passes',
     file: 'packages/plugin-host/src/grants.ts',
-    from: 'if (GATE_STRICTNESS[write.gate] < GATE_STRICTNESS[cap.gate])',
-    to: 'if (GATE_STRICTNESS[write.gate] > GATE_STRICTNESS[cap.gate])',
+    from: 'GATE_STRICTNESS[write.gate] >= GATE_STRICTNESS[cap.gate]',
+    to: 'GATE_STRICTNESS[write.gate] <= GATE_STRICTNESS[cap.gate]',
     property: 'soundness',
   },
   {

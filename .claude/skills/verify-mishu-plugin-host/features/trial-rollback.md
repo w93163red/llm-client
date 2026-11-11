@@ -8,6 +8,7 @@ A plugin that fails while it starts is rolled back completely. Its slot entries 
 - `rollback-timeout` fails a plugin whose `apply` never finishes with `apply-timeout`.
 - `rollback-bad-payload` fails a plugin whose contribution breaks the slot schema.
 - `rollback-survivors` keeps healthy plugins active with their entries.
+- `rollback-hung-consumer` ends the command although a plugin that injects an active plugin's service never finished its `apply`.
 
 ## How to get to it (user POV)
 
@@ -25,6 +26,7 @@ Preconditions:
 - **Bad payload.** `bad-payload` is `failed`, code `apply-failed`, and the message contains `invalid panel.tab payload for "nameless"`.
 - **Slot table.** Every entry in `slots` belongs to `rail-search`. Neither `orphaned-tab` nor `stuck-tab` is listed.
 - **Survivor.** `rail-search` is `active`.
+- **Hung consumer.** Run `greeter` and `hung-consumer` with `--apply-timeout-ms 300`. `hung-consumer` is `failed` with `apply-timeout`, `greeter` is `active`, every entry in `slots` belongs to `greeter`, and the command exits 0 well inside the watchdog: the host's `dispose()` does not wait for the hung `apply`.
 - **Proof.** Read `$RUN_DIR/trial-rollback/run/report.json` and `assertions.txt`.
 
 ## Gotchas
