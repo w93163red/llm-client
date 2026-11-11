@@ -272,6 +272,82 @@ describe('inline or fork', () => {
   })
 })
 
+describe('a user message before an inline review starts its turn', () => {
+  it('cancels the review instead of running its turn after the message, and the log says so', async () => {
+    const r = await rig()
+    await r.review.update({ threshold: 2, style: 'inline', waitUntilIdle: false })
+    await r.plan([{ path: join(r.library, 'a', 'SKILL.md'), content: 'x\n' }])
+    for (let i = 0; i < 1500; i++) await writeText(join(r.library, 'big', `file-${String(i)}.md`), 'x\n')
+    const id = await newSession(r)
+    let spoke = false
+    const stop = r.sessions.observe((sessionId, events) => {
+      if (sessionId !== id || spoke || !events.some((e) => e.kind === 'status' && e.status.state === 'idle')) return
+      spoke = true
+      void r.sessions.prompt(id, 'pong')
+    })
+    const reviewTurnsAtFirstEntry: number[] = []
+    r.review.subscribe(() => reviewTurnsAtFirstEntry.push(reviewRows(r, id).length))
+
+    await say(r, id, 'tools 3')
+    await waitFor(() => r.review.log().length === 2, 'the cancelled review and the one the message made due')
+    stop()
+
+    expect(r.review.log().map((entry) => entry.line)).toEqual(['Skill review: cancelled', 'Skill review: saved a'])
+    expect(reviewTurnsAtFirstEntry[0]).toBe(0)
+  })
+})
+
+describe('closing the reviewer before a fork review starts its turn', () => {
+  it('cancels the side turn that is sent afterwards, so its skill edits never land', async () => {
+    const r = await rig({ fork: true, reviewDelayMs: 400 })
+    await r.review.update({ threshold: 2, style: 'fork', waitUntilIdle: false })
+    await r.plan([{ path: join(r.library, 'a', 'SKILL.md'), content: 'x\n' }])
+    for (let i = 0; i < 1500; i++) await writeText(join(r.library, 'big', `file-${String(i)}.md`), 'x\n')
+    const id = await newSession(r)
+    let closed: Promise<void> | undefined
+    const stop = r.sessions.observe((sessionId, events) => {
+      if (sessionId !== id || closed !== undefined || !events.some((e) => e.kind === 'status' && e.status.state === 'idle')) return
+      closed = r.host.dispose()
+    })
+
+    await say(r, id, 'tools 3')
+    await waitFor(() => closed !== undefined, 'the close')
+    await closed
+    stop()
+    await waitFor(() => r.review.log().length === 1, 'the review log entry')
+    await pause(800)
+
+    expect(r.review.log().map((entry) => entry.line)).toEqual(['Skill review: cancelled'])
+    expect(await readFile(join(r.library, 'a', 'SKILL.md'), 'utf8').catch(() => 'absent')).toBe('absent')
+  })
+})
+
+describe('a queued inline review whose session is working', () => {
+  it('waits for the turn to end and then reviews the session once, with the turn included', async () => {
+    const r = await rig({ reviewDelayMs: 500 })
+    await r.review.update({ threshold: 2, style: 'inline', waitUntilIdle: false })
+    for (let i = 0; i < 1500; i++) await writeText(join(r.library, 'big', `file-${String(i)}.md`), 'x\n')
+    const other = await newSession(r)
+    const id = await newSession(r)
+    await say(r, other, 'tools 3')
+    await waitFor(() => r.review.state().running === other, 'the review of the other session')
+    await say(r, id, 'tools 3')
+    await r.sessions.prompt(id, 'edit')
+    await waitFor(() => r.sessions.events(id).some((e) => e.kind === 'permission.request'), 'the permission request')
+    const request = r.sessions.events(id).find((e) => e.kind === 'permission.request')
+    if (request?.kind !== 'permission.request') throw new Error('no permission request')
+    const unsubscribe = r.review.subscribe((entry) => {
+      if (entry.session === other) r.sessions.answerPermission(id, request.requestId, 'allow_once')
+    })
+
+    await waitFor(() => r.review.log().length >= 2, 'the review of the working session')
+    await pause(1500)
+    unsubscribe()
+
+    expect(r.review.log().filter((entry) => entry.session === id).map((entry) => entry.toolCalls)).toEqual([4])
+  })
+})
+
 describe('a review the agent cancelled itself', () => {
   it('logs it as cancelled and counts its tool calls again at the next turn end', async () => {
     const r = await rig({ fork: true, reviewRefuses: true })
@@ -306,22 +382,24 @@ describe('counting tool calls after a review ends', () => {
     expect(r.review.log().map((entry) => entry.toolCalls)).toEqual([3, 3])
   })
 
-  it('does not count the tool calls of a failed inline review again', async () => {
-    const r = await rig({ fork: true })
-    const prompt = r.sessions.prompt.bind(r.sessions)
-    vi.spyOn(r.sessions, 'prompt').mockImplementation(async (id, text, display, origin) => {
-      const turn = await prompt(id, text, display, origin)
-      return origin === 'skill-review' ? { ...turn, done: turn.done.then(() => ({ kind: 'failed' as const, message: 'boom' })) } : turn
-    })
-    await r.review.update({ threshold: 2, style: 'inline', waitUntilIdle: false })
+  it('counts the tool calls of an inline review whose agent crashed again at the next turn end', async () => {
+    const r = await rig()
+    await r.review.update({ threshold: 3, style: 'inline', waitUntilIdle: false, prompt: 'crash {toolCalls}' })
     const id = await newSession(r)
 
     await say(r, id, 'tools 3')
     await waitFor(() => r.review.log().length === 1, 'the failed review')
-    await say(r, id, 'pong')
-    await pause(500)
+    expect(r.review.log()[0]?.line).toMatch(/^Skill review: failed \(/)
+    expect(r.review.toolCalls(id)).toBe(3)
 
-    expect(r.review.log()).toHaveLength(1)
+    await r.review.update({ prompt: 'Review {toolCalls}' })
+    await say(r, id, 'pong')
+    await waitFor(() => r.review.log().length === 2, 'the review after the crash')
+
+    expect(r.review.log().map((entry) => ({ line: entry.line, toolCalls: entry.toolCalls }))).toEqual([
+      { line: expect.stringMatching(/^Skill review: failed \(/) as string, toolCalls: 3 },
+      { line: 'Skill review: nothing saved', toolCalls: 3 },
+    ])
   })
 
   it('does not count the tool calls of a finished fork review again', async () => {
@@ -335,6 +413,30 @@ describe('counting tool calls after a review ends', () => {
     await pause(500)
 
     expect(r.review.log()).toHaveLength(1)
+  })
+})
+
+describe('a user message while a finished review is written to the log', () => {
+  it('does not give the review its tool calls back, so the same work is not reviewed twice', async () => {
+    const r = await rig()
+    await r.review.update({ threshold: 3, style: 'inline', waitUntilIdle: false })
+    const id = await newSession(r)
+    let spoke = false
+    const stop = r.sessions.observe((sessionId, events) => {
+      const reviewTurnEnded = events.some((e) => e.kind === 'status' && e.status.state === 'idle') && reviewRows(r, id).length > 0
+      if (sessionId !== id || !reviewTurnEnded || spoke) return
+      spoke = true
+      setImmediate(() => void r.sessions.prompt(id, 'pong'))
+    })
+
+    await say(r, id, 'tools 3')
+    await waitFor(() => r.review.log().length === 1, 'the review')
+    await waitFor(() => r.sessions.get(id)?.status === 'idle' && r.sessions.events(id).some((e) => e.kind === 'assistant' && e.text === 'pong'), 'the pong turn')
+    stop()
+    await pause(500)
+
+    expect(r.review.log().map((entry) => ({ line: entry.line, toolCalls: entry.toolCalls }))).toEqual([{ line: 'Skill review: nothing saved', toolCalls: 3 }])
+    expect(r.review.toolCalls(id)).toBe(0)
   })
 })
 

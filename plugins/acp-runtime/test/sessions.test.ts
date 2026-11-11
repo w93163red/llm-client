@@ -153,7 +153,7 @@ describe('prompting a fake agent session', () => {
     const { id } = await newFake(runtime)
     const statusAtIdle: string[] = []
     runtime.sessions.observe((sessionId, events) => {
-      if (events.some((e) => e.kind === 'status' && e.status.state === 'idle')) statusAtIdle.push(runtime.sessions.get(sessionId)?.status ?? 'unknown')
+      if (events.some((e) => e.kind === 'status' && e.status.state === 'idle')) statusAtIdle.push(runtime.sessions.get(sessionId)?.status ?? 'missing')
     })
 
     await (await runtime.sessions.prompt(id, 'fail now')).done

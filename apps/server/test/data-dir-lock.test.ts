@@ -16,8 +16,14 @@ function holdInChildProcess(dataDir: string): Promise<{ pid: number; exit: Promi
   )
   const exit = new Promise<void>((resolve) => child.once('exit', () => { resolve() }))
   return new Promise((resolve, reject) => {
+    const { pid } = child
+    if (pid === undefined) {
+      reject(new Error('the lock holder did not start'))
+      return
+    }
     child.once('error', reject)
-    child.stdout.once('data', () => { resolve({ pid: child.pid ?? 0, exit }) })
+    void exit.then(() => { reject(new Error('the lock holder exited before it held the lock')) })
+    child.stdout.once('data', () => { resolve({ pid, exit }) })
   })
 }
 
@@ -56,8 +62,11 @@ describe('one server per data dir', () => {
 
   it('holds against another process and lets go when that process is killed', async () => {
     const holder = await holdInChildProcess(dataDir)
-    await expect(acquireDataDirLock(dataDir)).rejects.toBeInstanceOf(DataDirLockedError)
-    process.kill(holder.pid, 'SIGKILL')
+    try {
+      await expect(acquireDataDirLock(dataDir)).rejects.toBeInstanceOf(DataDirLockedError)
+    } finally {
+      process.kill(holder.pid, 'SIGKILL')
+    }
     await holder.exit
     const lock = await acquireDataDirLock(dataDir)
     lock.release()

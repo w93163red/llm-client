@@ -87,9 +87,7 @@ When you change a covered function on purpose, change the matching action, then 
 
 ## Data-dir proof on the real binary
 
-`scripts/repro-data-dir.sh [attempts]` builds the shell, seeds a data dir with `SESSIONS` (default 2000) session files so that `createMishuServer` takes about a second, launches shell A headless with the fake agent, sends it SIGKILL after `KILL_AFTER` (0.1 s), launches shell B on a copy of the same data dir, and checks whether server A and a server of shell B were ever both alive after both had printed `Mishu server listening`. It then waits for shell B to serve once A has gone. It exits 1 on any overlap or on a shell B that never serves. Before the fix it showed the overlap in 9 of 10 attempts; with `data-dir-lock.ts` it shows 0 of 12, and server B logs `another Mishu server is already using <dir>` and is restarted until A has closed. The script stops every process it starts.
-
-No finding is open. F1 is fixed in `docs/decisions.md` (Formal-shell workstream, Fix-data-dir-lock workstream).
+`scripts/repro-data-dir.sh [attempts]` builds the shell, seeds a data dir with `SESSIONS` (default 2000) session files so that `createMishuServer` takes about a second, launches shell A headless with the fake agent, sends it SIGKILL after `KILL_AFTER` (0.1 s), launches shell B on a copy of the same data dir, and checks whether server A and a server of shell B were ever both alive after both had printed `Mishu server listening`. It then waits for shell B to serve once A has gone. It exits 1 on any overlap or on a shell B that never serves. With `data-dir-lock.ts` server B logs `another Mishu server is already using <dir>` and is restarted until A has closed. The script stops every process it starts.
 
 ## Updating this skill
 
