@@ -57,7 +57,7 @@ $S/drive.sh window    # app mode only: Foreground app, WKWebView loaded the page
 $S/evidence.sh
 ```
 
-Run it before cleanup. It copies `shell.log`, `server.log` and a secret-redacted `shell-state.json` into the evidence dir and writes `SUMMARY.md` and `checksums.txt`. Evidence goes to `/Users/ling/code/llm-client/.work/verify-evidence/shell/<timestamp>/` (override the root with `MISHU_VERIFY_EVIDENCE_ROOT`). A run leaves the raw header and body files of every request (`gate-*.headers.txt`, `enter.headers.txt`), `sse-timed.txt` (each SSE line with its arrival time), `drive.log`, and the logs.
+Run it before cleanup. It copies `shell.log`, `server.log` and a secret-redacted `shell-state.json` into the evidence dir and writes `SUMMARY.md` and `checksums.txt`. Evidence goes to `<main checkout>/.work/verify-evidence/shell/<timestamp>/` (override the root with `MISHU_VERIFY_EVIDENCE_ROOT`). A run leaves the raw header and body files of every request (`gate-*.headers.txt`, `enter.headers.txt`), `sse-timed.txt` (each SSE line with its arrival time), `drive.log`, and the logs.
 
 Proof standards:
 

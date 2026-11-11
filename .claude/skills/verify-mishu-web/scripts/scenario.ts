@@ -65,22 +65,9 @@ export async function startFakeSession({ page, base, run, message }: { page: Pag
 export async function sendInComposer(page: Page, text: string): Promise<void> {
   const bubbles = 'document.querySelectorAll("[data-testid=user-bubble]").length'
   const before = await page.eval<number>(bubbles)
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    await page.replaceText('textarea[aria-label="Message"]', text)
-    await page.eval(`(() => {
-      const box = document.querySelector('textarea[aria-label="Message"]')
-      if (box.value === ${JSON.stringify(text)}) return
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(box, ${JSON.stringify(text)})
-      box.dispatchEvent(new Event('input', { bubbles: true }))
-    })()`)
-    await page.pressEnter()
-    try {
-      await page.waitFor(`${bubbles} > ${String(before)}`, 3000)
-      return
-    } catch (error) {
-      if (attempt === 3) throw error
-    }
-  }
+  await page.replaceText('textarea[aria-label="Message"]', text)
+  await page.click('[data-testid="send-button"]')
+  await page.waitFor(`${bubbles} > ${String(before)}`, 5000)
 }
 
 export const directive = (tool: string, args: Record<string, unknown>) => `call ${tool} ${JSON.stringify(args)}`
@@ -106,9 +93,3 @@ export function activeChildrenOf(page: Page, parentTitle: string): Promise<Activ
 }
 
 export const parentRow = (parentId: string) => `[data-testid="session-row"][data-session-id="${parentId}"]`
-
-export async function sendFromComposer(page: Page, text: string): Promise<void> {
-  await page.type('textarea[aria-label="Message"]', text)
-  await page.waitFor('!document.querySelector("[data-testid=send-button]").disabled')
-  await page.click('[data-testid="send-button"]')
-}

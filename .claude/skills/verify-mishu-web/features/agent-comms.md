@@ -30,7 +30,6 @@ Preconditions: `MISHU_VERIFY_MODE=real` or `built`, doctor exit 0. `launch.sh` s
 
 ## Gotchas
 
-- Keep one scenario's theme switching free of `page.goto` with a new `?theme=`. Repeated full reloads in one headless Chrome left stale connections and made `fetch` hang in later scenarios.
 - A tool row links to its child by matching mode (`handoff` or `assign`) and the exact `prompt` of the call against the child's recorded delegation. After a server restart the delegation record is gone, so the link and the `handoff`/`assign` tag disappear while the session and chip stay.
 - The Tasks tab and the chip need the agent-comms plugin to serve `panel.tab` and `sessions.children`. When `GET /api/comms/teams` answers 404 the tabs stay hidden.
 - Do not message the fake agent with text that contains `edit`, `slow`, `pong` or the other prompt keywords unless you mean the scripted behavior; a delivered message is a prompt too.

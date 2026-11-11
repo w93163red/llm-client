@@ -6,7 +6,8 @@ REPO="$(cd "$SKILL_DIR/../../.." && pwd)"
 PKG="$REPO/packages/plugin-host"
 FIXTURES="$PKG/test/fixtures"
 PLUGINS="$FIXTURES/plugins"
-EVIDENCE_ROOT="${MISHU_EVIDENCE_ROOT:-/Users/ling/code/llm-client/.work/verify-evidence/plugin-host}"
+COMMON="$(cd "$(git -C "$REPO" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)"
+EVIDENCE_ROOT="${MISHU_EVIDENCE_ROOT:-$COMMON/.work/verify-evidence/plugin-host}"
 CLI_TIMEOUT_SECONDS=30
 
 die() {

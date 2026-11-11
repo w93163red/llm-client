@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs'
-import { sendFromComposer, startSessionFromWelcome } from '../scenario.ts'
+import { sendInComposer, startSessionFromWelcome } from '../scenario.ts'
 import type { Scenario } from '../scenario.ts'
 
 const THRESHOLD = 'input[aria-label="Tool calls before a review"]'
@@ -42,11 +42,11 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   await page.waitForSelector('[data-testid="composer"]')
 
   plan('probe-skill', 'first version')
-  await sendFromComposer(page, 'tools 3')
+  await sendInComposer(page, 'tools 3')
   await page.waitFor('document.querySelectorAll("[data-testid=review-row]").length === 1', 40000)
   await page.waitFor('document.querySelector("[data-testid=working-row]") === null')
   plan('probe-skill', 'second version')
-  await sendFromComposer(page, 'tools 3')
+  await sendInComposer(page, 'tools 3')
   await page.waitFor('document.querySelectorAll("[data-testid=review-row]").length === 2', 40000)
   const sequence = await page.eval<string[]>(SEQUENCE)
   const expected = ['pong', 'tools 3', 'Skill review (automatic)', 'Skill review: saved probe-skill', 'tools 3', 'Skill review (automatic)', 'Skill review: patched probe-skill']

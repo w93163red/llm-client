@@ -381,3 +381,22 @@ Real Codex turns spent: 13 (three of them refused by the rate limit, one denied 
 - A rate limit was seen only for the default model. A systemError with no text was never seen from the real adapter.
 - The MCP tool timeout was read from the docs, not measured.
 - The ACP skill at `~/.claude/skills/acp-client-for-coding-agents/SKILL.md` is the user's own and still says the systemError flag is a bare string and that a reject leaves the tool open. It was not edited.
+
+## Tidy-verify workstream
+
+Branch `tidy-verify`, worktree `~/.worktrees/llm-client-tidy-verify`, cut from main at 15b9788. It only touches `.claude/skills/verify-mishu-*`, `test/` and the test configs.
+
+### Decisions
+| # | Decision | Why | Alternative |
+|---|---|---|---|
+| V1 | Every verify-mishu skill picks free ports at launch (the web skill's `free-port.ts` binds all it needs before returning) and derives its evidence root from `git rev-parse --path-format=absolute --git-common-dir`. The env overrides stay. `test/verify-skills-hygiene.test.ts` fails on a home path or a fixed port literal in any skill file. | Parallel worktrees and the release gate collided on 4399, 5198 and 5199. The server, comms, skill-review and shell skills already picked free ports; the web skill and four evidence roots did not. | A lint rule in the shell scripts. |
+| V2 | One `sendInComposer` (type, click Send, wait for the new user bubble, throw on timeout) replaces the retry loop, the native-setter fallback and `sendFromComposer`. `replaceText` is unchanged. | `replaceText` was not the defect. More than 150 replacements against the real composer, with all cores busy and with a streaming turn, never missed; all four comms scenarios passed five times in a row on the helper alone. The workaround came from the socket leak in V3 and covered it up. | Fix `replaceText` to focus the element first. There was no failure to fix. |
+| V3 | The verify Chrome starts with `--disable-features=BackForwardCache`. The gotcha "do not reload many times" is deleted. | Reproduced with lsof: each navigation to a new URL left 2 sockets (the two EventSource streams of the old document, kept alive in the back/forward cache) up to 12 on the dev server, `fetch` timed out on 2 of 14 navigations, and the count stayed at 2 with the flag. `inBothThemes` keeps setting `data-theme`: it keeps the open transcript, the stream and a running child, which a reload per theme would lose. | Reload per theme with the flag. |
+
+### Log
+| Time | Unit | Result | Predicate moved |
+|---|---|---|---|
+| 01:12 | 1. Free ports, evidence roots, hygiene test | Test red after putting a port default back, green after restoring it; a mock launch picked port 60495 | verification |
+| 01:20 | 2. One composer helper | 4 comms scenarios x5 pass with no retry | verification |
+| 01:25 | 3. Back/forward cache off | 14 navigations: 2 sockets with the flag, 12 and 2 timeouts without | verification |
+| 01:30 | Proof | Web mock 55, real 76, built 76 checks pass; plugin-host 45, server, agent-comms, skill-review 22, shell gate, sse, lock, restart, quit pass; server and agent-comms ran at once on ports 62786 and 62788, skill-review and shell at once on 63518 and 63523 | verification |

@@ -64,7 +64,7 @@ The features cover: sessions, prompt streaming, permissions, SSE resume, agents 
 
 ## Evidence
 
-Evidence goes to `/Users/ling/code/llm-client/.work/verify-evidence/server/<timestamp>/` (override the root with `MISHU_VERIFY_EVIDENCE_ROOT`). A run leaves:
+Evidence goes to `<main checkout>/.work/verify-evidence/server/<timestamp>/` (override the root with `MISHU_VERIFY_EVIDENCE_ROOT`). A run leaves:
 
 - `NN-<method>-<path>.request.txt`, `.status.txt` and `.response.json` for every `call.sh`;
 - `sse-<name>.txt` and `sse-<name>.headers.txt` for every `sse.sh`;

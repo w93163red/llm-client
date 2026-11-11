@@ -175,7 +175,7 @@ export async function launchChrome(options: { pidFile: string; width?: number; h
   const profile = mkdtempSync(join(tmpdir(), 'mishu-verify-chrome-'))
   const child = spawn(
     CHROME,
-    ['--headless=new', `--remote-debugging-port=${String(port)}`, `--user-data-dir=${profile}`, `--window-size=${String(width)},${String(height)}`, '--hide-scrollbars', 'about:blank'],
+    ['--headless=new', `--remote-debugging-port=${String(port)}`, `--user-data-dir=${profile}`, `--window-size=${String(width)},${String(height)}`, '--hide-scrollbars', '--disable-features=BackForwardCache', 'about:blank'],
     { stdio: 'ignore' },
   )
   writeFileSync(options.pidFile, String(child.pid))
