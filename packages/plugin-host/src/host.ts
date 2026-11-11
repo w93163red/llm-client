@@ -88,30 +88,6 @@ function declares(keys: readonly ServiceRef[] | undefined, name: string): boolea
   return (keys ?? []).some((key) => key.name === name)
 }
 
-function startOrder(entries: readonly Entry[]): Entry[] {
-  const providerOf = new Map<string, Entry>()
-  for (const entry of entries) {
-    for (const key of entry.plugin.provides ?? []) providerOf.set(key.name, entry)
-  }
-  const placed = new Set<Entry>()
-  let progressed = true
-  while (progressed) {
-    progressed = false
-    for (const entry of entries) {
-      if (placed.has(entry)) continue
-      const ready = (entry.plugin.inject ?? []).every((key) => {
-        const provider = providerOf.get(key.name)
-        return provider === undefined || provider === entry || placed.has(provider)
-      })
-      if (ready) {
-        placed.add(entry)
-        progressed = true
-      }
-    }
-  }
-  return [...placed, ...entries.filter((entry) => !placed.has(entry))]
-}
-
 export class PluginHost {
   readonly hostApi: HostApiVersion = HOST_API
   readonly #root = new Context()
@@ -178,8 +154,25 @@ export class PluginHost {
       }
       startable.push(entry)
     }
-    for (const entry of startOrder(startable)) await this.#start(entry)
+    while (startable.length > 0) {
+      const next = this.#nextToStart(startable)
+      startable.splice(startable.indexOf(next), 1)
+      await this.#start(next)
+    }
     return { safeMode: this.#safeMode, skipped }
+  }
+
+  // A plugin waits for every other plugin that declares a service it injects to finish starting, whether or not that one provides it.
+  // Chosen one at a time, so a cycle can fall back on what is actually provided now: a failed declarer provides nothing.
+  #nextToStart(waiting: readonly Entry[]): Entry {
+    const injects = (entry: Entry) => entry.plugin.inject ?? []
+    const waitsFor = (entry: Entry, key: ServiceRef) => waiting.some((other) => other !== entry && declares(other.plugin.provides, key.name))
+    const next =
+      waiting.find((entry) => injects(entry).every((key) => !waitsFor(entry, key))) ??
+      waiting.find((entry) => injects(entry).every((key) => this.#root.get(key.name) !== undefined)) ??
+      waiting[0]
+    if (next === undefined) throw new Error('no plugin is waiting to start')
+    return next
   }
 
   async #start(entry: Entry): Promise<void> {
@@ -253,19 +246,22 @@ export class PluginHost {
   }
 
   #missingServiceMessage(service: string): string {
-    const provider = this.#entries.find((entry) => declares(entry.plugin.provides, service))
-    if (!provider) return `needs service "${service}", which no plugin provides`
-    switch (provider.status.state) {
-      case 'failed':
-        return `needs service "${service}"; its provider ${provider.name} failed: ${provider.status.error.message}`
-      case 'disabled':
-        return `needs service "${service}"; its provider ${provider.name} is disabled (${provider.status.reason})`
-      case 'active':
-        return `needs service "${service}", which ${provider.name} declares but never provided`
-      case 'installed':
-      case 'starting':
-        return `needs service "${service}"; its provider ${provider.name} has not started (dependency cycle)`
-    }
+    const providers = this.#entries.filter((entry) => declares(entry.plugin.provides, service))
+    if (providers.length === 0) return `needs service "${service}", which no plugin provides`
+    const clauses = providers.map((provider) => {
+      switch (provider.status.state) {
+        case 'failed':
+          return `${provider.name} failed: ${provider.status.error.message}`
+        case 'disabled':
+          return `${provider.name} is disabled (${provider.status.reason})`
+        case 'active':
+          return `${provider.name} declares it but never provided it`
+        case 'installed':
+        case 'starting':
+          return `${provider.name} has not started (dependency cycle)`
+      }
+    })
+    return `needs service "${service}"; its provider${providers.length === 1 ? '' : 's'} ${clauses.join('; ')}`
   }
 
   #fail(entry: Entry, error: PluginError): void {

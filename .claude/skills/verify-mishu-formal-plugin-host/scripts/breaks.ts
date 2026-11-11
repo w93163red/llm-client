@@ -16,9 +16,23 @@ const BREAKS: readonly Break[] = [
   {
     name: 'start in registry order, not dependency order',
     file: HOST,
-    from: 'for (const entry of startOrder(startable)) await this.#start(entry)',
-    to: 'for (const entry of startable) await this.#start(entry)',
-    property: 'sole-provider',
+    from: 'const next = this.#nextToStart(startable)',
+    to: 'const next = startable[0] as Entry',
+    property: 'containment',
+  },
+  {
+    name: 'a plugin waits only for the last declarer of a service',
+    file: HOST,
+    from: 'waiting.some((other) => other !== entry && declares(other.plugin.provides, key.name))',
+    to: 'waiting.findLast((other) => declares(other.plugin.provides, key.name)) !== undefined && waiting.findLast((other) => declares(other.plugin.provides, key.name)) !== entry',
+    property: 'containment',
+  },
+  {
+    name: 'a cycle is broken at the first plugin, whatever is provided',
+    file: HOST,
+    from: '      waiting.find((entry) => injects(entry).every((key) => this.#root.get(key.name) !== undefined)) ??\n',
+    to: '',
+    property: 'containment',
   },
   {
     name: 'a consumer is a cordis dependent of its provider',

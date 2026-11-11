@@ -61,11 +61,6 @@ const containment: Check = (run) =>
     return [`${name} failed missing-service, yet every service it injects has an active provider (${by.join(', ')})`]
   })
 
-const soleDeclarers: Check = (run) => {
-  const declarers = (s: Service) => run.scenario.plugins.filter((p) => p.provides.includes(s)).length
-  return SERVICES.every((s) => declarers(s) <= 1) ? containment(run) : []
-}
-
 const COMPATIBLE = new Set([undefined, '1.0'])
 
 const blame: Check = (run) =>
@@ -198,7 +193,6 @@ const F3_LAST_DECLARER_ONLY: Scenario = {
 
 describe('PluginHost.boot over every generated plugin set', { timeout: 600_000 }, () => {
   it('order: an active plugin started after an active provider of every service it injects', holds(order))
-  it('sole-provider: when each service has at most one declarer, missing-service fails a plugin only when no active plugin provides what it injects', holds(soleDeclarers))
   it('blame: every end state has its cause in the plugin itself or in safe mode', holds(blame))
   it('rollback: a plugin that is not active has no slot entry and no service', holds(rollback))
   it("isolation: one plugin's failure or late return leaves every active plugin's registrations intact", holds(isolation))
@@ -206,5 +200,5 @@ describe('PluginHost.boot over every generated plugin set', { timeout: 600_000 }
   it('gate: the host refuses provide or use of an undeclared service, and every call after failure', holds(gate))
   it('shutdown: host.dispose returns', holds(shutdown, F1_DISPOSE_HANGS))
   it('effects: a plugin that is not active has no live effect', holds(effects, F2_TIMED_OUT_EFFECT_STAYS))
-  it.fails('FINDING F3 containment: missing-service fails a plugin only when no active plugin provides what it injects', holds(containment, F3_LAST_DECLARER_ONLY))
+  it('containment: missing-service fails a plugin only when no active plugin provides what it injects', holds(containment, F3_LAST_DECLARER_ONLY))
 })
