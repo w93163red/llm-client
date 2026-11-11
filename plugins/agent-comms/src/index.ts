@@ -1,0 +1,48 @@
+import { AgentsService, McpServersService, SessionsService } from '@mishu/acp-runtime'
+import { defineService } from '@mishu/plugin-host'
+import type { BuiltinPlugin } from '@mishu/plugin-host'
+import type { CommsMessage, TeamNode } from '@mishu/protocol'
+import { Comms } from './comms.ts'
+import { LoopbackServer } from './loopback.ts'
+import { createCommsServer } from './tools.ts'
+import type { AllowPolicy } from './team.ts'
+
+export { callerAndChildren, MAX_DEPTH } from './team.ts'
+export type { AllowPolicy } from './team.ts'
+
+export interface CommsState {
+  messages(session?: string): CommsMessage[]
+  teams(): TeamNode[]
+}
+
+export const AgentCommsService = defineService<CommsState>('agentComms')
+
+export interface AgentCommsOptions {
+  readonly allow?: AllowPolicy
+}
+
+export function agentComms(options: AgentCommsOptions = {}): BuiltinPlugin {
+  return {
+    inject: [SessionsService, AgentsService, McpServersService],
+    provides: [AgentCommsService],
+    async apply(ctx) {
+      const comms = new Comms({
+        sessions: ctx.use(SessionsService),
+        agents: ctx.use(AgentsService),
+        ...(options.allow ? { allow: options.allow } : {}),
+      })
+      const loopback = await LoopbackServer.start((callerId) => createCommsServer(comms, callerId))
+      ctx.provide(AgentCommsService, comms)
+      ctx.effect(() =>
+        ctx.use(McpServersService).add((session) => [
+          { type: 'http', name: 'mishu-agent-comms', url: loopback.urlFor(session.id), headers: [] },
+        ]),
+      )
+      ctx.effect(() => () => {
+        comms.dispose()
+        void loopback.close()
+      })
+      ctx.contribute('sessions.widget', { id: 'bridge', payload: {} })
+    },
+  }
+}
