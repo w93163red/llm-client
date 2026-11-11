@@ -567,3 +567,20 @@ Each finding has a red property in `npm run verify:formal:web`. No product code 
 | 03:24 | FW-F1 end to end | Real server with the fake agent: prompt `please fail` writes `user`, `status running` and `error`; the real reducer stays `running`. |
 | 06:04 | Skill proof | Followed the skill on a scratch break that drops the seq check entirely. The stream property went red with `append assistant.delta, deliver, drop with boundary repeat`. Restored, the run was back to the 5 known reds. With 300 runs it missed this break, so the stream property now runs 1000 times (6 of 6 runs caught it). Evidence: `.work/verify-evidence/formal-web/skill-proof-20261111-060443/`. |
 | 06:15 | Sicko | Comment Sicko over `git diff main...HEAD`: no comments, 0 deletions. Its one code note was applied: the three spellings of the base timestamp are now one exported `BASE` in `server-log.ts`. |
+
+## Fix-usepoll-teardown workstream
+Topic `fix-usepoll-teardown`, worktree `~/.worktrees/llm-client-fix-usepoll-teardown`, cut from main at c8ddfb4.
+
+### Decisions
+| ID | Decision | Why | Rejected |
+|---|---|---|---|
+| UT1 | Root cause: `usePoll.test.tsx` rendered hooks and never unmounted them. Vitest runs without globals, so Testing Library does not register its own `afterEach(cleanup)`. The 10 ms interval of the first test kept firing after the file finished, and one tick called `setValue` after jsdom had removed `window`. | `usePoll` itself is correct: the effect clears its interval and sets `live = false` on unmount. The other dom test files call `cleanup` by hand and this one did not. | A change to `usePoll.ts`. There is no product bug. |
+| UT2 | Fix: one `setupFiles` entry on the `dom` project (`apps/web/test/setup.ts`) registers `afterEach(cleanup)` for every dom test file. | The same omission would hit the next test file. The per-file `afterEach(cleanup)` lines stay and are harmless. | Adding `afterEach(cleanup)` to this one file. `globals: true`, which changes every file. |
+| UT3 | Added a `usePoll` test that unmounts and asserts no further loads. | It pins the teardown the hook already has: removing `clearInterval` turns it red (11 calls where 5 were expected). | |
+| UT4 | No `dangerouslyIgnoreUnhandledErrors`, no catch around the error. | The error was a real leak. | |
+
+### Log
+| Time | Unit | Result |
+|---|---|---|
+| 06:22 | Reproduce | `npm test` on c8ddfb4: 6 of 6 runs exit 1, 451 passed and 1 skipped, 2 unhandled `ReferenceError: window is not defined` from `usePoll.ts:21` (`setValue`) via `dispatchSetState`. `usePoll.test.tsx` alone: 3 of 3 exit 0. |
+| 06:35 | Fix | 5 of 5 full runs exit 0, plus two runs at once both exit 0. Typecheck, lint and the web build pass. Hand break: without `setupFiles` and with the original test file, the full run exits 1 again. With the added unmount test and no `setupFiles` it exited 0 in 4 of 4 runs, so the leak is a race against the interval phase and the setup file is what makes it deterministic. |
