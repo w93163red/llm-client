@@ -1,0 +1,102 @@
+import { z } from 'zod'
+import { ImageAttachment, IsoTime } from './session.ts'
+
+const envelope = {
+  seq: z.number().int().nonnegative(),
+  ts: IsoTime,
+  scope: z.string().min(1).optional(),
+}
+
+const event = <K extends string, B extends z.ZodRawShape>(kind: K, body: B) =>
+  z.object({ ...envelope, kind: z.literal(kind), ...body })
+
+export const ToolKind = z.enum(['read', 'edit', 'delete', 'move', 'search', 'execute', 'think', 'fetch', 'switch_mode', 'other'])
+export type ToolKind = z.infer<typeof ToolKind>
+
+export const ToolStatus = z.enum(['pending', 'in_progress', 'completed', 'failed'])
+export type ToolStatus = z.infer<typeof ToolStatus>
+
+export const ToolContent = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('text'), text: z.string() }),
+  z.object({ type: z.literal('diff'), path: z.string().min(1), oldText: z.string().nullable(), newText: z.string() }),
+])
+export type ToolContent = z.infer<typeof ToolContent>
+
+export const PermissionOptionKind = z.enum(['allow_once', 'allow_always', 'reject_once', 'reject_always'])
+export type PermissionOptionKind = z.infer<typeof PermissionOptionKind>
+
+export const StopReason = z.enum(['end_turn', 'max_tokens', 'max_turn_requests', 'refusal', 'cancelled'])
+export type StopReason = z.infer<typeof StopReason>
+
+export const RunStatus = z.discriminatedUnion('state', [
+  z.object({ state: z.literal('running') }),
+  z.object({ state: z.literal('idle'), stopReason: StopReason }),
+])
+export type RunStatus = z.infer<typeof RunStatus>
+
+export const RetryHint = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('restart') }),
+  z.object({ action: z.literal('pick-folder'), missingPaths: z.array(z.string().min(1)).min(1) }),
+])
+export type RetryHint = z.infer<typeof RetryHint>
+
+export const TranscriptEvent = z.discriminatedUnion('kind', [
+  event('user', { id: z.string().min(1), text: z.string(), images: z.array(ImageAttachment) }),
+  event('assistant.delta', { messageId: z.string().min(1), text: z.string() }),
+  event('assistant', { messageId: z.string().min(1), text: z.string() }),
+  event('reasoning.delta', { messageId: z.string().min(1), text: z.string() }),
+  event('tool.start', { toolCallId: z.string().min(1), title: z.string(), toolKind: ToolKind, rawInput: z.unknown() }),
+  event('tool.update', {
+    toolCallId: z.string().min(1),
+    status: ToolStatus,
+    content: z.array(ToolContent),
+    output: z.string().optional(),
+  }),
+  event('tool.end', {
+    toolCallId: z.string().min(1),
+    ok: z.boolean(),
+    output: z.string(),
+    fullOutputLength: z.number().int().nonnegative(),
+    durationMs: z.number().nonnegative(),
+  }),
+  event('plan', {
+    entries: z.array(
+      z.object({
+        content: z.string(),
+        priority: z.enum(['high', 'medium', 'low']),
+        status: z.enum(['pending', 'in_progress', 'completed']),
+      }),
+    ),
+  }),
+  event('permission.request', {
+    requestId: z.string().min(1),
+    title: z.string(),
+    options: z.array(z.object({ optionId: z.string().min(1), name: z.string(), kind: PermissionOptionKind })).min(1),
+    toolCallId: z.string().min(1).optional(),
+  }),
+  event('permission.resolved', {
+    requestId: z.string().min(1),
+    outcome: z.discriminatedUnion('outcome', [
+      z.object({ outcome: z.literal('selected'), kind: PermissionOptionKind }),
+      z.object({ outcome: z.literal('cancelled') }),
+    ]),
+  }),
+  event('status', { status: RunStatus }),
+  event('title', { text: z.string() }),
+  event('usage', {
+    used: z.number().int().nonnegative(),
+    size: z.number().int().nonnegative(),
+    cost: z.number().nonnegative().optional(),
+  }),
+  event('commands', { commands: z.array(z.object({ name: z.string().min(1), description: z.string() })) }),
+  event('queued', { id: z.string().min(1), text: z.string(), steering: z.boolean() }),
+  event('unsent', { id: z.string().min(1), text: z.string(), steering: z.boolean() }),
+  event('error', {
+    message: z.string(),
+    source: z.enum(['prompt', 'agent', 'app']),
+    retry: RetryHint.optional(),
+  }),
+])
+export type TranscriptEvent = z.infer<typeof TranscriptEvent>
+export type TranscriptEventKind = TranscriptEvent['kind']
+export type TranscriptEventOf<K extends TranscriptEventKind> = Extract<TranscriptEvent, { kind: K }>
