@@ -12,6 +12,7 @@ import {
   PromptRequest,
   SetConfigRequest,
 } from '@mishu/protocol'
+import { AutoUpdateRequest, ReviewSettingsPatch, SkillReviewError, SkillReviewKey } from '@mishu/skill-review'
 import type { AgentsResponse, Epoch, OkResponse, SessionsResponse, SlotResponse } from '@mishu/protocol'
 import { builtins } from './builtins.ts'
 import { HttpError, readJson, sendError, sendJson } from './http.ts'
@@ -38,7 +39,7 @@ const OK: OkResponse = { ok: true }
 
 function toHttpError(error: unknown): HttpError {
   if (error instanceof HttpError) return error
-  if (error instanceof SessionError) return new HttpError(error.code, error.message)
+  if (error instanceof SessionError || error instanceof SkillReviewError) return new HttpError(error.code, error.message)
   return new HttpError('internal', error instanceof Error ? error.message : String(error))
 }
 
@@ -117,6 +118,30 @@ export async function createMishuServer(options: MishuServerOptions): Promise<Mi
     }
     sendJson(res, 200, body)
   })
+
+  const skillReview = pluginHost.service(SkillReviewKey)
+  if (skillReview) {
+    router.add('GET', '/api/skill-review/settings', (_ctx, res) => {
+      sendJson(res, 200, { settings: skillReview.settings() })
+    })
+    router.add('POST', '/api/skill-review/settings', async ({ req }, res) => {
+      const patch = await readJson(req, ReviewSettingsPatch)
+      sendJson(res, 200, { settings: await skillReview.update(patch) })
+    })
+    router.add('GET', '/api/skill-review/log', ({ url }, res) => {
+      sendJson(res, 200, { entries: skillReview.log(url.searchParams.get('session') ?? undefined) })
+    })
+    router.add('GET', '/api/skill-review/state', (_ctx, res) => {
+      sendJson(res, 200, skillReview.state())
+    })
+    router.add('GET', '/api/skill-review/skills', async (_ctx, res) => {
+      sendJson(res, 200, { skills: await skillReview.skills() })
+    })
+    router.add('POST', '/api/skill-review/skills/:name', async ({ req, params }, res) => {
+      const { autoUpdate } = await readJson(req, AutoUpdateRequest)
+      sendJson(res, 200, { skill: await skillReview.setAutoUpdate(params['name'] ?? '', autoUpdate) })
+    })
+  }
 
   const server: Server = createServer((req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? '/', 'http://localhost')

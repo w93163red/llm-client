@@ -9,6 +9,7 @@
   "dependencies": {
     "@mishu/acp-runtime": "*",
     "@mishu/plugin-host": "*",
-    "@mishu/protocol": "*"
+    "@mishu/protocol": "*",
+    "@mishu/skill-review": "*"
   }
 }
