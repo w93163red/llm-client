@@ -46,9 +46,6 @@ function parseFrame(block: string): Frame | null {
   return { kind: 'event', epoch: cursor.epoch, seq: cursor.seq, text: event.text }
 }
 
-// Plays the browser's EventSource: frames arrive in `inbox` and are
-// dispatched one by one, an id field moves the last event ID, and a reset
-// frame clears what the page holds (apps/web reducer 'reset').
 class Browser {
   held: Held[] = []
   lastEventId: string | undefined
@@ -156,6 +153,7 @@ it('GapFree, OneEpoch, Agrees and CaughtUp over cuts, reloads, restarts and cras
         life.store.save(session())
         await life.store.flush()
         let durable = 0
+        let crashed = false
         for (const command of commands) {
           switch (command.op) {
             case 'append': {
@@ -169,7 +167,7 @@ it('GapFree, OneEpoch, Agrees and CaughtUp over cuts, reloads, restarts and cras
               durable = await fileSize(eventsFile(dir))
               break
             case 'open':
-              if (!browser.open && (await browser.connect(life.server.url)) === 'gone') return
+              if (!browser.open) expect(await browser.connect(life.server.url), 'the events route serves a listed session').toBe('served')
               break
             case 'receive':
               browser.receive(command.frames)
@@ -186,9 +184,12 @@ it('GapFree, OneEpoch, Agrees and CaughtUp over cuts, reloads, restarts and cras
               history.set(life.server.epoch, logOf(life))
               await life.server.close()
               durable = command.op === 'crash' ? await cutQueuedBytes(eventsFile(dir), durable, command.keepPermille) : await fileSize(eventsFile(dir))
+              if (command.op === 'crash') crashed = true
               life = await startLifetime(dir)
-              // A session lost on reopen is SessionSurvives (survives.prop.ts), not a resume failure.
-              if (!life.store.get(SESSION_ID)) return
+              if (life.store.get(SESSION_ID) === undefined) {
+                expect(crashed, 'a session is lost only after a crash tore its event file (F1, checked by survives.prop.ts)').toBe(true)
+                return
+              }
               break
             }
           }

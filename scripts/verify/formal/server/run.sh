@@ -44,8 +44,6 @@ check_prop() {
   report "$label" "$expect" "$got" "$log"
 }
 
-# A mutant is checked against the one property it is meant to break, so each
-# property is seen failing at least once.
 mutant() {
   local label=$1 spec=$2 base=$3 target=$4 expect=$5 before=$6 after=$7
   local dir="$OUT/mutants/$label"
@@ -76,13 +74,13 @@ if [ "${1:-}" = --mutants ]; then
   mutant cursor-ignored ServerEvents.tla ServerEvents.cfg 'INVARIANT GapFree' 'fail (Invariant GapFree is violated)' \
     'Replay(st.after)' 'Replay(0)'
   mutant no-live-frame ServerEvents.tla ServerEvents.cfg 'INVARIANT CaughtUp' 'fail (Invariant CaughtUp is violated)' \
-    'THEN Append(outbox, Frame("event", epoch, Len(log) + 1, nextId))' 'THEN outbox'
+    'THEN Append(unreceivedFrames, Frame("event", epoch, Len(log) + 1, nextRecordId))' 'THEN unreceivedFrames'
   mutant no-reset-frame ServerEvents.tla ServerEvents.cfg 'INVARIANT GapFree' 'fail (Invariant GapFree is violated)' \
     'IF st.reset THEN <<ResetFrame>>' 'IF FALSE THEN <<ResetFrame>>'
   mutant unchained-writes ServerEvents.tla ServerEvents.cfg 'PROPERTY RestartKeepsPrefix' 'fail (Action property RestartKeepsPrefix is violated)' \
-    "disk' = Append(disk, [id |-> Head(queue), whole |-> TRUE])
-    /\\ queue' = Tail(queue)" "disk' = Append(disk, [id |-> queue[Len(queue)], whole |-> TRUE])
-    /\\ queue' = SubSeq(queue, 1, Len(queue) - 1)"
+    "disk' = Append(disk, [id |-> Head(unwrittenIds), whole |-> TRUE])
+    /\\ unwrittenIds' = Tail(unwrittenIds)" "disk' = Append(disk, [id |-> unwrittenIds[Len(unwrittenIds)], whole |-> TRUE])
+    /\\ unwrittenIds' = SubSeq(unwrittenIds, 1, Len(unwrittenIds) - 1)"
   mutant fix-torn-tail ServerEvents.tla ServerEvents.F1.cfg 'INVARIANT SessionSurvives' pass \
     "/\\ disk' = crashed" "/\\ disk' = SelectSeq(crashed, LAMBDA line : line.whole)"
   mutant answer-twice PermissionLifecycle.tla PermissionCooperative.cfg 'INVARIANT AnsweredAtMostOnce' 'fail (Invariant AnsweredAtMostOnce is violated)' \
@@ -92,9 +90,9 @@ if [ "${1:-}" = --mutants ]; then
   mutant fail-keeps-pending PermissionLifecycle.tla PermissionCooperative.cfg 'INVARIANT NoneLeftPending' 'fail (Invariant NoneLeftPending is violated)' \
     "THEN /\\ ResolveAll(pending)" "THEN /\\ ResolveAll({})"
   mutant fix-late-requests PermissionLifecycle.tla PermissionLifecycle.F2.cfg 'INVARIANT NoneLeftPending' pass \
-    'IN IF status \in Busy' 'IN IF status \in Busy /\ ~stopped'
+    'IN IF status \in Busy' 'IN IF status \in Busy /\ ~stoppedThisTurn'
   mutant fix-late-requests-stop PermissionLifecycle.tla PermissionCooperative.F3.cfg 'PROPERTY StopEndsTurn' pass \
-    'IN IF status \in Busy' 'IN IF status \in Busy /\ ~stopped'
+    'IN IF status \in Busy' 'IN IF status \in Busy /\ ~stoppedThisTurn'
 fi
 
 if [ "$mismatches" -gt 0 ]; then

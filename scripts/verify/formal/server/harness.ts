@@ -97,9 +97,6 @@ export class RecordIds {
   }
 }
 
-// A crash loses whatever part of the queued appendFile bytes had not reached
-// the file. The store has flushed everything by now, so cutting the file back
-// to a point between the last durable size and its full size is that crash.
 export async function cutQueuedBytes(path: string, durable: number, keepPermille: number): Promise<number> {
   const full = await fileSize(path)
   const kept = durable + Math.floor(((full - durable) * keepPermille) / 1000)
