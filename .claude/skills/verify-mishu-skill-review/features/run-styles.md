@@ -22,5 +22,6 @@ A review runs inline (a follow-up prompt in the same session) or in the backgrou
 
 ## Gotchas
 
-- The inline style ignores wait until idle.
+- The inline style ignores wait until idle of other sessions, but an inline review of a session waits until that session's own turn has ended.
+- A user message that arrives before an inline review sends its turn cancels it: the log line is `Skill review: cancelled` and the review is owed again at the next turn end.
 - The capability comes from the agent's cached `initialize` answer. A session on an agent that never started in this data dir counts as not forkable.
