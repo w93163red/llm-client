@@ -200,7 +200,6 @@ export class Comms {
       )
       const baseline = this.#sessions.lastSeq(child.id)
       const turn = await this.#sessions.prompt(child.id, frameTask(caller, request.prompt, mode))
-      // A rejected turn promise is a failed turn: without this the child never gets endedAt and an assign never reports back.
       const done = turn.done.then(
         (outcome) => outcome,
         (error: unknown): TurnResult => ({ kind: 'failed', message: error instanceof Error ? error.message : String(error) }),

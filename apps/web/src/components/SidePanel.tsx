@@ -24,14 +24,13 @@ function labelOf(entry: SlotEntryView): string {
   return typeof label === 'string' ? label : entry.id
 }
 
-// Five tabs with full labels need about 400 px; the panel has 325 px for the strip.
-const COMPACT_FROM = 5
+const COMPACT_TAB_COUNT = 5
 
 export function SidePanel({ tabs, activeTab, conversation, agent, comms, now, onSelectTab, onClose }: SidePanelProps) {
   const context: PanelContext = { blocks: conversation.blocks, agent, now, comms }
   const shown = tabs.filter((entry) => PANEL_VIEWS[slotKey(entry)]?.visible?.(context) ?? true)
   const activeEntry = shown.find((entry) => slotKey(entry) === activeTab) ?? shown[0]
-  const compact = shown.length >= COMPACT_FROM
+  const compact = shown.length >= COMPACT_TAB_COUNT
   const activeKey = activeEntry === undefined ? null : slotKey(activeEntry)
   const ActiveView = activeEntry === undefined ? undefined : PANEL_VIEWS[slotKey(activeEntry)]?.View
 
