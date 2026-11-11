@@ -176,8 +176,9 @@ export class SessionService {
   }
 
   async prompt(id: string, text: string, display = text): Promise<Turn> {
-    const { live, session } = this.#find(id)
+    const { live } = this.#find(id)
     await this.#ensureLive(id)
+    const { session } = this.#find(id)
     const adapter = live.adapter
     if (adapter === null || session.agentSessionId === undefined) throw new SessionError('conflict', 'session has no live agent')
     this.#transition(live, 'prompt')
@@ -201,8 +202,8 @@ export class SessionService {
   }
 
   async sideTurn(id: string, options: SideTurnOptions): Promise<SideTurn> {
-    const { session } = this.#find(id)
     const live = await this.#ensureLive(id)
+    const { session } = this.#find(id)
     const { adapter } = live
     if (adapter === null) throw new SessionError('conflict', 'session has no live agent')
     return this.#call(() => startSideTurn(adapter, session, options, this.#clock))
@@ -227,8 +228,8 @@ export class SessionService {
   }
 
   async setConfig(id: string, configId: string, value: string): Promise<void> {
-    const { session } = this.#find(id)
     const live = await this.#ensureLive(id)
+    const { session } = this.#find(id)
     if (live.adapter === null || session.agentSessionId === undefined) throw new SessionError('conflict', 'session has no live agent')
     const { adapter } = live
     const agentSessionId = session.agentSessionId
@@ -448,6 +449,22 @@ export class SessionService {
     const { session } = this.#find(id)
     if (session.agentSessionId === undefined || session.gone) throw new SessionError('conflict', 'the agent no longer has this session')
     const adapter = await this.#adapter(session.agent)
+    const mcpServers = this.#mcpServers(adapter, { id: session.id, agent: session.agent, ...(session.parent ? { parent: session.parent } : {}) })
+    // Codex writes its rollout on the first turn, so session/load of an unprompted session fails with "no rollout found".
+    const agentSessionId = session.firstMessageSent ? await this.#load(id, live, adapter, session, mcpServers) : await this.#renew(id, live, adapter, session, mcpServers)
+    await this.#restoreSettings(id, live, adapter, session, agentSessionId)
+    this.#transition(live, 'open')
+  }
+
+  async #renew(id: string, live: Live, adapter: Adapter, session: Session, mcpServers: McpServer[]): Promise<string> {
+    const created = await this.#call(() => adapter.agent.request(methods.agent.session.new, { cwd: session.cwd, mcpServers }))
+    this.#update(id, { agentSessionId: created.sessionId })
+    this.#attach(id, live, adapter, created.sessionId)
+    return created.sessionId
+  }
+
+  async #load(id: string, live: Live, adapter: Adapter, session: Session, mcpServers: McpServer[]): Promise<string> {
+    const agentSessionId = session.agentSessionId ?? ''
     if (adapter.capabilities.loadSession !== true) throw new SessionError('agent-unavailable', `${session.agent} cannot load sessions`)
     const events = this.#store.events(id)
     live.mapper.startReplay({
@@ -455,13 +472,9 @@ export class SessionService {
       toolCallIds: new Set(events.flatMap((e) => (e.kind === 'tool.start' ? [e.toolCallId] : []))),
       userMessages: events.filter((e) => e.kind === 'user').length,
     })
-    this.#attach(id, live, adapter, session.agentSessionId)
+    this.#attach(id, live, adapter, agentSessionId)
     try {
-      await adapter.agent.request(methods.agent.session.load, {
-        sessionId: session.agentSessionId,
-        cwd: session.cwd,
-        mcpServers: this.#mcpServers(adapter, { id: session.id, agent: session.agent, ...(session.parent ? { parent: session.parent } : {}) }),
-      })
+      await adapter.agent.request(methods.agent.session.load, { sessionId: agentSessionId, cwd: session.cwd, mcpServers })
     } catch (error) {
       live.adapter = null
       live.detach?.()
@@ -472,12 +485,25 @@ export class SessionService {
       throw new SessionError('agent-unavailable', message)
     }
     this.#append(id, live.mapper.endReplay())
-    for (const [configId, value] of Object.entries(session.config)) {
-      await adapter.agent.request(methods.agent.session.setConfigOption, { sessionId: session.agentSessionId, configId, value })
-    }
+    return agentSessionId
+  }
+
+  // Codex and Claude reset the model on load, so the stored choices are sent again. One the agent now refuses (a model dropped by an upgrade) must not block the session.
+  async #restoreSettings(id: string, live: Live, adapter: Adapter, session: Session, agentSessionId: string): Promise<void> {
+    const attempts: [string, () => Promise<unknown>][] = Object.entries(session.config).map(([configId, value]) => [
+      `the ${configId} setting ${value}`,
+      () => adapter.agent.request(methods.agent.session.setConfigOption, { sessionId: agentSessionId, configId, value }),
+    ])
     if (session.agentMode) {
-      await adapter.agent.request(methods.agent.session.setMode, { sessionId: session.agentSessionId, modeId: session.agentMode })
+      const modeId = session.agentMode
+      attempts.push([`the mode ${modeId}`, () => adapter.agent.request(methods.agent.session.setMode, { sessionId: agentSessionId, modeId })])
     }
-    this.#transition(live, 'open')
+    for (const [what, run] of attempts) {
+      try {
+        await run()
+      } catch (error) {
+        this.#append(id, [{ kind: 'error', message: `could not restore ${what}: ${error instanceof Error ? error.message : String(error)}`, source: 'agent' }])
+      }
+    }
   }
 }

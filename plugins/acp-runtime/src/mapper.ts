@@ -43,7 +43,9 @@ function isSystemError(update: SessionUpdate): boolean {
   const meta = update._meta
   if (typeof meta !== 'object' || meta === null) return false
   const codex = meta['codex']
-  return typeof codex === 'object' && codex !== null && 'threadStatus' in codex && codex.threadStatus === 'systemError'
+  if (typeof codex !== 'object' || codex === null || !('threadStatus' in codex)) return false
+  const { threadStatus } = codex
+  return typeof threadStatus === 'object' && threadStatus !== null && 'type' in threadStatus && threadStatus.type === 'systemError'
 }
 
 export class UpdateMapper {
@@ -80,6 +82,10 @@ export class UpdateMapper {
 
   endTurn(): EventDraft[] {
     const drafts = this.#closeMessage()
+    if (this.#systemError) {
+      this.#systemError = false
+      drafts.push({ kind: 'error', message: 'The agent reported a system error.', source: 'agent' })
+    }
     for (const [toolCallId, tool] of this.#open) drafts.push(this.#end(toolCallId, tool, false))
     this.#open.clear()
     return drafts
@@ -118,7 +124,7 @@ export class UpdateMapper {
       case 'available_commands_update':
         return [{ kind: 'commands', commands: update.availableCommands.map((c) => ({ name: c.name, description: c.description })) }]
       case 'session_info_update':
-        if (isSystemError(update)) this.#systemError = true
+        if (this.#replay === null && isSystemError(update)) this.#systemError = true
         return typeof update.title === 'string' ? [{ kind: 'title', text: update.title }] : []
       case 'usage_update':
         return [

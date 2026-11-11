@@ -48,7 +48,7 @@ describe('assistant messages', () => {
   it('reports a Codex systemError message as an error after the assistant event', () => {
     const mapper = new UpdateMapper()
     const drafts = run(mapper, [
-      { sessionUpdate: 'session_info_update', _meta: { codex: { threadStatus: 'systemError' } } },
+      { sessionUpdate: 'session_info_update', _meta: { codex: { threadStatus: { type: 'systemError' } } } },
       chunk('m1', 'rate limit reached'),
     ])
     expect(drafts).toEqual([{ kind: 'assistant.delta', messageId: 'm1', text: 'rate limit reached' }])
@@ -56,6 +56,31 @@ describe('assistant messages', () => {
       { kind: 'assistant', messageId: 'm1', text: 'rate limit reached' },
       { kind: 'error', message: 'rate limit reached', source: 'agent' },
     ])
+  })
+
+  it('ignores a threadStatus that is a bare string or another status object', () => {
+    const mapper = new UpdateMapper()
+    run(mapper, [
+      { sessionUpdate: 'session_info_update', _meta: { codex: { threadStatus: 'systemError' } } },
+      { sessionUpdate: 'session_info_update', _meta: { codex: { threadStatus: { type: 'idle' } } } },
+      chunk('m1', 'fine'),
+    ])
+    expect(mapper.endTurn()).toEqual([{ kind: 'assistant', messageId: 'm1', text: 'fine' }])
+  })
+
+  it('reports a systemError that came with no message, once, and not on the next turn', () => {
+    const mapper = new UpdateMapper()
+    run(mapper, [{ sessionUpdate: 'session_info_update', _meta: { codex: { threadStatus: { type: 'systemError' } } } }])
+    expect(mapper.endTurn()).toEqual([{ kind: 'error', message: 'The agent reported a system error.', source: 'agent' }])
+    run(mapper, [chunk('m2', 'ok')])
+    expect(mapper.endTurn()).toEqual([{ kind: 'assistant', messageId: 'm2', text: 'ok' }])
+  })
+
+  it('does not raise a systemError replayed by session/load', () => {
+    const mapper = new UpdateMapper()
+    mapper.startReplay({ messageIds: new Set(), toolCallIds: new Set(), userMessages: 0 })
+    run(mapper, [{ sessionUpdate: 'session_info_update', _meta: { codex: { threadStatus: { type: 'systemError' } } } }])
+    expect(mapper.endReplay()).toEqual([])
   })
 })
 

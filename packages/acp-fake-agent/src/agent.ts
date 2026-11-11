@@ -15,6 +15,7 @@ export interface FakeAgentOptions {
   readonly reviewPlanFile?: string
   readonly reviewDelayMs?: number
   readonly reviewSteps?: number
+  readonly profile?: 'codex'
 }
 
 const ForkParams = z.object({ sessionId: z.string().min(1), cwd: z.string().min(1) })
@@ -23,6 +24,15 @@ const FORK_CAPABILITY = { fork: {} } as SessionCapabilities
 
 const MODELS = ['fake-fast', 'fake-smart'] as const
 const DEFAULT_MODEL = 'fake-fast'
+
+const CODEX_MODES = [
+  { id: 'read-only', name: 'Read-only', description: 'Requires approval to edit files and access the internet.' },
+  { id: 'workspace-write', name: 'Workspace access', description: 'Edit workspace files; ask before writing outside the workspace or accessing the network.' },
+  { id: 'agent', name: 'Auto review', description: 'Only ask for actions detected as potentially unsafe' },
+  { id: 'agent-full-access', name: 'Full access', description: 'Unrestricted access to the internet and any file on your computer' },
+] as const
+const CODEX_DEFAULT_MODE = 'agent'
+const CODEX_STRICT_MODE = 'read-only'
 
 const PERMISSION_OPTIONS: readonly PermissionOption[] = [
   { optionId: 'opt-yes', name: 'Allow once', kind: 'allow_once' },
@@ -33,6 +43,7 @@ const PERMISSION_OPTIONS: readonly PermissionOption[] = [
 interface Stored {
   cwd: string
   model: string
+  mode: string
   updates: SessionUpdate[]
 }
 
@@ -60,6 +71,17 @@ function readPlan(file: string | undefined): PlannedWrite[] {
     return JSON.parse(readFileSync(file, 'utf8')) as PlannedWrite[]
   } catch {
     return []
+  }
+}
+
+function modeOption(current: string): SessionConfigOption {
+  return {
+    id: 'mode',
+    name: 'Mode',
+    category: 'mode',
+    type: 'select',
+    currentValue: current,
+    options: CODEX_MODES.map(({ id, name }) => ({ value: id, name })),
   }
 }
 
@@ -97,7 +119,17 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
-  const { stateDir, slowChunks = 10, slowChunkMs = 200, fork = false, reviewPlanFile, reviewDelayMs = 0, reviewSteps = 0 } = options
+  const { stateDir, slowChunks = 10, slowChunkMs = 200, fork = false, reviewPlanFile, reviewDelayMs = 0, reviewSteps = 0, profile } = options
+  const codex = profile === 'codex'
+  const defaultMode = codex ? CODEX_DEFAULT_MODE : 'default'
+
+  function configOptions(session: Stored): SessionConfigOption[] {
+    return codex ? [modeOption(session.mode), modelOption(session.model)] : [modelOption(session.model)]
+  }
+
+  function modeState(session: Stored) {
+    return codex ? { modes: { currentModeId: session.mode, availableModes: CODEX_MODES.map((mode) => ({ ...mode })) } } : {}
+  }
   const sessions = new Map<string, Live>()
   if (stateDir) mkdirSync(stateDir, { recursive: true })
 
@@ -105,7 +137,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
 
   function persist(id: string, session: Live): void {
     if (!stateDir) return
-    const stored: Stored = { cwd: session.cwd, model: session.model, updates: session.updates }
+    const stored: Stored = { cwd: session.cwd, model: session.model, mode: session.mode, updates: session.updates }
     writeFileSync(file(id), JSON.stringify(stored))
   }
 
@@ -122,7 +154,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     if (live) return live
     const stored = stateDir ? readStored(id) : undefined
     if (!stored) throw RequestError.resourceNotFound(id)
-    const loaded: Live = { ...stored, turn: null }
+    const loaded: Live = { ...stored, mode: stored.mode ?? defaultMode, turn: null }
     sessions.set(id, loaded)
     return loaded
   }
@@ -145,9 +177,32 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     }
   }
 
+  function writeNotes(sessionId: string): void {
+    writeFileSync(join(find(sessionId).cwd, 'notes.txt'), 'hello world\n')
+  }
+
+  function isAllow(optionId: string | undefined): boolean {
+    const kind = PERMISSION_OPTIONS.find((option) => option.optionId === optionId)?.kind
+    return kind === 'allow_once' || kind === 'allow_always'
+  }
+
+  async function codexEditWithoutAsking(client: AgentContext, sessionId: string, toolCallId: string, title: string): Promise<StopReason> {
+    await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId, title, kind: 'edit', status: 'in_progress', rawInput: { path: 'notes.txt' } }, true)
+    writeNotes(sessionId)
+    await emit(
+      client,
+      sessionId,
+      { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', content: [{ type: 'diff', path: 'notes.txt', oldText: null, newText: 'hello world\n' }], rawOutput: 'wrote notes.txt' },
+      true,
+    )
+    await say(client, sessionId, 'Edited notes.txt')
+    return 'end_turn'
+  }
+
   async function editFlow(client: AgentContext, sessionId: string, signal: AbortSignal): Promise<StopReason> {
     const toolCallId = `t-${randomUUID()}`
     const title = 'Edit notes.txt'
+    if (codex && find(sessionId).mode !== CODEX_STRICT_MODE) return codexEditWithoutAsking(client, sessionId, toolCallId, title)
     await emit(
       client,
       sessionId,
@@ -159,6 +214,9 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       toolCall: { toolCallId, title, kind: 'edit', rawInput: { path: 'notes.txt' } },
       options: [...PERMISSION_OPTIONS],
     })
+    if (codex && (answer.outcome.outcome === 'cancelled' || signal.aborted || !isAllow(answer.outcome.optionId))) {
+      return 'cancelled'
+    }
     if (answer.outcome.outcome === 'cancelled' || signal.aborted) {
       await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'failed' }, true)
       return 'cancelled'
@@ -167,6 +225,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     const kind: PermissionOptionKind | undefined = PERMISSION_OPTIONS.find((option) => option.optionId === optionId)?.kind
     if (kind === 'allow_once' || kind === 'allow_always') {
       await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'in_progress' }, true)
+      if (codex) writeNotes(sessionId)
       await emit(
         client,
         sessionId,
@@ -284,7 +343,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       return 'end_turn'
     }
     if (lower.includes('syserr')) {
-      await emit(client, sessionId, { sessionUpdate: 'session_info_update', _meta: { codex: { threadStatus: 'systemError' } } }, false)
+      await emit(client, sessionId, { sessionUpdate: 'session_info_update', _meta: { codex: { threadStatus: { type: 'systemError' } } } }, false)
       await say(client, sessionId, 'rate limit reached')
       return 'end_turn'
     }
@@ -314,36 +373,50 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     .onRequest(methods.agent.session.new, ({ params }) => {
       const sessionId = `fake-${randomUUID()}`
       const mcpUrl = firstHttpServer(params.mcpServers)
-      const session: Live = { cwd: params.cwd, model: DEFAULT_MODEL, updates: [], turn: null, ...(mcpUrl === undefined ? {} : { mcpUrl }) }
+      const session: Live = { cwd: params.cwd, model: DEFAULT_MODEL, mode: defaultMode, updates: [], turn: null, ...(mcpUrl === undefined ? {} : { mcpUrl }) }
       sessions.set(sessionId, session)
       persist(sessionId, session)
-      return { sessionId, configOptions: [modelOption(session.model)] }
+      return { sessionId, configOptions: configOptions(session), ...modeState(session) }
     })
     .onRequest('session/fork', ForkParams, ({ params }) => {
       if (!fork) throw RequestError.methodNotFound('session/fork')
       const source = find(params.sessionId)
       const sessionId = `fake-${randomUUID()}`
-      const copy: Live = { cwd: params.cwd, model: source.model, updates: [...source.updates], turn: null }
+      const copy: Live = { cwd: params.cwd, model: source.model, mode: source.mode, updates: [...source.updates], turn: null }
       sessions.set(sessionId, copy)
       persist(sessionId, copy)
-      return { sessionId, configOptions: [modelOption(copy.model)] }
+      return { sessionId, configOptions: configOptions(copy), ...modeState(copy) }
     })
     .onRequest(methods.agent.session.load, async ({ params, client }) => {
       const session = find(params.sessionId)
+      if (codex && session.updates.length === 0) {
+        throw RequestError.internalError({ details: `no rollout found for thread id ${params.sessionId}` })
+      }
       session.model = DEFAULT_MODEL
       const mcpUrl = firstHttpServer(params.mcpServers)
       if (mcpUrl !== undefined) session.mcpUrl = mcpUrl
       for (const update of session.updates) await emit(client, params.sessionId, update, false)
-      return { configOptions: [modelOption(session.model)] }
+      return { configOptions: configOptions(session), ...modeState(session) }
     })
     .onRequest(methods.agent.session.setConfigOption, ({ params }) => {
       const session = find(params.sessionId)
-      if (params.configId !== 'model' || !('value' in params) || typeof params.value !== 'string' || !MODELS.some((m) => m === params.value)) {
+      const value = 'value' in params && typeof params.value === 'string' ? params.value : undefined
+      if (codex && params.configId === 'mode' && CODEX_MODES.some((mode) => mode.id === value)) {
+        session.mode = value ?? session.mode
+      } else if (params.configId === 'model' && MODELS.some((m) => m === value)) {
+        session.model = value ?? session.model
+      } else {
         throw RequestError.invalidParams(undefined, 'unknown config option or value')
       }
-      session.model = params.value
       persist(params.sessionId, session)
-      return { configOptions: [modelOption(session.model)] }
+      return { configOptions: configOptions(session) }
+    })
+    .onRequest(methods.agent.session.setMode, ({ params }) => {
+      const session = find(params.sessionId)
+      if (!codex || !CODEX_MODES.some((mode) => mode.id === params.modeId)) throw RequestError.invalidParams(undefined, `unknown mode ${params.modeId}`)
+      session.mode = params.modeId
+      persist(params.sessionId, session)
+      return {}
     })
     .onRequest(methods.agent.session.prompt, async ({ params, client }) => {
       const session = find(params.sessionId)

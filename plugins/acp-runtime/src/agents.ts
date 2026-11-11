@@ -37,6 +37,15 @@ export function builtinEntries(env: NodeJS.ProcessEnv, dataDir: string): AgentRe
       strictMode: { via: 'agent-config' },
     })
   }
+  if (env['MISHU_DEV_FAKE_CODEX'] === '1') {
+    const index = entries.findIndex((entry) => entry.id === 'codex')
+    entries[index] = {
+      ...(entries[index] as AgentRegistryEntry),
+      command: process.execPath,
+      args: [FAKE_AGENT_ENTRY],
+      env: { MISHU_FAKE_AGENT_STATE_DIR: join(dataDir, 'fake-agent'), MISHU_FAKE_PROFILE: 'codex' },
+    }
+  }
   return entries
 }
 

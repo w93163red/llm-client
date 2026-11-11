@@ -7,6 +7,7 @@ const reviewPlanFile = process.env['MISHU_FAKE_REVIEW_PLAN']
 const app = createFakeAgent({
   ...(stateDir ? { stateDir } : {}),
   fork: process.env['MISHU_FAKE_FORK'] === '1',
+  ...(process.env['MISHU_FAKE_PROFILE'] === 'codex' ? { profile: 'codex' as const } : {}),
   ...(reviewPlanFile ? { reviewPlanFile } : {}),
   reviewDelayMs: Number(process.env['MISHU_FAKE_REVIEW_DELAY_MS'] ?? 0),
   reviewSteps: Number(process.env['MISHU_FAKE_REVIEW_STEPS'] ?? 0),
