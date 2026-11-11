@@ -4,3 +4,4 @@ dist/
 .DS_Store
 *复刻规格手册*.html
 .scratch/
+apps/shell/build/
