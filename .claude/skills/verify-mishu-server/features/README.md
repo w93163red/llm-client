@@ -1,0 +1,36 @@
+# Mishu server verification map
+
+This directory is the maintained source for verifying what a client of the Mishu server can do. Read this index, then use the matching feature file as the recipe.
+
+## Baseline preconditions
+
+- A run started with `scripts/launch.sh` and checked with `scripts/doctor.sh` (all lines `ok`).
+- The server is the dev server, so the registry includes the fake agent.
+- Start each recipe from a session of its own. Create it in the recipe, and do not reuse one from another feature.
+- Never drive an instance that was not started by this verification run.
+
+## Driving conventions
+
+- `S=.claude/skills/verify-mishu-server/scripts` and `. .scratch/verify-server/current.env` before the recipes.
+- Create sessions with `agent` `fake` and `cwd` `/tmp`. The fake agent never touches `cwd`.
+- The fake agent picks its behaviour from the prompt text: `pong` replies "pong"; a prompt containing `edit` asks for permission; `slow` streams for about 2 s; `orphan` leaves a tool open; `big` makes a 2500-character tool output; `title` sets the session title; `fail` makes the prompt fail; `crash` kills the adapter.
+- Use `wait-status.sh` instead of fixed sleeps.
+
+## Proof and skip reporting
+
+- Every proof keeps the request, status and body from `call.sh`, and for stream features the raw `sse.sh` transcript.
+- Mutations get a second view: `GET /api/sessions`, or the stored files under `$MISHU_VERIFY_DATA/sessions/`.
+- Record the feature ID with each artifact by naming the SSE capture after it, such as `sse-permissions-allow`.
+- Report an unreachable path with the attempted command and the unmet precondition.
+
+## Feature entry contract
+
+Each feature file starts with an H1 title and one paragraph describing the user-visible behavior. It then uses exactly four H2 sections in this order: `Sub-features`, `How to get to it (user POV)`, `Driving it with curl helpers`, `Gotchas`.
+
+## Features
+
+- [Sessions](./sessions.md) covers create, list, seen and unseen, and persistence across a server restart.
+- [Prompt streaming](./prompt-streaming.md) covers a streamed reply, cancel, and a tool that is closed when the turn ends.
+- [Permissions](./permissions.md) covers an approval request answered by option kind, allow and reject.
+- [SSE resume](./sse-resume.md) covers resuming by Last-Event-ID, the stale cursor reset, and heartbeats.
+- [Agents registry](./agents-registry.md) covers the agent list, install status and cached capabilities.

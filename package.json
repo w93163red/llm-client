@@ -11,6 +11,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "dev:server": "MISHU_DEV_FAKE_AGENT=1 node apps/server/src/main.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint . --max-warnings 0"

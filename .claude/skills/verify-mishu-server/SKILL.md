@@ -1,0 +1,87 @@
+---
+name: verify-mishu-server
+description: Use to prove the Mishu server works by driving its real HTTP and SSE API with curl against the fake ACP agent. Launches `npm run dev:server` on a free port with a throwaway data dir, runs a doctor check, drives sessions, prompt streaming, permissions, SSE resume and the agents registry, saves evidence, and cleans up only what it started. Reach for it after any change under apps/server, plugins/acp-runtime, packages/acp-fake-agent or the protocol API types.
+---
+
+# Verify the Mishu server
+
+Mishu's server (`apps/server`) is a plain Node HTTP server. A user, or the web client, touches it through a JSON API and one SSE stream per session. This skill starts a real instance, drives that API with `curl`, and keeps the responses and SSE transcripts as proof. The agent behind it is the scripted fake ACP agent (`packages/acp-fake-agent`), so a run needs no login and no network.
+
+Prerequisites on the machine: `node` 24 or newer, `npm`, `curl`, `jq`, `lsof`. Run every command from any directory inside the repo; the scripts find the repo themselves.
+
+All scripts live in `.claude/skills/verify-mishu-server/scripts/`. In the commands below, `S` means that directory:
+
+```bash
+S=.claude/skills/verify-mishu-server/scripts
+```
+
+## Isolation
+
+Each run gets its own port (a free one, picked at launch) and its own data dir under `.scratch/verify-server/<timestamp>/data` (gitignored). Two runs cannot share state. `launch.sh` refuses to start while a run is recorded as alive, and every other script drives only the instance recorded in `.scratch/verify-server/current.env`. Never point these scripts at a server you did not start with `launch.sh`.
+
+## Launch
+
+```bash
+$S/launch.sh
+```
+
+This runs `npm run dev:server` (which sets `MISHU_DEV_FAKE_AGENT=1`) with `MISHU_DATA_DIR` and `MISHU_PORT` set to the run's own values. It polls `GET /api/agents` for up to 20 s and prints `ready: http://127.0.0.1:<port> (pid <pid>)`, the evidence dir and the data dir. The server log goes to `<evidence>/server.log`; its first line reads `Mishu server listening on http://127.0.0.1:<port> (data in <dir>)`.
+
+If it exits early, `launch.sh` prints the log and exits 1. Fix the cause, then run `$S/cleanup.sh` before trying again.
+
+## Doctor
+
+```bash
+$S/doctor.sh
+```
+
+Read-only. Run it first, and again whenever a result looks odd. It checks that the recorded pid is alive, that the port is listened on by our own process tree (not a stranger on a recycled port), that `GET /api/agents` answers with the registry `claude, codex, opencode, dsh, fake`, that the fake agent shows `installed: true`, that the server log names our data dir, and that an unknown route answers 404. Exit code 0 means worth driving. Any `FAIL` line means stop and fix or relaunch.
+
+## Drive
+
+Read `features/README.md`, then the feature file that matches the change. Each file lists exact commands. The helpers:
+
+- `$S/call.sh METHOD PATH [JSON]` sends one request and saves request, status and body as numbered files in the evidence dir. Stdout is the body; the status line goes to stderr. `EXPECT=404 $S/call.sh ...` requires a specific status.
+- `$S/wait-status.sh SESSION_ID STATUS [SECONDS]` waits until `GET /api/sessions` shows that live status.
+- `$S/sse.sh SESSION_ID NAME [SECONDS] [LAST_EVENT_ID]` reads the event stream and saves the raw frames as `sse-NAME.txt`.
+- `$S/restart.sh` stops our server and starts a new one on the same port and data dir, to prove state survives a restart and that old cursors reset.
+
+A minimal pass over the main path:
+
+```bash
+. .scratch/verify-server/current.env            # gives $MISHU_VERIFY_URL and $MISHU_VERIFY_EVID
+ID=$($S/call.sh POST /api/sessions '{"agent":"fake","cwd":"/tmp","title":"verify"}' 2>/dev/null | jq -r .id)
+$S/call.sh POST /api/sessions/$ID/prompt '{"text":"pong"}'
+$S/wait-status.sh $ID idle
+$S/sse.sh $ID pong 2
+```
+
+The features cover: sessions, prompt streaming, permissions, SSE resume, agents registry.
+
+## Evidence
+
+Evidence goes to `/Users/ling/code/llm-client/.work/verify-evidence/server/<timestamp>/` (override the root with `MISHU_VERIFY_EVIDENCE_ROOT`). A run leaves:
+
+- `NN-<method>-<path>.request.txt`, `.status.txt` and `.response.json` for every `call.sh`;
+- `sse-<name>.txt` and `sse-<name>.headers.txt` for every `sse.sh`;
+- `server.log`.
+
+Proof standards:
+
+- Use the public routes only. Do not write into the data dir, call the runtime from a script, or use a test-only endpoint.
+- Capture the action and the resulting state. A prompt is proven by the SSE transcript showing the events, not by the 202 alone.
+- Check the stored side effect with a second view: after a turn, `GET /api/sessions` for the status and `unseen`, and the files under `$MISHU_VERIFY_DATA/sessions/` (one `<id>.json` and one `<id>.events.jsonl`).
+- The fake agent stands in for the real adapters. Everything else (HTTP, SSE, persistence, ACP over stdio) is the production path. A real-agent check is a different command: `MISHU_REAL_AGENT=claude npx vitest run plugins/acp-runtime/test/real-agent`.
+- Report a feature you could not reach with the command you tried and the unmet precondition. Do not report it as verified through another path.
+
+## Cleanup
+
+```bash
+$S/cleanup.sh
+```
+
+It kills the recorded pid and the processes below it, never anything matched by name, confirms the port is free, removes `.scratch/verify-server/<timestamp>/` and the state file, and keeps the evidence. It prints the evidence path and file count so you can confirm the proof is still there. Run it after every attempt, including failed ones.
+
+## Helpers
+
+Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `restart.sh`, `cleanup.sh`. `lib.sh` is sourced by the others; `free-port.mjs` is called by `launch.sh`.
