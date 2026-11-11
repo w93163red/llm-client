@@ -83,7 +83,7 @@ For drift that built up across commits made without this skill, use `/maintain-f
 
 ## Coverage
 
-Sync commit: 5127b81 (the fix-comms-findings code commit; `git diff f2724bb ee4445f` on the covered files was empty, so the only change since the previous sync is that commit, which the models now mirror; both models describe `plugins/agent-comms/src`, `plugins/acp-runtime/src/sessions.ts` and `status.ts`, and `apps/server/src/server.ts` at this commit).
+Sync commit: 03fd6af (the fix-comms-findings merge of main; since f2724bb the covered files changed in the mailbox fix, in `createMishuServer` taking the data-dir lock before it starts, and in `#failTurn` holding its closing events in a local, none of which touches a route, a status transition or a permission settle other than the fix, so both models describe `plugins/agent-comms/src`, `plugins/acp-runtime/src/sessions.ts` and `status.ts`, and `apps/server/src/server.ts` at this commit).
 
 Files: `plugins/agent-comms/src/comms.ts`, `queue.ts`, `team.ts`, `plugins/acp-runtime/src/sessions.ts`, `status.ts`, `apps/server/src/server.ts`.
 
