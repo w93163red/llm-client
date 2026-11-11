@@ -1,0 +1,24 @@
+# spec cfg rule verdict. A "breaks" line is a finding against the code at the sync commit.
+# CommsDeliveryOpen scopes CommsDelivery to a receiver whose #open is never in flight, so it
+# still guards NeverLost and UserPromptNeverPreempted while the full model reports them broken.
+CommsDelivery CommsDelivery NoDeadlock holds
+CommsDelivery CommsDelivery NeverDeliveredTwice holds
+CommsDelivery CommsDelivery OldestFirst holds
+CommsDelivery CommsDelivery NeverLost breaks
+CommsDelivery CommsDelivery HeldWhileWaitingOnUser holds
+CommsDelivery CommsDelivery MessageNeverAnswersPermission holds
+CommsDelivery CommsDelivery UserPromptNeverPreempted breaks
+CommsDelivery CommsDelivery EveryMessageSettles holds
+CommsDelivery CommsDeliveryOpen NeverDeliveredTwice holds
+CommsDelivery CommsDeliveryOpen OldestFirst holds
+CommsDelivery CommsDeliveryOpen NeverLost holds
+CommsDelivery CommsDeliveryOpen HeldWhileWaitingOnUser holds
+CommsDelivery CommsDeliveryOpen MessageNeverAnswersPermission holds
+CommsDelivery CommsDeliveryOpen UserPromptNeverPreempted holds
+CommsDelegation CommsDelegation NoDeadlock holds
+CommsDelegation CommsDelegation DepthCapped holds
+CommsDelegation CommsDelegation OneResultPerCall holds
+CommsDelegation CommsDelegation HandoffReturnsAfterChildStops holds
+CommsDelegation CommsDelegation OnlyTheUserConsents holds
+CommsDelegation CommsDelegation AllowListHolds holds
+CommsDelegation CommsDelegation EveryCallAnswers holds
