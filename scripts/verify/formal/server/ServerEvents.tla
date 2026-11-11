@@ -1,34 +1,18 @@
 ---------------------------- MODULE ServerEvents ----------------------------
-(***************************************************************************)
-(* Code map:                                                               *)
-(*   StoreAppend  plugins/acp-runtime/src/store.ts  SessionStore.append   *)
-(*   Write    plugins/acp-runtime/src/store.ts  SessionStore.#enqueue     *)
-(*            (one queued appendFile finishing)                           *)
-(*   Connect  apps/server/src/server.ts  GET /api/sessions/:id/events,    *)
-(*            apps/server/src/sse.ts  serveEvents + startOf,              *)
-(*            packages/protocol/src/cursor.ts  resolveCursor              *)
-(*   Receive  the browser's EventSource dispatching one frame, and        *)
-(*            apps/web/src/conversation/reducer.ts  'reset'               *)
-(*   Cut      the response closing: sse.ts  stop (detach)                 *)
-(*   Reload   apps/web/src/state/useConversation.ts  a new EventSource    *)
-(*   Restart  the Node process dying, then apps/server/src/server.ts      *)
-(*            createMishuServer (newEpoch) and SessionStore.open with     *)
-(*            parseEvents                                                 *)
-(***************************************************************************)
 EXTENDS Naturals, Sequences, FiniteSets
 
 CONSTANTS MaxAppends, MaxEpoch
 
 VARIABLES
-    epoch,     \* createMishuServer's newEpoch(); a fresh value per process
-    log,       \* SessionStore entry.events: record ids, seq = index
+    epoch,
+    log,
     unwrittenIds,
-    disk,      \* <id>.events.jsonl lines: [id, whole]
-    present,   \* the session is in SessionStore #entries
+    disk,
+    present,
     nextRecordId,
     logAtEpochEnd,
     browserEvents,
-    lastId,    \* EventSource last event ID: [e, s], e = 0 when none
+    lastId,
     streamState,
     unreceivedFrames
 

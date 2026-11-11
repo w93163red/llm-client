@@ -1,24 +1,12 @@
 ------------------------- MODULE PermissionLifecycle -------------------------
-(***************************************************************************)
-(* Code map, plugins/acp-runtime/src/sessions.ts unless named:            *)
-(*   Prompt       SessionService.prompt (after #ensureLive)               *)
-(*   DeliverPerm  #onPermission                                           *)
-(*   Answer       answerPermission                                        *)
-(*   Cancel       cancel (the part before its await)                      *)
-(*   DeliverDone  #finishTurn                                             *)
-(*   DeliverGone  #adapterLost, then #failTurn after Adapter.exitedSoon   *)
-(*   ResolveAll   #resolvePermission                                      *)
-(*   status       status.ts LIVE_TRANSITIONS                              *)
-(* Agent* actions are what ACP lets an agent do.                          *)
-(***************************************************************************)
 EXTENDS Naturals, Sequences, FiniteSets
 
 CONSTANTS MaxReqs, MaxPrompts, AgentMayAbandon
 
 VARIABLES
-    status,     \* Live.status
-    pending,    \* Live.pending keys
-    log,        \* permission.request / permission.resolved transcript events
+    status,
+    pending,
+    log,
     agentToMishu,
     mishuToAgent,
     agentTurn,

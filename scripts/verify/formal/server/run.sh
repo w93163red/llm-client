@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Usage: scripts/verify/formal/server/run.sh [--mutants]
 set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../../../.." && pwd)

@@ -53,13 +53,13 @@ A TLC failure log, under the evidence dir, prints the shortest path from the ini
 
 Before you call it a bug, walk the path against the code:
 
-- Each action names its function in the spec header. If a step does something the function cannot do, or two steps that the code runs inside one synchronous stretch are split, it is a modeling error: fix the spec, not the property.
+- Find the function behind each action in the coverage record below. If a step does something the function cannot do, or two steps that the code runs inside one synchronous stretch are split, it is a modeling error: fix the spec, not the property.
 - An agent step is a real bug only if ACP allows the agent to do it. Messages on one stdio pipe arrive in order, so a path where the agent reads a later message first is a modeling error.
 - A fast-check failure runs the real code, so it is real unless the harness (`harness.ts`, the `Browser` class in `resume.prop.ts`) is wrong. The harness stands in for the browser's EventSource and for a crash.
 
 ## Coverage record
 
-Sync commit: `1c15732` (main). At that commit the verification describes these functions. When any of them changes, rerun this skill, recheck the code map in the spec headers, and move the sync commit only after the run matches and the map still holds.
+Sync commit: `1c15732` (main). At that commit the verification describes these functions. When any of them changes, rerun this skill, recheck the coverage record below, and move the sync commit only after the run matches and the record still holds.
 
 | Code | Checked by |
 |---|---|
