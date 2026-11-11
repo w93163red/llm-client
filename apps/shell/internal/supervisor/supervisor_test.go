@@ -80,9 +80,6 @@ func runRunner() {
 	_ = shell.Wait()
 }
 
-// The fake shell's stdin is its lifeline: it stops its supervisor when the pipe
-// closes. The returned Cmd owns the write end and closes it only in Wait, so the
-// shell lives exactly as long as the caller keeps the Cmd and has not waited on it.
 func spawnFakeShell() (*exec.Cmd, int, error) {
 	shell := exec.Command(os.Args[0])
 	shell.Env = append(os.Environ(), "SUP_ROLE=parent")
