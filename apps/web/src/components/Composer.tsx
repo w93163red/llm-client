@@ -1,7 +1,7 @@
 import { ArrowUp, Plus, ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import type { SessionSummary } from '../api/types.ts'
+import type { SessionView } from '@mishu/protocol'
 import { cx } from '../lib/cx.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
 import { AgentTile } from './AgentTile.tsx'
@@ -30,7 +30,7 @@ export function ContextMeter({ used, size }: { used: number; size: number }) {
 }
 
 export interface ComposerProps {
-  session: SessionSummary
+  session: SessionView
   usage: { used: number; size: number } | null
   running: boolean
   onSend: (text: string) => Promise<void>

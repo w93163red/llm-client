@@ -1,17 +1,20 @@
 import { useEffect, useState } from 'react'
-import type { SlotName } from '@mishu/protocol'
+import type { SlotEntryView, SlotName } from '@mishu/protocol'
 import type { Api } from '../api/client.ts'
-import type { SlotContribution } from '../api/types.ts'
 
-export function useSlot(api: Api, name: SlotName, fallback: readonly SlotContribution[]): readonly SlotContribution[] {
-  const [entries, setEntries] = useState<readonly SlotContribution[]>(fallback)
+const key = (entry: SlotEntryView) => `${entry.plugin}/${entry.id}`
+
+export function useSlot(api: Api, name: SlotName, builtins: readonly SlotEntryView[]): readonly SlotEntryView[] {
+  const [entries, setEntries] = useState<readonly SlotEntryView[]>(builtins)
   useEffect(() => {
     let current = true
     api.slot(name).then(
-      (loaded) => { if (current) setEntries(loaded) },
-      () => { if (current) setEntries(fallback) },
+      (served) => {
+        if (current) setEntries([...builtins, ...served.filter((entry) => !builtins.some((own) => key(own) === key(entry)))])
+      },
+      () => { if (current) setEntries(builtins) },
     )
     return () => { current = false }
-  }, [api, name, fallback])
+  }, [api, name, builtins])
   return entries
 }

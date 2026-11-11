@@ -53,6 +53,7 @@ export function ToolRow({ tool, waitingForApproval, now, onOpenShells }: ToolRow
   return (
     <Disclosure
       testId="tool-row"
+      status={tool.status}
       icon={ICONS[tool.toolKind]}
       title={tool.title === '' ? tool.toolKind : tool.title}
       summary={summaryText ?? (waitingForApproval ? 'waiting for approval' : undefined)}

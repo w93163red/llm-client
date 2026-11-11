@@ -13,7 +13,7 @@ function lanUrls(port: number): string[] {
 const config = resolveConfig(process.env)
 const server = await createMishuServer(config)
 const { port } = new URL(server.url)
-console.log(`Mishu server listening on ${server.url} (data in ${config.dataDir})`)
+console.log(`Mishu server listening on ${server.url} (data in ${config.dataDir}${config.webDir === undefined ? '' : `, web app from ${config.webDir}`})`)
 if (config.host === '0.0.0.0' || config.host === '::') {
   for (const url of lanUrls(Number(port))) console.log(`  on the LAN: ${url}`)
 }

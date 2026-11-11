@@ -2,6 +2,7 @@ import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { AgentsService, SessionError, SessionsService } from '@mishu/acp-runtime'
+import { AgentCommsService } from '@mishu/agent-comms'
 import { PluginHost } from '@mishu/plugin-host'
 import type { BuiltinRegistry } from '@mishu/plugin-host'
 import {
@@ -12,11 +13,12 @@ import {
   PromptRequest,
   SetConfigRequest,
 } from '@mishu/protocol'
-import type { AgentsResponse, Epoch, OkResponse, SessionsResponse, SlotResponse } from '@mishu/protocol'
+import type { AgentsResponse, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, SessionsResponse, SlotResponse } from '@mishu/protocol'
 import { builtins } from './builtins.ts'
 import { HttpError, readJson, sendError, sendJson } from './http.ts'
 import { Router } from './router.ts'
 import { serveEvents } from './sse.ts'
+import { serveStatic } from './static.ts'
 
 export interface MishuServerOptions {
   readonly dataDir: string
@@ -25,6 +27,7 @@ export interface MishuServerOptions {
   readonly env?: NodeJS.ProcessEnv
   readonly heartbeatMs?: number
   readonly builtins?: BuiltinRegistry
+  readonly webDir?: string | undefined
 }
 
 export interface MishuServer {
@@ -108,6 +111,19 @@ export async function createMishuServer(options: MishuServerOptions): Promise<Mi
     open.add(end)
     res.once('close', () => open.delete(end))
   })
+  const comms = () => {
+    const state = pluginHost.service(AgentCommsService)
+    if (!state) throw new HttpError('not-found', 'the agent-comms plugin is not running')
+    return state
+  }
+  router.add('GET', '/api/comms/messages', ({ url }, res) => {
+    const body: CommsMessagesResponse = { messages: comms().messages(url.searchParams.get('session') ?? undefined) }
+    sendJson(res, 200, body)
+  })
+  router.add('GET', '/api/comms/teams', (_ctx, res) => {
+    const body: CommsTeamsResponse = { teams: comms().teams() }
+    sendJson(res, 200, body)
+  })
   router.add('GET', '/api/slots/:slot', ({ params }, res) => {
     const slot = params['slot'] ?? ''
     if (!isSlotName(slot)) throw new HttpError('not-found', `no slot ${slot}`)
@@ -120,8 +136,9 @@ export async function createMishuServer(options: MishuServerOptions): Promise<Mi
 
   const server: Server = createServer((req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? '/', 'http://localhost')
-    router
-      .dispatch(req, res, url)
+    const { webDir } = options
+    const dispatched = webDir === undefined || url.pathname.startsWith('/api/') ? router.dispatch(req, res, url) : serveStatic(req, res, url.pathname, webDir)
+    dispatched
       .catch((error: unknown) => {
         if (res.headersSent) {
           res.destroy()
