@@ -28,7 +28,6 @@ const ICONS: Readonly<Record<string, LucideIcon>> = {
 
 const PageField = z.object({ page: z.object({ id: z.string().min(1), label: z.string().min(1), icon: z.string().optional() }) })
 
-// A contribution with no registered component or no `page` descriptor is left out rather than faked.
 export function settingsPages(entries: readonly SlotEntryView[]): SettingsPage[] {
   return entries.flatMap((entry) => {
     const Section = SECTIONS[`${entry.plugin}/${entry.id}`]

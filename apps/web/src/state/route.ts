@@ -23,7 +23,6 @@ export function settingsHash(page: string, skill?: string): string {
   return `${SETTINGS_HASH}/${encodeURIComponent(page)}${tail}`
 }
 
-// The page id the skill-review plugin announces in its settings.section payload.
 export const skillHash = (skill: string): string => settingsHash('skills', skill)
 
 export function parseSettingsHash(hash: string): SettingsRoute | null {
