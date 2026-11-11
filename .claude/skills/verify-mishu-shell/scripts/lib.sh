@@ -3,7 +3,8 @@ SKILL_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 REPO=$(cd "$SKILL_DIR/../../.." && pwd)
 STATE_DIR=$REPO/.scratch/verify-shell
 STATE=$STATE_DIR/current.env
-export EVIDENCE_ROOT=${MISHU_VERIFY_EVIDENCE_ROOT:-/Users/ling/code/llm-client/.work/verify-evidence/shell}
+COMMON=$(cd "$(git -C "$REPO" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)
+export EVIDENCE_ROOT=${MISHU_VERIFY_EVIDENCE_ROOT:-$COMMON/.work/verify-evidence/shell}
 export APP=$REPO/apps/shell/build/Mishu.app
 export BIN=$APP/Contents/MacOS/Mishu
 
@@ -53,5 +54,3 @@ check() {
     echo "FAIL $name" | tee -a "$VERIFY_EVID/drive.log"
   fi
 }
-
-proxy_url() { echo "http://127.0.0.1:$(shell_state proxyPort)"; }

@@ -45,6 +45,6 @@ cat >"$APP/Contents/Resources/shell.json" <<JSON
 {"node": "$NODE", "serverEntry": "$REPO/apps/server/src/main.ts", "webDir": "$REPO/apps/web/dist"}
 JSON
 
-codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || echo "codesign skipped; the bundle stays unsigned" >&2
+codesign --force --deep --sign - "$APP" >/dev/null
 
 echo "built $APP"
