@@ -270,6 +270,22 @@ describe('inline or fork', () => {
   })
 })
 
+describe('a review the agent cancelled itself', () => {
+  it('logs it as cancelled and counts its tool calls again at the next turn end', async () => {
+    const r = await rig({ fork: true, reviewRefuses: true })
+    await r.review.update({ threshold: 2, style: 'fork', waitUntilIdle: false })
+    const id = await newSession(r)
+
+    await say(r, id, 'tools 3')
+    await waitFor(() => r.review.log().length === 1, 'the refused review')
+    expect(r.review.log()[0]).toMatchObject({ outcome: { kind: 'cancelled' }, toolCalls: 3 })
+
+    await say(r, id, 'pong')
+    await waitFor(() => r.review.log().length === 2, 'the review after the refusal')
+    expect(r.review.log()[1]).toMatchObject({ outcome: { kind: 'cancelled' }, toolCalls: 3 })
+  })
+})
+
 describe('provenance and limits', () => {
   const skillMd = (body: string) => `---\nname: s\ndescription: d\n---\n${body}\n`
 

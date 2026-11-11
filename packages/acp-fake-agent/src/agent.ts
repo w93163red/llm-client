@@ -15,6 +15,7 @@ export interface FakeAgentOptions {
   readonly reviewPlanFile?: string
   readonly reviewDelayMs?: number
   readonly reviewSteps?: number
+  readonly reviewRefuses?: boolean
   readonly profile?: 'codex'
 }
 
@@ -122,7 +123,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
-  const { stateDir, slowChunks = 10, slowChunkMs = 200, fork = false, reviewPlanFile, reviewDelayMs = 0, reviewSteps = 0, profile } = options
+  const { stateDir, slowChunks = 10, slowChunkMs = 200, fork = false, reviewPlanFile, reviewDelayMs = 0, reviewSteps = 0, reviewRefuses = false, profile } = options
   const codex = profile === 'codex'
   const defaultMode = codex ? CODEX_DEFAULT_MODE : 'default'
 
@@ -268,7 +269,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
 
   async function reviewFlow(client: AgentContext, sessionId: string, signal: AbortSignal): Promise<StopReason> {
     await sleep(reviewDelayMs, signal)
-    if (signal.aborted) return 'cancelled'
+    if (signal.aborted || reviewRefuses) return 'cancelled'
     const plan = readPlan(reviewPlanFile)
     for (const { path, content } of plan) await writeFile(client, sessionId, path, content)
     await runSteps(client, sessionId, reviewSteps)
