@@ -28,7 +28,6 @@ export interface NewSessionForm {
   agent?: string
 }
 
-/** Fills the welcome screen the way a user does and sends the first message; resolves once the new session is open. */
 export async function startSessionFromWelcome({ page, message, folder, agent }: NewSessionForm): Promise<void> {
   await page.waitForSelector('[data-testid="new-session"]')
   await page.waitFor('document.querySelector("[data-testid=agent-picker]").textContent.trim() !== "No agent available"')

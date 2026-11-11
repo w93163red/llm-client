@@ -40,10 +40,6 @@ function notFound(res: ServerResponse): void {
   res.end('Not found')
 }
 
-/**
- * Serves the built web app from `root`. A path that names no file and has no
- * extension is a client-side route, so it gets index.html; a missing asset is a 404.
- */
 export async function serveStatic(req: IncomingMessage, res: ServerResponse, pathname: string, root: string): Promise<void> {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { allow: 'GET, HEAD' })

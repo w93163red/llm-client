@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# MISHU_VERIFY_MODE: mock (default, Vite + in-browser mock), real (npm run dev: server with the fake agent + Vite proxy), built (npm run start: server serves apps/web/dist on one port)
 set -euo pipefail
 
 repo=$(git rev-parse --show-toplevel)
