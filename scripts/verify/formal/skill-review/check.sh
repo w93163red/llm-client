@@ -11,7 +11,7 @@ echo "TLC output: $out"
 expect() {
   case "$1" in
     regression | regression-threshold-2) echo pass ;;
-    finding-inline-runs-after-interruption) echo UserMessageWins ;;
+    inline-runs-after-interruption) echo pass ;;
     finding-inline-failure) echo ReviewNeverLost ;;
     message-during-conclude) echo pass ;;
     finding-job-queued-during-review) echo NoRepeatReview ;;
@@ -22,6 +22,7 @@ expect() {
     break-no-cancel-after-start) echo UserMessageWins ;;
     break-no-running-guard) echo AtMostOneReview ;;
     break-cancel-in-conclude) echo NoRepeatReview ;;
+    break-inline-ignores-interruption) echo UserMessageWins ;;
     break-keep-timer-on-close) echo CloseClearsTimer ;;
     break-no-timer) echo QueuedJobStarts ;;
     *) echo unknown ;;

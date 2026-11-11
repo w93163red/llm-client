@@ -272,6 +272,31 @@ describe('inline or fork', () => {
   })
 })
 
+describe('a user message before an inline review starts its turn', () => {
+  it('cancels the review instead of running its turn after the message, and the log says so', async () => {
+    const r = await rig()
+    await r.review.update({ threshold: 2, style: 'inline', waitUntilIdle: false })
+    await r.plan([{ path: join(r.library, 'a', 'SKILL.md'), content: 'x\n' }])
+    for (let i = 0; i < 1500; i++) await writeText(join(r.library, 'big', `file-${String(i)}.md`), 'x\n')
+    const id = await newSession(r)
+    let spoke = false
+    const stop = r.sessions.observe((sessionId, events) => {
+      if (sessionId !== id || spoke || !events.some((e) => e.kind === 'status' && e.status.state === 'idle')) return
+      spoke = true
+      void r.sessions.prompt(id, 'pong')
+    })
+    const reviewTurnsAtFirstEntry: number[] = []
+    r.review.subscribe(() => reviewTurnsAtFirstEntry.push(reviewRows(r, id).length))
+
+    await say(r, id, 'tools 3')
+    await waitFor(() => r.review.log().length === 2, 'the cancelled review and the one the message made due')
+    stop()
+
+    expect(r.review.log().map((entry) => entry.line)).toEqual(['Skill review: cancelled', 'Skill review: saved a'])
+    expect(reviewTurnsAtFirstEntry[0]).toBe(0)
+  })
+})
+
 describe('a review the agent cancelled itself', () => {
   it('logs it as cancelled and counts its tool calls again at the next turn end', async () => {
     const r = await rig({ fork: true, reviewRefuses: true })

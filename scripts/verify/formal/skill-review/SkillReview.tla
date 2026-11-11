@@ -5,9 +5,9 @@ CONSTANTS Sessions, Threshold, MaxCount, Break, Exclude
 
 Breaks == {"none", "reset-after-snapshot", "restore-at-end", "no-cancel-after-start",
            "no-restore-agent-cancel", "no-running-guard", "no-timer", "keep-timer-on-close",
-           "cancel-in-conclude"}
+           "cancel-in-conclude", "inline-ignores-interruption"}
 
-Findings == {"inline-runs-after-interruption", "inline-failure",
+Findings == {"inline-failure",
              "job-queued-during-review", "close-before-side-turn"}
 
 ASSUME Break \in Breaks /\ Threshold \in 1..MaxCount /\ Exclude \subseteq Findings
@@ -99,8 +99,6 @@ CancelRunning(y, s) ==
 
 UserSend(s) ==
   /\ x.status[s] \in {"idle", "failed"}
-  /\ ~("inline-runs-after-interruption" \in Exclude
-       /\ \E r \in ExecuteSlots : x.run[r].pc \in {"snapshot", "inlinePrompt"} /\ x.run[r].style = "inline" /\ x.run[r].s = s)
   /\ LET y == [x EXCEPT !.status[s] = "busy", !.reviewTurn[s] = FALSE]
      IN x' = IF x.closed THEN y ELSE CancelRunning(y, s)
 ToolCall(s) ==
@@ -136,7 +134,8 @@ AfterSnapshot(r) ==
 InlinePrompt(r) ==
   /\ x.run[r].pc = "inlinePrompt"
   /\ LET s == x.run[r].s IN
-     IF x.status[s] = "busy" THEN x' = Settle(x, r, TRUE)
+     IF x.run[r].interruption # "none" /\ Break # "inline-ignores-interruption" THEN x' = Settle(x, r, FALSE)
+     ELSE IF x.status[s] = "busy" THEN x' = Settle(x, r, TRUE)
      ELSE x' = [x EXCEPT !.status[s] = "busy", !.reviewTurn[s] = TRUE,
                          !.count[s] = IF x.closed THEN @ ELSE 0, !.callsSinceLatestReviewBegan[s] = 0,
                          !.run[r].pc = "inlineDone"]
