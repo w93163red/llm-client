@@ -40,7 +40,7 @@ The `--mutants` run copies a spec with one change (`mutate.ts`, which refuses un
 
 None open. Fixed:
 
-- **F1. A torn last line plus one more append lost the session.** `SessionStore.open` dropped an unparsable last line of `<id>.events.jsonl` but left it in the file; the next `appendFile` glued onto it and the next `open` skipped the session. Fixed in the fix-server-findings workstream: `recoverEvents` counts a record only once its newline is on disk and truncates what follows the last newline before anything appends (Kafka `LogSegment.recover`, the SQLite WAL). The model's `Restart` keeps only whole lines.
+- **F1. A torn last line plus one more append lost the session.** `SessionStore.open` dropped an unparsable last line of `<id>.events.jsonl` but left it in the file; the next `appendFile` glued onto it and the next `open` skipped the session. Fixed in the fix-server-findings workstream: `recoverEvents` counts a record only once its newline is on disk and truncates what follows the last newline before anything appends (Kafka `LogSegment.recover` truncates to the last valid entry; LevelDB's log reader and the SQLite WAL end the log at the last valid record; sources in `docs/decisions.md`, FS-F1). The model's `Restart` keeps only whole lines.
 - **F2 and F3. A permission request that crossed Stop stayed open, or kept the turn from ending.** `#onPermission` now answers cancelled at once when `live.stopRequested` is set (`cancel` sets it) and `#settlePermissions` resolves every pending request when the turn ends, `#finishTurn` as well as `#failTurn`. The model's `DeliverPerm` does the first (`~stoppedThisTurn`) and `DeliverDone` the second.
 
 The models show the crossing is reachable under what ACP allows an agent to do. Whether a given real agent drops or keeps waiting on such a request is not checked here. The fake agent reproduces it deterministically with the prompt `ask after-stop wait` or `ask after-stop abandon`.
@@ -57,7 +57,7 @@ Before you call it a bug, walk the path against the code:
 
 ## Coverage record
 
-Sync commit: `b641583` (fix-server-findings, merged with main at acd8670; the models were rechecked against `recoverEvents`, `stopRequested` and `#settlePermissions`, and against the earlier `lostReason`, `parseStoredSession` and `UpdateMapper.finishTurn` changes). At that commit the verification describes these functions. When any of them changes, rerun this skill, recheck the coverage record below, and move the sync commit only after the run matches and the record still holds.
+Sync commit: `0f07f44` (fix-server-findings, merged with main at 450e5f7; the models were rechecked against `recoverEvents`, `stopRequested` and `#settlePermissions`, and against the earlier `lostReason`, `parseStoredSession` and `UpdateMapper.finishTurn` changes). At that commit the verification describes these functions. When any of them changes, rerun this skill, recheck the coverage record below, and move the sync commit only after the run matches and the record still holds.
 
 | Code | Checked by |
 |---|---|

@@ -78,4 +78,4 @@ It found and then confirmed the fix for a failed prompt (`please fail`, which le
 | plugins/acp-runtime/src/store.ts: `SessionStore.append` (seq from 1, listeners before the disk write) | modelled in `serverLog` and `restart` | both |
 | apps/server/src/sse.ts: `serveEvents`, `startOf` | modelled in `framesFor` | stream.prop.tsx |
 
-Sync commit: `b641583` (fix-server-findings, merged with main at acd8670; a failed turn now ends `status idle` with `stopReason: 'failed'`, which `UpdateMapper.failTurn` writes and `conversationReducer` folds into `run`). The coverage above was confirmed against the code at that commit. When the covered code changes, reread the modelled rows against it, rerun, and only then move this commit forward.
+Sync commit: `0f07f44` (fix-server-findings, merged with main at 450e5f7; a failed turn now ends `status idle` with `stopReason: 'failed'`, which `UpdateMapper.failTurn` writes and `conversationReducer` folds into `run`). The coverage above was confirmed against the code at that commit. When the covered code changes, reread the modelled rows against it, rerun, and only then move this commit forward.

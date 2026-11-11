@@ -69,7 +69,7 @@ To tell a real bug from a modeling error, replay the trace against the code, ste
 
 ## Coverage record
 
-Sync commit: `7a9d629` (the fix-review-findings branch, "Start a queued inline review only when its own session is idle"). The covered code last changed there: the `phase` of a running review, the `closed` interruption, `shouldRestoreToolCalls(interruption, failed)`, the inline job that waits for its session, and `#failTurn` setting the failed status before it appends the idle event. At that commit the model describes the code. Move it forward only after you have checked that the model still describes the code at the new commit, and after `npm run verify:formal:skill-review` has passed there.
+Sync commit: `0f07f44` (fix-server-findings, merged with main at 450e5f7, which holds the fix-review-findings branch). The covered code last changed in fix-review-findings (7a9d629): the `phase` of a running review, the `closed` interruption, `shouldRestoreToolCalls(interruption, failed)`, the inline job that waits for its session, and `#failTurn` setting the failed status before it appends the idle event. At that commit the model describes the code. Move it forward only after you have checked that the model still describes the code at the new commit, and after `npm run verify:formal:skill-review` has passed there.
 
 `SessionTracker.feed` also names `failed` next to `cancelled` since fix-server-findings: a failed turn reports `stopReason` `failed`, and the tracker treats it as it treated `cancelled`.
 
