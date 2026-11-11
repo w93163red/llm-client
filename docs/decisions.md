@@ -445,3 +445,25 @@ Branch `tidy-app`, worktree `~/.worktrees/llm-client-tidy-app`, cut from main at
 | 01:50 | X2 | Existing acp-runtime tests pass, no behaviour change |
 | 01:52 | X3 | Restore test: removing the catch in `#restoreSettings` turns it and the older restore test red. Comms test: ignoring error events turns it and the rate-limit test red |
 | 01:55 | X6 | A stranger taking the first pick 100 ms after the busy check: stderr shows the retry and the run comes up on a fresh pair. Two web runs in the same second now get distinct directories; real-codex on the fake profile and the classic real scenarios pass side by side |
+
+## Fix-teardown workstream
+
+### Decisions
+| ID | Decision | Why | Rejected |
+|---|---|---|---|
+| F1 | `SideTurn.cancel` swallows a failed notify. The unhandled `AbortError` / `ERR_STREAM_PREMATURE_CLOSE` came from `Reviewer.close`, which fires `side.cancel()` without awaiting it after the rig's `sessions.close()` already ended the agent. The notify then fails on the closed stdin and nobody holds the rejection. | A cancel for an agent that is gone has nothing left to cancel. Fixing it in `cancel` covers `Reviewer.close` and `#cancelRunning`. The adapter and the SDK connection were not at fault: 20,000 spawn-and-kill rounds with `ndJsonStream` over `Writable.toWeb` and `Readable.toWeb` gave no unhandled error. | Catch in `Reviewer.close` only (leaves `#cancelRunning`). Replace `Writable.toWeb` with a hand-written stream. |
+| F2 | The tracker and the reviewer read `event.origin === 'skill-review'` and no longer compare the display text. | The typed origin is on the user event; a user can type the heading text. | Keep the text match as a fallback. |
+| F3 | `useConversation` closes the stream on `pagehide` and, on a `pageshow` with `persisted`, resets the conversation and opens a new stream. | A page in the back/forward cache keeps its connections otherwise. A new `EventSource` replays from the first event, so the old state is dropped first. The app holds one stream per page (the hook); the other candidate, StrictMode, only doubles it in development. | Reconnect with `Last-Event-ID` (the browser sends none for a new `EventSource`). |
+| F4 | The comms test finds the delegated turn by asking whether the prompted session is a child of the root. | The framed-task wording no longer matters to the failure test. | Export a marker constant from `comms.ts`. |
+| F5 | `spawnFakeShell` returns a `fakeShell` whose `lifeline` field is the shell's stdin, with a test that closing it stops the shell and the server. The runner test closes its own lifeline in `t.Cleanup`. | The dependency on the discarded `StdinPipe` write end is now a named value. | A rename only. |
+| F6 | `real-handoff` waits for the header link and the user bubble to have text before reading them. A new `real-bfcache` scenario drives `pagehide` and `pageshow` with `persisted: true`. | The header renders before the child transcript. The other `real-*` scenarios read the bubble after they waited for the assistant text, which renders after it. A real back-forward navigation in headless Chrome was not tried. | |
+
+### Log
+| Time | Unit | Result |
+|---|---|---|
+| 02:30 | F1 | Reproduced under CPU load in `review.test.ts` "cancels a fork review..." with an async-hook trace: 7 unhandled rejections in about 150 runs, stack `Reviewer.close` to `side-turn.ts` cancel. New side-turn test turns red without the catch. After the fix: 0 in 330 plain runs and 0 in 150 traced runs of the same test under the same load |
+| 02:31 | F2 | A test types the review heading as a user message; without the origin change the count resets to 0 instead of 3 |
+| 02:32 | F3 | Four hand breaks (no pagehide listener, no persisted guard, no live-stream guard, no reset) turn the hook tests red. `real-bfcache` is red on the old hook (2 FAIL) and green on the new one |
+| 02:33 | F4 | With the frame reworded, the old match fails two tests and the new one fails only the exact-text test |
+| 02:34 | F5 | Skipping the lifeline close turns the new Go test red; `go test -count=1 -race ./...` five times green, no `supervisor.test` left |
+| 02:35 | F6 | 10 consecutive `real-handoff` runs pass. The flake did not reproduce on the old scenario in 20 runs here, including 10 with 8 busy processes |
