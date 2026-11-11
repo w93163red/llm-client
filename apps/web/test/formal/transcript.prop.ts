@@ -1,0 +1,123 @@
+import fc from 'fast-check'
+import { describe, expect, it } from 'vitest'
+import { isRunning, tools } from '../../src/conversation/derive.ts'
+import { conversationReducer, initialConversation } from '../../src/conversation/reducer.ts'
+import type { ConversationState } from '../../src/conversation/reducer.ts'
+import { withReviews } from '../../src/conversation/reviews.ts'
+import type { ReviewLogEntry } from '../../src/api/skill-review.ts'
+import { fold, narrate, scriptArbitrary, serverLog } from './server-log.ts'
+import type { Script, Shape } from './server-log.ts'
+
+const RUNS = 400
+
+function said(script: Script, kind: 'message' | 'thought'): string[] {
+  const texts = new Map<string, string>()
+  for (const turn of script.turns) {
+    for (const step of turn.steps) {
+      if (step.type === 'chunk' && step.kind === kind) texts.set(step.key, (texts.get(step.key) ?? '') + step.text)
+    }
+  }
+  return [...texts.values()].sort()
+}
+
+function shown(state: ConversationState, type: 'assistant' | 'reasoning'): string[] {
+  return state.blocks.flatMap((block) => (block.type === type ? [block.text] : [])).sort()
+}
+
+const shapes: readonly { readonly name: string; readonly shape: Shape }[] = [
+  { name: 'messages with ids, across server restarts and session/load replays', shape: { messageIds: true, thoughts: 'none', interleaveMessages: false, restarts: true } },
+  { name: 'messages with ids, interleaved with each other', shape: { messageIds: true, thoughts: 'none', interleaveMessages: true, restarts: false } },
+  { name: 'messages without ids, across server restarts and session/load replays', shape: { messageIds: false, thoughts: 'none', interleaveMessages: false, restarts: true } },
+  { name: 'thoughts with ids, no restart', shape: { messageIds: true, thoughts: 'with-ids', interleaveMessages: false, restarts: false } },
+  { name: 'thoughts with ids, across server restarts and session/load replays', shape: { messageIds: true, thoughts: 'with-ids', interleaveMessages: false, restarts: true } },
+  { name: 'thoughts without ids, no restart', shape: { messageIds: true, thoughts: 'anonymous', interleaveMessages: false, restarts: false } },
+]
+
+describe.each(shapes)('transcript integrity: $name', ({ shape }) => {
+  it('shows each agent message and thought exactly once, its chunks joined in order, and each prompt and tool call once', () => {
+    fc.assert(
+      fc.property(scriptArbitrary(shape), (script) => {
+        const { events } = serverLog(script)
+        const sayings = { assistant: said(script, 'message'), reasoning: said(script, 'thought') }
+        let state = initialConversation
+        for (const event of events) {
+          state = conversationReducer(state, { type: 'event', event })
+          const garbled = state.blocks.flatMap((b) =>
+            (b.type === 'assistant' || b.type === 'reasoning') && !sayings[b.type].some((text) => text.startsWith(b.text)) ? [`${b.messageId} ${JSON.stringify(b.text)}`] : [],
+          )
+          expect(garbled, `after #${String(event.seq)} a block shows text the agent never said in that order; server log:\n${narrate(events)}`).toEqual([])
+        }
+        const story = `server log:\n${narrate(events)}`
+        expect(shown(state, 'assistant'), story).toEqual(said(script, 'message'))
+        expect(shown(state, 'reasoning'), story).toEqual(said(script, 'thought'))
+        expect(state.blocks.flatMap((b) => (b.type === 'user' ? [b.text] : [])), story).toEqual(script.turns.map((turn) => turn.prompt))
+        const called = new Set(script.turns.flatMap((turn) => turn.steps.flatMap((step) => (step.type === 'tool' ? [step.toolCallId] : []))))
+        expect(tools(state.blocks).map((tool) => tool.toolCallId).sort(), story).toEqual([...called].sort())
+      }),
+      { numRuns: RUNS },
+    )
+  })
+})
+
+const everyShape: Shape = { messageIds: true, thoughts: 'with-ids', interleaveMessages: true, restarts: true }
+
+describe('turn end', () => {
+  it('leaves no tool row pending or in progress once a turn has ended, by end_turn, cancelled or failure', () => {
+    fc.assert(
+      fc.property(scriptArbitrary(everyShape), (script) => {
+        const { events, turnEnds } = serverLog(script)
+        for (const end of turnEnds) {
+          const state = fold(events.slice(0, end))
+          const running = tools(state.blocks).filter(isRunning).map((tool) => `${tool.toolCallId} ${tool.status}`)
+          expect(running, `after #${String(end)}, server log:\n${narrate(events.slice(0, end))}`).toEqual([])
+        }
+      }),
+      { numRuns: RUNS },
+    )
+  })
+
+  it('shows the run idle with nothing streaming once a turn has ended, by end_turn, cancelled or failure', () => {
+    fc.assert(
+      fc.property(scriptArbitrary(everyShape), (script) => {
+        const { events, turnEnds } = serverLog(script)
+        for (const end of turnEnds) {
+          const state = fold(events.slice(0, end))
+          const streaming = state.blocks.flatMap((b) => ((b.type === 'assistant' || b.type === 'reasoning') && b.streaming ? [b.messageId] : []))
+          const story = `after #${String(end)}, server log:\n${narrate(events.slice(0, end))}`
+          expect(state.run.state, story).toBe('idle')
+          expect(streaming, story).toEqual([])
+        }
+      }),
+      { numRuns: RUNS },
+    )
+  })
+})
+
+const reviewEntry = fc.nat({ max: 40 }).map((second): ReviewLogEntry => ({
+  id: `review-${String(second)}`,
+  at: new Date(Date.parse('2026-11-11T00:00:00.000Z') + second * 1000).toISOString(),
+  session: 's1',
+  agent: 'claude',
+  title: 'Skill review',
+  toolCalls: 0,
+  style: 'inline',
+  outcome: { kind: 'nothing', skills: [] },
+  line: `review at ${String(second)}`,
+  reply: '',
+}))
+
+describe('review timeline', () => {
+  it('keeps every transcript block in order and places every review entry exactly once', () => {
+    fc.assert(
+      fc.property(scriptArbitrary(everyShape), fc.array(reviewEntry, { maxLength: 4 }), (script, entries) => {
+        const state = fold(serverLog(script).events)
+        const timeline = withReviews(state.blocks, state.turnEnds, entries)
+        expect(timeline.filter((item) => item.type !== 'review')).toEqual(state.blocks)
+        expect(timeline.flatMap((item) => (item.type === 'review' ? [item.entry] : [])).sort((a, b) => a.at.localeCompare(b.at))).toEqual(
+          [...entries].sort((a, b) => a.at.localeCompare(b.at)),
+        )
+      }),
+      { numRuns: RUNS },
+    )
+  })
+})
