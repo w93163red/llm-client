@@ -1,5 +1,5 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
 import { AgentInfo } from '@mishu/protocol'
 import type { SessionView } from '@mishu/protocol'
 import { createMockApi } from '../src/api/mock.ts'
@@ -7,8 +7,6 @@ import type { Api } from '../src/api/client.ts'
 import { NewSession } from '../src/components/NewSession.tsx'
 import { newSessionDefaults } from '../src/sessions/newSession.ts'
 import { summary } from './fixtures.ts'
-
-afterEach(cleanup)
 
 const agent = (id: 'claude' | 'codex' | 'dsh' | 'fake', installed: boolean) =>
   AgentInfo.parse({ id, command: `${id}-acp`, args: [], envDropPatterns: [], strictMode: { via: 'session-mode', modeId: 'default' }, installed })

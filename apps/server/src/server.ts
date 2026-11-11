@@ -16,6 +16,7 @@ import {
 import { AutoUpdateRequest, ReviewSettingsPatch, SkillReviewError, SkillReviewKey } from '@mishu/skill-review'
 import type { AgentsResponse, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, SessionsResponse, SlotResponse } from '@mishu/protocol'
 import { builtins } from './builtins.ts'
+import { acquireDataDirLock } from './data-dir-lock.ts'
 import { HttpError, readJson, sendError, sendJson } from './http.ts'
 import { Router } from './router.ts'
 import { serveEvents } from './sse.ts'
@@ -47,6 +48,26 @@ function toHttpError(error: unknown): HttpError {
 }
 
 export async function createMishuServer(options: MishuServerOptions): Promise<MishuServer> {
+  const lock = await acquireDataDirLock(options.dataDir)
+  try {
+    const server = await startServer(options)
+    return {
+      ...server,
+      async close() {
+        try {
+          await server.close()
+        } finally {
+          lock.release()
+        }
+      },
+    }
+  } catch (error) {
+    lock.release()
+    throw error
+  }
+}
+
+async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   const env = options.env ?? process.env
   const epoch = newEpoch()
   const pluginHost = new PluginHost({ builtins: options.builtins ?? builtins({ dataDir: options.dataDir, env }) })
@@ -172,10 +193,16 @@ export async function createMishuServer(options: MishuServerOptions): Promise<Mi
         sendError(res, toHttpError(error))
       })
   })
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(options.port, options.host, resolve)
-  })
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject)
+      server.listen(options.port, options.host, resolve)
+    })
+  } catch (error) {
+    await sessions.close()
+    await pluginHost.dispose()
+    throw error
+  }
   const { port } = server.address() as AddressInfo
   const shownHost = options.host.includes(':') ? `[${options.host}]` : options.host
 

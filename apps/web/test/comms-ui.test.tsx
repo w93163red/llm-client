@@ -23,10 +23,7 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', memoryStorage())
   window.location.hash = ''
 })
-afterEach(() => {
-  cleanup()
-  vi.unstubAllGlobals()
-})
+afterEach(() => { vi.unstubAllGlobals() })
 
 const tabNames = () => within(screen.getByRole('tablist')).getAllByRole('tab').map((tab) => tab.textContent)
 

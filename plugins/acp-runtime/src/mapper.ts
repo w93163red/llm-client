@@ -126,8 +126,6 @@ export class UpdateMapper {
     return drafts
   }
 
-  // Every turn end writes the same closing `status`, so a client never has to infer idle from an error.
-  // A failed prompt reports `cancelled`: the turn did not complete, and the error event says why.
   finishTurn(stopReason: StopReason): EventDraft[] {
     return [...this.endTurn(), { kind: 'status', status: { state: 'idle', stopReason } }]
   }
