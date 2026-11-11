@@ -534,3 +534,32 @@ Topic `sicko-code`, worktree `~/.worktrees/llm-client-sicko-code`, cut from main
 | 03:06 | Checks | 441 tests pass, 1 skipped; typecheck, lint and web build pass |
 | 03:07 | Hand breaks | Reviewer: dropping the agent-cancelled restore or the cancel-time restore each turns a skill-review test red. Side turn: rethrowing every error turns 3 tests red, swallowing every error turns the live-agent test red. `expectTypeOf`: flipping either assertion fails tsc |
 | 03:08 | Skills | plugin-host 45 PASS; server doctor 7 ok, an old session file (firstMessageSent, seenAt) listed as `started` and `unseen`; skill-review basic 22 PASS and fork 9 PASS; agent-comms 24 PASS |
+
+## Formal-server workstream
+
+Branch `formal-server`, worktree `~/.worktrees/llm-client-formal-server`, cut from main at 0953a89 and merged up to a28074f. It verifies the server's event log, SSE resume and permission lifecycle. No product code changed.
+
+### Decisions
+| ID | Decision | Why | Alternative |
+|---|---|---|---|
+| FS1 | Target: SSE resume across cuts, reloads, crashes and restarts, together with the event file it is served from. The permission lifecycle is a second, smaller spec. | Confirms the coordinator's pick. A break shows the user duplicated, missing or foreign messages, and the existing tests cover one cut and one clean restart, never a crash during a write. Reading `store.ts` showed the restart path rests on what `SessionStore.open` recovers, so the store is in the model. The permission spec was cheap and the code read pointed at an open question in `#finishTurn`. | Only the cursor function; it is a few lines that are atomic by construction. |
+| FS2 | Tools: TLA+ with TLC (`scripts/verify/formal/tlc.sh`) for the interleavings of server writes, file writes, browser frames, cuts and restarts, and of the agent pipe. fast-check 4.10.2 for the real `SessionStore` on real files and the real `createMishuServer` over HTTP. | TLC checks every order inside the bounds; fast-check runs the real code, so a hand break in `sse.ts`, `cursor.ts` or `server.ts` turns it red. | A hand model of the cursor function under fast-check. |
+| FS3 | Bounds: ServerEvents 5 appends and 4 lifetimes (157 722 distinct states); PermissionLifecycle 3 requests, 2 prompts, one Stop per turn; 150 fast-check runs of 4 to 30 steps. | All checks and the mutants finish in about 30 s. | |
+| FS4 | Known findings stay in the check. Each one has its own config (`*.F1.cfg` and so on) and `run.sh` expects it to fail; a finding that starts to pass, or any other property that fails, is a `MISMATCH` and exit 1. | The property is never weakened, and the command stays usable as a regression check. | One config that is red until the findings are fixed. |
+| FS5 | Prior art: record ids and per-epoch log comparison follow hachikuji/kafka-specification (`KafkaReplication.tla`, KIP-320: a fresh id per write and replicas compared entry by entry); its leader epoch plays the role of Mishu's server epoch. The browser side follows the WHATWG EventSource rules for the last event ID buffer. | Kafka's epochs exist for the same reason: an offset alone cannot tell a reused position after truncation. | |
+
+### Findings
+| ID | Finding | Counterexample |
+|---|---|---|
+| F1 | A crash that tears the last line of `<id>.events.jsonl`, followed by one more append, loses the session at the next start. `parseEvents` drops a bad last line but leaves it in the file; the next `appendFile` glues onto it, the bad line is no longer last, and `SessionStore.open` skips the session. | Append, the process dies mid-write, restart, append one event, restart: the session is gone from `GET /api/sessions`. fast-check on the real store shrinks to the same four steps. |
+| F2 | A permission request that crosses Stop on the pipe is never resolved if the agent ends the turn without waiting for it. `cancel` resolves only what is in `live.pending`; `#finishTurn` does not resolve the rest. | Prompt; Stop; the agent, not yet having read the cancel, asks for permission; `#onPermission` stores it (`needs-permission`); the agent reads the cancel and ends the turn; `#finishTurn` sets `idle` with the request still pending. The next prompt runs with that stale request. |
+| F3 | With an agent that waits for that answer instead, Stop does not end the turn. | Same crossing; the session stays `needs-permission` until the user answers or presses Stop again. |
+
+### Log
+| Time | Unit | Result |
+|---|---|---|
+| 03:13 | F1 by hand | A vitest repro on the real store: torn tail, append, reopen, the session is undefined |
+| 06:11 | Checks | `npm run verify:formal:server -- --mutants`: all 20 outcomes as expected. Mutants epoch-ignored (OneEpoch), epoch-reused (Agrees), cursor-ignored and no-reset-frame (GapFree), no-live-frame (CaughtUp), unchained-writes (RestartKeepsPrefix), answer-twice, prompt-while-running, fail-keeps-pending each fail their property; fix-torn-tail and fix-late-requests (Mishu cancels a request that arrives after Stop) pass F1 to F3 |
+| 06:10 | Modeling error | The first permission spec let `Prompt` reach the agent at once, so a stale `session/cancel` cancelled the next turn. Prompts now travel the pipe in order like every other message |
+| 03:25 | Hand breaks on real code | `resume.prop`: dropping the epoch check in `resolveCursor`, ignoring `afterSeq` in `serveEvents` and not subscribing in the events route each turn it red (the first two only after the step mix was weighted toward reconnects) |
+| 06:12 | Skill proof | Following the skill with `event.seq >= afterSeq` in `sse.ts`: `MISMATCH resume.prop`, GapFree `[1, 1]`; after restoring, every check matches |
