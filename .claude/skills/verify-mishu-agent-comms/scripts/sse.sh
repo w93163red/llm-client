@@ -9,13 +9,13 @@ name=$2
 seconds=${3:-3}
 last=${4:-}
 out=$MISHU_VERIFY_EVID/sse-$name.txt
+curl_max_time_reached=28
 
 args=(-sN --max-time "$seconds" -D "$MISHU_VERIFY_EVID/sse-$name.headers.txt")
 [ -n "$last" ] && args+=(-H "Last-Event-ID: $last")
 curl "${args[@]}" "$MISHU_VERIFY_URL/api/sessions/$id/events" >"$out"
 code=$?
-# curl exits 28 when --max-time cuts the stream, which is the point.
-[ "$code" = 0 ] || [ "$code" = 28 ] || { echo "curl failed with $code" >&2; exit 1; }
+[ "$code" = 0 ] || [ "$code" = "$curl_max_time_reached" ] || { echo "curl failed with $code" >&2; exit 1; }
 
 echo "saved $out"
 echo "frames: $(grep -c "^id: " "$out") events, $(grep -c "^event: " "$out") named, $(grep -c "^: " "$out") comments"
