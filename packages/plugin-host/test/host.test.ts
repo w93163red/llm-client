@@ -200,6 +200,7 @@ describe('PluginHost trial rollback', () => {
     ])
     expect(panelTabs(host)).toEqual(['files/files:Files', 'terminal/terminal:Terminal'])
     expect(effects).toEqual(['flaky cleanup'])
+    expect(host.service(GreeterService)).toBeUndefined()
   })
 
   it('fails a consumer whose provider failed, naming the provider', async () => {

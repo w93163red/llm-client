@@ -204,7 +204,6 @@ export class PluginHost {
       case 'threw': {
         const message = outcome.error instanceof Error ? outcome.error.message : String(outcome.error)
         this.#fail(entry, { code: 'apply-failed', message })
-        await fiber.dispose()
         return
       }
       case 'timeout':
