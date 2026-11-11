@@ -23,8 +23,6 @@ export function settingsHash(page: string, skill?: string): string {
   return `${SETTINGS_HASH}/${encodeURIComponent(page)}${tail}`
 }
 
-export const skillHash = (skill: string): string => settingsHash('skills', skill)
-
 export function parseSettingsHash(hash: string): SettingsRoute | null {
   if (hash !== SETTINGS_HASH && !hash.startsWith(`${SETTINGS_HASH}/`)) return null
   const [page, skill] = hash.slice(SETTINGS_HASH.length + 1).split('/').filter((part) => part !== '').map(decodeURIComponent)

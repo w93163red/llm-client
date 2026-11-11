@@ -11,6 +11,7 @@
     "@mishu/acp-fake-agent": "*",
     "@mishu/plugin-host": "*",
     "@mishu/protocol": "*",
-    "@modelcontextprotocol/server": "2.4.0"
+    "@modelcontextprotocol/server": "2.4.0",
+    "zod": "4.6.7"
   }
 }

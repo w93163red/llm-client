@@ -45,8 +45,6 @@ export interface Turn {
   readonly done: Promise<TurnResult>
 }
 
-const hasRollout = (session: Session): boolean => session.firstMessageSent
-
 interface PendingPermission {
   readonly options: readonly PermissionOption[]
   readonly resolve: (response: RequestPermissionResponse) => void
@@ -76,12 +74,6 @@ export interface CreateOptions {
 }
 
 export type StatusListener = (id: string, status: LiveStatus) => void
-
-const EXIT_GRACE_MS = 200
-
-function delay(ms: number): Promise<undefined> {
-  return new Promise((resolve) => setTimeout(resolve, ms, undefined))
-}
 
 const CANCELLED: RequestPermissionResponse = { outcome: { outcome: 'cancelled' } }
 
@@ -161,7 +153,8 @@ export class SessionService {
       config: {},
       title: request.title ?? 'New session',
       titleLocked: request.title !== undefined,
-      firstMessageSent: false,
+      started: false,
+      unseen: false,
       unsent: [],
       gone: false,
       archivedAt: null,
@@ -189,8 +182,8 @@ export class SessionService {
     if (adapter === null || session.agentSessionId === undefined) throw new SessionError('conflict', 'session has no live agent')
     this.#transition(live, 'prompt')
     live.runningSince = this.#iso()
-    const retitle = !session.titleLocked && !session.firstMessageSent && titleFromPrompt(text) !== ''
-    this.#update(id, { firstMessageSent: true, ...(retitle ? { title: titleFromPrompt(text) } : {}) })
+    const retitle = !session.titleLocked && !session.started && titleFromPrompt(text) !== ''
+    this.#update(id, { started: true, ...(retitle ? { title: titleFromPrompt(text) } : {}) })
     this.#append(id, [{ kind: 'user', id: randomUUID(), text: display, images: [], ...(origin ? { origin } : {}) }, { kind: 'status', status: { state: 'running' } }])
     const agentSessionId = session.agentSessionId
     const done = adapter.agent
@@ -255,8 +248,7 @@ export class SessionService {
 
   markSeen(id: string): void {
     const { session } = this.#find(id)
-    const at = Math.max(this.#clock(), session.finishedAt ? Date.parse(session.finishedAt) : 0)
-    this.#update(id, { seenAt: new Date(at).toISOString() })
+    if (session.unseen) this.#update(id, { unseen: false })
   }
 
   async close(): Promise<void> {
@@ -284,18 +276,12 @@ export class SessionService {
   #view(session: Session): SessionView {
     const live = this.#live.get(session.id)
     const status = live?.status ?? 'closed'
-    const unseen = session.finishedAt !== undefined && (session.seenAt === undefined || session.finishedAt > session.seenAt)
     const busy = status === 'running' || status === 'needs-permission'
-    return { ...session, status, unseen, ...(busy && live?.runningSince ? { runningSince: live.runningSince } : {}) }
+    return { ...session, status, ...(busy && live?.runningSince ? { runningSince: live.runningSince } : {}) }
   }
 
   #iso(): string {
     return new Date(this.#clock()).toISOString()
-  }
-
-  #finishedAt(id: string): string {
-    const seenAt = this.#store.get(id)?.seenAt
-    return new Date(Math.max(this.#clock(), seenAt ? Date.parse(seenAt) + 1 : 0)).toISOString()
   }
 
   #transition(live: Live, input: LiveInput): void {
@@ -418,12 +404,12 @@ export class SessionService {
     const closing = live.mapper.endTurn()
     this.#transition(live, 'done')
     this.#append(id, [...closing, { kind: 'status', status: { state: 'idle', stopReason } }])
-    this.#update(id, { finishedAt: this.#finishedAt(id) })
+    this.#update(id, { finishedAt: this.#iso(), unseen: true })
     return { kind: 'stopped', stopReason }
   }
 
   async #explainFailure(adapter: Adapter, error: unknown): Promise<{ message: string; source: 'prompt' | 'agent' }> {
-    const exit = await Promise.race([adapter.closed, delay(EXIT_GRACE_MS)])
+    const exit = await adapter.exitedSoon()
     if (exit !== undefined) return { message: exit, source: 'agent' }
     return { message: error instanceof Error ? error.message : String(error), source: 'prompt' }
   }
@@ -433,7 +419,7 @@ export class SessionService {
     for (const [requestId, pending] of live.pending) this.#resolvePermission(id, live, requestId, pending, CANCELLED)
     this.#append(id, [...live.mapper.endTurn(), { kind: 'error', message, source }])
     this.#transition(live, 'fail')
-    this.#update(id, { finishedAt: this.#finishedAt(id) })
+    this.#update(id, { finishedAt: this.#iso(), unseen: true })
     return { kind: 'failed', message }
   }
 
@@ -462,7 +448,7 @@ export class SessionService {
     if (knownId === undefined || session.gone) throw new SessionError('conflict', 'the agent no longer has this session')
     const adapter = await this.#adapter(session.agent)
     const mcpServers = this.#mcpServers(adapter, { id: session.id, agent: session.agent, ...(session.parent ? { parent: session.parent } : {}) })
-    const agentSessionId = hasRollout(session) ? await this.#load(id, live, adapter, session, knownId, mcpServers) : await this.#renew(id, live, adapter, session, mcpServers)
+    const agentSessionId = session.started ? await this.#load(id, live, adapter, session, knownId, mcpServers) : await this.#renew(id, live, adapter, session, mcpServers)
     await this.#restoreSettings(id, live, adapter, session, agentSessionId)
     this.#transition(live, 'open')
   }

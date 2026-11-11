@@ -1,9 +1,7 @@
 .widget {
-  margin: 8px 12px 12px; padding: 10px 12px; border-radius: var(--r-lg); background: var(--bg-layer-1);
+  margin: 8px 12px 12px; padding: 10px 12px; border-radius: var(--r-lg); background: light-dark(var(--bg-layer-1), rgba(255, 255, 255, .04));
   box-shadow: inset 0 0 0 .5px var(--border-l3); display: flex; align-items: center; gap: 10px;
 }
-:global(:root[data-theme="dark"]) .widget { background: rgba(255, 255, 255, .04); }
-@media (prefers-color-scheme: dark) { :global(:root:not([data-theme])) .widget { background: rgba(255, 255, 255, .04); } }
 .icon { width: 28px; height: 28px; border-radius: var(--r-sm); background: var(--bg-module); display: grid; place-items: center; color: var(--label-secondary); flex: none; }
 .icon svg { width: 15px; height: 15px; }
 .text { min-width: 0; }

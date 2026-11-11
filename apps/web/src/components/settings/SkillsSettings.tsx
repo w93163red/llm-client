@@ -6,7 +6,7 @@ import type { OutcomeKind, ReviewLogEntry, ReviewSettings, SkillRow } from '../.
 import { reviewLine } from '../../conversation/reviews.ts'
 import { cx } from '../../lib/cx.ts'
 import { useApi } from '../../state/api-context.tsx'
-import { skillHash } from '../../state/route.ts'
+import { SkillLink } from '../../state/skills-page.tsx'
 import { usePoll } from '../../state/usePoll.ts'
 import { AgentTile } from '../AgentTile.tsx'
 import { NumberField, Row, Segmented, Switch } from './Controls.tsx'
@@ -146,7 +146,7 @@ function ReviewList({ entries, now }: { entries: readonly ReviewLogEntry[]; now:
                       {skills.map((skill, index) => (
                         <span key={skill}>
                           {index > 0 && ', '}
-                          <a className={styles['nm']} href={skillHash(skill)}>{skill}</a>
+                          <SkillLink skill={skill} className={styles['nm']} />
                         </span>
                       ))}
                     </span>

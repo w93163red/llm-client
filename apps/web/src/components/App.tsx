@@ -5,6 +5,7 @@ import { cx } from '../lib/cx.ts'
 import { defaultSession } from '../sessions/active.ts'
 import { childLinks, parentOf } from '../sessions/comms.ts'
 import { ApiProvider } from '../state/api-context.tsx'
+import { SkillsPageProvider } from '../state/skills-page.tsx'
 import { useRoute } from '../state/route.ts'
 import { useSessions } from '../state/useSessions.ts'
 import { useNow } from '../state/useNow.ts'
@@ -18,6 +19,7 @@ import { MainHeader } from './MainHeader.tsx'
 import { NewSession } from './NewSession.tsx'
 import { Rail } from './Rail.tsx'
 import { SettingsDialog } from './settings/SettingsDialog.tsx'
+import { skillsPageId } from './settings/sections.ts'
 import { Sidebar } from './Sidebar.tsx'
 import { SidePanel } from './SidePanel.tsx'
 import { BUILTIN_PANEL_TABS, WidgetSlot } from './slots.tsx'
@@ -100,65 +102,67 @@ export function App({ api }: { api: Api }) {
 
   return (
     <ApiProvider api={api}>
-      <div className={cx(styles['app'], !sidebarOpen && styles['noSidebar'], !(panelOpen && selected !== null) && styles['noPanel'])}>
-        <Rail theme={theme} onCycleTheme={cycleTheme} settingsOpen={settings !== null} onOpenSettings={openSettings} />
-        <Sidebar
-          sessions={sessions}
-          error={error}
-          selectedId={selected?.id ?? null}
-          drafting={creating}
-          now={now}
-          footer={<WidgetSlot entries={widgets} />}
-          onSelect={select}
-          showChildren={typeof opensOnChip === 'string'}
-          onOpenChildren={openChildren}
-          onCollapse={() => { setSidebarOpen(false) }}
-        />
-        <main className={styles['main']}>
-          <MainHeader
-            session={selected}
-            parent={selected === null ? null : parentOf(selected, sessions)}
-            title={conversation.title}
-            sidebarOpen={sidebarOpen}
-            panelOpen={panelOpen}
+      <SkillsPageProvider page={skillsPageId(settingsSections)}>
+        <div className={cx(styles['app'], !sidebarOpen && styles['noSidebar'], !(panelOpen && selected !== null) && styles['noPanel'])}>
+          <Rail theme={theme} onCycleTheme={cycleTheme} settingsOpen={settings !== null} onOpenSettings={openSettings} />
+          <Sidebar
+            sessions={sessions}
+            error={error}
+            selectedId={selected?.id ?? null}
             drafting={creating}
-            onNewSession={startNew}
-            onShowSidebar={() => { setSidebarOpen(true) }}
-            onTogglePanel={() => { setPanelOpen(!panelOpen) }}
-            onOpenReview={() => { showTab('core/review') }}
+            now={now}
+            footer={<WidgetSlot entries={widgets} />}
+            onSelect={select}
+            showChildren={typeof opensOnChip === 'string'}
+            onOpenChildren={openChildren}
+            onCollapse={() => { setSidebarOpen(false) }}
           />
-          {creating ? (
-            <NewSession api={api} sessions={sessions} onCreated={(session) => void started(session)} />
-          ) : selected === null ? (
-            <div className={styles['blank']}>{loaded ? 'Session not found' : 'Loading sessions'}</div>
-          ) : (
-            <Conversation
+          <main className={styles['main']}>
+            <MainHeader
               session={selected}
-              state={conversation}
+              parent={selected === null ? null : parentOf(selected, sessions)}
+              title={conversation.title}
+              sidebarOpen={sidebarOpen}
+              panelOpen={panelOpen}
+              drafting={creating}
+              onNewSession={startNew}
+              onShowSidebar={() => { setSidebarOpen(true) }}
+              onTogglePanel={() => { setPanelOpen(!panelOpen) }}
+              onOpenReview={() => { showTab('core/review') }}
+            />
+            {creating ? (
+              <NewSession api={api} sessions={sessions} onCreated={(session) => void started(session)} />
+            ) : selected === null ? (
+              <div className={styles['blank']}>{loaded ? 'Session not found' : 'Loading sessions'}</div>
+            ) : (
+              <Conversation
+                session={selected}
+                state={conversation}
+                now={now}
+                childOf={childOf}
+                reviews={reviews}
+                onOpenShells={() => { showTab('core/shells') }}
+                onSend={send}
+                onStop={stop}
+                onAnswer={answer}
+              />
+            )}
+          </main>
+          {panelOpen && selected !== null && (
+            <SidePanel
+              tabs={panelTabs}
+              activeTab={panelTab}
+              conversation={conversation}
+              agent={selected.agent}
+              comms={{ sessionId: selected.id, sessions, teams: comms.teams, messages: comms.messages }}
               now={now}
-              childOf={childOf}
-              reviews={reviews}
-              onOpenShells={() => { showTab('core/shells') }}
-              onSend={send}
-              onStop={stop}
-              onAnswer={answer}
+              onSelectTab={setPanelTab}
+              onClose={() => { setPanelOpen(false) }}
             />
           )}
-        </main>
-        {panelOpen && selected !== null && (
-          <SidePanel
-            tabs={panelTabs}
-            activeTab={panelTab}
-            conversation={conversation}
-            agent={selected.agent}
-            comms={{ sessionId: selected.id, sessions, teams: comms.teams, messages: comms.messages }}
-            now={now}
-            onSelectTab={setPanelTab}
-            onClose={() => { setPanelOpen(false) }}
-          />
-        )}
-        {settings !== null && <SettingsDialog entries={settingsSections} route={settings} onClose={closeSettings} />}
-      </div>
+          {settings !== null && <SettingsDialog entries={settingsSections} route={settings} onClose={closeSettings} />}
+        </div>
+      </SkillsPageProvider>
     </ApiProvider>
   )
 }
