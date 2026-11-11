@@ -1,0 +1,42 @@
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { launchChrome } from './cdp.ts'
+import type { Scenario } from './scenario.ts'
+
+const [runDir, ...names] = process.argv.slice(2)
+if (runDir === undefined || names.length === 0) {
+  console.error('usage: drive.ts <run-dir> <scenario>...')
+  process.exit(2)
+}
+
+const { port } = JSON.parse(readFileSync(join(runDir, 'run.json'), 'utf8')) as { port: number }
+const here = dirname(fileURLToPath(import.meta.url))
+const base = `http://127.0.0.1:${String(port)}/`
+const results: { scenario: string; checks: { label: string; ok: boolean; detail: unknown }[] }[] = []
+const browser = await launchChrome({ pidFile: join(runDir, 'chrome.pid') })
+
+try {
+  for (const name of names) {
+    const dir = join(runDir, name)
+    mkdirSync(dir, { recursive: true })
+    const checks: { label: string; ok: boolean; detail: unknown }[] = []
+    const check = (label: string, ok: boolean, detail?: unknown) => {
+      checks.push({ label, ok, detail })
+      console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}: ${label}${ok ? '' : ` (${JSON.stringify(detail)})`}`)
+    }
+    const { run } = (await import(join(here, 'scenarios', `${name}.ts`))) as { run: Scenario }
+    try {
+      await run({ page: browser.page, base, shot: (label) => browser.page.screenshot(join(dir, `${label}.png`)), check })
+    } catch (error) {
+      check(`scenario ran to the end: ${error instanceof Error ? error.message : String(error)}`, false)
+    }
+    results.push({ scenario: name, checks })
+  }
+} finally {
+  browser.stop()
+  rmSync(join(runDir, 'chrome.pid'), { force: true })
+}
+
+writeFileSync(join(runDir, 'result.json'), JSON.stringify(results, null, 2))
+process.exit(results.every((result) => result.checks.every((c) => c.ok)) ? 0 : 1)

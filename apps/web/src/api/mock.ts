@@ -1,0 +1,249 @@
+import { AgentRegistryEntry, Session, SessionId, TranscriptEvent } from '@mishu/protocol'
+import type { AgentId, SlotName } from '@mishu/protocol'
+import type { Api, EventStreamHandlers } from './client.ts'
+import { seedScenario } from './mock-scenario.ts'
+import type { NewEvent, ScriptControls, SessionSeed } from './mock-scenario.ts'
+import type { CreateSessionRequest, LiveStatus, PermissionAnswer, SessionSummary, SlotContribution } from './types.ts'
+
+export interface MockSession {
+  readonly base: Session
+  readonly events: TranscriptEvent[]
+  readonly subscribers: Set<EventStreamHandlers>
+  failed: boolean
+  unseen: boolean
+  running: boolean
+  runningSince: string | undefined
+  title: string
+  pending: Set<string>
+  firstSubscribe: (() => void) | null
+}
+
+export interface MockClock {
+  now: () => number
+  later: (ms: number, task: () => void) => void
+}
+
+const WORDS_PER_CHUNK = 3
+const CHUNK_MS = 70
+
+const AGENTS: AgentRegistryEntry[] = (['claude', 'codex', 'opencode', 'dsh'] as const).map((id) =>
+  AgentRegistryEntry.parse({
+    id,
+    command: id,
+    args: [],
+    envDrop: [],
+    strictMode: { via: 'session-mode', modeId: 'default' },
+  }),
+)
+
+const SLOT_TABLE: Partial<Record<SlotName, SlotContribution[]>> = {
+  'panel.tab': [
+    { plugin: 'core', id: 'shells', payload: { label: 'Shells' } },
+    { plugin: 'core', id: 'review', payload: { label: 'Review' } },
+    { plugin: 'core', id: 'files', payload: { label: 'Files' } },
+  ],
+  'sessions.widget': [{ plugin: 'agent-comms', id: 'bridge', payload: {} }],
+}
+
+export const realClock: MockClock = {
+  now: () => Date.now(),
+  later: (ms, task) => void setTimeout(task, ms),
+}
+
+export function createMockApi(clock: MockClock = realClock): Api {
+  const sessions = new Map<string, MockSession>()
+  let nextId = 1
+
+  const iso = (ms: number) => new Date(ms).toISOString()
+
+  function push(m: MockSession, event: NewEvent, atMs: number = clock.now()): void {
+    const parsed = TranscriptEvent.parse({ ...event, seq: m.events.length, ts: iso(atMs) })
+    m.events.push(parsed)
+    track(m, parsed)
+    for (const handlers of m.subscribers) handlers.onEvent(parsed)
+  }
+
+  function track(m: MockSession, event: TranscriptEvent): void {
+    if (event.kind === 'status') {
+      m.running = event.status.state === 'running'
+      m.runningSince = m.running ? (m.runningSince ?? event.ts) : undefined
+      if (!m.running) m.unseen = m.unseen || m.subscribers.size === 0
+    } else if (event.kind === 'user') m.failed = false
+    else if (event.kind === 'permission.request') m.pending.add(event.requestId)
+    else if (event.kind === 'permission.resolved') m.pending.delete(event.requestId)
+    else if (event.kind === 'title') m.title = event.text
+    else if (event.kind === 'error') m.failed = true
+  }
+
+  function stream(m: MockSession, messageId: string, text: string, done: () => void): void {
+    const words = text.split(/(?<=\s)/)
+    let index = 0
+    const step = () => {
+      if (index >= words.length) {
+        push(m, { kind: 'assistant', messageId, text })
+        done()
+        return
+      }
+      push(m, { kind: 'assistant.delta', messageId, text: words.slice(index, index + WORDS_PER_CHUNK).join('') })
+      index += WORDS_PER_CHUNK
+      clock.later(CHUNK_MS, step)
+    }
+    step()
+  }
+
+  function reply(m: MockSession, prompt: string): void {
+    const callId = `read-${String(m.events.length)}`
+    push(m, { kind: 'status', status: { state: 'running' } })
+    push(m, {
+      kind: 'tool.start',
+      toolCallId: callId,
+      title: 'Read',
+      toolKind: 'read',
+      rawInput: { file_path: 'README.md' },
+    })
+    clock.later(400, () => {
+      push(m, { kind: 'tool.update', toolCallId: callId, status: 'completed', content: [] })
+      push(m, { kind: 'tool.end', toolCallId: callId, ok: true, output: '42 lines', fullOutputLength: 8, durationMs: 400 })
+      stream(m, `reply-${String(m.events.length)}`, `You asked: "${prompt}". This is a scripted reply from the mock backend, streamed word by word.`, () => {
+        push(m, { kind: 'status', status: { state: 'idle', stopReason: 'end_turn' } })
+      })
+    })
+  }
+
+  function liveStatus(m: MockSession): LiveStatus {
+    if (m.pending.size > 0) return 'needs-permission'
+    if (m.running) return 'running'
+    return m.failed ? 'failed' : 'idle'
+  }
+
+  function summarize(m: MockSession): SessionSummary {
+    const last = m.events.at(-1)
+    return {
+      ...m.base,
+      title: m.title,
+      firstMessageSent: m.events.some((event) => event.kind === 'user'),
+      updatedAt: last?.ts ?? m.base.updatedAt,
+      status: liveStatus(m),
+      unseen: m.unseen,
+      ...(m.runningSince === undefined ? {} : { runningSince: m.runningSince }),
+    }
+  }
+
+  const controls = (m: MockSession): ScriptControls => ({
+    push: (event) => { push(m, event) },
+    stream: (messageId, text, done) => { stream(m, messageId, text, done) },
+    later: clock.later,
+  })
+
+  function add(seed: SessionSeed): MockSession {
+    const m: MockSession = {
+      base: seed.session,
+      events: [],
+      subscribers: new Set(),
+      failed: false,
+      unseen: seed.unseen,
+      running: false,
+      runningSince: undefined,
+      title: seed.session.title,
+      pending: new Set(),
+      firstSubscribe: seed.live === undefined ? null : () => { seed.live?.(controls(m)) },
+    }
+    sessions.set(seed.session.id, m)
+    for (const step of seed.history) push(m, step.event, step.at)
+    m.unseen = seed.unseen
+    return m
+  }
+
+  const get = (id: string): MockSession => {
+    const m = sessions.get(id)
+    if (m === undefined) throw new Error(`mock: no session ${id}`)
+    return m
+  }
+
+  for (const seed of seedScenario(clock.now())) add(seed)
+
+  return {
+    listAgents: () => Promise.resolve(AGENTS),
+    listSessions: () => Promise.resolve([...sessions.values()].map(summarize)),
+    createSession(request: CreateSessionRequest) {
+      const now = iso(clock.now())
+      const id = SessionId.parse(`s-new-${String(nextId++)}`)
+      const base = Session.parse(newSession(id, request.agent, request.cwd, request.title ?? 'New session', now))
+      const m = add({ session: base, history: [], unseen: false })
+      return Promise.resolve(summarize(m))
+    },
+    prompt(id, text) {
+      const m = get(id)
+      push(m, { kind: 'user', id: `u-${String(m.events.length)}`, text, images: [] })
+      if (!m.events.some((event) => event.kind === 'title')) push(m, { kind: 'title', text: text.slice(0, 48) })
+      if (!m.running) reply(m, text)
+      return Promise.resolve()
+    },
+    cancel(id) {
+      const m = get(id)
+      m.pending.clear()
+      if (m.running) push(m, { kind: 'status', status: { state: 'idle', stopReason: 'cancelled' } })
+      return Promise.resolve()
+    },
+    answerPermission(id, answer: PermissionAnswer) {
+      const m = get(id)
+      push(m, { kind: 'permission.resolved', requestId: answer.requestId, outcome: { outcome: 'selected', kind: answer.kind } })
+      const allowed = answer.kind === 'allow_once' || answer.kind === 'allow_always'
+      const toolCallId = m.events.findLast((event) => event.kind === 'permission.request' && event.requestId === answer.requestId)
+      const callId = toolCallId?.kind === 'permission.request' ? toolCallId.toolCallId : undefined
+      if (callId !== undefined) {
+        push(m, { kind: 'tool.end', toolCallId: callId, ok: allowed, output: allowed ? 'applied' : 'rejected', fullOutputLength: 7, durationMs: 120 })
+      }
+      if (allowed) {
+        clock.later(250, () => {
+          stream(m, `done-${String(m.events.length)}`, 'Applied the edit. The retry test now drains the timers and passes 200 runs in a row.', () => {
+            push(m, { kind: 'status', status: { state: 'idle', stopReason: 'end_turn' } })
+          })
+        })
+      } else push(m, { kind: 'status', status: { state: 'idle', stopReason: 'end_turn' } })
+      return Promise.resolve()
+    },
+    markSeen(id) {
+      get(id).unseen = false
+      return Promise.resolve()
+    },
+    slot: (name) => Promise.resolve(SLOT_TABLE[name] ?? []),
+    openEvents(id, handlers) {
+      const m = get(id)
+      let open = true
+      clock.later(0, () => {
+        if (!open) return
+        for (const event of m.events) handlers.onEvent(event)
+        handlers.onSynced()
+        m.subscribers.add(handlers)
+        const script = m.firstSubscribe
+        m.firstSubscribe = null
+        script?.()
+      })
+      return () => {
+        open = false
+        m.subscribers.delete(handlers)
+      }
+    },
+  }
+}
+
+function newSession(id: string, agent: AgentId, cwd: string, title: string, now: string) {
+  return {
+    id,
+    agent,
+    owner: 'local',
+    cwd,
+    extraDirs: [],
+    appMode: 'code',
+    config: {},
+    title,
+    titleLocked: false,
+    firstMessageSent: false,
+    unsent: [],
+    gone: false,
+    archivedAt: null,
+    createdAt: now,
+    updatedAt: now,
+  }
+}

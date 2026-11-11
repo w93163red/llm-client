@@ -13,8 +13,9 @@
   "scripts": {
     "dev:server": "MISHU_DEV_FAKE_AGENT=1 node apps/server/src/main.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
-    "lint": "eslint . --max-warnings 0"
+    "typecheck": "tsc --noEmit -p tsconfig.json && npm -w apps/web run typecheck",
+    "lint": "eslint . --max-warnings 0",
+    "dev:web": "npm -w apps/web run dev"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

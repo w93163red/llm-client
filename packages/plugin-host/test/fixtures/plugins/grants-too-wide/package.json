@@ -1,0 +1,24 @@
+{
+  "name": "grants-too-wide",
+  "version": "1.0.0",
+  "type": "module",
+  "exports": {
+    ".": "./host.js"
+  },
+  "mishu": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./mishu.patch.yml"
+    },
+    "grants": {
+      "writes": [
+        {
+          "system": "skills",
+          "name": "library",
+          "gate": "card"
+        }
+      ],
+      "human": true
+    }
+  }
+}

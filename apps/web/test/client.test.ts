@@ -1,0 +1,119 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createHttpApi } from '../src/api/client.ts'
+import { mockRequested } from '../src/api/index.ts'
+import { eventStream } from './fixtures.ts'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+function stubFetch(body: unknown) {
+  const fetchStub = vi.fn<typeof fetch>(() => Promise.resolve(new Response(body === null ? '' : JSON.stringify(body), { status: 200 })))
+  vi.stubGlobal('fetch', fetchStub)
+  return fetchStub
+}
+
+describe('http api', () => {
+  it('posts a prompt to the session route as JSON', async () => {
+    const fetchStub = stubFetch(null)
+    await createHttpApi().prompt('s 1', 'hello')
+    expect(fetchStub).toHaveBeenCalledExactlyOnceWith('/api/sessions/s%201/prompt', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{"text":"hello"}',
+    })
+  })
+
+  it('posts the permission answer with requestId and kind', async () => {
+    const fetchStub = stubFetch(null)
+    await createHttpApi().answerPermission('s1', { requestId: 'perm-1', kind: 'allow_once' })
+    expect(fetchStub.mock.calls[0]?.[0]).toBe('/api/sessions/s1/permission')
+    expect(fetchStub.mock.calls[0]?.[1]?.body).toBe('{"requestId":"perm-1","kind":"allow_once"}')
+  })
+
+  it('rejects when the server answers with an error status', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('', { status: 500 }))))
+    await expect(createHttpApi().cancel('s1')).rejects.toThrow('POST /api/sessions/s1/cancel failed with 500')
+  })
+
+  it('rejects a session list that does not match the contract', async () => {
+    stubFetch([{ id: 's1' }])
+    await expect(createHttpApi().listSessions()).rejects.toThrow()
+  })
+})
+
+class FakeEventSource {
+  static readonly CLOSED = 2
+  static last: FakeEventSource | null = null
+  readyState = 1
+  closed = false
+  readonly listeners = new Map<string, ((event: MessageEvent<string>) => void)[]>()
+
+  readonly url: string
+
+  constructor(url: string) {
+    this.url = url
+    FakeEventSource.last = this
+  }
+
+  addEventListener(name: string, listener: (event: MessageEvent<string>) => void) {
+    this.listeners.set(name, [...(this.listeners.get(name) ?? []), listener])
+  }
+
+  emit(name: string, data = '') {
+    for (const listener of this.listeners.get(name) ?? []) listener(new MessageEvent(name, { data }))
+  }
+
+  close() {
+    this.closed = true
+  }
+}
+
+describe('event stream', () => {
+  function open() {
+    vi.stubGlobal('EventSource', FakeEventSource)
+    const seen: string[] = []
+    const stop = createHttpApi().openEvents('s1', {
+      onEvent: (event) => seen.push(`event:${event.kind}:${String(event.seq)}`),
+      onReset: () => seen.push('reset'),
+      onSynced: () => seen.push('synced'),
+      onProblem: (message) => seen.push(`problem:${message}`),
+    })
+    const source = FakeEventSource.last
+    if (source === null) throw new Error('no stream was opened')
+    return { seen, stop, source }
+  }
+
+  it('connects to the events route and delivers parsed events, reset and synced in order', () => {
+    const { seen, source } = open()
+    const next = eventStream()
+    expect(source.url).toBe('/api/sessions/s1/events')
+    source.emit('message', JSON.stringify(next({ kind: 'user', id: 'u1', text: 'hi', images: [] })))
+    source.emit('synced')
+    source.emit('reset')
+    expect(seen).toEqual(['event:user:0', 'synced', 'reset'])
+  })
+
+  it('reports an event it cannot parse instead of delivering it', () => {
+    const { seen, source } = open()
+    source.emit('message', JSON.stringify({ kind: 'nope', seq: 0 }))
+    expect(seen).toEqual(['problem:The server sent an event this client does not understand.'])
+  })
+
+  it('closes the underlying stream when stopped', () => {
+    const { stop, source } = open()
+    stop()
+    expect(source.closed).toBe(true)
+  })
+})
+
+describe('mockRequested', () => {
+  it('is on for ?mock=1 or VITE_MOCK=1 and off otherwise', () => {
+    expect([mockRequested('?mock=1', undefined), mockRequested('', '1'), mockRequested('?mock=0', undefined), mockRequested('', undefined)]).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ])
+  })
+})

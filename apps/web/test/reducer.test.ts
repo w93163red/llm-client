@@ -1,0 +1,139 @@
+import { describe, expect, it } from 'vitest'
+import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
+import type { ConversationState } from '../src/conversation/reducer.ts'
+import { eventStream } from './fixtures.ts'
+
+function run(bodies: Record<string, unknown>[]): ConversationState {
+  const next = eventStream()
+  return bodies.reduce<ConversationState>(
+    (state, body) => conversationReducer(state, { type: 'event', event: next(body) }),
+    initialConversation,
+  )
+}
+
+describe('assistant deltas', () => {
+  it('groups deltas by messageId into one block and keeps interleaved messages apart', () => {
+    const state = run([
+      { kind: 'assistant.delta', messageId: 'a', text: 'Hel' },
+      { kind: 'reasoning.delta', messageId: 'r', text: 'thinking' },
+      { kind: 'assistant.delta', messageId: 'a', text: 'lo, ' },
+      { kind: 'assistant.delta', messageId: 'a', text: 'world' },
+    ])
+    expect(state.blocks).toEqual([
+      { type: 'assistant', messageId: 'a', text: 'Hello, world', streaming: true },
+      { type: 'reasoning', messageId: 'r', text: 'thinking', streaming: true },
+    ])
+  })
+
+  it('replaces the streamed text with the final message and stops streaming', () => {
+    const state = run([
+      { kind: 'assistant.delta', messageId: 'a', text: 'Hel' },
+      { kind: 'assistant', messageId: 'a', text: 'Hello.' },
+    ])
+    expect(state.blocks).toEqual([{ type: 'assistant', messageId: 'a', text: 'Hello.', streaming: false }])
+  })
+
+  it('stops streaming when the run goes idle without a final message', () => {
+    const state = run([
+      { kind: 'status', status: { state: 'running' } },
+      { kind: 'assistant.delta', messageId: 'a', text: 'cut off' },
+      { kind: 'status', status: { state: 'idle', stopReason: 'cancelled' } },
+    ])
+    expect(state.blocks).toEqual([{ type: 'assistant', messageId: 'a', text: 'cut off', streaming: false }])
+    expect(state.run).toEqual({ state: 'idle', stopReason: 'cancelled' })
+  })
+})
+
+describe('tool rows', () => {
+  it('keeps one row per toolCallId across start, update and end', () => {
+    const state = run([
+      { kind: 'tool.start', toolCallId: 't1', title: 'Read', toolKind: 'read', rawInput: { file_path: 'a.ts' } },
+      { kind: 'tool.start', toolCallId: 't2', title: 'Run', toolKind: 'execute', rawInput: { command: 'ls' } },
+      { kind: 'tool.update', toolCallId: 't1', status: 'in_progress', content: [], output: 'partial' },
+      { kind: 'tool.end', toolCallId: 't1', ok: true, output: '84 lines', fullOutputLength: 8, durationMs: 31 },
+    ])
+    expect(state.blocks.map((block) => block.type)).toEqual(['tool', 'tool'])
+    expect(state.blocks[0]).toEqual({
+      type: 'tool',
+      toolCallId: 't1',
+      title: 'Read',
+      toolKind: 'read',
+      status: 'completed',
+      rawInput: { file_path: 'a.ts' },
+      content: [],
+      output: '84 lines',
+      durationMs: 31,
+      startedAt: '2026-11-10T11:58:48.000Z',
+    })
+    expect(state.blocks[1]).toMatchObject({ toolCallId: 't2', status: 'in_progress', title: 'Run' })
+  })
+
+  it('marks a failed tool end as failed', () => {
+    const state = run([
+      { kind: 'tool.start', toolCallId: 't1', title: 'Run', toolKind: 'execute', rawInput: null },
+      { kind: 'tool.end', toolCallId: 't1', ok: false, output: 'boom', fullOutputLength: 4, durationMs: 5 },
+    ])
+    expect(state.blocks[0]).toMatchObject({ status: 'failed', output: 'boom' })
+  })
+
+  it('creates the row from an update that arrives before its start', () => {
+    const state = run([{ kind: 'tool.update', toolCallId: 't9', status: 'in_progress', content: [], output: 'x' }])
+    expect(state.blocks).toHaveLength(1)
+    expect(state.blocks[0]).toMatchObject({ toolCallId: 't9', status: 'in_progress', output: 'x' })
+  })
+})
+
+describe('permission requests', () => {
+  const request = {
+    kind: 'permission.request',
+    requestId: 'p1',
+    title: 'Edit a.ts',
+    toolCallId: 't1',
+    options: [{ optionId: 'o1', name: 'Allow once', kind: 'allow_once' }],
+  }
+
+  it('holds the request pending until it is resolved', () => {
+    const asked = run([request])
+    expect(asked.permissions).toEqual([
+      { requestId: 'p1', title: 'Edit a.ts', toolCallId: 't1', options: [{ optionId: 'o1', name: 'Allow once', kind: 'allow_once' }] },
+    ])
+    const answered = run([request, { kind: 'permission.resolved', requestId: 'p1', outcome: { outcome: 'selected', kind: 'allow_once' } }])
+    expect(answered.permissions).toEqual([])
+  })
+
+  it('clears the request when it is cancelled', () => {
+    const state = run([request, { kind: 'permission.resolved', requestId: 'p1', outcome: { outcome: 'cancelled' } }])
+    expect(state.permissions).toEqual([])
+  })
+
+  it('ignores a repeated request with the same id', () => {
+    expect(run([request, { ...request }]).permissions).toHaveLength(1)
+  })
+})
+
+describe('stream control', () => {
+  it('ignores an event whose seq it has already applied', () => {
+    const next = eventStream()
+    const first = next({ kind: 'assistant.delta', messageId: 'a', text: 'x' })
+    const once = conversationReducer(initialConversation, { type: 'event', event: first })
+    const twice = conversationReducer(once, { type: 'event', event: first })
+    expect(twice).toBe(once)
+    expect(twice.blocks).toEqual([{ type: 'assistant', messageId: 'a', text: 'x', streaming: true }])
+  })
+
+  it('drops everything on reset so the replay can start over', () => {
+    const state = run([{ kind: 'user', id: 'u', text: 'hi', images: [] }])
+    expect(conversationReducer(state, { type: 'reset' })).toBe(initialConversation)
+  })
+
+  it('records when the run started and takes the title and usage', () => {
+    const state = run([
+      { kind: 'status', status: { state: 'running' } },
+      { kind: 'title', text: 'Fix flaky retry test' },
+      { kind: 'usage', used: 45200, size: 200000 },
+    ])
+    expect(state.run).toEqual({ state: 'running', since: '2026-11-10T11:58:48.000Z' })
+    expect(state.title).toBe('Fix flaky retry test')
+    expect(state.usage).toEqual({ used: 45200, size: 200000 })
+  })
+})

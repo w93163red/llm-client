@@ -1,0 +1,31 @@
+.composer {
+  position: relative; z-index: 1; border-radius: var(--r-panel); background: var(--input-major); box-shadow: var(--elev-soft);
+  padding-top: 8px; display: flex; flex-direction: column; gap: 12px;
+}
+.editor {
+  min-height: 36px; max-height: 200px; padding: 6px 8px 0 18px; font-size: 14px; line-height: 24px; color: var(--label-primary);
+  background: transparent; border: 0; outline: 0; resize: none; field-sizing: content;
+}
+.editor::placeholder { color: var(--label-caption); }
+.failure { margin: -4px 18px 0; font-size: 12px; color: var(--error); }
+.bar { display: flex; align-items: center; gap: 4px; padding: 2px 8px 8px; }
+.plus { width: 28px; height: 28px; border-radius: 50%; background: var(--selector); display: grid; place-items: center; color: var(--label-secondary); margin-right: 4px; }
+.plus svg { width: 15px; height: 15px; }
+.plus:disabled { cursor: default; }
+.chip {
+  display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 8px; border-radius: var(--r-sm);
+  font-size: 13px; line-height: 20px; font-weight: 500; color: var(--label-secondary); white-space: nowrap;
+}
+.chip > svg { width: 14px; height: 14px; }
+.effort { color: var(--label-caption); font-weight: 400; margin-left: 4px; }
+.model { font-weight: 400; }
+.spacer { flex: 1; }
+.ctx { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; font-size: 12px; color: var(--label-tertiary); font-variant-numeric: tabular-nums; }
+.ctx svg { width: 14px; height: 14px; }
+.send { width: 34px; height: 34px; border-radius: 50%; background: var(--info); display: grid; place-items: center; color: #fff; margin-left: 4px; font-size: 16px; }
+.send:hover { background: var(--info-hover); }
+.send:disabled { opacity: .4; cursor: default; }
+.send:disabled:hover { background: var(--info); }
+.stop { width: 10px; height: 10px; border-radius: 3px; background: #fff; }
+.send svg { width: 17px; height: 17px; }
+@supports (corner-shape: round) { .plus, .send { corner-shape: round; } }

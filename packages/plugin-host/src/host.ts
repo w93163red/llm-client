@@ -86,8 +86,6 @@ function declares(keys: readonly ServiceKey<unknown>[] | undefined, key: Service
   return (keys ?? []).some((k) => k.name === key.name)
 }
 
-// Providers before their consumers; registry order breaks ties. Plugins caught in a
-// cycle go last and fail the missing-service check instead of hanging the boot.
 function startOrder(entries: readonly Entry[]): Entry[] {
   const providerOf = new Map<string, Entry>()
   for (const entry of entries) {
@@ -236,7 +234,6 @@ export class PluginHost {
         if (!declares(plugin.inject, key)) throw new Error(`plugin ${name} uses "${key.name}" without injecting it`)
         const value: unknown = ctx.get(key.name)
         if (value === undefined) throw new Error(`service "${key.name}" is not available`)
-        // Only a plugin that declared this key in `provides` can store it, through the typed provide() above.
         return value as T
       },
       contribute: (slot, { id, order = 0, payload }) => {

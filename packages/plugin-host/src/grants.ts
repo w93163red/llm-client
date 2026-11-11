@@ -4,7 +4,6 @@ type Path = readonly (string | number)[]
 
 const GATE_STRICTNESS = { card: 0, human: 1 } as const
 
-// Returns the path, relative to `grants`, of the first request the caps do not cover.
 export function firstGrantOutsideCaps(grants: Grants, caps: Grants): Path | null {
   for (const [i, tab] of (grants.tabs ?? []).entries()) {
     const capsForOrigin = (caps.tabs ?? []).filter((cap) => cap.origin === tab.origin)

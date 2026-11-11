@@ -1,0 +1,10 @@
+.btn {
+  width: 28px; height: 28px; border-radius: var(--r-sm);
+  display: inline-grid; place-items: center; flex: none;
+  color: var(--label-secondary);
+}
+.btn svg { width: 15px; height: 15px; }
+.sm { width: 24px; height: 24px; }
+.sm svg { width: 14px; height: 14px; }
+@media (hover: hover) { .btn:hover { background: var(--hover); color: var(--label-primary); } }
+.active { background: var(--active); color: var(--label-primary); }

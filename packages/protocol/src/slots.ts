@@ -9,8 +9,6 @@ export const RailBadge = z.discriminatedUnion('kind', [
 ])
 export type RailBadge = z.infer<typeof RailBadge>
 
-// One row per public slot. The schema is the payload a contribution carries;
-// the client half supplies the component for the same (plugin, id).
 export const SLOTS = {
   'shell.overlay': z.object({}),
   'panel.tab': z.object({ label, widthRem: z.number().positive().optional() }),

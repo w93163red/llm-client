@@ -16,7 +16,7 @@ TS=$(date +%Y%m%d-%H%M%S)
 EVID=$EVIDENCE_ROOT/$TS
 SCRATCH=$STATE_DIR/$TS
 mkdir -p "$EVID" "$SCRATCH/data"
-PORT=$(node "$SKILL_DIR/scripts/free-port.mjs")
+PORT=$(node "$SKILL_DIR/scripts/free-port.ts")
 
 cd "$REPO"
 MISHU_DATA_DIR="$SCRATCH/data" MISHU_PORT="$PORT" npm run dev:server >"$EVID/server.log" 2>&1 &

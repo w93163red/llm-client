@@ -1,0 +1,15 @@
+{
+  "name": "legacy-api",
+  "version": "1.0.0",
+  "type": "module",
+  "exports": {
+    ".": "./host.js"
+  },
+  "mishu": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./mishu.patch.yml"
+    },
+    "minHostApi": "0.5"
+  }
+}
