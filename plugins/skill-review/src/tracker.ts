@@ -1,5 +1,4 @@
 import type { TranscriptEvent } from '@mishu/protocol'
-import { REVIEW_DISPLAY } from './prompt.ts'
 
 export type TrackerSignal = 'due' | 'review-ended' | null
 
@@ -43,7 +42,7 @@ export class SessionTracker {
   feed(event: TranscriptEvent, library: string, threshold: number): TrackerSignal {
     switch (event.kind) {
       case 'user':
-        this.#inReview = event.text === REVIEW_DISPLAY
+        this.#inReview = event.origin === 'skill-review'
         if (this.#inReview) this.#count = 0
         return null
       case 'tool.start':

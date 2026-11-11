@@ -232,7 +232,7 @@ export class Reviewer implements SkillReviewService {
     const { library, threshold } = this.#settings
     let signal: TrackerSignal = null
     for (const event of events) {
-      if (event.kind === 'user' && event.text !== REVIEW_DISPLAY && this.#running?.session === id) void this.#cancelRunning(tracker)
+      if (event.kind === 'user' && event.origin !== 'skill-review' && this.#running?.session === id) void this.#cancelRunning(tracker)
       signal = tracker.feed(event, library, threshold) ?? signal
     }
     if (signal === 'due' && this.#eligible(id)) {

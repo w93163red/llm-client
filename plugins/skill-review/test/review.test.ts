@@ -29,7 +29,7 @@ async function newSession(r: Rig): Promise<string> {
   return (await r.sessions.create({ agent: 'fake', cwd: '/work' })).id
 }
 
-const reviewRows = (r: Rig, id: string) => r.sessions.events(id).filter((e) => e.kind === 'user' && e.text === REVIEW_DISPLAY)
+const reviewRows = (r: Rig, id: string) => r.sessions.events(id).filter((e) => e.kind === 'user' && e.origin === 'skill-review')
 
 describe('counting tool calls', () => {
   it('counts every tool call of the session across turns', async () => {
@@ -70,6 +70,16 @@ describe('trigger threshold', () => {
     expect(reviewRows(r, id)).toHaveLength(1)
     expect(reviewRows(r, id)[0]).toMatchObject({ origin: 'skill-review' })
     expect(r.review.toolCalls(id)).toBe(0)
+  })
+
+  it('does not mistake a message the user types with the review heading for a review turn', async () => {
+    const r = await rig()
+    const id = await newSession(r)
+
+    await say(r, id, 'tools 3')
+    await say(r, id, REVIEW_DISPLAY)
+
+    expect(r.review.toolCalls(id)).toBe(3)
   })
 
   it('uses 15 as the default threshold', async () => {
