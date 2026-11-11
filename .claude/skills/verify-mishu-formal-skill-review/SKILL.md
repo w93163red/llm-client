@@ -65,7 +65,7 @@ To tell a real bug from a modeling error, replay the trace against the code, ste
 
 ## Coverage record
 
-Sync commit: `c8ddfb4` (main, "Log the formal-web release"). The covered files are unchanged from `a28074f`, where the sicko-code merge last changed them. At that commit the model describes the code. Move it forward only after you have checked that the model still describes the code at the new commit, and after `npm run verify:formal:skill-review` has passed there.
+Sync commit: `a47cf5a` (main, the sicko-followup merge). The covered files last changed there: the restore condition became `shouldRestoreToolCalls` (the same rule, checked case by case against the old condition) and `SideTurn.cancel` now decides with `Adapter.lostReason`. At that commit the model describes the code. Move it forward only after you have checked that the model still describes the code at the new commit, and after `npm run verify:formal:skill-review` has passed there.
 
 | Model action or operator | Code |
 |---|---|
@@ -75,13 +75,13 @@ Sync commit: `c8ddfb4` (main, "Log the formal-web release"). The covered files a
 | `AfterSnapshot`, `InlinePrompt` | `#execute` after `await snapshot`; `SessionService.prompt` in `plugins/acp-runtime/src/sessions.ts` (busy check through `nextStatus` in `status.ts`, then the user event with origin `skill-review`) |
 | `SideStart`, `SideStartFail` | `#execute` around `await this.#sessions.sideTurn`; `SessionService.sideTurn`, `startSideTurn` in `plugins/acp-runtime/src/side-turn.ts` |
 | `SideFinish` | `#execute` after `await side.done` (`interruption ??= 'agent-cancelled'`) |
-| `Settle`, `RestoresCount`, `LoggedAsRun` | the restore condition at the end of `#execute` (sicko-followup is extracting it into a named function in reviewer.ts; point this row at that function once it lands) and the outcome choice in `Reviewer.#conclude` |
+| `Settle`, `RestoresCount`, `LoggedAsRun` | `shouldRestoreToolCalls` in `plugins/skill-review/src/reviewer.ts`, called at the end of `#execute`, and the outcome choice in `Reviewer.#conclude` |
 | `Finish` | the `.finally` in `#pump` (`#running = null`, then `#pump`) |
 | `UserSend`, `ToolCall`, `TurnEnd`, `TurnFail` | `SessionService.prompt`, `#onUpdate`, `#finishTurn` (idle status), `#failTurn` (error, status `failed`, no idle) |
 | `Update`, `UpdatePump` | `Reviewer.update` (settings assigned after `await mkdir`, `#pump` after `await #persist` and `await onSettings`) |
 | `TimerFire`, `Expire` | the `setTimeout` in `#pump`; `job.queuedAt + idleFallbackMs` |
 | `Close` | `Reviewer.close` (`#closed`, `#stopObserving`, `clearTimeout`, `#cancelSide(#running?.side)`) |
-| `sideCancel` | `SideTurn.cancel` sending `session/cancel`. Its error handling (`Adapter.exitedSoon` at the sync commit, which sicko-followup replaces with a typed closed-state signal) is not modeled; `#cancelSide` reports any rejection |
+| `sideCancel` | `SideTurn.cancel` sending `session/cancel`. Its error handling (`Adapter.lostReason`, which reads the SDK connection's close signal) is not modeled; `#cancelSide` reports any rejection |
 
 A change to any function in this table needs a look at the model, even when the check still passes.
 

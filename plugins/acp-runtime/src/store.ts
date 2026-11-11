@@ -1,8 +1,7 @@
 import { appendFile, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { IsoTime, Session, TranscriptEvent } from '@mishu/protocol'
+import { Session, TranscriptEvent } from '@mishu/protocol'
 import type { EventDraft } from '@mishu/protocol'
-import { z } from 'zod'
 
 const SAFE_ID = /^[A-Za-z0-9_-]+$/
 
@@ -20,22 +19,10 @@ interface Entry {
   readonly listeners: Set<Listener>
 }
 
-const StoredSession = z.looseObject({
-  started: z.boolean().optional(),
-  firstMessageSent: z.boolean().optional(),
-  unseen: z.boolean().optional(),
-  seenAt: IsoTime.optional(),
-  finishedAt: IsoTime.optional(),
-})
-
 function parseStoredSession(raw: unknown): Session {
-  const stored = StoredSession.parse(raw)
-  const unseenByTimes = stored.finishedAt !== undefined && (stored.seenAt === undefined || stored.finishedAt > stored.seenAt)
-  return Session.parse({
-    ...stored,
-    started: stored.started ?? stored.firstMessageSent,
-    unseen: stored.unseen ?? unseenByTimes,
-  })
+  const parsed = Session.strict().safeParse(raw)
+  if (parsed.success) return parsed.data
+  throw new Error(`not a current session file: ${parsed.error.issues.map((issue) => `${issue.path.join('.') || 'file'}: ${issue.message}`).join('; ')}`)
 }
 
 function parseEvents(text: string, path: string): TranscriptEvent[] {

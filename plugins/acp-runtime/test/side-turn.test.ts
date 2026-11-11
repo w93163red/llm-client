@@ -141,7 +141,7 @@ describe('side turns', () => {
       })
       const side = await startSideTurn(adapter, session, { prompt: 'slow', mode: 'fork' }, () => 0)
       live.push({ adapter, side })
-      return { adapter, side }
+      return { adapter, side, sessionId }
     }
 
     it('rejects with an error that is not about the agent being gone', async () => {
@@ -149,6 +149,14 @@ describe('side turns', () => {
       vi.spyOn(adapter.agent, 'notify').mockRejectedValue(new Error('agent rejected the cancel'))
 
       await expect(side.cancel()).rejects.toThrow('agent rejected the cancel')
+    })
+
+    it('ignores a cancel sent the moment a request fails because the agent crashed', async () => {
+      const { adapter, side, sessionId } = await liveSideTurn()
+
+      await expect(adapter.agent.request(methods.agent.session.prompt, { sessionId, prompt: [{ type: 'text', text: 'crash' }] })).rejects.toThrow('ACP connection closed')
+
+      await expect(side.cancel()).resolves.toBeUndefined()
     })
 
     it('ignores a cancel sent after the agent has exited', async () => {

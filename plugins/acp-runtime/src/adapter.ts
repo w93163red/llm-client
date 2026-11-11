@@ -26,12 +26,11 @@ function withTimeout<T>(promise: Promise<T>, ms: number, what: string): Promise<
   })
 }
 
-const EXIT_GRACE_MS = 200
-
 export class Adapter {
   readonly capabilities: AgentCapabilities
   readonly agent: ClientContext
   readonly closed: Promise<string>
+  readonly #connectionClosed: AbortSignal
   readonly #child: ChildProcess
   readonly #sinks: Map<string, SessionSink>
   readonly #updatesBeforeRegistration: Map<string, SessionUpdate[]>
@@ -44,6 +43,7 @@ export class Adapter {
     sinks: Map<string, SessionSink>
     updatesBeforeRegistration: Map<string, SessionUpdate[]>
     closed: Promise<string>
+    connectionClosed: AbortSignal
   }) {
     this.#child = parts.child
     this.agent = parts.agent
@@ -51,6 +51,7 @@ export class Adapter {
     this.#sinks = parts.sinks
     this.#updatesBeforeRegistration = parts.updatesBeforeRegistration
     this.closed = parts.closed
+    this.#connectionClosed = parts.connectionClosed
     void this.closed.then(() => {
       this.#exited = true
     })
@@ -114,6 +115,7 @@ export class Adapter {
         sinks,
         updatesBeforeRegistration,
         closed: Promise.race([exited, connection.closed.then(() => `${entry.command} closed its connection`)]),
+        connectionClosed: connection.signal,
       })
     } catch (error) {
       killGroup(child, 'SIGKILL')
@@ -131,14 +133,10 @@ export class Adapter {
     }
   }
 
-  async exitedSoon(): Promise<string | undefined> {
-    let timer: NodeJS.Timeout | undefined
-    const none = new Promise<undefined>((resolve) => {
-      timer = setTimeout(resolve, EXIT_GRACE_MS, undefined)
-    })
-    return Promise.race([this.closed, none]).finally(() => {
-      clearTimeout(timer)
-    })
+  // The SDK aborts this signal before it rejects any pending request or failed write, so a caller that
+  // sees such a rejection and reads it here finds it already aborted when the connection is the cause.
+  lostReason(): Promise<string> | undefined {
+    return this.#connectionClosed.aborted ? this.closed : undefined
   }
 
   async close(): Promise<void> {
