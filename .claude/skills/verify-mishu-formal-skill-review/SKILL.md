@@ -65,7 +65,7 @@ To tell a real bug from a modeling error, replay the trace against the code, ste
 
 ## Coverage record
 
-Sync commit: `a28074f` (main, "Log the sicko-code release"). At that commit the model describes the code. Move it forward only after you have checked that the model still describes the code at the new commit, and after `npm run verify:formal:skill-review` has passed there.
+Sync commit: `c8ddfb4` (main, "Log the formal-web release"). The covered files are unchanged from `a28074f`, where the sicko-code merge last changed them. At that commit the model describes the code. Move it forward only after you have checked that the model still describes the code at the new commit, and after `npm run verify:formal:skill-review` has passed there.
 
 | Model action or operator | Code |
 |---|---|
