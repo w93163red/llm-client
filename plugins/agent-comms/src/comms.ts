@@ -4,7 +4,7 @@ import { AgentId, SessionId } from '@mishu/protocol'
 import type { AgentInfo, CommsMessage, SessionView, TeamNode, TranscriptEvent } from '@mishu/protocol'
 import { MessageQueue } from './queue.ts'
 import { buildTeams, callerAndChildren, depthOf, isDeliverable, MAX_DEPTH } from './team.ts'
-import type { AllowPolicy, Delegated } from './team.ts'
+import type { AllowPolicy } from './team.ts'
 
 export const DEFAULT_TIMEOUT_SECONDS = 600
 export const MAX_TIMEOUT_SECONDS = 3600
@@ -84,7 +84,6 @@ export class Comms {
   readonly #allow: AllowPolicy
   readonly #queue: MessageQueue
   readonly #delivering = new Set<string>()
-  readonly #delegations = new Map<string, Delegated>()
   readonly #now: () => string
   readonly #stopStatus: () => void
   #disposed = false
@@ -112,7 +111,7 @@ export class Comms {
   }
 
   teams(): TeamNode[] {
-    return buildTeams(this.#sessions.list(), this.#delegations)
+    return buildTeams(this.#sessions.list())
   }
 
   async handoff(callerId: string, request: HandoffRequest, signal: AbortSignal): Promise<ToolOutcome> {
@@ -197,15 +196,17 @@ export class Comms {
     try {
       const child = await this.#sessions.create(
         { agent: agent.data, cwd: request.cwd ?? caller.cwd, title: `${mode === 'handoff' ? 'Handoff' : 'Assignment'}: ${oneLine(request.prompt, 48)}` },
-        { parent: SessionId.parse(callerId) },
+        { parent: SessionId.parse(callerId), delegation: { via: mode, prompt: request.prompt } },
       )
       const baseline = this.#sessions.lastSeq(child.id)
       const turn = await this.#sessions.prompt(child.id, frameTask(caller, request.prompt, mode))
-      this.#delegations.set(child.id, { via: mode, prompt: request.prompt })
-      void turn.done.then(() => {
-        this.#delegations.set(child.id, { via: mode, prompt: request.prompt, endedAt: this.#now() })
-      })
-      return { child, turn, baseline }
+      // A rejected turn promise is a failed turn: without this the child never gets endedAt and an assign never reports back.
+      const done = turn.done.then(
+        (outcome) => outcome,
+        (error: unknown): TurnResult => ({ kind: 'failed', message: error instanceof Error ? error.message : String(error) }),
+      )
+      void done.then(() => { this.#sessions.endDelegation(child.id) })
+      return { child, turn: { done }, baseline }
     } catch (error) {
       if (error instanceof SessionError) return refused(`could not start ${agent.data}: ${error.message}`)
       throw error

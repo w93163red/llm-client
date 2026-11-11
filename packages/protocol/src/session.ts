@@ -30,6 +30,16 @@ export const SessionUsage = z.object({
 })
 export type SessionUsage = z.infer<typeof SessionUsage>
 
+export const DelegationKind = z.enum(['handoff', 'assign'])
+export type DelegationKind = z.infer<typeof DelegationKind>
+
+export const Delegation = z.object({
+  via: DelegationKind,
+  prompt: z.string(),
+  endedAt: IsoTime.optional(),
+})
+export type Delegation = z.infer<typeof Delegation>
+
 export const Session = z.object({
   id: SessionId,
   agent: AgentId,
@@ -50,6 +60,7 @@ export const Session = z.object({
   seenAt: IsoTime.optional(),
   archivedAt: IsoTime.nullable(),
   parent: SessionId.optional(),
+  delegation: Delegation.optional(),
   createdAt: IsoTime,
   updatedAt: IsoTime,
 })

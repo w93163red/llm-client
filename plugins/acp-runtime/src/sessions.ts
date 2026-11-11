@@ -7,6 +7,7 @@ import type {
   AgentId,
   ApiErrorCode,
   CreateSessionRequest,
+  Delegation,
   EventDraft,
   LiveStatus,
   PermissionOptionKind,
@@ -69,6 +70,7 @@ export interface SessionServiceOptions {
 
 export interface CreateOptions {
   readonly parent?: SessionId
+  readonly delegation?: Pick<Delegation, 'via' | 'prompt'>
 }
 
 export type StatusListener = (id: string, status: LiveStatus) => void
@@ -162,6 +164,7 @@ export class SessionService {
       gone: false,
       archivedAt: null,
       ...(options.parent ? { parent: options.parent } : {}),
+      ...(options.delegation ? { delegation: options.delegation } : {}),
       createdAt: now,
       updatedAt: now,
     }
@@ -199,6 +202,11 @@ export class SessionService {
     this.#turns.add(done)
     void done.finally(() => this.#turns.delete(done))
     return { done }
+  }
+
+  endDelegation(id: string): void {
+    const delegation = this.#store.get(id)?.delegation
+    if (delegation && delegation.endedAt === undefined) this.#update(id, { delegation: { ...delegation, endedAt: this.#iso() } })
   }
 
   async sideTurn(id: string, options: SideTurnOptions): Promise<SideTurn> {
