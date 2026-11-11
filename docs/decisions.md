@@ -467,7 +467,24 @@ Branch `tidy-app`, worktree `~/.worktrees/llm-client-tidy-app`, cut from main at
 | 02:33 | F4 | With the frame reworded, the old match fails two tests and the new one fails only the exact-text test |
 | 02:34 | F5 | Skipping the lifeline close turns the new Go test red; `go test -count=1 -race ./...` five times green, no `supervisor.test` left |
 | 02:35 | F6 | 10 consecutive `real-handoff` runs pass. The flake did not reproduce on the old scenario in 20 runs here, including 10 with 8 busy processes |
-| 02:40 | Sicko | Applied: five comments deleted, the two page handlers renamed. Not applied (pure design, would need another round; belongs to narrow-cancel, which owns side-turn.ts): replace the `.catch` in `SideTurn.cancel` with a closed-state check on the adapter. The failure happens in the window where the process has exited but the connection has not yet noticed, so a closed flag would not close the race |
+| 02:40 | Sicko | Applied: five comments deleted, the two page handlers renamed. Not applied (pure design, would need another round): replace the `.catch` in `SideTurn.cancel` with a closed-state check on the adapter. The failure happens in the window where the process has exited but the connection has not yet noticed, so a closed flag would not close the race |
+
+## Narrow-cancel workstream
+
+### Decisions
+| ID | Decision | Why | Rejected |
+|---|---|---|---|
+| N1 | `SideTurn.cancel` ignores a failed notify only when the error says the agent is gone: name `AbortError`, message `ACP connection closed`, or code `EPIPE` or `ERR_STREAM_PREMATURE_CLOSE`. Any other error rejects the returned promise. | Observed on a killed fake agent (60 rounds, notify at 0 to 45 ms after close): 174 `Error: ACP connection closed` and 3 `EPIPE`. F1 recorded `AbortError` and `ERR_STREAM_PREMATURE_CLOSE`. Stream codes nobody observed stay out of the set, because each one widens what `cancel` hides. | A closed flag on the adapter (F1 shows the process can exit before the connection notices). Matching on message text alone. |
+| N2 | `Reviewer` calls cancel through `#cancelSide`, which reports a rejection once through `onProblem`. | `Reviewer.close` and `#cancelRunning` call `cancel` without awaiting, so a rejection would be an unhandled rejection that ends the process. `onProblem` is how the reviewer already reports other agent errors. | Pass a logger into `startSideTurn` (new parameter on shared code). |
+
+### Log
+| Time | Unit | Result |
+|---|---|---|
+| 02:44 | N1 | Hand breaks on `side-turn.ts`: swallow all errors, return false for every error, drop the `AbortError` test, drop the message test, drop the code test. Each turns at least one side-turn test red |
+| 02:45 | N2 | Replacing the report with a rethrow turns the new review test red |
+| 02:58 | Loop | `review.test.ts` fork-cancel test, 150 runs with 12 busy loops: 150 green, 0 unhandled errors, 0 stream-closed errors |
+| 02:55 | Proof | `verify-mishu-skill-review` fork mode, 9 PASS, 0 FAIL. Evidence `.work/verify-evidence/skill-review/20261111-025409`, checksums verified, 0 unhandled rejections in the server log |
+| 03:05 | Sicko | All six findings applied: comment reworded, two unobserved stream codes removed, the SDK message named as a constant, `errorText` shared in the reviewer, mock and process cleanup moved into `afterEach`, spy renamed `consoleError` |
 
 ## Sicko-tooling workstream
 

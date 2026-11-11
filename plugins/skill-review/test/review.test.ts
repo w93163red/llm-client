@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { REVIEW_DISPLAY } from '../src/index.ts'
 import { pause, removeDir, seedSession, startRig, tempDir, waitFor, writeText } from './helpers.ts'
 import type { Rig } from './helpers.ts'
@@ -9,6 +9,7 @@ const rigs: Rig[] = []
 const dirs: string[] = []
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   for (const rig of rigs.splice(0)) await rig.stop()
   for (const dir of dirs.splice(0)) await removeDir(dir)
 })
@@ -268,6 +269,29 @@ describe('inline or fork', () => {
 
     await waitFor(() => r.review.log().length === 2, 'the review after the cancel')
     expect(r.review.log()[1]).toMatchObject({ outcome: { kind: 'saved', skills: ['a'] }, toolCalls: 3 })
+  })
+})
+
+describe('a cancel the agent refuses', () => {
+  it('is reported as a problem and does not become an unhandled rejection', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const r = await rig({ fork: true, reviewDelayMs: 600 })
+    const sideTurn = r.sessions.sideTurn.bind(r.sessions)
+    vi.spyOn(r.sessions, 'sideTurn').mockImplementation(async (id, options) => ({
+      ...(await sideTurn(id, options)),
+      cancel: () => Promise.reject(new Error('agent refused the cancel')),
+    }))
+    await r.review.update({ threshold: 2, style: 'fork', waitUntilIdle: false })
+    await r.plan([{ path: join(r.library, 'a', 'SKILL.md'), content: 'x\n' }])
+    const id = await newSession(r)
+
+    await say(r, id, 'tools 3')
+    await waitFor(() => r.review.state().running === id, 'the review to start')
+    await say(r, id, 'pong')
+
+    await waitFor(() => consoleError.mock.calls.length > 0, 'the problem report')
+    expect(consoleError).toHaveBeenCalledWith('skill-review: could not cancel the review: agent refused the cancel')
+    await waitFor(() => r.review.log().length === 1, 'the uncancelled review to end')
   })
 })
 
