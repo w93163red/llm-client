@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { REVIEW_DISPLAY } from '../src/index.ts'
+import { REVIEW_DISPLAY } from '../src/prompt.ts'
 import { pause, removeDir, seedSession, startRig, tempDir, waitFor, writeText } from './helpers.ts'
 import type { Rig } from './helpers.ts'
 
@@ -272,6 +272,22 @@ describe('inline or fork', () => {
   })
 })
 
+describe('a review the agent cancelled itself', () => {
+  it('logs it as cancelled and counts its tool calls again at the next turn end', async () => {
+    const r = await rig({ fork: true, reviewRefuses: true })
+    await r.review.update({ threshold: 2, style: 'fork', waitUntilIdle: false })
+    const id = await newSession(r)
+
+    await say(r, id, 'tools 3')
+    await waitFor(() => r.review.log().length === 1, 'the refused review')
+    expect(r.review.log()[0]).toMatchObject({ outcome: { kind: 'cancelled' }, toolCalls: 3 })
+
+    await say(r, id, 'pong')
+    await waitFor(() => r.review.log().length === 2, 'the review after the refusal')
+    expect(r.review.log()[1]).toMatchObject({ outcome: { kind: 'cancelled' }, toolCalls: 3 })
+  })
+})
+
 describe('a cancel the agent refuses', () => {
   it('is reported as a problem and does not become an unhandled rejection', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
@@ -291,7 +307,8 @@ describe('a cancel the agent refuses', () => {
 
     await waitFor(() => consoleError.mock.calls.length > 0, 'the problem report')
     expect(consoleError).toHaveBeenCalledWith('skill-review: could not cancel the review: agent refused the cancel')
-    await waitFor(() => r.review.log().length === 1, 'the uncancelled review to end')
+    await waitFor(() => r.review.log().length === 2, 'the uncancelled review and the one the user message made due')
+    expect(r.review.log().map((entry) => entry.outcome.kind)).toEqual(['cancelled', 'nothing'])
   })
 })
 

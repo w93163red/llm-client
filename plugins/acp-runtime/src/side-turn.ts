@@ -28,15 +28,6 @@ export interface SideTurn {
   cancel(): Promise<void>
 }
 
-const AGENT_GONE_CODES = new Set(['EPIPE', 'ERR_STREAM_PREMATURE_CLOSE'])
-const ACP_CLOSED_MESSAGE = 'ACP connection closed'
-
-function agentGone(error: unknown): boolean {
-  if (!(error instanceof Error)) return false
-  const { code } = error as NodeJS.ErrnoException
-  return error.name === 'AbortError' || error.message === ACP_CLOSED_MESSAGE || (code !== undefined && AGENT_GONE_CODES.has(code))
-}
-
 const FORK_METHOD = 'session/fork'
 const ForkResponse = z.object({ sessionId: z.string().min(1) })
 
@@ -101,8 +92,8 @@ export async function startSideTurn(adapter: Adapter, session: Session, options:
     events,
     done,
     cancel: () =>
-      adapter.agent.notify(methods.agent.session.cancel, { sessionId: sideId }).catch((error: unknown) => {
-        if (!agentGone(error)) throw error
+      adapter.agent.notify(methods.agent.session.cancel, { sessionId: sideId }).catch(async (error: unknown) => {
+        if ((await adapter.exitedSoon()) === undefined) throw error
       }),
   }
 }

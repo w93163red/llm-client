@@ -58,7 +58,7 @@ describe('prompting a fake agent session', () => {
     expect(events.find((e) => e.kind === 'assistant')).toMatchObject({ text: 'pong' })
     expect(events.at(-1)).toMatchObject({ kind: 'status', status: { state: 'idle', stopReason: 'end_turn' } })
     expect(events.map((e) => e.seq)).toEqual([1, 2, 3, 4, 5, 6, 7])
-    expect(sessions.get(id)).toMatchObject({ status: 'idle', agent: 'fake', firstMessageSent: true, usage: { used: 120, size: 200000 } })
+    expect(sessions.get(id)).toMatchObject({ status: 'idle', agent: 'fake', started: true, usage: { used: 120, size: 200000 } })
   })
 
   it('refuses a second prompt while one runs', async () => {

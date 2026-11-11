@@ -15,7 +15,7 @@ export interface CommsState {
   teams(): TeamNode[]
 }
 
-export const AgentCommsService = defineService<CommsState>('agentComms')
+export const AgentCommsService = defineService('agentComms', (value): value is CommsState => value instanceof Comms)
 
 export interface AgentCommsOptions {
   readonly allow?: AllowPolicy

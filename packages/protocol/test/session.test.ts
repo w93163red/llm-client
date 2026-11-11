@@ -11,7 +11,8 @@ const base = {
   config: {},
   title: 'New session',
   titleLocked: false,
-  firstMessageSent: false,
+  started: false,
+  unseen: false,
   unsent: [],
   gone: false,
   archivedAt: null,
@@ -20,12 +21,12 @@ const base = {
 }
 
 describe('Session', () => {
-  it('keeps finishedAt and seenAt when present', () => {
-    const parsed = Session.parse({ ...base, finishedAt: '2026-11-10T22:42:00.000Z', seenAt: '2026-11-10T22:41:30.000Z' })
-    expect([parsed.finishedAt, parsed.seenAt]).toEqual(['2026-11-10T22:42:00.000Z', '2026-11-10T22:41:30.000Z'])
+  it('keeps finishedAt and unseen when present', () => {
+    const parsed = Session.parse({ ...base, finishedAt: '2026-11-10T22:42:00.000Z', unseen: true })
+    expect([parsed.finishedAt, parsed.unseen]).toEqual(['2026-11-10T22:42:00.000Z', true])
   })
 
-  it('accepts a record without them', () => {
+  it('accepts a record without finishedAt', () => {
     expect(Session.parse(base).finishedAt).toBeUndefined()
   })
 

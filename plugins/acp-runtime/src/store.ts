@@ -1,7 +1,8 @@
 import { appendFile, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { Session, TranscriptEvent } from '@mishu/protocol'
+import { IsoTime, Session, TranscriptEvent } from '@mishu/protocol'
 import type { EventDraft } from '@mishu/protocol'
+import { z } from 'zod'
 
 const SAFE_ID = /^[A-Za-z0-9_-]+$/
 
@@ -17,6 +18,24 @@ interface Entry {
   session: Session
   events: TranscriptEvent[]
   readonly listeners: Set<Listener>
+}
+
+const StoredSession = z.looseObject({
+  started: z.boolean().optional(),
+  firstMessageSent: z.boolean().optional(),
+  unseen: z.boolean().optional(),
+  seenAt: IsoTime.optional(),
+  finishedAt: IsoTime.optional(),
+})
+
+function parseStoredSession(raw: unknown): Session {
+  const stored = StoredSession.parse(raw)
+  const unseenByTimes = stored.finishedAt !== undefined && (stored.seenAt === undefined || stored.finishedAt > stored.seenAt)
+  return Session.parse({
+    ...stored,
+    started: stored.started ?? stored.firstMessageSent,
+    unseen: stored.unseen ?? unseenByTimes,
+  })
 }
 
 function parseEvents(text: string, path: string): TranscriptEvent[] {
@@ -57,7 +76,7 @@ export class SessionStore {
       if (!name.endsWith('.json')) continue
       const path = join(store.#dir, name)
       try {
-        const session = Session.parse(JSON.parse(await readFile(path, 'utf8')))
+        const session = parseStoredSession(JSON.parse(await readFile(path, 'utf8')))
         let events: TranscriptEvent[] = []
         try {
           events = parseEvents(await readFile(store.#eventsPath(session.id), 'utf8'), store.#eventsPath(session.id))

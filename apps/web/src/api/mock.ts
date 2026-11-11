@@ -126,7 +126,7 @@ export function createMockApi(clock: MockClock = realClock): Api {
     return {
       ...m.base,
       title: m.title,
-      firstMessageSent: m.events.some((event) => event.kind === 'user'),
+      started: m.events.some((event) => event.kind === 'user'),
       updatedAt: last?.ts ?? m.base.updatedAt,
       status: liveStatus(m),
       unseen: m.unseen,
@@ -274,7 +274,8 @@ function newSession(id: string, agent: AgentId, cwd: string, title: string, now:
     config: {},
     title,
     titleLocked: false,
-    firstMessageSent: false,
+    started: false,
+    unseen: false,
     unsent: [],
     gone: false,
     archivedAt: null,
