@@ -11,11 +11,13 @@ import { useNow } from '../state/useNow.ts'
 import { useTheme } from '../state/theme.ts'
 import { useComms } from '../state/useComms.ts'
 import { useConversation } from '../state/useConversation.ts'
+import { useReviewLog } from '../state/useReviewLog.ts'
 import { useSlot } from '../state/useSlot.ts'
 import { Conversation } from './Conversation.tsx'
 import { MainHeader } from './MainHeader.tsx'
 import { NewSession } from './NewSession.tsx'
 import { Rail } from './Rail.tsx'
+import { SettingsDialog } from './settings/SettingsDialog.tsx'
 import { Sidebar } from './Sidebar.tsx'
 import { SidePanel } from './SidePanel.tsx'
 import { BUILTIN_PANEL_TABS, WidgetSlot } from './slots.tsx'
@@ -29,13 +31,14 @@ export function App({ api }: { api: Api }) {
   const { sessions, loaded, error, refresh } = useSessions(api)
   const now = useNow(1000)
   const widgets = useSlot(api, 'sessions.widget', NO_ENTRIES)
-  const { route, select, startNew } = useRoute()
+  const { route, settings, select, startNew, openSettings, closeSettings } = useRoute()
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [panelOpen, setPanelOpen] = useState(true)
   const [panelTab, setPanelTab] = useState('core/shells')
   const panelTabs = useSlot(api, 'panel.tab', BUILTIN_PANEL_TABS)
   const childrenSlot = useSlot(api, 'sessions.children', NO_ENTRIES)
   const opensOnChip = childrenSlot[0]?.payload['opens']
+  const settingsSections = useSlot(api, 'settings.section', NO_ENTRIES)
 
   const creating = route.kind === 'new' || (route.kind === 'none' && loaded && sessions.length === 0)
   const selected: SessionView | null = creating
@@ -45,6 +48,7 @@ export function App({ api }: { api: Api }) {
       : defaultSession(sessions)
 
   const conversation = useConversation(api, selected?.id ?? null)
+  const reviews = useReviewLog(api, selected?.id ?? null)
 
   const markSeen = selected?.unseen === true ? selected.id : null
   useEffect(() => {
@@ -97,7 +101,7 @@ export function App({ api }: { api: Api }) {
   return (
     <ApiProvider api={api}>
       <div className={cx(styles['app'], !sidebarOpen && styles['noSidebar'], !(panelOpen && selected !== null) && styles['noPanel'])}>
-        <Rail theme={theme} onCycleTheme={cycleTheme} />
+        <Rail theme={theme} onCycleTheme={cycleTheme} settingsOpen={settings !== null} onOpenSettings={openSettings} />
         <Sidebar
           sessions={sessions}
           error={error}
@@ -133,6 +137,7 @@ export function App({ api }: { api: Api }) {
               state={conversation}
               now={now}
               childOf={childOf}
+              reviews={reviews}
               onOpenShells={() => { showTab('core/shells') }}
               onSend={send}
               onStop={stop}
@@ -152,6 +157,7 @@ export function App({ api }: { api: Api }) {
             onClose={() => { setPanelOpen(false) }}
           />
         )}
+        {settings !== null && <SettingsDialog entries={settingsSections} route={settings} onClose={closeSettings} />}
       </div>
     </ApiProvider>
   )

@@ -13,7 +13,7 @@ export const SLOTS = {
   'shell.overlay': z.object({}),
   'panel.tab': z.object({ label, widthRem: z.number().positive().optional() }),
   'sessions.widget': z.object({}),
-  'settings.section': z.object({}),
+  'settings.section': z.looseObject({}),
   'rail.entry': z.object({ label, icon: z.string().min(1), badge: RailBadge.optional() }),
   'sidebar.tab': z.object({ label }),
   'agents.view': z.object({ label, takes: z.literal('list').optional() }),

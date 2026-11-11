@@ -32,8 +32,8 @@ cd "$repo"
 set -m
 case "$mode" in
   mock) MISHU_WEB_PORT=$port npm run dev:web >"$dir/dev.log" 2>&1 & ;;
-  real) MISHU_WEB_PORT=$port MISHU_PORT=$api_port MISHU_DATA_DIR=$dir/data npm run dev >"$dir/dev.log" 2>&1 & ;;
-  built) MISHU_DEV_FAKE_AGENT=1 MISHU_PORT=$port MISHU_DATA_DIR=$dir/data npm run start >"$dir/dev.log" 2>&1 & ;;
+  real) MISHU_FAKE_REVIEW_PLAN=$dir/plan.json MISHU_WEB_PORT=$port MISHU_PORT=$api_port MISHU_DATA_DIR=$dir/data npm run dev >"$dir/dev.log" 2>&1 & ;;
+  built) MISHU_FAKE_REVIEW_PLAN=$dir/plan.json MISHU_DEV_FAKE_AGENT=1 MISHU_PORT=$port MISHU_DATA_DIR=$dir/data npm run start >"$dir/dev.log" 2>&1 & ;;
 esac
 pid=$!
 set +m
@@ -49,7 +49,7 @@ if ! curl -fs "http://127.0.0.1:$port/" >/dev/null 2>&1; then
 fi
 
 lan=$(ipconfig getifaddr en0 2>/dev/null || echo "")
-printf '{"pid":%s,"port":%s,"apiPort":%s,"mode":"%s","repo":"%s","lan":"%s","workspace":"%s"}\n' "$pid" "$port" "$api_port" "$mode" "$repo" "$lan" "$dir/workspace" >"$dir/run.json"
+printf '{"pid":%s,"port":%s,"apiPort":%s,"mode":"%s","repo":"%s","lan":"%s","workspace":"%s","data":"%s","plan":"%s"}\n' "$pid" "$port" "$api_port" "$mode" "$repo" "$lan" "$dir/workspace" "$dir/data" "$dir/plan.json" >"$dir/run.json"
 query=""
 [ "$mode" = mock ] && query="?mock=1"
 echo "local http://127.0.0.1:$port/$query" >&2

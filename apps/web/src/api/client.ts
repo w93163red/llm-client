@@ -1,5 +1,7 @@
 import { AgentsResponse, ApiError, CommsMessagesResponse, CommsTeamsResponse, SessionsResponse, SessionView, SlotResponse, TranscriptEvent } from '@mishu/protocol'
-import type { AgentInfo, ApiErrorCode, CommsMessage, TeamNode, CreateSessionRequest, PermissionAnswerRequest, SlotEntryView, SlotName } from '@mishu/protocol'
+import { createHttpSkillReviewApi } from './skill-review.ts'
+import type { SkillReviewApi } from './skill-review.ts'
+import type { AgentInfo, ApiErrorCode, CommsMessage, CreateSessionRequest, PermissionAnswerRequest, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
 
 export interface EventStreamHandlers {
   onEvent(event: TranscriptEvent): void
@@ -19,6 +21,7 @@ export interface Api {
   slot(name: SlotName): Promise<SlotEntryView[]>
   commsTeams(): Promise<TeamNode[]>
   commsMessages(sessionId: string): Promise<CommsMessage[]>
+  skillReview: SkillReviewApi
   openEvents(sessionId: string, handlers: EventStreamHandlers): () => void
 }
 
@@ -72,6 +75,7 @@ export function createHttpApi(): Api {
     slot: async (name) => SlotResponse.parse(await send(`/api/slots/${name}`, 'GET')).entries,
     commsTeams: async () => CommsTeamsResponse.parse(await send('/api/comms/teams', 'GET')).teams,
     commsMessages: async (id) => CommsMessagesResponse.parse(await send(`/api/comms/messages?session=${encodeURIComponent(id)}`, 'GET')).messages,
+    skillReview: createHttpSkillReviewApi(send),
     openEvents(id, handlers) {
       const source = new EventSource(sessionPath(id, 'events'))
       source.addEventListener('message', (message: MessageEvent<string>) => {

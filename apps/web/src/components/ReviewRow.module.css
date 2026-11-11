@@ -1,0 +1,8 @@
+.row {
+  display: flex; align-items: center; gap: 6px; margin: 12px 0; font-size: 12px; line-height: 18px; color: var(--label-tertiary);
+}
+.row svg { width: 13px; height: 13px; color: var(--label-caption); }
+.skill {
+  font: 11.5px/18px var(--font-mono); color: var(--link); text-decoration: none;
+}
+.skill:hover { text-decoration: underline; }

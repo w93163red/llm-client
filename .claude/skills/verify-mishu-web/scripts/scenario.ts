@@ -5,6 +5,8 @@ import type { Page } from './cdp.ts'
 export interface RunInfo {
   mode: 'mock' | 'real' | 'built'
   workspace: string
+  data: string
+  plan: string
 }
 
 export interface ScenarioContext {
@@ -102,3 +104,9 @@ export function activeChildrenOf(page: Page, parentTitle: string): Promise<Activ
 }
 
 export const parentRow = (parentId: string) => `[data-testid="session-row"][data-session-id="${parentId}"]`
+
+export async function sendFromComposer(page: Page, text: string): Promise<void> {
+  await page.type('textarea[aria-label="Message"]', text)
+  await page.waitFor('!document.querySelector("[data-testid=send-button]").disabled')
+  await page.click('[data-testid="send-button"]')
+}

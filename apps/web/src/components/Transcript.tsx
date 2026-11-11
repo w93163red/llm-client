@@ -1,27 +1,31 @@
 import { useEffect, useRef } from 'react'
 import type { AgentId } from '@mishu/protocol'
 import { backgroundShells, isRunning } from '../conversation/derive.ts'
-import type { Block, ConversationState } from '../conversation/reducer.ts'
+import type { ConversationState } from '../conversation/reducer.ts'
+import { REVIEW_TURN_TEXT, withReviews } from '../conversation/reviews.ts'
+import type { TimelineBlock } from '../conversation/reviews.ts'
+import type { ReviewLogEntry } from '../api/skill-review.ts'
 import { formatClock } from '../lib/format.ts'
 import { cx } from '../lib/cx.ts'
 import { Markdown } from './Markdown.tsx'
 import { PlanRow } from './PlanRow.tsx'
 import { ReasoningRow } from './ReasoningRow.tsx'
+import { ReviewMarker, ReviewRow } from './ReviewRow.tsx'
 import { ToolRow } from './ToolRow.tsx'
 import type { ChildLink } from './ToolRow.tsx'
 import { WorkingRow } from './WorkingRow.tsx'
 import styles from './Transcript.module.css'
 
-type ProcessBlock = Exclude<Block, { type: 'user' | 'assistant' | 'error' }>
+type ProcessBlock = Exclude<TimelineBlock, { type: 'user' | 'assistant' | 'error' | 'review' }>
 
 type Segment =
-  | { kind: 'block'; block: Exclude<Block, ProcessBlock> }
+  | { kind: 'block'; block: Exclude<TimelineBlock, ProcessBlock> }
   | { kind: 'process'; blocks: ProcessBlock[] }
 
-export function segmentBlocks(blocks: readonly Block[]): Segment[] {
+export function segmentBlocks(blocks: readonly TimelineBlock[]): Segment[] {
   const segments: Segment[] = []
   for (const block of blocks) {
-    if (block.type === 'user' || block.type === 'assistant' || block.type === 'error') {
+    if (block.type === 'user' || block.type === 'assistant' || block.type === 'error' || block.type === 'review') {
       segments.push({ kind: 'block', block })
       continue
     }
@@ -39,10 +43,13 @@ export interface TranscriptProps {
   agent: AgentId
   now: number
   childOf?: ((toolCallId: string) => ChildLink | undefined) | undefined
+  reviews?: readonly ReviewLogEntry[] | undefined
   onOpenShells: () => void
 }
 
-export function Transcript({ state, agent, now, childOf, onOpenShells }: TranscriptProps) {
+const NO_REVIEWS: readonly ReviewLogEntry[] = []
+
+export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, onOpenShells }: TranscriptProps) {
   const scroller = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
 
@@ -58,7 +65,7 @@ export function Transcript({ state, agent, now, childOf, onOpenShells }: Transcr
 
   const waiting = new Set(state.permissions.map((permission) => permission.toolCallId))
   const runningShells = backgroundShells(state.blocks).filter(isRunning).length
-  const segments = segmentBlocks(state.blocks)
+  const segments = segmentBlocks(withReviews(state.blocks, state.turnEnds, reviews))
 
   return (
     <div ref={scroller} className={cx(styles['scroller'], 'scroll')} data-testid="transcript" onScroll={onScroll}>
@@ -78,6 +85,8 @@ export function Transcript({ state, agent, now, childOf, onOpenShells }: Transcr
             )
           }
           const { block } = segment
+          if (block.type === 'review') return <ReviewRow key={block.entry.id} entry={block.entry} />
+          if (block.type === 'user' && block.text === REVIEW_TURN_TEXT) return <ReviewMarker key={block.id} text={block.text} />
           if (block.type === 'user') {
             return (
               <div key={block.id} className={styles['turn']}>
