@@ -31,7 +31,6 @@ export interface SideTurn {
 const AGENT_GONE_CODES = new Set(['EPIPE', 'ERR_STREAM_PREMATURE_CLOSE'])
 const ACP_CLOSED_MESSAGE = 'ACP connection closed'
 
-// Writing to an agent that has already exited rejects with an untyped SDK close error or a Node stream error, never a typed ACP error.
 function agentGone(error: unknown): boolean {
   if (!(error instanceof Error)) return false
   const { code } = error as NodeJS.ErrnoException
