@@ -1,14 +1,22 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { agent, methods, RequestError } from '@agentclientprotocol/sdk'
-import type { AgentApp, AgentContext, ContentBlock, PermissionOption, PermissionOptionKind, SessionConfigOption, SessionUpdate, StopReason } from '@agentclientprotocol/sdk'
+import type { AgentApp, AgentContext, ContentBlock, PermissionOption, PermissionOptionKind, SessionCapabilities, SessionConfigOption, SessionUpdate, StopReason } from '@agentclientprotocol/sdk'
+import { z } from 'zod'
 
 export interface FakeAgentOptions {
   readonly stateDir?: string
   readonly slowChunks?: number
   readonly slowChunkMs?: number
+  readonly fork?: boolean
+  readonly reviewPlanFile?: string
+  readonly reviewDelayMs?: number
 }
+
+const ForkParams = z.object({ sessionId: z.string().min(1), cwd: z.string().min(1) })
+
+const FORK_CAPABILITY = { fork: {} } as SessionCapabilities
 
 const MODELS = ['fake-fast', 'fake-smart'] as const
 const DEFAULT_MODEL = 'fake-fast'
@@ -27,6 +35,20 @@ interface Stored {
 
 interface Live extends Stored {
   turn: AbortController | null
+}
+
+interface PlannedWrite {
+  readonly path: string
+  readonly content: string
+}
+
+function readPlan(file: string | undefined): PlannedWrite[] {
+  if (file === undefined) return []
+  try {
+    return JSON.parse(readFileSync(file, 'utf8')) as PlannedWrite[]
+  } catch {
+    return []
+  }
 }
 
 function modelOption(current: string): SessionConfigOption {
@@ -63,7 +85,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
-  const { stateDir, slowChunks = 10, slowChunkMs = 200 } = options
+  const { stateDir, slowChunks = 10, slowChunkMs = 200, fork = false, reviewPlanFile, reviewDelayMs = 0 } = options
   const sessions = new Map<string, Live>()
   if (stateDir) mkdirSync(stateDir, { recursive: true })
 
@@ -153,10 +175,49 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     return 'end_turn'
   }
 
+  async function writeFile(client: AgentContext, sessionId: string, path: string, content: string): Promise<void> {
+    const toolCallId = `t-${randomUUID()}`
+    await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId, title: `Write ${path}`, kind: 'edit', status: 'in_progress', rawInput: { file_path: path } }, true)
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, content)
+    await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', rawOutput: `wrote ${path}` }, true)
+  }
+
+  async function runSteps(client: AgentContext, sessionId: string, count: number): Promise<void> {
+    for (let i = 1; i <= count; i++) {
+      const toolCallId = `t-${randomUUID()}`
+      await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId, title: `Run step ${String(i)}`, kind: 'execute', status: 'in_progress', rawInput: { command: `step ${String(i)}` } }, true)
+      await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', rawOutput: `step ${String(i)} ok` }, true)
+    }
+  }
+
+  async function reviewFlow(client: AgentContext, sessionId: string, signal: AbortSignal): Promise<StopReason> {
+    await sleep(reviewDelayMs, signal)
+    if (signal.aborted) return 'cancelled'
+    const plan = readPlan(reviewPlanFile)
+    for (const { path, content } of plan) await writeFile(client, sessionId, path, content)
+    await say(client, sessionId, plan.length === 0 ? 'Nothing worth saving.' : `Saved ${String(plan.length)} skill file(s).`)
+    return 'end_turn'
+  }
+
+  async function scriptedFlow(client: AgentContext, sessionId: string, text: string): Promise<boolean> {
+    const steps = /\btools (\d+)\b/.exec(text)
+    const skill = /\bwriteskill (\S+)/.exec(text)
+    if (!steps && !skill) return false
+    if (steps) await runSteps(client, sessionId, Number(steps[1]))
+    if (skill?.[1]) await writeFile(client, sessionId, skill[1], '---\nname: written-by-fake\n---\nbody\n')
+    await say(client, sessionId, 'scripted')
+    return true
+  }
+
   async function runPrompt(client: AgentContext, sessionId: string, text: string, signal: AbortSignal): Promise<StopReason> {
     const lower = text.toLowerCase()
     const session = find(sessionId)
     if (lower.includes('crash')) process.exit(3)
+    if (text.includes('[skill-review]')) {
+      return reviewFlow(client, sessionId, signal)
+    }
+    if (await scriptedFlow(client, sessionId, text)) return 'end_turn'
     if (lower.includes('title')) {
       await emit(client, sessionId, { sessionUpdate: 'session_info_update', title: 'Fake title' }, false)
       await say(client, sessionId, 'titled')
@@ -205,7 +266,11 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     .onRequest(methods.agent.initialize, () => ({
       protocolVersion: 1,
       agentInfo: { name: 'mishu-fake-agent', version: '0.0.0' },
-      agentCapabilities: { loadSession: true, promptCapabilities: { image: false, audio: false, embeddedContext: false } },
+      agentCapabilities: {
+        loadSession: true,
+        promptCapabilities: { image: false, audio: false, embeddedContext: false },
+        ...(fork ? { sessionCapabilities: FORK_CAPABILITY } : {}),
+      },
     }))
     .onRequest(methods.agent.session.new, ({ params }) => {
       const sessionId = `fake-${randomUUID()}`
@@ -213,6 +278,15 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       sessions.set(sessionId, session)
       persist(sessionId, session)
       return { sessionId, configOptions: [modelOption(session.model)] }
+    })
+    .onRequest('session/fork', ForkParams, ({ params }) => {
+      if (!fork) throw RequestError.methodNotFound('session/fork')
+      const source = find(params.sessionId)
+      const sessionId = `fake-${randomUUID()}`
+      const copy: Live = { cwd: params.cwd, model: source.model, updates: [...source.updates], turn: null }
+      sessions.set(sessionId, copy)
+      persist(sessionId, copy)
+      return { sessionId, configOptions: [modelOption(copy.model)] }
     })
     .onRequest(methods.agent.session.load, async ({ params, client }) => {
       const session = find(params.sessionId)

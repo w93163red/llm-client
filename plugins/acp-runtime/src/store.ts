@@ -11,6 +11,7 @@ export interface StoreOptions {
 }
 
 type Listener = (events: readonly TranscriptEvent[]) => void
+type Observer = (id: string, events: readonly TranscriptEvent[]) => void
 
 interface Entry {
   session: Session
@@ -41,6 +42,7 @@ export class SessionStore {
   readonly #dir: string
   readonly #entries = new Map<string, Entry>()
   readonly #onProblem: (message: string) => void
+  readonly #observers = new Set<Observer>()
   #queue: Promise<void> = Promise.resolve()
 
   private constructor(dir: string, onProblem: (message: string) => void) {
@@ -108,6 +110,7 @@ export class SessionStore {
     const lines = added.map((event) => `${JSON.stringify(event)}\n`).join('')
     this.#enqueue(() => appendFile(this.#eventsPath(id), lines))
     for (const listener of entry.listeners) listener(added)
+    for (const observer of this.#observers) observer(id, added)
     return added
   }
 
@@ -117,6 +120,13 @@ export class SessionStore {
     entry.listeners.add(listener)
     return () => {
       entry.listeners.delete(listener)
+    }
+  }
+
+  observe(observer: Observer): () => void {
+    this.#observers.add(observer)
+    return () => {
+      this.#observers.delete(observer)
     }
   }
 

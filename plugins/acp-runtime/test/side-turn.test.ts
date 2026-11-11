@@ -1,0 +1,93 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { TranscriptEvent } from '@mishu/protocol'
+import { boot, kinds, removeDir, tempDir } from './helpers.ts'
+
+type Runtime = Awaited<ReturnType<typeof boot>>
+
+let dir = ''
+const running: Runtime[] = []
+
+beforeEach(async () => {
+  dir = await tempDir('mishu-side-')
+})
+afterEach(async () => {
+  for (const runtime of running.splice(0)) {
+    await runtime.sessions.close()
+    await runtime.host.dispose()
+  }
+  await removeDir(dir)
+})
+
+async function start(env: NodeJS.ProcessEnv = {}): Promise<Runtime> {
+  const runtime = await boot(dir, env)
+  running.push(runtime)
+  return runtime
+}
+
+describe('observing every session', () => {
+  it('hands each appended batch to the observer with the session id, until it unsubscribes', async () => {
+    const { sessions } = await start()
+    const seen: { id: string; kinds: string[] }[] = []
+    const stop = sessions.observe((id, events) => seen.push({ id, kinds: kinds(events) }))
+    const { id } = await sessions.create({ agent: 'fake', cwd: '/work' })
+
+    await (await sessions.prompt(id, 'pong')).done
+    stop()
+    await (await sessions.prompt(id, 'pong')).done
+
+    expect(seen[0]).toEqual({ id, kinds: ['user', 'status'] })
+    expect(seen.flatMap((s) => s.kinds)).toEqual(['user', 'status', 'assistant.delta', 'assistant.delta', 'usage', 'assistant', 'status'])
+  })
+
+  it('shows the display text in the transcript while the agent gets the real text', async () => {
+    const { sessions } = await start()
+    const { id } = await sessions.create({ agent: 'fake', cwd: '/work' })
+    await (await sessions.prompt(id, 'pong', 'Quiet note')).done
+    const user = sessions.events(id).find((e) => e.kind === 'user')
+    expect(user).toMatchObject({ text: 'Quiet note' })
+    expect(sessions.events(id).find((e) => e.kind === 'assistant')).toMatchObject({ text: 'pong' })
+  })
+})
+
+describe('side turns', () => {
+  const assistantText = (events: readonly TranscriptEvent[]) => events.flatMap((e) => (e.kind === 'assistant' ? [e.text] : []))
+
+  it('runs a forked turn that leaves the session transcript untouched', async () => {
+    const { sessions } = await start({ MISHU_FAKE_FORK: '1' })
+    const { id } = await sessions.create({ agent: 'fake', cwd: '/work' })
+    await (await sessions.prompt(id, 'pong')).done
+    const before = sessions.events(id).length
+
+    const side = await sessions.sideTurn(id, { prompt: 'pong', mode: 'fork' })
+    const result = await side.done
+
+    expect(side.forked).toBe(true)
+    expect(result).toEqual({ kind: 'stopped', stopReason: 'end_turn' })
+    expect(assistantText(side.events)).toEqual(['pong'])
+    expect(sessions.events(id)).toHaveLength(before)
+  })
+
+  it('runs a fresh session when asked, and refuses to fork when the agent cannot', async () => {
+    const { sessions } = await start({ MISHU_FAKE_FORK: '0' })
+    const { id } = await sessions.create({ agent: 'fake', cwd: '/work' })
+
+    const fresh = await sessions.sideTurn(id, { prompt: 'pong', mode: 'fresh' })
+    await fresh.done
+    expect(fresh.forked).toBe(false)
+    expect(assistantText(fresh.events)).toEqual(['pong'])
+    await expect(sessions.sideTurn(id, { prompt: 'pong', mode: 'fork' })).rejects.toThrow('fake does not support session/fork')
+  })
+
+  it('answers permission requests with the decision callback', async () => {
+    const { sessions } = await start()
+    const { id } = await sessions.create({ agent: 'fake', cwd: '/work' })
+
+    const allowed = await sessions.sideTurn(id, { prompt: 'edit', mode: 'fresh', decide: () => 'allow_once' })
+    await allowed.done
+    const rejected = await sessions.sideTurn(id, { prompt: 'edit', mode: 'fresh' })
+    await rejected.done
+
+    expect(assistantText(allowed.events)).toEqual(['Edited notes.txt'])
+    expect(assistantText(rejected.events)).toEqual(['Left notes.txt alone'])
+  })
+})

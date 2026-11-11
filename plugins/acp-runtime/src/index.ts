@@ -7,6 +7,7 @@ import { SessionStore } from './store.ts'
 export { AgentRegistry } from './agents.ts'
 export { SessionError, SessionService } from './sessions.ts'
 export type { Turn, TurnResult } from './sessions.ts'
+export type { SideTurn, SideTurnOptions, SideTurnPermission, SideTurnResult } from './side-turn.ts'
 
 export const AgentsService = defineService<AgentRegistry>('agents')
 export const SessionsService = defineService<SessionService>('sessions')

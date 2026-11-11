@@ -19,6 +19,8 @@ import { Adapter } from './adapter.ts'
 import type { SessionSink } from './adapter.ts'
 import type { AgentRegistry } from './agents.ts'
 import { UpdateMapper } from './mapper.ts'
+import { startSideTurn } from './side-turn.ts'
+import type { SideTurn, SideTurnOptions } from './side-turn.ts'
 import { nextStatus } from './status.ts'
 import type { LiveInput } from './status.ts'
 import type { SessionStore } from './store.ts'
@@ -106,6 +108,10 @@ export class SessionService {
     return this.#store.subscribe(id, listener)
   }
 
+  observe(observer: (id: string, events: readonly TranscriptEvent[]) => void): () => void {
+    return this.#store.observe(observer)
+  }
+
   async create(request: CreateSessionRequest): Promise<SessionView> {
     const entry = this.#agents.get(request.agent)
     if (!entry) throw new SessionError('not-found', `unknown agent ${request.agent}`)
@@ -146,14 +152,14 @@ export class SessionService {
     return this.#view(session)
   }
 
-  async prompt(id: string, text: string): Promise<Turn> {
+  async prompt(id: string, text: string, display = text): Promise<Turn> {
     const { live, session } = this.#find(id)
     await this.#ensureLive(id)
     const adapter = live.adapter
     if (adapter === null || session.agentSessionId === undefined) throw new SessionError('conflict', 'session has no live agent')
     this.#transition(live, 'prompt')
     this.#update(id, { firstMessageSent: true })
-    this.#append(id, [{ kind: 'user', id: randomUUID(), text, images: [] }, { kind: 'status', status: { state: 'running' } }])
+    this.#append(id, [{ kind: 'user', id: randomUUID(), text: display, images: [] }, { kind: 'status', status: { state: 'running' } }])
     const agentSessionId = session.agentSessionId
     const done = adapter.agent
       .request(methods.agent.session.prompt, { sessionId: agentSessionId, prompt: [{ type: 'text', text }] })
@@ -167,6 +173,14 @@ export class SessionService {
     this.#turns.add(done)
     void done.finally(() => this.#turns.delete(done))
     return { done }
+  }
+
+  async sideTurn(id: string, options: SideTurnOptions): Promise<SideTurn> {
+    const { session } = this.#find(id)
+    const live = await this.#ensureLive(id)
+    const { adapter } = live
+    if (adapter === null) throw new SessionError('conflict', 'session has no live agent')
+    return this.#call(() => startSideTurn(adapter, session, options, this.#clock))
   }
 
   async cancel(id: string): Promise<void> {

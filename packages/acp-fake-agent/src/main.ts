@@ -3,7 +3,13 @@ import { ndJsonStream } from '@agentclientprotocol/sdk'
 import { createFakeAgent } from './agent.ts'
 
 const stateDir = process.env['MISHU_FAKE_AGENT_STATE_DIR']
-const app = createFakeAgent(stateDir ? { stateDir } : {})
+const reviewPlanFile = process.env['MISHU_FAKE_REVIEW_PLAN']
+const app = createFakeAgent({
+  ...(stateDir ? { stateDir } : {}),
+  fork: process.env['MISHU_FAKE_FORK'] === '1',
+  ...(reviewPlanFile ? { reviewPlanFile } : {}),
+  reviewDelayMs: Number(process.env['MISHU_FAKE_REVIEW_DELAY_MS'] ?? 0),
+})
 const connection = app.connect(ndJsonStream(Writable.toWeb(process.stdout), Readable.toWeb(process.stdin)))
 void connection.closed.then(() => {
   process.exit(0)
