@@ -44,6 +44,22 @@ describe('assistant deltas', () => {
   })
 })
 
+describe('a failed turn', () => {
+  it('shows the error and then the run idle with the outcome failed', () => {
+    const state = run([
+      { kind: 'status', status: { state: 'running' } },
+      { kind: 'assistant.delta', messageId: 'a', text: 'half' },
+      { kind: 'error', message: 'boom', source: 'prompt' },
+      { kind: 'status', status: { state: 'idle', stopReason: 'failed' } },
+    ])
+    expect(state.blocks).toEqual([
+      { type: 'assistant', messageId: 'a', text: 'half', streaming: false },
+      { type: 'error', message: 'boom' },
+    ])
+    expect(state.run).toEqual({ state: 'idle', stopReason: 'failed' })
+  })
+})
+
 describe('tool rows', () => {
   it('keeps one row per toolCallId across start, update and end', () => {
     const state = run([

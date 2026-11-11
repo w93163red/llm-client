@@ -115,6 +115,12 @@ export function createMockApi(clock: MockClock = realClock): Api {
     })
   }
 
+  function fail(m: MockSession): void {
+    push(m, { kind: 'status', status: { state: 'running' } })
+    push(m, { kind: 'error', message: 'The agent could not finish this turn: scripted failure.', source: 'prompt' })
+    push(m, { kind: 'status', status: { state: 'idle', stopReason: 'failed' } })
+  }
+
   function liveStatus(m: MockSession): LiveStatus {
     if (m.pending.size > 0) return 'needs-permission'
     if (m.running) return 'running'
@@ -208,7 +214,9 @@ export function createMockApi(clock: MockClock = realClock): Api {
       const m = get(id)
       push(m, { kind: 'user', id: `u-${String(m.events.length)}`, text, images: [] })
       if (!m.events.some((event) => event.kind === 'title')) push(m, { kind: 'title', text: text.slice(0, 48) })
-      if (!m.running) reply(m, text)
+      if (m.running) return Promise.resolve()
+      if (/\bfail\b/i.test(text)) fail(m)
+      else reply(m, text)
       return Promise.resolve()
     },
     cancel(id) {

@@ -141,7 +141,7 @@ describe('prompting a fake agent session', () => {
     expect(runtime.sessions.get(id)?.status).toBe('failed')
     expect(runtime.sessions.events(id).slice(-2)).toMatchObject([
       { kind: 'error', source: 'prompt' },
-      { kind: 'status', status: { state: 'idle', stopReason: 'cancelled' } },
+      { kind: 'status', status: { state: 'idle', stopReason: 'failed' } },
     ])
 
     await (await runtime.sessions.prompt(id, 'pong')).done
@@ -158,7 +158,7 @@ describe('prompting a fake agent session', () => {
     expect(runtime.sessions.get(id)?.status).toBe('failed')
     expect(runtime.sessions.events(id).slice(-2)).toMatchObject([
       { kind: 'error', source: 'agent' },
-      { kind: 'status', status: { state: 'idle', stopReason: 'cancelled' } },
+      { kind: 'status', status: { state: 'idle', stopReason: 'failed' } },
     ])
 
     const again = await (await runtime.sessions.prompt(id, 'pong')).done
@@ -368,7 +368,7 @@ describe('close', () => {
     expect(runtime.sessions.events(id).length).toBe(atClose)
     expect(runtime.sessions.events(id).slice(-2)).toMatchObject([
       { kind: 'error', source: 'agent' },
-      { kind: 'status', status: { state: 'idle', stopReason: 'cancelled' } },
+      { kind: 'status', status: { state: 'idle', stopReason: 'failed' } },
     ])
     const onDisk = (await readFile(join(dir, 'sessions', `${id}.events.jsonl`), 'utf8')).trim().split('\n')
     expect(onDisk.length).toBe(atClose)

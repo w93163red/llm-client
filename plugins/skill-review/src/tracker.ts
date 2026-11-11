@@ -56,7 +56,7 @@ export class SessionTracker {
         const wasReview = this.#inReview
         this.#inReview = false
         if (wasReview) return 'review-ended'
-        if (event.status.stopReason === 'cancelled') return null
+        if (event.status.stopReason === 'cancelled' || event.status.stopReason === 'failed') return null
         return this.#count >= threshold ? 'due' : null
       }
       default:

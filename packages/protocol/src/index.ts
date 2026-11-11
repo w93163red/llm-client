@@ -32,6 +32,7 @@ export {
   ToolKind,
   ToolStatus,
   TranscriptEvent,
+  TurnOutcome,
   UserOrigin,
 } from './transcript.ts'
 export type { EventDraft, TranscriptEventKind, TranscriptEventOf } from './transcript.ts'
