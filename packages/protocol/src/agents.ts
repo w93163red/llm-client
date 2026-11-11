@@ -3,7 +3,6 @@ import { z } from 'zod'
 export const AgentId = z.enum(['claude', 'codex', 'opencode', 'dsh'])
 export type AgentId = z.infer<typeof AgentId>
 
-// ACP offers two levers for "ask before writing": a session mode or a config option.
 export const StrictMode = z.discriminatedUnion('via', [
   z.object({ via: z.literal('session-mode'), modeId: z.string().min(1) }),
   z.object({ via: z.literal('config-option'), optionId: z.string().min(1), value: z.string().min(1) }),
