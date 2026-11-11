@@ -6,9 +6,10 @@ CONSTANTS Sessions, Threshold, MaxCount, Break, Exclude
 Breaks == {"none", "reset-after-snapshot", "restore-at-end", "no-cancel-after-start",
            "no-restore-agent-cancel", "no-running-guard", "no-timer", "keep-timer-on-close",
            "cancel-in-conclude", "inline-ignores-interruption",
-           "close-ignores-starting-side", "inline-failure-not-restored"}
+           "close-ignores-starting-side", "inline-failure-not-restored",
+           "inline-starts-while-busy"}
 
-Findings == {"job-queued-during-review"}
+Findings == {}
 
 ASSUME Break \in Breaks /\ Threshold \in 1..MaxCount /\ Exclude \subseteq Findings
 
@@ -66,12 +67,13 @@ Begin(y, i, r) ==
 Pump(y) ==
   IF (y.running # NoSlot /\ Break # "no-running-guard") \/ y.closed THEN y
   ELSE IF ~y.enabled THEN [y EXCEPT !.queue = <<>>, !.deadlinePassed = [s \in Sessions |-> FALSE]]
-  ELSE LET waits == y.style = "side" /\ Busy(y)
-           ready == {i \in 1..Len(y.queue) : ~waits \/ y.deadlinePassed[y.queue[i]]}
+  ELSE LET waitsForIdle == y.style = "side" /\ Busy(y)
+           waitsForItsSession(s) == y.style = "inline" /\ y.status[s] = "busy" /\ Break # "inline-starts-while-busy"
+           ready == {i \in 1..Len(y.queue) : (~waitsForIdle \/ y.deadlinePassed[y.queue[i]]) /\ ~waitsForItsSession(y.queue[i])}
            free == {r \in ExecuteSlots : y.run[r].pc = "none"}
        IN IF ready # {} /\ free # {}
             THEN Begin([y EXCEPT !.timer = FALSE], Min(ready), Min(free))
-            ELSE [y EXCEPT !.timer = Len(y.queue) > 0 /\ Break # "no-timer"]
+            ELSE [y EXCEPT !.timer = waitsForIdle /\ Len(y.queue) > 0 /\ Break # "no-timer"]
 Enqueue(y, s) ==
   IF s \in Range(y.queue) THEN [y EXCEPT !.jobCalls[s] = y.count[s]]
   ELSE [y EXCEPT !.queue = Append(y.queue, s), !.jobCalls[s] = y.count[s], !.deadlinePassed[s] = FALSE]
@@ -110,9 +112,6 @@ ToolCall(s) ==
                     !.callsNoLoggedReviewCovered[s] = Cap(@ + 1), !.callsSinceLatestReviewBegan[s] = Cap(@ + 1)]
 TurnEnd(s, reason) ==
   /\ x.status[s] = "busy"
-  /\ ~("job-queued-during-review" \in Exclude
-       /\ \E r \in ExecuteSlots : x.run[r].pc \in {"snapshot", "inlinePrompt", "sideStart"} /\ x.run[r].s = s
-                         /\ x.run[r].interruption = "none")
   /\ LET y == [x EXCEPT !.status[s] = "idle", !.reviewTurn[s] = FALSE]
          due == ~x.reviewTurn[s] /\ reason = "end_turn" /\ x.count[s] >= Threshold
          y1 == IF x.closed THEN y
@@ -220,7 +219,10 @@ CloseClearsTimer == x.closed => ~x.timer
 
 CloseCancelsSideTurn == x.closed => \A r \in ExecuteSlots : x.sideLive[r] => x.sideCancel[r]
 
+WaitsForItsSession(s) == x.style = "inline" /\ x.status[s] = "busy"
+
 QueuedJobStarts ==
   \A s \in Sessions :
-    (s \in Range(x.queue) /\ x.enabled /\ ~x.closed) ~> (s \notin Range(x.queue) \/ ~x.enabled \/ x.closed)
+    (s \in Range(x.queue) /\ x.enabled /\ ~x.closed /\ ~WaitsForItsSession(s))
+      ~> (s \notin Range(x.queue) \/ ~x.enabled \/ x.closed \/ WaitsForItsSession(s))
 =============================================================================

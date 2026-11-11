@@ -272,8 +272,8 @@ export class Reviewer implements SkillReviewService {
     return true
   }
 
-  #busy(): boolean {
-    return this.#sessions.list().some((s) => s.status === 'running' || s.status === 'needs-permission')
+  #busy(session?: string): boolean {
+    return this.#sessions.list().some((s) => (session === undefined || s.id === session) && (s.status === 'running' || s.status === 'needs-permission'))
   }
 
   #pump(): void {
@@ -285,6 +285,7 @@ export class Reviewer implements SkillReviewService {
     clearTimeout(this.#timer)
     let nextWake = Infinity
     for (const job of this.#jobs.values()) {
+      if (this.#settings.style === 'inline' && this.#busy(job.session)) continue
       const waits = this.#settings.style === 'fork' && this.#settings.waitUntilIdle && this.#busy()
       const deadline = job.queuedAt + this.#idleFallbackMs
       if (waits && this.#clock() < deadline) {

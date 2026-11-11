@@ -14,7 +14,7 @@ expect() {
     inline-runs-after-interruption) echo pass ;;
     inline-failure) echo pass ;;
     message-during-conclude) echo pass ;;
-    finding-job-queued-during-review) echo NoRepeatReview ;;
+    job-queued-during-review) echo pass ;;
     close-before-side-turn) echo pass ;;
     break-reset-after-snapshot) echo ReviewNeverLost ;;
     break-restore-at-end) echo ReviewNeverLost ;;
@@ -25,6 +25,7 @@ expect() {
     break-inline-ignores-interruption) echo UserMessageWins ;;
     break-close-ignores-starting-side) echo CloseCancelsSideTurn ;;
     break-inline-failure-not-restored) echo ReviewNeverLost ;;
+    break-inline-starts-while-busy) echo NoRepeatReview ;;
     break-keep-timer-on-close) echo CloseClearsTimer ;;
     break-no-timer) echo QueuedJobStarts ;;
     *) echo unknown ;;

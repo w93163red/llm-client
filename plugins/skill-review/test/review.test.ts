@@ -322,6 +322,32 @@ describe('closing the reviewer before a fork review starts its turn', () => {
   })
 })
 
+describe('a queued inline review whose session is working', () => {
+  it('waits for the turn to end and then reviews the session once, with the turn included', async () => {
+    const r = await rig({ reviewDelayMs: 500 })
+    await r.review.update({ threshold: 2, style: 'inline', waitUntilIdle: false })
+    for (let i = 0; i < 1500; i++) await writeText(join(r.library, 'big', `file-${String(i)}.md`), 'x\n')
+    const other = await newSession(r)
+    const id = await newSession(r)
+    await say(r, other, 'tools 3')
+    await waitFor(() => r.review.state().running === other, 'the review of the other session')
+    await say(r, id, 'tools 3')
+    await r.sessions.prompt(id, 'edit')
+    await waitFor(() => r.sessions.events(id).some((e) => e.kind === 'permission.request'), 'the permission request')
+    const request = r.sessions.events(id).find((e) => e.kind === 'permission.request')
+    if (request?.kind !== 'permission.request') throw new Error('no permission request')
+    const unsubscribe = r.review.subscribe((entry) => {
+      if (entry.session === other) r.sessions.answerPermission(id, request.requestId, 'allow_once')
+    })
+
+    await waitFor(() => r.review.log().length >= 2, 'the review of the working session')
+    await pause(1500)
+    unsubscribe()
+
+    expect(r.review.log().filter((entry) => entry.session === id).map((entry) => entry.toolCalls)).toEqual([4])
+  })
+})
+
 describe('a review the agent cancelled itself', () => {
   it('logs it as cancelled and counts its tool calls again at the next turn end', async () => {
     const r = await rig({ fork: true, reviewRefuses: true })
