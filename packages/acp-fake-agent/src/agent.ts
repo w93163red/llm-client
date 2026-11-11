@@ -393,6 +393,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
         throw RequestError.internalError({ details: `no rollout found for thread id ${params.sessionId}` })
       }
       session.model = DEFAULT_MODEL
+      session.mode = defaultMode
       const mcpUrl = firstHttpServer(params.mcpServers)
       if (mcpUrl !== undefined) session.mcpUrl = mcpUrl
       for (const update of session.updates) await emit(client, params.sessionId, update, false)

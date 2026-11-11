@@ -22,6 +22,7 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
   const [typedCwd, setTypedCwd] = useState<string | null>(null)
   const [text, setText] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
+  const [askFirst, setAskFirst] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const created = useRef<SessionView | null>(null)
@@ -39,6 +40,7 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
   const agent = pickedAgent ?? defaults?.agent ?? null
   const cwd = typedCwd ?? defaults?.cwd ?? ''
   const chosen = agents?.find((entry) => entry.id === agent)
+  const strictModeId = chosen?.strictMode.via === 'session-mode' ? chosen.strictMode.modeId : null
   const folderProblem = cwdProblem(cwd)
   const message = text.trim()
   const canSend = !busy && chosen !== undefined && folderProblem === null && message !== ''
@@ -48,7 +50,11 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
     setBusy(true)
     setFailure(null)
     try {
-      created.current ??= await api.createSession({ agent: chosen.id, cwd: cwd.trim() })
+      created.current ??= await api.createSession({
+        agent: chosen.id,
+        cwd: cwd.trim(),
+        ...(askFirst && strictModeId !== null ? { agentMode: strictModeId } : {}),
+      })
       await api.prompt(created.current.id, message)
       onCreated(created.current)
     } catch (error) {
@@ -119,6 +125,19 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
               {chosen === undefined ? 'No agent available' : AGENT_NAMES[chosen.id]}
               <ChevronDown className={styles['chev']} />
             </button>
+            {strictModeId !== null && (
+              <button
+                type="button"
+                className={cx(styles['chip'], askFirst && styles['open'])}
+                title="Ask before the agent edits files or runs commands"
+                aria-pressed={askFirst}
+                data-testid="strict-toggle"
+                disabled={created.current !== null}
+                onClick={() => { setAskFirst(!askFirst) }}
+              >
+                Ask before edits
+              </button>
+            )}
             <span className={styles['spacer']} />
             <button type="button" className={styles['send']} aria-label="Send" title="Send" data-testid="start-button" disabled={!canSend} onClick={() => void send()}>
               <ArrowUp />
