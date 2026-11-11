@@ -97,7 +97,7 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, o
           }
           if (block.type === 'assistant') return <Markdown key={block.messageId} text={block.text} streaming={block.streaming} />
           return (
-            <div key={`error-${String(index)}`} className={styles['error']} role="alert">
+            <div key={`error-${String(index)}`} className={styles['error']} role="alert" data-testid="error-row">
               {block.endedTurn === true && <strong>Turn failed. </strong>}
               {block.message}
             </div>
