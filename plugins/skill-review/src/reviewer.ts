@@ -33,11 +33,13 @@ interface Job {
   readonly queuedAt: number
 }
 
+type Interruption = 'user-message' | 'agent-cancelled'
+
 interface Running {
   readonly session: string
   readonly toolCalls: number
   side: SideTurn | null
-  cancelled: boolean
+  interruption: Interruption | null
 }
 
 const LOG_LIMIT = 200
@@ -275,7 +277,7 @@ export class Reviewer implements SkillReviewService {
         continue
       }
       this.#jobs.delete(job.session)
-      this.#running = { session: job.session, toolCalls: job.toolCalls, side: null, cancelled: false }
+      this.#running = { session: job.session, toolCalls: job.toolCalls, side: null, interruption: null }
       void this.#execute(job).finally(() => {
         this.#running = null
         this.#pump()
@@ -288,7 +290,7 @@ export class Reviewer implements SkillReviewService {
   async #cancelRunning(tracker: SessionTracker): Promise<void> {
     const running = this.#running
     if (!running) return
-    running.cancelled = true
+    running.interruption = 'user-message'
     tracker.restore(running.toolCalls)
     await this.#cancelSide(running.side)
   }
@@ -318,6 +320,7 @@ export class Reviewer implements SkillReviewService {
     const running = this.#running
     if (!tracker || !running) return
     const style: ReviewLogEntry['style'] = settings.style === 'inline' ? 'inline' : supportsFork(this.#agents.get(view.agent)?.capabilities) ? 'fork' : 'fresh'
+    if (style !== 'inline') tracker.reset()
     const before = await snapshot(settings.library)
     const marker = this.#sessions.events(job.session).length
     const prompt = buildReviewPrompt({
@@ -338,7 +341,6 @@ export class Reviewer implements SkillReviewService {
         if (result.kind === 'failed') failure = result.message
         reply = finalReply(this.#sessions.events(job.session).slice(marker))
       } else {
-        tracker.reset()
         const side = await this.#sessions.sideTurn(job.session, {
           prompt,
           mode: style === 'fork' ? 'fork' : 'fresh',
@@ -346,18 +348,19 @@ export class Reviewer implements SkillReviewService {
           ...(settings.reviewModel === null ? {} : { model: settings.reviewModel }),
         })
         running.side = side
-        if (running.cancelled) await this.#cancelSide(side)
+        if (running.interruption === 'user-message') await this.#cancelSide(side)
         const result = await side.done
         if (result.kind === 'failed') failure = result.message
         reply = finalReply(side.events)
-        if (running.cancelled || (result.kind === 'stopped' && result.stopReason === 'cancelled')) running.cancelled = true
+        if (result.kind === 'stopped' && result.stopReason === 'cancelled') running.interruption ??= 'agent-cancelled'
       }
     } catch (error) {
       failure = errorText(error)
     }
-    if (failure !== null && style !== 'inline') tracker.restore(job.toolCalls)
-    if (running.cancelled) tracker.restore(job.toolCalls)
-    await this.#conclude(job, view, style, before, reply, failure, running.cancelled)
+    if (running.interruption !== 'user-message' && (running.interruption === 'agent-cancelled' || (failure !== null && style !== 'inline'))) {
+      tracker.restore(job.toolCalls)
+    }
+    await this.#conclude(job, view, style, before, reply, failure, running.interruption)
   }
 
   #decide(request: { toolKind: string | undefined; title: string; rawInput: unknown }): PermissionOptionKind {
@@ -366,7 +369,7 @@ export class Reviewer implements SkillReviewService {
     return text.includes(`${this.#settings.library}/`) ? 'allow_once' : 'reject_once'
   }
 
-  async #conclude(job: Job, view: SessionView, style: ReviewLogEntry['style'], before: Awaited<ReturnType<typeof snapshot>>, reply: string, failure: string | null, cancelled: boolean): Promise<void> {
+  async #conclude(job: Job, view: SessionView, style: ReviewLogEntry['style'], before: Awaited<ReturnType<typeof snapshot>>, reply: string, failure: string | null, interruption: Interruption | null): Promise<void> {
     const at = new Date(this.#clock()).toISOString()
     const id = randomUUID()
     const proposals = join(this.#dir, 'proposals', id)
@@ -387,7 +390,7 @@ export class Reviewer implements SkillReviewService {
       }
     }
     if (applied.length > 0) await this.#persistRegistry()
-    const outcome = failure !== null ? { kind: 'failed' as const, skills: [] } : cancelled ? { kind: 'cancelled' as const, skills: [] } : outcomeOf(judgement)
+    const outcome = failure !== null ? { kind: 'failed' as const, skills: [] } : interruption !== null ? { kind: 'cancelled' as const, skills: [] } : outcomeOf(judgement)
     const entry: ReviewLogEntry = {
       id,
       at,

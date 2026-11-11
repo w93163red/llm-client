@@ -22,7 +22,8 @@ function session(
       config: {},
       title: `Title of ${id}`,
       titleLocked: true,
-      firstMessageSent: true,
+      started: true,
+      unseen: over.unseen ?? false,
       unsent: [],
       gone: false,
       archivedAt: over.archived === true ? iso(0) : null,
@@ -31,7 +32,6 @@ function session(
       updatedAt: iso(over.updated ?? 0),
     }),
     status,
-    unseen: over.unseen ?? false,
   })
 }
 

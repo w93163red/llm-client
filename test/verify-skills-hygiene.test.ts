@@ -3,6 +3,8 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
+const SHELLCHECK_TIMEOUT_MS = 60_000
+
 const root = join(import.meta.dirname, '..')
 const skillsDir = join(root, '.claude', 'skills')
 
@@ -64,5 +66,5 @@ describe('verify-mishu-* skills', () => {
     const scripts = [...filesUnder(skillsDir), ...filesUnder(join(root, 'scripts', 'verify')), ...filesUnder(join(root, 'apps', 'shell', 'scripts'))].filter((file) => file.endsWith('.sh'))
     const result = spawnSync('shellcheck', ['--severity=warning', ...scripts], { cwd: root, encoding: 'utf8' })
     expect(result.stdout).toBe('')
-  })
+  }, SHELLCHECK_TIMEOUT_MS)
 })

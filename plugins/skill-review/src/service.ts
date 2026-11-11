@@ -1,4 +1,3 @@
-import { defineService } from '@mishu/plugin-host'
 import { z } from 'zod'
 import type { ReviewSettings, ReviewSettingsPatch } from './settings.ts'
 
@@ -54,5 +53,3 @@ export interface SkillReviewService {
   subscribe(listener: (entry: ReviewLogEntry) => void): () => void
   toolCalls(session: string): number
 }
-
-export const SkillReviewKey = defineService<SkillReviewService>('skillReview')

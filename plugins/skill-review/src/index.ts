@@ -1,15 +1,18 @@
 import { join } from 'node:path'
 import { AgentsService, SessionsService } from '@mishu/acp-runtime'
+import { defineService } from '@mishu/plugin-host'
 import type { BuiltinPlugin } from '@mishu/plugin-host'
 import { Reviewer } from './reviewer.ts'
-import { SkillReviewKey } from './service.ts'
+import type { SkillReviewService } from './service.ts'
 import { loadSettings } from './settings.ts'
 import type { ReviewSettings } from './settings.ts'
 
-export { AutoUpdateRequest, SkillReviewError, SkillReviewKey } from './service.ts'
+export { AutoUpdateRequest, SkillReviewError } from './service.ts'
 export type { OutcomeKind, ReviewLogEntry, ReviewState, SkillReviewService, SkillRow } from './service.ts'
-export { DEFAULT_PROMPT, REVIEW_DISPLAY } from './prompt.ts'
+export { DEFAULT_PROMPT } from './prompt.ts'
 export { ReviewSettings, ReviewSettingsPatch } from './settings.ts'
+
+export const SkillReviewKey = defineService('skillReview', (value): value is SkillReviewService => value instanceof Reviewer)
 
 export interface SkillReviewOptions {
   readonly dataDir: string

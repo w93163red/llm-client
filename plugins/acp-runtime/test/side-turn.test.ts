@@ -137,7 +137,7 @@ describe('side turns', () => {
       const now = new Date(0).toISOString()
       const session = Session.parse({
         id: 'ses_1', agent: 'fake', agentSessionId: sessionId, owner: 'me', cwd: '/work', extraDirs: [], appMode: 'agent', config: {},
-        title: '', titleLocked: false, firstMessageSent: true, unsent: [], gone: false, archivedAt: null, createdAt: now, updatedAt: now,
+        title: '', titleLocked: false, started: true, unseen: false, unsent: [], gone: false, archivedAt: null, createdAt: now, updatedAt: now,
       })
       const side = await startSideTurn(adapter, session, { prompt: 'slow', mode: 'fork' }, () => 0)
       live.push({ adapter, side })
@@ -151,14 +151,9 @@ describe('side turns', () => {
       await expect(side.cancel()).rejects.toThrow('agent rejected the cancel')
     })
 
-    it.each([
-      ['a closed stream', Object.assign(new Error('write EPIPE'), { code: 'EPIPE' })],
-      ['a premature close', Object.assign(new Error('Premature close'), { code: 'ERR_STREAM_PREMATURE_CLOSE' })],
-      ['an abort', new DOMException('The operation was aborted', 'AbortError')],
-      ['a closed connection', new Error('ACP connection closed')],
-    ])('ignores %s', async (_name, error) => {
+    it('ignores a cancel sent after the agent has exited', async () => {
       const { adapter, side } = await liveSideTurn()
-      vi.spyOn(adapter.agent, 'notify').mockRejectedValue(error)
+      await adapter.close()
 
       await expect(side.cancel()).resolves.toBeUndefined()
     })

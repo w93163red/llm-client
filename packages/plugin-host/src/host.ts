@@ -4,7 +4,8 @@ import { PluginName } from '@mishu/protocol'
 import type { HostApiVersion, SlotName, SlotPayload } from '@mishu/protocol'
 import { checkHostApi, HOST_API } from './host-api.ts'
 import { canTransition } from './lifecycle.ts'
-import type { ServiceKey } from './services.ts'
+import { checkedService } from './services.ts'
+import type { ServiceKey, ServiceRef } from './services.ts'
 import { SlotRegistry } from './slots.ts'
 import type { SlotView } from './slots.ts'
 
@@ -26,8 +27,8 @@ export interface PluginContext {
 export interface BuiltinPlugin {
   readonly essential?: boolean
   readonly minHostApi?: HostApiVersion
-  readonly provides?: readonly ServiceKey<unknown>[]
-  readonly inject?: readonly ServiceKey<unknown>[]
+  readonly provides?: readonly ServiceRef[]
+  readonly inject?: readonly ServiceRef[]
   apply(ctx: PluginContext): void | Promise<void>
 }
 
@@ -82,8 +83,8 @@ function settle(fiber: PromiseLike<unknown>, ms: number): Promise<Settled> {
   })
 }
 
-function declares(keys: readonly ServiceKey<unknown>[] | undefined, key: ServiceKey<unknown>): boolean {
-  return (keys ?? []).some((k) => k.name === key.name)
+function declares(keys: readonly ServiceRef[] | undefined, name: string): boolean {
+  return (keys ?? []).some((key) => key.name === name)
 }
 
 function startOrder(entries: readonly Entry[]): Entry[] {
@@ -135,8 +136,7 @@ export class PluginHost {
   }
 
   service<T>(key: ServiceKey<T>): T | undefined {
-    const value: unknown = this.#root.get(key.name)
-    return value as T | undefined
+    return checkedService(key, this.#root.get(key.name))
   }
 
   status(name: string): PluginStatus | undefined {
@@ -226,15 +226,16 @@ export class PluginHost {
       hostApi: this.hostApi,
       provide: (key, value) => {
         assertRunning()
-        if (!declares(plugin.provides, key)) throw new Error(`plugin ${name} provides "${key.name}" without declaring it`)
+        if (!declares(plugin.provides, key.name)) throw new Error(`plugin ${name} provides "${key.name}" without declaring it`)
+        if (!key.accepts(value)) throw new Error(`plugin ${name} provides "${key.name}" with a value its key rejects`)
         ctx.provide(key.name, value)
       },
       use: <T>(key: ServiceKey<T>): T => {
         assertRunning()
-        if (!declares(plugin.inject, key)) throw new Error(`plugin ${name} uses "${key.name}" without injecting it`)
-        const value: unknown = ctx.get(key.name)
+        if (!declares(plugin.inject, key.name)) throw new Error(`plugin ${name} uses "${key.name}" without injecting it`)
+        const value = checkedService(key, ctx.get(key.name))
         if (value === undefined) throw new Error(`service "${key.name}" is not available`)
-        return value as T
+        return value
       },
       contribute: (slot, { id, order = 0, payload }) => {
         assertRunning()
@@ -248,7 +249,7 @@ export class PluginHost {
   }
 
   #missingServiceMessage(service: string): string {
-    const provider = this.#entries.find((entry) => declares(entry.plugin.provides, { name: service }))
+    const provider = this.#entries.find((entry) => declares(entry.plugin.provides, service))
     if (!provider) return `needs service "${service}", which no plugin provides`
     switch (provider.status.state) {
       case 'failed':
