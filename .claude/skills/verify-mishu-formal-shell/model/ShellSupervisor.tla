@@ -60,7 +60,6 @@ AfterSigterm(st) == CASE st = "starting" -> "dead"
                       [] st = "ready"    -> "closing"
                       [] OTHER           -> st
 
-\* main.go startFront; lock.go Acquire
 ShellAcquiresLock(s) ==
     /\ shell[s] = "init"
     /\ lockHolder = None
@@ -69,21 +68,18 @@ ShellAcquiresLock(s) ==
     /\ Goto(s, "top")
     /\ UNCHANGED <<cancelled, gen, current, node, lifeline, exited, ready, failures>>
 
-\* main.go run
 ShellRefused(s) ==
     /\ shell[s] = "init"
     /\ lockHolder # None
     /\ shell' = [shell EXCEPT ![s] = "refused"]
     /\ UNCHANGED <<sup, cancelled, lockHolder, gen, current, node, lifeline, exited, ready, failures>>
 
-\* main.go shutdown
 ShellQuits(s) ==
     /\ shell[s] = "running"
     /\ shell' = [shell EXCEPT ![s] = "stopping"]
     /\ cancelled' = [cancelled EXCEPT ![s] = TRUE]
     /\ UNCHANGED <<sup, lockHolder, gen, current, node, lifeline, exited, ready, failures>>
 
-\* main.go shutdown; lock.go Release
 ShellReleasesLock(s) ==
     /\ shell[s] = "stopping"
     /\ sup[s] = "done"
@@ -100,13 +96,11 @@ ShellKilled(s) ==
     /\ lifeline' = [n \in Nodes |-> IF n[1] = s THEN FALSE ELSE lifeline[n]]
     /\ UNCHANGED <<cancelled, gen, current, node, exited, ready, failures>>
 
-\* supervisor.go loop
 LoopChecksCtx(s) ==
     /\ sup[s] = "top"
     /\ Goto(s, IF cancelled[s] THEN "done" ELSE "start")
     /\ UNCHANGED <<shell, cancelled, lockHolder, gen, current, node, lifeline, exited, ready, failures>>
 
-\* supervisor.go runOnce
 StartNode(s) ==
     LET n == <<s, gen[s] + 1>> IN
     /\ sup[s] = "start"
@@ -116,21 +110,18 @@ StartNode(s) ==
     /\ Goto(s, "select1")
     /\ UNCHANGED <<shell, cancelled, lockHolder, current, exited, ready, failures>>
 
-\* supervisor.go runOnce
 ExitedBeforeReady(s) ==
     /\ sup[s] = "select1"
     /\ exited[Cur(s)]
     /\ Goto(s, "ret")
     /\ UNCHANGED <<shell, cancelled, lockHolder, gen, current, node, lifeline, exited, ready, failures>>
 
-\* supervisor.go runOnce
 SawReady(s) ==
     /\ sup[s] = "select1"
     /\ ready[Cur(s)] = "ok"
     /\ Goto(s, "set")
     /\ UNCHANGED <<shell, cancelled, lockHolder, gen, current, node, lifeline, exited, ready, failures>>
 
-\* supervisor.go runOnce
 NotReadyTerminates(s) ==
     /\ sup[s] = "select1"
     /\ ready[Cur(s)] = "err"
@@ -138,21 +129,18 @@ NotReadyTerminates(s) ==
     /\ Goto(s, "term")
     /\ UNCHANGED <<shell, cancelled, lockHolder, gen, current, lifeline, exited, ready, failures>>
 
-\* supervisor.go runOnce
 SetCurrent(s) ==
     /\ sup[s] = "set"
     /\ current' = [current EXCEPT ![s] = Cur(s)]
     /\ Goto(s, "select2")
     /\ UNCHANGED <<shell, cancelled, lockHolder, gen, node, lifeline, exited, ready, failures>>
 
-\* supervisor.go runOnce
 ExitedWhileServing(s) ==
     /\ sup[s] = "select2"
     /\ exited[Cur(s)]
     /\ Goto(s, "ret")
     /\ UNCHANGED <<shell, cancelled, lockHolder, gen, current, node, lifeline, exited, ready, failures>>
 
-\* supervisor.go runOnce
 CancelTerminates(s) ==
     /\ sup[s] = "select2"
     /\ cancelled[s]
@@ -160,40 +148,34 @@ CancelTerminates(s) ==
     /\ Goto(s, "term")
     /\ UNCHANGED <<shell, cancelled, lockHolder, gen, current, lifeline, exited, ready, failures>>
 
-\* supervisor.go terminate
 TermGraceOver(s) ==
     /\ sup[s] = "term"
     /\ Goto(s, "kill")
     /\ UNCHANGED <<shell, cancelled, lockHolder, gen, current, node, lifeline, exited, ready, failures>>
 
-\* supervisor.go terminate, killGroup
 SigkillGroup(s) ==
     /\ sup[s] = "kill"
     /\ node' = [node EXCEPT ![Cur(s)] = IF @ \in Alive THEN "dead" ELSE @]
     /\ Goto(s, "ret")
     /\ UNCHANGED <<shell, cancelled, lockHolder, gen, current, lifeline, exited, ready, failures>>
 
-\* supervisor.go runOnce
 RunOnceReturns(s) ==
     /\ sup[s] = "ret"
     /\ lifeline' = [lifeline EXCEPT ![Cur(s)] = FALSE]
     /\ Goto(s, "unset")
     /\ UNCHANGED <<shell, cancelled, lockHolder, gen, current, node, exited, ready, failures>>
 
-\* supervisor.go loop
 UnsetCurrent(s) ==
     /\ sup[s] = "unset"
     /\ current' = [current EXCEPT ![s] = None]
     /\ Goto(s, "check")
     /\ UNCHANGED <<shell, cancelled, lockHolder, gen, node, lifeline, exited, ready, failures>>
 
-\* supervisor.go loop
 AfterRunChecksCtx(s) ==
     /\ sup[s] = "check"
     /\ Goto(s, IF cancelled[s] THEN "done" ELSE "delay")
     /\ UNCHANGED <<shell, cancelled, lockHolder, gen, current, node, lifeline, exited, ready, failures>>
 
-\* supervisor.go loop
 RestartDelayOver(s) ==
     /\ sup[s] = "delay"
     /\ Goto(s, "top")
@@ -205,7 +187,6 @@ DelayCancelled(s) ==
     /\ Goto(s, "done")
     /\ UNCHANGED <<shell, cancelled, lockHolder, gen, current, node, lifeline, exited, ready, failures>>
 
-\* supervisor.go runOnce
 WaitReaps(n) ==
     /\ shell[n[1]] \in ShellUp
     /\ node[n] = "dead"
@@ -213,7 +194,6 @@ WaitReaps(n) ==
     /\ exited' = [exited EXCEPT ![n] = TRUE]
     /\ UNCHANGED <<shell, sup, cancelled, lockHolder, gen, current, node, lifeline, ready, failures>>
 
-\* supervisor.go waitReady
 ProbeAnswered(n) ==
     /\ sup[n[1]] = "select1"
     /\ n = Cur(n[1])
@@ -222,7 +202,6 @@ ProbeAnswered(n) ==
     /\ ready' = [ready EXCEPT ![n] = "ok"]
     /\ UNCHANGED <<shell, sup, cancelled, lockHolder, gen, current, node, lifeline, exited, failures>>
 
-\* supervisor.go waitReady
 ProbeCancelled(n) ==
     /\ sup[n[1]] = "select1"
     /\ n = Cur(n[1])
@@ -231,7 +210,6 @@ ProbeCancelled(n) ==
     /\ ready' = [ready EXCEPT ![n] = "err"]
     /\ UNCHANGED <<shell, sup, cancelled, lockHolder, gen, current, node, lifeline, exited, failures>>
 
-\* supervisor.go waitReady
 ProbeTimesOut(n) ==
     /\ sup[n[1]] = "select1"
     /\ n = Cur(n[1])
@@ -241,7 +219,6 @@ ProbeTimesOut(n) ==
     /\ ready' = [ready EXCEPT ![n] = "err"]
     /\ UNCHANGED <<shell, sup, cancelled, lockHolder, gen, current, node, lifeline, exited>>
 
-\* apps/server/src/main.ts startup
 NodeListens(n) ==
     /\ node[n] = "starting"
     /\ node' = [node EXCEPT ![n] = "ready"]
@@ -254,14 +231,12 @@ NodeCrashes(n) ==
     /\ node' = [node EXCEPT ![n] = "dead"]
     /\ UNCHANGED <<shell, sup, cancelled, lockHolder, gen, current, lifeline, exited, ready>>
 
-\* apps/server/src/main.ts onShellGone
 NodeSeesLifelineEOF(n) ==
     /\ node[n] = "ready"
     /\ ~lifeline[n]
     /\ node' = [node EXCEPT ![n] = "closing"]
     /\ UNCHANGED <<shell, sup, cancelled, lockHolder, gen, current, lifeline, exited, ready, failures>>
 
-\* apps/server/src/main.ts SIGTERM handler
 NodeFinishesClose(n) ==
     /\ node[n] = "closing"
     /\ node' = [node EXCEPT ![n] = "dead"]
