@@ -593,3 +593,32 @@ Each finding has a red property in `npm run verify:formal:web`. No product code 
 | 06:06 | Mutants and fuzz | 8 of 8 mutants caught in 15 s. FuzzGate ran 1.3M execs in 30 s with no finding. A prefix compare in `matches` was caught in 10 s (`Cookie:mishu_shell` with an empty value reached Node) |
 | 06:09 | Skill proof | `npm run verify:formal:shell` with the prefix-compare break: FuzzGate FAIL, the other four checks PASS. Dropping `cmd.ExtraFiles` in `runOnce` and then the matching action in the model makes `NoNodeOutlivesShell` fail. Both breaks restored |
 | 06:20 | Comment Sicko | 14 comments deleted: the model banner, 8 property comments, 2 environment-action comments, the `AfterSigterm` note, and the `settle` note in `gate_fuzz_test.go`. 25 action comments cut to one `\* <file> <function>` tag each. All applied. `npm run verify:formal:shell` passes again with 5 PASS |
+
+## Formal-skill-review workstream
+
+Topic `formal-skill-review`, worktree `~/.worktrees/llm-client-formal-skill-review`. Model and configs in `scripts/verify/formal/skill-review/`, skill `.claude/skills/verify-mishu-formal-skill-review`, run `npm run verify:formal:skill-review`. No product code changed.
+
+### Decisions
+| ID | Decision | Why | Rejected |
+|---|---|---|---|
+| FSR1 | The target is the runner in `Reviewer` (`#pump`, `#observe`, `#execute`, `#cancelRunning`, `close`, `update`) with `SessionTracker` and the side turn. The three candidate promises are kept. One is overruled for inline reviews: an inline review is a turn of the session, so `SessionService.prompt` refuses the user's message with a conflict while it runs. The cancel is a side-turn promise (SR5), and the model checks it as `UserMessageWins`. | SR13 and D-SC5 were both lost re-arms that only showed up under timing. Tests hit them 1 time in 10 or less. Their window is an order of awaits, which a model checker enumerates. | Fast-check over the tracker alone (no interleavings); the settings parser (low harm). |
+| FSR2 | TLA+ with TLC 1.7.4 through the shared `scripts/verify/formal/tlc.sh`. The whole state is one record `x`, so that one action can apply the statements of one await-to-await stretch in code order. | The question is the order of events. A record lets `TurnEnd` say "append idle, observe, queue, `#pump`, then the inline continuation" the way `#finishTurn` and the microtask chain run it. | PlusCal (one process per async closure doubles the bookkeeping); one variable per field (no sequential composition inside a step). |
+| FSR3 | Two ghost fields. `callsNoLoggedReviewCovered` counts tool calls not covered by a review that the log records as run, and `callsSinceLatestReviewBegan` counts tool calls since the latest review began. "Lost" and "repeated" are stated against them, and the log outcome decides "run". | The tracker count alone cannot say whether a review is owed. The log is the record the user sees. | The agent's view of whether it reviewed, which a racing natural end after a cancel makes undecidable for the code. |
+| FSR4 | The regression configs leave out the interleavings of the reported findings (constant `Exclude`). Each finding has its own config that must keep failing, and each property has a `break-*` config that must fail. | The run stays green, so a new regression shows. A fixed finding shows as an unexpected pass. | A red default run; weakening the properties. |
+| FSR5 | Bounds: two sessions at threshold 1 with counts capped at 1, with liveness (189,312 states, about 12 s), and one session at threshold 2 with counts up to 2. All 14 configs run in about 55 s. | Two sessions with counts up to 2 grew past 4.5 million states in a minute. One count above the threshold is enough to tell restored from reset. | Larger bounds per run. |
+| FSR6 | Prior art: Markus Kuppe's `BlockingQueue` spec (github.com/lemmy/BlockingQueue). Borrowed: lost wake-ups are checked as liveness, with weak fairness only on the system's own steps (here awaits, timers and the agent ending review turns), never on the environment (the user and the user's turns). | A search found no open-source TLA+ model of a JavaScript await runner with cancellation to borrow. | |
+
+### Findings (current code, reported, not fixed)
+| ID | Property | Counterexample in the code's words |
+|---|---|---|
+| FSR-F1 | `UserMessageWins` | A user message arrives while an inline review awaits `snapshot`. `#cancelRunning` marks it `user-message`, but the inline branch of `#execute` never reads `interruption`, so after the user's turn the review turn runs anyway. The log says "cancelled" while `#conclude` keeps its skill edits. |
+| FSR-F2 | `ReviewNeverLost` | An inline review turn fails. Its user event had set the count to 0, and `#execute` restores only for side turns, so the review is no longer owed. Reproduced on the real code (fake agent `crash` in the review prompt, 5 of 5 runs). |
+| FSR-F3 | `NoRepeatReview` | While `#conclude` of a review that ran awaits its log write, a user message makes `#cancelRunning` restore the count, and the next turn end reviews the same work again. Reproduced on the real code (inline, threshold 3, `pong` sent at the review's idle: two "nothing saved" entries with `toolCalls` 3, 5 of 5 runs). |
+| FSR-F4 | `NoRepeatReview` | A review starts from the queue while its session's own turn still runs. That turn ends before the review's prompt and queues a job with the same count, which runs a second review over work the first one covered. |
+| FSR-F5 | `CloseCancelsSideTurn` | `Reviewer.close` while a side-turn review awaits `snapshot` or `sessions.sideTurn`. `#running.side` is still null and no interruption is set, so the side prompt is sent after close and never cancelled. |
+
+### Log
+| Time | Unit | Result |
+|---|---|---|
+| 06:09 | Model | `regression` (2 sessions, liveness) and `regression-threshold-2` pass. The five finding configs violate their properties. Seven breaks each violate theirs. `reset-after-snapshot` is the order before D-SC5 and violates `ReviewNeverLost` in 6 steps, which confirms D-SC5 |
+| 06:11 | Real-code repro | FSR-F2 and FSR-F3, each 5 of 5, in a scratch vitest file that was then deleted |
