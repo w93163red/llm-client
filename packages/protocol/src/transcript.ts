@@ -45,7 +45,7 @@ export const TranscriptEvent = z.discriminatedUnion('kind', [
   event('assistant.delta', { messageId: z.string().min(1), text: z.string() }),
   event('assistant', { messageId: z.string().min(1), text: z.string() }),
   event('reasoning.delta', { messageId: z.string().min(1), text: z.string() }),
-  event('tool.start', { toolCallId: z.string().min(1), title: z.string(), toolKind: ToolKind, rawInput: z.unknown() }),
+  event('tool.start', { toolCallId: z.string().min(1), title: z.string(), toolKind: ToolKind, rawInput: z.unknown().optional() }),
   event('tool.update', {
     toolCallId: z.string().min(1),
     status: ToolStatus,

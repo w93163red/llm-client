@@ -212,6 +212,10 @@ Branch `agent-comms`, worktree `~/.worktrees/llm-client-agent-comms`, cut from m
 | 23:50 | Real `.app` via `open -n` | LaunchServices Foreground, 1279x851 on-screen window, shell log shows WKWebView fetching the enter URL then `/` | E3 |
 | 00:20 | Go tests (`-race`) for lock, proxy, sessions, supervisor, then eleven hand breaks | Ten go red. `FlushInterval: 0` stays green because Go's reverse proxy flushes streamed responses of unknown length by itself. Replacing the forward with a buffering recorder goes red in the streaming test | E3 |
 
+## Fix-rawinput workstream
+
+Branch `fix-rawinput`, worktree `~/.worktrees/llm-client-fix-rawinput`, cut from main at 578ccbb. Bug found by the release agent's restart check: a session whose agent sends a `tool_call` without `rawInput` vanished after a server restart.
+
 ## Skill review workstream
 
 Task T7, branch `skill-review`. The plugin is `plugins/skill-review`; the design source is the self-improvement brief, the user's Stop hook and the Hermes background review. Commits stay local.
@@ -219,6 +223,9 @@ Task T7, branch `skill-review`. The plugin is `plugins/skill-review`; the design
 ### Decisions
 | # | Decision | Why | Alternative |
 |---|---|---|---|
+| R1 | `tool.start.rawInput` is `z.unknown().optional()`. | The mapper copies `update.rawInput`, which is `undefined` when the agent omits it. `SessionStore.append` validates that draft in memory, where the key is present, so it passes. `JSON.stringify` then drops the key, and the reload check (`expected nonoptional, received undefined`) refuses line 3. The schema must accept what the runtime writes. | Make the mapper omit the key; that leaves the schema out of step with the drafts the type allows. |
+| R2 | Audit of the other event schemas: no other field can reach the store as `undefined`. `tool.update.output` and `usage.cost` are spread in only when set; `oldText` is coerced to `null`; `permission.request.toolCallId` is already optional and ACP always sets it. `z.unknown()` appears nowhere else in the transcript schemas. | Only `rawInput` had the mismatch. | A generic write-then-reload property test over every event kind; skipped, nothing else is at risk today. |
+| R3 | A bad line still drops its whole session, and the server still reports it through `onProblem`. Not changed. | Skipping one line leaves a seq gap, and if the bad line is the last one the next append reuses its seq, so the file holds two events with one seq. Keeping only the prefix has the same problem on the next append. Doing it right needs seq bookkeeping and a repair path for the file, which is not cheap. The loud log line is what exposed this bug. | Skip the bad line and keep the session; keep the prefix and rewrite the file. |
 | SR1 | Counting reads the transcript events of every session. The runtime gets `SessionService.observe(listener)`, which hands each appended batch and its session id to listeners. Counts are rebuilt from the stored transcript at start, so a restart loses nothing. | The hook counts from the transcript too. One hook works for every agent with no per-agent code. | Count in the plugin from ACP updates. |
 | SR2 | A review is due when a turn ends (idle status, not `cancelled`) with count at or above the threshold (default 15). A `tool.start` or a diff under the library path resets the count. The review turn is marked by a user row with the text `Skill review (automatic)`; tool calls inside it are not counted and its end never starts a review. | Never twice in one turn, and the replay after a restart treats a review turn the same way. | A flag in session state. |
 | SR3 | `SessionService.prompt(id, text, display?)` shows `display` in the transcript while the agent gets `text`. Inline reviews use it. | The user sees one quiet row instead of a long prompt. | Show the whole prompt. |
@@ -235,6 +242,10 @@ Task T7, branch `skill-review`. The plugin is `plugins/skill-review`; the design
 ### Log
 | Time | Unit | Result | Predicate moved |
 |---|---|---|---|
+| 00:25 | Failing store test (`tool.start` with `rawInput: undefined`, flush, reopen) | Red on main: `skipped .../a.json: ...a.events.jsonl:1: Invalid input: expected nonoptional, received undefined` | none (bug fix) |
+| 00:26 | Real-server reproduction through `verify-mishu-server` (prompt `orphan`, `restart.sh`) | Red: `GET /api/sessions` returns `[]` after the restart, and the log shows the `skipped` line at `events.jsonl:3`. Evidence: `/Users/ling/code/llm-client/.work/verify-evidence/server/20261111-002539/` | none |
+| 00:27 | Schema fix R1 | `npm test` 307 pass and 1 skipped, typecheck, lint and the web build pass | none |
+| 00:32 | Same drive after the fix (new step `sessions-persist-orphan` in `verify-mishu-server`) | Green: doctor 7 ok; the orphan session is listed `closed` after `restart.sh`, its `tool.start` and `tool.end` replay identically, and neither server log has a `skipped` line. Cleanup freed the port and kept 23 files in `/Users/ling/code/llm-client/.work/verify-evidence/server/20261111-002632/` | none |
 | 00:05 | Runtime observer and side turns, fake agent additions, `plugins/skill-review`, server routes | 281 tests pass (57 new) | skill-review feature |
 | 00:10 | Hand breaks on tracker, runner and library guards | 21 breaks, all red after two tests were tightened (review-turn counting, library prefix, user-owned registry entry) | tests bite |
 | 00:21 | `verify-mishu-skill-review` run in three launch modes | basic 22 pass, fork 8 pass, fallback 2 pass; checksums verify after cleanup | skill-review feature |
