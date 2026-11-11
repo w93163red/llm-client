@@ -342,6 +342,10 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId, title: 'Never finishes', kind: 'execute', status: 'in_progress' }, true)
       return 'end_turn'
     }
+    if (lower.includes('silenterr')) {
+      await emit(client, sessionId, { sessionUpdate: 'session_info_update', _meta: { codex: { threadStatus: { type: 'systemError' } } } }, false)
+      return 'end_turn'
+    }
     if (lower.includes('syserr')) {
       await emit(client, sessionId, { sessionUpdate: 'session_info_update', _meta: { codex: { threadStatus: { type: 'systemError' } } } }, false)
       await say(client, sessionId, 'rate limit reached')
