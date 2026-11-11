@@ -174,4 +174,23 @@ describe('Codex across a restart', () => {
       { message: 'could not restore the model setting retired-model: Invalid params: unknown config option or value' },
     ])
   })
+
+  it('applies the remaining stored settings when one of them is rejected', async () => {
+    const first = await start()
+    const { id } = await first.sessions.create({ agent: 'codex', cwd: work })
+    await (await first.sessions.prompt(id, 'pong')).done
+    await stop(first)
+    const file = join(dir, 'sessions', `${id}.json`)
+    const stored: unknown = JSON.parse(await readFile(file, 'utf8'))
+    if (typeof stored !== 'object' || stored === null) throw new Error('the stored session is not an object')
+    await writeFile(file, JSON.stringify({ ...stored, config: { retired: 'x', model: 'fake-smart' } }))
+
+    const second = await start()
+    await (await second.sessions.prompt(id, 'which model')).done
+
+    expect(second.sessions.events(id).filter((e) => e.kind === 'error')).toMatchObject([
+      { message: 'could not restore the retired setting x: Invalid params: unknown config option or value' },
+    ])
+    expect(second.sessions.events(id).flatMap((e) => (e.kind === 'assistant' ? [e.text] : []))).toEqual(['pong', 'model: fake-smart'])
+  })
 })
