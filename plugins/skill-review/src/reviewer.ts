@@ -46,6 +46,10 @@ const LOG_LIMIT = 200
 const READ_ONLY_KINDS = new Set(['read', 'search', 'think', 'fetch'])
 const NON_INTERACTIVE_MODES = new Set(['headless', 'scheduled'])
 
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
 function finalReply(events: readonly TranscriptEvent[]): string {
   const last = events.findLast((event) => event.kind === 'assistant')
   return last?.kind === 'assistant' ? last.text.trim().split('\n').at(-1) ?? '' : ''
@@ -128,7 +132,7 @@ export class Reviewer implements SkillReviewService {
       try {
         this.#observe(id, events)
       } catch (error) {
-        this.#onProblem(`skill-review: ${error instanceof Error ? error.message : String(error)}`)
+        this.#onProblem(`skill-review: ${errorText(error)}`)
       }
     })
   }
@@ -137,7 +141,7 @@ export class Reviewer implements SkillReviewService {
     this.#closed = true
     this.#stopObserving?.()
     clearTimeout(this.#timer)
-    void this.#running?.side?.cancel()
+    void this.#cancelSide(this.#running?.side)
   }
 
   settings(): ReviewSettings {
@@ -201,7 +205,7 @@ export class Reviewer implements SkillReviewService {
   #persist(name: string, value: unknown): Promise<void> {
     const write = this.#writes.then(() => writeJson(this.#path(name), value))
     this.#writes = write.catch((error: unknown) => {
-      this.#onProblem(`skill-review: could not write ${name}: ${error instanceof Error ? error.message : String(error)}`)
+      this.#onProblem(`skill-review: could not write ${name}: ${errorText(error)}`)
     })
     return write
   }
@@ -288,7 +292,15 @@ export class Reviewer implements SkillReviewService {
     if (!running) return
     running.interruption = 'user-message'
     tracker.restore(running.toolCalls)
-    await running.side?.cancel()
+    await this.#cancelSide(running.side)
+  }
+
+  async #cancelSide(side: SideTurn | null | undefined): Promise<void> {
+    try {
+      await side?.cancel()
+    } catch (error) {
+      this.#onProblem(`skill-review: could not cancel the review: ${errorText(error)}`)
+    }
   }
 
   #ownership(): Ownership {
@@ -336,14 +348,14 @@ export class Reviewer implements SkillReviewService {
           ...(settings.reviewModel === null ? {} : { model: settings.reviewModel }),
         })
         running.side = side
-        if (running.interruption === 'user-message') await side.cancel()
+        if (running.interruption === 'user-message') await this.#cancelSide(side)
         const result = await side.done
         if (result.kind === 'failed') failure = result.message
         reply = finalReply(side.events)
         if (result.kind === 'stopped' && result.stopReason === 'cancelled') running.interruption ??= 'agent-cancelled'
       }
     } catch (error) {
-      failure = error instanceof Error ? error.message : String(error)
+      failure = errorText(error)
     }
     const countLost = running.interruption === 'agent-cancelled' || (failure !== null && style !== 'inline')
     if (countLost && running.interruption !== 'user-message') tracker.restore(job.toolCalls)

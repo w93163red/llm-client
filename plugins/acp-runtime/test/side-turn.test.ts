@@ -1,5 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { TranscriptEvent } from '@mishu/protocol'
+import { methods } from '@agentclientprotocol/sdk'
+import { FAKE_AGENT_ENTRY } from '@mishu/acp-fake-agent'
+import { Session } from '@mishu/protocol'
+import type { AgentRegistryEntry, TranscriptEvent } from '@mishu/protocol'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Adapter } from '../src/adapter.ts'
+import { startSideTurn } from '../src/side-turn.ts'
+import type { SideTurn } from '../src/side-turn.ts'
 import { boot, kinds, removeDir, tempDir } from './helpers.ts'
 
 type Runtime = Awaited<ReturnType<typeof boot>>
@@ -109,6 +115,53 @@ describe('side turns', () => {
 
     await expect(side.cancel()).resolves.toBeUndefined()
     await side.done
+  })
+
+  describe('cancelling on a live agent', () => {
+    const entry: AgentRegistryEntry = { id: 'fake', command: process.execPath, args: [FAKE_AGENT_ENTRY], envDropPatterns: [], strictMode: { via: 'agent-config' } }
+
+    const live: { adapter: Adapter; side: SideTurn }[] = []
+
+    afterEach(async () => {
+      vi.restoreAllMocks()
+      for (const { adapter, side } of live.splice(0)) {
+        await side.cancel()
+        await side.done
+        await adapter.close()
+      }
+    })
+
+    async function liveSideTurn() {
+      const adapter = await Adapter.start(entry, { ...process.env, MISHU_FAKE_FORK: '1' })
+      const { sessionId } = await adapter.agent.request(methods.agent.session.new, { cwd: '/work', mcpServers: [] })
+      const now = new Date(0).toISOString()
+      const session = Session.parse({
+        id: 'ses_1', agent: 'fake', agentSessionId: sessionId, owner: 'me', cwd: '/work', extraDirs: [], appMode: 'agent', config: {},
+        title: '', titleLocked: false, started: true, unseen: false, unsent: [], gone: false, archivedAt: null, createdAt: now, updatedAt: now,
+      })
+      const side = await startSideTurn(adapter, session, { prompt: 'slow', mode: 'fork' }, () => 0)
+      live.push({ adapter, side })
+      return { adapter, side }
+    }
+
+    it('rejects with an error that is not about the agent being gone', async () => {
+      const { adapter, side } = await liveSideTurn()
+      vi.spyOn(adapter.agent, 'notify').mockRejectedValue(new Error('agent rejected the cancel'))
+
+      await expect(side.cancel()).rejects.toThrow('agent rejected the cancel')
+    })
+
+    it.each([
+      ['a closed stream', Object.assign(new Error('write EPIPE'), { code: 'EPIPE' })],
+      ['a premature close', Object.assign(new Error('Premature close'), { code: 'ERR_STREAM_PREMATURE_CLOSE' })],
+      ['an abort', new DOMException('The operation was aborted', 'AbortError')],
+      ['a closed connection', new Error('ACP connection closed')],
+    ])('ignores %s', async (_name, error) => {
+      const { adapter, side } = await liveSideTurn()
+      vi.spyOn(adapter.agent, 'notify').mockRejectedValue(error)
+
+      await expect(side.cancel()).resolves.toBeUndefined()
+    })
   })
 
   it('answers permission requests with the decision callback', async () => {
