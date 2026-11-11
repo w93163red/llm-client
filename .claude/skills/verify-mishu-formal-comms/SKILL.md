@@ -80,7 +80,7 @@ For drift that built up across commits made without this skill, use `/maintain-f
 
 ## Coverage
 
-Sync commit: a28074f (both models describe `plugins/agent-comms/src`, `plugins/acp-runtime/src/sessions.ts` and `status.ts`, and `apps/server/src/server.ts` at this commit).
+Sync commit: 866856e (both models describe `plugins/agent-comms/src`, `plugins/acp-runtime/src/sessions.ts` and `status.ts`, and `apps/server/src/server.ts` at this commit).
 
 Files: `plugins/agent-comms/src/comms.ts`, `queue.ts`, `team.ts`, `plugins/acp-runtime/src/sessions.ts`, `status.ts`, `apps/server/src/server.ts`.
 
