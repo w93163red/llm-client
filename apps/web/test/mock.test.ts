@@ -1,0 +1,113 @@
+import type { TranscriptEvent } from '@mishu/protocol'
+import { describe, expect, it } from 'vitest'
+import type { EventStreamHandlers } from '../src/api/client.ts'
+import { createMockApi } from '../src/api/mock.ts'
+import type { MockClock } from '../src/api/mock.ts'
+import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
+import type { ConversationState } from '../src/conversation/reducer.ts'
+
+function manualClock(start: number) {
+  let now = start
+  const queue: { at: number; task: () => void }[] = []
+  const clock: MockClock = {
+    now: () => now,
+    later: (ms, task) => {
+      queue.push({ at: now + ms, task })
+    },
+  }
+  const advance = (ms: number) => {
+    const end = now + ms
+    for (;;) {
+      queue.sort((a, b) => a.at - b.at)
+      const next = queue[0]
+      if (next === undefined || next.at > end) break
+      queue.shift()
+      now = next.at
+      next.task()
+    }
+    now = end
+  }
+  return { clock, advance }
+}
+
+function watch(api: ReturnType<typeof createMockApi>, id: string) {
+  let state: ConversationState = initialConversation
+  const events: TranscriptEvent[] = []
+  const handlers: EventStreamHandlers = {
+    onEvent: (event) => {
+      events.push(event)
+      state = conversationReducer(state, { type: 'event', event })
+    },
+    onReset: () => undefined,
+    onSynced: () => {
+      state = conversationReducer(state, { type: 'synced' })
+    },
+    onProblem: () => undefined,
+  }
+  const close = api.openEvents(id, handlers)
+  return { state: () => state, events, close }
+}
+
+const START = Date.parse('2026-11-10T12:00:00.000Z')
+
+describe('mock backend', () => {
+  it('lists the scripted sessions with their live status', async () => {
+    const { clock } = manualClock(START)
+    const sessions = await createMockApi(clock).listSessions()
+    const byTitle = Object.fromEntries(sessions.map((s) => [s.title, s]))
+    expect(byTitle['Fix flaky retry test']?.status).toBe('running')
+    expect(byTitle['Add request tracing hooks']?.status).toBe('needs-permission')
+    expect(byTitle['Review the retry patch']).toMatchObject({ agent: 'codex', parent: 's-fix-flaky', status: 'running' })
+    expect(byTitle['Find other real-timer tests']).toMatchObject({ agent: 'opencode', status: 'idle', unseen: true })
+    expect(byTitle['Reproduce in the CI image']).toMatchObject({ agent: 'codex', status: 'failed', unseen: true })
+    expect(sessions.filter((s) => s.parent === 's-fix-flaky')).toHaveLength(3)
+  })
+
+  it('replays history then reports synced, with the approval pending for the permission session', () => {
+    const { clock, advance } = manualClock(START)
+    const api = createMockApi(clock)
+    const view = watch(api, 's-tracing')
+    advance(1)
+    expect(view.state().synced).toBe(true)
+    expect(view.state().permissions.map((p) => p.requestId)).toEqual(['perm-1'])
+  })
+
+  it('applies an Allow once answer: the approval clears and the run finishes idle', async () => {
+    const { clock, advance } = manualClock(START)
+    const api = createMockApi(clock)
+    const view = watch(api, 's-tracing')
+    advance(1)
+    await api.answerPermission('s-tracing', { requestId: 'perm-1', kind: 'allow_once' })
+    advance(10_000)
+    expect(view.state().permissions).toEqual([])
+    expect(view.state().run).toEqual({ state: 'idle', stopReason: 'end_turn' })
+    const reply = view.state().blocks.findLast((block) => block.type === 'assistant')
+    expect(reply).toMatchObject({ streaming: false, text: expect.stringContaining('Applied the edit') as unknown })
+    expect((await api.listSessions()).find((s) => s.id === 's-tracing')?.status).toBe('idle')
+  })
+
+  it('streams a reply to a prompt on a new session', async () => {
+    const { clock, advance } = manualClock(START)
+    const api = createMockApi(clock)
+    const created = await api.createSession({ agent: 'claude', cwd: '/Users/demo/code/relay-sdk' })
+    const view = watch(api, created.id)
+    advance(1)
+    await api.prompt(created.id, 'say hi')
+    expect(view.state().run.state).toBe('running')
+    advance(10_000)
+    const blocks = view.state().blocks
+    expect(blocks.map((block) => block.type)).toEqual(['user', 'tool', 'assistant'])
+    expect(blocks[2]).toMatchObject({
+      streaming: false,
+      text: 'You asked: "say hi". This is a scripted reply from the mock backend, streamed word by word.',
+    })
+    expect(view.state().title).toBe('say hi')
+  })
+
+  it('clears the unseen flag when the session is marked seen', async () => {
+    const { clock } = manualClock(START)
+    const api = createMockApi(clock)
+    await api.markSeen('s-timers')
+    expect((await api.listSessions()).find((s) => s.id === 's-timers')?.unseen).toBe(false)
+  })
+})
