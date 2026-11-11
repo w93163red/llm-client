@@ -133,3 +133,25 @@ The user was asleep for this pass. It runs in the worktree ~/.worktrees/llm-clie
 | 23:20 | `verify-mishu-web` skill: launch, doctor, drive (CDP), cleanup, six scenarios, feature map | 31 checks pass against the mock on port 5199, including a real mouse click on Allow once with before and after screenshots | E5 (screenshots in light and dark, approval card) |
 | 23:45 | Comment Sicko over `git diff main...HEAD` | 14 comments deleted. Accepted: named the Active comparators, extracted `folderOrderKey`, added a folders test and a markdown escaping test. Rejected: rewriting the duplicated dark token block with `light-dark()` | E5 |
 | 23:50 | Final proof run of `verify-mishu-web` after the Sicko edits | 39 checks pass; evidence kept under `.work/verify-evidence/web/` | E5 |
+
+## Shell workstream
+
+### Decisions
+| # | Decision | Why | Alternative |
+|---|---|---|---|
+| S1 | The shell is Go with Wails v3.1.0 (`github.com/wailsapp/wails/v3`, the newest release tag on the Go proxy; later tags are `v3.2.0-nightly` builds). It builds here with plain `go build` and cgo (Xcode present); no `wails3` CLI. | `go list -m -versions` lists v3.1.0 as the latest release. `go build` of a window app links against WKWebView without warnings once `MACOSX_DEPLOYMENT_TARGET=13.0` is set, and the launched `.app` shows an on-screen window that fetched the proxy URL. | A smaller WKWebView binding. Not needed, Wails works. |
+| S2 | `Mishu.app` is hand-assembled by `apps/shell/scripts/build-app.sh`: binary, `Info.plist`, `Resources/shell.json` with the Node path and server entry baked at build time, ad-hoc `codesign`. The bundle points at the checkout and is not relocatable. | Packaging the server (bundled Node, esbuild output) belongs to the release work. The shell only needs to find `node` and `main.ts`. A Finder launch has a minimal PATH, so the build records `command -v node`. | Copy the repo into Resources. Too large and stale. |
+| S3 | The proxy owns one stable port per launch and the server gets a new port after each restart. Without the cookie the proxy answers 403. The enter URL `/__mishu/enter?s=<secret>` answers 302 and sets `mishu_shell` (HttpOnly, SameSite=Strict). A non-loopback `Host` is refused. The cookie is stripped before forwarding. | The window never reloads after a restart (EventSource reconnects through the same address). The host check stops DNS rebinding. | Inject the credential into each page, as the spec describes. A cookie needs no page hook. |
+| S4 | The server gets a read-only pipe as fd 3 (`MISHU_PARENT_PIPE_FD=3`) and exits on EOF. This is a 13-line addition to `apps/server/src/main.ts`. | macOS has no parent-death signal. A shell killed with SIGKILL would otherwise leave an orphan server holding the data dir. Proven by `drive.sh orphan`. | Record the pgid in a file and sweep at next start. The orphan stays alive meanwhile. |
+| S5 | Quit confirmation is the `ShouldQuit` hook. It asks `GET /api/sessions` and counts `running` and `needs-permission`. When the count is above zero it returns false and shows a dialog whose Quit button sets a flag and calls `app.Quit()`. SIGTERM and SIGINT skip the dialog. | Wails dialogs are asynchronous, so the hook cannot wait for the answer. The flag keeps the second quit from asking again. | A modal inside `ShouldQuit`. It would block the main thread. |
+| S6 | The data dir (`MISHU_DATA_DIR`, default `~/.mishu`) holds `shell.lock` (flock, holder pid inside), `shell-state.json` (mode 0600: pid, ports, launch URL), `shell.log` and `server.log`. A second instance on the same dir exits 3. | The verification skill finds the launch URL and ports from the state file without scraping logs. The kernel drops the flock if the shell dies. | A fixed lock path in `~/.mishu`. It breaks isolated verification runs. |
+| S7 | The tray item is a text label "Mishu" with Show and Quit. There is no icon or `.icns` yet. | Wails gives the tray cheaply. Art is not part of this task. | Generate a placeholder icon. |
+| S8 | Not verified by script: the quit confirmation dialog, tray clicks and hide-on-close. They need Accessibility or Screen Recording grants. | The skill reports what it can see (Foreground app, WKWebView fetch, CoreGraphics window) and states the rest as not verified. | Grant the terminal those permissions. Not mine to change. |
+
+### Log
+| Time | Unit | Result | Predicate moved |
+|---|---|---|---|
+| 23:30 | Wails v3.1.0 compile probe | `go build` links; no `wails3` CLI needed | E3 shell decision confirmed |
+| 23:49 | Headless smoke of the built binary | 403 without cookie, 302 with cookie, `kill -9` of Node restarts on a new port, SIGTERM leaves no server, second instance exits 3 | E3 |
+| 23:50 | Real `.app` via `open -n` | LaunchServices Foreground, 1279x851 on-screen window, shell log shows WKWebView fetching the enter URL then `/` | E3 |
+| 00:20 | Go tests (`-race`) for lock, proxy, sessions, supervisor, then eleven hand breaks | Ten go red. `FlushInterval: 0` stays green because Go's reverse proxy flushes streamed responses of unknown length by itself. Replacing the forward with a buffering recorder goes red in the streaming test | E3 |
