@@ -15,7 +15,8 @@ export function newSessionDefaults(sessions: readonly SessionView[], agents: rea
 }
 
 export function agentDetail(agent: AgentInfo): string {
-  return agent.installed ? agent.command : `${agent.command} is not installed on this machine`
+  const command = agent.command.split('/').at(-1) ?? agent.command
+  return agent.installed ? command : `${command} is not installed on this machine`
 }
 
 export function cwdProblem(cwd: string): string | null {

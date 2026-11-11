@@ -89,7 +89,7 @@ export function App({ api }: { api: Api }) {
 
   return (
     <ApiProvider api={api}>
-      <div className={cx(styles['app'], !sidebarOpen && styles['noSidebar'], !panelOpen && styles['noPanel'])}>
+      <div className={cx(styles['app'], !sidebarOpen && styles['noSidebar'], !(panelOpen && selected !== null) && styles['noPanel'])}>
         <Rail theme={theme} onCycleTheme={cycleTheme} />
         <Sidebar
           sessions={sessions}

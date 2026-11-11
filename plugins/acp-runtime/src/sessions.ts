@@ -22,6 +22,7 @@ import { UpdateMapper } from './mapper.ts'
 import { nextStatus } from './status.ts'
 import type { LiveInput } from './status.ts'
 import type { SessionStore } from './store.ts'
+import { titleFromPrompt } from './title.ts'
 
 export class SessionError extends Error {
   readonly code: Exclude<ApiErrorCode, 'internal'>
@@ -154,7 +155,8 @@ export class SessionService {
     if (adapter === null || session.agentSessionId === undefined) throw new SessionError('conflict', 'session has no live agent')
     this.#transition(live, 'prompt')
     live.runningSince = this.#iso()
-    this.#update(id, { firstMessageSent: true })
+    const retitle = !session.titleLocked && !session.firstMessageSent && titleFromPrompt(text) !== ''
+    this.#update(id, { firstMessageSent: true, ...(retitle ? { title: titleFromPrompt(text) } : {}) })
     this.#append(id, [{ kind: 'user', id: randomUUID(), text, images: [] }, { kind: 'status', status: { state: 'running' } }])
     const agentSessionId = session.agentSessionId
     const done = adapter.agent
