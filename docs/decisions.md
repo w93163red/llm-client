@@ -254,3 +254,29 @@ Task T7, branch `skill-review`. The plugin is `plugins/skill-review`; the design
 - UI wiring (settings page, transcript row). The data and routes exist.
 - Which skills folder each real agent reads. The app library is passed to the agent by path in the prompt; linking it into each agent's own skills folder needs checking per agent.
 - A real-agent review run (only the fake agent was driven).
+
+## Skill-review UI workstream
+
+Task T13, branch `skill-review-ui`, worktree `~/.worktrees/llm-client-skill-review-ui`, cut from main at 44220fd. It builds the web side of the skill-review plugin: the Settings dialog, the Skills page and the transcript row. Commits stay local.
+
+### Decisions
+| # | Decision | Why | Alternative |
+|---|---|---|---|
+| SU1 | The rail Settings button opens a dialog laid out like the mockup (nav of pages on the left, page on the right, scrim over the app). The location is the hash `#/settings/<page>/<skill>`. The session route is kept underneath and restored on close. This reverses W11 for Settings only. | A hash route makes the link in a transcript row and a reload work. The app behind the dialog stays where it was. | A page that replaces the main area; modal state in React only. |
+| SU2 | The nav is built from the `settings.section` slot. A contribution becomes a page only when its payload has `page: {id, label, icon}` and the web registry has a component for `plugin/id`. The skill-review plugin payload gained `page: {id: 'skills', label: 'Skills', icon: 'book-open'}`. Sections the mockup shows without a serving plugin (Agents, General, Storage, Plugins) are not drawn. | The user asked for the list to come from the slot and for unserved sections to be left out. The addition to the plugin is one optional field. | A fixed nav in the web app. |
+| SU3 | The web has its own zod schemas for the skill-review routes (`api/skill-review.ts`) and reaches them through `Api.skillReview`. The URLs are fixed in the client. | `@mishu/skill-review` is a node package; the web bundle must not import it. | Move the schemas into `@mishu/protocol` (a shared-package change for one consumer). |
+| SU4 | Settings save at once, like the mockup. Switches and the run style save on change. Number fields save on Enter or blur, and an out-of-range value goes back to the stored one with `aria-invalid` shown while typing. A refused save shows the server message and reloads the stored settings. The prompt has its own Edit and Save. | The mockup has no draft bar for this page. The server is the validator; the client range check only avoids a round trip. | A draft bar with Save and Discard. |
+| SU5 | Background fork is disabled, with a reason in the hint, when no installed agent has `sessionCapabilities.fork`. A stored `fork` value stays selected so it can be switched back. Agent capabilities exist only after a session ran on that agent. | The plugin falls back to a fresh session when fork is missing, so the setting is accepted but not what the label says. | Leave the option on and explain the fallback. |
+| SU6 | The review row comes from `GET /api/skill-review/log?session=` polled every 2 s, not from the transcript. The reducer records `turnEnds` (time and block count at each idle status). A row goes after the last turn that ended at or before the entry time; an entry with no such turn goes at the end. | The log is the only source, as SR10 decided, and no event marks a fork review that ends later. Blocks carry no times, so turn ends are the anchor. | Add a `notice` event kind; time-stamp every block. |
+| SU7 | The inline review turn, a user row with the text `Skill review (automatic)`, is shown as a quiet marker, not as a message bubble. The text is a constant copied from `REVIEW_DISPLAY`. | SR3 made it a display text so the user sees one quiet row. | Show it as a user bubble. |
+| SU8 | Not drawn: the Open skill library, Reveal, skill sync repo and other-skill-folders blocks, the review model picker, Open diff. | No route serves them. The library path is shown as text. | Inert controls. |
+
+### Log
+| Time | Unit | Result | Predicate moved |
+|---|---|---|---|
+| 00:44 | Settings dialog, Skills page, transcript rows, mock backend | 88 web tests pass (15 new). Eleven hand breaks (turn-end lookup, line split, range bounds, fork gate, wait-until-idle gate, close route, turn ends, rollback, owner switch, order, marker): each turned at least one test red, after the 10001 case was added | none (UI) |
+| 00:52 | `verify-mishu-web` scenarios `settings-skills` (mock) and `real-skill-review` (real) | Mock: 14 new checks and the 39 older ones pass. Real: older scenarios pass; `real-skill-review` drove the threshold to 2 through the UI, kept it across a reload, ran two inline reviews with the fake agent and saw `saved probe-skill` then `patched probe-skill` in the transcript | none (UI) |
+
+### Not done
+- Open diff and Open reply links in Recent reviews; the log keeps the reply text but no route serves a diff.
+- A real-agent review (the fake agent only).

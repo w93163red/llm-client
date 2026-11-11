@@ -5,6 +5,8 @@ import type { Page } from './cdp.ts'
 export interface RunInfo {
   mode: 'mock' | 'real' | 'built'
   workspace: string
+  data: string
+  plan: string
 }
 
 export interface ScenarioContext {
@@ -43,4 +45,10 @@ export async function startSessionFromWelcome({ page, message, folder, agent }: 
   await page.click('[data-testid="start-button"]')
   await page.waitFor('location.hash.startsWith("#/sessions/")', 15000)
   await page.waitForSelector('[data-testid="composer"], [data-testid="approval-card"]')
+}
+
+export async function sendFromComposer(page: Page, text: string): Promise<void> {
+  await page.type('textarea[aria-label="Message"]', text)
+  await page.waitFor('!document.querySelector("[data-testid=send-button]").disabled')
+  await page.click('[data-testid="send-button"]')
 }
