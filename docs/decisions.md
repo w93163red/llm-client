@@ -315,3 +315,27 @@ Branch `comms-ui`, worktree `~/.worktrees/llm-client-comms-ui`, cut from main at
 | 00:31 | 2. Web: `commsTeams` and `commsMessages` in the Api and the mock, `useComms`, Tasks and Messages views, tool row and header links, chip routing | 82 web cases pass. Five hand breaks (no `visible`, no claimed-once, no tab open on chip click, ignoring the refresh key, ignoring `via`) each turn a case red; the `via` break first stayed green until a handoff and an assign shared a prompt | E6 UI |
 | 00:50 | 3. Fake agent slow pause from the environment | 17 fake-agent cases pass; ignoring the variable turns the new case red | E6 verification |
 | 00:56 | 4. `verify-mishu-web` real scenarios `real-handoff`, `real-assign`, `real-queue`, `real-blocked`, mock `panel-tabs` extended | Real run: 36 comms checks pass and the five older `real-*` scenarios still pass; mock run passes | E6 UI against the real server |
+
+## Tidy-app workstream
+
+Branch `tidy-app`, worktree `~/.worktrees/llm-client-tidy-app`, cut from main at 15b9788. Six cleanup items on the shell tests, the web and agent-comms. Nothing is pushed.
+
+### Decisions
+| # | Decision | Why | Alternative |
+|---|---|---|---|
+| T1 | `spawnFakeShell` no longer returns its stdin pipe. The `exec.Cmd` owns the write end and closes it in `Wait`, so the shell lives while the caller holds the Cmd. `runRunner` blocks in `shell.Wait()` and no `KeepAlive` remains. | The returned writer was only dropped or kept alive for the garbage collector, which hid who owns the lifeline. | Return a struct with an explicit `Close`. |
+| T2 | A tool row title shrinks with an ellipsis and carries its full text as a tooltip. The summary shrinks 8 times faster than the title. | A Write row with an absolute path pushed the row past the transcript column. | Wrap the title. |
+| T3 | With five or more tabs the side panel shows the label of the selected tab only. The others keep their icon and count, a `title` and an `aria-label` with the label and count. The `hidden` attribute hides the label, so the tab text stays in the DOM. | Five full labels need about 400 px and the strip has 325 px. The mockup shows three tabs and does not cover five. | Shrink labels with an ellipsis; a more menu. |
+| T4 | The `user` transcript event has an optional `origin` (`skill-review`). `SessionService.prompt` takes it as a fourth argument, the reviewer passes it and the web reads it. The web's text match is deleted. The reviewer's own text checks in `plugins/skill-review` still use `REVIEW_DISPLAY`. | The server decides what a review turn is; the client no longer repeats a string. | Put the marker in the prompt `_meta`. |
+| T5 | `usePoll` returns `failed` next to `value`. A failed load keeps the last value, sets `failed`, and logs once per run of failures. Settings shows "Could not refresh" while a poll has failed. | The load error was swallowed, so a dead server looked like fresh data. | Return the error object. |
+| T6 | Delegation records live on `Session.delegation` (`via`, `prompt`, `endedAt`), set by `create` through `CreateOptions.delegation` and closed by `SessionService.endDelegation`. `buildTeams` reads them from the session. This replaces the in-memory map named in U3 and U4. A rejected turn promise counts as a failed turn: `endedAt` is stamped and an assign reports the failure as its result. | The store already persists sessions, so the tag, prompt and end time survive a restart with no second store. | A separate delegations file. |
+
+### Log
+| Time | Unit | Result |
+|---|---|---|
+| 01:10 | T1 | Ten `go test -count=1 -race ./...` runs pass, no `supervisor.test` left. Closing the pipe at spawn turns two tests red |
+| 01:16 | T2 | A tooltip case; removing the `title` attribute turns it red. Measured in Chrome: title 579 px of 779 px, row inside the transcript |
+| 01:19 | T3 | Two cases; changing the threshold turns one red. Chrome: five tabs end at 1285 px, close button at 1404 px; light and dark screenshots |
+| 01:20 | T4 | Three cases; the text match and the dropped origin each turn tests red |
+| 01:21 | T5 | Three cases; no `failed` and a log on every failure each turn tests red |
+| 01:23 | T6 | Two cases; three breaks (no `endDelegation`, no rejection fold, no delegation on create) each turn them red. Built web run: handoff and assign, server restart on the same data dir, the tool rows keep the child link and the tag, Tasks keeps both tags |
