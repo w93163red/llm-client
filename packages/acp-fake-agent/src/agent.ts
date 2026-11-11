@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { agent, methods, RequestError } from '@agentclientprotocol/sdk'
-import type { AgentApp, AgentContext, ContentBlock, McpServer, PermissionOption, PermissionOptionKind, SessionCapabilities, SessionConfigOption, SessionUpdate, StopReason } from '@agentclientprotocol/sdk'
+import type { AgentApp, AgentContext, ContentBlock, McpServer, PermissionOption, RequestPermissionOutcome, SessionCapabilities, SessionConfigOption, SessionUpdate, StopReason } from '@agentclientprotocol/sdk'
 import { z } from 'zod'
 import { parseToolDirective } from './directive.ts'
 import { callMcpTool } from './mcp-call.ts'
@@ -39,6 +39,9 @@ const PERMISSION_OPTIONS: readonly PermissionOption[] = [
   { optionId: 'opt-always', name: 'Always allow', kind: 'allow_always' },
   { optionId: 'opt-no', name: 'Reject once', kind: 'reject_once' },
 ]
+
+const isModel = (value: string | undefined): value is (typeof MODELS)[number] => MODELS.some((model) => model === value)
+const isCodexMode = (value: string | undefined): value is (typeof CODEX_MODES)[number]['id'] => CODEX_MODES.some((mode) => mode.id === value)
 
 interface Stored {
   cwd: string
@@ -181,8 +184,9 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     writeFileSync(join(find(sessionId).cwd, 'notes.txt'), 'hello world\n')
   }
 
-  function isAllow(optionId: string | undefined): boolean {
-    const kind = PERMISSION_OPTIONS.find((option) => option.optionId === optionId)?.kind
+  function isAllow(outcome: RequestPermissionOutcome): boolean {
+    if (outcome.outcome !== 'selected') return false
+    const kind = PERMISSION_OPTIONS.find((option) => option.optionId === outcome.optionId)?.kind
     return kind === 'allow_once' || kind === 'allow_always'
   }
 
@@ -214,16 +218,13 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       toolCall: { toolCallId, title, kind: 'edit', rawInput: { path: 'notes.txt' } },
       options: [...PERMISSION_OPTIONS],
     })
-    if (codex && (answer.outcome.outcome === 'cancelled' || signal.aborted || !isAllow(answer.outcome.optionId))) {
-      return 'cancelled'
-    }
+    const allowed = !signal.aborted && isAllow(answer.outcome)
+    if (codex && !allowed) return 'cancelled'
     if (answer.outcome.outcome === 'cancelled' || signal.aborted) {
       await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'failed' }, true)
       return 'cancelled'
     }
-    const { optionId } = answer.outcome
-    const kind: PermissionOptionKind | undefined = PERMISSION_OPTIONS.find((option) => option.optionId === optionId)?.kind
-    if (kind === 'allow_once' || kind === 'allow_always') {
+    if (allowed) {
       await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'in_progress' }, true)
       if (codex) writeNotes(sessionId)
       await emit(
@@ -406,10 +407,10 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     .onRequest(methods.agent.session.setConfigOption, ({ params }) => {
       const session = find(params.sessionId)
       const value = 'value' in params && typeof params.value === 'string' ? params.value : undefined
-      if (codex && params.configId === 'mode' && CODEX_MODES.some((mode) => mode.id === value)) {
-        session.mode = value ?? session.mode
-      } else if (params.configId === 'model' && MODELS.some((m) => m === value)) {
-        session.model = value ?? session.model
+      if (codex && params.configId === 'mode' && isCodexMode(value)) {
+        session.mode = value
+      } else if (params.configId === 'model' && isModel(value)) {
+        session.model = value
       } else {
         throw RequestError.invalidParams(undefined, 'unknown config option or value')
       }
