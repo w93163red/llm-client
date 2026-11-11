@@ -6,7 +6,7 @@ common=$(cd "$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)
 root=${MISHU_VERIFY_EVIDENCE:-$common/.work/verify-evidence/web}
 mode=${MISHU_VERIFY_MODE:-mock}
 picker=${MISHU_VERIFY_PORT_PICKER:-$(dirname "$0")/free-port.ts}
-run=$(date +%Y%m%d-%H%M%S)-$mode
+run=$(date +%Y%m%d-%H%M%S)-$mode-$$
 dir=$root/$run
 
 case "$mode" in
@@ -29,7 +29,6 @@ export MISHU_FAKE_AGENT_SLOW_CHUNK_MS=${MISHU_FAKE_AGENT_SLOW_CHUNK_MS:-1200}
 mkdir -p "$dir/workspace" "$dir/data"
 cd "$repo"
 
-# free-port.ts releases its ports before the servers bind them, so another run can take one in between: a fresh pair is tried instead of failing.
 attempts=5
 for attempt in $(seq 1 "$attempts"); do
   read -r free_web free_api < <(node "$picker" 2)
