@@ -52,8 +52,6 @@ PromptOutcome(r) ==
   ELSE IF Step(status, "prompt") = "conflict" THEN "busy"
   ELSE "ok"
 
------------------------------------------------------------------------------
-
 Init ==
   /\ status \in {"closed", "idle"}
   /\ adapter = (status = "idle")
@@ -275,8 +273,6 @@ Fairness ==
 Spec == Init /\ [][Next]_vars /\ Fairness
 
 ReceiverStaysOpen == ~opening
-
------------------------------------------------------------------------------
 
 NeverDeliveredTwice ==
   \A m \in Msgs : Cardinality({i \in 1..Len(started) : started[i] = m}) <= 1

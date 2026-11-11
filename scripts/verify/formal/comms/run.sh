@@ -11,17 +11,14 @@ out=$(cd "$out" && pwd)
 
 mismatches=0
 while read -r model name rule expected; do
-  case "$model" in ''|'#'*) continue ;; esac
   if [ ${#models[@]} -gt 0 ] && [[ ! " ${models[*]} " == *" $model "* ]] && [[ ! " ${models[*]} " == *" $name "* ]]; then continue; fi
   base="$here/$name.cfg"
   cfg="$out/cfg/$name-$rule.cfg"
   sed -E -n '/^(INVARIANT|PROPERT)/q;p' "$base" > "$cfg"
-  if [ "$rule" = "NoDeadlock" ]; then
-    :
-  elif grep -q "^ *$rule\$" <(sed -n '/^PROPERT/,$p' "$base"); then
-    printf 'CHECK_DEADLOCK FALSE\nPROPERTY %s\n' "$rule" >> "$cfg"
-  else
-    printf 'CHECK_DEADLOCK FALSE\nINVARIANT %s\n' "$rule" >> "$cfg"
+  if [ "$rule" != "NoDeadlock" ]; then
+    kind=INVARIANT
+    grep -q "^ *$rule\$" <(sed -n '/^PROPERT/,$p' "$base") && kind=PROPERTY
+    printf 'CHECK_DEADLOCK FALSE\n%s %s\n' "$kind" "$rule" >> "$cfg"
   fi
   log="$out/$name-$rule.out"
   (cd "$here" && "$here/../tlc.sh" "$model.tla" "$cfg") > "$log" 2>&1 || true

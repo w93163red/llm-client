@@ -146,8 +146,6 @@ Fairness ==
 
 Spec == Init /\ [][Next]_vars /\ Fairness
 
------------------------------------------------------------------------------
-
 DepthCapped == \A s \in live : Depth(s) <= MaxDepth
 
 OneResultPerCall == \A s \in Ids : results[s] <= 1 /\ resultMsgs[s] <= 1
