@@ -45,6 +45,8 @@ export interface Turn {
   readonly done: Promise<TurnResult>
 }
 
+const hasRollout = (session: Session): boolean => session.firstMessageSent
+
 interface PendingPermission {
   readonly options: readonly PermissionOption[]
   readonly resolve: (response: RequestPermissionResponse) => void
@@ -456,11 +458,11 @@ export class SessionService {
 
   async #open(id: string, live: Live): Promise<void> {
     const { session } = this.#find(id)
-    if (session.agentSessionId === undefined || session.gone) throw new SessionError('conflict', 'the agent no longer has this session')
+    const { agentSessionId: knownId } = session
+    if (knownId === undefined || session.gone) throw new SessionError('conflict', 'the agent no longer has this session')
     const adapter = await this.#adapter(session.agent)
     const mcpServers = this.#mcpServers(adapter, { id: session.id, agent: session.agent, ...(session.parent ? { parent: session.parent } : {}) })
-    // Codex writes its rollout on the first turn, so session/load of an unprompted session fails with "no rollout found".
-    const agentSessionId = session.firstMessageSent ? await this.#load(id, live, adapter, session, mcpServers) : await this.#renew(id, live, adapter, session, mcpServers)
+    const agentSessionId = hasRollout(session) ? await this.#load(id, live, adapter, session, knownId, mcpServers) : await this.#renew(id, live, adapter, session, mcpServers)
     await this.#restoreSettings(id, live, adapter, session, agentSessionId)
     this.#transition(live, 'open')
   }
@@ -472,8 +474,7 @@ export class SessionService {
     return created.sessionId
   }
 
-  async #load(id: string, live: Live, adapter: Adapter, session: Session, mcpServers: McpServer[]): Promise<string> {
-    const agentSessionId = session.agentSessionId ?? ''
+  async #load(id: string, live: Live, adapter: Adapter, session: Session, agentSessionId: string, mcpServers: McpServer[]): Promise<string> {
     if (adapter.capabilities.loadSession !== true) throw new SessionError('agent-unavailable', `${session.agent} cannot load sessions`)
     const events = this.#store.events(id)
     live.mapper.startReplay({
