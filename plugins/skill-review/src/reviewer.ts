@@ -232,11 +232,7 @@ export class Reviewer implements SkillReviewService {
     const { library, threshold } = this.#settings
     let signal: TrackerSignal = null
     for (const event of events) {
-      if (event.kind === 'user' && event.text !== REVIEW_DISPLAY && this.#running?.session === id) {
-        // The side turn unwinds asynchronously; the user's turn can end first, and its end must already find the count owed.
-        tracker.restore(this.#running.toolCalls)
-        void this.#cancelRunning()
-      }
+      if (event.kind === 'user' && event.text !== REVIEW_DISPLAY && this.#running?.session === id) void this.#cancelRunning(tracker)
       signal = tracker.feed(event, library, threshold) ?? signal
     }
     if (signal === 'due' && this.#eligible(id)) {
@@ -285,10 +281,11 @@ export class Reviewer implements SkillReviewService {
     if (nextWake !== Infinity) this.#timer = setTimeout(() => { this.#pump() }, Math.max(0, nextWake - this.#clock()))
   }
 
-  async #cancelRunning(): Promise<void> {
+  async #cancelRunning(tracker: SessionTracker): Promise<void> {
     const running = this.#running
     if (!running) return
     running.cancelled = true
+    tracker.restore(running.toolCalls)
     await running.side?.cancel()
   }
 
