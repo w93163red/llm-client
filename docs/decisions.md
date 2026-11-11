@@ -467,3 +467,4 @@ Branch `tidy-app`, worktree `~/.worktrees/llm-client-tidy-app`, cut from main at
 | 02:33 | F4 | With the frame reworded, the old match fails two tests and the new one fails only the exact-text test |
 | 02:34 | F5 | Skipping the lifeline close turns the new Go test red; `go test -count=1 -race ./...` five times green, no `supervisor.test` left |
 | 02:35 | F6 | 10 consecutive `real-handoff` runs pass. The flake did not reproduce on the old scenario in 20 runs here, including 10 with 8 busy processes |
+| 02:40 | Sicko | Applied: five comments deleted, the two page handlers renamed. Not applied (pure design, would need another round): replace the `.catch` in `SideTurn.cancel` with a closed-state check on the adapter. The failure happens in the window where the process has exited but the connection has not yet noticed, so a closed flag would not close the race |

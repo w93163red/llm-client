@@ -80,13 +80,10 @@ func runRunner() {
 	_ = shell.cmd.Wait()
 }
 
-// fakeShell is a running fake shell and the server it supervises.
 type fakeShell struct {
 	cmd       *exec.Cmd
 	serverPid int
-	// lifeline is the fake shell's stdin. The shell stops its server and exits when the
-	// lifeline closes, so the owner keeps it open for as long as the shell has to live.
-	lifeline io.WriteCloser
+	lifeline  io.WriteCloser
 }
 
 func spawnFakeShell() (*fakeShell, error) {

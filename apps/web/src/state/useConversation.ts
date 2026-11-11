@@ -17,22 +17,20 @@ export function useConversation(api: Api, sessionId: string | null): Conversatio
         onProblem: (message) => { dispatch({ type: 'problem', message }) },
       })
     let close: (() => void) | null = open()
-    // A page in the back/forward cache keeps its open connections unless they are closed here.
-    const onPageHide = () => {
+    const closeStreamForBackForwardCache = () => {
       close?.()
       close = null
     }
-    // The new stream replays the transcript from the start, so the old state has to go first.
-    const onPageShow = (event: PageTransitionEvent) => {
+    const reopenStream = (event: PageTransitionEvent) => {
       if (!event.persisted || close !== null) return
       dispatch({ type: 'reset' })
       close = open()
     }
-    window.addEventListener('pagehide', onPageHide)
-    window.addEventListener('pageshow', onPageShow)
+    window.addEventListener('pagehide', closeStreamForBackForwardCache)
+    window.addEventListener('pageshow', reopenStream)
     return () => {
-      window.removeEventListener('pagehide', onPageHide)
-      window.removeEventListener('pageshow', onPageShow)
+      window.removeEventListener('pagehide', closeStreamForBackForwardCache)
+      window.removeEventListener('pageshow', reopenStream)
       close?.()
     }
   }, [api, sessionId])
