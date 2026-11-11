@@ -44,6 +44,10 @@ const LOG_LIMIT = 200
 const READ_ONLY_KINDS = new Set(['read', 'search', 'think', 'fetch'])
 const NON_INTERACTIVE_MODES = new Set(['headless', 'scheduled'])
 
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
 function finalReply(events: readonly TranscriptEvent[]): string {
   const last = events.findLast((event) => event.kind === 'assistant')
   return last?.kind === 'assistant' ? last.text.trim().split('\n').at(-1) ?? '' : ''
@@ -126,7 +130,7 @@ export class Reviewer implements SkillReviewService {
       try {
         this.#observe(id, events)
       } catch (error) {
-        this.#onProblem(`skill-review: ${error instanceof Error ? error.message : String(error)}`)
+        this.#onProblem(`skill-review: ${errorText(error)}`)
       }
     })
   }
@@ -199,7 +203,7 @@ export class Reviewer implements SkillReviewService {
   #persist(name: string, value: unknown): Promise<void> {
     const write = this.#writes.then(() => writeJson(this.#path(name), value))
     this.#writes = write.catch((error: unknown) => {
-      this.#onProblem(`skill-review: could not write ${name}: ${error instanceof Error ? error.message : String(error)}`)
+      this.#onProblem(`skill-review: could not write ${name}: ${errorText(error)}`)
     })
     return write
   }
@@ -293,7 +297,7 @@ export class Reviewer implements SkillReviewService {
     try {
       await side?.cancel()
     } catch (error) {
-      this.#onProblem(`skill-review: could not cancel the review: ${error instanceof Error ? error.message : String(error)}`)
+      this.#onProblem(`skill-review: could not cancel the review: ${errorText(error)}`)
     }
   }
 
@@ -349,7 +353,7 @@ export class Reviewer implements SkillReviewService {
         if (running.cancelled || (result.kind === 'stopped' && result.stopReason === 'cancelled')) running.cancelled = true
       }
     } catch (error) {
-      failure = error instanceof Error ? error.message : String(error)
+      failure = errorText(error)
     }
     if (failure !== null && style !== 'inline') tracker.restore(job.toolCalls)
     if (running.cancelled) tracker.restore(job.toolCalls)

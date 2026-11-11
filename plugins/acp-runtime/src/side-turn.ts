@@ -28,13 +28,14 @@ export interface SideTurn {
   cancel(): Promise<void>
 }
 
-const AGENT_GONE_CODES = new Set(['EPIPE', 'ERR_STREAM_PREMATURE_CLOSE', 'ERR_STREAM_DESTROYED', 'ERR_STREAM_WRITE_AFTER_END'])
+const AGENT_GONE_CODES = new Set(['EPIPE', 'ERR_STREAM_PREMATURE_CLOSE'])
+const ACP_CLOSED_MESSAGE = 'ACP connection closed'
 
-// The process can exit before the connection notices, so a late write fails with a stream error rather than a typed one.
+// Writing to an agent that has already exited rejects with an untyped SDK close error or a Node stream error, never a typed ACP error.
 function agentGone(error: unknown): boolean {
   if (!(error instanceof Error)) return false
   const { code } = error as NodeJS.ErrnoException
-  return error.name === 'AbortError' || error.message === 'ACP connection closed' || (code !== undefined && AGENT_GONE_CODES.has(code))
+  return error.name === 'AbortError' || error.message === ACP_CLOSED_MESSAGE || (code !== undefined && AGENT_GONE_CODES.has(code))
 }
 
 const FORK_METHOD = 'session/fork'

@@ -5,6 +5,7 @@ import type { AgentRegistryEntry, TranscriptEvent } from '@mishu/protocol'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Adapter } from '../src/adapter.ts'
 import { startSideTurn } from '../src/side-turn.ts'
+import type { SideTurn } from '../src/side-turn.ts'
 import { boot, kinds, removeDir, tempDir } from './helpers.ts'
 
 type Runtime = Awaited<ReturnType<typeof boot>>
@@ -119,6 +120,17 @@ describe('side turns', () => {
   describe('cancelling on a live agent', () => {
     const entry: AgentRegistryEntry = { id: 'fake', command: process.execPath, args: [FAKE_AGENT_ENTRY], envDropPatterns: [], strictMode: { via: 'agent-config' } }
 
+    const live: { adapter: Adapter; side: SideTurn }[] = []
+
+    afterEach(async () => {
+      vi.restoreAllMocks()
+      for (const { adapter, side } of live.splice(0)) {
+        await side.cancel()
+        await side.done
+        await adapter.close()
+      }
+    })
+
     async function liveSideTurn() {
       const adapter = await Adapter.start(entry, { ...process.env, MISHU_FAKE_FORK: '1' })
       const { sessionId } = await adapter.agent.request(methods.agent.session.new, { cwd: '/work', mcpServers: [] })
@@ -128,6 +140,7 @@ describe('side turns', () => {
         title: '', titleLocked: false, firstMessageSent: true, unsent: [], gone: false, archivedAt: null, createdAt: now, updatedAt: now,
       })
       const side = await startSideTurn(adapter, session, { prompt: 'slow', mode: 'fork' }, () => 0)
+      live.push({ adapter, side })
       return { adapter, side }
     }
 
@@ -136,11 +149,6 @@ describe('side turns', () => {
       vi.spyOn(adapter.agent, 'notify').mockRejectedValue(new Error('agent rejected the cancel'))
 
       await expect(side.cancel()).rejects.toThrow('agent rejected the cancel')
-
-      vi.restoreAllMocks()
-      await side.cancel()
-      await side.done
-      await adapter.close()
     })
 
     it.each([
@@ -153,11 +161,6 @@ describe('side turns', () => {
       vi.spyOn(adapter.agent, 'notify').mockRejectedValue(error)
 
       await expect(side.cancel()).resolves.toBeUndefined()
-
-      vi.restoreAllMocks()
-      await side.cancel()
-      await side.done
-      await adapter.close()
     })
   })
 

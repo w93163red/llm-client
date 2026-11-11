@@ -9,6 +9,7 @@ const rigs: Rig[] = []
 const dirs: string[] = []
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   for (const rig of rigs.splice(0)) await rig.stop()
   for (const dir of dirs.splice(0)) await removeDir(dir)
 })
@@ -273,7 +274,7 @@ describe('inline or fork', () => {
 
 describe('a cancel the agent refuses', () => {
   it('is reported as a problem and does not become an unhandled rejection', async () => {
-    const problems = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const r = await rig({ fork: true, reviewDelayMs: 600 })
     const sideTurn = r.sessions.sideTurn.bind(r.sessions)
     vi.spyOn(r.sessions, 'sideTurn').mockImplementation(async (id, options) => ({
@@ -288,10 +289,9 @@ describe('a cancel the agent refuses', () => {
     await waitFor(() => r.review.state().running === id, 'the review to start')
     await say(r, id, 'pong')
 
-    await waitFor(() => problems.mock.calls.length > 0, 'the problem report')
-    expect(problems).toHaveBeenCalledWith('skill-review: could not cancel the review: agent refused the cancel')
+    await waitFor(() => consoleError.mock.calls.length > 0, 'the problem report')
+    expect(consoleError).toHaveBeenCalledWith('skill-review: could not cancel the review: agent refused the cancel')
     await waitFor(() => r.review.log().length === 1, 'the uncancelled review to end')
-    vi.restoreAllMocks()
   })
 })
 

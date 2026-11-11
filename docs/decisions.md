@@ -474,7 +474,7 @@ Branch `tidy-app`, worktree `~/.worktrees/llm-client-tidy-app`, cut from main at
 ### Decisions
 | ID | Decision | Why | Rejected |
 |---|---|---|---|
-| N1 | `SideTurn.cancel` ignores a failed notify only when the error says the agent is gone: name `AbortError`, message `ACP connection closed`, or code `EPIPE`, `ERR_STREAM_PREMATURE_CLOSE`, `ERR_STREAM_DESTROYED`, `ERR_STREAM_WRITE_AFTER_END`. Any other error rejects the returned promise. | Observed on a killed fake agent (60 rounds, notify at 0 to 45 ms after close): 174 `Error: ACP connection closed` and 3 `EPIPE`. F1 recorded `AbortError` and `ERR_STREAM_PREMATURE_CLOSE`. The destroyed and write-after-end codes are the other stream codes Node gives a write to a closed stdin. They were not observed here. | A closed flag on the adapter (F1 shows the process can exit before the connection notices). Matching on message text alone. |
+| N1 | `SideTurn.cancel` ignores a failed notify only when the error says the agent is gone: name `AbortError`, message `ACP connection closed`, or code `EPIPE` or `ERR_STREAM_PREMATURE_CLOSE`. Any other error rejects the returned promise. | Observed on a killed fake agent (60 rounds, notify at 0 to 45 ms after close): 174 `Error: ACP connection closed` and 3 `EPIPE`. F1 recorded `AbortError` and `ERR_STREAM_PREMATURE_CLOSE`. Stream codes nobody observed stay out of the set, because each one widens what `cancel` hides. | A closed flag on the adapter (F1 shows the process can exit before the connection notices). Matching on message text alone. |
 | N2 | `Reviewer` calls cancel through `#cancelSide`, which reports a rejection once through `onProblem`. | `Reviewer.close` and `#cancelRunning` call `cancel` without awaiting, so a rejection would be an unhandled rejection that ends the process. `onProblem` is how the reviewer already reports other agent errors. | Pass a logger into `startSideTurn` (new parameter on shared code). |
 
 ### Log
@@ -484,3 +484,4 @@ Branch `tidy-app`, worktree `~/.worktrees/llm-client-tidy-app`, cut from main at
 | 02:45 | N2 | Replacing the report with a rethrow turns the new review test red |
 | 02:58 | Loop | `review.test.ts` fork-cancel test, 150 runs with 12 busy loops: 150 green, 0 unhandled errors, 0 stream-closed errors |
 | 02:55 | Proof | `verify-mishu-skill-review` fork mode, 9 PASS, 0 FAIL. Evidence `.work/verify-evidence/skill-review/20261111-025409`, checksums verified, 0 unhandled rejections in the server log |
+| 03:05 | Sicko | All six findings applied: comment reworded, two unobserved stream codes removed, the SDK message named as a constant, `errorText` shared in the reviewer, mock and process cleanup moved into `afterEach`, spy renamed `consoleError` |
