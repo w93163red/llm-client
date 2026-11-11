@@ -166,7 +166,7 @@ describe('delegation records', () => {
     const real = runtime.sessions.prompt.bind(runtime.sessions)
     vi.spyOn(runtime.sessions, 'prompt').mockImplementation(async (id, text, ...rest) => {
       const turn = await real(id, text, ...rest)
-      if (!text.startsWith('Task from agent')) return turn
+      if (!childrenOf(runtime.sessions, root.id).some((child) => child.id === id)) return turn
       return { done: turn.done.then(() => Promise.reject(new Error('store write failed'))) }
     })
 
