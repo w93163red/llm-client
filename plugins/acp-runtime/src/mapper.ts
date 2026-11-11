@@ -67,6 +67,7 @@ export class UpdateMapper {
   readonly #open = new Map<string, OpenTool>()
   readonly #ended = new Set<string>()
   #message: Accumulating | null = null
+  readonly #closedText = new Map<string, string>()
   #user: Accumulating | null = null
   #anonymousUsers = 0
   #anonymousCount = { message: 0, thought: 0 }
@@ -177,7 +178,7 @@ export class UpdateMapper {
     const id = messageId ?? this.#message?.id ?? this.#anonymousId('message')
     if (this.#replay?.known.messageIds.has(id)) return []
     const drafts = this.#message && this.#message.id !== id ? this.#closeMessage() : []
-    this.#message ??= { id, text: '' }
+    this.#message ??= { id, text: this.#closedText.get(id) ?? '' }
     this.#message.text += text
     drafts.push({ kind: 'assistant.delta', messageId: id, text })
     return drafts
@@ -191,13 +192,16 @@ export class UpdateMapper {
 
   #closeAgentOutput(): EventDraft[] {
     this.#anonymousOpen = { message: null, thought: null }
-    return this.#closeMessage()
+    const drafts = this.#closeMessage()
+    this.#closedText.clear()
+    return drafts
   }
 
   #closeMessage(): EventDraft[] {
     const message = this.#message
     this.#message = null
     if (message === null) return []
+    this.#closedText.set(message.id, message.text)
     const drafts: EventDraft[] = [{ kind: 'assistant', messageId: message.id, text: message.text }]
     if (this.#systemError) {
       this.#systemError = false

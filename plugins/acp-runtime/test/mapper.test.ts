@@ -40,6 +40,21 @@ describe('assistant messages', () => {
     ])
   })
 
+  it('keeps the text of a message that another message interrupted, so the later event holds all of it', () => {
+    const mapper = new UpdateMapper()
+    const drafts = run(mapper, [chunk('m1', 'one '), chunk('m2', 'two'), chunk('m1', 'three')])
+    expect(drafts.filter((d) => d.kind === 'assistant')).toEqual([{ kind: 'assistant', messageId: 'm1', text: 'one ' }, { kind: 'assistant', messageId: 'm2', text: 'two' }])
+    expect(mapper.endTurn()).toEqual([{ kind: 'assistant', messageId: 'm1', text: 'one three' }])
+  })
+
+  it('does not carry the text of an id into the next turn', () => {
+    const mapper = new UpdateMapper()
+    run(mapper, [chunk('m1', 'first')])
+    mapper.endTurn()
+    run(mapper, [chunk('m1', 'second')])
+    expect(mapper.endTurn()).toEqual([{ kind: 'assistant', messageId: 'm1', text: 'second' }])
+  })
+
   it('joins chunks without a messageId into one message', () => {
     const mapper = new UpdateMapper()
     run(mapper, [chunk(null, 'a'), chunk(null, 'b')])
