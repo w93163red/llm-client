@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Sourced by every verify-mishu-* skill. It sets no shell options.
 VERIFY_LIB_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 PORT_TAKEN=75
 
@@ -11,8 +10,6 @@ evidence_root() {
 
 pick_ports() { node "${MISHU_VERIFY_PORT_PICKER:-$VERIFY_LIB_DIR/free-ports.ts}" "$1"; }
 
-# A port picked here is released before the server binds it, so a stranger can take it in between.
-# The start function returns PORT_TAKEN when that happens; any other failure ends the loop.
 retry_on_port_taken() {
   local attempts=$1 attempt status
   shift
@@ -32,7 +29,6 @@ need() {
   done
 }
 
-# State is a file of `export NAME=value` lines named current.env, so a person can source it too.
 load_state() {
   if [ ! -f "$STATE_DIR/current.env" ]; then
     echo "no verification run is active; start one with scripts/launch.sh" >&2
@@ -77,7 +73,6 @@ stop_tree() {
   echo "$victims"
 }
 
-# Waits for `npm run dev:server` ($2) to answer $1. Returns PORT_TAKEN when it died on a busy port, 1 on any other failure.
 await_server() {
   local url=$1 pid=$2 log=$3
   for _ in $(seq 1 100); do

@@ -15,7 +15,7 @@ NODE=$(command -v node || true)
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
-# cgo links Wails' Objective-C against the newest SDK; pin the floor so the binary runs on macOS 13.
+# cgo compiles Wails' Objective-C for the newest SDK while Go links at macOS 11; pin both to 13 or ld warns about the mismatch.
 export MACOSX_DEPLOYMENT_TARGET=13.0
 export CGO_CFLAGS="-mmacosx-version-min=13.0"
 export CGO_LDFLAGS="-mmacosx-version-min=13.0"

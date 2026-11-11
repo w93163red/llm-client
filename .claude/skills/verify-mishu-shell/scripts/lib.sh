@@ -20,7 +20,7 @@ wait_until() {
   local end=$((SECONDS + seconds))
   while [ "$SECONDS" -lt "$end" ]; do
     "$@" 2>/dev/null && return 0
-    perl -e 'select(undef,undef,undef,0.2)'
+    sleep 0.2
   done
   return 1
 }

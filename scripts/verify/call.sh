@@ -11,7 +11,10 @@ n=$(printf '%02d' $(( $(find "$MISHU_VERIFY_EVID" -name '*.request.txt' | wc -l)
 slug=$(printf '%s%s' "$method" "$path" | tr -c 'A-Za-z0-9\n' '-' | cut -c1-60)
 base=$MISHU_VERIFY_EVID/$n-$slug
 
-{ echo "$method $MISHU_VERIFY_URL$path"; [ -n "$body" ] && echo "$body"; } >"$base.request.txt" || true
+{
+  echo "$method $MISHU_VERIFY_URL$path"
+  if [ -n "$body" ]; then echo "$body"; fi
+} >"$base.request.txt"
 args=(-sS -X "$method" -o "$base.response.json" -w '%{http_code}')
 [ -n "$body" ] && args+=(-H 'content-type: application/json' --data "$body")
 status=$(curl "${args[@]}" "$MISHU_VERIFY_URL$path")

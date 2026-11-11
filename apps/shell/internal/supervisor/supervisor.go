@@ -17,7 +17,6 @@ import (
 	"time"
 )
 
-// ExtraFiles[0] of an exec.Cmd is inherited as this descriptor.
 const firstExtraFD = 3
 
 type Config struct {

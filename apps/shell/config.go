@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -40,7 +41,10 @@ func loadConfig(env func(string) string, exe string) (config, error) {
 	}
 	cfg.headless = env("MISHU_SHELL_HEADLESS") == "1"
 
-	bundled := readBundleConfig(exe)
+	bundled, err := readBundleConfig(exe)
+	if err != nil {
+		return cfg, err
+	}
 	entry := firstNonEmpty(env("MISHU_SERVER_ENTRY"), bundled.ServerEntry, findServerEntry(exe))
 	if entry == "" {
 		return cfg, errors.New("cannot find apps/server/src/main.ts; set MISHU_SERVER_ENTRY")
@@ -64,18 +68,24 @@ func firstNonEmpty(values ...string) string {
 	return ""
 }
 
-func readBundleConfig(exe string) bundleConfig {
+func readBundleConfig(exe string) (bundleConfig, error) {
 	var out bundleConfig
 	macos := filepath.Dir(exe)
 	if filepath.Base(macos) != "MacOS" {
-		return out
+		return out, nil
 	}
-	raw, err := os.ReadFile(filepath.Join(filepath.Dir(macos), "Resources", "shell.json"))
+	path := filepath.Join(filepath.Dir(macos), "Resources", "shell.json")
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return out, nil
+	}
 	if err != nil {
-		return out
+		return out, err
 	}
-	_ = json.Unmarshal(raw, &out)
-	return out
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return out, fmt.Errorf("%s: %w", path, err)
+	}
+	return out, nil
 }
 
 func findServerEntry(exe string) string {

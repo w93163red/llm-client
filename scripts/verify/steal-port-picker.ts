@@ -9,8 +9,10 @@ const picks = existsSync(counter) ? Number(readFileSync(counter, 'utf8')) : 0
 writeFileSync(counter, String(picks + 1))
 
 const ports = execFileSync(process.execPath, [join(import.meta.dirname, 'free-ports.ts'), process.argv[2] ?? '1'], { encoding: 'utf8' }).trim().split(' ')
+const [stolen] = ports
+if (stolen === undefined) throw new Error('free-ports.ts printed no port')
 if (picks === 0) {
-  const thief = `setTimeout(() => { for (const host of ['127.0.0.1', '0.0.0.0']) require('node:net').createServer().listen(${ports[0] ?? ''}, host) }, 100); setTimeout(() => process.exit(0), 20000)`
+  const thief = `setTimeout(() => { for (const host of ['127.0.0.1', '0.0.0.0']) require('node:net').createServer().listen(${stolen}, host) }, 100); setTimeout(() => process.exit(0), 20000)`
   spawn(process.execPath, ['-e', thief], { detached: true, stdio: 'ignore' }).unref()
 }
 console.log(ports.join(' '))

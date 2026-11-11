@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { reserveFreePorts } from '../../../../scripts/verify/ports.ts'
+import { reserveFreePort } from '../../../../scripts/verify/ports.ts'
 
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 
@@ -179,7 +179,7 @@ export interface ChromeOptions {
 
 export async function launchChrome(options: ChromeOptions & { pidFile: string }): Promise<Browser> {
   const { width = 1440, height = 900, backForwardCache = false } = options
-  const [port = 0] = await reserveFreePorts(1)
+  const port = await reserveFreePort()
   const profile = mkdtempSync(join(tmpdir(), 'mishu-verify-chrome-'))
   const child = spawn(
     CHROME,

@@ -149,7 +149,11 @@ func startFront(cfg config) (*front, error) {
 		return inst.ServerURL(), true
 	}, f.log)
 	f.httpSrv = &http.Server{Handler: front}
-	go func() { _ = f.httpSrv.Serve(listener) }()
+	go func() {
+		if err := f.httpSrv.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
+			f.log.Error("front door stopped", "error", err)
+		}
+	}()
 	f.sup.Start(context.Background())
 	return f, nil
 }
@@ -164,6 +168,7 @@ func (f *front) writeState() {
 	}
 	raw, err := json.Marshal(s)
 	if err != nil {
+		f.log.Warn("encode state", "error", err)
 		return
 	}
 	tmp := f.stateFile + ".tmp." + strconv.Itoa(os.Getpid())
