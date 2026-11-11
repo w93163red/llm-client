@@ -1,0 +1,29 @@
+# Mishu agent-comms verification map
+
+This directory is the maintained source for verifying agent-to-agent communication. Read this index, then the feature file that matches the change.
+
+## Baseline preconditions
+
+- A run started with `scripts/launch.sh` and checked with `scripts/doctor.sh`, all lines `ok`.
+- Each recipe creates its own sessions. Never reuse a session from another feature.
+- Never drive an instance that this verification run did not start.
+
+## Driving conventions
+
+- `S=.claude/skills/verify-mishu-agent-comms/scripts`, and `. .scratch/verify-agent-comms/current.env` gives `$MISHU_VERIFY_URL` and `$MISHU_VERIFY_EVID`.
+- Sessions use agent `fake` and cwd `/tmp`.
+- A prompt line `call <tool> <json>` makes the fake agent call that tool on its injected MCP server and say `tool <name> returned: <text>` or `tool <name> failed: <text>`. Nest by escaping: build the inner directive, then pass it as a JSON string with `jq -nc --arg p "$inner" '{agent:"fake",prompt:$p}'`.
+- Fake prompt keywords still work: `pong` answers pong, `slow` streams for about 2 s, `edit` asks for permission.
+- Use `wait-status.sh` and polling of `/api/comms/messages` instead of fixed sleeps.
+
+## Feature entry contract
+
+Each feature file starts with an H1 and one paragraph on the user-visible behavior, then exactly four H2 sections in order: `Sub-features`, `How to get to it (user POV)`, `Driving it with curl helpers`, `Gotchas`.
+
+## Features
+
+- [Handoff](./handoff.md) covers the blocking tool, the timeout and the team tree.
+- [Assign](./assign.md) covers the immediate return and the later result message.
+- [Send message](./send-message.md) covers the queue, oldest-first delivery and the default recipient.
+- [Guards](./guards.md) covers the depth cap, the allow-list and the loopback Host and Origin check.
+- [Permissions](./permissions.md) covers child requests staying on the child and a message never counting as consent.
