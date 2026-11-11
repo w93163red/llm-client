@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# usage: drive.sh gate|sse|lock|restart|quit|orphan|window|all
-# all = gate, sse, lock, restart, quit. orphan and window each need their own run.
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 need curl jq lsof ps perl

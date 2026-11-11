@@ -1,6 +1,3 @@
-// Package supervisor keeps the Node server running: it starts it in its own
-// process group on a free loopback port, waits for it to answer, restarts it
-// on a new port when it dies, and kills the whole group on Stop.
 package supervisor
 
 import (
@@ -19,6 +16,9 @@ import (
 	"syscall"
 	"time"
 )
+
+// ExtraFiles[0] of an exec.Cmd is inherited as this descriptor.
+const firstExtraFD = 3
 
 type Config struct {
 	Argv []string
@@ -58,7 +58,6 @@ func (c *Config) withDefaults() {
 	}
 }
 
-// Instance is one live server process and where it listens.
 type Instance struct {
 	Port int
 	Pid  int
@@ -81,11 +80,8 @@ func New(cfg Config) *Supervisor {
 	return &Supervisor{cfg: cfg, done: make(chan struct{})}
 }
 
-// OnChange is called with the new instance when one becomes ready and with nil
-// when it is gone. Set it before Start.
 func (s *Supervisor) OnChange(fn func(*Instance)) { s.onChange = fn }
 
-// Current returns the ready instance, or false while the server is down.
 func (s *Supervisor) Current() (Instance, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -95,7 +91,6 @@ func (s *Supervisor) Current() (Instance, bool) {
 	return *s.current, true
 }
 
-// Restarts counts how many times a server process exited without Stop.
 func (s *Supervisor) Restarts() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -110,8 +105,6 @@ func (s *Supervisor) Start(ctx context.Context) {
 	}()
 }
 
-// Stop ends the supervisor loop and returns once the whole process group of
-// the current server is gone.
 func (s *Supervisor) Stop() {
 	if s.cancel == nil {
 		return
@@ -162,31 +155,28 @@ func (s *Supervisor) runOnce(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	// The child owns the read end of this pipe as fd 3. We never write to it,
-	// so the child sees EOF the moment this process dies for any reason,
-	// including SIGKILL, and can exit instead of becoming an orphan.
-	lifeRead, lifeWrite, err := os.Pipe()
+	parentLifeRead, parentLifeWrite, err := os.Pipe()
 	if err != nil {
 		return err
 	}
-	defer func() { _ = lifeWrite.Close() }()
+	defer func() { _ = parentLifeWrite.Close() }()
 
 	cmd := exec.Command(s.cfg.Argv[0], s.cfg.Argv[1:]...)
 	cmd.Dir = s.cfg.Dir
 	cmd.Env = append(s.cfg.Env,
 		"MISHU_HOST=127.0.0.1",
 		"MISHU_PORT="+strconv.Itoa(port),
-		"MISHU_PARENT_PIPE_FD=3",
+		"MISHU_PARENT_PIPE_FD="+strconv.Itoa(firstExtraFD),
 	)
 	cmd.Stdout = s.cfg.Out
 	cmd.Stderr = s.cfg.Out
-	cmd.ExtraFiles = []*os.File{lifeRead}
+	cmd.ExtraFiles = []*os.File{parentLifeRead}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
-		_ = lifeRead.Close()
+		_ = parentLifeRead.Close()
 		return fmt.Errorf("start %s: %w", s.cfg.Argv[0], err)
 	}
-	_ = lifeRead.Close()
+	_ = parentLifeRead.Close()
 	pgid := cmd.Process.Pid
 
 	exited := make(chan struct{})
@@ -254,8 +244,6 @@ func (s *Supervisor) waitReady(ctx context.Context, port int) error {
 	return fmt.Errorf("no answer from %s within %s", target, s.cfg.ReadyTimeout)
 }
 
-// terminate asks the group to stop, then kills it. The direct child's exit
-// does not prove its children are gone, so the group is always signalled.
 func (s *Supervisor) terminate(pgid int, exited <-chan struct{}) {
 	killGroup(pgid, syscall.SIGTERM)
 	select {
@@ -273,7 +261,6 @@ func killGroup(pgid int, sig syscall.Signal) {
 	_ = syscall.Kill(-pgid, sig)
 }
 
-// ServerURL is the loopback address of an instance.
 func (i Instance) ServerURL() *url.URL {
 	return &url.URL{Scheme: "http", Host: net.JoinHostPort("127.0.0.1", strconv.Itoa(i.Port))}
 }

@@ -1,4 +1,3 @@
-// Package sessions asks the Mishu server how many sessions need the shell to stay alive.
 package sessions
 
 import (
@@ -17,7 +16,6 @@ type response struct {
 	Sessions []session `json:"sessions"`
 }
 
-// Busy counts sessions whose status is running or needs-permission.
 func Busy(ctx context.Context, serverURL string) (int, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()

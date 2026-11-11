@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# usage: launch.sh [headless|app]
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 need curl jq lsof

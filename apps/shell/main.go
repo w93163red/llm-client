@@ -34,7 +34,6 @@ type state struct {
 	ServerPid  int    `json:"serverPid"`
 }
 
-// front is everything the shell owns apart from the window.
 type front struct {
 	cfg       config
 	log       *slog.Logger
@@ -183,7 +182,6 @@ func (f *front) writeState() {
 	}
 }
 
-// serverURL is the current server's address, bypassing the proxy.
 func (f *front) serverURL() (string, bool) {
 	inst, ok := f.sup.Current()
 	if !ok {
@@ -192,7 +190,6 @@ func (f *front) serverURL() (string, bool) {
 	return inst.ServerURL().String(), true
 }
 
-// shutdown stops the proxy and the whole server process group, then frees the lock. It is safe to call twice.
 func (f *front) shutdown() {
 	f.once.Do(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

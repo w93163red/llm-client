@@ -61,7 +61,6 @@ func firstNonEmpty(values ...string) string {
 	return ""
 }
 
-// readBundleConfig reads Resources/shell.json when exe sits in X.app/Contents/MacOS.
 func readBundleConfig(exe string) bundleConfig {
 	var out bundleConfig
 	macos := filepath.Dir(exe)
@@ -76,7 +75,6 @@ func readBundleConfig(exe string) bundleConfig {
 	return out
 }
 
-// findServerEntry walks up from the binary looking for the repo checkout it was built in.
 func findServerEntry(exe string) string {
 	dir := filepath.Dir(exe)
 	for {

@@ -1,4 +1,3 @@
-// Package lock holds the single-instance lock of the shell.
 package lock
 
 import (
@@ -15,8 +14,6 @@ type Lock struct {
 	file *os.File
 }
 
-// Acquire takes an exclusive flock on path. The kernel drops the lock when
-// the process dies, so a crashed shell never leaves a stale lock behind.
 func Acquire(path string) (*Lock, error) {
 	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {

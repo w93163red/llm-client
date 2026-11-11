@@ -1,5 +1,3 @@
-// Package proxy is the front door of the shell: a reverse proxy that only
-// answers requests carrying the per-launch secret and that never buffers SSE.
 package proxy
 
 import (
@@ -25,7 +23,6 @@ func NewSecret() (string, error) {
 	return hex.EncodeToString(raw), nil
 }
 
-// Target returns the server to forward to, or false while none is ready.
 type Target func() (*url.URL, bool)
 
 const startingPage = `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="1"><title>Mishu</title><body style="font:14px system-ui;color:#656d76;display:grid;place-items:center;height:100vh;margin:0">Starting Mishu...`
@@ -60,8 +57,6 @@ func (g *gate) matches(candidate string) bool {
 	return subtle.ConstantTimeCompare([]byte(candidate), []byte(g.secret)) == 1
 }
 
-// A page on another origin could point its own hostname at 127.0.0.1 (DNS
-// rebinding), so only literal loopback names are served.
 func loopbackHost(host string) bool {
 	name, _, err := net.SplitHostPort(host)
 	if err != nil {

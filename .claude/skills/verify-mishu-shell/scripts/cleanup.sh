@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Stops only the shell this run started (by recorded pid) and the server group it recorded; keeps the evidence.
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 load_state

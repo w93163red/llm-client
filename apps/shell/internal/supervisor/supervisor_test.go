@@ -15,8 +15,6 @@ import (
 	"time"
 )
 
-// The test binary doubles as the fake Node server and, in "parent" mode, as a
-// shell that supervises a fake server, so no real Node is needed.
 func TestMain(m *testing.M) {
 	switch os.Getenv("SUP_ROLE") {
 	case "server":

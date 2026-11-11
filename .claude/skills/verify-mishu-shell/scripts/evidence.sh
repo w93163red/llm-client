@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Writes SUMMARY.md and checksums.txt into the run's evidence dir. Run it before cleanup.
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 load_state

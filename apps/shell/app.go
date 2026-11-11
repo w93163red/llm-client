@@ -12,8 +12,6 @@ import (
 	"github.com/w93163red/llm-client/apps/shell/internal/sessions"
 )
 
-// runWindow shows the main window and blocks until the app quits. Closing the
-// window only hides it; quitting asks first while sessions are working.
 func runWindow(f *front, signals <-chan os.Signal) error {
 	var forced atomic.Bool
 	var app *application.App
