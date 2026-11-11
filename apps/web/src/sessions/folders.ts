@@ -12,11 +12,9 @@ export interface Grouped {
   readonly archived: readonly SessionSummary[]
 }
 
+const folderOrderKey = (roots: readonly SessionSummary[]) => roots.map((s) => s.createdAt).sort().at(-1) ?? ''
 const newestFirst = (a: SessionSummary, b: SessionSummary) => b.updatedAt.localeCompare(a.updatedAt)
 
-// Only root sessions are listed in a folder. Subagent sessions appear in Active and behind the child-count chip.
-// Folders order by their newest session's creation time, which only changes when a session is created,
-// so a folder does not jump while its sessions stream.
 export function groupByFolder(sessions: readonly SessionSummary[]): Grouped {
   const byCwd = new Map<string, SessionSummary[]>()
   const archived: SessionSummary[] = []
@@ -28,9 +26,8 @@ export function groupByFolder(sessions: readonly SessionSummary[]): Grouped {
     }
     byCwd.set(session.cwd, [...(byCwd.get(session.cwd) ?? []), session])
   }
-  const newestCreated = (roots: readonly SessionSummary[]) => roots.map((s) => s.createdAt).sort().at(-1) ?? ''
   const folders = [...byCwd.entries()]
     .map(([cwd, roots]) => ({ cwd, name: basename(cwd), roots: roots.toSorted(newestFirst) }))
-    .sort((a, b) => newestCreated(b.roots).localeCompare(newestCreated(a.roots)))
+    .sort((a, b) => folderOrderKey(b.roots).localeCompare(folderOrderKey(a.roots)))
   return { folders, archived: archived.toSorted(newestFirst) }
 }

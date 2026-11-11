@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Read-only: is the dev server in this run directory alive, ours, and serving the Mishu page?
 set -uo pipefail
 
 dir=${1:?usage: doctor.sh <run-dir>}

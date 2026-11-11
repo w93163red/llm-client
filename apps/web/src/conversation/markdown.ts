@@ -1,6 +1,5 @@
 import { micromark } from 'micromark'
 
-// micromark escapes raw HTML in the source by default, so the result is safe to inject.
 export function renderMarkdown(source: string, streaming: boolean): string {
   const html = micromark(source)
   if (!streaming) return html

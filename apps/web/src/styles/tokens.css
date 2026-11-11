@@ -1,5 +1,3 @@
-/* Light is the default, [data-theme="dark"] forces dark, and with no data-theme the system preference decides. */
-/* ---------- tokens: light (default) ---------- */
 :root {
   color-scheme: light;
   --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Helvetica Neue", Helvetica, Arial, sans-serif;
@@ -115,7 +113,6 @@
   --ease: cubic-bezier(.4, 0, .2, 1);
 }
 
-/* ---------- tokens: dark ---------- */
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg-base: #151517;
@@ -199,7 +196,6 @@
   --elev-soft: 0 0 0 .5px var(--border-l2), 0 4px 16px rgba(0, 0, 0, .18), 0 0 24px rgba(0, 0, 0, .12);
 }
 
-/* System dark: same values as [data-theme=dark], applied only when no explicit theme is set. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     color-scheme: dark;

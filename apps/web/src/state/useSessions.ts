@@ -8,7 +8,6 @@ export interface SessionsState {
   readonly refresh: () => Promise<void>
 }
 
-// The API has no push channel for the session list, so the list is polled.
 export function useSessions(api: Api, intervalMs = 2000): SessionsState {
   const [sessions, setSessions] = useState<readonly SessionSummary[]>([])
   const [error, setError] = useState<string | null>(null)

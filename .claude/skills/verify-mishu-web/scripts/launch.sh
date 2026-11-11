@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Starts the Mishu web dev server (mock backend is chosen by ?mock=1 in the URL) and prints the run directory.
 set -euo pipefail
 
 repo=$(git rev-parse --show-toplevel)

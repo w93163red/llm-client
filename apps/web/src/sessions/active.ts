@@ -14,17 +14,14 @@ export function activeGroup(session: SessionSummary): ActiveGroup | null {
 
 const GROUP_ORDER: Record<ActiveGroup, number> = { 'needs-you': 0, running: 1, unseen: 2 }
 
-// Within a group the order must not move while a session streams, so running sessions sort by creation
-// time. People waiting longest come first; finished work shows the latest first.
-function compareWithinGroup(group: ActiveGroup, a: SessionSummary, b: SessionSummary): number {
-  switch (group) {
-    case 'needs-you':
-      return a.updatedAt.localeCompare(b.updatedAt)
-    case 'running':
-      return a.createdAt.localeCompare(b.createdAt)
-    case 'unseen':
-      return b.updatedAt.localeCompare(a.updatedAt)
-  }
+const longestWaitingFirst = (a: SessionSummary, b: SessionSummary) => a.updatedAt.localeCompare(b.updatedAt)
+const stableByCreation = (a: SessionSummary, b: SessionSummary) => a.createdAt.localeCompare(b.createdAt)
+const latestFinishedFirst = (a: SessionSummary, b: SessionSummary) => b.updatedAt.localeCompare(a.updatedAt)
+
+const WITHIN_GROUP: Record<ActiveGroup, (a: SessionSummary, b: SessionSummary) => number> = {
+  'needs-you': longestWaitingFirst,
+  running: stableByCreation,
+  unseen: latestFinishedFirst,
 }
 
 export function activeSessions(sessions: readonly SessionSummary[]): SessionSummary[] {
@@ -34,7 +31,7 @@ export function activeSessions(sessions: readonly SessionSummary[]): SessionSumm
     if (group !== null) ranked.push({ session, group })
   }
   ranked.sort(
-    (a, b) => GROUP_ORDER[a.group] - GROUP_ORDER[b.group] || compareWithinGroup(a.group, a.session, b.session),
+    (a, b) => GROUP_ORDER[a.group] - GROUP_ORDER[b.group] || WITHIN_GROUP[a.group](a.session, b.session),
   )
   return ranked.map((entry) => entry.session)
 }

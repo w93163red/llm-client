@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Stops what this run started, by process group and pid file, never by name. Evidence stays.
 set -uo pipefail
 
 dir=${1:?usage: cleanup.sh <run-dir>}

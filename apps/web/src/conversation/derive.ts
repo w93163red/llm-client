@@ -20,7 +20,6 @@ function splitLines(text: string | null): string[] {
   return text === null || text === '' ? [] : text.split('\n')
 }
 
-// Trims the lines both sides share, so a one-line edit in a big file shows two lines, not the file.
 export function diffOf(content: DiffContent): FileDiff {
   const before = splitLines(content.oldText)
   const after = splitLines(content.newText)

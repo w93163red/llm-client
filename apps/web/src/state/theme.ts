@@ -35,7 +35,6 @@ export function applyTheme(preference: ThemePreference, root: HTMLElement = docu
   else root.dataset['theme'] = preference
 }
 
-// A ?theme= query forces a theme for this page load only, so screenshots need no clicks and nothing is saved.
 export function initialTheme(search: string): ThemePreference {
   const forced = new URLSearchParams(search).get('theme')
   return forced === 'light' || forced === 'dark' ? forced : readStoredTheme()

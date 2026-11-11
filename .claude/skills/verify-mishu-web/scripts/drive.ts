@@ -1,5 +1,3 @@
-// Usage: node drive.ts <run-dir> <scenario> [<scenario>...]   (scenario = file name in scenarios/, without .ts)
-// Opens headless Chrome, runs each scenario against the dev server of the run, saves screenshots and result.json.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
