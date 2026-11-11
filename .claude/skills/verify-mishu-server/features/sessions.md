@@ -9,6 +9,7 @@ A client creates a session for an agent in a folder, sees it in the list with it
 - `sessions-list` lists sessions with record fields, `status` and `unseen`.
 - `sessions-unseen` sets `unseen` when a turn ends and clears it with `POST /seen`.
 - `sessions-persist` lists the same sessions as `closed` after a restart, with their events.
+- `sessions-persist-orphan` keeps a session whose agent sent a tool call without `rawInput` listed after a restart, with its transcript.
 
 ## How to get to it (user POV)
 
@@ -29,7 +30,8 @@ Preconditions:
 - **Unseen.** Run `$S/call.sh POST /api/sessions/$ID/prompt '{"text":"pong"}'` and `$S/wait-status.sh $ID idle`. Then `$S/call.sh GET /api/sessions` shows `unseen` `true` for `$ID`. Run `$S/call.sh POST /api/sessions/$ID/seen`, then list again: `unseen` is `false`.
 - **Stored view.** `jq . $MISHU_VERIFY_DATA/sessions/$ID.json` shows `finishedAt` and `seenAt`, and `wc -l $MISHU_VERIFY_DATA/sessions/$ID.events.jsonl` is greater than 0.
 - **Persist.** Run `$S/restart.sh`. It stops our server and starts a new one on the same port and data dir. Then `$S/call.sh GET /api/sessions` lists `$ID` with `status` `closed`, and `$S/sse.sh $ID persist 1` returns the same events as before the restart.
-- **Proof.** Keep the numbered request, status and response files for create, list before and after `seen`, and the two stored files copied with `cp $MISHU_VERIFY_DATA/sessions/$ID.* $MISHU_VERIFY_EVID/`.
+- **Persist an orphan tool.** Run `OID=$($S/call.sh POST /api/sessions '{"agent":"fake","cwd":"/tmp","title":"orphan"}' 2>/dev/null | jq -r .id)`, then `$S/call.sh POST /api/sessions/$OID/prompt '{"text":"orphan"}'` and `$S/wait-status.sh $OID idle`. The fake agent's tool call has no `rawInput`, so `sed -n 3p $MISHU_VERIFY_DATA/sessions/$OID.events.jsonl | jq -c '[.kind,has("rawInput")]'` prints `["tool.start",false]`. Run `$S/sse.sh $OID orphan-before 1`, then `$S/restart.sh`. Then `$S/call.sh GET /api/sessions` must list `$OID` with `status` `closed`, `$S/sse.sh $OID orphan-after 1` must carry the same `tool.start` and `tool.end` rows as `orphan-before`, and `grep -c skipped $MISHU_VERIFY_EVID/server-*.log` must print 0 for every log. Before the fix the session is missing from the list and the new server log reads `skipped .../$OID.json: ...events.jsonl:3: Invalid input: expected nonoptional, received undefined`.
+- **Proof.** Keep the numbered request, status and response files for create, list before and after `seen`, the two stored files copied with `cp $MISHU_VERIFY_DATA/sessions/$ID.* $MISHU_VERIFY_EVID/`, and the same for `$OID` plus `sse-orphan-before.txt` and `sse-orphan-after.txt`.
 
 ## Gotchas
 

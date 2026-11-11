@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from 'node:http'
@@ -31,10 +31,10 @@ async function stateDir(): Promise<string> {
   return dir
 }
 
-function start(dir?: string): Harness {
+function start(dir?: string, extraEnv: NodeJS.ProcessEnv = {}): Harness {
   const child = spawn(process.execPath, [FAKE_AGENT_ENTRY], {
     stdio: ['pipe', 'pipe', 'inherit'],
-    env: { ...process.env, ...(dir ? { MISHU_FAKE_AGENT_STATE_DIR: dir } : {}) },
+    env: { ...process.env, ...(dir ? { MISHU_FAKE_AGENT_STATE_DIR: dir } : {}), ...extraEnv },
   })
   children.push(child)
   const updates: SessionUpdate[] = []
@@ -192,6 +192,45 @@ describe('fake agent', () => {
 
     expect(textOf(first.updates, 'agent_message_chunk')).toBe('model: fake-smart')
     expect(textOf(second.updates, 'agent_message_chunk')).toBe('model: fake-fast')
+  })
+
+  it('runs "tools 3" as three completed execute tool calls', async () => {
+    const h = start()
+    const id = await h.newSession()
+
+    await h.prompt(id, 'tools 3')
+
+    expect(h.updates.flatMap((u) => (u.sessionUpdate === 'tool_call' ? [[u.title, u.kind]] : []))).toEqual([
+      ['Run step 1', 'execute'],
+      ['Run step 2', 'execute'],
+      ['Run step 3', 'execute'],
+    ])
+    expect(h.updates.filter((u) => u.sessionUpdate === 'tool_call_update').map((u) => u.status)).toEqual(['completed', 'completed', 'completed'])
+  })
+
+  it('writes the file named after "writeskill" and reports it as an edit with that path', async () => {
+    const dir = await stateDir()
+    const target = join(dir, 'lib', 'demo', 'SKILL.md')
+    const h = start()
+    const id = await h.newSession()
+
+    await h.prompt(id, `writeskill ${target}`)
+
+    expect(await readFile(target, 'utf8')).toBe('---\nname: written-by-fake\n---\nbody\n')
+    expect(h.updates.find((u) => u.sessionUpdate === 'tool_call')).toMatchObject({ kind: 'edit', rawInput: { file_path: target } })
+  })
+
+  it('forks a session into a new id when started with fork support and rejects the method otherwise', async () => {
+    const withFork = start(undefined, { MISHU_FAKE_FORK: '1' })
+    const source = await withFork.newSession()
+    const forked = await withFork.connection.agent.request<{ sessionId: string }>('session/fork', { sessionId: source, cwd: '/work' })
+    expect(forked.sessionId).not.toBe(source)
+    expect(forked.sessionId.startsWith('fake-')).toBe(true)
+    expect(await withFork.prompt(forked.sessionId, 'pong')).toBe('end_turn')
+
+    const without = start()
+    const id = await without.newSession()
+    await expect(without.connection.agent.request('session/fork', { sessionId: id, cwd: '/work' })).rejects.toThrow('Method not found')
   })
 
   describe('as an MCP client', () => {

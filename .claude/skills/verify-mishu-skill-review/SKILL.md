@@ -1,0 +1,73 @@
+---
+name: verify-mishu-skill-review
+description: Use to prove Mishu's self-improving skills feature (plugins/skill-review) through the real server and the fake ACP agent. Launches `npm run dev:server` with a throwaway data dir, drives the settings routes, the tool-call threshold, reset on a skill write, inline and fork runs, wait-until-idle, ownership and size limits, saves evidence and cleans up. Reach for it after any change under plugins/skill-review, the session observer or side turns in plugins/acp-runtime, the fake agent's review hooks, or the skill-review routes in apps/server.
+---
+
+# Verify Mishu skill review
+
+The skill-review plugin counts tool calls per session from the transcript, and past a threshold asks the agent to patch or add skills in the app's skill library, inline in the same session or in a background fork. This skill starts a real server and drives that through its HTTP API. The agent is the scripted fake ACP agent, which writes whatever the run's plan file says when it gets the review prompt.
+
+Prerequisites: `node` 24 or newer, `npm`, `curl`, `jq`, `lsof`, `shasum`. Run from any directory inside the repo.
+
+```bash
+S=.claude/skills/verify-mishu-skill-review/scripts
+```
+
+## Isolation
+
+Each run picks a free port and its own data dir under `.scratch/verify-skill-review/<timestamp>/data` (gitignored). The skill library of the run is `<data>/skills`. `launch.sh` refuses to start while a run is alive, and every other script drives only the instance in `.scratch/verify-skill-review/current.env`.
+
+## Launch
+
+There are three launch modes. Each needs its own server, because fork support and the timings are fixed at start:
+
+```bash
+$S/launch.sh                                  # fake agent without session/fork
+$S/launch.sh --fork --delay-ms 2500           # with session/fork; each review takes 2.5 s
+$S/launch.sh --fork --idle-ms 1000            # the idle fallback is 1 s instead of the default 6 s here
+```
+
+It prints `ready: <url>` and the evidence and data dirs. The server log is `<evidence>/server.log`. If it exits early the log is printed; run `$S/cleanup.sh` before trying again.
+
+## Doctor
+
+```bash
+$S/doctor.sh
+```
+
+Read-only. Checks the pid, that the port belongs to our process tree, that `GET /api/skill-review/settings` answers with the defaults (on, 15 calls, inline) and a library under our data dir, that the `settings.section` slot carries the plugin's entry, and that the fake agent is installed. Any `FAIL` line means stop.
+
+## Drive
+
+Read `features/README.md`, then the feature file for the change. `drive.sh` runs a scripted set per launch mode and prints PASS or FAIL lines:
+
+```bash
+$S/launch.sh && $S/doctor.sh && $S/drive.sh basic && $S/evidence.sh && $S/cleanup.sh
+$S/launch.sh --fork --delay-ms 2500 && $S/drive.sh fork && $S/evidence.sh && $S/cleanup.sh
+$S/launch.sh --fork --idle-ms 1000 && $S/drive.sh fallback && $S/evidence.sh && $S/cleanup.sh
+```
+
+Helpers for hand driving: `call.sh METHOD PATH [JSON]` (saves request, status, body), `wait-status.sh ID STATUS [SECONDS]`, `wait-log.sh N [SECONDS]` (waits for N review log entries), `plan.sh REL CONTENT` (the fake agent writes `<library>/REL` in its next review; `plan.sh clear` makes it save nothing).
+
+## Evidence
+
+Evidence goes to `<main checkout>/.work/verify-evidence/skill-review/<timestamp>/` (the repo that owns the worktree) (override the root with `MISHU_VERIFY_EVIDENCE_ROOT`): every `call.sh` request, status and response, `drive-<mode>.txt`, and from `evidence.sh` the final settings, log, skill table, slot payload, a copy of the library and the provenance file, `SUMMARY.md` and `checksums.txt`.
+
+Proof standards:
+
+- Use the public routes. The only inputs are HTTP calls, the library's files and the fake agent's plan file.
+- Prove an action by its stored side effect as well: the library file contents, the provenance file, the session's `events.jsonl` (the review row present for inline, absent for fork).
+- A real agent changes the means, not the contract: it must be asked to review through the same prompt. The fake agent stands in for it. Whether each real agent reads the app library through its own skills folder is not covered here.
+- Report what you could not reach with the command you tried.
+
+## Cleanup
+
+```bash
+$S/cleanup.sh
+```
+
+Kills the recorded pid and its descendants (never by name), confirms the port is free, removes the scratch dir and keeps the evidence. Run it after every attempt, including failed ones. `cd <evidence> && shasum -a 256 -c checksums.txt` confirms the evidence survived.
+
+## Helpers
+
+`launch.sh`, `doctor.sh`, `drive.sh`, `evidence.sh`, `cleanup.sh`, `call.sh`, `wait-status.sh`, `wait-log.sh`, `plan.sh`; `lib.sh` is sourced by the others and `free-port.ts` is called by `launch.sh`.

@@ -10,6 +10,7 @@
     "@mishu/acp-runtime": "*",
     "@mishu/agent-comms": "*",
     "@mishu/plugin-host": "*",
-    "@mishu/protocol": "*"
+    "@mishu/protocol": "*",
+    "@mishu/skill-review": "*"
   }
 }
