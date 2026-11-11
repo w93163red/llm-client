@@ -25,7 +25,7 @@ npm run verify:formal:shell          # FUZZTIME=2m npm run verify:formal:shell f
 3. `scripts/mutants.ts`: thirteen copies of the model, each with one code break written in (table below). Each must be caught. `STALE` means a mutant's anchor text no longer matches the model; update the anchor with the model.
 4. `go test -race` on the `FuzzGate` seed corpus, then `go test -fuzz` for `FUZZTIME` (default 30 s, about 40k execs/s).
 
-TLC comes from `scripts/verify/formal/tlc.sh` (tla2tools 1.7.4 pinned by sha256, java 21). Do not edit that file; five other skills share it.
+TLC comes from `scripts/verify/formal/tlc.sh` (tla2tools 1.7.4 pinned by sha256, java 21). All six formal skills share that file, so check any change to it with all six `npm run verify:formal:*`.
 
 ## Reading a failure
 

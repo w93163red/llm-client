@@ -52,6 +52,117 @@ describe('PluginHost boot order', () => {
     ])
   })
 
+  it('starts a consumer after every plugin that declares what it injects', async () => {
+    const log: string[] = []
+    const alpha = defineService('alpha', isGreeter)
+    const beta = defineService('beta', isGreeter)
+    const host = hostWith({
+      p0: {
+        provides: [beta],
+        inject: [alpha],
+        apply(ctx) {
+          log.push('p0')
+          ctx.provide(beta, { greet: () => 'from p0' })
+        },
+      },
+      p1: {
+        provides: [beta],
+        inject: [beta],
+        apply(ctx) {
+          log.push(`p1 uses ${ctx.use(beta).greet('')}`)
+        },
+      },
+      p2: {
+        provides: [alpha],
+        apply(ctx) {
+          log.push('p2')
+          ctx.provide(alpha, { greet: () => 'from p2' })
+        },
+      },
+    })
+
+    await host.boot()
+
+    expect(log).toEqual(['p2', 'p0', 'p1 uses from p0'])
+    expect(host.statuses().map((status) => status.state)).toEqual(['active', 'active', 'active'])
+  })
+
+  it('breaks a dependency cycle at a plugin whose injected services are provided now, not merely declared by a failed plugin', async () => {
+    const log: string[] = []
+    const a = defineService('svcA', isGreeter)
+    const b = defineService('svcB', isGreeter)
+    const host = hostWith({
+      broken: {
+        provides: [a],
+        apply() {
+          throw new Error('boom')
+        },
+      },
+      needy: {
+        provides: [b],
+        inject: [a],
+        apply(ctx) {
+          log.push(`needy uses ${ctx.use(a).greet('')}`)
+        },
+      },
+      backup: {
+        provides: [b],
+        apply(ctx) {
+          log.push('backup')
+          ctx.provide(b, { greet: () => 'b' })
+        },
+      },
+      late: {
+        provides: [a],
+        inject: [b],
+        apply(ctx) {
+          log.push('late')
+          ctx.provide(a, { greet: () => 'a' })
+        },
+      },
+    })
+
+    await host.boot()
+
+    expect(log).toEqual(['backup', 'late', 'needy uses a'])
+    expect(host.statuses().map((status) => status.state)).toEqual(['failed', 'active', 'active', 'active'])
+  })
+
+  it('breaks a dependency cycle at the plugin whose injected services are already provided', async () => {
+    const log: string[] = []
+    const source = defineService('source', isGreeter)
+    const feed = defineService('feed', isGreeter)
+    const host = hostWith({
+      late: {
+        provides: [source],
+        inject: [feed],
+        apply(ctx) {
+          log.push(`late uses ${ctx.use(feed).greet('')}`)
+        },
+      },
+      consumer: {
+        provides: [feed],
+        inject: [source],
+        apply(ctx) {
+          log.push('consumer')
+          ctx.provide(feed, { greet: () => 'feed' })
+        },
+      },
+      origin: {
+        provides: [source],
+        apply(ctx) {
+          log.push('origin')
+          ctx.provide(source, { greet: () => 'origin' })
+        },
+      },
+    })
+
+    await host.boot()
+
+    expect(log).toEqual(['origin', 'consumer', 'late uses feed'])
+    expect(host.statuses().map((status) => status.state)).toEqual(['active', 'active', 'active'])
+  })
+
   it('boots once however many times boot() is called', async () => {
     let applied = 0
     const host = hostWith({
@@ -200,6 +311,26 @@ describe('PluginHost trial rollback', () => {
     ])
     expect(panelTabs(host)).toEqual(['files/files:Files', 'terminal/terminal:Terminal'])
     expect(effects).toEqual(['flaky cleanup'])
+    expect(host.service(GreeterService)).toBeUndefined()
+  })
+
+  it('names every declarer when a consumer fails because none of them provided its service', async () => {
+    const host = hostWith({
+      broken: {
+        provides: [GreeterService],
+        apply() {
+          throw new Error('no locale data')
+        },
+      },
+      idle: { provides: [GreeterService], apply() {} },
+      header: { inject: [GreeterService], apply() {} },
+    })
+    await host.boot()
+    expect(host.status('header')).toEqual({
+      name: 'header',
+      state: 'failed',
+      error: { code: 'missing-service', message: 'needs service "greeter"; its providers broken failed: no locale data; idle declares it but never provided it' },
+    })
   })
 
   it('fails a consumer whose provider failed, naming the provider', async () => {
@@ -235,7 +366,7 @@ describe('PluginHost trial rollback', () => {
       {
         name: 'header',
         state: 'failed',
-        error: { code: 'missing-service', message: 'needs service "greeter", which greeter declares but never provided' },
+        error: { code: 'missing-service', message: 'needs service "greeter"; its provider greeter declares it but never provided it' },
       },
       {
         name: 'orphan',
@@ -269,6 +400,65 @@ describe('PluginHost trial rollback', () => {
     ])
     expect(host.slots.list('sessions.widget')).toEqual([])
     expect(panelTabs(host)).toEqual(['files/files:Files'])
+  })
+
+  it('tears down the effects, slot entries and service of a plugin whose apply hangs, without waiting for the apply', async () => {
+    const effects: string[] = []
+    const host = hostWith(
+      {
+        hung: {
+          provides: [GreeterService],
+          apply(ctx) {
+            ctx.provide(GreeterService, { greet: () => 'half-started' })
+            ctx.effect(() => {
+              effects.push('hung setup')
+              return () => effects.push('hung cleanup')
+            })
+            ctx.contribute('panel.tab', { id: 'hung', payload: { label: 'Hung' } })
+            return new Promise<void>(() => {})
+          },
+        },
+      },
+      { applyTimeoutMs: 20 },
+    )
+
+    await host.boot()
+
+    expect(host.status('hung')).toMatchObject({ state: 'failed', error: { code: 'apply-timeout' } })
+    expect(effects).toEqual(['hung setup', 'hung cleanup'])
+    expect(panelTabs(host)).toEqual([])
+    expect(host.service(GreeterService)).toBeUndefined()
+  })
+
+  it('disposes within a deadline although a failed plugin injects a service of an active one and its apply never returned', async () => {
+    const effects: string[] = []
+    const host = hostWith(
+      {
+        greeter: {
+          provides: [GreeterService],
+          apply(ctx) {
+            ctx.provide(GreeterService, { greet: () => 'hi' })
+            ctx.effect(() => () => effects.push('greeter cleanup'))
+          },
+        },
+        header: {
+          inject: [GreeterService],
+          apply: () => new Promise<void>(() => {}),
+        },
+      },
+      { applyTimeoutMs: 20 },
+    )
+    await host.boot()
+    expect(host.statuses()).toEqual([
+      { name: 'greeter', state: 'active' },
+      { name: 'header', state: 'failed', error: { code: 'apply-timeout', message: 'apply did not finish within 20 ms' } },
+    ])
+
+    const outcome = await Promise.race([host.dispose().then(() => 'disposed'), new Promise<string>((resolve) => setTimeout(resolve, 1000, 'hung'))])
+
+    expect(outcome).toBe('disposed')
+    expect(effects).toEqual(['greeter cleanup'])
+    expect(host.service(GreeterService)).toBeUndefined()
   })
 
   it('refuses calls from a plugin context after its plugin failed', async () => {

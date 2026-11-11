@@ -32,10 +32,6 @@ export class SlotRegistry implements SlotView {
     }
   }
 
-  removePlugin(plugin: PluginName): void {
-    this.#entries = this.#entries.filter((e) => e.plugin !== plugin)
-  }
-
   list<S extends SlotName>(slot: S): readonly SlotContribution<S>[] {
     return this.#entries
       .filter((e): e is SlotContribution<S> => e.slot === slot)
