@@ -1,11 +1,17 @@
 ---
 name: verify-mishu-web
-description: Drive the Mishu web UI (apps/web, Vite + React) in headless Chrome to prove shell layout, the Active list, streaming chat, the approval card, right-panel tabs and the theme toggle. Use after any change under apps/web, or when asked to show the web UI working, before claiming a UI change is done.
+description: Drive the Mishu web UI (apps/web, Vite + React) in headless Chrome, against the in-browser mock or the real apps/server with the fake ACP agent, to prove shell layout, the Active list, streaming chat, the approval card, right-panel tabs, the theme toggle, the new-session screen and reload replay. Use after any change under apps/web, apps/server's HTTP or SSE routes, or the protocol API types, or when asked to show the web UI working, before claiming a UI change is done.
 ---
 
 # Verify the Mishu web UI
 
-The surface is a single-page app served by Vite. Until the real server is integrated, every run uses the in-browser mock backend (`?mock=1`), which scripts the mockup scenario: a running Claude Code session with subagents, one session waiting for approval, background shells. Real-server runs are not covered yet (see Gotchas).
+The surface is a single-page app. A run has one of three modes, chosen at launch with `MISHU_VERIFY_MODE`:
+
+- `mock` (default): Vite dev server, and every URL carries `?mock=1` so the in-browser mock backend answers. It scripts the mockup scenario: a running Claude Code session with subagents, one session waiting for approval, background shells.
+- `real`: `npm run dev`, which starts `apps/server` with the fake ACP agent (`MISHU_PORT`, default 4317) and the Vite dev server (`MISHU_WEB_PORT`, default 5173) with `/api` proxied. No `?mock=1`.
+- `built`: `npm run start`, where `apps/server` serves `apps/web/dist` and the API on one port (`MISHU_PORT`). The launcher builds the web app first.
+
+Real runs use an empty data directory under the run directory and a `workspace` folder the scenarios type into the welcome screen.
 
 All commands run from the repo root (or worktree root). Evidence goes to `<main checkout>/.work/verify-evidence/web/<timestamp>/`; override the root with `MISHU_VERIFY_EVIDENCE`.
 
@@ -14,9 +20,17 @@ All commands run from the repo root (or worktree root). Evidence goes to `<main 
 ```bash
 export MISHU_WEB_PORT=5199
 RUN=$(.claude/skills/verify-mishu-web/scripts/launch.sh)
+
+export MISHU_WEB_PORT=5199 MISHU_PORT=4399 MISHU_VERIFY_MODE=real
+RUN=$(.claude/skills/verify-mishu-web/scripts/launch.sh)
+
+export MISHU_PORT=4399 MISHU_VERIFY_MODE=built
+RUN=$(.claude/skills/verify-mishu-web/scripts/launch.sh)
 ```
 
-`launch.sh` refuses to start when the port already has a listener it did not start. It runs `npm run dev:web` in its own process group, waits until `GET /` answers, writes `run.json` (pid, port, LAN address) into the run directory and prints that directory as the last line. It also prints the local and LAN URLs to stderr. Open `http://<lan>:<port>/?mock=1` yourself to look at the app.
+The first block is a mock run, the second a real run, the third a built run. Use one at a time.
+
+`launch.sh` refuses to start when a port already has a listener it did not start. It runs the mode's npm script in its own process group, waits until `GET /` answers, writes `run.json` (pid, ports, mode, workspace, LAN address) into the run directory and prints that directory as the last line. It also prints the local and LAN URLs to stderr. Open the printed URL yourself to look at the app.
 
 ## Doctor
 
@@ -24,19 +38,22 @@ RUN=$(.claude/skills/verify-mishu-web/scripts/launch.sh)
 .claude/skills/verify-mishu-web/scripts/doctor.sh "$RUN"
 ```
 
-Read-only. Checks that the launcher process is alive, that the listener on the port belongs to our process group, that `GET /` returns the page titled Mishu, that the entry module is served and that Chrome exists. Run it first whenever a drive fails or anything looks off. Exit 0 means the instance is worth driving.
+Read-only. Checks that the launcher process is alive, that the listener on the port belongs to our process group, that `GET /` returns the page titled Mishu, that the entry module (mock, real) or the built bundle and the SPA fallback (built) is served, and that Chrome exists. In real and built runs it also checks that `GET /api/agents` lists the fake agent as installed and that the server's own port belongs to our process group. Run it first whenever a drive fails or anything looks off. Exit 0 means the instance is worth driving.
 
 ## Drive
 
 ```bash
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" shell-layout active-list streaming-chat approval-card panel-tabs theme
+node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-welcome real-pong real-edit real-shells real-reload
 ```
+
+The first line is for a mock run. The `real-*` scenarios need a real or built run and throw at once in a mock run. The mock scenarios still work in a real run because `?mock=1` selects the mock, but they prove nothing about the server.
 
 `drive.ts` starts its own headless Chrome (`--remote-debugging-port` on a free port, a throwaway profile), talks Chrome DevTools Protocol over Node's built-in `WebSocket`, and runs each named scenario from `scripts/scenarios/`. No Playwright. Real mouse events (`Input.dispatchMouseEvent`) and real text input are used for clicks and typing. Each scenario prints `PASS` or `FAIL` lines, saves screenshots under `$RUN/<scenario>/`, and `$RUN/result.json` holds every check. Exit 1 when any check failed.
 
-Stable handles, in the order the app exposes them: `aria-label` on the rail (`App`), sidebar (`Sessions`), side panel and icon buttons (`New session`, `Show side panel`, `Close side panel`), and `data-testid` on `session-row`, `child-chip`, `active-row` (with `data-group`), `active-list`, `bridge-widget`, `session-title`, `agent-chip`, `transcript`, `user-bubble`, `assistant-text`, `tool-row`, `working-row`, `composer`, `context-meter`, `approval-card`, `permission-<kind>`, `side-panel`, `panel-tab-<id>`, `shell-row`, `theme-toggle`. Prefer these over coordinates.
+Stable handles, in the order the app exposes them: `aria-label` on the rail (`App`), sidebar (`Sessions`), side panel and icon buttons (`New session`, `Show side panel`, `Close side panel`), and `data-testid` on `session-row`, `child-chip`, `active-row` (with `data-group`), `active-list`, `bridge-widget`, `session-title`, `agent-chip`, `new-session`, `agent-picker`, `agent-option-<id>`, `start-button`, `draft-row`, `transcript`, `user-bubble`, `assistant-text`, `tool-row`, `working-row`, `composer`, `context-meter`, `approval-card`, `permission-<kind>`, `side-panel`, `panel-tab-<id>`, `shell-row`, `shells-view`, `review-view`, `theme-toggle`. A `tool-row` carries `data-status` (`pending`, `in_progress`, `completed`, `failed`). Prefer these over coordinates.
 
-Deep links: `?mock=1#/sessions/<id>` opens a session. Mock ids: `s-fix-flaky` (running, 3 subagents), `s-tracing` (needs approval), `s-review`, `s-timers`, `s-ci`. `?theme=light|dark` forces a theme for one page load.
+Deep links: `#/new` opens the welcome screen, `?mock=1#/sessions/<id>` opens a session. Mock ids: `s-fix-flaky` (running, 3 subagents), `s-tracing` (needs approval), `s-review`, `s-timers`, `s-ci`. `?theme=light|dark` forces a theme for one page load.
 
 One-off screenshot without a scenario:
 
@@ -51,7 +68,7 @@ The feature map in `features/README.md` lists each user-facing feature and the s
 - Exercise the real user path: click the buttons, type in the composer. Do not call the mock API from the console to fake a state.
 - Capture the action and the resulting state: the approval proof has `before-allow-once.png`, the click, then `after-allow-once.png`, plus checks that the card is gone and the agent's follow-up text arrived.
 - Compare layout against the mockup shots in `.work/mockup/shots/` (`chat-light.png`, `chat-dark.png`, `chat-approval-light.png`) at 1440x900.
-- The mock backend stands in for the server only. Everything between the browser and the mock (reducer, rendering, theme persistence) is the real code.
+- In a mock run the mock backend stands in for the server. In a real run nothing is stubbed between the browser and the fake ACP agent: HTTP routes, SSE with `Last-Event-ID`, the session store and the ACP mapping are the shipped code. The reload scenario proves SSE replay, because the page is the only thing that restarts.
 
 ## Cleanup
 
@@ -59,11 +76,13 @@ The feature map in `features/README.md` lists each user-facing feature and the s
 .claude/skills/verify-mishu-web/scripts/cleanup.sh "$RUN"
 ```
 
-Stops Chrome (by the pid in `chrome.pid`, only if a drive crashed) and the dev server (by process group), then confirms the port is free. It never kills by process name and never deletes the evidence directory. Run it after every attempt, including failed ones.
+Stops Chrome (by the pid in `chrome.pid`, only if a drive crashed) and the launched servers (by process group), then confirms the ports are free. It never kills by process name and never deletes the evidence directory. Run it after every attempt, including failed ones.
 
 ## Gotchas
 
 - The mock stream timers run in the browser, so a screenshot taken 1 to 2 seconds after load shows the paragraph mid-stream. Scenarios wait for the text they assert on.
 - Do not run two verifications on the same port. `launch.sh` exits 2 when it sees a foreign listener.
 - `drive.ts` needs Node 24 or later (type stripping and global `WebSocket`).
-- Once `apps/server` is integrated, add a real-server launch (server on 4317 plus `npm run dev:web` without `?mock=1`) and re-run the same scenarios. Until then nothing here proves the HTTP and SSE paths against a server.
+- Never pick Claude Code, Codex or OpenCode in a real run: the registry marks them installed when `npx` is on PATH, and they would start a real agent. The scenarios always pick `fake`.
+- `built` mode needs `apps/web` to build; the launcher waits up to 60 seconds for the first answer.
+- A run's server data lives in `$RUN/data`. It stays after cleanup with the rest of the evidence.

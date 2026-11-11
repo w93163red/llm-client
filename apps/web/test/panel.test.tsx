@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMockApi } from '../src/api/mock.ts'
 import { SidePanel } from '../src/components/SidePanel.tsx'
-import { FALLBACK_PANEL_TABS } from '../src/components/slots.tsx'
+import { BUILTIN_PANEL_TABS } from '../src/components/slots.tsx'
 import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
 import type { ConversationState } from '../src/conversation/reducer.ts'
 import { eventStream, NOW, summary } from './fixtures.ts'
@@ -28,7 +28,7 @@ function panel(activeTab: string, over: Partial<Parameters<typeof SidePanel>[0]>
   return render(
     <SidePanel
       api={createMockApi()}
-      tabs={FALLBACK_PANEL_TABS}
+      tabs={BUILTIN_PANEL_TABS}
       subagents={[]}
       activeTab={activeTab}
       conversation={withShellsAndEdit}

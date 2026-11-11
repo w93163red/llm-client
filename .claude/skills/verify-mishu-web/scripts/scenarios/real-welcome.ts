@@ -1,0 +1,25 @@
+import type { Scenario } from '../scenario.ts'
+
+export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
+  if (info.mode === 'mock') throw new Error('real-welcome needs a real-server run: launch with MISHU_VERIFY_MODE=real or built')
+  await page.goto(`${base}?theme=light#/new`)
+  await page.waitForSelector('[data-testid="new-session"]')
+  await page.waitFor('document.querySelector("[data-testid=agent-picker]").textContent.trim() !== "No agent available"')
+  check('the welcome screen shows the Mishu name', (await page.text('[data-testid="new-session"] h1')) === 'Mishu')
+  check('the draft row is selected in the sidebar', (await page.count('[data-testid="draft-row"]')) === 1)
+  check('the fake agent is the default agent', ((await page.text('[data-testid="agent-picker"]')) ?? '').includes('Fake agent'))
+  check('send is disabled while the message is empty', await page.eval('document.querySelector("[data-testid=start-button]").disabled'))
+
+  await page.click('[data-testid="agent-picker"]')
+  await page.waitForSelector('[role="menu"][aria-label="Agent"]')
+  const options = await page.eval<{ id: string; disabled: boolean; text: string }[]>(
+    `[...document.querySelectorAll('[data-testid^="agent-option-"]')].map((e) => ({ id: e.dataset.testid.slice(13), disabled: e.getAttribute('aria-disabled') === 'true', text: e.textContent }))`,
+  )
+  const missing = options.filter((option) => option.disabled)
+  check('every agent from GET /api/agents is listed', options.length >= 2 && options.some((option) => option.id === 'fake'), options)
+  check('an agent that is not installed is disabled and says why', missing.every((option) => option.text.includes('Not installed') && option.text.includes('is not installed on this machine')), missing)
+  check('the fake agent is selectable', options.some((option) => option.id === 'fake' && !option.disabled), options)
+  await shot('agent-menu')
+  await page.click('[data-testid="agent-option-fake"]')
+  await shot('welcome')
+}

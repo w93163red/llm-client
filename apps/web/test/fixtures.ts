@@ -1,6 +1,5 @@
-import { Session, TranscriptEvent } from '@mishu/protocol'
-import { SessionSummary } from '../src/api/types.ts'
-import type { LiveStatus } from '../src/api/types.ts'
+import { Session, SessionView, TranscriptEvent } from '@mishu/protocol'
+import type { LiveStatus } from '@mishu/protocol'
 
 export function eventStream(start = 0) {
   let seq = start
@@ -12,7 +11,7 @@ export const NOW = Date.parse('2026-11-10T12:00:00.000Z')
 
 export function summary(id: string, title: string, status: LiveStatus, over: { agent?: string; parent?: string; unseen?: boolean; runningAgo?: number; updatedAgo?: number } = {}) {
   const iso = (agoSeconds: number) => new Date(NOW - agoSeconds * 1000).toISOString()
-  return SessionSummary.parse({
+  return SessionView.parse({
     ...Session.parse({
       id,
       agent: over.agent ?? 'claude',

@@ -1,7 +1,5 @@
-import { TranscriptEvent } from '@mishu/protocol'
-import type { AgentRegistryEntry, SlotName } from '@mishu/protocol'
-import { AgentList, SessionList, SessionSummary, SlotContributions } from './types.ts'
-import type { CreateSessionRequest, PermissionAnswer, SlotContribution } from './types.ts'
+import { AgentsResponse, ApiError, SessionsResponse, SessionView, SlotResponse, TranscriptEvent } from '@mishu/protocol'
+import type { AgentInfo, ApiErrorCode, CreateSessionRequest, PermissionAnswerRequest, SlotEntryView, SlotName } from '@mishu/protocol'
 
 export interface EventStreamHandlers {
   onEvent(event: TranscriptEvent): void
@@ -11,45 +9,69 @@ export interface EventStreamHandlers {
 }
 
 export interface Api {
-  listAgents(): Promise<AgentRegistryEntry[]>
-  listSessions(): Promise<SessionSummary[]>
-  createSession(request: CreateSessionRequest): Promise<SessionSummary>
+  listAgents(): Promise<AgentInfo[]>
+  listSessions(): Promise<SessionView[]>
+  createSession(request: CreateSessionRequest): Promise<SessionView>
   prompt(sessionId: string, text: string): Promise<void>
   cancel(sessionId: string): Promise<void>
-  answerPermission(sessionId: string, answer: PermissionAnswer): Promise<void>
+  answerPermission(sessionId: string, answer: PermissionAnswerRequest): Promise<void>
   markSeen(sessionId: string): Promise<void>
-  slot(name: SlotName): Promise<SlotContribution[]>
+  slot(name: SlotName): Promise<SlotEntryView[]>
   openEvents(sessionId: string, handlers: EventStreamHandlers): () => void
 }
 
+export class ApiRequestError extends Error {
+  readonly status: number
+  readonly code: ApiErrorCode | null
+
+  constructor(message: string, status: number, code: ApiErrorCode | null) {
+    super(message)
+    this.name = 'ApiRequestError'
+    this.status = status
+    this.code = code
+  }
+}
+
 const JSON_HEADERS = { 'content-type': 'application/json' }
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return null
+  }
+}
 
 async function send(path: string, method: 'GET' | 'POST', body?: unknown): Promise<unknown> {
   const response = await fetch(path, {
     method,
     ...(body === undefined ? {} : { headers: JSON_HEADERS, body: JSON.stringify(body) }),
   })
-  if (!response.ok) throw new Error(`${method} ${path} failed with ${String(response.status)}`)
   const text = await response.text()
-  return text === '' ? null : (JSON.parse(text) as unknown)
+  if (!response.ok) {
+    const failure = ApiError.safeParse(parseJson(text))
+    if (failure.success) throw new ApiRequestError(failure.data.error.message, response.status, failure.data.error.code)
+    throw new ApiRequestError(`${method} ${path} failed with ${String(response.status)}`, response.status, null)
+  }
+  return text === '' ? null : parseJson(text)
 }
 
 const sessionPath = (id: string, tail: string) => `/api/sessions/${encodeURIComponent(id)}/${tail}`
 
 export function createHttpApi(): Api {
   return {
-    listAgents: async () => AgentList.parse(await send('/api/agents', 'GET')),
-    listSessions: async () => SessionList.parse(await send('/api/sessions', 'GET')),
-    createSession: async (request) => SessionSummary.parse(await send('/api/sessions', 'POST', request)),
+    listAgents: async () => AgentsResponse.parse(await send('/api/agents', 'GET')).agents,
+    listSessions: async () => SessionsResponse.parse(await send('/api/sessions', 'GET')).sessions,
+    createSession: async (request) => SessionView.parse(await send('/api/sessions', 'POST', request)),
     prompt: async (id, text) => { await send(sessionPath(id, 'prompt'), 'POST', { text }) },
     cancel: async (id) => { await send(sessionPath(id, 'cancel'), 'POST', {}) },
     answerPermission: async (id, answer) => { await send(sessionPath(id, 'permission'), 'POST', answer) },
     markSeen: async (id) => { await send(sessionPath(id, 'seen'), 'POST', {}) },
-    slot: async (name) => SlotContributions.parse(await send(`/api/slots/${name}`, 'GET')),
+    slot: async (name) => SlotResponse.parse(await send(`/api/slots/${name}`, 'GET')).entries,
     openEvents(id, handlers) {
       const source = new EventSource(sessionPath(id, 'events'))
       source.addEventListener('message', (message: MessageEvent<string>) => {
-        const parsed = TranscriptEvent.safeParse(JSON.parse(message.data))
+        const parsed = TranscriptEvent.safeParse(parseJson(message.data))
         if (parsed.success) handlers.onEvent(parsed.data)
         else handlers.onProblem('The server sent an event this client does not understand.')
       })

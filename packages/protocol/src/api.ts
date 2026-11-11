@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { AgentId, AgentRegistryEntry } from './agents.ts'
-import { AbsolutePath, Session } from './session.ts'
+import { AbsolutePath, IsoTime, Session } from './session.ts'
 import { PermissionOptionKind } from './transcript.ts'
 
 export const LiveStatus = z.enum(['idle', 'running', 'needs-permission', 'failed', 'closed'])
@@ -12,7 +12,7 @@ export type AgentInfo = z.infer<typeof AgentInfo>
 export const AgentsResponse = z.object({ agents: z.array(AgentInfo) })
 export type AgentsResponse = z.infer<typeof AgentsResponse>
 
-export const SessionView = Session.extend({ status: LiveStatus, unseen: z.boolean() })
+export const SessionView = Session.extend({ status: LiveStatus, unseen: z.boolean(), runningSince: IsoTime.optional() })
 export type SessionView = z.infer<typeof SessionView>
 
 export const SessionsResponse = z.object({ sessions: z.array(SessionView) })

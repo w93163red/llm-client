@@ -1,23 +1,23 @@
-import type { SessionSummary } from '../api/types.ts'
+import type { SessionView } from '@mishu/protocol'
 import { basename } from '../lib/format.ts'
 
 export interface FolderGroup {
   readonly cwd: string
   readonly name: string
-  readonly roots: readonly SessionSummary[]
+  readonly roots: readonly SessionView[]
 }
 
 export interface Grouped {
   readonly folders: readonly FolderGroup[]
-  readonly archived: readonly SessionSummary[]
+  readonly archived: readonly SessionView[]
 }
 
-const folderOrderKey = (roots: readonly SessionSummary[]) => roots.map((s) => s.createdAt).sort().at(-1) ?? ''
-const newestFirst = (a: SessionSummary, b: SessionSummary) => b.updatedAt.localeCompare(a.updatedAt)
+const folderOrderKey = (roots: readonly SessionView[]) => roots.map((s) => s.createdAt).sort().at(-1) ?? ''
+const newestFirst = (a: SessionView, b: SessionView) => b.updatedAt.localeCompare(a.updatedAt)
 
-export function groupByFolder(sessions: readonly SessionSummary[]): Grouped {
-  const byCwd = new Map<string, SessionSummary[]>()
-  const archived: SessionSummary[] = []
+export function groupByFolder(sessions: readonly SessionView[]): Grouped {
+  const byCwd = new Map<string, SessionView[]>()
+  const archived: SessionView[] = []
   for (const session of sessions) {
     if (session.parent !== undefined) continue
     if (session.archivedAt !== null) {

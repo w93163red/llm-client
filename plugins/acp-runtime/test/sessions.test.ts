@@ -337,6 +337,44 @@ describe('a lost adapter', () => {
   })
 })
 
+describe('session title', () => {
+  it('becomes the first prompt line, and a later prompt does not change it', async () => {
+    const runtime = await start()
+    const { id } = await newFake(runtime)
+    expect(runtime.sessions.get(id)?.title).toBe('New session')
+
+    await (await runtime.sessions.prompt(id, 'pong\nand the rest')).done
+    expect(runtime.sessions.get(id)?.title).toBe('pong')
+
+    await (await runtime.sessions.prompt(id, 'something else')).done
+    expect(runtime.sessions.get(id)?.title).toBe('pong')
+  })
+
+  it('stays as the caller set it when the title is locked', async () => {
+    const runtime = await start()
+    const { id } = await newFake(runtime, 'Chosen')
+    await (await runtime.sessions.prompt(id, 'pong')).done
+    expect(runtime.sessions.get(id)?.title).toBe('Chosen')
+  })
+})
+
+describe('runningSince', () => {
+  it('is the prompt time while a turn runs and absent before and after', async () => {
+    const runtime = await start()
+    const { id } = await newFake(runtime)
+    expect(runtime.sessions.get(id)).not.toHaveProperty('runningSince')
+
+    const turn = await runtime.sessions.prompt(id, 'slow')
+    const during = runtime.sessions.get(id)
+    expect(during?.status).toBe('running')
+    expect(during?.runningSince).toMatch(/^\d{4}-\d\d-\d\dT/)
+
+    await runtime.sessions.cancel(id)
+    await turn.done
+    expect(runtime.sessions.get(id)).not.toHaveProperty('runningSince')
+  })
+})
+
 describe('unseen', () => {
   it('is set when a turn ends and cleared by markSeen', async () => {
     const runtime = await start()

@@ -55,3 +55,6 @@
 .problem { margin: 0 12px 8px; padding: 8px 10px; border-radius: var(--r-md); font-size: 12px; line-height: 17px; color: var(--error); background: var(--error-tertiary); }
 .group { display: flex; flex-direction: column; gap: 2px; }
 .group + .group { margin-top: 6px; }
+.draft { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px 0 12px; border-radius: var(--r-md); font-size: 14px; background: var(--active); color: var(--label-secondary); }
+.draft svg { width: 13px; height: 13px; color: var(--business); }
+.draftTag { margin-left: auto; font-size: 11px; color: var(--label-tertiary); }

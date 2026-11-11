@@ -3,8 +3,11 @@ set -uo pipefail
 
 dir=${1:?usage: cleanup.sh <run-dir>}
 [ -f "$dir/run.json" ] || { echo "no run.json in $dir; nothing to clean"; exit 0; }
-pid=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).pid)' "$dir/run.json")
-port=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).port)' "$dir/run.json")
+field() { node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))[process.argv[2]])' "$dir/run.json" "$1"; }
+pid=$(field pid)
+port=$(field port)
+api_port=$(field apiPort)
+mode=$(field mode)
 
 if [ -f "$dir/chrome.pid" ]; then
   chrome=$(cat "$dir/chrome.pid")
@@ -13,11 +16,17 @@ if [ -f "$dir/chrome.pid" ]; then
 fi
 if kill -0 "$pid" 2>/dev/null; then
   kill -- "-$pid" 2>/dev/null
-  echo "stopped dev server group $pid"
+  echo "stopped server group $pid"
 fi
-for _ in $(seq 1 20); do
-  lsof -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1 || break
-  sleep 0.25
+ports=$port
+[ "$mode" = real ] && ports="$port $api_port"
+status=0
+for p in $ports; do
+  for _ in $(seq 1 40); do
+    lsof -iTCP:"$p" -sTCP:LISTEN >/dev/null 2>&1 || break
+    sleep 0.25
+  done
+  if lsof -iTCP:"$p" -sTCP:LISTEN >/dev/null 2>&1; then echo "port $p is still listening" >&2; status=1; fi
 done
-if lsof -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then echo "port $port is still listening" >&2; exit 1; fi
-echo "port $port is free; evidence kept in $dir"
+[ "$status" = 0 ] && echo "ports $ports are free; evidence kept in $dir"
+exit $status

@@ -192,6 +192,11 @@ describe('resolveConfig', () => {
     })
   })
 
+  it('takes MISHU_WEB_DIR as the folder of the built web app', () => {
+    expect(resolveConfig({ MISHU_WEB_DIR: '/app/web/dist' }, '/home/ling').webDir).toBe('/app/web/dist')
+    expect(resolveConfig({}, '/home/ling').webDir).toBeUndefined()
+  })
+
   it('rejects a port that is not an integer from 0 to 65535', () => {
     expect(() => resolveConfig({ MISHU_PORT: 'abc' })).toThrow('MISHU_PORT must be an integer from 0 to 65535, got "abc"')
     expect(() => resolveConfig({ MISHU_PORT: '70000' })).toThrow('got "70000"')

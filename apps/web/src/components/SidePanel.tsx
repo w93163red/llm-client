@@ -1,6 +1,6 @@
 import { Wrench, X } from 'lucide-react'
 import type { Api } from '../api/client.ts'
-import type { SessionSummary, SlotContribution } from '../api/types.ts'
+import type { SessionView, SlotEntryView } from '@mishu/protocol'
 import type { ConversationState } from '../conversation/reducer.ts'
 import { cx } from '../lib/cx.ts'
 import { useConversation } from '../state/useConversation.ts'
@@ -16,8 +16,8 @@ export const SUBAGENT_PREFIX = 'subagent:'
 
 export interface SidePanelProps {
   api: Api
-  tabs: readonly SlotContribution[]
-  subagents: readonly SessionSummary[]
+  tabs: readonly SlotEntryView[]
+  subagents: readonly SessionView[]
   activeTab: string
   conversation: ConversationState
   agent: PanelContext['agent']
@@ -27,13 +27,12 @@ export interface SidePanelProps {
   onClose: () => void
 }
 
-function labelOf(entry: SlotContribution): string {
-  const payload = entry.payload
-  if (typeof payload === 'object' && payload !== null && 'label' in payload && typeof payload.label === 'string') return payload.label
-  return entry.id
+function labelOf(entry: SlotEntryView): string {
+  const label = entry.payload['label']
+  return typeof label === 'string' ? label : entry.id
 }
 
-function SubagentView({ api, session, now }: { api: Api; session: SessionSummary; now: number }) {
+function SubagentView({ api, session, now }: { api: Api; session: SessionView; now: number }) {
   const state = useConversation(api, session.id)
   return <Transcript state={state} agent={session.agent} now={now} onOpenShells={() => undefined} />
 }
