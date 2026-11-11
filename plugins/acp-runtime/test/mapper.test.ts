@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionUpdate } from '@agentclientprotocol/sdk'
+import { TranscriptEvent } from '@mishu/protocol'
 import type { EventDraft } from '@mishu/protocol'
-import { UpdateMapper } from '../src/mapper.ts'
+import { knownHistory, UpdateMapper } from '../src/mapper.ts'
 
 function clock(...times: number[]): () => number {
   let i = 0
@@ -37,6 +38,21 @@ describe('assistant messages', () => {
       { kind: 'assistant', messageId: 'm1', text: 'one' },
       { kind: 'assistant.delta', messageId: 'm2', text: 'two' },
     ])
+  })
+
+  it('keeps the text of a message that another message interrupted, so the later event holds all of it', () => {
+    const mapper = new UpdateMapper()
+    const drafts = run(mapper, [chunk('m1', 'one '), chunk('m2', 'two'), chunk('m1', 'three')])
+    expect(drafts.filter((d) => d.kind === 'assistant')).toEqual([{ kind: 'assistant', messageId: 'm1', text: 'one ' }, { kind: 'assistant', messageId: 'm2', text: 'two' }])
+    expect(mapper.endTurn()).toEqual([{ kind: 'assistant', messageId: 'm1', text: 'one three' }])
+  })
+
+  it('does not carry the text of an id into the next turn', () => {
+    const mapper = new UpdateMapper()
+    run(mapper, [chunk('m1', 'first')])
+    mapper.endTurn()
+    run(mapper, [chunk('m1', 'second')])
+    expect(mapper.endTurn()).toEqual([{ kind: 'assistant', messageId: 'm1', text: 'second' }])
   })
 
   it('joins chunks without a messageId into one message', () => {
@@ -78,9 +94,33 @@ describe('assistant messages', () => {
 
   it('does not raise a systemError replayed by session/load', () => {
     const mapper = new UpdateMapper()
-    mapper.startReplay({ messageIds: new Set(), toolCallIds: new Set(), userMessages: 0 })
+    mapper.startReplay({ messageIds: new Set(), thoughtIds: new Set(), toolCallIds: new Set(), userMessages: 0 })
     run(mapper, [{ sessionUpdate: 'session_info_update', _meta: { codex: { threadStatus: { type: 'systemError' } } } }])
     expect(mapper.endReplay()).toEqual([])
+  })
+})
+
+describe('the end of a turn', () => {
+  const toolInFlight: SessionUpdate = { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'Hang', kind: 'execute', status: 'in_progress' }
+
+  it('closes a finished turn with an idle status that carries the stop reason', () => {
+    const mapper = new UpdateMapper(clock(100, 400))
+    run(mapper, [chunk('m1', 'hi'), toolInFlight])
+    expect(mapper.finishTurn('max_tokens')).toEqual([
+      { kind: 'assistant', messageId: 'm1', text: 'hi' },
+      { kind: 'tool.end', toolCallId: 't1', ok: false, output: '', fullOutputLength: 0, durationMs: 300 },
+      { kind: 'status', status: { state: 'idle', stopReason: 'max_tokens' } },
+    ])
+  })
+
+  it('closes a failed turn with the error and then an idle status', () => {
+    const mapper = new UpdateMapper(clock(100, 400))
+    run(mapper, [toolInFlight])
+    expect(mapper.failTurn('boom', 'prompt')).toEqual([
+      { kind: 'tool.end', toolCallId: 't1', ok: false, output: '', fullOutputLength: 0, durationMs: 300 },
+      { kind: 'error', message: 'boom', source: 'prompt' },
+      { kind: 'status', status: { state: 'idle', stopReason: 'cancelled' } },
+    ])
   })
 })
 
@@ -192,8 +232,62 @@ describe('other updates', () => {
   })
 })
 
+describe('thoughts without an id', () => {
+  const thought = (text: string): SessionUpdate => ({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text } })
+  const tool: SessionUpdate = { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'Read', kind: 'read', status: 'completed' }
+  const ids = (drafts: EventDraft[]) => drafts.flatMap((d) => (d.kind === 'reasoning.delta' ? [d.messageId] : []))
+
+  it('gives each turn its own thought id and keeps it across a tool call in the turn', () => {
+    const mapper = new UpdateMapper()
+    const first = run(mapper, [thought('a'), tool, thought('b')])
+    mapper.endTurn()
+    const second = run(mapper, [thought('c')])
+    expect(ids(first)).toEqual(['thought-1', 'thought-1'])
+    expect(ids(second)).toEqual(['thought-2'])
+  })
+
+  it('numbers them the same way when a restart replays the turns, and skips the ones it holds', () => {
+    const mapper = new UpdateMapper()
+    mapper.startReplay({ messageIds: new Set(), thoughtIds: new Set(['thought-1']), toolCallIds: new Set(), userMessages: 2 })
+    const user = (text: string): SessionUpdate => ({ sessionUpdate: 'user_message_chunk', content: { type: 'text', text } })
+    const replayed = [...run(mapper, [user('q1'), thought('a'), user('q2'), thought('b'), thought('c')]), ...mapper.endReplay()]
+    expect(replayed).toEqual([
+      { kind: 'reasoning.delta', messageId: 'thought-2', text: 'b' },
+      { kind: 'reasoning.delta', messageId: 'thought-2', text: 'c' },
+    ])
+    expect(ids(run(mapper, [thought('d')]))).toEqual(['thought-3'])
+  })
+})
+
+describe('messages without an id', () => {
+  const user = (text: string): SessionUpdate => ({ sessionUpdate: 'user_message_chunk', content: { type: 'text', text } })
+
+  it('matches a replayed message to the stored one by its position among the id-less messages', () => {
+    const mapper = new UpdateMapper()
+    mapper.startReplay({ messageIds: new Set(['message-1']), thoughtIds: new Set(), toolCallIds: new Set(), userMessages: 1 })
+    const replayed = [...run(mapper, [user('q1'), chunk(null, 'old '), chunk(null, 'answer'), user('q2'), chunk(null, 'new')]), ...mapper.endReplay()]
+    expect(replayed).toEqual([
+      { kind: 'user', id: 'user-2', text: 'q2', images: [] },
+      { kind: 'assistant.delta', messageId: 'message-2', text: 'new' },
+      { kind: 'assistant', messageId: 'message-2', text: 'new' },
+    ])
+    expect(run(mapper, [chunk(null, 'live')])).toEqual([{ kind: 'assistant.delta', messageId: 'message-3', text: 'live' }])
+  })
+
+  it('counts again from the first message when the same mapper replays a second time', () => {
+    const mapper = new UpdateMapper()
+    run(mapper, [chunk(null, 'a')])
+    mapper.endTurn()
+    run(mapper, [chunk(null, 'b')])
+    mapper.endTurn()
+    mapper.startReplay({ messageIds: new Set(['message-1', 'message-2']), thoughtIds: new Set(), toolCallIds: new Set(), userMessages: 2 })
+    expect([...run(mapper, [user('q1'), chunk(null, 'a'), user('q2'), chunk(null, 'b')]), ...mapper.endReplay()]).toEqual([])
+    expect(run(mapper, [chunk(null, 'c')])).toEqual([{ kind: 'assistant.delta', messageId: 'message-3', text: 'c' }])
+  })
+})
+
 describe('replay of a loaded session', () => {
-  const known = { messageIds: new Set(['m1']), toolCallIds: new Set(['t1']), userMessages: 1 }
+  const known = { messageIds: new Set(['m1']), thoughtIds: new Set(['r1']), toolCallIds: new Set(['t1']), userMessages: 1 }
   const userChunk = (messageId: string, text: string): SessionUpdate => ({
     sessionUpdate: 'user_message_chunk',
     messageId,
@@ -210,6 +304,33 @@ describe('replay of a loaded session', () => {
       { sessionUpdate: 'tool_call_update', toolCallId: 't1', status: 'completed' },
     ])
     expect([...drafts, ...mapper.endReplay()]).toEqual([])
+  })
+
+  it('reads the known ids and the user message count from the stored events', () => {
+    const stored = ([
+      { kind: 'user', id: 'u1', text: 'hi', images: [] },
+      { kind: 'reasoning.delta', messageId: 'r1', text: 'hm' },
+      { kind: 'reasoning.delta', messageId: 'r1', text: 'm' },
+      { kind: 'assistant.delta', messageId: 'm1', text: 'x' },
+      { kind: 'assistant', messageId: 'm1', text: 'x' },
+      { kind: 'tool.start', toolCallId: 't1', title: 'T', toolKind: 'read' },
+    ] satisfies EventDraft[]).map((draft, i) => TranscriptEvent.parse({ ...draft, seq: i + 1, ts: '2026-11-11T00:00:00.000Z' }))
+    expect(knownHistory(stored)).toEqual({ messageIds: new Set(['m1']), thoughtIds: new Set(['r1']), toolCallIds: new Set(['t1']), userMessages: 1 })
+  })
+
+  it('drops a replayed thought whose id the transcript already holds, and keeps a new one', () => {
+    const mapper = new UpdateMapper()
+    mapper.startReplay(known)
+    const thought = (messageId: string, text: string): SessionUpdate => ({ sessionUpdate: 'agent_thought_chunk', messageId, content: { type: 'text', text } })
+    const drafts = run(mapper, [thought('r1', 'old '), thought('r1', 'thought'), thought('r2', 'new')])
+    expect([...drafts, ...mapper.endReplay()]).toEqual([{ kind: 'reasoning.delta', messageId: 'r2', text: 'new' }])
+  })
+
+  it('treats a thought and a message with the same id as different things', () => {
+    const mapper = new UpdateMapper()
+    mapper.startReplay({ ...known, messageIds: new Set(), thoughtIds: new Set(['x']) })
+    const drafts = run(mapper, [chunk('x', 'answer')])
+    expect(drafts).toEqual([{ kind: 'assistant.delta', messageId: 'x', text: 'answer' }])
   })
 
   it('keeps what the transcript lacks: later user messages, new messages and new tools', () => {
