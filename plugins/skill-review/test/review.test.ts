@@ -256,12 +256,8 @@ describe('inline or fork', () => {
 
     expect(r.review.log()[0]).toMatchObject({ outcome: { kind: 'cancelled' }, line: 'Skill review: cancelled' })
 
-    for (let turns = 0; turns < 3 && !r.review.log().some((e) => e.outcome.kind === 'saved'); turns++) {
-      await waitFor(() => r.review.state().running === null, 'the runner to be free')
-      if (!r.review.log().some((e) => e.outcome.kind === 'saved')) await say(r, id, 'pong')
-    }
-    await waitFor(() => r.review.log().some((e) => e.outcome.kind === 'saved'), 'the review after the cancel')
-    expect(r.review.log().find((e) => e.outcome.kind === 'saved')).toMatchObject({ outcome: { skills: ['a'] }, toolCalls: 3 })
+    await waitFor(() => r.review.log().length === 2, 'the review after the cancel')
+    expect(r.review.log()[1]).toMatchObject({ outcome: { kind: 'saved', skills: ['a'] }, toolCalls: 3 })
   })
 })
 
