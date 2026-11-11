@@ -17,7 +17,7 @@ The shell shows one WKWebView window titled Mishu. Closing it only hides it; the
 ## Driving it with the scripts
 
 - `$S/launch.sh app`, then `$S/doctor.sh`, then `$S/drive.sh window`. The check reads `lsappinfo`, the proxy's `page request ... webkit=true` lines in `shell.log`, and `windows.txt` from a CoreGraphics window list (owner pid, bounds, layer, on-screen flag; no Screen Recording needed).
-- `$S/drive.sh dialog` proves `start-failure-dialog`: a helper holds the data dir, the real app opens on it, and after the bound a new alert-sized window appears for the shell pid (layer 8, about 260 points wide). It is self-contained. Its Go counterpart pins the title and message.
+- `$S/drive.sh dialog` proves `start-failure-dialog`: a helper holds the data dir, the real app opens on it, and after the bound a new alert-sized window (200 to 700 points wide, 100 to 700 high) appears for the shell pid. It is self-contained. Its Go counterpart pins the title and message.
 - `$S/cleanup.sh` quits the app with SIGTERM.
 
 ## Gotchas

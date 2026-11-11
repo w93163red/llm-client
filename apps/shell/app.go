@@ -68,15 +68,15 @@ func runWindow(f *front, signals <-chan os.Signal) error {
 	tray.SetMenu(menu)
 	tray.OnClick(show)
 
+	forceQuit := func() {
+		forced.Store(true)
+		app.Quit()
+	}
 	go func() {
 		<-signals
-		forced.Store(true)
-		app.Quit()
+		forceQuit()
 	}()
-	go announceStartFailure(f, wailsDialog{app}, func() {
-		forced.Store(true)
-		app.Quit()
-	})
+	go announceStartFailure(f, wailsDialog{app}, forceQuit)
 	return app.Run()
 }
 

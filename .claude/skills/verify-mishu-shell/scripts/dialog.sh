@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
-need curl jq lsof ps perl node osascript pgrep
+need jq lsof ps perl node osascript
 [ -x "$BIN" ] || (cd "$REPO" && npm run build:shell) || exit 1
 
 BOUND_WAIT=${MISHU_VERIFY_DIALOG_WAIT:-85}
@@ -17,13 +17,28 @@ APP_PID=0
 
 winlist() { perl -e 'alarm 15; exec @ARGV' osascript -l JavaScript "$SKILL_DIR/scripts/winlist.jxa" "$1"; }
 
-stop_all() {
-  if [ "$APP_PID" != 0 ] && alive "$APP_PID" && ps -o command= -p "$APP_PID" | grep -q 'Mishu.app/Contents/MacOS/Mishu'; then
-    kill -TERM "$APP_PID"
-    wait_until 10 bash -c "! kill -0 $APP_PID" || kill -9 "$APP_PID"
-  fi
-  [ "$HOLDER" != 0 ] && kill "$HOLDER" 2>/dev/null
+gone() { ! alive "$1"; }
+
+quit_app() {
+  alive "$APP_PID" || return 0
+  kill -TERM "$APP_PID"
+  wait_until 10 gone "$APP_PID" && return 0
+  kill -9 "$APP_PID"
+  return 1
+}
+
+release_holder() {
+  [ "$HOLDER" != 0 ] || return 0
+  kill "$HOLDER" 2>/dev/null
   wait "$HOLDER" 2>/dev/null
+  HOLDER=0
+}
+
+stop_all() {
+  if [ "$APP_PID" != 0 ] && ps -o command= -p "$APP_PID" | grep -q 'Mishu.app/Contents/MacOS/Mishu'; then
+    quit_app
+  fi
+  release_holder
   rm -rf "$SCRATCH"
 }
 trap stop_all EXIT
@@ -58,18 +73,14 @@ check "dialog: the main window is still listed (the dialog is a second window)" 
 grep -E 'waiting for|gave up' "$DATA/shell.log" >"$VERIFY_EVID/shell-log-lines.txt"
 cat "$VERIFY_EVID/shell-log-lines.txt"
 
-kill -TERM "$APP_PID"
-if wait_until 10 bash -c "! kill -0 $APP_PID"; then
+if quit_app; then
   echo "app quit on SIGTERM" >>"$VERIFY_EVID/drive.log"
 else
   echo "app ignored SIGTERM with the dialog up; killed" >>"$VERIFY_EVID/drive.log"
-  kill -9 "$APP_PID"
 fi
 cp "$DATA/shell.log" "$VERIFY_EVID/shell.log"
-check "dialog: the app is gone" bash -c "! kill -0 $APP_PID"
-kill "$HOLDER" 2>/dev/null
-wait "$HOLDER" 2>/dev/null
-HOLDER=0
+check "dialog: the app is gone" wait_until 5 gone "$APP_PID"
+release_holder
 check "dialog: no process holds the helper's lock or the shell lock" bash -c "test -z \"\$(lsof -t '$DATA/server.lock' '$DATA/shell.lock' 2>/dev/null)\""
 
 echo "evidence: $VERIFY_EVID"

@@ -17,7 +17,6 @@ type shown struct {
 type fakeDialog struct {
 	mu    sync.Mutex
 	calls []shown
-	quits int
 }
 
 func (d *fakeDialog) Show(title, message string, quit func()) {
@@ -41,12 +40,7 @@ func TestStartFailureShowsTheDialogOnceAfterTheRefusalBoundThenQuits(t *testing.
 	started := time.Now()
 	sup.Start(context.Background())
 	t.Cleanup(sup.Stop)
-	go announceStartFailure(f, dialog, func() {
-		dialog.mu.Lock()
-		dialog.quits++
-		dialog.mu.Unlock()
-		close(quit)
-	})
+	go announceStartFailure(f, dialog, func() { close(quit) })
 
 	select {
 	case <-quit:
@@ -69,9 +63,6 @@ func TestStartFailureShowsTheDialogOnceAfterTheRefusalBoundThenQuits(t *testing.
 	}
 	if waited := got.at.Sub(started); waited < time.Second {
 		t.Errorf("dialog shown after %s, before the 1s refusal bound", waited)
-	}
-	if dialog.quits != 1 {
-		t.Errorf("quit called %d times, want 1", dialog.quits)
 	}
 	if f.startupError() == nil {
 		t.Error("startupError is nil, so the shell would exit 0")
