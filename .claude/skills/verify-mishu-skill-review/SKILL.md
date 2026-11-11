@@ -27,7 +27,7 @@ $S/launch.sh --fork --delay-ms 2500           # with session/fork; each review t
 $S/launch.sh --fork --idle-ms 1000            # the idle fallback is 1 s instead of the default 6 s here
 ```
 
-It prints `ready: <url>` and the evidence and data dirs. The server log is `<evidence>/server.log`. If it exits early the log is printed; run `$S/cleanup.sh` before trying again.
+It prints `ready: <url>` and the evidence and data dirs. The server log is `<evidence>/server.log`. If it exits early the log is printed; run `$S/cleanup.sh` before trying again. The picked port is released before the server binds it. When a stranger takes it in between and the server dies with `EADDRINUSE`, `launch.sh` picks again, up to five times. To rehearse that, run it with `MISHU_VERIFY_PORT_PICKER=$PWD/scripts/verify/steal-port-picker.ts` and `MISHU_VERIFY_PICKER_STATE=<scratch dir>`: the first pick is taken 100 ms later, and stderr shows `a port was taken after it was picked` before the run comes up.
 
 ## Doctor
 
@@ -70,4 +70,4 @@ Kills the recorded pid and its descendants (never by name), confirms the port is
 
 ## Helpers
 
-`launch.sh`, `doctor.sh`, `drive.sh`, `evidence.sh`, `cleanup.sh`, `call.sh`, `wait-status.sh`, `wait-log.sh`, `plan.sh`; `lib.sh` is sourced by the others and `free-port.ts` is called by `launch.sh`.
+`launch.sh`, `doctor.sh`, `drive.sh`, `evidence.sh`, `cleanup.sh`, `call.sh`, `wait-status.sh`, `wait-log.sh`, `plan.sh`; `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.

@@ -15,7 +15,7 @@ log=$MISHU_VERIFY_EVID/server-$n.log
 cd "$REPO"
 MISHU_DATA_DIR="$MISHU_VERIFY_DATA" MISHU_PORT="$MISHU_VERIFY_PORT" npm run dev:server >"$log" 2>&1 &
 pid=$!
-sed -i '' "s/^export MISHU_VERIFY_PID=.*/export MISHU_VERIFY_PID=$pid/" "$STATE"
+sed -i '' "s/^export MISHU_VERIFY_PID=.*/export MISHU_VERIFY_PID=$pid/" "$STATE_DIR/current.env"
 
 for _ in $(seq 1 100); do
   if curl -fsS "$MISHU_VERIFY_URL/api/agents" >/dev/null 2>&1; then

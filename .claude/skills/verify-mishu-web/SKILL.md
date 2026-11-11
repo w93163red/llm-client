@@ -13,7 +13,7 @@ The surface is a single-page app. A run has one of three modes, chosen at launch
 
 Real runs use an empty data directory under the run directory and a `workspace` folder the scenarios type into the welcome screen.
 
-All commands run from the repo root (or worktree root). Evidence goes to `<main checkout>/.work/verify-evidence/web/<timestamp>/`; override the root with `MISHU_VERIFY_EVIDENCE`.
+All commands run from the repo root (or worktree root). Evidence goes to `<main checkout>/.work/verify-evidence/web/<timestamp>/`; override the root with `MISHU_VERIFY_EVIDENCE_ROOT`.
 
 ## Launch
 
@@ -25,7 +25,7 @@ RUN=$(MISHU_VERIFY_MODE=real .claude/skills/verify-mishu-web/scripts/launch.sh)
 RUN=$(MISHU_VERIFY_MODE=built .claude/skills/verify-mishu-web/scripts/launch.sh)
 ```
 
-The first block is a mock run, the second a real run, the third a built run. `launch.sh` picks free ports itself, so runs in other worktrees do not collide; read them from `$RUN/run.json` or the URLs it prints. Set `MISHU_WEB_PORT` or `MISHU_PORT` only to pin one on purpose. `launch.sh` refuses to start when a pinned port already has a listener it did not start. Picked ports are released before the servers bind them, so when another run takes one in between (a busy port before the start, or `EADDRINUSE` in `dev.log` after it) `launch.sh` picks a fresh pair and starts again, up to five times. A pinned port is never retried. To rehearse the retry, run `MISHU_VERIFY_MODE=real MISHU_VERIFY_PICKER_STATE=<scratch dir> MISHU_VERIFY_PORT_PICKER=$PWD/.claude/skills/verify-mishu-web/scripts/steal-port-picker.ts launch.sh`: its first pick is taken by a stranger 100 ms later, and stderr must show `a port was taken while the server started` before the run comes up on a fresh pair (timing based, so repeat it once if it does not bite). It runs the mode's npm script in its own process group, waits until `GET /` answers, writes `run.json` (pid, ports, mode, workspace, LAN address) into the run directory and prints that directory as the last line. It also prints the local and LAN URLs to stderr. Open the printed URL yourself to look at the app.
+The first block is a mock run, the second a real run, the third a built run. `launch.sh` picks free ports itself, so runs in other worktrees do not collide; read them from `$RUN/run.json` or the URLs it prints. Set `MISHU_WEB_PORT` or `MISHU_PORT` only to pin one on purpose. `launch.sh` refuses to start when a pinned port already has a listener it did not start. Picked ports are released before the servers bind them, so when another run takes one in between (a busy port before the start, or `EADDRINUSE` in `dev.log` after it) `launch.sh` picks a fresh pair and starts again, up to five times. A pinned port is never retried. To rehearse the retry, run `MISHU_VERIFY_MODE=real MISHU_VERIFY_PICKER_STATE=<scratch dir> MISHU_VERIFY_PORT_PICKER=$PWD/.claude/skills/verify-mishu-web/scripts/steal-port-picker.ts launch.sh`: its first pick is taken by a stranger 100 ms later, and stderr must show `a port was taken after it was picked` before the run comes up on a fresh pair (timing based, so repeat it once if it does not bite). It runs the mode's npm script in its own process group, waits until `GET /` answers, writes `run.json` (pid, ports, mode, workspace, LAN address) into the run directory and prints that directory as the last line. It also prints the local and LAN URLs to stderr. Open the printed URL yourself to look at the app.
 
 ## Doctor
 

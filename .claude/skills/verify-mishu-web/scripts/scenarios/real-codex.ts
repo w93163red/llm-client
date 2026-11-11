@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { startSessionFromWelcome } from '../scenario.ts'
 import type { Scenario } from '../scenario.ts'
 
-const EDIT = readFileSync(join(import.meta.dirname, '..', '..', '..', 'verify-mishu-server', 'scripts', 'codex-edit-prompt.txt'), 'utf8').trim()
+const SHELL_COMMAND_PROMPT = readFileSync(join(import.meta.dirname, '..', '..', '..', 'verify-mishu-server', 'scripts', 'codex-shell-command-prompt.txt'), 'utf8').trim()
 
 export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   if (info.mode === 'mock') throw new Error('real-codex needs a real-server run: launch with MISHU_VERIFY_MODE=real')
@@ -29,7 +29,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
 
   const strictRun = async (name: string, answer: 'allow_once' | 'reject_once') => {
     await page.goto(`${base}?theme=light#/new`)
-    await startSessionFromWelcome({ page, message: EDIT, folder: folder(name), agent: 'codex', strict: true })
+    await startSessionFromWelcome({ page, message: SHELL_COMMAND_PROMPT, folder: folder(name), agent: 'codex', strict: true })
     await page.waitForSelector('[data-testid="approval-card"]', turnMs)
     check(`${name}: the approval card appeared in strict mode`, true)
     check(`${name}: the card offers ${answer}`, (await page.count(`[data-testid="permission-${answer}"]`)) === 1)

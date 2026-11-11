@@ -15,6 +15,6 @@ if [ -n "$SPID" ] && [ "$SPID" != null ] && [ -n "$(group_members "$SPID")" ]; t
 fi
 
 rm -rf "$VERIFY_SCRATCH"
-rm -f "$STATE"
+rm -f "$STATE_DIR/current.env"
 echo "evidence kept at $VERIFY_EVID"
 echo "evidence files: $(find "$VERIFY_EVID" -type f | wc -l | tr -d ' ')"

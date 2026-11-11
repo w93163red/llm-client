@@ -1,26 +1,12 @@
 #!/usr/bin/env bash
+. "$(dirname "${BASH_SOURCE[0]}")/../../../../scripts/verify/common.sh"
 SKILL_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 REPO=$(cd "$SKILL_DIR/../../.." && pwd)
 STATE_DIR=$REPO/.scratch/verify-shell
-STATE=$STATE_DIR/current.env
-COMMON=$(cd "$(git -C "$REPO" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)
-export EVIDENCE_ROOT=${MISHU_VERIFY_EVIDENCE_ROOT:-$COMMON/.work/verify-evidence/shell}
+EVIDENCE_ROOT=$(evidence_root "$REPO" shell)
+export EVIDENCE_ROOT
 export APP=$REPO/apps/shell/build/Mishu.app
 export BIN=$APP/Contents/MacOS/Mishu
-
-load_state() {
-  if [ ! -f "$STATE" ]; then
-    echo "no verification run is active; start one with scripts/launch.sh" >&2
-    exit 2
-  fi
-  . "$STATE"
-}
-
-need() {
-  for tool in "$@"; do
-    command -v "$tool" >/dev/null 2>&1 || { echo "missing tool: $tool" >&2; exit 2; }
-  done
-}
 
 shell_state() { jq -r ".$1" "$VERIFY_DATA/shell-state.json" 2>/dev/null; }
 

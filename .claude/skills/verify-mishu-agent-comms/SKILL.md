@@ -21,7 +21,7 @@ S=.claude/skills/verify-mishu-agent-comms/scripts
 $S/launch.sh
 ```
 
-Runs `npm run dev:server` on a free port with a throwaway data dir under `.scratch/verify-agent-comms/<timestamp>/data` (gitignored). It prints `ready: <url> (pid <pid>)` and the evidence dir. It refuses to start while a recorded run is alive. If it fails, run `$S/cleanup.sh` before retrying. Every other script drives only the instance recorded in `.scratch/verify-agent-comms/current.env`.
+Runs `npm run dev:server` on a free port with a throwaway data dir under `.scratch/verify-agent-comms/<timestamp>/data` (gitignored). It prints `ready: <url> (pid <pid>)` and the evidence dir. It refuses to start while a recorded run is alive. If it fails, run `$S/cleanup.sh` before retrying. Every other script drives only the instance recorded in `.scratch/verify-agent-comms/current.env`. The picked port is released before the server binds it. When a stranger takes it in between and the server dies with `EADDRINUSE`, `launch.sh` picks again, up to five times. To rehearse that, run it with `MISHU_VERIFY_PORT_PICKER=$PWD/scripts/verify/steal-port-picker.ts` and `MISHU_VERIFY_PICKER_STATE=<scratch dir>`: the first pick is taken 100 ms later, and stderr shows `a port was taken after it was picked` before the run comes up.
 
 ## Doctor
 
@@ -63,4 +63,4 @@ Kills the recorded pid and the processes below it (never by name), confirms the 
 
 ## Helpers
 
-`launch.sh`, `doctor.sh`, `drive.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `loopback-port.sh`, `cleanup.sh` are executable and shown above. `lib.sh` is sourced by the others and `free-port.ts` is called by `launch.sh`.
+`launch.sh`, `doctor.sh`, `drive.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `loopback-port.sh`, `cleanup.sh` are executable and shown above. `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh`, `sse.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.

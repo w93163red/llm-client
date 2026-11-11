@@ -65,8 +65,7 @@ answer_all() {
 strict_mode() {
   curl -fsS "$MISHU_VERIFY_URL/api/agents" | jq -r '.agents[] | select(.id=="codex") | .strictMode | select(.via=="session-mode") | .modeId'
 }
-# Codex denies a patch in read-only mode without asking, but asks before a shell command, so the prompt names one.
-EDIT_PROMPT=$(<"$S/codex-edit-prompt.txt")
+SHELL_COMMAND_PROMPT=$(<"$S/codex-shell-command-prompt.txt")
 
 echo "== target: $TARGET, model under test: $MODEL"
 
@@ -86,7 +85,7 @@ if want allow; then
 echo "== 2. strict mode, Allow once"
 check "strict: the registry names a session mode ($MODE)" test -n "$MODE"
 B=$(new_session allow "$MODE")
-prompt "$B" "$EDIT_PROMPT"
+prompt "$B" "$SHELL_COMMAND_PROMPT"
 answer_all "$B" allow_once allow
 events "$B" allow >"$MISHU_VERIFY_EVID/allow.jsonl"
 check "allow: an approval card was shown" jqq 'select(.kind=="permission.request")' "$MISHU_VERIFY_EVID/allow.jsonl"
@@ -98,7 +97,7 @@ fi
 if want reject; then
 echo "== 3. strict mode, Reject"
 C=$(new_session reject "$MODE")
-prompt "$C" "$EDIT_PROMPT"
+prompt "$C" "$SHELL_COMMAND_PROMPT"
 answer_all "$C" reject_once reject
 events "$C" reject >"$MISHU_VERIFY_EVID/reject.jsonl"
 check "reject: an approval card was shown" jqq 'select(.kind=="permission.request")' "$MISHU_VERIFY_EVID/reject.jsonl"

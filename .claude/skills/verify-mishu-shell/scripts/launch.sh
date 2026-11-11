@@ -4,14 +4,7 @@ set -euo pipefail
 need curl jq lsof
 MODE=${1:-headless}
 
-if [ -f "$STATE" ]; then
-  load_state
-  if alive "$VERIFY_PID"; then
-    echo "a run is already active (pid $VERIFY_PID); run scripts/cleanup.sh first" >&2
-    exit 1
-  fi
-  rm -f "$STATE"
-fi
+refuse_if_active VERIFY_PID
 
 [ -x "$BIN" ] || (cd "$REPO" && npm run build:shell)
 
@@ -35,7 +28,7 @@ case "$MODE" in
 esac
 
 write_state() {
-  cat >"$STATE" <<STATE_EOF
+  cat >"$STATE_DIR/current.env" <<STATE_EOF
 export VERIFY_MODE=$MODE
 export VERIFY_PID=$1
 export VERIFY_EVID=$EVID

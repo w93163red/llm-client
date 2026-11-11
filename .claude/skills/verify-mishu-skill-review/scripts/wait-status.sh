@@ -1,0 +1,1 @@
+../../../../scripts/verify/wait-status.sh

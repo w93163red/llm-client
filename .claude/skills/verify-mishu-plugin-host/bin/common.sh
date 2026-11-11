@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/../../../../scripts/verify/common.sh"
 
 SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPO="$(cd "$SKILL_DIR/../../.." && pwd)"
 PKG="$REPO/packages/plugin-host"
 FIXTURES="$PKG/test/fixtures"
 PLUGINS="$FIXTURES/plugins"
-COMMON="$(cd "$(git -C "$REPO" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)"
-EVIDENCE_ROOT="${MISHU_EVIDENCE_ROOT:-$COMMON/.work/verify-evidence/plugin-host}"
+EVIDENCE_ROOT="$(evidence_root "$REPO" plugin-host)"
+export FIXTURES PLUGINS EVIDENCE_ROOT
 CLI_TIMEOUT_SECONDS=30
 
 die() {

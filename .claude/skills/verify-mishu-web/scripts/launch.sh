@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+. "$(dirname "$0")/../../../../scripts/verify/common.sh"
+
 repo=$(git rev-parse --show-toplevel)
-common=$(cd "$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)
-root=${MISHU_VERIFY_EVIDENCE:-$common/.work/verify-evidence/web}
+root=$(evidence_root "$repo" web)
 mode=${MISHU_VERIFY_MODE:-mock}
-picker=${MISHU_VERIFY_PORT_PICKER:-$(dirname "$0")/free-port.ts}
 run=$(date +%Y%m%d-%H%M%S)-$mode-$$
 dir=$root/$run
 
@@ -29,23 +29,21 @@ export MISHU_FAKE_AGENT_SLOW_CHUNK_MS=${MISHU_FAKE_AGENT_SLOW_CHUNK_MS:-1200}
 mkdir -p "$dir/workspace" "$dir/data"
 cd "$repo"
 
-attempts=5
-for attempt in $(seq 1 "$attempts"); do
-  read -r free_web free_api < <(node "$picker" 2)
+start_run() {
+  local free_web free_api taken=""
+  read -r free_web free_api < <(pick_ports 2)
   port=${MISHU_WEB_PORT:-$free_web}
   api_port=${MISHU_PORT:-$free_api}
   [ "$mode" = built ] && port=$api_port
 
-  taken=""
   busy "$port" && taken=$port
   [ "$mode" = real ] && busy "$api_port" && taken=$api_port
   if [ -n "$taken" ]; then
     if [ "$pinned" = 1 ]; then
       echo "port $taken already has a listener that this run did not start; set MISHU_WEB_PORT (and MISHU_PORT) to free ports" >&2
-      exit 2
+      return 2
     fi
-    echo "port $taken was taken after it was picked (attempt $attempt of $attempts); picking again" >&2
-    continue
+    return "$PORT_TAKEN"
   fi
 
   set -m
@@ -57,26 +55,21 @@ for attempt in $(seq 1 "$attempts"); do
   pid=$!
   set +m
 
-  up=0
   for _ in $(seq 1 120); do
     kill -0 "$pid" 2>/dev/null || break
-    if curl -fs "http://127.0.0.1:$port/" >/dev/null 2>&1 && ours "$port" "$pid"; then up=1; break; fi
+    if curl -fs "http://127.0.0.1:$port/" >/dev/null 2>&1 && ours "$port" "$pid"; then return 0; fi
     sleep 0.5
   done
-  [ "$up" = 1 ] && kill -0 "$pid" 2>/dev/null && break
 
   kill -- "-$pid" 2>/dev/null || true
   if [ "$pinned" = 0 ] && grep -qE 'EADDRINUSE|already in use' "$dir/dev.log"; then
-    echo "a port was taken while the server started (attempt $attempt of $attempts); picking again" >&2
-    continue
+    return "$PORT_TAKEN"
   fi
   echo "server did not answer on port $port; see $dir/dev.log" >&2
-  exit 3
-done
-if [ "${up:-0}" != 1 ]; then
-  echo "no free port pair held up after $attempts attempts; see $dir/dev.log" >&2
-  exit 3
-fi
+  return 3
+}
+
+retry_on_port_taken 5 start_run || exit $?
 
 lan=$(ipconfig getifaddr en0 2>/dev/null || echo "")
 printf '{"pid":%s,"port":%s,"apiPort":%s,"mode":"%s","repo":"%s","lan":"%s","workspace":"%s","data":"%s","plan":"%s"}\n' "$pid" "$port" "$api_port" "$mode" "$repo" "$lan" "$dir/workspace" "$dir/data" "$dir/plan.json" >"$dir/run.json"

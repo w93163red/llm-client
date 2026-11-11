@@ -16,7 +16,7 @@ else
 fi
 
 rm -rf "$MISHU_VERIFY_SCRATCH"
-rm -f "$STATE"
+rm -f "$STATE_DIR/current.env"
 echo "evidence kept at $MISHU_VERIFY_EVID"
 echo "evidence files: $(find "$MISHU_VERIFY_EVID" -type f | wc -l | tr -d " ")"
 exit $status

@@ -27,7 +27,7 @@ $S/launch.sh
 
 This runs `npm run dev:server` (which sets `MISHU_DEV_FAKE_AGENT=1`) with `MISHU_DATA_DIR` and `MISHU_PORT` set to the run's own values. It polls `GET /api/agents` for up to 20 s and prints `ready: http://127.0.0.1:<port> (pid <pid>)`, the evidence dir and the data dir. The server log goes to `<evidence>/server.log`; its first line reads `Mishu server listening on http://127.0.0.1:<port> (data in <dir>)`.
 
-If it exits early, `launch.sh` prints the log and exits 1. Fix the cause, then run `$S/cleanup.sh` before trying again.
+If it exits early, `launch.sh` prints the log and exits 1. Fix the cause, then run `$S/cleanup.sh` before trying again. The picked port is released before the server binds it. When a stranger takes it in between and the server dies with `EADDRINUSE`, `launch.sh` picks again, up to five times. To rehearse that, run it with `MISHU_VERIFY_PORT_PICKER=$PWD/scripts/verify/steal-port-picker.ts` and `MISHU_VERIFY_PICKER_STATE=<scratch dir>`: the first pick is taken 100 ms later, and stderr shows `a port was taken after it was picked` before the run comes up.
 
 ## Doctor
 
@@ -88,4 +88,4 @@ It kills the recorded pid and the processes below it, never anything matched by 
 
 ## Helpers
 
-Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `restart.sh`, `cleanup.sh`. `lib.sh` is sourced by the others; `free-port.ts` is called by `launch.sh`.
+Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `restart.sh`, `cleanup.sh`. `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh`, `sse.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.

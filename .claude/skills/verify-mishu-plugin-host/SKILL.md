@@ -37,7 +37,7 @@ There is no server. Launch checks dependencies and opens a run directory for evi
 RUN_DIR="$(.claude/skills/verify-mishu-plugin-host/bin/launch.sh)"; export RUN_DIR
 ```
 
-Run from the repo root or the worktree. It runs `npm ci` only when `node_modules` lacks cordis. It prints the run directory, `<evidence root>/<UTC timestamp>/`, and writes `meta.json` (git SHA, node, cordis) and a scratch pointer there. The default evidence root is `<main checkout>/.work/verify-evidence/plugin-host`. Override it with `MISHU_EVIDENCE_ROOT`.
+Run from the repo root or the worktree. It runs `npm ci` only when `node_modules` lacks cordis. It prints the run directory, `<evidence root>/<UTC timestamp>/`, and writes `meta.json` (git SHA, node, cordis) and a scratch pointer there. The default evidence root is `<main checkout>/.work/verify-evidence/plugin-host`. Override it with `MISHU_VERIFY_EVIDENCE_ROOT`.
 
 Runs are isolated: each `launch.sh` creates its own directory and scratch folder, and no command binds a port or keeps a process alive.
 
