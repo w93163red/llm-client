@@ -5,10 +5,10 @@ CONSTANTS Sessions, Threshold, MaxCount, Break, Exclude
 
 Breaks == {"none", "reset-after-snapshot", "restore-at-end", "no-cancel-after-start",
            "no-restore-agent-cancel", "no-running-guard", "no-timer", "keep-timer-on-close",
-           "cancel-in-conclude", "inline-ignores-interruption"}
+           "cancel-in-conclude", "inline-ignores-interruption",
+           "close-ignores-starting-side"}
 
-Findings == {"inline-failure",
-             "job-queued-during-review", "close-before-side-turn"}
+Findings == {"inline-failure", "job-queued-during-review"}
 
 ASSUME Break \in Breaks /\ Threshold \in 1..MaxCount /\ Exclude \subseteq Findings
 
@@ -35,7 +35,7 @@ TypeOK ==
   /\ x.jobCalls \in [Sessions -> Counts]
   /\ x.deadlinePassed \in [Sessions -> BOOLEAN]
   /\ x.run \in [ExecuteSlots -> [pc : Pcs, s : Sessions, n : Counts, style : {"inline", "side"},
-                         interruption : {"none", "user", "agent"}, hasSide : BOOLEAN]]
+                         interruption : {"none", "user", "agent", "closed"}, hasSide : BOOLEAN]]
   /\ x.running \in ExecuteSlots \cup {NoSlot}
   /\ x.sideLive \in [ExecuteSlots -> BOOLEAN] /\ x.sideCancel \in [ExecuteSlots -> BOOLEAN]
   /\ x.timer \in BOOLEAN /\ x.enabled \in BOOLEAN /\ x.style \in {"inline", "side"}
@@ -78,7 +78,7 @@ Enqueue(y, s) ==
 RestoresCount(R, failure) ==
   CASE Break = "restore-at-end" -> R.interruption # "none" \/ (failure /\ R.style # "inline")
     [] Break = "no-restore-agent-cancel" -> R.interruption = "none" /\ failure /\ R.style # "inline"
-    [] OTHER -> R.interruption # "user" /\ (R.interruption = "agent" \/ (failure /\ R.style # "inline"))
+    [] OTHER -> R.interruption \notin {"user", "closed"} /\ (R.interruption = "agent" \/ (failure /\ R.style # "inline"))
 
 LoggedAsRun(R, failure) == ~failure /\ R.interruption = "none"
 
@@ -142,7 +142,9 @@ InlinePrompt(r) ==
 SideStart(r) ==
   /\ x.run[r].pc = "sideStart"
   /\ x' = [x EXCEPT !.sideLive[r] = TRUE, !.run[r].hasSide = TRUE, !.run[r].pc = "awaitDone",
-                    !.sideCancel[r] = x.run[r].interruption = "user" /\ Break # "no-cancel-after-start"]
+                    !.sideCancel[r] = Break # "no-cancel-after-start"
+                                      /\ IF Break = "close-ignores-starting-side" THEN x.run[r].interruption = "user"
+                                         ELSE x.run[r].interruption # "none"]
 SideStartFail(r) ==
   /\ x.run[r].pc = "sideStart"
   /\ x' = Settle(x, r, TRUE)
@@ -170,10 +172,11 @@ TimerFire ==
   /\ x' = Pump([x EXCEPT !.timer = FALSE])
 Close ==
   /\ ~x.closed
-  /\ ~("close-before-side-turn" \in Exclude /\ \E r \in ExecuteSlots : x.run[r].pc \in {"snapshot", "sideStart"} /\ x.run[r].style = "side")
   /\ LET r == x.running
          y == [x EXCEPT !.closed = TRUE, !.timer = IF Break = "keep-timer-on-close" THEN @ ELSE FALSE]
-     IN x' = IF r # NoSlot /\ x.run[r].hasSide THEN [y EXCEPT !.sideCancel[r] = x.sideLive[r] \/ @] ELSE y
+         stoppable == r # NoSlot /\ x.run[r].pc \in {"snapshot", "inlinePrompt", "sideStart", "awaitDone"}
+         y1 == IF stoppable THEN [y EXCEPT !.run[r].interruption = IF @ = "none" THEN "closed" ELSE @] ELSE y
+     IN x' = IF r # NoSlot /\ x.run[r].hasSide THEN [y1 EXCEPT !.sideCancel[r] = x.sideLive[r] \/ @] ELSE y1
 
 UserActions ==
   \/ \E s \in Sessions : UserSend(s) \/ ToolCall(s) \/ TurnFail(s)

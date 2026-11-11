@@ -33,7 +33,7 @@ interface Job {
   readonly queuedAt: number
 }
 
-type Interruption = 'user-message' | 'agent-cancelled'
+type Interruption = 'user-message' | 'agent-cancelled' | 'closed'
 
 type Phase = 'snapshot' | 'prompting' | 'concluding'
 
@@ -52,6 +52,7 @@ const NON_INTERACTIVE_MODES = new Set(['headless', 'scheduled'])
 function shouldRestoreToolCalls(interruption: Interruption | null, style: ReviewLogEntry['style'], failed: boolean): boolean {
   switch (interruption) {
     case 'user-message':
+    case 'closed':
       return false
     case 'agent-cancelled':
       return true
@@ -155,7 +156,7 @@ export class Reviewer implements SkillReviewService {
     this.#closed = true
     this.#stopObserving?.()
     clearTimeout(this.#timer)
-    void this.#cancelSide(this.#running?.side)
+    void this.#stopForClose()
   }
 
   settings(): ReviewSettings {
@@ -309,6 +310,14 @@ export class Reviewer implements SkillReviewService {
     await this.#cancelSide(running.side)
   }
 
+  #stopForClose(): Promise<void> {
+    const running = this.#running
+    if (running === null || running.phase === 'concluding') return Promise.resolve()
+    if (running.phase === 'prompting' && running.side === null) return Promise.resolve()
+    running.interruption ??= 'closed'
+    return this.#cancelSide(running.side)
+  }
+
   async #cancelSide(side: SideTurn | null | undefined): Promise<void> {
     try {
       await side?.cancel()
@@ -367,7 +376,7 @@ export class Reviewer implements SkillReviewService {
         })
         running.side = side
         running.phase = 'prompting'
-        if (running.interruption === 'user-message') await this.#cancelSide(side)
+        if (running.interruption !== null) await this.#cancelSide(side)
         const result = await side.done
         if (result.kind === 'failed') failure = result.message
         reply = finalReply(side.events)

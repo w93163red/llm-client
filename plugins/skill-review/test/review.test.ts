@@ -297,6 +297,31 @@ describe('a user message before an inline review starts its turn', () => {
   })
 })
 
+describe('closing the reviewer before a fork review starts its turn', () => {
+  it('cancels the side turn that is sent afterwards, so its skill edits never land', async () => {
+    const r = await rig({ fork: true, reviewDelayMs: 400 })
+    await r.review.update({ threshold: 2, style: 'fork', waitUntilIdle: false })
+    await r.plan([{ path: join(r.library, 'a', 'SKILL.md'), content: 'x\n' }])
+    for (let i = 0; i < 1500; i++) await writeText(join(r.library, 'big', `file-${String(i)}.md`), 'x\n')
+    const id = await newSession(r)
+    let closed: Promise<void> | undefined
+    const stop = r.sessions.observe((sessionId, events) => {
+      if (sessionId !== id || closed !== undefined || !events.some((e) => e.kind === 'status' && e.status.state === 'idle')) return
+      closed = r.host.dispose()
+    })
+
+    await say(r, id, 'tools 3')
+    await waitFor(() => closed !== undefined, 'the close')
+    await closed
+    stop()
+    await waitFor(() => r.review.log().length === 1, 'the review log entry')
+    await pause(800)
+
+    expect(r.review.log().map((entry) => entry.line)).toEqual(['Skill review: cancelled'])
+    expect(await readFile(join(r.library, 'a', 'SKILL.md'), 'utf8').catch(() => 'absent')).toBe('absent')
+  })
+})
+
 describe('a review the agent cancelled itself', () => {
   it('logs it as cancelled and counts its tool calls again at the next turn end', async () => {
     const r = await rig({ fork: true, reviewRefuses: true })

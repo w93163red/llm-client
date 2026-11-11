@@ -15,7 +15,7 @@ expect() {
     finding-inline-failure) echo ReviewNeverLost ;;
     message-during-conclude) echo pass ;;
     finding-job-queued-during-review) echo NoRepeatReview ;;
-    finding-close-before-side-turn) echo CloseCancelsSideTurn ;;
+    close-before-side-turn) echo pass ;;
     break-reset-after-snapshot) echo ReviewNeverLost ;;
     break-restore-at-end) echo ReviewNeverLost ;;
     break-no-restore-agent-cancel) echo ReviewNeverLost ;;
@@ -23,6 +23,7 @@ expect() {
     break-no-running-guard) echo AtMostOneReview ;;
     break-cancel-in-conclude) echo NoRepeatReview ;;
     break-inline-ignores-interruption) echo UserMessageWins ;;
+    break-close-ignores-starting-side) echo CloseCancelsSideTurn ;;
     break-keep-timer-on-close) echo CloseClearsTimer ;;
     break-no-timer) echo QueuedJobStarts ;;
     *) echo unknown ;;
