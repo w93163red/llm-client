@@ -48,6 +48,7 @@ describe('skill review routes', () => {
     const log = await api(server, 'GET', `/api/skill-review/log?session=${id}`)
     expect(log.json).toMatchObject({ entries: [{ session: id, toolCalls: 4, line: 'Skill review: nothing saved' }] })
     expect((await api(server, 'GET', '/api/skill-review/log?session=nope')).json).toEqual({ entries: [] })
+    await waitFor(async () => ((await api(server, 'GET', '/api/skill-review/state')).json as { running: string | null }).running === null, 'the runner to be free')
     expect((await api(server, 'GET', '/api/skill-review/state')).json).toEqual({ running: null, queued: [] })
   })
 

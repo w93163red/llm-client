@@ -152,6 +152,8 @@ feature_cancel() {
   turn "$id" 'pong'
   "$S/wait-log.sh" $((before + 1)) 20 >/dev/null
   expect "the review was cancelled with the quiet row" '.entries[-1] | .outcome.kind == "cancelled" and .line == "Skill review: cancelled"' "$(log)"
+  "$S/wait-log.sh" $((before + 2)) 20 >/dev/null
+  expect "the next turn end reviewed the same tool calls again" --arg i "$id" '.entries[-1] | .session == $i and .outcome.kind != "cancelled" and .toolCalls == 3' "$(log)"
 }
 
 feature_idle_fallback() {
