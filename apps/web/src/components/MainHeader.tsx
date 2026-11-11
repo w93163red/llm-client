@@ -1,5 +1,5 @@
 import { ChevronDown, GitCompare, PanelLeftOpen, PanelRightClose, PanelRightOpen, SquarePen } from 'lucide-react'
-import type { SessionSummary } from '../api/types.ts'
+import type { SessionView } from '@mishu/protocol'
 import { basename } from '../lib/format.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
 import { AgentTile } from './AgentTile.tsx'
@@ -7,7 +7,7 @@ import { IconButton } from './IconButton.tsx'
 import styles from './MainHeader.module.css'
 
 export interface MainHeaderProps {
-  session: SessionSummary | null
+  session: SessionView | null
   title: string | null
   sidebarOpen: boolean
   panelOpen: boolean

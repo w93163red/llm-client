@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { PermissionOptionKind } from '@mishu/protocol'
+import type { PermissionOptionKind, SessionView, SlotEntryView } from '@mishu/protocol'
 import type { Api } from '../api/client.ts'
-import type { SessionSummary } from '../api/types.ts'
 import { cx } from '../lib/cx.ts'
 import { defaultSession } from '../sessions/active.ts'
 import { ApiProvider } from '../state/api-context.tsx'
@@ -16,22 +15,24 @@ import { MainHeader } from './MainHeader.tsx'
 import { Rail } from './Rail.tsx'
 import { Sidebar } from './Sidebar.tsx'
 import { SidePanel, SUBAGENT_PREFIX } from './SidePanel.tsx'
-import { FALLBACK_PANEL_TABS, FALLBACK_WIDGETS, WidgetSlot } from './slots.tsx'
+import { BUILTIN_PANEL_TABS, WidgetSlot } from './slots.tsx'
 import styles from './App.module.css'
+
+const NO_ENTRIES: readonly SlotEntryView[] = []
 
 export function App({ api }: { api: Api }) {
   const [theme, cycleTheme] = useTheme()
   const { sessions, error, refresh } = useSessions(api)
   const now = useNow(1000)
-  const widgets = useSlot(api, 'sessions.widget', FALLBACK_WIDGETS)
+  const widgets = useSlot(api, 'sessions.widget', NO_ENTRIES)
   const [routeId, select] = useRouteSession()
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [panelOpen, setPanelOpen] = useState(true)
   const [panelTab, setPanelTab] = useState('core/shells')
   const [subagentIds, setSubagentIds] = useState<readonly string[]>([])
-  const panelTabs = useSlot(api, 'panel.tab', FALLBACK_PANEL_TABS)
+  const panelTabs = useSlot(api, 'panel.tab', BUILTIN_PANEL_TABS)
 
-  const selected: SessionSummary | null =
+  const selected: SessionView | null =
     sessions.find((session) => session.id === routeId) ?? (routeId === null ? defaultSession(sessions) : null)
 
   const conversation = useConversation(api, selected?.id ?? null)
@@ -56,7 +57,7 @@ export function App({ api }: { api: Api }) {
     setPanelOpen(true)
   }, [])
 
-  const openChildren = useCallback((parent: SessionSummary) => {
+  const openChildren = useCallback((parent: SessionView) => {
     const kids = sessions.filter((session) => session.parent === parent.id)
     const first = kids.find((kid) => kid.status === 'running' || kid.status === 'needs-permission') ?? kids[0]
     setSubagentIds((known) => [...known, ...kids.map((kid) => kid.id).filter((id) => !known.includes(id))])

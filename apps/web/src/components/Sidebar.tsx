@@ -1,7 +1,7 @@
 import { Archive, ChevronRight, Folder, FolderOpen, PanelLeftClose, Search } from 'lucide-react'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import type { SessionSummary } from '../api/types.ts'
+import type { SessionView } from '@mishu/protocol'
 import { cx } from '../lib/cx.ts'
 import { childrenByParent } from '../sessions/dots.ts'
 import { groupByFolder } from '../sessions/folders.ts'
@@ -15,13 +15,13 @@ const VISIBLE_PER_FOLDER = 5
 const FOLDERS_OPEN_BY_DEFAULT = 2
 
 export interface SidebarProps {
-  sessions: readonly SessionSummary[]
+  sessions: readonly SessionView[]
   error: string | null
   selectedId: string | null
   now: number
   footer: ReactNode
   onSelect: (id: string) => void
-  onOpenChildren: (parent: SessionSummary) => void
+  onOpenChildren: (parent: SessionView) => void
   onCollapse: () => void
 }
 
@@ -37,7 +37,7 @@ export function Sidebar({ sessions, error, selectedId, now, footer, onSelect, on
   const children = childrenByParent(sessions)
   const searching = needle !== ''
 
-  const row = (session: SessionSummary) => (
+  const row = (session: SessionView) => (
     <SessionRow
       key={session.id}
       session={session}

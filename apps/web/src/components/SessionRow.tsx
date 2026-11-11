@@ -1,5 +1,5 @@
 import { Workflow } from 'lucide-react'
-import type { SessionSummary } from '../api/types.ts'
+import type { SessionView } from '@mishu/protocol'
 import { formatCompact, secondsBetween } from '../lib/format.ts'
 import { cx } from '../lib/cx.ts'
 import { dotKind } from '../sessions/dots.ts'
@@ -7,8 +7,8 @@ import { AgentTile } from './AgentTile.tsx'
 import { StateDot } from './StateDot.tsx'
 import styles from './Sidebar.module.css'
 
-function childSummary(subagents: readonly SessionSummary[]): string {
-  const count = (status: SessionSummary['status']) => subagents.filter((child) => child.status === status).length
+function childSummary(subagents: readonly SessionView[]): string {
+  const count = (status: SessionView['status']) => subagents.filter((child) => child.status === status).length
   const running = count('running') + count('needs-permission')
   const failed = count('failed')
   const done = subagents.length - running - failed
@@ -16,12 +16,12 @@ function childSummary(subagents: readonly SessionSummary[]): string {
 }
 
 export interface SessionRowProps {
-  session: SessionSummary
+  session: SessionView
   selected: boolean
-  subagents: readonly SessionSummary[]
+  subagents: readonly SessionView[]
   now: number
   onSelect: (id: string) => void
-  onOpenChildren: (parent: SessionSummary) => void
+  onOpenChildren: (parent: SessionView) => void
 }
 
 export function SessionRow({ session, selected, subagents, now, onSelect, onOpenChildren }: SessionRowProps) {

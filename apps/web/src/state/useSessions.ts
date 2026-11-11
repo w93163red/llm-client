@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Api } from '../api/client.ts'
-import type { SessionSummary } from '../api/types.ts'
+import type { SessionView } from '@mishu/protocol'
 
 export interface SessionsState {
-  readonly sessions: readonly SessionSummary[]
+  readonly sessions: readonly SessionView[]
   readonly error: string | null
   readonly refresh: () => Promise<void>
 }
 
 export function useSessions(api: Api, intervalMs = 2000): SessionsState {
-  const [sessions, setSessions] = useState<readonly SessionSummary[]>([])
+  const [sessions, setSessions] = useState<readonly SessionView[]>([])
   const [error, setError] = useState<string | null>(null)
 
   const refresh = useCallback(async () => {

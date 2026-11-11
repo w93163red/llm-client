@@ -1,8 +1,8 @@
-import type { SessionSummary } from '../api/types.ts'
+import type { SessionView } from '@mishu/protocol'
 
 export type DotKind = 'ongoing' | 'warn' | 'error' | 'done' | 'idle'
 
-export function dotKind(session: SessionSummary): DotKind {
+export function dotKind(session: SessionView): DotKind {
   switch (session.status) {
     case 'running':
       return 'ongoing'
@@ -17,8 +17,8 @@ export function dotKind(session: SessionSummary): DotKind {
   }
 }
 
-export function childrenByParent(sessions: readonly SessionSummary[]): Map<string, SessionSummary[]> {
-  const children = new Map<string, SessionSummary[]>()
+export function childrenByParent(sessions: readonly SessionView[]): Map<string, SessionView[]> {
+  const children = new Map<string, SessionView[]>()
   for (const session of sessions) {
     if (session.parent === undefined) continue
     children.set(session.parent, [...(children.get(session.parent) ?? []), session])
