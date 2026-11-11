@@ -78,4 +78,4 @@ It found and then confirmed the fix for a failed prompt (`please fail`, which le
 | plugins/acp-runtime/src/store.ts: `SessionStore.append` (seq from 1, listeners before the disk write) | modelled in `serverLog` and `restart` | both |
 | apps/server/src/sse.ts: `serveEvents`, `startOf` | modelled in `framesFor` | stream.prop.tsx |
 
-Sync commit: `SYNC` (main). The coverage above was confirmed against the code at that commit. When the covered code changes, reread the modelled rows against it, rerun, and only then move this commit forward.
+Sync commit: `360b50f` (fix-web-findings, merged with main at 1c15732). The coverage above was confirmed against the code at that commit. When the covered code changes, reread the modelled rows against it, rerun, and only then move this commit forward.
