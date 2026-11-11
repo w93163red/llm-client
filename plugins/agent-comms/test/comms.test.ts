@@ -67,6 +67,16 @@ describe('handoff', () => {
     expect(reply).toBe(`tool handoff failed: session ${child?.id ?? ''} reported an error: rate limit reached`)
   })
 
+  it('refuses when the child reports an agent error before it wrote any text', async () => {
+    const runtime = await start()
+    const root = await newRoot(runtime)
+
+    const reply = await say(runtime.sessions, root.id, directive('handoff', { agent: 'fake', prompt: 'silenterr' }))
+
+    const child = childrenOf(runtime.sessions, root.id)[0]
+    expect(reply).toBe(`tool handoff failed: session ${child?.id ?? ''} reported an error: The agent reported a system error.`)
+  })
+
   it('cancels the child and refuses when it does not finish within timeout_seconds', async () => {
     const runtime = await start()
     const root = await newRoot(runtime)

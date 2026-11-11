@@ -424,3 +424,24 @@ Branch `tidy-app`, worktree `~/.worktrees/llm-client-tidy-app`, cut from main at
 | 01:20 | T4 | Three cases; the text match and the dropped origin each turn tests red |
 | 01:21 | T5 | Three cases; no `failed` and a log on every failure each turn tests red |
 | 01:23 | T6 | Two cases; three breaks (no `endDelegation`, no rejection fold, no delegation on create) each turn them red. Built web run: handoff and assign, server restart on the same data dir, the tool rows keep the child link and the tag, Tasks keeps both tags |
+
+## Codex-tidy workstream
+
+### Decisions
+| ID | Decision | Why | Rejected |
+|---|---|---|---|
+| X1 | `launch.sh` of verify-mishu-server records `MISHU_DEV_FAKE_CODEX` in `current.env`; `restart.sh` inherits it through `load_state`. | The model step restarts the server, which came back without the variable and turned the codex agent real. | Make the caller export the variable for every script. |
+| X2 | `#open` reads `agentSessionId` once and passes it to `#load`; `hasRollout(session)` names the Codex rule. | The `?? ''` fallback could send an empty id; the name replaces the comment. | Keep the comment. |
+| X3 | The fake agent gets a `silenterr` prompt that reports a system error without any text. | A handoff child with an error and no text could not be driven; its refusal text is `The agent reported a system error.`. | Mock the session service in the comms test. |
+| X4 | `isModel` and `isCodexMode` type guards replace `value ?? session.x`; `isAllow` takes the outcome and `editFlow` computes `allowed` once. | The `??` fallbacks existed only to satisfy the types; the allow check was written twice. | Cast the value. |
+| X5 | The edit prompt lives in `verify-mishu-server/scripts/codex-edit-prompt.txt`; the shell script reads it and the web scenario reads the same file. | One source for the two proofs. | A third shared skill directory. |
+| X6 | The web `launch.sh` picks ports again, up to five times, when a picked port is busy before the start or `dev.log` shows EADDRINUSE; a pinned port never retries. It also accepts "up" only when the listener belongs to its own process group. The run directory name carries the shell pid. | The picked ports are released before the servers bind them. Two runs started in the same second in the same mode also shared one run directory (same pid file, workspace and log), which broke the first concurrent run. | Hold the sockets: they cannot be handed through npm to Vite. |
+| X7 | Comment Sicko, not applied (pure style): wrap the retry loop in a function; rename the edit prompt file so the Codex comment can go; inline `hasRollout`. | The comment in `real-codex.sh` explains a Codex behaviour that the file name cannot carry; `hasRollout` was requested. | |
+
+### Log
+| Time | Unit | Result |
+|---|---|---|
+| 01:46 | X1 | Before: offline rehearsal with the variable only at launch gave 3 FAIL (replay, model, handoff). After: 0 failed |
+| 01:50 | X2 | Existing acp-runtime tests pass, no behaviour change |
+| 01:52 | X3 | Restore test: removing the catch in `#restoreSettings` turns it and the older restore test red. Comms test: ignoring error events turns it and the rate-limit test red |
+| 01:55 | X6 | A stranger taking the first pick 100 ms after the busy check: stderr shows the retry and the run comes up on a fresh pair. Two web runs in the same second now get distinct directories; real-codex on the fake profile and the classic real scenarios pass side by side |
