@@ -154,7 +154,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     if (live) return live
     const stored = stateDir ? readStored(id) : undefined
     if (!stored) throw RequestError.resourceNotFound(id)
-    const loaded: Live = { ...stored, mode: stored.mode ?? defaultMode, turn: null }
+    const loaded: Live = { ...stored, turn: null }
     sessions.set(id, loaded)
     return loaded
   }
