@@ -1,0 +1,31 @@
+# Streaming chat
+
+The conversation shows the user's messages as bubbles, the assistant's reply as markdown that streams in, one disclosure row per tool call, and a working row while the agent runs. The composer sends a message with Enter.
+
+## Sub-features
+
+- `markdown-stream` renders streamed deltas as markdown with inline code and code blocks.
+- `tool-rows` shows one row per tool call with title, summary and counts, shimmering while running.
+- `working-row` shows `<Agent> is working, 1m 12s` and `N shell in background`.
+- `send` sends a typed message and streams a reply.
+- `stop` offers Stop while the agent runs and the box is empty.
+
+## How to get to it (user POV)
+
+- Open a running session such as `Fix flaky retry test`.
+- Create a session with the `New session` header button and type in the composer.
+
+## Driving it with drive.ts
+
+Preconditions: fresh page load, mock backend.
+
+- **Working row.** Run `node scripts/drive.ts "$RUN" streaming-chat`. `[data-testid="working-row"]` matches `Claude Code is working, <m>m <s>s1 shell in background`.
+- **Stream.** The scenario waits for an `assistant-text` block containing `stress loop is still going` and expects at least two inline `code` elements.
+- **Tool rows.** Exactly six `[data-testid="tool-row"]` elements, one per tool call.
+- **Send.** Click `button[aria-label="New session"]`, then click the composer textarea, type `say hi from the verifier` with `Input.insertText`, and press Enter. `[data-testid="user-bubble"]` shows the text and a reply containing `scripted reply from the mock backend` streams in.
+- **Proof.** `streaming-chat/typed.png`, `streaming-chat/reply.png`.
+
+## Gotchas
+
+- The reply text is the mock's canned sentence, so this proves the UI path, not an agent's answer.
+- A new session has no folder crumb change until the sessions poll returns, which can take up to two seconds.

@@ -1,4 +1,6 @@
 .md { font-size: 14px; line-height: 24px; color: var(--label-primary); margin: 12px 0; overflow-wrap: anywhere; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
 .md p { margin: 0 0 16px; }
 .md p:last-child { margin-bottom: 0; }
 .md ul, .md ol { margin: 0 0 16px; padding-left: 18px; }
