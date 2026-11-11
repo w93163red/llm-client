@@ -20,7 +20,9 @@
     "lint": "eslint . --max-warnings 0",
     "dev:web": "npm -w apps/web run dev",
     "build:shell": "bash apps/shell/scripts/build-app.sh",
-    "verify:formal:plugin-host": "vitest run --config packages/plugin-host/test/formal/vitest.config.ts"
+    "verify:formal:plugin-host": "vitest run --config packages/plugin-host/test/formal/vitest.config.ts",
+    "verify:formal:shell": "bash .claude/skills/verify-mishu-formal-shell/scripts/run.sh",
+    "verify:formal:web": "vitest run --config apps/web/test/formal/vitest.config.ts --reporter=verbose"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

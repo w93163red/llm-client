@@ -74,7 +74,7 @@ It applies one hand break at a time to the real source, runs the property that g
 
 ## Coverage record
 
-Sync commit: `a28074f` (main). At that commit the properties describe this code:
+Sync commit: `1c15732` (main). The plugin-host code is the same as at `a28074f`. At that commit the properties describe this code:
 
 | File | Functions | Properties |
 |---|---|---|
