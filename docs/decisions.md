@@ -955,3 +955,26 @@ Branch `shell-wait-lock`, cut from main at 5af6595. It fixes the shell treating 
 | 07:31 | Give-up on the real binary | A helper held the data dir with `acquireDataDirLock`. The headless shell logged the waiting line once, made 16 refused starts in 65 s (no `server exited, restarting`), logged `gave up waiting for the data dir`, printed `mishu: the server cannot start (...)` and exited 1 |
 | 07:32 | verify-mishu-shell | `drive.sh all` 33 PASS, 0 FAIL. `drive.sh orphan` 6 PASS, 0 FAIL. The window dialog is not verified (needs Accessibility grants) |
 | 07:33 | verify-mishu-server, data-dir-lock | Refused with exit 3 while the first answered 200, freed by restart, freed by SIGKILL of the node server |
+## Web-failed-turn workstream
+
+Branch `web-failed-turn`, cut from main at 7170924. It checks in a real browser what fix-server-findings made true through the API: a failed turn ends with `error` and then `idle` with `stopReason failed`, and a permission request after Stop is answered `cancelled`.
+
+### Decisions
+| # | Decision | Why | Alternative |
+|---|---|---|---|
+| WF1 | Census of the web code: nothing rendered `stopReason`, so no screen said a turn was cancelled or stopped. A failed turn showed a red row with the agent's bare text (`Internal error: scripted failure`) and a `Failed` dot on the session row. The turn itself was not labelled. | A user cannot tell an error the turn survived from one that ended it. | |
+| WF2 | The reducer marks the last block `endedTurn` when the status is `idle` with `failed` and that block is an error. `Transcript` prefixes `Turn failed.` on such a row, in bold, and leaves an error the turn survived as it was. | The label is derived from the turn outcome, which the reducer already holds, so a reload replays it. | A prefix on every error row (wrong for a survived error). Reading `run.stopReason` in `Transcript` (the label would move to the newest error row only after the next turn). |
+| WF3 | The approval card has its own Stop button (`approval-stop`), left of Reject. | The card replaces the composer, and Stop lived only in the composer, so a user with a pending request had no way to stop the turn. Reject refuses one tool and the agent may ask again. | Keeping the composer visible under the card. |
+| WF4 | The mock's `cancel` now resolves each pending request as `cancelled` with a `permission.resolved` event. It only emptied its pending set before, so the card stayed in the reducer. | The mock must tell the same story as the server. | |
+| WF5 | Prior art, each source read this session. Zed, `crates/acp_thread/src/acp_thread.rs`, `AcpThread::cancel` calls `request_cancellation(RequestPermissionOutcome::Cancelled, ...)`, so a cancel answers pending permission requests as cancelled in the client that owns the thread. This is the behavior WF3 and WF4 mirror. OpenCode, `packages/app/src/session/requests/session-permission-dock.tsx` (repo `anomalyco/opencode`): the permission dock offers three answers (reject, always, once) and no stop, which is the gap WF3 closes. | | |
+| WF6 | Scenarios. `failed-turn` runs in mock and real mode. `stop-during-permission` runs in real mode with the fake agent: `ask now wait` (card, Stop on the card) and `ask after-stop wait` (Stop in the composer, a late request must not show a card), each with a reload. `approval-card` now expects `Stop` first among the card's buttons. | | |
+
+### Log
+| Time | Unit | Result |
+|---|---|---|
+| 08:12 | Unit tests | 126 web tests pass, including the failed-turn label, the survived error, Stop on the card and the mock cancel |
+| 08:13 | Real run | `failed-turn` and `stop-during-permission` all PASS against `apps/server` with the fake agent |
+| 08:14 | Mock run | `failed-turn` PASS. The earlier mock scenarios still PASS with the Stop button on the card |
+| 08:15 | Break it by hand | The reducer made to ignore `failed`: `failed-turn` FAILs in real (`Internal error: scripted failure` has no label) and in mock. `onStop` on the card made a no-op: `stop-during-permission` FAILs (the card never goes). Both restored |
+| 08:16 | Gates | `npm test` 510 passed, 1 skipped. Typecheck, lint, web build pass. `verify:formal:web` 10 of 10 |
+| 08:17 | Comment Sicko | No findings, 0 comment lines deleted |
