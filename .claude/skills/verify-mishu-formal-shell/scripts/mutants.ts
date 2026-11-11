@@ -19,10 +19,10 @@ const mutants: readonly Mutant[] = [
     property: 'ProxyTargetsReadyNode',
     temporal: false,
     from: String.raw`    /\ Goto(s, "select1")
-    /\ UNCHANGED <<shell, cancelled, lockHolder, current, exited, ready, failures>>`,
+    /\ UNCHANGED <<shell, cancelled, lockHolder, current, exited, ready, failures, waits, restarts, failed, refusals>>`,
     to: String.raw`    /\ Goto(s, "select1")
     /\ current' = [current EXCEPT ![s] = n]
-    /\ UNCHANGED <<shell, cancelled, lockHolder, exited, ready, failures>>`,
+    /\ UNCHANGED <<shell, cancelled, lockHolder, exited, ready, failures, waits, restarts, failed, refusals>>`,
   },
   {
     name: 'no-lifeline',
@@ -72,10 +72,10 @@ const mutants: readonly Mutant[] = [
     from: String.raw`    /\ ready[Cur(s)] = "err"
     /\ node' = [node EXCEPT ![Cur(s)] = AfterSigterm(@)]
     /\ Goto(s, "term")
-    /\ UNCHANGED <<shell, cancelled, lockHolder, gen, current, lifeline, exited, ready, failures>>`,
+    /\ UNCHANGED <<shell, cancelled, lockHolder, gen, current, lifeline, exited, ready, failures, waits, restarts, failed, refusals>>`,
     to: String.raw`    /\ ready[Cur(s)] = "err"
     /\ Goto(s, "ret")
-    /\ UNCHANGED <<shell, cancelled, lockHolder, gen, current, node, lifeline, exited, ready, failures>>`,
+    /\ UNCHANGED <<shell, cancelled, lockHolder, gen, current, node, lifeline, exited, ready, failures, waits, restarts, failed, refusals>>`,
   },
   {
     name: 'no-server-lock',
@@ -90,11 +90,59 @@ const mutants: readonly Mutant[] = [
   },
   {
     name: 'no-restart',
-    codeBreak: 'loop returns after the first runOnce instead of restarting',
+    codeBreak: 'loop returns after the first crash instead of restarting',
     property: 'RestartAfterDeath',
     temporal: true,
-    from: String.raw`    /\ Goto(s, IF cancelled[s] THEN "done" ELSE "delay")`,
-    to: String.raw`    /\ Goto(s, "done")`,
+    from: String.raw`    /\ restarts' = [restarts EXCEPT ![s] = @ + 1]
+    /\ waits' = [waits EXCEPT ![s] = 0]
+    /\ Goto(s, "delay")`,
+    to: String.raw`    /\ restarts' = [restarts EXCEPT ![s] = @ + 1]
+    /\ waits' = [waits EXCEPT ![s] = 0]
+    /\ Goto(s, "done")`,
+  },
+  {
+    name: 'locked-exit-counted-as-crash',
+    codeBreak: 'runOnce returns the generic exit error for exit code 3, so loop counts a restart and logs a crash',
+    property: 'RefusalsAreNotCrashes',
+    temporal: false,
+    from: String.raw`    /\ ~cancelled[s]
+    /\ node[Cur(s)] # "refused"
+`,
+    to: String.raw`    /\ ~cancelled[s]
+`,
+  },
+  {
+    name: 'wait-unbounded',
+    codeBreak: 'lockWait.next never returns the give-up error',
+    property: 'WaitIsBounded',
+    temporal: false,
+    from: String.raw`    /\ IF waits[s] + 1 > MaxWaits`,
+    to: String.raw`    /\ IF FALSE`,
+  },
+  {
+    name: 'give-up-silent',
+    codeBreak: 'run and runWindow ignore sup.Failed(), so a supervisor that gave up leaves a shell with no server and no message',
+    property: 'GiveUpIsSurfaced',
+    temporal: true,
+    from: String.raw`    /\ shell[s] = "running"
+    /\ failed[s]
+`,
+    to: String.raw`    /\ shell[s] = "running"
+    /\ FALSE
+`,
+  },
+  {
+    name: 'backoff-never-ends',
+    codeBreak: 'loop waits on a backoff timer that never fires',
+    property: 'RetryAfterRefusal',
+    temporal: true,
+    from: String.raw`BackoffOver(s) ==
+    /\ sup[s] = "backoff"
+`,
+    to: String.raw`BackoffOver(s) ==
+    /\ sup[s] = "backoff"
+    /\ FALSE
+`,
   },
   {
     name: 'done-never-closed',
@@ -138,6 +186,8 @@ for (const mutant of picked) {
       'CONSTANTS',
       '    Shells = {s1, s2}',
       '    MaxFailures = 1',
+      '    MaxWaits = 1',
+      '    MaxRefusals = 2',
       '    None = None',
       'CHECK_DEADLOCK FALSE',
       `${mutant.temporal ? 'PROPERTIES' : 'INVARIANTS'} ${mutant.property}`,

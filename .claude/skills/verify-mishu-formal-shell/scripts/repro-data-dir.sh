@@ -34,6 +34,7 @@ shell() {
 
 reproduced=0
 stuck=0
+churned=0
 for attempt in $(seq 1 "$ATTEMPTS"); do
   DATA=$SCRATCH/repro-data-dir/$attempt
   rm -rf "$DATA" && mkdir -p "$(dirname "$DATA")" && cp -R "$SEED" "$DATA"
@@ -69,9 +70,18 @@ for attempt in $(seq 1 "$ATTEMPTS"); do
       echo "attempt $attempt: STUCK shell $B never got a server after server ${NODE_A:-none} of shell $A exited" | tee -a "$EVID/repro.log"
     fi
   fi
+  waiting=$(grep -c "waiting for the previous server to release the data dir" "$DATA/shell.log" 2>/dev/null || true)
+  crashes=$(grep -c "server exited, restarting" "$DATA/shell.log" 2>/dev/null || true)
+  if [ "${waiting:-0}" -gt 1 ] || [ "${crashes:-0}" -gt 0 ]; then
+    churned=$((churned + 1))
+    echo "attempt $attempt: CHURN shell B logged the waiting line ${waiting:-0} times and 'server exited, restarting' ${crashes:-0} times" | tee -a "$EVID/repro.log"
+  else
+    echo "attempt $attempt: shell B logged the waiting line ${waiting:-0} times and no restart" | tee -a "$EVID/repro.log"
+  fi
   stop_all
+  cp "$DATA/shell.log" "$EVID/shell-$attempt.log" 2>/dev/null || true
   cp "$DATA/server.log" "$EVID/server-$attempt.log" 2>/dev/null || true
 done
 B=0 NODE_A=""
-echo "overlap in $reproduced of $ATTEMPTS attempts, shell B stuck without a server in $stuck; evidence: $EVID" | tee -a "$EVID/repro.log"
-[ "$reproduced" = 0 ] && [ "$stuck" = 0 ]
+echo "overlap in $reproduced of $ATTEMPTS attempts, shell B stuck without a server in $stuck, restart churn in $churned; evidence: $EVID" | tee -a "$EVID/repro.log"
+[ "$reproduced" = 0 ] && [ "$stuck" = 0 ] && [ "$churned" = 0 ]
