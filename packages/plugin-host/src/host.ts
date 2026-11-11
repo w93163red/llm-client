@@ -63,6 +63,7 @@ interface Entry {
   status: PluginStatus
   fiber: Fiber | null
   retired: boolean
+  readonly teardowns: Set<() => unknown>
 }
 
 type Settled = { readonly kind: 'ok' } | { readonly kind: 'threw'; readonly error: unknown } | { readonly kind: 'timeout' }
@@ -87,30 +88,6 @@ function declares(keys: readonly ServiceRef[] | undefined, name: string): boolea
   return (keys ?? []).some((key) => key.name === name)
 }
 
-function startOrder(entries: readonly Entry[]): Entry[] {
-  const providerOf = new Map<string, Entry>()
-  for (const entry of entries) {
-    for (const key of entry.plugin.provides ?? []) providerOf.set(key.name, entry)
-  }
-  const placed = new Set<Entry>()
-  let progressed = true
-  while (progressed) {
-    progressed = false
-    for (const entry of entries) {
-      if (placed.has(entry)) continue
-      const ready = (entry.plugin.inject ?? []).every((key) => {
-        const provider = providerOf.get(key.name)
-        return provider === undefined || provider === entry || placed.has(provider)
-      })
-      if (ready) {
-        placed.add(entry)
-        progressed = true
-      }
-    }
-  }
-  return [...placed, ...entries.filter((entry) => !placed.has(entry))]
-}
-
 export class PluginHost {
   readonly hostApi: HostApiVersion = HOST_API
   readonly #root = new Context()
@@ -127,7 +104,7 @@ export class PluginHost {
     this.#entries = Object.entries(options.builtins).map(([raw, plugin]) => {
       const parsed = PluginName.safeParse(raw)
       if (!parsed.success) throw new TypeError(`built-in plugin name "${raw}" is invalid: ${parsed.error.issues[0]?.message ?? ''}`)
-      return { name: parsed.data, plugin, status: { name: parsed.data, state: 'installed' }, fiber: null, retired: false }
+      return { name: parsed.data, plugin, status: { name: parsed.data, state: 'installed' }, fiber: null, retired: false, teardowns: new Set() }
     })
   }
 
@@ -177,8 +154,23 @@ export class PluginHost {
       }
       startable.push(entry)
     }
-    for (const entry of startOrder(startable)) await this.#start(entry)
+    while (startable.length > 0) {
+      const next = this.#nextToStart(startable)
+      startable.splice(startable.indexOf(next), 1)
+      await this.#start(next)
+    }
     return { safeMode: this.#safeMode, skipped }
+  }
+
+  #nextToStart(waiting: readonly Entry[]): Entry {
+    const injects = (entry: Entry) => entry.plugin.inject ?? []
+    const waitsFor = (entry: Entry, key: ServiceRef) => waiting.some((other) => other !== entry && declares(other.plugin.provides, key.name))
+    const next =
+      waiting.find((entry) => injects(entry).every((key) => !waitsFor(entry, key))) ??
+      waiting.find((entry) => injects(entry).every((key) => this.#root.get(key.name) !== undefined)) ??
+      waiting[0]
+    if (next === undefined) throw new Error('no plugin is waiting to start')
+    return next
   }
 
   async #start(entry: Entry): Promise<void> {
@@ -189,9 +181,9 @@ export class PluginHost {
       return
     }
     this.#set(entry, { name: entry.name, state: 'starting' })
+    // No cordis `inject`: it makes a provider's unload wait for every dependent's apply, so one hung consumer would hang dispose().
     const fiber = this.#root.plugin({
       name: entry.name,
-      inject: inject.map((key) => key.name),
       apply: (ctx: Context) => entry.plugin.apply(this.#contextFor(entry, ctx)),
     })
     entry.fiber = fiber
@@ -204,19 +196,14 @@ export class PluginHost {
       case 'threw': {
         const message = outcome.error instanceof Error ? outcome.error.message : String(outcome.error)
         this.#fail(entry, { code: 'apply-failed', message })
-        await fiber.dispose()
         return
       }
       case 'timeout':
         this.#fail(entry, { code: 'apply-timeout', message: `apply did not finish within ${String(this.#applyTimeoutMs)} ms` })
-        this.#dropSlotsNowAndDisposeInBackground(entry.name, fiber)
+        // cordis settles this only when the hung apply does.
+        void fiber.dispose()
         return
     }
-  }
-
-  #dropSlotsNowAndDisposeInBackground(plugin: PluginName, fiber: Fiber): void {
-    this.#slots.removePlugin(plugin)
-    void fiber.dispose()
   }
 
   #contextFor(entry: Entry, ctx: Context): PluginContext {
@@ -231,7 +218,7 @@ export class PluginHost {
         assertRunning()
         if (!declares(plugin.provides, key.name)) throw new Error(`plugin ${name} provides "${key.name}" without declaring it`)
         if (!key.accepts(value)) throw new Error(`plugin ${name} provides "${key.name}" with a value its key rejects`)
-        ctx.provide(key.name, value)
+        entry.teardowns.add(ctx.provide(key.name, value))
       },
       use: <T>(key: ServiceKey<T>): T => {
         assertRunning()
@@ -242,34 +229,54 @@ export class PluginHost {
       },
       contribute: (slot, { id, order = 0, payload }) => {
         assertRunning()
-        return ctx.effect(() => this.#slots.add({ slot, plugin: name, id, order, payload }), `slot ${slot}#${id}`)
+        const dispose = ctx.effect(() => this.#slots.add({ slot, plugin: name, id, order, payload }), `slot ${slot}#${id}`)
+        entry.teardowns.add(dispose)
+        return () => {
+          entry.teardowns.delete(dispose)
+          return dispose()
+        }
       },
       effect: (setup) => {
         assertRunning()
-        ctx.effect(setup)
+        entry.teardowns.add(ctx.effect(setup))
       },
     }
   }
 
   #missingServiceMessage(service: string): string {
-    const provider = this.#entries.find((entry) => declares(entry.plugin.provides, service))
-    if (!provider) return `needs service "${service}", which no plugin provides`
-    switch (provider.status.state) {
-      case 'failed':
-        return `needs service "${service}"; its provider ${provider.name} failed: ${provider.status.error.message}`
-      case 'disabled':
-        return `needs service "${service}"; its provider ${provider.name} is disabled (${provider.status.reason})`
-      case 'active':
-        return `needs service "${service}", which ${provider.name} declares but never provided`
-      case 'installed':
-      case 'starting':
-        return `needs service "${service}"; its provider ${provider.name} has not started (dependency cycle)`
-    }
+    const providers = this.#entries.filter((entry) => declares(entry.plugin.provides, service))
+    if (providers.length === 0) return `needs service "${service}", which no plugin provides`
+    const clauses = providers.map((provider) => {
+      switch (provider.status.state) {
+        case 'failed':
+          return `${provider.name} failed: ${provider.status.error.message}`
+        case 'disabled':
+          return `${provider.name} is disabled (${provider.status.reason})`
+        case 'active':
+          return `${provider.name} declares it but never provided it`
+        case 'installed':
+        case 'starting':
+          return `${provider.name} has not started (dependency cycle)`
+      }
+    })
+    return `needs service "${service}"; its provider${providers.length === 1 ? '' : 's'} ${clauses.join('; ')}`
   }
 
   #fail(entry: Entry, error: PluginError): void {
     entry.retired = true
+    this.#tearDown(entry)
     this.#set(entry, { name: entry.name, state: 'failed', error })
+  }
+
+  #tearDown(entry: Entry): void {
+    for (const teardown of [...entry.teardowns].reverse()) {
+      new Promise((resolve) => {
+        resolve(teardown())
+      }).catch((error: unknown) => {
+        this.#root.logger.error(error)
+      })
+    }
+    entry.teardowns.clear()
   }
 
   #set(entry: Entry, next: PluginStatus): void {

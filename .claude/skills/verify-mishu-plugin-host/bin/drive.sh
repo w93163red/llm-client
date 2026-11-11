@@ -72,7 +72,14 @@ trial_rollback() {
   check "all three tried to start" '.startOrder == ["half-done", "hangs", "bad-payload", "rail-search"]'
   check "none of their slot entries survive" '[.slots[][] | .plugin] | unique == ["rail-search"]'
   check "the healthy plugin keeps running" 'p("rail-search") | .state == "active"'
-  finish "$out"
+  finish "$out" || return 1
+
+  local consumer="$RUN_DIR/trial-rollback/hung-consumer"
+  run_cli "$consumer" --apply-timeout-ms 300 "$PLUGINS/greeter" "$PLUGINS/hung-consumer"
+  check "a consumer of greeter whose apply never finishes is apply-timeout" 'p("hung-consumer") | .error.code == "apply-timeout"'
+  check "greeter stays active" 'p("greeter") | .state == "active"'
+  check "the hung consumer's slot entry is gone" '[.slots[][] | .plugin] | unique == ["greeter"]'
+  finish "$consumer"
 }
 
 safe_mode() {

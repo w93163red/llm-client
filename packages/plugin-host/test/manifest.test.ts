@@ -143,6 +143,22 @@ describe('parsePluginManifest grant caps', () => {
     expect(failingPath(withGrants(grants))).toBe(path)
   })
 
+  it('allows a write that any cap for its system and name allows, as it does for tab methods', () => {
+    const duplicateCaps: Grants = {
+      tabs: [
+        { origin: 'https://ci.example.com', methods: ['listJobs'] },
+        { origin: 'https://ci.example.com', methods: ['cancelJob'] },
+      ],
+      writes: [
+        { system: 'skills', name: 'library', gate: 'human' },
+        { system: 'skills', name: 'library', gate: 'card' },
+      ],
+    }
+    expect(failingPath(withGrants({ writes: [{ system: 'skills', name: 'library', gate: 'card' }] }), duplicateCaps)).toBeNull()
+    expect(failingPath(withGrants({ tabs: [{ origin: 'https://ci.example.com', methods: ['listJobs', 'cancelJob'] }] }), duplicateCaps)).toBeNull()
+    expect(failingPath(withGrants({ writes: [{ system: 'skills', name: 'library', gate: 'card' }] }), { writes: [{ system: 'skills', name: 'library', gate: 'human' }] })).toBe('mishu.grants.writes.0.gate')
+  })
+
   it('treats empty caps as allowing no grants', () => {
     expect(failingPath(withGrants({ human: true }), {})).toBe('mishu.grants.human')
     expect(failingPath(withGrants({ human: false }), {})).toBeNull()
