@@ -63,6 +63,7 @@ describe('tool rows', () => {
       content: [],
       output: '84 lines',
       durationMs: 31,
+      startedAt: '2026-11-10T11:58:48.000Z',
     })
     expect(state.blocks[1]).toMatchObject({ toolCallId: 't2', status: 'in_progress', title: 'Run' })
   })
@@ -131,7 +132,7 @@ describe('stream control', () => {
       { kind: 'title', text: 'Fix flaky retry test' },
       { kind: 'usage', used: 45200, size: 200000 },
     ])
-    expect(state.run).toEqual({ state: 'running', since: '2026-11-10T10:00:00.000Z' })
+    expect(state.run).toEqual({ state: 'running', since: '2026-11-10T11:58:48.000Z' })
     expect(state.title).toBe('Fix flaky retry test')
     expect(state.usage).toEqual({ used: 45200, size: 200000 })
   })

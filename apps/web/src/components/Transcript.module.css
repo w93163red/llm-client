@@ -1,0 +1,11 @@
+.scroller { flex: 1; min-height: 0; }
+.col { width: min(680px, calc(100% - 44px)); margin: 0 auto; padding: 20px 0 28px; display: flex; flex-direction: column; }
+.turn { display: flex; flex-direction: column; margin-top: 28px; }
+.turn:first-child { margin-top: 0; }
+.bubble {
+  align-self: flex-end; max-width: min(478px, 82%); padding: 10px 16px; border-radius: var(--r-xl);
+  background: var(--bubble); font-size: 14px; line-height: 22px; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.meta { align-self: flex-end; margin-top: 4px; font-size: 12px; color: var(--label-tertiary); font-variant-numeric: tabular-nums; }
+.proc { display: flex; flex-direction: column; gap: 4px; margin: 16px 0 12px; }
+.error { margin: 12px 0; padding: 10px 14px; border-radius: var(--r-lg); background: var(--error-tertiary); color: var(--error); font-size: 13px; line-height: 20px; }

@@ -31,6 +31,7 @@ export interface ToolBlock {
   readonly content: readonly ToolContent[]
   readonly output: string
   readonly durationMs: number | null
+  readonly startedAt: string
 }
 
 export interface PlanBlock {
@@ -113,7 +114,7 @@ function stopStreaming(blocks: readonly Block[]): readonly Block[] {
   )
 }
 
-function emptyTool(toolCallId: string): ToolBlock {
+function emptyTool(toolCallId: string, startedAt: string): ToolBlock {
   return {
     type: 'tool',
     toolCallId,
@@ -124,14 +125,15 @@ function emptyTool(toolCallId: string): ToolBlock {
     content: [],
     output: '',
     durationMs: null,
+    startedAt,
   }
 }
 
-function updateTool(blocks: readonly Block[], toolCallId: string, change: (tool: ToolBlock) => ToolBlock): Block[] {
+function updateTool(blocks: readonly Block[], toolCallId: string, at: string, change: (tool: ToolBlock) => ToolBlock): Block[] {
   const index = indexOfTool(blocks, toolCallId)
   const existing = blocks[index]
   if (existing?.type === 'tool') return replaceAt(blocks, index, change(existing))
-  return [...blocks, change(emptyTool(toolCallId))]
+  return [...blocks, change(emptyTool(toolCallId, at))]
 }
 
 function applyEvent(state: ConversationState, event: TranscriptEvent): ConversationState {
@@ -151,7 +153,7 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
     case 'tool.start':
       return {
         ...state,
-        blocks: updateTool(blocks, event.toolCallId, (tool) => ({
+        blocks: updateTool(blocks, event.toolCallId, event.ts, (tool) => ({
           ...tool,
           title: event.title,
           toolKind: event.toolKind,
@@ -162,7 +164,7 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
     case 'tool.update':
       return {
         ...state,
-        blocks: updateTool(blocks, event.toolCallId, (tool) => ({
+        blocks: updateTool(blocks, event.toolCallId, event.ts, (tool) => ({
           ...tool,
           status: event.status,
           content: event.content.length > 0 ? event.content : tool.content,
@@ -172,7 +174,7 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
     case 'tool.end':
       return {
         ...state,
-        blocks: updateTool(blocks, event.toolCallId, (tool) => ({
+        blocks: updateTool(blocks, event.toolCallId, event.ts, (tool) => ({
           ...tool,
           status: event.ok ? 'completed' : 'failed',
           output: event.output,

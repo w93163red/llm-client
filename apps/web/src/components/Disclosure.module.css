@@ -1,0 +1,30 @@
+.wrap { min-width: 0; }
+.row { display: flex; align-items: center; height: 24px; min-width: 0; width: 100%; font-size: 13px; line-height: 24px; color: var(--label-tertiary); transition: color 100ms ease; }
+.row:hover, .open { color: var(--label-secondary); }
+.main { display: flex; align-items: center; flex: 1; min-width: 0; height: 100%; text-align: left; }
+.lead { position: relative; width: 16px; height: 16px; flex: none; display: grid; place-items: center; margin-right: 6px; }
+.lead > * { grid-area: 1 / 1; transition: opacity 100ms ease; }
+.lead svg { width: 14px; height: 14px; }
+.chev { opacity: 0; transition: opacity 100ms ease, transform 160ms ease; }
+.main:hover .icon { opacity: 0; }
+.main:hover .chev { opacity: 1; }
+.open .chev { transform: rotate(180deg); }
+.title { flex: none; white-space: nowrap; }
+.dot { width: 2px; height: 2px; border-radius: 1px; background: var(--label-caption); margin: 0 8px; flex: none; }
+.summary { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta { margin-left: 8px; flex: none; font-family: var(--font-mono); font-size: 11px; color: var(--label-caption); font-variant-numeric: tabular-nums; }
+.counts { margin-left: 8px; flex: none; font-family: var(--font-mono); font-size: 11px; }
+.add, .del { color: var(--label-caption); }
+.row:hover .add, .open .add { color: var(--success-label); }
+.row:hover .del, .open .del { color: var(--error); }
+.error .summary { color: var(--error); }
+.stopped .summary { color: var(--warn-label); }
+.end { margin-left: auto; padding-left: 8px; display: flex; align-items: center; gap: 2px; flex: none; }
+.body { padding: 4px 0 6px 4px; display: flex; flex-direction: column; gap: 8px; }
+.shimmer {
+  --shimmer-base: var(--label-tertiary);
+  background: linear-gradient(105deg, var(--shimmer-base) 0 40%, var(--label-shimmer) 50%, var(--shimmer-base) 60% 100%);
+  background-size: 300% 100%; background-position: 100% 0;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: shimmer 1.8s steps(48) .3s infinite;
+}

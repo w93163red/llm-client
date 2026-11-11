@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import type { PermissionOptionKind } from '@mishu/protocol'
 import type { Api } from '../api/client.ts'
 import type { SessionSummary } from '../api/types.ts'
 import { cx } from '../lib/cx.ts'
@@ -8,7 +9,9 @@ import { useRouteSession } from '../state/route.ts'
 import { useSessions } from '../state/useSessions.ts'
 import { useNow } from '../state/useNow.ts'
 import { useTheme } from '../state/theme.ts'
+import { useConversation } from '../state/useConversation.ts'
 import { useSlot } from '../state/useSlot.ts'
+import { Conversation } from './Conversation.tsx'
 import { MainHeader } from './MainHeader.tsx'
 import { Rail } from './Rail.tsx'
 import { Sidebar } from './Sidebar.tsx'
@@ -27,6 +30,8 @@ export function App({ api }: { api: Api }) {
   const selected: SessionSummary | null =
     sessions.find((session) => session.id === routeId) ?? (routeId === null ? defaultSession(sessions) : null)
 
+  const conversation = useConversation(api, selected?.id ?? null)
+
   const markSeen = selected?.unseen === true ? selected.id : null
   useEffect(() => {
     if (markSeen === null) return
@@ -39,6 +44,21 @@ export function App({ api }: { api: Api }) {
     await refresh()
     select(created.id)
   }, [api, refresh, select, selected])
+
+  const selectedId = selected?.id ?? null
+  const send = useCallback(async (text: string) => {
+    if (selectedId === null) return
+    await api.prompt(selectedId, text)
+    await refresh()
+  }, [api, refresh, selectedId])
+  const stop = useCallback(() => {
+    if (selectedId !== null) void api.cancel(selectedId).then(refresh)
+  }, [api, refresh, selectedId])
+  const answer = useCallback(async (requestId: string, kind: PermissionOptionKind) => {
+    if (selectedId === null) return
+    await api.answerPermission(selectedId, { requestId, kind })
+    await refresh()
+  }, [api, refresh, selectedId])
 
   return (
     <ApiProvider api={api}>
@@ -57,7 +77,7 @@ export function App({ api }: { api: Api }) {
         <main className={styles['main']}>
           <MainHeader
             session={selected}
-            title={null}
+            title={conversation.title}
             sidebarOpen={sidebarOpen}
             panelOpen={panelOpen}
             onNewSession={() => void newSession()}
@@ -65,7 +85,19 @@ export function App({ api }: { api: Api }) {
             onTogglePanel={() => { setPanelOpen(!panelOpen) }}
             onOpenReview={() => { setPanelOpen(true) }}
           />
-          <div className={styles['blank']}>{selected === null ? 'Select a session' : selected.title}</div>
+          {selected === null ? (
+            <div className={styles['blank']}>Select a session</div>
+          ) : (
+            <Conversation
+              session={selected}
+              state={conversation}
+              now={now}
+              onOpenShells={() => { setPanelOpen(true) }}
+              onSend={send}
+              onStop={stop}
+              onAnswer={answer}
+            />
+          )}
         </main>
         <aside aria-label="Side panel" />
       </div>

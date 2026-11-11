@@ -93,7 +93,7 @@ function sessionOf(fields: {
     title: fields.title,
     titleLocked: true,
     firstMessageSent: true,
-    usage: { used: 45200, size: 200000, at: stamp },
+    usage: { used: 28000, size: 200000, at: stamp },
     unsent: [],
     gone: false,
     archivedAt: fields.archived === true ? stamp : null,
@@ -184,7 +184,7 @@ function mainSession(now: number): SessionSeed {
     }),
     turn({ kind: 'tool.end', toolCallId: 't-edit-1', ok: true, output: 'edited', fullOutputLength: 6, durationMs: 22 }),
     turn({ kind: 'assistant', messageId: 'm2', text: ROOT_CAUSE }),
-    turn({ kind: 'usage', used: 45200, size: 200000 }),
+    turn({ kind: 'usage', used: 28000, size: 200000 }),
   ]
   return {
     session: sessionOf({ id, agent: 'claude', cwd: RELAY, title: 'Fix flaky retry test', updatedAt: now, mode: 'Ask before edits' }),
