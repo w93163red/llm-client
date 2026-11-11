@@ -65,7 +65,7 @@ To tell a real bug from a modeling error, replay the trace against the code, ste
 
 ## Coverage record
 
-Sync commit: `a47cf5a` (main, the sicko-followup merge). The covered files last changed there: the restore condition became `shouldRestoreToolCalls` (the same rule, checked case by case against the old condition) and `SideTurn.cancel` now decides with `Adapter.lostReason`. At that commit the model describes the code. Move it forward only after you have checked that the model still describes the code at the new commit, and after `npm run verify:formal:skill-review` has passed there.
+Sync commit: `5bfb570` (fix-server-findings, merged with main at acd8670). `SessionTracker.feed` now names `failed` next to `cancelled` (the same behaviour as before, when a failed turn was labelled `cancelled`; the model needed no change). Before that, at `a47cf5a` (main, the sicko-followup merge), the covered files last changed: the restore condition became `shouldRestoreToolCalls` (the same rule, checked case by case against the old condition) and `SideTurn.cancel` now decides with `Adapter.lostReason`. At that commit the model describes the code. Move it forward only after you have checked that the model still describes the code at the new commit, and after `npm run verify:formal:skill-review` has passed there.
 
 | Model action or operator | Code |
 |---|---|
@@ -77,7 +77,7 @@ Sync commit: `a47cf5a` (main, the sicko-followup merge). The covered files last 
 | `SideFinish` | `#execute` after `await side.done` (`interruption ??= 'agent-cancelled'`) |
 | `Settle`, `RestoresCount`, `LoggedAsRun` | `shouldRestoreToolCalls` in `plugins/skill-review/src/reviewer.ts`, called at the end of `#execute`, and the outcome choice in `Reviewer.#conclude` |
 | `Finish` | the `.finally` in `#pump` (`#running = null`, then `#pump`) |
-| `UserSend`, `ToolCall`, `TurnEnd`, `TurnFail` | `SessionService.prompt`, `#onUpdate`, `#finishTurn` (idle status), `#failTurn` (error, status `failed`, no idle) |
+| `UserSend`, `ToolCall`, `TurnEnd`, `TurnFail` | `SessionService.prompt`, `#onUpdate`, `#finishTurn` (idle status), `#failTurn` (error, then idle status with `stopReason` `failed`; the live status is `failed`). `TurnFail` leaves the count alone and ends a review turn, which is what `SessionTracker.feed` does for `stopReason` `failed`, the same line as for `cancelled` |
 | `Update`, `UpdatePump` | `Reviewer.update` (settings assigned after `await mkdir`, `#pump` after `await #persist` and `await onSettings`) |
 | `TimerFire`, `Expire` | the `setTimeout` in `#pump`; `job.queuedAt + idleFallbackMs` |
 | `Close` | `Reviewer.close` (`#closed`, `#stopObserving`, `clearTimeout`, `#cancelSide(#running?.side)`) |

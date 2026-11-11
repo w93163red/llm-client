@@ -80,7 +80,7 @@ For drift that built up across commits made without this skill, use `/maintain-f
 
 ## Coverage
 
-Sync commit: f2724bb (the formal-comms merge into main; since 866856e the covered sessions.ts changed only in what `#finishTurn`, `#failTurn` and `#load` append and in `#explainFailure` calling `Adapter.lostReason`, none of which changes a live status transition or a permission settle; both models describe `plugins/agent-comms/src`, `plugins/acp-runtime/src/sessions.ts` and `status.ts`, and `apps/server/src/server.ts` at this commit).
+Sync commit: 5bfb570 (fix-server-findings, merged with main at acd8670). Since f2724bb `#finishTurn` first resolves the requests still pending, as `#failTurn` always did, so a status listener sees `needs-permission`, `running`, `idle` where it saw `needs-permission`, `idle`. The message queue ends in the same state, because a waiting message is `blocked` only while the receiver is `needs-permission` and `running` is not deliverable. `bash scripts/verify/formal/comms/run.sh` matches every expected line at this commit. At f2724bb (the formal-comms merge into main; since 866856e the covered sessions.ts changed only in what `#finishTurn`, `#failTurn` and `#load` append and in `#explainFailure` calling `Adapter.lostReason`, none of which changes a live status transition or a permission settle; both models describe `plugins/agent-comms/src`, `plugins/acp-runtime/src/sessions.ts` and `status.ts`, and `apps/server/src/server.ts` at this commit).
 
 Files: `plugins/agent-comms/src/comms.ts`, `queue.ts`, `team.ts`, `plugins/acp-runtime/src/sessions.ts`, `status.ts`, `apps/server/src/server.ts`.
 

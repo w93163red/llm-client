@@ -17,7 +17,7 @@ It takes about 8 s. It runs vitest with `apps/web/test/formal/vitest.config.ts` 
 
 ## The properties
 
-`apps/web/test/formal/transcript.prop.ts`. The generator writes an ACP agent script: turns of message and thought chunks, tool calls and updates in any order, and an outcome of `end_turn`, `cancelled` or a failed prompt. Some turns can have a server restart before them; the agent then replays the whole history through `session/load` with the original ids. `server-log.ts` runs the script through the real `UpdateMapper` (`map`, `finishTurn`, `failTurn`, `knownHistory`, `startReplay`, `endReplay`) and appends the drafts the way `SessionService` does. The real `conversationReducer` then folds the log.
+`apps/web/test/formal/transcript.prop.ts`. The generator writes an ACP agent script: turns of message and thought chunks, tool calls and updates in any order, and an outcome of `end_turn`, `cancelled` or a failed prompt. The turn-end check expects the folded run to read `idle` with the outcome of that turn: `end_turn`, `cancelled`, or `failed` for a failed prompt, never `cancelled`. Some turns can have a server restart before them; the agent then replays the whole history through `session/load` with the original ids. `server-log.ts` runs the script through the real `UpdateMapper` (`map`, `finishTurn`, `failTurn`, `knownHistory`, `startReplay`, `endReplay`) and appends the drafts the way `SessionService` does. The real `conversationReducer` then folds the log.
 
 1. **Transcript integrity**, once per agent shape (ids or no ids on messages and thoughts, messages interleaved or not, restarts or not). At every event, each assistant or reasoning block shows a prefix of one message the agent said. At the end, each message and thought is shown exactly once with its chunks joined in order, each prompt once, and each tool call once.
 2. **Tool rows settle.** After every turn end, no tool row is `pending` or `in_progress` (`isRunning` in derive.ts).
@@ -78,4 +78,4 @@ It found and then confirmed the fix for a failed prompt (`please fail`, which le
 | plugins/acp-runtime/src/store.ts: `SessionStore.append` (seq from 1, listeners before the disk write) | modelled in `serverLog` and `restart` | both |
 | apps/server/src/sse.ts: `serveEvents`, `startOf` | modelled in `framesFor` | stream.prop.tsx |
 
-Sync commit: `360b50f` (fix-web-findings, merged with main at 1c15732). The coverage above was confirmed against the code at that commit. When the covered code changes, reread the modelled rows against it, rerun, and only then move this commit forward.
+Sync commit: `5bfb570` (fix-server-findings, merged with main at acd8670; a failed turn now ends `status idle` with `stopReason: 'failed'`, which `UpdateMapper.failTurn` writes and `conversationReducer` folds into `run`). The coverage above was confirmed against the code at that commit. When the covered code changes, reread the modelled rows against it, rerun, and only then move this commit forward.

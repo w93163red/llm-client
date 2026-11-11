@@ -13,7 +13,7 @@ This directory is the maintained source for verifying what a client of the Mishu
 
 - `S=.claude/skills/verify-mishu-server/scripts` and `. .scratch/verify-server/current.env` before the recipes.
 - Create sessions with `agent` `fake` and `cwd` `/tmp`. The fake agent never touches `cwd`.
-- The fake agent picks its behaviour from the prompt text: `pong` replies "pong"; a prompt containing `edit` asks for permission; `slow` streams for about 2 s; `orphan` leaves a tool open; `big` makes a 2500-character tool output; `title` sets the session title; `fail` makes the prompt fail; `crash` kills the adapter.
+- The fake agent picks its behaviour from the prompt text: `pong` replies "pong"; a prompt containing `edit` asks for permission; `slow` streams for about 2 s; `orphan` leaves a tool open; `big` makes a 2500-character tool output; `title` sets the session title; `fail` makes the prompt fail; `crash` kills the adapter; `ask now wait`, `ask now abandon`, `ask after-stop wait` and `ask after-stop abandon` ask for permission, either at once or only after the agent has read Stop, and either wait for the answer or end the turn without it.
 - Use `wait-status.sh` instead of fixed sleeps.
 
 ## Proof and skip reporting
