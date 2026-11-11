@@ -57,8 +57,14 @@ export type RunState =
   | { readonly state: 'idle'; readonly stopReason: StopReason | null }
   | { readonly state: 'running'; readonly since: string }
 
+export interface TurnEnd {
+  readonly at: string
+  readonly blocks: number
+}
+
 export interface ConversationState {
   readonly blocks: readonly Block[]
+  readonly turnEnds: readonly TurnEnd[]
   readonly lastSeq: number
   readonly run: RunState
   readonly permissions: readonly PendingPermission[]
@@ -75,6 +81,7 @@ export type ConversationAction =
 
 export const initialConversation: ConversationState = {
   blocks: [],
+  turnEnds: [],
   lastSeq: -1,
   run: { state: 'idle', stopReason: null },
   permissions: [],
@@ -200,7 +207,12 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
     case 'status':
       return event.status.state === 'running'
         ? { ...state, run: state.run.state === 'running' ? state.run : { state: 'running', since: event.ts } }
-        : { ...state, run: { state: 'idle', stopReason: event.status.stopReason }, blocks: stopStreaming(blocks) }
+        : {
+            ...state,
+            run: { state: 'idle', stopReason: event.status.stopReason },
+            blocks: stopStreaming(blocks),
+            turnEnds: [...state.turnEnds, { at: event.ts, blocks: blocks.length }],
+          }
     case 'title':
       return { ...state, title: event.text }
     case 'usage':

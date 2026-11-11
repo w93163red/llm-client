@@ -6,19 +6,19 @@ import styles from './Rail.module.css'
 
 const THEME_ICONS: Record<ThemePreference, LucideIcon> = { light: Sun, dark: Moon, system: Monitor }
 
-function RailButton({ icon: Icon, label, active = false, testId }: { icon: LucideIcon; label: string; active?: boolean; testId?: string }) {
+function RailButton({ icon: Icon, label, active = false, testId, onClick }: { icon: LucideIcon; label: string; active?: boolean; testId?: string; onClick?: () => void }) {
   return (
-    <button type="button" title={label} aria-label={label} aria-current={active ? 'page' : undefined} data-testid={testId} className={cx(styles['btn'], active && styles['active'])}>
+    <button type="button" title={label} aria-label={label} aria-current={active ? 'page' : undefined} data-testid={testId} className={cx(styles['btn'], active && styles['active'])} onClick={onClick}>
       <Icon />
     </button>
   )
 }
 
-export function Rail({ theme, onCycleTheme }: { theme: ThemePreference; onCycleTheme: () => void }) {
+export function Rail({ theme, onCycleTheme, settingsOpen, onOpenSettings }: { theme: ThemePreference; onCycleTheme: () => void; settingsOpen: boolean; onOpenSettings: () => void }) {
   const ThemeIcon = THEME_ICONS[theme]
   return (
     <nav className={styles['rail']} aria-label="App">
-      <RailButton icon={MessageSquare} label="Chat" active />
+      <RailButton icon={MessageSquare} label="Chat" active={!settingsOpen} />
       <RailButton icon={Search} label="Search" />
       <RailButton icon={Puzzle} label="Plugins" />
       <div className={styles['sep']} />
@@ -35,7 +35,7 @@ export function Rail({ theme, onCycleTheme }: { theme: ThemePreference; onCycleT
       >
         <ThemeIcon />
       </button>
-      <RailButton icon={Settings} label="Settings" />
+      <RailButton icon={Settings} label="Settings" active={settingsOpen} testId="rail-settings" onClick={onOpenSettings} />
     </nav>
   )
 }

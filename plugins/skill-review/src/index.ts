@@ -24,6 +24,7 @@ export const SETTINGS_ROUTE = '/api/skill-review/settings'
 function sectionPayload(settings: ReviewSettings) {
   return {
     title: 'Self-improvement',
+    page: { id: 'skills', label: 'Skills', icon: 'book-open' },
     settings,
     routes: {
       settings: SETTINGS_ROUTE,

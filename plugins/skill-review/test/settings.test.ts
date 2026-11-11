@@ -48,7 +48,7 @@ describe('settings', () => {
     expect(entries[0]).toMatchObject({
       plugin: 'skill-review',
       id: 'self-improvement',
-      payload: { title: 'Self-improvement', settings: { threshold: 9, style: 'fork' }, routes: { settings: '/api/skill-review/settings' } },
+      payload: { title: 'Self-improvement', page: { id: 'skills', label: 'Skills', icon: 'book-open' }, settings: { threshold: 9, style: 'fork' }, routes: { settings: '/api/skill-review/settings' } },
     })
   })
 
