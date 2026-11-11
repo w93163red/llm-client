@@ -73,20 +73,21 @@ func runWindow(f *front, signals <-chan os.Signal) error {
 		forced.Store(true)
 		app.Quit()
 	}()
-	go func() {
-		<-f.sup.GaveUp()
-		dialog := app.Dialog.Error().
-			SetTitle("Mishu could not start").
-			SetMessage(f.startupError().Error())
-		quit := dialog.AddButton("Quit")
-		quit.OnClick(func() {
-			forced.Store(true)
-			app.Quit()
-		})
-		dialog.SetDefaultButton(quit)
-		dialog.Show()
-	}()
+	go announceStartFailure(f, wailsDialog{app}, func() {
+		forced.Store(true)
+		app.Quit()
+	})
 	return app.Run()
+}
+
+type wailsDialog struct{ app *application.App }
+
+func (d wailsDialog) Show(title, message string, quit func()) {
+	dialog := d.app.Dialog.Error().SetTitle(title).SetMessage(message)
+	button := dialog.AddButton("Quit")
+	button.OnClick(quit)
+	dialog.SetDefaultButton(button)
+	dialog.Show()
 }
 
 func confirmQuit(app *application.App, busy int, forced *atomic.Bool) {

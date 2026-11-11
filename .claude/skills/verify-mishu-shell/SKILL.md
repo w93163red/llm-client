@@ -47,7 +47,10 @@ $S/drive.sh quit      # SIGTERM the shell: nothing left behind
 $S/drive.sh all       # gate, sse, lock, restart, quit
 $S/drive.sh orphan    # SIGKILL the shell: the server must still die (needs its own run)
 $S/drive.sh window    # app mode only: Foreground app, WKWebView loaded the page, an on-screen window
+$S/drive.sh dialog    # the "Mishu could not start" dialog (same as $S/dialog.sh); needs no launch.sh run
 ```
+
+`dialog` runs alone and cleans up after itself. It holds a scratch data dir with `scripts/hold-data-dir.ts` (the server's own `acquireDataDirLock`), opens the real `Mishu.app` on it with a scratch `HOME`, and lists the app's windows with `scripts/winlist.jxa` (JXA, CoreGraphics) before and after the shell's 60 s lock-wait bound. A new window of 200 to 700 points each way for the shell pid must appear, after `gave up waiting for the data dir` in `shell.log`. Then it sends SIGTERM (SIGKILL if the app stays up) and checks that nothing holds the locks. It takes about 70 s with the dialog and up to 100 s when the dialog is missing (red). Its evidence is `dialog-<timestamp>/` next to the other runs: `windows-before.txt`, `windows-after.txt`, `windows-new.txt` (window number, layer, width, height), `shell-log-lines.txt`, `drive.log`.
 
 `quit` and `orphan` end the run, so they come last and each needs a fresh `launch.sh`. Each check prints `PASS <what>` or `FAIL <what>` and is appended to `drive.log` in the evidence dir. The script exits 1 when any check fails.
 
@@ -63,7 +66,8 @@ Proof standards:
 
 - Use only what a user's machine exposes: the URL in the state file, HTTP, pids, ports and the lock file. Do not edit the data dir or call into Go.
 - A refusal is proved by the status code and by the request not reaching the server. An action is proved by its result: after `kill -9`, the new port answers and the old one is closed; after quit, no pid, no process-group member, no listener and no lock holder remain.
-- The window check cannot read the page or click the tray or the quit dialog without Screen Recording and Accessibility grants. It proves the app is Foreground, that WKWebView fetched `/__mishu/enter` then `/` (the proxy logs each page load as `page request path=... webkit=...` into `shell.log`; `internal/proxy` tests that line), and that CoreGraphics lists an on-screen window. Report the rest (quit confirmation dialog text, tray menu, hide on close) as not verified by this skill. The count that drives the dialog is covered by Go tests.
+- No check here needs a TCC grant. `CGWindowListCopyWindowInfo` targets no other app, so it needs neither Automation nor Screen Recording. It returns each window's owner pid, owner name, layer, bounds, number and on-screen flag. It hides only `kCGWindowName` (the title) and the pixels. Reading a title or clicking a button needs Accessibility or Screen Recording, so this skill never does either; a dialog is dismissed by quitting the app.
+- The window check cannot read the page or click the tray or the quit dialog. It proves the app is Foreground, that WKWebView fetched `/__mishu/enter` then `/` (the proxy logs each page load as `page request path=... webkit=...` into `shell.log`; `internal/proxy` tests that line), and that CoreGraphics lists an on-screen window. Report the rest (quit confirmation dialog text, tray menu, hide on close) as not verified by this skill. The count that drives the dialog is covered by Go tests. The text of the "Mishu could not start" dialog is pinned by `TestStartFailureShowsTheDialogOnceAfterTheRefusalBoundThenQuits` in `apps/shell`; `dialog` proves the real window appears, not what it says.
 - Report a scenario you could not reach with the command you tried and the unmet precondition.
 
 ## Cleanup
@@ -76,4 +80,4 @@ It sends SIGTERM to the recorded shell pid (only if that pid is still a Mishu bi
 
 ## Helpers
 
-Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `drive.sh`, `evidence.sh`, `cleanup.sh`. `lib.sh` is sourced by the others. `windows.swift` is compiled by `drive.sh window`.
+Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `drive.sh`, `evidence.sh`, `cleanup.sh`. `lib.sh` is sourced by the others. `dialog.sh` is the `dialog` command. `windows.swift` is compiled by `drive.sh window`. `winlist.jxa` and `hold-data-dir.ts` serve `dialog.sh`.
