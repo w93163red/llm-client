@@ -57,6 +57,32 @@ describe('NewSession', () => {
     expect(prompt).toHaveBeenCalledExactlyOnceWith('s9', 'pong')
   })
 
+  it('asks the agent to use its strict mode when Ask before edits is on, and sends no mode otherwise', async () => {
+    const createSession = vi.fn<Api['createSession']>(() => Promise.resolve(summary('s9', 'New session', 'idle')))
+    const strictCodex = AgentInfo.parse({ id: 'codex', command: 'codex-acp', args: [], envDropPatterns: [], strictMode: { via: 'session-mode', modeId: 'read-only' }, installed: true })
+    render(<NewSession api={stubApi({ createSession, listAgents: () => Promise.resolve([strictCodex]) })} sessions={[]} onCreated={() => undefined} />)
+
+    await screen.findByText('Codex')
+    fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '/work/app' } })
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'edit it' } })
+    const toggle = screen.getByTestId('strict-toggle')
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByTestId('start-button'))
+
+    await waitFor(() => { expect(createSession).toHaveBeenCalledOnce() })
+    expect(createSession).toHaveBeenCalledWith({ agent: 'codex', cwd: '/work/app', agentMode: 'read-only' })
+  })
+
+  it('hides Ask before edits for an agent whose strict mode is not a session mode', async () => {
+    const opencode = AgentInfo.parse({ id: 'fake', command: 'fake', args: [], envDropPatterns: [], strictMode: { via: 'agent-config' }, installed: true })
+    render(<NewSession api={stubApi({ listAgents: () => Promise.resolve([opencode]) })} sessions={[]} onCreated={() => undefined} />)
+
+    await screen.findByTestId('agent-picker')
+    expect(screen.queryByTestId('strict-toggle')).toBeNull()
+  })
+
   it('lists an agent that is not installed as disabled with the reason, and does not select it', async () => {
     render(<NewSession api={stubApi()} sessions={[]} onCreated={() => undefined} />)
     fireEvent.click(await screen.findByTestId('agent-picker'))

@@ -56,6 +56,14 @@ describe('AgentRegistry', () => {
     expect(registry.childEnv(codex)).toEqual({ PATH: '/bin', CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'cli', CLAUDE_CODE_SSE_PORT: '1', CLAUDE_CONFIG_DIR: '/c', HOME: '/h' })
   })
 
+  it('hands CODEX_PATH and CODEX_HOME to the Codex adapter so the installed CLI and its login can be used', async () => {
+    const registry = await AgentRegistry.open({ dataDir: dir, env: { PATH: '/bin', CODEX_PATH: '/h/.local/bin/codex', CODEX_HOME: '/h/.codex' } })
+    const codex = registry.get('codex')
+    if (!codex) throw new Error('registry is missing codex')
+
+    expect(registry.childEnv(codex)).toEqual({ PATH: '/bin', CODEX_PATH: '/h/.local/bin/codex', CODEX_HOME: '/h/.codex' })
+  })
+
   it('treats a trailing * in envDropPatterns as a prefix and any other pattern as an exact name', async () => {
     const registry = await AgentRegistry.open({
       dataDir: dir,

@@ -34,3 +34,4 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Permissions](./permissions.md) covers an approval request answered by option kind, allow and reject.
 - [SSE resume](./sse-resume.md) covers resuming by Last-Event-ID, the stale cursor reset, and heartbeats.
 - [Agents registry](./agents-registry.md) covers the agent list, install status and cached capabilities.
+- [Real Codex](./real-codex.md) covers Codex through the real adapter: pong, strict mode with Allow once and Reject, the model across a restart, and Codex as the child of a handoff. It is gated by `MISHU_REAL_CODEX=1`; `MISHU_CODEX_TARGET=fake` rehearses it offline.

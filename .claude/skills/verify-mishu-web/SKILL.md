@@ -40,6 +40,7 @@ Read-only. Checks that the launcher process is alive, that the listener on the p
 ```bash
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" shell-layout active-list streaming-chat approval-card panel-tabs theme settings-skills
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-welcome real-pong real-edit real-shells real-reload real-skill-review
+MISHU_REAL_CODEX=1 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-codex
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-handoff real-assign real-queue real-blocked
 ```
 
@@ -79,7 +80,7 @@ Stops Chrome (by the pid in `chrome.pid`, only if a drive crashed) and the launc
 - The mock stream timers run in the browser, so a screenshot taken 1 to 2 seconds after load shows the paragraph mid-stream. Scenarios wait for the text they assert on.
 - `drive.ts` needs Node 24 or later (type stripping and global `WebSocket`).
 - `real-skill-review` changes the threshold to 2 and writes the fake agent's plan file (`plan` in `run.json`); run it once per launch.
-- Never pick Claude Code, Codex or OpenCode in a real run: the registry marks them installed when `npx` is on PATH, and they would start a real agent. The scenarios always pick `fake`.
+- Never pick Claude Code, Codex or OpenCode in a real run unless the scenario is meant to: the registry marks them installed when `npx` is on PATH, and they would start a real agent. Every scenario but `real-codex` picks `fake`. `real-codex` throws unless `MISHU_REAL_CODEX=1` (it spends the user's Codex quota) or `MISHU_CODEX_TARGET=fake` with `MISHU_DEV_FAKE_CODEX=1` at launch; read `features/real-codex.md`. Never run it in CI or the release gate.
 - `launch.sh` exports `MISHU_FAKE_AGENT_SLOW_CHUNK_MS` (default 1200) so the fake agent's `slow` prompt lasts about 12 s; the comms scenarios need a child that stays busy.
 - `built` mode needs `apps/web` to build; the launcher waits up to 60 seconds for the first answer.
 - A run's server data lives in `$RUN/data`. It stays after cleanup with the rest of the evidence.

@@ -215,7 +215,10 @@ export class Comms {
   #resultOf(childId: string, outcome: TurnResult, baseline: number): ToolOutcome {
     if (outcome.kind === 'failed') return refused(`session ${childId} failed: ${outcome.message}`)
     if (outcome.stopReason === 'cancelled') return refused(`session ${childId} was cancelled before it answered`)
-    const text = finalText(this.#sessions.events(childId), baseline)
+    const events = this.#sessions.events(childId)
+    const failure = events.find((e) => e.kind === 'error' && e.seq > baseline)
+    if (failure?.kind === 'error') return refused(`session ${childId} reported an error: ${failure.message}`)
+    const text = finalText(events, baseline)
     return ok(text === '' ? `(session ${childId} ended its turn without text)` : text)
   }
 

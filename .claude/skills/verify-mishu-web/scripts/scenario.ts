@@ -28,9 +28,10 @@ export interface NewSessionForm {
   message: string
   folder?: string
   agent?: string
+  strict?: boolean
 }
 
-export async function startSessionFromWelcome({ page, message, folder, agent }: NewSessionForm): Promise<void> {
+export async function startSessionFromWelcome({ page, message, folder, agent, strict }: NewSessionForm): Promise<void> {
   await page.waitForSelector('[data-testid="new-session"]')
   await page.waitFor('document.querySelector("[data-testid=agent-picker]").textContent.trim() !== "No agent available"')
   if (agent !== undefined) {
@@ -40,6 +41,7 @@ export async function startSessionFromWelcome({ page, message, folder, agent }: 
   if (folder !== undefined) {
     await page.replaceText('input[aria-label="Folder"]', folder)
   }
+  if (strict === true) await page.click('[data-testid="strict-toggle"]')
   await page.type('textarea[aria-label="Message"]', message)
   await page.waitFor('!document.querySelector("[data-testid=start-button]").disabled')
   await page.click('[data-testid="start-button"]')
