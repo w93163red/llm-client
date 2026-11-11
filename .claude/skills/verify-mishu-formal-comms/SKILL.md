@@ -63,7 +63,7 @@ Tell a real bug from a modeling error like this. Replay the path step by step ag
 - If a step cannot happen in the code, the model is wrong. Fix the model, and say what was wrong.
 - If every step can happen, it is a bug. Prove it with a vitest that drives the real `Comms` and `SessionService` through `plugins/agent-comms/test/helpers.ts` (`boot`, `newRoot`, `say`). Run that test from `.scratch/`, and do not add it to the suite.
 
-The replay of the two findings is in `/Users/ling/code/llm-client/.work/verify-evidence/formal-comms/`.
+The replay of the two findings is kept with the run evidence in `.work/verify-evidence/formal-comms/` of the main Mishu checkout.
 
 ## When the code changes
 
