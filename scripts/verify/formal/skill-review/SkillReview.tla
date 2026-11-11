@@ -4,9 +4,10 @@ EXTENDS Naturals, Sequences, FiniteSets
 CONSTANTS Sessions, Threshold, MaxCount, Break, Exclude
 
 Breaks == {"none", "reset-after-snapshot", "restore-at-end", "no-cancel-after-start",
-           "no-restore-agent-cancel", "no-running-guard", "no-timer", "keep-timer-on-close"}
+           "no-restore-agent-cancel", "no-running-guard", "no-timer", "keep-timer-on-close",
+           "cancel-in-conclude"}
 
-Findings == {"inline-runs-after-interruption", "inline-failure", "message-during-conclude",
+Findings == {"inline-runs-after-interruption", "inline-failure",
              "job-queued-during-review", "close-before-side-turn"}
 
 ASSUME Break \in Breaks /\ Threshold \in 1..MaxCount /\ Exclude \subseteq Findings
@@ -91,14 +92,13 @@ Settle(y, r, failure) ==
 
 CancelRunning(y, s) ==
   LET r == y.running IN
-  IF r = NoSlot \/ y.run[r].s # s THEN y
+  IF r = NoSlot \/ y.run[r].s # s \/ (y.run[r].pc = "conclude" /\ Break # "cancel-in-conclude") THEN y
   ELSE LET y1 == [y EXCEPT !.run[r].interruption = "user"]
            y2 == IF Break = "restore-at-end" THEN y1 ELSE [y1 EXCEPT !.count[s] = y.run[r].n]
        IN IF y.run[r].hasSide THEN [y2 EXCEPT !.sideCancel[r] = y.sideLive[r] \/ y.sideCancel[r]] ELSE y2
 
 UserSend(s) ==
   /\ x.status[s] \in {"idle", "failed"}
-  /\ ~("message-during-conclude" \in Exclude /\ \E r \in ExecuteSlots : x.run[r].pc = "conclude" /\ x.run[r].s = s)
   /\ ~("inline-runs-after-interruption" \in Exclude
        /\ \E r \in ExecuteSlots : x.run[r].pc \in {"snapshot", "inlinePrompt"} /\ x.run[r].style = "inline" /\ x.run[r].s = s)
   /\ LET y == [x EXCEPT !.status[s] = "busy", !.reviewTurn[s] = FALSE]

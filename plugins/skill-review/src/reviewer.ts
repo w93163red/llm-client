@@ -35,9 +35,12 @@ interface Job {
 
 type Interruption = 'user-message' | 'agent-cancelled'
 
+type Phase = 'snapshot' | 'prompting' | 'concluding'
+
 interface Running {
   readonly session: string
   readonly toolCalls: number
+  phase: Phase
   side: SideTurn | null
   interruption: Interruption | null
 }
@@ -288,7 +291,7 @@ export class Reviewer implements SkillReviewService {
         continue
       }
       this.#jobs.delete(job.session)
-      this.#running = { session: job.session, toolCalls: job.toolCalls, side: null, interruption: null }
+      this.#running = { session: job.session, toolCalls: job.toolCalls, phase: 'snapshot', side: null, interruption: null }
       void this.#execute(job).finally(() => {
         this.#running = null
         this.#pump()
@@ -300,7 +303,7 @@ export class Reviewer implements SkillReviewService {
 
   async #cancelRunning(tracker: SessionTracker): Promise<void> {
     const running = this.#running
-    if (!running) return
+    if (!running || running.phase === 'concluding') return
     running.interruption = 'user-message'
     tracker.restore(running.toolCalls)
     await this.#cancelSide(running.side)
@@ -347,6 +350,7 @@ export class Reviewer implements SkillReviewService {
     let failure: string | null = null
     try {
       if (style === 'inline') {
+        running.phase = 'prompting'
         const turn = await this.#sessions.prompt(job.session, prompt, REVIEW_DISPLAY, 'skill-review')
         const result = await turn.done
         if (result.kind === 'failed') failure = result.message
@@ -359,6 +363,7 @@ export class Reviewer implements SkillReviewService {
           ...(settings.reviewModel === null ? {} : { model: settings.reviewModel }),
         })
         running.side = side
+        running.phase = 'prompting'
         if (running.interruption === 'user-message') await this.#cancelSide(side)
         const result = await side.done
         if (result.kind === 'failed') failure = result.message
@@ -368,6 +373,7 @@ export class Reviewer implements SkillReviewService {
     } catch (error) {
       failure = errorText(error)
     }
+    running.phase = 'concluding'
     if (shouldRestoreToolCalls(running.interruption, style, failure !== null)) tracker.restore(job.toolCalls)
     await this.#conclude(job, view, style, before, reply, failure, running.interruption)
   }

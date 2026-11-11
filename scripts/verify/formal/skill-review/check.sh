@@ -13,7 +13,7 @@ expect() {
     regression | regression-threshold-2) echo pass ;;
     finding-inline-runs-after-interruption) echo UserMessageWins ;;
     finding-inline-failure) echo ReviewNeverLost ;;
-    finding-message-during-conclude) echo NoRepeatReview ;;
+    message-during-conclude) echo pass ;;
     finding-job-queued-during-review) echo NoRepeatReview ;;
     finding-close-before-side-turn) echo CloseCancelsSideTurn ;;
     break-reset-after-snapshot) echo ReviewNeverLost ;;
@@ -21,6 +21,7 @@ expect() {
     break-no-restore-agent-cancel) echo ReviewNeverLost ;;
     break-no-cancel-after-start) echo UserMessageWins ;;
     break-no-running-guard) echo AtMostOneReview ;;
+    break-cancel-in-conclude) echo NoRepeatReview ;;
     break-keep-timer-on-close) echo CloseClearsTimer ;;
     break-no-timer) echo QueuedJobStarts ;;
     *) echo unknown ;;

@@ -338,6 +338,30 @@ describe('counting tool calls after a review ends', () => {
   })
 })
 
+describe('a user message while a finished review is written to the log', () => {
+  it('does not give the review its tool calls back, so the same work is not reviewed twice', async () => {
+    const r = await rig()
+    await r.review.update({ threshold: 3, style: 'inline', waitUntilIdle: false })
+    const id = await newSession(r)
+    let spoke = false
+    const stop = r.sessions.observe((sessionId, events) => {
+      const reviewTurnEnded = events.some((e) => e.kind === 'status' && e.status.state === 'idle') && reviewRows(r, id).length > 0
+      if (sessionId !== id || !reviewTurnEnded || spoke) return
+      spoke = true
+      setImmediate(() => void r.sessions.prompt(id, 'pong'))
+    })
+
+    await say(r, id, 'tools 3')
+    await waitFor(() => r.review.log().length === 1, 'the review')
+    await waitFor(() => r.sessions.get(id)?.status === 'idle' && r.sessions.events(id).some((e) => e.kind === 'assistant' && e.text === 'pong'), 'the pong turn')
+    stop()
+    await pause(500)
+
+    expect(r.review.log().map((entry) => ({ line: entry.line, toolCalls: entry.toolCalls }))).toEqual([{ line: 'Skill review: nothing saved', toolCalls: 3 }])
+    expect(r.review.toolCalls(id)).toBe(0)
+  })
+})
+
 describe('a cancel the agent refuses', () => {
   it('is reported as a problem and does not become an unhandled rejection', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
