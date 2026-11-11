@@ -59,7 +59,7 @@ Goto(s, pc) == sup' = [sup EXCEPT ![s] = pc]
 
 AfterSigterm(st) == CASE st \in {"starting", "locked"} -> "dead"
                       [] st = "ready"                   -> "closing"
-                      [] OTHER           -> st
+                      [] OTHER                          -> st
 
 ShellAcquiresLock(s) ==
     /\ shell[s] = "init"
