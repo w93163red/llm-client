@@ -68,8 +68,6 @@ func loopbackHost(host string) bool {
 	return name == "127.0.0.1" || name == "localhost"
 }
 
-// Page loads are logged before the gate decides, so a refused load shows too.
-// webkit tells a WKWebView load from a curl probe.
 func (g *gate) logPageRequest(r *http.Request) {
 	if r.URL.Path == EnterPath || r.URL.Path == "/" {
 		g.log.Info("page request", "path", r.URL.Path, "webkit", strings.Contains(r.UserAgent(), "AppleWebKit"))

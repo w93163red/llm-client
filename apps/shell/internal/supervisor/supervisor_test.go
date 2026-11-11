@@ -49,9 +49,6 @@ func runFakeServer() {
 	os.Exit(1)
 }
 
-// runFakeShell stands in for the Go shell. Its stdin is the lifeline from
-// whoever launched it, so it dies with that process the way the real server
-// dies with the shell.
 func runFakeShell() {
 	sup := New(fakeConfig(nil))
 	sup.Start(context.Background())
@@ -70,8 +67,6 @@ func runFakeShell() {
 	time.Sleep(time.Hour)
 }
 
-// runRunner plays the test binary: it launches a fake shell and reports the
-// shell and server pids, then waits to be killed without running any cleanup.
 func runRunner() {
 	go func() {
 		_, _ = io.Copy(io.Discard, os.Stdin)
@@ -121,8 +116,6 @@ func fakeConfig(extraEnv []string) Config {
 	}
 }
 
-// leaks fails the test if a process it started is still running when the
-// test ends, and kills it so the failure does not outlive the run.
 type leaks struct{ pids []int }
 
 func trackLeaks(t *testing.T) *leaks {
@@ -299,8 +292,6 @@ func TestServerExitsWhenTheShellIsKilled(t *testing.T) {
 	waitFor(t, "server to notice the dead shell", func() bool { return !alive(serverPid) })
 }
 
-// A test run that dies without cleanup (go test timeout, a killed runner) must
-// not strand the helper processes it launched.
 func TestHelpersDieWhenTheTestBinaryDies(t *testing.T) {
 	l := trackLeaks(t)
 	runner := exec.Command(os.Args[0])
