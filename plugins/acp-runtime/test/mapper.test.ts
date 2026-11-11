@@ -106,7 +106,7 @@ describe('the end of a turn', () => {
   it('closes a finished turn with an idle status that carries the stop reason', () => {
     const mapper = new UpdateMapper(clock(100, 400))
     run(mapper, [chunk('m1', 'hi'), toolInFlight])
-    expect(mapper.finishTurn({ stopReason: 'max_tokens' })).toEqual([
+    expect(mapper.finishTurn('max_tokens')).toEqual([
       { kind: 'assistant', messageId: 'm1', text: 'hi' },
       { kind: 'tool.end', toolCallId: 't1', ok: false, output: '', fullOutputLength: 0, durationMs: 300 },
       { kind: 'status', status: { state: 'idle', stopReason: 'max_tokens' } },
@@ -116,7 +116,7 @@ describe('the end of a turn', () => {
   it('closes a failed turn with the error and then an idle status', () => {
     const mapper = new UpdateMapper(clock(100, 400))
     run(mapper, [toolInFlight])
-    expect(mapper.finishTurn({ failure: { message: 'boom', source: 'prompt' } })).toEqual([
+    expect(mapper.failTurn('boom', 'prompt')).toEqual([
       { kind: 'tool.end', toolCallId: 't1', ok: false, output: '', fullOutputLength: 0, durationMs: 300 },
       { kind: 'error', message: 'boom', source: 'prompt' },
       { kind: 'status', status: { state: 'idle', stopReason: 'cancelled' } },

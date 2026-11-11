@@ -13,9 +13,27 @@ interface Accumulating {
   text: string
 }
 
-export type TurnOutcome =
-  | { readonly stopReason: StopReason }
-  | { readonly failure: { readonly message: string; readonly source: 'prompt' | 'agent' } }
+const FAILED_TURN_STOP_REASON: StopReason = 'cancelled'
+
+type IdlessKind = 'message' | 'thought'
+
+class IdlessIds {
+  #count = { message: 0, thought: 0 }
+  #current: { message: string | null; thought: string | null } = { message: null, thought: null }
+
+  ofThisTurn(kind: IdlessKind): string {
+    return (this.#current[kind] ??= `${kind}-${String(++this.#count[kind])}`)
+  }
+
+  endTurn(): void {
+    this.#current = { message: null, thought: null }
+  }
+
+  restartCounting(): void {
+    this.#count = { message: 0, thought: 0 }
+    this.endTurn()
+  }
+}
 
 export interface KnownHistory {
   readonly messageIds: ReadonlySet<string>
@@ -70,8 +88,7 @@ export class UpdateMapper {
   readonly #closedText = new Map<string, string>()
   #user: Accumulating | null = null
   #anonymousUsers = 0
-  #anonymousCount = { message: 0, thought: 0 }
-  #anonymousOpen: { message: string | null; thought: string | null } = { message: null, thought: null }
+  readonly #idless = new IdlessIds()
   #systemError = false
   #replay: { readonly known: KnownHistory; usersSeen: number } | null = null
 
@@ -81,8 +98,7 @@ export class UpdateMapper {
 
   startReplay(known: KnownHistory): void {
     this.#replay = { known, usersSeen: 0 }
-    this.#anonymousCount = { message: 0, thought: 0 }
-    this.#anonymousOpen = { message: null, thought: null }
+    this.#idless.restartCounting()
   }
 
   endReplay(): EventDraft[] {
@@ -112,11 +128,12 @@ export class UpdateMapper {
 
   // Every turn end writes the same closing `status`, so a client never has to infer idle from an error.
   // A failed prompt reports `cancelled`: the turn did not complete, and the error event says why.
-  finishTurn(outcome: TurnOutcome): EventDraft[] {
-    const drafts = this.endTurn()
-    if ('failure' in outcome) drafts.push({ kind: 'error', ...outcome.failure })
-    drafts.push({ kind: 'status', status: { state: 'idle', stopReason: 'failure' in outcome ? 'cancelled' : outcome.stopReason } })
-    return drafts
+  finishTurn(stopReason: StopReason): EventDraft[] {
+    return [...this.endTurn(), { kind: 'status', status: { state: 'idle', stopReason } }]
+  }
+
+  failTurn(message: string, source: 'prompt' | 'agent'): EventDraft[] {
+    return [...this.endTurn(), { kind: 'error', message, source }, { kind: 'status', status: { state: 'idle', stopReason: FAILED_TURN_STOP_REASON } }]
   }
 
   #mapUserChunk(update: Extract<SessionUpdate, { sessionUpdate: 'user_message_chunk' }>): EventDraft[] {
@@ -172,10 +189,10 @@ export class UpdateMapper {
 
   #chunk(messageId: string | null | undefined, text: string, thought: boolean): EventDraft[] {
     if (thought) {
-      const id = messageId ?? this.#anonymousId('thought')
+      const id = messageId ?? this.#idless.ofThisTurn('thought')
       return this.#replay?.known.thoughtIds.has(id) ? [] : [{ kind: 'reasoning.delta', messageId: id, text }]
     }
-    const id = messageId ?? this.#message?.id ?? this.#anonymousId('message')
+    const id = messageId ?? this.#message?.id ?? this.#idless.ofThisTurn('message')
     if (this.#replay?.known.messageIds.has(id)) return []
     const drafts = this.#message && this.#message.id !== id ? this.#closeMessage() : []
     this.#message ??= { id, text: this.#closedText.get(id) ?? '' }
@@ -184,14 +201,8 @@ export class UpdateMapper {
     return drafts
   }
 
-  // An id-less message or thought belongs to its turn, which ends at the turn end live and at the next user message in a replay.
-  // Its id is its position among the session's id-less ones, so a replay writes the id the live turn did.
-  #anonymousId(kind: 'message' | 'thought'): string {
-    return (this.#anonymousOpen[kind] ??= `${kind}-${String(++this.#anonymousCount[kind])}`)
-  }
-
   #closeAgentOutput(): EventDraft[] {
-    this.#anonymousOpen = { message: null, thought: null }
+    this.#idless.endTurn()
     const drafts = this.#closeMessage()
     this.#closedText.clear()
     return drafts

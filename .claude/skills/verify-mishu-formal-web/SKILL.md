@@ -17,7 +17,7 @@ It takes about 8 s. It runs vitest with `apps/web/test/formal/vitest.config.ts` 
 
 ## The properties
 
-`apps/web/test/formal/transcript.prop.ts`. The generator writes an ACP agent script: turns of message and thought chunks, tool calls and updates in any order, and an outcome of `end_turn`, `cancelled` or a failed prompt. Some turns can have a server restart before them; the agent then replays the whole history through `session/load` with the original ids. `server-log.ts` runs the script through the real `UpdateMapper` (`map`, `finishTurn`, `knownHistory`, `startReplay`, `endReplay`) and appends the drafts the way `SessionService` does. The real `conversationReducer` then folds the log.
+`apps/web/test/formal/transcript.prop.ts`. The generator writes an ACP agent script: turns of message and thought chunks, tool calls and updates in any order, and an outcome of `end_turn`, `cancelled` or a failed prompt. Some turns can have a server restart before them; the agent then replays the whole history through `session/load` with the original ids. `server-log.ts` runs the script through the real `UpdateMapper` (`map`, `finishTurn`, `failTurn`, `knownHistory`, `startReplay`, `endReplay`) and appends the drafts the way `SessionService` does. The real `conversationReducer` then folds the log.
 
 1. **Transcript integrity**, once per agent shape (ids or no ids on messages and thoughts, messages interleaved or not, restarts or not). At every event, each assistant or reasoning block shows a prefix of one message the agent said. At the end, each message and thought is shown exactly once with its chunks joined in order, each prompt once, and each tool call once.
 2. **Tool rows settle.** After every turn end, no tool row is `pending` or `in_progress` (`isRunning` in derive.ts).
@@ -59,7 +59,7 @@ It found and then confirmed the fix for a failed prompt (`please fail`, which le
   - the `problem` action;
   - EventSource giving up with a CLOSED error;
   - rendering in components.
-- The transcript check runs the real mapper and reducer. It copies the glue in `SessionService.prompt` (the `user` and `running` events) into `serverLog`, so a change there must be copied by hand. The turn end (`UpdateMapper.finishTurn`, used by `#finishTurn` and `#failTurn`) and the replay history (`knownHistory`, used by `#load`) are the real code. The same copy rule goes for `serveEvents` and `framesFor`.
+- The transcript check runs the real mapper and reducer. It copies the glue in `SessionService.prompt` (the `user` and `running` events) into `serverLog`, so a change there must be copied by hand. The turn end (`UpdateMapper.finishTurn` and `failTurn`, used by `#finishTurn` and `#failTurn`) and the replay history (`knownHistory`, used by `#load`) are the real code. The same copy rule goes for `serveEvents` and `framesFor`.
 - A replayed message or thought without an id is matched to the stored one by position (`message-k`, `thought-k`). The check assumes the agent replays every one of them, in order, and that a user message separates replayed turns.
 
 ## Coverage record
@@ -72,7 +72,7 @@ It found and then confirmed the fix for a failed prompt (`please fail`, which le
 | apps/web/src/state/useConversation.ts: `useConversation` | run | stream.prop.tsx |
 | apps/web/src/api/client.ts: `createHttpApi().openEvents` | run | stream.prop.tsx |
 | packages/protocol/src/cursor.ts: `resolveCursor`, `formatCursor` | run | stream.prop.tsx |
-| plugins/acp-runtime/src/mapper.ts: `UpdateMapper` (`map`, `endTurn`, `finishTurn`, `startReplay`, `endReplay`), `knownHistory` | run | transcript.prop.ts |
+| plugins/acp-runtime/src/mapper.ts: `UpdateMapper` (`map`, `endTurn`, `finishTurn`, `failTurn`, `startReplay`, `endReplay`), `knownHistory` | run | transcript.prop.ts |
 | plugins/acp-runtime/src/sessions.ts: `prompt` (user + running) | modelled in `serverLog` | transcript.prop.ts |
 | plugins/acp-runtime/src/sessions.ts: `#finishTurn`, `#failTurn`, `#load` | call the run code above; their own ordering is covered by sessions.test.ts | transcript.prop.ts |
 | plugins/acp-runtime/src/store.ts: `SessionStore.append` (seq from 1, listeners before the disk write) | modelled in `serverLog` and `restart` | both |
