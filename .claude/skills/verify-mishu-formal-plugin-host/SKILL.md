@@ -47,7 +47,7 @@ Grant properties (`grants.formal.ts`), over random `Grants` and caps:
 ## Findings at the sync commit
 
 - **F1. `host.dispose()` never returns** when a plugin timed out and injects a service from an active plugin. Plugin `p0` provides `alpha`; `p1` injects `alpha` and its apply never returns. `boot()` ends with `p0 active`, `p1 failed apply-timeout`. `dispose()` awaits `p0`'s fiber dispose; cordis then unloads the dependent `p1`, and that waits for `p1`'s apply. `apps/server/src/server.ts` `close()` awaits `pluginHost.dispose()`, so the server never closes.
-- **F2. A timed-out plugin's effects stay set up.** `p0` calls `ctx.effect(setup)` and then never returns. After `boot()` it is `failed apply-timeout`, and its effect is still set up. The effect is torn down only when the apply returns, and never if it does not, even after `dispose()`. The `apply-timeout` branch of `PluginHost.#start` removes slot entries itself (`#slots.removePlugin`) but leaves effects to `void fiber.dispose()`.
+- **F2. A timed-out plugin's effects stay set up.** `p0` calls `ctx.effect(setup)` and then never returns. After `boot()` it is `failed apply-timeout`, and its effect is still set up. The effect is torn down only when the apply returns, and never if it does not, even after `dispose()`. The `apply-timeout` branch of `PluginHost.#start` removes slot entries itself (`#dropSlotsNowAndDisposeInBackground`, which calls `#slots.removePlugin`) but leaves effects to `void fiber.dispose()`.
 - **F3. `startOrder` waits only for the last declarer of a service.** `p0` provides `beta` and injects `alpha`; `p1` provides and injects `beta`; `p2` provides `alpha`. `providerOf.get('beta')` is `p1`, so the order is `p1, p2, p0`. `p1` finds no `beta` and fails `missing-service`; then `p0` provides `beta` and is active.
 - **F4. Duplicate write caps: the first one wins.** Caps `writes: [{mail, push, human}, {mail, push, card}]`, grant `writes: [{mail, push, card}]`. `firstGrantOutsideCaps` takes the first cap with `find` and rejects at `mishu.grants.writes.0.gate`, although the second cap allows it. `tabs` unions every cap of an origin, so the two rules disagree. This only rejects too much; `soundness:` holds.
 
@@ -74,11 +74,11 @@ It applies one hand break at a time to the real source, runs the property that g
 
 ## Coverage record
 
-Sync commit: `1c15732` (main). The plugin-host code is the same as at `a28074f`. At that commit the properties describe this code:
+Sync commit: `e5490fd` (main, the formal-plugin-host merge). The plugin-host code changed once since `a28074f`: the sicko-followup merge moved the timeout branch's two statements into `#dropSlotsNowAndDisposeInBackground`, with the same effect. At that commit the properties describe this code:
 
 | File | Functions | Properties |
 |---|---|---|
-| `packages/plugin-host/src/host.ts` | `startOrder`, `PluginHost.#run`, `PluginHost.#start` (all three `settle` outcomes, including the `apply-timeout` branch), `PluginHost.#contextFor` (`provide`, `use`, `contribute`, `effect`, `assertRunning`), `PluginHost.#fail`, `PluginHost.#set`, `PluginHost.dispose`, `PluginHost.service`, `PluginHost.status`, `settle`, `declares` | order, sole-provider, containment, blame, rollback, isolation, teardown, shutdown, effects, gate |
+| `packages/plugin-host/src/host.ts` | `startOrder`, `PluginHost.#run`, `PluginHost.#start` (all three `settle` outcomes, including the `apply-timeout` branch) and `PluginHost.#dropSlotsNowAndDisposeInBackground`, `PluginHost.#contextFor` (`provide`, `use`, `contribute`, `effect`, `assertRunning`), `PluginHost.#fail`, `PluginHost.#set`, `PluginHost.dispose`, `PluginHost.service`, `PluginHost.status`, `settle`, `declares` | order, sole-provider, containment, blame, rollback, isolation, teardown, shutdown, effects, gate |
 | `packages/plugin-host/src/lifecycle.ts` | `canTransition` | blame (an illegal transition throws out of `boot`) |
 | `packages/plugin-host/src/host-api.ts` | `checkHostApi` | blame |
 | `packages/plugin-host/src/slots.ts` | `SlotRegistry.add`, `removePlugin`, `list` | rollback, isolation, teardown |

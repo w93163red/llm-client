@@ -58,7 +58,7 @@ const BREAKS: readonly Break[] = [
   {
     name: 'keep the slot entries of a plugin whose apply timed out',
     file: HOST,
-    from: '        this.#slots.removePlugin(entry.name)\n',
+    from: '    this.#slots.removePlugin(plugin)\n',
     to: '',
     property: 'rollback',
   },
