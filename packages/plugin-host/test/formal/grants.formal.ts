@@ -68,7 +68,7 @@ describe('parsePluginManifest grant caps over every generated grants and caps', 
     )
   })
 
-  it.fails('FINDING F4 exactness: it accepts every grant some cap allows, and names the first grant no cap allows', () => {
+  it('exactness: it accepts every grant some cap allows, and names the first grant no cap allows', () => {
     fc.assert(
       fc.property(grants, grants, (asked, caps) => {
         const outside = firstOutside(asked, caps)

@@ -22,9 +22,9 @@ export function firstGrantOutsideCaps(grants: Grants, caps: Grants): Path | null
   }
 
   for (const [i, write] of (grants.writes ?? []).entries()) {
-    const cap = (caps.writes ?? []).find((c) => c.system === write.system && c.name === write.name)
-    if (!cap) return ['writes', i]
-    if (GATE_STRICTNESS[write.gate] < GATE_STRICTNESS[cap.gate]) return ['writes', i, 'gate']
+    const capsForTarget = (caps.writes ?? []).filter((c) => c.system === write.system && c.name === write.name)
+    if (capsForTarget.length === 0) return ['writes', i]
+    if (!capsForTarget.some((cap) => GATE_STRICTNESS[write.gate] >= GATE_STRICTNESS[cap.gate])) return ['writes', i, 'gate']
   }
 
   if (grants.human === true && caps.human !== true) return ['human']

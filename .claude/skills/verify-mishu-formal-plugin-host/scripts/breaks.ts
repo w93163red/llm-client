@@ -119,6 +119,13 @@ const BREAKS: readonly Break[] = [
     property: 'soundness',
   },
   {
+    name: 'duplicate write caps: only the first one counts',
+    file: 'packages/plugin-host/src/grants.ts',
+    from: "const capsForTarget = (caps.writes ?? []).filter((c) => c.system === write.system && c.name === write.name)",
+    to: "const capsForTarget = (caps.writes ?? []).filter((c) => c.system === write.system && c.name === write.name).slice(0, 1)",
+    property: 'exactness',
+  },
+  {
     name: 'the human grant is not checked',
     file: 'packages/plugin-host/src/grants.ts',
     from: "if (grants.human === true && caps.human !== true) return ['human']",
