@@ -1,5 +1,5 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentInfo } from '@mishu/protocol'
 import type { SlotEntryView } from '@mishu/protocol'
 import { createMockApi } from '../src/api/mock.ts'
@@ -13,7 +13,6 @@ import { Rail } from '../src/components/Rail.tsx'
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn()
 })
-afterEach(cleanup)
 
 const SKILL_REVIEW: SlotEntryView = {
   plugin: 'skill-review',

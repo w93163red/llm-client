@@ -1,11 +1,9 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ActiveList } from '../src/components/ActiveList.tsx'
 import { Rail } from '../src/components/Rail.tsx'
 import { NOW, summary } from './fixtures.ts'
 import { applyTheme, initialTheme, nextTheme, readStoredTheme } from '../src/state/theme.ts'
-
-afterEach(cleanup)
 
 describe('ActiveList', () => {
   it('renders needs-you first, then running, then unseen, with the second line and status text', () => {

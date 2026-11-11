@@ -5,7 +5,8 @@ CONSTANTS Shells, MaxFailures, None
 
 Gens == 1..(MaxFailures + 1)
 Nodes == Shells \X Gens
-Alive == {"starting", "ready", "closing"}
+Alive == {"starting", "locked", "ready", "closing"}
+Holding == {"locked", "ready", "closing"}
 ShellUp == {"running", "stopping"}
 
 VARIABLES
@@ -56,9 +57,9 @@ Init ==
 
 Goto(s, pc) == sup' = [sup EXCEPT ![s] = pc]
 
-AfterSigterm(st) == CASE st = "starting" -> "dead"
-                      [] st = "ready"    -> "closing"
-                      [] OTHER           -> st
+AfterSigterm(st) == CASE st \in {"starting", "locked"} -> "dead"
+                      [] st = "ready"                   -> "closing"
+                      [] OTHER                          -> st
 
 ShellAcquiresLock(s) ==
     /\ shell[s] = "init"
@@ -219,8 +220,23 @@ ProbeTimesOut(n) ==
     /\ ready' = [ready EXCEPT ![n] = "err"]
     /\ UNCHANGED <<shell, sup, cancelled, lockHolder, gen, current, node, lifeline, exited>>
 
-NodeListens(n) ==
+NodeTakesLock(n) ==
     /\ node[n] = "starting"
+    /\ \A m \in Nodes : node[m] \notin Holding
+    /\ node' = [node EXCEPT ![n] = "locked"]
+    /\ UNCHANGED <<shell, sup, cancelled, lockHolder, gen, current, lifeline, exited, ready, failures>>
+
+NodeRefused(n) ==
+    /\ node[n] = "starting"
+    /\ \E m \in Nodes : node[m] \in Holding
+    /\ IF shell[n[1]] \in ShellUp
+         THEN failures < MaxFailures /\ failures' = failures + 1
+         ELSE failures' = failures
+    /\ node' = [node EXCEPT ![n] = "dead"]
+    /\ UNCHANGED <<shell, sup, cancelled, lockHolder, gen, current, lifeline, exited, ready>>
+
+NodeListens(n) ==
+    /\ node[n] = "locked"
     /\ node' = [node EXCEPT ![n] = "ready"]
     /\ UNCHANGED <<shell, sup, cancelled, lockHolder, gen, current, lifeline, exited, ready, failures>>
 
@@ -255,7 +271,8 @@ SupervisorStep(s) ==
 
 NodeStep(n) ==
     \/ WaitReaps(n) \/ ProbeAnswered(n) \/ ProbeCancelled(n) \/ ProbeTimesOut(n)
-    \/ NodeListens(n) \/ NodeCrashes(n) \/ NodeSeesLifelineEOF(n)
+    \/ NodeTakesLock(n) \/ NodeRefused(n) \/ NodeListens(n) \/ NodeCrashes(n)
+    \/ NodeSeesLifelineEOF(n)
     \/ NodeFinishesClose(n)
 
 Next == (\E s \in Shells : ShellStep(s) \/ SupervisorStep(s))
@@ -273,7 +290,8 @@ Fairness ==
         /\ WF_vars(AfterRunChecksCtx(s)) /\ WF_vars(RestartDelayOver(s))
     /\ \A n \in Nodes :
         /\ WF_vars(WaitReaps(n)) /\ WF_vars(ProbeAnswered(n))
-        /\ WF_vars(ProbeCancelled(n)) /\ WF_vars(NodeListens(n))
+        /\ WF_vars(ProbeCancelled(n)) /\ WF_vars(NodeTakesLock(n))
+        /\ WF_vars(NodeRefused(n)) /\ WF_vars(NodeListens(n))
         /\ WF_vars(NodeSeesLifelineEOF(n)) /\ WF_vars(NodeFinishesClose(n))
 
 Spec == Init /\ [][Next]_vars /\ Fairness
@@ -293,7 +311,7 @@ ProxyTargetsReadyNode ==
 
 QuitLeavesNoNode == \A s \in Shells : shell[s] = "exited" => LiveNodes({s}) = {}
 
-OneNodePerDataDir == Cardinality(LiveNodes(Shells)) <= 1
+OneServerPerDataDir == Cardinality({n \in Nodes : node[n] \in Holding}) <= 1
 
 RestartAfterDeath ==
     \A s \in Shells : \A g \in Gens :
