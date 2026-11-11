@@ -1,0 +1,16 @@
+.rail {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 60px 0 12px;
+  background-color: var(--sidebar);
+  background-image: linear-gradient(180deg, var(--sidebar-wash-top) 0, transparent 34%, transparent 64%, var(--sidebar-wash-bottom) 100%);
+  background-attachment: fixed;
+}
+.rail::after { content: ""; position: absolute; right: 0; top: 52px; bottom: 0; width: .5px; background: var(--border-l3); }
+.btn {
+  position: relative; width: 36px; height: 36px; border-radius: var(--r-md);
+  display: grid; place-items: center; color: var(--label-secondary);
+}
+.btn svg { width: 18px; height: 18px; }
+.btn:hover { background: var(--hover); color: var(--label-primary); }
+.active { background: var(--nav-active); color: var(--label-primary); }
+.sep { width: 20px; height: .5px; background: var(--border-l3); margin: 6px 0; }
+.spacer { flex: 1; }

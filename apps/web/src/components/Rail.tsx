@@ -1,0 +1,41 @@
+import { MessageSquare, Monitor, Moon, Puzzle, Search, Settings, SquareTerminal, Sun } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import { cx } from '../lib/cx.ts'
+import type { ThemePreference } from '../state/theme.ts'
+import styles from './Rail.module.css'
+
+const THEME_ICONS: Record<ThemePreference, LucideIcon> = { light: Sun, dark: Moon, system: Monitor }
+
+function RailButton({ icon: Icon, label, active = false, testId }: { icon: LucideIcon; label: string; active?: boolean; testId?: string }) {
+  return (
+    <button type="button" title={label} aria-label={label} aria-current={active ? 'page' : undefined} data-testid={testId} className={cx(styles['btn'], active && styles['active'])}>
+      <Icon />
+    </button>
+  )
+}
+
+export function Rail({ theme, onCycleTheme }: { theme: ThemePreference; onCycleTheme: () => void }) {
+  const ThemeIcon = THEME_ICONS[theme]
+  return (
+    <nav className={styles['rail']} aria-label="App">
+      <RailButton icon={MessageSquare} label="Chat" active />
+      <RailButton icon={Search} label="Search" />
+      <RailButton icon={Puzzle} label="Plugins" />
+      <div className={styles['sep']} />
+      <RailButton icon={SquareTerminal} label="Terminal" />
+      <div className={styles['spacer']} />
+      <button
+        type="button"
+        className={styles['btn']}
+        title={`Theme: ${theme}. Click to change.`}
+        aria-label={`Theme: ${theme}`}
+        data-testid="theme-toggle"
+        data-theme-preference={theme}
+        onClick={onCycleTheme}
+      >
+        <ThemeIcon />
+      </button>
+      <RailButton icon={Settings} label="Settings" />
+    </nav>
+  )
+}

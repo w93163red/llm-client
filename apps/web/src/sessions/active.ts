@@ -44,3 +44,8 @@ export function activeSubtitle(session: SessionSummary, all: readonly SessionSum
   const parent = session.parent === undefined ? undefined : all.find((candidate) => candidate.id === session.parent)
   return parent === undefined ? `${agent}, ${basename(session.cwd)}` : `${agent}, from ${parent.title}`
 }
+
+export function defaultSession(sessions: readonly SessionSummary[]): SessionSummary | null {
+  const roots = sessions.filter((session) => session.parent === undefined && session.archivedAt === null)
+  return roots.find((session) => session.status === 'running') ?? roots[0] ?? null
+}

@@ -1,4 +1,13 @@
+import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { selectApi } from './api/index.ts'
+import { App } from './components/App.tsx'
 
 const root = document.getElementById('root')
-if (root) createRoot(root).render(<div>Mishu</div>)
+if (root) {
+  createRoot(root).render(
+    <StrictMode>
+      <App api={selectApi()} />
+    </StrictMode>,
+  )
+}
