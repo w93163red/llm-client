@@ -33,6 +33,9 @@ interface Live extends Stored {
 }
 
 function firstHttpServer(servers: readonly McpServer[]): string | undefined {
+  if (servers.some((server) => !('type' in server) || server.type !== 'http')) {
+    throw RequestError.invalidParams(undefined, 'only http MCP servers are supported')
+  }
   for (const server of servers) if ('type' in server && server.type === 'http') return server.url
   return undefined
 }

@@ -49,7 +49,7 @@ describe('injection into sessions', () => {
     await host.dispose()
   })
 
-  it('offers an agent only the transports its capabilities allow', async () => {
+  it('leaves out a server whose transport the agent did not declare, which the fake agent would refuse', async () => {
     const { host, sessions } = await boot(dir)
     host.service(McpServersService)?.add(() => [{ type: 'sse', name: 'legacy', url: 'http://127.0.0.1:1/sse', headers: [] }])
     const session = await sessions.create({ agent: 'fake', cwd: '/work' })
