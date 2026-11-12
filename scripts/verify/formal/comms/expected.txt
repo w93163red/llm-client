@@ -3,6 +3,7 @@ CommsDelivery CommsDelivery NeverDeliveredTwice holds
 CommsDelivery CommsDelivery NeverDuplicated holds
 CommsDelivery CommsDelivery OldestFirst holds
 CommsDelivery CommsDelivery NeverLost holds
+CommsDelivery CommsDelivery TranscriptAgreesWithQueue holds
 CommsDelivery CommsDelivery HeldWhileWaitingOnUser holds
 CommsDelivery CommsDelivery MessageNeverAnswersPermission holds
 CommsDelivery CommsDelivery UserPromptNeverPreempted holds
@@ -11,6 +12,7 @@ CommsDelivery CommsDeliveryOpen NeverDeliveredTwice holds
 CommsDelivery CommsDeliveryOpen NeverDuplicated holds
 CommsDelivery CommsDeliveryOpen OldestFirst holds
 CommsDelivery CommsDeliveryOpen NeverLost holds
+CommsDelivery CommsDeliveryOpen TranscriptAgreesWithQueue holds
 CommsDelivery CommsDeliveryOpen HeldWhileWaitingOnUser holds
 CommsDelivery CommsDeliveryOpen MessageNeverAnswersPermission holds
 CommsDelivery CommsDeliveryOpen UserPromptNeverPreempted holds

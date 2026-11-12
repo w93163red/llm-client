@@ -112,6 +112,25 @@ async function agentReceipts(dir: string): Promise<string[]> {
 
 const userEvents = (events: readonly TranscriptEvent[]) => events.flatMap((e) => (e.kind === 'user' ? [e] : []))
 
+const REGRESSIONS: Command[][] = [
+  [
+    { op: 'breakDisk', who: 0 },
+    { op: 'send', pair: [0, 1] },
+    { op: 'reapply', awaitDispose: false },
+    { op: 'send', pair: [0, 1] },
+    { op: 'wait', ms: 6 },
+    { op: 'reapply', awaitDispose: false },
+  ],
+  [
+    { op: 'breakDisk', who: 0 },
+    { op: 'send', pair: [2, 0] },
+    { op: 'reapply', awaitDispose: false },
+    { op: 'send', pair: [0, 1] },
+    { op: 'wait', ms: 0 },
+    { op: 'reapply', awaitDispose: false },
+  ],
+]
+
 async function checkPromises(dir: string, { sessions, comms }: Stack, removed: ReadonlySet<string>, broken: ReadonlySet<string>, final: boolean): Promise<void> {
   const messages = comms.messages()
   const byId = new Map(messages.map((m) => [m.id, m]))
@@ -218,6 +237,6 @@ it('NeverDuplicated, NeverDeliveredTwice, OldestFirst, NeverLost and EveryMessag
         await rm(dir, { recursive: true, force: true })
       }
     }),
-    { numRuns, ...(seed === undefined ? {} : { seed }) },
+    { numRuns, examples: REGRESSIONS.map((script) => [script]), ...(seed === undefined ? {} : { seed }) },
   )
 }, 600_000)

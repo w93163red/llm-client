@@ -568,6 +568,15 @@ NeverLost ==
     /\ why[m] = "write-failed" => writeFailed[m]
     /\ q[m] = "delivered" => tx[m] = 1
 
+Owned(m) == (delivering /\ inflight = m) \/ oldInflight = m
+
+TranscriptAgreesWithQueue ==
+  \A m \in Msgs :
+    enabled /\ ~gone /\ mem[m] > 0 /\ ~Owned(m) =>
+      \/ q[m] = "delivered"
+      \/ q[m] = "failed" /\ writeFailed[m]
+      \/ Waiting(m) /\ cw[m] = "pending"
+
 HeldWhileWaitingOnUser ==
   \A m \in Msgs : Waiting(m) => (q[m] = "blocked" <=> status = "needs_permission")
 
