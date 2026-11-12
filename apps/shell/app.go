@@ -2,9 +2,10 @@ package main
 
 import (
 	"context"
-	"fmt"
+	_ "embed"
 	"os"
-	"sync/atomic"
+	"os/signal"
+	"syscall"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -12,43 +13,34 @@ import (
 	"github.com/w93163red/llm-client/apps/shell/internal/sessions"
 )
 
+//go:embed assets/tray-template@2x.png
+var trayIcon []byte
+
 func runWindow(f *front, signals <-chan os.Signal) error {
-	var forced atomic.Bool
 	var app *application.App
 
-	shouldQuit := func() bool {
-		if forced.Load() {
-			return true
-		}
-		url, ok := f.serverURL()
-		if !ok {
-			return true
-		}
-		busy, err := sessions.Busy(context.Background(), url)
-		if err != nil || busy == 0 {
-			return true
-		}
-		go confirmQuit(app, busy, &forced)
-		return false
+	gate := &quitGate{
+		busy: func() (int, error) {
+			url, ok := f.serverURL()
+			if !ok {
+				return 0, errNoServer
+			}
+			return sessions.Busy(context.Background(), url)
+		},
+		quit: func() { app.Quit() },
 	}
 
 	app = application.New(application.Options{
 		Name:                        "Mishu",
 		DisableDefaultSignalHandler: true,
-		ShouldQuit:                  shouldQuit,
+		ShouldQuit:                  gate.ShouldQuit,
 		OnShutdown:                  f.shutdown,
 	})
+	dialog := wailsDialog{app}
+	gate.dialog = dialog
 	app.Menu.SetApplicationMenu(application.DefaultApplicationMenu())
 
-	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name:      "main",
-		Title:     "Mishu",
-		Width:     1280,
-		Height:    820,
-		MinWidth:  480,
-		MinHeight: 360,
-		URL:       f.launchURL,
-	})
+	window := app.Window.NewWithOptions(mainWindowOptions(f.launchURL))
 	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		e.Cancel()
 		window.Hide()
@@ -59,26 +51,51 @@ func runWindow(f *front, signals <-chan os.Signal) error {
 	}
 	app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) { show() })
 
-	tray := app.SystemTray.New()
-	tray.SetLabel("Mishu")
-	menu := app.NewMenu()
-	menu.Add("Show Mishu").OnClick(func(*application.Context) { show() })
-	menu.AddSeparator()
-	menu.Add("Quit Mishu").OnClick(func(*application.Context) { app.Quit() })
-	tray.SetMenu(menu)
-	tray.OnClick(show)
+	installTray(wailsTray{app, app.SystemTray.New()}, trayIcon, trayActions{show: show, quit: app.Quit})
 
-	forceQuit := func() {
-		forced.Store(true)
-		app.Quit()
-	}
 	go func() {
 		<-signals
-		forceQuit()
+		gate.Force()
 	}()
-	go announceStartFailure(f, wailsDialog{app}, forceQuit)
+	go watchVerifySignals(app.Quit, window.Close)
+	go announceStartFailure(f, dialog, gate.Force)
 	return app.Run()
 }
+
+func watchVerifySignals(quit, closeWindow func()) {
+	triggers := make(chan os.Signal, 1)
+	signal.Notify(triggers, syscall.SIGUSR1, syscall.SIGUSR2)
+	for sig := range triggers {
+		if sig == syscall.SIGUSR1 {
+			quit()
+		} else {
+			closeWindow()
+		}
+	}
+}
+
+type wailsMenu struct{ menu *application.Menu }
+
+func (m wailsMenu) Item(label string, onClick func()) {
+	m.menu.Add(label).OnClick(func(*application.Context) { onClick() })
+}
+
+func (m wailsMenu) Separator() { m.menu.AddSeparator() }
+
+type wailsTray struct {
+	app  *application.App
+	tray *application.SystemTray
+}
+
+func (t wailsTray) SetTemplateIcon(icon []byte) { t.tray.SetTemplateIcon(icon) }
+
+func (t wailsTray) SetMenu(build func(menuBuilder)) {
+	menu := t.app.NewMenu()
+	build(wailsMenu{menu})
+	t.tray.SetMenu(menu)
+}
+
+func (t wailsTray) OnClick(handler func()) { t.tray.OnClick(handler) }
 
 type wailsDialog struct{ app *application.App }
 
@@ -90,21 +107,19 @@ func (d wailsDialog) Show(title, message string, quit func()) {
 	dialog.Show()
 }
 
-func confirmQuit(app *application.App, busy int, forced *atomic.Bool) {
-	noun := "sessions are"
-	if busy == 1 {
-		noun = "session is"
+func (d wailsDialog) Ask(q question) {
+	dialog := d.app.Dialog.Question().SetTitle(q.Title).SetMessage(q.Message)
+	for _, b := range q.Buttons {
+		button := dialog.AddButton(b.Label)
+		if b.OnClick != nil {
+			button.OnClick(b.OnClick)
+		}
+		if b.Default {
+			dialog.SetDefaultButton(button)
+		}
+		if b.Cancel {
+			dialog.SetCancelButton(button)
+		}
 	}
-	dialog := app.Dialog.Question().
-		SetTitle("Quit Mishu?").
-		SetMessage(fmt.Sprintf("%d %s still working. Quitting stops them.", busy, noun))
-	quit := dialog.AddButton("Quit")
-	quit.OnClick(func() {
-		forced.Store(true)
-		app.Quit()
-	})
-	keep := dialog.AddButton("Keep Running")
-	dialog.SetDefaultButton(keep)
-	dialog.SetCancelButton(keep)
 	dialog.Show()
 }

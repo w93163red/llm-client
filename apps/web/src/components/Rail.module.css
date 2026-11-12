@@ -14,3 +14,5 @@
 .active { background: var(--nav-active); color: var(--label-primary); }
 .sep { width: 20px; height: .5px; background: var(--border-l3); margin: 6px 0; }
 .spacer { flex: 1; }
+.dragStrip { display: none; }
+:global(:root[data-shell]) .dragStrip { display: block; position: absolute; top: 0; left: 0; right: 0; height: 52px; }

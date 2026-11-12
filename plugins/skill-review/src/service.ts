@@ -36,6 +36,7 @@ export interface SkillRow {
   readonly owner: 'agent' | 'user'
   readonly autoUpdate: boolean
   readonly lastChange: { readonly at: string; readonly summary: string; readonly session?: string } | null
+  readonly blockedIn: readonly string[]
 }
 
 export interface ReviewState {

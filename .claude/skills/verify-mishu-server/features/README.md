@@ -35,4 +35,6 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [SSE resume](./sse-resume.md) covers resuming by Last-Event-ID, the stale cursor reset, and heartbeats.
 - [Agents registry](./agents-registry.md) covers the agent list, install status and cached capabilities.
 - [Data-dir lock](./data-dir-lock.md) covers the refusal of a second server on one data dir and the release of the lock on stop and on SIGKILL.
+- [Search](./search.md) covers `GET /api/search`: English and Chinese hits with marked snippets, a two-character query through LIKE, titles, restart, rebuild after deleting `search.db`, and a removed session.
+- [Corrupt line](./corrupt-line.md) covers one damaged line in a session's event file: the session stays listed, the other events keep their seq, the line shows as an error marker, and the original file is saved.
 - [Real Codex](./real-codex.md) covers Codex through the real adapter: pong, strict mode with Allow once and Reject, the model across a restart, and Codex as the child of a handoff. It is gated by `MISHU_REAL_CODEX=1`; `MISHU_CODEX_TARGET=fake` rehearses it offline.
