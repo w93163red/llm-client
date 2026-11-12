@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { TerminalExit, TerminalInfo } from '@mishu/protocol'
 import type { TerminalConnection } from '../api/terminal.ts'
 import { useApi } from '../state/api-context.tsx'
+import { describeExit } from '../terminal/exit.ts'
 import { mountTerminal } from '../terminal/xterm.ts'
 import styles from './TerminalPanel.module.css'
 
@@ -13,11 +14,6 @@ type Link = 'connecting' | 'live' | 'lost' | 'closed'
 export interface TerminalViewProps {
   terminal: TerminalInfo
   onExit: (id: string, exit: TerminalExit) => void
-}
-
-function describeExit(exit: TerminalExit): string {
-  if (exit.signal !== null) return `Process ended by ${exit.signal}`
-  return `Process exited with code ${exit.code === null ? 'unknown' : String(exit.code)}`
 }
 
 export function TerminalView({ terminal, onExit }: TerminalViewProps) {
@@ -39,6 +35,11 @@ export function TerminalView({ terminal, onExit }: TerminalViewProps) {
     let attempts = 0
     let stopped = false
     let retry: ReturnType<typeof setTimeout> | undefined
+
+    const lose = () => {
+      setLink('lost')
+      if (attempts++ < MAX_RECONNECTS) retry = setTimeout(connect, RECONNECT_MS)
+    }
 
     const connect = () => {
       synced = false
@@ -65,8 +66,7 @@ export function TerminalView({ terminal, onExit }: TerminalViewProps) {
               setLink('closed')
               return
             }
-            setLink('lost')
-            if (attempts++ < MAX_RECONNECTS) retry = setTimeout(connect, RECONNECT_MS)
+            lose()
           },
         })
         .then((opened) => {
@@ -78,9 +78,7 @@ export function TerminalView({ terminal, onExit }: TerminalViewProps) {
           opened.resize(term.cols, term.rows)
         })
         .catch(() => {
-          if (stopped) return
-          setLink('lost')
-          if (attempts++ < MAX_RECONNECTS) retry = setTimeout(connect, RECONNECT_MS)
+          if (!stopped) lose()
         })
     }
 
@@ -100,7 +98,7 @@ export function TerminalView({ terminal, onExit }: TerminalViewProps) {
     }
   }, [api, id, onExit])
 
-  const status = exit !== null ? describeExit(exit) : link === 'lost' ? 'Connection lost, reconnecting' : link === 'closed' ? 'Terminal closed' : null
+  const status = exit !== null ? describeExit(exit, 'long') : link === 'lost' ? 'Connection lost, reconnecting' : link === 'closed' ? 'Terminal closed' : null
   return (
     <div className={styles['view']} data-testid="terminal-view" data-terminal-id={id} data-link={link}>
       <div className={styles['screen']} ref={host} />

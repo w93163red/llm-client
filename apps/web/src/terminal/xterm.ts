@@ -19,20 +19,20 @@ function prefersDark(): boolean {
   return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches
 }
 
-export function themeFor(container: HTMLElement): ITheme {
+function themeFor(container: HTMLElement): ITheme {
   const style = getComputedStyle(container)
+  const dark = prefersDark()
   return {
-    ...(prefersDark() ? DARK_ANSI : LIGHT_ANSI),
+    ...(dark ? DARK_ANSI : LIGHT_ANSI),
     background: style.backgroundColor,
     foreground: style.color,
     cursor: style.color,
-    selectionBackground: prefersDark() ? 'rgba(122, 170, 255, .35)' : 'rgba(65, 118, 230, .25)',
+    selectionBackground: dark ? 'rgba(122, 170, 255, .35)' : 'rgba(65, 118, 230, .25)',
   }
 }
 
 export interface MountedTerminal {
   readonly term: Terminal
-  fit(): void
   dispose(): void
 }
 
@@ -61,7 +61,6 @@ export function mountTerminal(container: HTMLElement, options: ITerminalOptions)
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
   return {
     term,
-    fit,
     dispose() {
       resizeObserver.disconnect()
       themeObserver.disconnect()

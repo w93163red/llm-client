@@ -46,10 +46,10 @@ let judgedFrom = 0
 const flat = () => output.slice(judgedFrom).replaceAll(/[\r\n]/g, '')
 const matched = () => options.expect === null || flat().includes(options.expect)
 
-function finish(code: number): void {
+const finish = (code: number): void => {
   const endCursor = synced === null ? null : synced.cursor + received
   const summary = { synced, endCursor, matched: matched(), exit, controls: controls.length, bytes: received }
-  writeFileSync(join(evidence ?? '', `ws-${options.name}.txt`), `${JSON.stringify(summary)}\n---\n${output}`)
+  writeFileSync(join(evidence, `ws-${options.name}.txt`), `${JSON.stringify(summary)}\n---\n${output}`)
   console.log(JSON.stringify(summary))
   process.exit(code)
 }

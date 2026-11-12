@@ -6,6 +6,7 @@ import styles from './ToolTerminal.module.css'
 const MIN_ROWS = 2
 const MAX_ROWS = 18
 const ROW_PX = 15
+const HIDE_CURSOR = '\u001b[?25l'
 
 function rowsFor(data: string): number {
   return Math.min(MAX_ROWS, Math.max(MIN_ROWS, data.split('\n').length))
@@ -27,7 +28,7 @@ export function ToolTerminal({ data }: { data: string }) {
       scrollback: 2000,
       fontSize: 11,
     })
-    view.term.write('\u001b[?25l')
+    view.term.write(HIDE_CURSOR)
     mounted.current = view
     written.current = ''
     return () => {
@@ -42,7 +43,7 @@ export function ToolTerminal({ data }: { data: string }) {
     if (data.startsWith(written.current)) view.term.write(data.slice(written.current.length))
     else {
       view.term.reset()
-      view.term.write(`\u001b[?25l${data}`)
+      view.term.write(`${HIDE_CURSOR}${data}`)
     }
     written.current = data
   }, [data])

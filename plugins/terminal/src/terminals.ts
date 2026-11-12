@@ -8,7 +8,7 @@ import type { SessionId, TerminalExit, TerminalInfo } from '@mishu/protocol'
 import { Ring } from './ring.ts'
 import type { Replay } from './ring.ts'
 
-export const TICKET_TTL_MS = 60_000
+const TICKET_TTL_MS = 60_000
 export const MAX_TERMINALS_PER_SESSION = 8
 const KILL_GRACE_MS = 1000
 
@@ -121,9 +121,9 @@ export class TerminalService {
     if (this.list(sessionId).length >= MAX_TERMINALS_PER_SESSION) {
       throw new TerminalError('conflict', `a session can have at most ${String(MAX_TERMINALS_PER_SESSION)} terminals`)
     }
-    let process: pty.IPty
+    let shell: pty.IPty
     try {
-      process = pty.spawn(this.#shell, [...this.#shellArgs], {
+      shell = pty.spawn(this.#shell, [...this.#shellArgs], {
         name: 'xterm-256color',
         cwd: session.cwd,
         env: childEnvironment(this.#env),
@@ -141,8 +141,8 @@ export class TerminalService {
       finish = resolve
     })
     const entry: Entry = {
-      info: { id, sessionId: sessionId as SessionId, cwd: session.cwd, shell: this.#shell, pid: process.pid, startedAt: new Date(this.#now()).toISOString() },
-      process,
+      info: { id, sessionId: sessionId as SessionId, cwd: session.cwd, shell: this.#shell, pid: shell.pid, startedAt: new Date(this.#now()).toISOString() },
+      process: shell,
       ring,
       listeners: new Set(),
       exited,
@@ -151,12 +151,12 @@ export class TerminalService {
       exit: undefined,
       stopped: undefined,
     }
-    process.onData((data) => {
+    shell.onData((data) => {
       const chunk = Buffer.isBuffer(data) ? data : Buffer.from(data)
       ring.append(chunk)
       for (const listener of entry.listeners) listener.onOutput(chunk)
     })
-    process.onExit(({ exitCode, signal }) => {
+    shell.onExit(({ exitCode, signal }) => {
       entry.exit = { code: exitCode, signal: signal === undefined || signal === 0 ? null : signalName(signal) }
       for (const listener of entry.listeners) listener.onExit(entry.exit)
       finish()
@@ -170,17 +170,17 @@ export class TerminalService {
   }
 
   get(id: string): TerminalInfo | undefined {
-    const entry = this.#entries.get(id as TerminalId)
-    return entry && entry.stopped === undefined ? this.#infoOf(entry) : undefined
+    const entry = this.#live(id)
+    return entry ? this.#infoOf(entry) : undefined
   }
 
   write(id: string, data: Buffer): void {
-    const entry = this.#entries.get(id as TerminalId)
+    const entry = this.#entry(id)
     if (entry && entry.exit === undefined) entry.process.write(data)
   }
 
   resize(id: string, cols: number, rows: number): void {
-    const entry = this.#entries.get(id as TerminalId)
+    const entry = this.#entry(id)
     if (!entry || entry.exit !== undefined) return
     entry.cols = cols
     entry.rows = rows
@@ -203,8 +203,8 @@ export class TerminalService {
   }
 
   attach(id: string, cursor: number | undefined, listener: TerminalListener): { replay: Replay; cursor: number; exit: TerminalExit | undefined; detach: () => void } {
-    const entry = this.#entries.get(id as TerminalId)
-    if (!entry || entry.stopped !== undefined) throw new TerminalError('not-found', `no terminal ${id}`)
+    const entry = this.#live(id)
+    if (!entry) throw new TerminalError('not-found', `no terminal ${id}`)
     const replay = entry.ring.replayFrom(cursor)
     entry.listeners.add(listener)
     return {
@@ -218,7 +218,7 @@ export class TerminalService {
   }
 
   async kill(id: string): Promise<boolean> {
-    const entry = this.#entries.get(id as TerminalId)
+    const entry = this.#entry(id)
     if (!entry) return false
     const first = entry.stopped === undefined
     entry.stopped ??= this.#stop(entry)
@@ -239,6 +239,15 @@ export class TerminalService {
     for (const [ticket, { terminal }] of this.#tickets) if (terminal === entry.info.id) this.#tickets.delete(ticket)
     await stop(entry)
     this.#entries.delete(entry.info.id)
+  }
+
+  #entry(id: string): Entry | undefined {
+    return this.#entries.get(id as TerminalId)
+  }
+
+  #live(id: string): Entry | undefined {
+    const entry = this.#entry(id)
+    return entry && entry.stopped === undefined ? entry : undefined
   }
 
   #infoOf(entry: Entry): TerminalInfo {

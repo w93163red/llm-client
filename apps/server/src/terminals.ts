@@ -53,10 +53,12 @@ export function registerTerminalRoutes(
   const sockets = new Set<WebSocket>()
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_CLIENT_FRAME_BYTES })
 
+  const rejection = (req: IncomingMessage): string | null =>
+    enabled ? loopbackRejection(req) : 'terminals are off because this server listens beyond loopback'
+
   const handle = (run: (ctx: RouteContext, res: ServerResponse) => void | Promise<void>) =>
     async (ctx: RouteContext, res: ServerResponse): Promise<void> => {
-      if (!enabled) throw new HttpError('forbidden', 'terminals are off because this server listens beyond loopback')
-      const rejected = loopbackRejection(ctx.req)
+      const rejected = rejection(ctx.req)
       if (rejected !== null) throw new HttpError('forbidden', rejected)
       try {
         await run(ctx, res)
@@ -143,7 +145,7 @@ export function registerTerminalRoutes(
         refuse(socket, '404 Not Found')
         return
       }
-      if (!enabled || loopbackRejection(req) !== null) {
+      if (rejection(req) !== null) {
         refuse(socket, '403 Forbidden')
         return
       }
@@ -151,11 +153,15 @@ export function registerTerminalRoutes(
         ticket: url.searchParams.get('ticket'),
         ...(url.searchParams.has('cursor') ? { cursor: url.searchParams.get('cursor') } : {}),
       })
-      if (!query.success || !terminals.redeemTicket(query.data.ticket, decodeURIComponent(id))) {
+      if (!query.success) {
         refuse(socket, '401 Unauthorized')
         return
       }
       const terminalId = decodeURIComponent(id)
+      if (!terminals.redeemTicket(query.data.ticket, terminalId)) {
+        refuse(socket, '401 Unauthorized')
+        return
+      }
       if (terminals.get(terminalId) === undefined) {
         refuse(socket, '404 Not Found')
         return

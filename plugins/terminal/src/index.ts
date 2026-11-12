@@ -3,9 +3,7 @@ import { defineService } from '@mishu/plugin-host'
 import type { BuiltinPlugin } from '@mishu/plugin-host'
 import { TerminalService } from './terminals.ts'
 
-export { Ring, RING_CAPACITY } from './ring.ts'
-export { MAX_TERMINALS_PER_SESSION, TerminalError, TerminalService, TICKET_TTL_MS } from './terminals.ts'
-export type { TerminalListener } from './terminals.ts'
+export { TerminalError, TerminalService } from './terminals.ts'
 
 export const TerminalsService = defineService('terminals', (value): value is TerminalService => value instanceof TerminalService)
 

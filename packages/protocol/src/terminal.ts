@@ -7,8 +7,8 @@ export type TerminalId = z.infer<typeof TerminalId>
 export const TerminalExit = z.object({ code: z.number().int().nullable(), signal: z.string().nullable() })
 export type TerminalExit = z.infer<typeof TerminalExit>
 
-export const MAX_TERMINAL_COLS = 1000
-export const MAX_TERMINAL_ROWS = 500
+const MAX_TERMINAL_COLS = 1000
+const MAX_TERMINAL_ROWS = 500
 
 const cols = z.number().int().min(2).max(MAX_TERMINAL_COLS)
 const rows = z.number().int().min(1).max(MAX_TERMINAL_ROWS)

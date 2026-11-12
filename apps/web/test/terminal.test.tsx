@@ -97,7 +97,7 @@ function toolOf(state: ConversationState): ToolBlock {
 
 describe('display terminal in a tool call', () => {
   it('accumulates the terminal chunks and the exit status in the tool block', () => {
-    expect(toolOf(stateFrom(lsEvents)).terminal).toEqual({ id: 't1', data: '\u001b[32mgreen\u001b[0m MARK\r\nsecond line\r\n', exit: { code: 0, signal: null } })
+    expect(toolOf(stateFrom(lsEvents)).terminal).toEqual({ data: '\u001b[32mgreen\u001b[0m MARK\r\nsecond line\r\n', exit: { code: 0, signal: null } })
   })
 
   it('draws the output with its colours in a read-only terminal inside the tool card, and shows the exit code', () => {

@@ -59,7 +59,7 @@ check "a foreign Origin is refused (403)" test "$(upgrade_status -H 'Origin: htt
 check "a rebinding Host is refused (403)" test "$(upgrade_status -H 'Host: rebind.example' "$MISHU_VERIFY_URL/api/terminals/$TID/connect?ticket=$(ticket "$TID")")" = 403
 check "a foreign Origin is refused over plain HTTP too (403)" test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://evil.example' "$MISHU_VERIFY_URL/api/terminals/$TID/ticket")" = 403
 
-node "$S/terminal-ws.ts" "$WS_URL/api/terminals/$TID/connect?ticket=$(ticket "$TID")" sleeper --send 'sleep 4747' --seconds 2 >/dev/null 2>&1
+ws sleeper "$TID" "" --send 'sleep 4747' --seconds 2 >/dev/null 2>&1
 check "a command is running in the shell before the terminal is closed" pgrep -f 'sleep 4747' >/dev/null
 api DELETE "/api/terminals/$TID" >/dev/null
 check "DELETE of a terminal kills the shell (pid $PID)" gone "$PID"
@@ -85,7 +85,7 @@ check "the tool.end preview holds the output without ANSI codes" jq -es '[.[]|se
 C_JSON=$(new_terminal "$SID")
 C_PID=$(jq -r .pid <<<"$C_JSON")
 C_ID=$(jq -r .id <<<"$C_JSON")
-node "$S/terminal-ws.ts" "$WS_URL/api/terminals/$C_ID/connect?ticket=$(ticket "$C_ID")" holdout --send 'trap "" HUP; sleep 5151' --seconds 2 >/dev/null 2>&1
+ws holdout "$C_ID" "" --send 'trap "" HUP; sleep 5151' --seconds 2 >/dev/null 2>&1
 HOLD_PID=
 for _ in $(seq 1 50); do
   HOLD_PID=$(pgrep -f 'sleep 5151' | head -1)

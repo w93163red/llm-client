@@ -7,7 +7,9 @@ import { IconButton } from './IconButton.tsx'
 import { TerminalView } from './TerminalView.tsx'
 import styles from './TerminalPanel.module.css'
 
-const FIRST_SIZE = { cols: 80, rows: 24 }
+const DEFAULT_SIZE = { cols: 80, rows: 24 }
+
+const messageOf = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure))
 
 export function TerminalPanel({ sessionId, onHide }: { sessionId: string; onHide: () => void }) {
   const api = useApi()
@@ -17,35 +19,34 @@ export function TerminalPanel({ sessionId, onHide }: { sessionId: string; onHide
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    let cancelled = false
-    const stale = () => cancelled
+    const unmounted = new AbortController()
     setTerminals(null)
     setActiveId(null)
     setError(null)
     api.terminals
       .list(sessionId)
       .then(async (listed) => {
-        if (stale()) return
-        const all = listed.length > 0 ? listed : [await api.terminals.create(sessionId, FIRST_SIZE)]
-        if (stale()) return
+        unmounted.signal.throwIfAborted()
+        const all = listed.length > 0 ? listed : [await api.terminals.create(sessionId, DEFAULT_SIZE)]
+        unmounted.signal.throwIfAborted()
         setTerminals(all)
         setActiveId(all[0]?.id ?? null)
       })
       .catch((failure: unknown) => {
-        if (!stale()) setError(failure instanceof Error ? failure.message : String(failure))
+        if (!unmounted.signal.aborted) setError(messageOf(failure))
       })
-    return () => { cancelled = true }
+    return () => { unmounted.abort() }
   }, [api, sessionId])
 
   const add = useCallback(() => {
     api.terminals
-      .create(sessionId, FIRST_SIZE)
+      .create(sessionId, DEFAULT_SIZE)
       .then((created) => {
         setTerminals((current) => [...(current ?? []), created])
         setActiveId(created.id)
         setError(null)
       })
-      .catch((failure: unknown) => { setError(failure instanceof Error ? failure.message : String(failure)) })
+      .catch((failure: unknown) => { setError(messageOf(failure)) })
   }, [api, sessionId])
 
   const close = useCallback((id: string) => {
@@ -56,7 +57,7 @@ export function TerminalPanel({ sessionId, onHide }: { sessionId: string; onHide
         setTerminals(rest)
         if (activeId === id) setActiveId(rest.at(-1)?.id ?? null)
       })
-      .catch((failure: unknown) => { setError(failure instanceof Error ? failure.message : String(failure)) })
+      .catch((failure: unknown) => { setError(messageOf(failure)) })
   }, [api, terminals, activeId])
 
   const markExited = useCallback((id: string, exit: TerminalExit) => {

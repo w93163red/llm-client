@@ -221,7 +221,7 @@ describe('display terminals in tool calls', () => {
     const drafts = run(mapper, [
       start,
       { sessionUpdate: 'tool_call_update', toolCallId: 't1', _meta: { terminal_output: { terminal_id: 't1', data: '\u001b[32mok\u001b[0m\r\n' } } },
-      { sessionUpdate: 'tool_call_update', toolCallId: 't1', _meta: { terminal_output_delta: { terminal_id: 't1', data: 'more' } } },
+      { sessionUpdate: 'tool_call_update', toolCallId: 't1', _meta: { terminal_output: { terminal_id: 't1', data: 'more' } } },
       {
         sessionUpdate: 'tool_call_update',
         toolCallId: 't1',

@@ -23,10 +23,9 @@ export interface ReasoningBlock {
   readonly streaming: boolean
 }
 
-export const MAX_TERMINAL_CHARS = 1_000_000
+const MAX_TERMINAL_CHARS = 1_000_000
 
 export interface TerminalOutput {
-  readonly id: string
   readonly data: string
   readonly exit: TerminalExit | null
 }
@@ -141,7 +140,7 @@ function markFailedTurn(blocks: readonly Block[], outcome: TurnOutcome): readonl
 
 function withTerminal(previous: TerminalOutput | null, update: ToolTerminal): TerminalOutput {
   const data = `${previous?.data ?? ''}${update.data ?? ''}`
-  return { id: update.id, data: data.length > MAX_TERMINAL_CHARS ? data.slice(data.length - MAX_TERMINAL_CHARS) : data, exit: update.exit ?? previous?.exit ?? null }
+  return { data: data.length > MAX_TERMINAL_CHARS ? data.slice(data.length - MAX_TERMINAL_CHARS) : data, exit: update.exit ?? previous?.exit ?? null }
 }
 
 function emptyTool(toolCallId: string, startedAt: string): ToolBlock {

@@ -40,8 +40,6 @@ export { CommsMessage, CommsMessageState, CommsMessagesResponse, CommsTeamsRespo
 export { MARK_CLOSE, MARK_OPEN, SearchGroup, SearchHit, SearchHitKind, SearchResponse, splitSnippet } from './search.ts'
 export {
   CreateTerminalRequest,
-  MAX_TERMINAL_COLS,
-  MAX_TERMINAL_ROWS,
   TerminalAttachQuery,
   TerminalClientControl,
   TerminalExit,

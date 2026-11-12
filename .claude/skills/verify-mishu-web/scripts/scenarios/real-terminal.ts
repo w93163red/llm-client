@@ -88,11 +88,9 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   await page.click('[data-testid="rail-terminal"]')
   await page.waitForSelector('[data-testid="terminal-view"][data-link="live"]', 15000)
   await waitScreen(`MARK-42 CWD=${info.workspace}`, 'the replayed marker')
-  check('reopening the panel after a reload replays the earlier output', true)
   check('the reload attached to the same terminal, not a new one', (await terminalsOf(session.id)).length === 1 && (await page.count('[data-testid="terminal-tab"]')) === 1)
   await typeLine('echo "AFTER-$((1+2))"')
   await waitScreen(/AFTER-3(?!\d)/, 'live output after the reload')
-  check('the terminal is live again after the reload', true)
   await shot('after-reload')
 
   await page.click('[data-testid="terminal-new"]')

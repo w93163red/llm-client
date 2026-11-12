@@ -1,5 +1,7 @@
 import { TerminalInfo, TerminalServerControl, TerminalsResponse, TerminalTicketResponse } from '@mishu/protocol'
 import type { CreateTerminalRequest, TerminalExit } from '@mishu/protocol'
+import { parseJson } from './transport.ts'
+import type { Transport } from './transport.ts'
 
 export interface TerminalHandlers {
   onOutput(bytes: Uint8Array): void
@@ -21,17 +23,7 @@ export interface TerminalApi {
   connect(terminalId: string, cursor: number | undefined, handlers: TerminalHandlers): Promise<TerminalConnection>
 }
 
-export type Send = (path: string, method: 'GET' | 'POST' | 'DELETE', body?: unknown) => Promise<unknown>
-
 const NORMAL_CLOSE = 1000
-
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return null
-  }
-}
 
 function socketUrl(terminalId: string, ticket: string, cursor: number | undefined): string {
   const url = new URL(`/api/terminals/${encodeURIComponent(terminalId)}/connect`, window.location.href)
@@ -41,7 +33,7 @@ function socketUrl(terminalId: string, ticket: string, cursor: number | undefine
   return url.toString()
 }
 
-export function createHttpTerminalApi(send: Send): TerminalApi {
+export function createHttpTerminalApi(send: Transport): TerminalApi {
   const sessionPath = (id: string) => `/api/sessions/${encodeURIComponent(id)}/terminals`
   return {
     list: async (sessionId) => TerminalsResponse.parse(await send(sessionPath(sessionId), 'GET')).terminals,

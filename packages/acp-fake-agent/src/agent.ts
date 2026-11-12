@@ -314,17 +314,16 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
 
   async function terminalFlow(client: AgentContext, sessionId: string): Promise<void> {
     const toolCallId = `t-${randomUUID()}`
-    const terminal_id = toolCallId
     const rawInput = { command: 'ls --color' }
+    const meta = terminalOutput ? { _meta: { terminal_info: { terminal_id: toolCallId } } } : {}
+    await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId, title: 'Run ls', kind: 'execute', status: 'in_progress', rawInput, ...meta }, true)
     if (!terminalOutput) {
-      await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId, title: 'Run ls', kind: 'execute', status: 'in_progress', rawInput }, true)
       await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', rawOutput: 'TERMINAL-MARKER plain' }, true)
       return
     }
-    await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId, title: 'Run ls', kind: 'execute', status: 'in_progress', rawInput, _meta: { terminal_info: { terminal_id } } }, true)
-    await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, _meta: { terminal_output: { terminal_id, data: '\u001b[32mTERMINAL-MARKER\u001b[0m first\r\n' } } }, true)
-    await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, _meta: { terminal_output: { terminal_id, data: '\u001b[31mred line\u001b[0m\r\n' } } }, true)
-    await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', content: [{ type: 'terminal', terminalId: terminal_id }], _meta: { terminal_exit: { terminal_id, exit_code: 0, signal: null } } }, true)
+    await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, _meta: { terminal_output: { terminal_id: toolCallId, data: '\u001b[32mTERMINAL-MARKER\u001b[0m first\r\n' } } }, true)
+    await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, _meta: { terminal_output: { terminal_id: toolCallId, data: '\u001b[31mred line\u001b[0m\r\n' } } }, true)
+    await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', content: [{ type: 'terminal', terminalId: toolCallId }], _meta: { terminal_exit: { terminal_id: toolCallId, exit_code: 0, signal: null } } }, true)
   }
 
   async function toolFlow(client: AgentContext, sessionId: string, tool: string, args: Record<string, unknown>, signal: AbortSignal): Promise<StopReason> {

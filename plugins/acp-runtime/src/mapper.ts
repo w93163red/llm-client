@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from 'node:util'
 import type { SessionUpdate, ToolCallContent, ToolCallUpdate } from '@agentclientprotocol/sdk'
 import type { EventDraft, ImageAttachment, StopReason, ToolContent, ToolKind, ToolStatus, ToolTerminal, TranscriptEvent } from '@mishu/protocol'
 import { PREVIEW_LIMIT, previewOutput } from './preview.ts'
@@ -82,12 +83,6 @@ function outputOf(update: { rawOutput?: unknown; content?: readonly ToolCallCont
   return text.length > 0 ? text.join('\n') : undefined
 }
 
-const ANSI_SEQUENCE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;?]*[ -/]*[@-~]`, 'g')
-
-function stripAnsi(text: string): string {
-  return text.replace(ANSI_SEQUENCE, '')
-}
-
 function keepTerminalText(tool: OpenTool, data: string | undefined): void {
   if (data === undefined) return
   tool.terminalLength += data.length
@@ -99,10 +94,10 @@ function recordField(source: Record<string, unknown>, key: string): Record<strin
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : undefined
 }
 
-export function terminalOf(meta: Record<string, unknown> | null | undefined): ToolTerminal | undefined {
+function terminalOf(meta: Record<string, unknown> | null | undefined): ToolTerminal | undefined {
   if (!meta) return undefined
   const info = recordField(meta, 'terminal_info')
-  const output = recordField(meta, 'terminal_output') ?? recordField(meta, 'terminal_output_delta')
+  const output = recordField(meta, 'terminal_output')
   const exit = recordField(meta, 'terminal_exit')
   const id = [info, output, exit].map((part) => part?.['terminal_id']).find((value): value is string => typeof value === 'string' && value !== '')
   if (id === undefined) return undefined
@@ -280,10 +275,14 @@ export class UpdateMapper {
     return drafts
   }
 
+  #openTool(status: ToolStatus, output: string): OpenTool {
+    return { startedAt: this.#now(), status, output, terminalOutput: '', terminalLength: 0 }
+  }
+
   #toolCall(update: Extract<SessionUpdate, { sessionUpdate: 'tool_call' }>): EventDraft[] {
     const { toolCallId } = update
     if (this.#replay?.known.toolCallIds.has(toolCallId) || this.#open.has(toolCallId) || this.#ended.has(toolCallId)) return []
-    const tool: OpenTool = { startedAt: this.#now(), status: update.status ?? 'pending', output: outputOf(update) ?? '', terminalOutput: '', terminalLength: 0 }
+    const tool = this.#openTool(update.status ?? 'pending', outputOf(update) ?? '')
     this.#open.set(toolCallId, tool)
     const drafts: EventDraft[] = [
       { kind: 'tool.start', toolCallId, title: update.title, toolKind: update.kind ?? 'other', rawInput: update.rawInput },
@@ -307,7 +306,7 @@ export class UpdateMapper {
     let tool = this.#open.get(toolCallId)
     if (tool === undefined) {
       const kind: ToolKind = update.kind ?? 'other'
-      tool = { startedAt: this.#now(), status: 'pending', output: '', terminalOutput: '', terminalLength: 0 }
+      tool = this.#openTool('pending', '')
       this.#open.set(toolCallId, tool)
       drafts.push({ kind: 'tool.start', toolCallId, title: update.title ?? toolCallId, toolKind: kind, rawInput: update.rawInput })
     }
@@ -333,8 +332,10 @@ export class UpdateMapper {
 
   #end(toolCallId: string, tool: OpenTool, ok: boolean): EventDraft {
     this.#ended.add(toolCallId)
-    const shown = tool.output === '' && tool.terminalLength > 0 ? { output: stripAnsi(tool.terminalOutput), fullOutputLength: tool.terminalLength } : previewOutput(tool.output)
-    const { output, fullOutputLength } = shown
+    const { output, fullOutputLength } =
+      tool.output === '' && tool.terminalLength > 0
+        ? { output: stripVTControlCharacters(tool.terminalOutput), fullOutputLength: tool.terminalLength }
+        : previewOutput(tool.output)
     return { kind: 'tool.end', toolCallId, ok, output, fullOutputLength, durationMs: this.#now() - tool.startedAt }
   }
 }

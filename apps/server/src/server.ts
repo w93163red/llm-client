@@ -15,8 +15,8 @@ import {
   PromptRequest,
   SetConfigRequest,
 } from '@mishu/protocol'
-import { TerminalsService } from '@mishu/terminal'
 import { AutoUpdateRequest, ReviewSettingsPatch, SkillReviewError, SkillReviewKey } from '@mishu/skill-review'
+import { TerminalsService } from '@mishu/terminal'
 import type { AgentsResponse, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, SearchResponse, SessionsResponse, SlotResponse } from '@mishu/protocol'
 import { builtins } from './builtins.ts'
 import { acquireDataDirLock } from './data-dir-lock.ts'
@@ -27,7 +27,6 @@ import { SearchIndex } from './search/search-index.ts'
 import { serveEvents } from './sse.ts'
 import { serveStatic } from './static.ts'
 import { registerTerminalRoutes } from './terminals.ts'
-import type { TerminalRoutes } from './terminals.ts'
 
 export interface MishuServerOptions {
   readonly dataDir: string
@@ -111,7 +110,7 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     sendJson(res, 201, await sessions.create(request))
   })
   const terminalService = pluginHost.service(TerminalsService)
-  const terminalRoutes: TerminalRoutes | undefined = terminalService
+  const terminalRoutes = terminalService
     ? registerTerminalRoutes(router, { terminals: terminalService, sessions, enabled: isLoopbackBind(options.host) })
     : undefined
   router.add('POST', '/api/sessions/:id/prompt', async ({ req, params }, res) => {

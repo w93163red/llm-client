@@ -2,6 +2,7 @@ import { AgentsResponse, ApiError, CommsMessagesResponse, CommsTeamsResponse, Im
 import { createHttpSkillReviewApi } from './skill-review.ts'
 import { createHttpTerminalApi } from './terminal.ts'
 import type { TerminalApi } from './terminal.ts'
+import { parseJson } from './transport.ts'
 import type { SkillReviewApi } from './skill-review.ts'
 import type { AgentInfo, ApiErrorCode, CommsMessage, CreateSessionRequest, PermissionAnswerRequest, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
 
@@ -44,14 +45,6 @@ export class ApiRequestError extends Error {
 }
 
 const JSON_HEADERS = { 'content-type': 'application/json' }
-
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return null
-  }
-}
 
 async function send(path: string, method: 'GET' | 'POST' | 'DELETE', body?: unknown, signal?: AbortSignal): Promise<unknown> {
   return read(path, method, await fetch(path, {

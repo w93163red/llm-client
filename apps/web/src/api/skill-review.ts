@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { Transport } from './transport.ts'
 
 export const RunStyle = z.enum(['inline', 'fork'])
 export type RunStyle = z.infer<typeof RunStyle>
@@ -58,8 +59,6 @@ export interface SkillReviewApi {
   skills(): Promise<SkillRow[]>
   setAutoUpdate(name: string, autoUpdate: boolean): Promise<SkillRow>
 }
-
-export type Transport = (path: string, method: 'GET' | 'POST', body?: unknown) => Promise<unknown>
 
 const BASE = '/api/skill-review'
 
