@@ -65,8 +65,6 @@ async function saveCopy(path: string): Promise<string> {
   }
 }
 
-// A damaged line is replaced in place by a marker that takes its seq, so no seq a client may hold moves and
-// the log stays gap-free. The copy comes first: a failed copy leaves the file as it was.
 async function recoverEvents(path: string, createdAt: string): Promise<Recovered> {
   let bytes: Buffer
   try {
