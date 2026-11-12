@@ -7,8 +7,8 @@ export const LOGIN_ENV_TIMEOUT_MS = 10_000
 const FALLBACK_SHELLS: readonly string[] = ['/bin/zsh', '/bin/bash']
 const MAX_OUTPUT = 4 * 1024 * 1024
 
-// An rc file can skip its slow parts when it sees the first variable. The other three stop oh-my-zsh
-// from updating itself or starting tmux while the probe waits on it (sindresorhus/shell-env).
+// The last three stop oh-my-zsh from updating itself or starting tmux while the probe waits on it
+// (sindresorhus/shell-env).
 const PROBE_ENV: Readonly<Record<string, string>> = {
   MISHU_RESOLVING_ENVIRONMENT: '1',
   DISABLE_AUTO_UPDATE: 'true',
