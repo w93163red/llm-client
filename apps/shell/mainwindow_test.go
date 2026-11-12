@@ -48,11 +48,11 @@ func TestReopenShowsAndFocusesTheWindowAndLaterLoadsKeepItShown(t *testing.T) {
 func TestThePageIsToldTheFullscreenStateItself(t *testing.T) {
 	var sent []string
 	state := true
-	link := pageLink{run: func(js string) { sent = append(sent, js) }, fullscreen: func() bool { return state }}
+	link := fullscreenNotice{run: func(js string) { sent = append(sent, js) }, fullscreen: func() bool { return state }}
 
-	link.Sync()
+	link.TellFullscreen()
 	state = false
-	link.Sync()
+	link.TellFullscreen()
 
 	want := []string{
 		`window.dispatchEvent(new CustomEvent("mishu:window",{detail:{fullscreen:true}}))`,

@@ -40,12 +40,11 @@ func (v *visibility) PageLoaded() bool {
 	return true
 }
 
-// The page cannot tell native full screen from a large window, so the shell tells it.
-type pageLink struct {
+type fullscreenNotice struct {
 	run        func(js string)
 	fullscreen func() bool
 }
 
-func (p pageLink) Sync() {
+func (p fullscreenNotice) TellFullscreen() {
 	p.run(fmt.Sprintf(`window.dispatchEvent(new CustomEvent("mishu:window",{detail:{fullscreen:%t}}))`, p.fullscreen()))
 }

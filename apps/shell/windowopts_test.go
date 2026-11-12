@@ -49,6 +49,6 @@ func TestMainWindowKeepsItsSizeAndPage(t *testing.T) {
 		t.Errorf("URL = %q", opts.URL)
 	}
 	if !opts.Hidden {
-		t.Error("Hidden = false, want true: Wails would show the window on every finished navigation, even after the user closed it")
+		t.Error("Hidden = false, want true")
 	}
 }

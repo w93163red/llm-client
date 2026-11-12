@@ -49,8 +49,7 @@ cp "$DATA/shell.log" "$VERIFY_EVID/shell.log" 2>/dev/null || true
 
 stop_app
 
-REAL_NODE=$(command -v node)
-start_app early --env MISHU_NODE="$SKILL_DIR/scripts/slow-node.sh" --env MISHU_VERIFY_REAL_NODE="$REAL_NODE" --env MISHU_VERIFY_NODE_DELAY=4
+start_app_slow_node early 4
 check "hide-on-close, early: the first page loaded and the window is shown" wait_until 20 at_least page_loads shown=true 1
 kill -USR2 "$APP_PID"
 check "hide-on-close, early: the main window leaves the on-screen list" wait_until 10 window_hidden

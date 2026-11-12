@@ -87,6 +87,12 @@ start_app() {
   APP_PID=$(jq -r .pid "$DATA/shell-state.json" 2>/dev/null || echo 0)
 }
 
+start_app_slow_node() {
+  local label=$1 delay=$2
+  shift 2
+  start_app "$label" --env MISHU_NODE="$SKILL_DIR/scripts/slow-node.sh" --env MISHU_VERIFY_REAL_NODE="$(command -v node)" --env MISHU_VERIFY_NODE_DELAY="$delay" "$@"
+}
+
 app_is_ours() { ps -o command= -p "$APP_PID" 2>/dev/null | grep -q 'Mishu.app/Contents/MacOS/Mishu'; }
 
 stop_app() {
@@ -96,9 +102,9 @@ stop_app() {
   [ -z "${SCRATCH:-}" ] || rm -rf "$SCRATCH"
 }
 
-main_window() { winlist "$APP_PID" | awk '$2 == 0 && $3 >= 480 && $4 >= 360 { found = 1 } END { exit !found }'; }
-
 main_frame() { winlist "$APP_PID" | awk '$2 == 0 && $3 >= 480 && $4 >= 360 { print $3, $4; exit }'; }
+
+main_window() { [ -n "$(main_frame)" ]; }
 
 frame_settled() {
   local first second
@@ -124,12 +130,11 @@ ask_report() {
   local before
   before=$(report_count)
   poke report
-  wait_until 10 bash -c "[ \"\$(grep -c 'msg=\"page report\"' '$DATA/shell.log')\" -gt $before ]"
+  wait_until 10 at_least report_count "" $((before + 1))
 }
 
 report_field() { last_report | jq -r ".$1"; }
 
-# Wails logs each message it handles at debug level, which the app turns on only under MISHU_VERIFY_HOOKS.
 wails_message_count() { grep -c "DBG handleWindowMessage: Processing wails message message=$1\$" "$VERIFY_EVID/$APP_LABEL.stderr"; }
 
 page_loads() { grep -c "msg=\"page loaded\" $1\$" "$DATA/shell.log"; }

@@ -7,7 +7,6 @@ need curl jq osascript go
 begin_run bridge
 trap stop_app EXIT
 
-REAL_NODE=$(command -v node)
 page_is_the_app() { ask_report && [ "$(report_field shell)" = macos ] && [ -n "$(report_field sidebarPadLeft)" ]; }
 
 start_app bridge --env MISHU_VERIFY_HOOKS=1
@@ -32,14 +31,12 @@ poke gesture
 frame_changed() { [ "$(main_frame)" != "$W0 $H0" ] && [ -n "$(main_frame)" ]; }
 check "bridge: a double click on the title row reaches Wails (wails:drag:doubleclick logged)" wait_until 10 at_least wails_message_count wails:drag:doubleclick $((DBL0 + 1))
 check "bridge: and Wails zooms the window (CoreGraphics bounds change)" wait_until 10 frame_changed
-read -r W1 H1 < <(main_frame)
-echo "frame after the double click: $W1 x $H1" | tee -a "$VERIFY_EVID/drive.log"
+echo "frame after the double click: $(main_frame | sed 's/ / x /')" | tee -a "$VERIFY_EVID/drive.log"
 check "bridge: the zoomed frame has settled" wait_until 15 frame_settled
 poke gesture
 check "bridge: a second double click is delivered too" wait_until 10 at_least wails_message_count wails:drag:doubleclick $((DBL0 + 2))
 echo "frame after the second double click: $(main_frame)" | tee -a "$VERIFY_EVID/drive.log"
 
-# Wails ignores a drag in full screen, so a press without a native mouse event starts nothing.
 poke fullscreen
 in_fullscreen() { ask_report && [ "$(report_field fullscreen)" = true ]; }
 check "bridge: entering full screen reaches the page through Wails' window event and ExecJS" wait_until 15 in_fullscreen
@@ -58,10 +55,9 @@ out_of_fullscreen() { ask_report && [ "$(report_field fullscreen)" = false ]; }
 check "bridge: leaving full screen reaches the page" wait_until 15 out_of_fullscreen
 check "bridge: the 22px comes back on exit" test "$(report_field sidebarPadLeft)" = 22px
 cp "$DATA/shell.log" "$VERIFY_EVID/shell.log"
-quit_app
 stop_app
 
-start_app late --env MISHU_VERIFY_HOOKS=1 --env MISHU_NODE="$SKILL_DIR/scripts/slow-node.sh" --env MISHU_VERIFY_REAL_NODE="$REAL_NODE" --env MISHU_VERIFY_NODE_DELAY=6
+start_app_slow_node late 6 --env MISHU_VERIFY_HOOKS=1
 check "bridge, late page: the main window is on screen" wait_until 20 main_window
 poke fullscreen
 late_page_in_fullscreen() { ask_report && [ "$(report_field shell)" = macos ] && [ "$(report_field fullscreen)" = true ] && [ "$(report_field sidebarPadLeft)" = 10px ]; }

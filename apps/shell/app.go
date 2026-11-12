@@ -47,26 +47,26 @@ func runWindow(f *front, signals <-chan os.Signal) error {
 	app.Menu.SetApplicationMenu(application.DefaultApplicationMenu())
 
 	window := app.Window.NewWithOptions(mainWindowOptions(f.launchURL))
-	shown := &visibility{
+	windowVisibility := &visibility{
 		hide:  func() { window.Hide() },
 		show:  func() { window.Show() },
 		focus: window.Focus,
 	}
 	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		e.Cancel()
-		shown.Hide()
+		windowVisibility.Hide()
 	})
 	window.OnWindowEvent(events.Mac.WebViewDidFinishNavigation, func(*application.WindowEvent) {
-		f.log.Info("page loaded", "shown", shown.PageLoaded())
+		f.log.Info("page loaded", "shown", windowVisibility.PageLoaded())
 	})
-	app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) { shown.Show() })
+	app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) { windowVisibility.Show() })
 
-	link := pageLink{run: window.ExecJS, fullscreen: window.IsFullscreen}
-	window.OnWindowEvent(events.Common.WindowFullscreen, func(*application.WindowEvent) { link.Sync() })
-	window.OnWindowEvent(events.Common.WindowUnFullscreen, func(*application.WindowEvent) { link.Sync() })
-	window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) { link.Sync() })
+	link := fullscreenNotice{run: window.ExecJS, fullscreen: window.IsFullscreen}
+	window.OnWindowEvent(events.Common.WindowFullscreen, func(*application.WindowEvent) { link.TellFullscreen() })
+	window.OnWindowEvent(events.Common.WindowUnFullscreen, func(*application.WindowEvent) { link.TellFullscreen() })
+	window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) { link.TellFullscreen() })
 
-	installTray(wailsTray{app, app.SystemTray.New()}, trayIcon, trayActions{show: shown.Show, quit: app.Quit})
+	installTray(wailsTray{app, app.SystemTray.New()}, trayIcon, trayActions{show: windowVisibility.Show, quit: app.Quit})
 
 	go func() {
 		<-signals
