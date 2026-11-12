@@ -1,12 +1,13 @@
 import { existsSync } from 'node:fs'
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { describeLoginEnv, mergeLoginEnv, parseProbeOutput, probeArgs, resolveLoginEnv } from '../src/login-env.ts'
 
 const NODE = '/opt/mishu node/bin/node'
 const MARK = 'abc123'
+const FISH = ['/opt/homebrew/bin/fish', '/usr/local/bin/fish', '/usr/bin/fish'].find((path) => existsSync(path))
 
 let dir = ''
 beforeEach(async () => {
@@ -152,6 +153,19 @@ describe('resolveLoginEnv with a real zsh', () => {
     expect(result.env['FROM_BASH_PROFILE']).toBe('bash-value')
   })
 
+  it.skipIf(FISH === undefined)('reads fish, which keeps its variables in config.fish', async () => {
+    const home = join(dir, 'home')
+    await mkdir(join(home, '.config', 'fish'), { recursive: true })
+    await mkdir(join(home, 'fishbin'))
+    await writeFile(join(home, '.config', 'fish', 'config.fish'), 'echo "fish banner {x}"\nset -gx FROM_FISH fish-value\nfish_add_path -g $HOME/fishbin\n')
+
+    const result = await resolveLoginEnv({ PATH: '/usr/bin:/bin', HOME: home }, { shell: FISH as string, fallbackShells: [] })
+
+    expect(result.shell).toBe(FISH)
+    expect(result.env['FROM_FISH']).toBe('fish-value')
+    expect(result.env['PATH']?.split(':')).toContain(join(home, 'fishbin'))
+  })
+
   it.skipIf(!existsSync('/bin/tcsh'))('reads tcsh, which takes -ic and no -l', async () => {
     const home = join(dir, 'home')
     await mkdir(home)
@@ -161,6 +175,21 @@ describe('resolveLoginEnv with a real zsh', () => {
 
     expect(result.shell).toBe('/bin/tcsh')
     expect(result.env['FROM_TCSHRC']).toBe('tcsh-value')
+  })
+})
+
+describe('which shell it asks', () => {
+  it('asks the SHELL of the environment it was given', async () => {
+    const result = await resolveLoginEnv({ PATH: '/usr/bin:/bin', SHELL: '/bin/bash' }, { fallbackShells: [] })
+
+    expect(result.shell).toBe('/bin/bash')
+  })
+
+  it('asks the shell of the account when the environment has no SHELL, as a Finder launch has none', async () => {
+    const result = await resolveLoginEnv({ PATH: '/usr/bin:/bin' }, { fallbackShells: [] })
+
+    expect(result.shell).toBe(userInfo().shell)
+    expect(result.env['SHELL']).toBe(userInfo().shell)
   })
 })
 
@@ -183,14 +212,14 @@ describe('resolveLoginEnv when the shell misbehaves', () => {
   })
 
   it('spends one timeout across the shell and its fallbacks', async () => {
-    const fails = await script('fails', 'exit 2')
+    const fails = await script('fails', 'sleep 0.5\nexit 2')
     const slow = await script('slow', 'sleep 60')
 
-    const result = await resolveLoginEnv(inherited, { shell: fails, timeoutMs: 600, fallbackShells: [slow] })
+    const result = await resolveLoginEnv(inherited, { shell: fails, timeoutMs: 700, fallbackShells: [slow] })
 
     expect(result.failure).toBe('timeout')
-    expect(result.ms).toBeGreaterThanOrEqual(600)
-    expect(result.ms).toBeLessThan(3000)
+    expect(result.ms).toBeGreaterThanOrEqual(700)
+    expect(result.ms).toBeLessThan(1100)
   })
 
   it('uses the inherited environment when the shell prints no environment', async () => {
@@ -220,13 +249,16 @@ describe('resolveLoginEnv when the shell misbehaves', () => {
   })
 
   it('does not wait for a daemon that the rc file left holding the pipe open', async () => {
-    const shell = await script('leaves-daemon', 'eval "$4"\nsleep 3 &\nexit 0')
+    const pidFile = join(dir, 'daemon.pid')
+    const shell = await script('leaves-daemon', `eval "$4"\nsleep 8 &\necho $! > '${pidFile}'\nexit 0`)
 
     const started = Date.now()
     const result = await resolveLoginEnv(inherited, { shell, timeoutMs: 20_000, fallbackShells: [] })
 
     expect(result.failure).toBeUndefined()
-    expect(Date.now() - started).toBeLessThan(5000)
+    expect(Date.now() - started).toBeLessThan(3000)
+    await expect.poll(() => existsSync(pidFile), { timeout: 3000 }).toBe(true)
+    process.kill(Number((await readFile(pidFile, 'utf8')).trim()), 'SIGKILL')
   })
 
   it('tries the fallback shells when the user shell cannot run the probe, like a non-POSIX shell', async () => {

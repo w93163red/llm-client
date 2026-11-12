@@ -39,7 +39,7 @@ Then open Mishu as usual. Do this only for a DMG you got from someone you trust.
 
 Mishu drives coding agents. It does not ship them.
 
-- Claude Code and Codex: pick one in the agent list when you start a session. Mishu downloads the matching adapter once, shows progress in the list, and shows the error there if the download fails. Click the agent again to retry. This needs an internet connection the first time. If you already have the `claude` or `codex` command installed (in your PATH, `~/.local/bin`, `~/.claude/local`, `~/.bun/bin`, `~/.npm-global/bin`, `/opt/homebrew/bin` or `/usr/local/bin`), Mishu uses it and skips the large download. Sign in to the agent the way you normally do, for example `claude` or `codex login` in Terminal. Mishu does not manage your logins.
+- Claude Code and Codex: pick one in the agent list when you start a session. Mishu downloads the matching adapter once, shows progress in the list, and shows the error there if the download fails. Click the agent again to retry. This needs an internet connection the first time. If you already have the `claude` or `codex` command installed (in the PATH your login shell sets up, which Mishu reads once at start by running `$SHELL -ilc`, so nvm, fnm, asdf, Homebrew and variables from `.zprofile` or `.zshrc` count; or in `~/.local/bin`, `~/.claude/local`, `~/.bun/bin`, `~/.npm-global/bin`, `/opt/homebrew/bin` or `/usr/local/bin`), Mishu uses it and skips the large download. Sign in to the agent the way you normally do, for example `claude` or `codex login` in Terminal. Mishu does not manage your logins.
 - OpenCode and DeepSeek Harness: install their commands yourself. Mishu finds them in the folders above.
 
 ## Where your files live
