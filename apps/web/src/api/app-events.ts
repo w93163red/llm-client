@@ -54,7 +54,7 @@ export function createAppEvents(topics: readonly string[], open: () => EventSour
     source = current
     for (const topic of topics) attach(current, topic)
     current.addEventListener('error', () => {
-      
+      for (const subscriber of subscribers) subscriber.problem(UNREACHABLE)
       if (current.readyState !== current.CLOSED) return
       current.close()
       if (source === current) source = null
