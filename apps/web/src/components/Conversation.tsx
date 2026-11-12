@@ -5,6 +5,7 @@ import { ApprovalCard } from './ApprovalCard.tsx'
 import { Composer } from './Composer.tsx'
 import type { ChildLink } from './ToolRow.tsx'
 import { Transcript } from './Transcript.tsx'
+import type { TranscriptJump } from './Transcript.tsx'
 import styles from './Conversation.module.css'
 
 export interface ConversationProps {
@@ -17,14 +18,15 @@ export interface ConversationProps {
   onSend: (text: string) => Promise<void>
   onStop: () => void
   onAnswer: (requestId: string, kind: PermissionOptionKind) => Promise<void>
+  jump?: TranscriptJump | undefined
 }
 
-export function Conversation({ session, state, now, childOf, reviews, onOpenShells, onSend, onStop, onAnswer }: ConversationProps) {
+export function Conversation({ session, state, now, childOf, reviews, onOpenShells, onSend, onStop, onAnswer, jump }: ConversationProps) {
   const permission = state.permissions[0]
   const tool = permission?.toolCallId == null ? undefined : state.blocks.find((block) => block.type === 'tool' && block.toolCallId === permission.toolCallId)
   return (
     <>
-      <Transcript state={state} agent={session.agent} now={now} childOf={childOf} reviews={reviews} onOpenShells={onOpenShells} />
+      <Transcript state={state} agent={session.agent} now={now} childOf={childOf} reviews={reviews} onOpenShells={onOpenShells} jump={jump} />
       <div className={styles['foot']}>
         <div className={styles['fade']} />
         <div className={styles['inner']}>
