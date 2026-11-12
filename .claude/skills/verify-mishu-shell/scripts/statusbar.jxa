@@ -1,0 +1,10 @@
+ObjC.import('CoreGraphics')
+
+function run() {
+  const info = $.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, $.kCGNullWindowID)
+  const windows = ObjC.deepUnwrap(ObjC.castRefToObject(info))
+  return windows
+    .filter((w) => w.kCGWindowLayer === 25 && w.kCGWindowBounds.Y === 0)
+    .map((w) => `${w.kCGWindowNumber} ${w.kCGWindowLayer} ${Math.round(w.kCGWindowBounds.Width)} ${Math.round(w.kCGWindowBounds.Height)}`)
+    .join('\n')
+}

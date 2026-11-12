@@ -1,5 +1,6 @@
-import { appendFile, mkdir, readdir, readFile, rename, truncate, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { constants } from 'node:fs'
+import { appendFile, copyFile, mkdir, readdir, readFile, rename, truncate, writeFile } from 'node:fs/promises'
+import { basename, join } from 'node:path'
 import { Session, TranscriptEvent } from '@mishu/protocol'
 import type { EventDraft } from '@mishu/protocol'
 
@@ -25,35 +26,76 @@ function parseStoredSession(raw: unknown): Session {
   throw new Error(`not a current session file: ${parsed.error.issues.map((issue) => `${issue.path.join('.') || 'file'}: ${issue.message}`).join('; ')}`)
 }
 
-function parseEvents(text: string, path: string): TranscriptEvent[] {
-  const events: TranscriptEvent[] = []
-  for (const [index, line] of text.split('\n').entries()) {
-    if (line === '') continue
-    let json: unknown
-    try {
-      json = JSON.parse(line)
-    } catch {
-      throw new Error(`${path}:${String(index + 1)} is not valid JSON`)
-    }
-    const parsed = TranscriptEvent.safeParse(json)
-    if (!parsed.success) throw new Error(`${path}:${String(index + 1)}: ${parsed.error.issues[0]?.message ?? 'invalid event'}`)
-    events.push(parsed.data)
+function parseEventLine(line: string): TranscriptEvent | undefined {
+  let json: unknown
+  try {
+    json = JSON.parse(line)
+  } catch {
+    return undefined
   }
-  return events
+  const parsed = TranscriptEvent.safeParse(json)
+  return parsed.success ? parsed.data : undefined
 }
 
-async function recoverEvents(path: string): Promise<TranscriptEvent[]> {
+interface Recovered {
+  readonly events: TranscriptEvent[]
+  readonly repair?: { readonly lines: readonly number[]; readonly backup: string }
+}
+
+function damagedLineMarker(seq: number, ts: string, line: number, backup: string): TranscriptEvent {
+  return TranscriptEvent.parse({
+    kind: 'error',
+    source: 'app',
+    seq,
+    ts,
+    message: `Line ${String(line)} of this conversation's saved log was damaged and could not be read. It was skipped and every other event was kept. The original file is saved as ${basename(backup)}.`,
+  })
+}
+
+async function saveCopy(path: string): Promise<string> {
+  const stamp = new Date().toISOString().replace(/[-:.]/g, '')
+  for (let attempt = 1; ; attempt++) {
+    const backup = `${path}.corrupt-${stamp}${attempt === 1 ? '' : `-${String(attempt)}`}`
+    try {
+      await copyFile(path, backup, constants.COPYFILE_EXCL)
+      return backup
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error
+    }
+  }
+}
+
+async function recoverEvents(path: string, createdAt: string): Promise<Recovered> {
   let bytes: Buffer
   try {
     bytes = await readFile(path)
   } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return []
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return { events: [] }
     throw error
   }
   const end = bytes.lastIndexOf('\n') + 1
-  const events = parseEvents(bytes.toString('utf8', 0, end), path)
-  if (end < bytes.length) await truncate(path, end)
-  return events
+  const rows = bytes
+    .toString('utf8', 0, end)
+    .split('\n')
+    .map((line, index) => ({ line, number: index + 1 }))
+    .filter((row) => row.line !== '')
+    .map((row) => ({ ...row, event: parseEventLine(row.line) }))
+  const damaged = rows.filter((row) => row.event === undefined).map((row) => row.number)
+  if (damaged.length === 0) {
+    if (end < bytes.length) await truncate(path, end)
+    return { events: rows.flatMap((row) => (row.event ? [row.event] : [])) }
+  }
+  const backup = await saveCopy(path)
+  const events: TranscriptEvent[] = []
+  const kept: string[] = []
+  for (const row of rows) {
+    const event = row.event ?? damagedLineMarker((events.at(-1)?.seq ?? 0) + 1, events.at(-1)?.ts ?? createdAt, row.number, backup)
+    events.push(event)
+    kept.push(row.event ? row.line : JSON.stringify(event))
+  }
+  await writeFile(`${path}.tmp`, kept.map((line) => `${line}\n`).join(''))
+  await rename(`${path}.tmp`, path)
+  return { events, repair: { lines: damaged, backup } }
 }
 
 export class SessionStore {
@@ -76,8 +118,9 @@ export class SessionStore {
       const path = join(store.#dir, name)
       try {
         const session = parseStoredSession(JSON.parse(await readFile(path, 'utf8')))
-        const events = await recoverEvents(store.#eventsPath(session.id))
+        const { events, repair } = await recoverEvents(store.#eventsPath(session.id), session.createdAt)
         store.#entries.set(session.id, { session, events, listeners: new Set() })
+        if (repair) onProblem(`repaired ${store.#eventsPath(session.id)}: line ${repair.lines.join(', ')} could not be read and was replaced by a marker; the original is saved as ${repair.backup}`)
       } catch (error) {
         onProblem(`skipped ${path}: ${error instanceof Error ? error.message : String(error)}`)
       }
