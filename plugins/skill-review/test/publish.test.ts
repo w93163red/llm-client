@@ -1,0 +1,137 @@
+import { chmod, lstat, mkdir, readlink, rm, symlink, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { occupiedFolders, publish, skillNames } from '../src/publish.ts'
+import { removeDir, tempDir, writeText } from './helpers.ts'
+
+const dirs: string[] = []
+
+afterEach(async () => {
+  for (const dir of dirs.splice(0)) {
+    await chmod(join(dir, 'locked'), 0o755).catch(() => undefined)
+    await removeDir(dir)
+  }
+})
+
+async function setup() {
+  const dir = await tempDir()
+  dirs.push(dir)
+  const library = join(dir, 'library')
+  return { dir, library, claude: join(dir, 'claude', 'skills'), agents: join(dir, 'agents', 'skills') }
+}
+
+const skill = (library: string, name: string) => writeText(join(library, name, 'SKILL.md'), `---\nname: ${name}\n---\nbody\n`)
+
+describe('publish', () => {
+  it('links every library skill into each folder and creates the folders', async () => {
+    const { library, claude, agents } = await setup()
+    await skill(library, 'alpha')
+    await skill(library, 'beta')
+
+    const result = await publish(library, [claude, agents])
+
+    expect(result).toEqual({ occupied: [], unwritable: [] })
+    for (const folder of [claude, agents]) {
+      expect(await readlink(join(folder, 'alpha'))).toBe(join(library, 'alpha'))
+      expect(await readlink(join(folder, 'beta'))).toBe(join(library, 'beta'))
+    }
+  })
+
+  it('ignores a library folder with no SKILL.md and a hidden folder', async () => {
+    const { library, claude } = await setup()
+    await skill(library, 'alpha')
+    await writeText(join(library, 'notes', 'readme.md'), 'x')
+    await skill(library, '.trash')
+
+    await publish(library, [claude])
+
+    expect(await skillNames(library)).toEqual(['alpha'])
+    await expect(lstat(join(claude, 'notes'))).rejects.toThrow('ENOENT')
+    await expect(lstat(join(claude, '.trash'))).rejects.toThrow('ENOENT')
+  })
+
+  it('changes nothing on a second run', async () => {
+    const { library, claude } = await setup()
+    await skill(library, 'alpha')
+    await publish(library, [claude])
+    const before = (await lstat(join(claude, 'alpha'))).ino
+
+    const second = await publish(library, [claude])
+
+    expect(second).toEqual({ occupied: [], unwritable: [] })
+    expect((await lstat(join(claude, 'alpha'))).ino).toBe(before)
+  })
+
+  it('leaves a real folder or a link elsewhere under the same name alone and reports both', async () => {
+    const { dir, library, claude, agents } = await setup()
+    await skill(library, 'alpha')
+    await skill(library, 'beta')
+    await writeText(join(claude, 'alpha', 'SKILL.md'), 'mine')
+    await mkdir(agents, { recursive: true })
+    await writeText(join(dir, 'elsewhere', 'SKILL.md'), 'theirs')
+    await symlink(join(dir, 'elsewhere'), join(agents, 'beta'), 'dir')
+
+    const result = await publish(library, [claude, agents])
+
+    expect(result.occupied).toEqual([
+      { folder: claude, skill: 'alpha' },
+      { folder: agents, skill: 'beta' },
+    ])
+    expect((await lstat(join(claude, 'alpha'))).isSymbolicLink()).toBe(false)
+    expect(await readlink(join(agents, 'beta'))).toBe(join(dir, 'elsewhere'))
+    expect(await readlink(join(claude, 'beta'))).toBe(join(library, 'beta'))
+    expect(await occupiedFolders(library, [claude, agents])).toEqual(result.occupied)
+  })
+
+  it('removes the link of a skill that left the library and keeps links and folders it does not own', async () => {
+    const { dir, library, claude } = await setup()
+    await skill(library, 'alpha')
+    await skill(library, 'beta')
+    await publish(library, [claude])
+    await writeText(join(dir, 'elsewhere', 'SKILL.md'), 'theirs')
+    await symlink(join(dir, 'elsewhere'), join(claude, 'foreign'), 'dir')
+    await writeText(join(claude, 'mine', 'SKILL.md'), 'mine')
+    await rm(join(library, 'beta'), { recursive: true })
+
+    await publish(library, [claude])
+
+    await expect(lstat(join(claude, 'beta'))).rejects.toThrow('ENOENT')
+    expect(await readlink(join(claude, 'alpha'))).toBe(join(library, 'alpha'))
+    expect(await readlink(join(claude, 'foreign'))).toBe(join(dir, 'elsewhere'))
+    expect((await lstat(join(claude, 'mine'))).isDirectory()).toBe(true)
+  })
+
+  it('does nothing for a folder that is the library itself', async () => {
+    const { library } = await setup()
+    await skill(library, 'alpha')
+
+    expect(await publish(library, [library])).toEqual({ occupied: [], unwritable: [] })
+    expect(await skillNames(library)).toEqual(['alpha'])
+  })
+
+  it('reports a folder it cannot write to and still serves the others', async () => {
+    const { dir, library, agents } = await setup()
+    await skill(library, 'alpha')
+    await mkdir(join(dir, 'locked'))
+    await chmod(join(dir, 'locked'), 0o500)
+    const locked = join(dir, 'locked', 'skills')
+
+    const result = await publish(library, [locked, agents])
+
+    expect(result.unwritable).toHaveLength(1)
+    expect(result.unwritable[0]?.folder).toBe(locked)
+    expect(await readlink(join(agents, 'alpha'))).toBe(join(library, 'alpha'))
+  })
+
+  it('picks the skill up again when the same skill returns to the library', async () => {
+    const { dir, library, claude } = await setup()
+    await skill(library, 'alpha')
+    await publish(library, [claude])
+    await rm(join(library, 'alpha'), { recursive: true })
+    await writeFile(join(dir, 'unrelated'), 'x')
+    await skill(library, 'alpha')
+
+    expect(await publish(library, [claude])).toEqual({ occupied: [], unwritable: [] })
+    expect(await readlink(join(claude, 'alpha'))).toBe(join(library, 'alpha'))
+  })
+})

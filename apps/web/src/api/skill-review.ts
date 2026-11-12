@@ -14,6 +14,7 @@ export const ReviewSettings = z.object({
   bodyLimit: z.number().int(),
   refsLimit: z.number().int(),
   library: z.string(),
+  publishTo: z.array(z.string()),
   prompt: z.string(),
 })
 export type ReviewSettings = z.infer<typeof ReviewSettings>
@@ -41,6 +42,7 @@ export const SkillRow = z.object({
   owner: z.enum(['agent', 'user']),
   autoUpdate: z.boolean(),
   lastChange: z.object({ at: z.string(), summary: z.string(), session: z.string().optional() }).nullable(),
+  blockedIn: z.array(z.string()),
 })
 export type SkillRow = z.infer<typeof SkillRow>
 
