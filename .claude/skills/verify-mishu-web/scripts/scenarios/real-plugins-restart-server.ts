@@ -14,7 +14,7 @@ async function reached(count: () => number, n: number): Promise<boolean> {
 }
 
 export const run: Scenario = async ({ page, run: info, shot, check }) => {
-  await withShellStandIn(info, 'restart-server', 2500, async (front) => {
+  await withShellStandIn(info, 'restart-server', 8000, async (front) => {
     const folder = join(info.workspace, 'hangs-apply')
     rmSync(folder, { recursive: true, force: true })
     cpSync(fixtureDir(info, 'hangs-apply'), folder, { recursive: true })

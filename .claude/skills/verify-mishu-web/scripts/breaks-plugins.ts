@@ -39,7 +39,7 @@ const BREAKS: readonly Break[] = [
   { name: 'the crash-loop offer is never shown', file: PAGE, from: '{value?.crashLoop !== undefined && (', to: '{false && (', mode: 'mock', scenario: 'plugins-safe-mode' },
   { name: 'Start in safe mode does nothing', file: PAGE, from: "onClick={() => { void run('safe-mode', () => plugins.setSafeMode(true)) }}", to: 'onClick={() => undefined}', mode: 'real', scenario: 'real-plugins-safe-mode', ownServer: true },
   { name: 'Start anyway sends no confirmation', file: PAGE, from: 'plugins[verb](plugin.name, confirmHung)', to: 'plugins[verb](plugin.name, false)', mode: 'real', scenario: 'real-plugins-hung', ownServer: true },
-  { name: 'a failed row hides the unfinished-start warning', file: PAGE, from: '{plugin.hungAttempts > 0 && <div', to: '{false && <div', mode: 'real', scenario: 'real-plugins-hung', ownServer: true },
+  { name: 'a failed row hides the unfinished-start warning', file: PAGE, from: '{plugin.hungAttempts > 0 && (', to: '{false && (', mode: 'real', scenario: 'real-plugins-hung', ownServer: true },
   { name: 'the dialog does not say a second copy would run', file: PAGE, from: 'and a new start runs a second copy next to it.', to: 'and a new start is fine.', mode: 'mock', scenario: 'plugins-safe-mode' },
 ]
 
