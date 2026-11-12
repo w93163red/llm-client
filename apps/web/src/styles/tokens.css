@@ -32,6 +32,8 @@
   --hover: light-dark(rgba(38, 49, 72, .06), rgba(255, 255, 255, .08));
   --active: light-dark(rgba(38, 49, 72, .10), rgba(255, 255, 255, .14));
   --hover-accent: light-dark(rgba(38, 49, 72, .14), rgba(255, 255, 255, .24));
+  --field-fill: light-dark(rgba(38, 49, 72, .06), rgba(255, 255, 255, .07));
+  --focus-halo: color-mix(in srgb, var(--business) 25%, transparent);
   --hover-solid: light-dark(#f1f3f5, #353638);
   --hover-danger: light-dark(rgba(236, 19, 19, .05), rgba(242, 90, 90, .15));
 
