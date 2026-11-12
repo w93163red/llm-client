@@ -5,7 +5,7 @@ A user chooses Codex on the welcome screen, optionally switches on `Ask before e
 ## Sub-features
 
 - `pong` starts a Codex session with `reply with the single word pong` and sees `pong` as assistant text.
-- `strict-toggle` is the `Ask before edits` chip (`data-testid="strict-toggle"`, `aria-pressed`). It shows only for an agent whose registry strict mode is a session mode, and it sends that mode as `agentMode` when the session is created.
+- `strict-toggle` is the `Ask before edits` switch row in the new-session settings popover (`data-testid="strict-toggle"`, `aria-checked`). It shows only for an agent whose registry strict mode is a session mode, and it sends that mode as `agentMode` when the session is created.
 - `allow` starts in strict mode, asks for a shell write, sees `[data-testid="approval-card"]`, clicks `permission-allow_once`, and finds the file on disk and the tool row `completed`.
 - `reject` does the same with `permission-reject_once`: the file is absent, every `tool-row` is `completed` or `failed`, at least one is `failed`, and the composer is back.
 

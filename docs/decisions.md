@@ -1848,6 +1848,67 @@ Branch `plugin-manager-3`, cut from main at 4561557. It closes the "Not done" li
 - The folders agents load skills from (`publishTo`) are not watched, so a same-name skill added there by hand shows up in the "blocked" notes only at the next change.
 - `npm run dev` and a plain `npm run start` cannot restart themselves; the page says so.
 
+## Composer-settings workstream
+
+Branch `composer-settings`, cut from main at 1124903. The user asked: "聊天框下方的空间的那些具体设置，可以用一个设置来代替，不要全部展示". The composer showed one chip per ACP config option (`ConfigChips`), and the new-session bar had an agent chip and an Ask-before-edits chip. This workstream replaces them with one settings control and a popover, in both places.
+
+### Prior art read
+- Zed, `crates/agent_ui/src/config_options.rs` at zed-industries/zed `8e474e1` (read with `gh api`). One button per option, labelled with the current value only (truncated at 32 graphemes), a searchable picker from `PICKER_THRESHOLD = 5` values. Borrowed: the value as the label, the threshold of five. Not borrowed: one button per option, which is what the user asked to remove.
+- opencode, `packages/app/src/composer/composer.tsx` and `model-label.ts` at anomalyco/opencode `f179e6e`. The composer has one model chip whose label is the model name and which opens a dialog. Borrowed: a summary label on the control that names the model.
+- Codex CLI, `codex-rs/tui/src/chatwidget/model_popups.rs` line 676 and the snapshot `codex_tui__chatwidget__tests__advanced_only_reasoning_selection_popup.snap` at openai/codex `4490060`. "Select Model and Effort", then a second step "Select Reasoning Level for <model>" with the footer "enter select · esc back". Borrowed: a drill-in per option, and Escape going back one step before it closes.
+- Claude Code desktop, https://code.claude.com/docs/en/desktop.md. It puts the environment, project folder, permission mode and model in a row under the prompt box, as separate controls, with effort nested under the model picker in the earlier layout, and a shortcut for each menu. Borrowed: model and effort belong in the summary together.
+- Cursor: searched cursor.com and the forum. No page describes the composer controls (the help page puts the model picker at the top of the chat panel), and the forum and guides call mode and model separate pickers. Nothing was borrowed.
+- Codex app: https://learn.chatgpt.com/docs/features (the redirect of developers.openai.com/codex/app/features) does not describe the composer controls. Nothing was borrowed.
+- None of the five folds every option into one popover. The user's request is the reason for it. The popover is built from the Codex TUI's drill-in and the Zed and opencode value label.
+
+### Decisions
+| # | Decision | Why | Alternative |
+|---|---|---|---|
+| CS1 | One control `config-settings` replaces the chips. Its label is the value of the option with category `model` and of the option with category `thought_level`, joined with ` · ` (`fake-fast · Medium`), or `Settings` when the agent has neither. No control for an agent without options. `settingsSummary` finds both by category (the rule of `terminals-images-config.md`), never by id. | Zed and opencode show the current value on the control, and the model is the choice a user most wants to see. Claude desktop nests effort under the model. | Show a count or a bare icon (hides the model). |
+| CS2 | The popover lists every option as a row in the agent's order (name, current value, a chevron). A select row drills into its list of values, with the existing search from five values (Zed `PICKER_THRESHOLD`) and group headings. A boolean is a switch row that flips in place. A pick goes back to the rows and keeps the popover open. | The Codex TUI drill-in keeps the popover small for a long model list. Staying open lets a user change the model, then the effort that depends on it, without reopening. | Show every value of every option at once (too long with nine Codex models). Close after a pick (a second open for the effort). |
+| CS3 | Keyboard. The popover is a `dialog`. On open, focus goes to the first row, or to the search box, or to the current value of a list. ArrowDown and ArrowUp move between rows and wrap. Escape goes back from a list, and closes from the rows, with focus returned to the control. A press outside closes it. | Codex TUI "esc back". Returning focus to the trigger is the dialog rule of WAI-ARIA authoring practices. | Escape always closes. |
+| CS4 | The new-session bar gets the same control, label `<agent>` or `<agent> · Ask first`, with the popover below it. Its rows are `Agent` (drills into the existing agent list with its install states, unchanged) and the `Ask before edits` switch for an agent whose strict mode is a session mode. `agent-picker` and `strict-toggle` stay as test ids, now on the rows. | The brief names the agent menu and ask-first chip. Both live in one `SettingsPopover` with `SettingsRow`, `SettingsSwitchRow` and `SettingsBack`, so the two screens cannot drift. | Keep the agent chip and fold only ask-first in (leaves two controls). |
+| CS5 | The disabled state is as it was. Nothing disabled a chip while a turn runs: a chip was disabled only when the page had no way to change options (`onChange` missing) or its own change was pending. The control is disabled in the first case, and a row is disabled in the second. A refused change still shows `Could not change <name>: <reason>` in the composer. | The brief says "disabled while a turn runs, as today". Today there is no such state, and changing the model during a turn is accepted by the agents, so adding one would be new behaviour. | Disable the control while `running`. |
+| CS6 | Persist and restore are untouched. The popover only calls `onConfig`, the server saves what the agent confirmed and restores in the agent's order. `agent-config` passes twice on one launch. | The three rules of `terminals-images-config.md` live in `acp-runtime`, not in the control. | - |
+| CS7 | `ConfigChips.tsx` and its stylesheet are deleted, not kept beside the new component. The tests, scenarios and handles that named `config-chip-<id>` now use `config-settings`, `config-row-<id>`, `config-current-<id>`. | Migrate callers and delete the legacy component in one change. | - |
+
+### Log
+| Unit | Result |
+|---|---|
+| Web unit tests | `config-settings.test.tsx` (15 tests: summary, rows in order, pick, return to rows, switch, failure, search and groups, no options, disabled states, four keyboard tests, summary helper, the composer through the mock), `new-session.test.tsx` and `new-session-attach.test.tsx` through the popover |
+| Break by hand | 25 breaks, one at a time, each restored in a `finally` (lock, clean-tree check before and after). 23 RED on the first run. Two were GREEN: group headings dropped (the test read only `aria-label`; it now reads the heading text) and an agent pick that stays on the list (the test sat in the wrong file; a new test covers it). Both RED after the fix. Four were scenario breaks (`composer-settings`, `agent-config`), caught by the named check, none by a timeout |
+| Web scenarios | real run with the fake Codex: `agent-config` (twice on one launch), `composer-settings` (new, light and dark), `real-welcome`, `real-pong`, `welcome-attach`, `attachments`, `real-reload` |
+
+## Flat-sidebar workstream
+
+Branch `flat-sidebar`, cut from main at 1124903. The user asked why the sidebar search field and the Agent bridge card were "recessed" ("凹进去的效果"). Both came from the first shell commit a479155 as a `bg-layer-1` fill with an `inset 0 0 0 .5px` ring over the sidebar wash, and no earlier decision row gives a reason for it. This section flattens both.
+
+### Prior art (sources read this session)
+
+- Apple HIG, Search fields (`https://developer.apple.com/design/human-interface-guidelines/search-fields`, read from Apple's JSON feed of the page): a search field "displays a Search icon, a Clear button, and placeholder text"; "Include search at the top of the sidebar when filtering content or navigation there"; use placeholder text to show what can be searched. The affordance is icon and placeholder, nothing about a recessed well.
+- Apple HIG, Sidebars (`https://developer.apple.com/design/human-interface-guidelines/sidebars`, same feed): sidebars "can float above content"; "Avoid putting critical information or actions at the bottom of a sidebar", because people move windows so that the bottom edge is hidden. So the bridge status is a quiet row, not a card that asks for attention.
+- shadcn/ui sidebar, `apps/v4/registry/new-york-v4/ui/sidebar.tsx` at dd41d19e (`https://github.com/shadcn-ui/ui`): `SidebarInput` is `h-8 w-full bg-background shadow-none`, so the search field is a flat 32px fill with no shadow; `SidebarFooter` is `flex flex-col gap-2 p-2` with no card, and footer items use the same row classes as menu items. Borrowed: no ring at rest, row-shaped footer.
+- shadcn/ui `input.tsx` at the same commit: `focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50`. A 3px translucent ring appears on focus only.
+- opencode `packages/ui/src/components/text-field.css` at f179e6e5 (`https://github.com/anomalyco/opencode`): on `:focus-within` the wrapper gets `0 0 0 3px color-mix(in srgb, <focus colour> 25%, transparent)` plus `0 0 0 1px <focus colour>`. Borrowed: the 1px ring plus a 25% halo, written as two outset shadows.
+- Zed `crates/ui_input/src/input_field.rs` at 8e474e15 (`https://github.com/zed-industries/zed`): the border switches to `border_focused` when the editor holds focus. Same idea, the focus colour is the only change.
+- GitHub Desktop `app/styles/ui/_filter-list.scss` (`https://github.com/desktop/desktop`): the filter field sits in a plain margin row above its list, with no card around it. Read, nothing borrowed beyond the placement.
+
+### Decisions
+
+| ID | Decision | Why | Rejected |
+|---|---|---|---|
+| FS1 | The search field is a flat fill (`--field-fill`, a 6% ink tint in light mode and a 7% white tint in dark) with no ring at rest. Focus draws a 1px `--business` ring and a 3px halo (`--focus-halo`, 25% of `--business`), and the icon darkens one step. Height, margin and radius are unchanged, so no row moves. | The fill is translucent, so the sidebar wash shows through and the field sits in the layer instead of under it. The ring at rest was the recess. The focus ring is the one clear signal, as in shadcn and opencode. | A solid `--bg-layer-1` fill without a ring: a white slab on the grey sidebar still reads as a card. A border at rest: it keeps a visible outline around an idle control. |
+| FS2 | The bridge card becomes a status row: no fill, no ring, no radius. A 0.5px `--border-l2` hairline above it separates it from the Active list. It is one line: a 16px Network icon in the same column as the folder icons, "Agent bridge" with the status dot, and "N agents available" at the right in tertiary label colour. The 28px icon tile is gone. | A footer item that has the same icon column and text size as the rows reads as part of the list (shadcn `SidebarFooter`). The two-line card with a tile was the second well. The row is 32px high, 44px less than the card, which gives the session list more room. | Keeping the card with a lighter fill: still a recessed or raised box. No separator: the row then touches the last Active row. |
+| FS3 | Two tokens added to `tokens.css`: `--field-fill` and `--focus-halo`. Nothing existing changed. | Other owners add tokens in parallel; additive tokens cannot conflict in meaning. | Reusing `--hover` for the fill: its meaning is "pointer is over a row", and a later retune of hover would move the field. |
+| FS4 | A new web scenario `flat-sidebar` checks the computed styles in light and dark: the search field has a non-transparent fill, no `inset` shadow and `none` at rest, an accent ring on focus, and the icon and placeholder remain; the bridge row has no background and no shadow and still reads "Agent bridge" and "N agents available". It also saves sidebar crops at 2x. | The user complaint is about computed paint, so the check reads computed paint. The break script is by hand, see the log. | A pixel diff against a golden image: it breaks on every font or wash change. |
+
+### Log
+| Time | Unit | Result |
+|---|---|---|
+| | Before | `flat-sidebar` run against the old CSS: 8 checks red (inset ring on the search field and on the bridge card, the white layer fill on the bridge card, and in each theme the ring check on focus). Shots in `.work/verify-evidence/flat-sidebar/before/`. |
+| | After | 14 of 14 checks pass in light and dark. Shots in `.work/verify-evidence/flat-sidebar/after/`. |
+| | Break by hand | Focus shadow set to `none`: the two focus checks go red. Fill set to `transparent`: the two fill checks go red. An inset ring and a layer fill put back on the bridge row: the background and shadow checks go red in both themes. Each file was restored after its break. |
+
 ## Folder-picker workstream
 
 Branch `folder-picker`, cut from main at 1124903. The user asked for a way to browse for the folder of a new session ("文件夹那里支持用户browser"). Before this the New session screen had only a text field for an absolute path. Goal for the user: Browse opens the native macOS folder panel inside the Mishu app and an in-page folder browser in a plain browser, folders of earlier sessions are one click away, and typing a path still works.

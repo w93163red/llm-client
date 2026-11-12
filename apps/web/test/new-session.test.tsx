@@ -19,6 +19,11 @@ function stubApi(over: Partial<Api> = {}): Api {
   }
 }
 
+async function openAgentList() {
+  fireEvent.click(await screen.findByTestId('session-settings'))
+  fireEvent.click(screen.getByTestId('agent-picker'))
+}
+
 describe('newSessionDefaults', () => {
   it('takes the agent and folder of the most recently updated session when that agent is installed', () => {
     const older = summary('a', 'A', 'idle', { agent: 'claude', updatedAgo: 500 })
@@ -62,10 +67,12 @@ describe('NewSession', () => {
     await screen.findByText('Codex')
     fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '/work/app' } })
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'edit it' } })
-    const toggle = screen.getByTestId('strict-toggle')
-    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(screen.getByTestId('session-settings'))
+    const toggle = screen.getByRole('switch', { name: 'Ask before edits' })
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
     fireEvent.click(toggle)
-    expect(toggle.getAttribute('aria-pressed')).toBe('true')
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByTestId('session-settings').textContent).toContain('Codex · Ask first')
     fireEvent.click(screen.getByTestId('start-button'))
 
     await waitFor(() => { expect(createSession).toHaveBeenCalledOnce() })
@@ -76,20 +83,35 @@ describe('NewSession', () => {
     const opencode = AgentInfo.parse({ id: 'fake', command: 'fake', args: [], envDropPatterns: [], strictMode: { via: 'agent-config' }, installed: true })
     render(<NewSession api={stubApi({ listAgents: () => Promise.resolve([opencode]) })} sessions={[]} onCreated={() => undefined} />)
 
-    await screen.findByTestId('agent-picker')
+    fireEvent.click(await screen.findByTestId('session-settings'))
+    expect(screen.getByTestId('agent-picker')).toBeTruthy()
     expect(screen.queryByTestId('strict-toggle')).toBeNull()
   })
 
   it('lists an agent that is not installed as disabled with the reason, and does not select it', async () => {
     render(<NewSession api={stubApi()} sessions={[]} onCreated={() => undefined} />)
-    fireEvent.click(await screen.findByTestId('agent-picker'))
+    await openAgentList()
 
     const option = screen.getByTestId('agent-option-codex')
     expect(option.textContent).toContain('Not installed')
     expect(option.textContent).toContain('codex-acp is not installed on this machine')
     expect(option.getAttribute('aria-disabled')).toBe('true')
     fireEvent.click(option)
-    expect(screen.getByTestId('agent-picker').textContent).toContain('Claude Code')
+    expect(screen.getByTestId('session-settings').textContent).toContain('Claude Code')
+  })
+
+  it('goes back to the rows after an installed agent is picked, and the control names it', async () => {
+    const createSession = vi.fn<Api['createSession']>(() => Promise.resolve(summary('s9', 'New session', 'idle')))
+    const strictCodex = AgentInfo.parse({ id: 'codex', command: 'codex-acp', args: [], envDropPatterns: [], strictMode: { via: 'session-mode', modeId: 'read-only' }, installed: true })
+    render(<NewSession api={stubApi({ createSession, listAgents: () => Promise.resolve([agent('claude', true), strictCodex]) })} sessions={[]} onCreated={() => undefined} />)
+
+    await openAgentList()
+    fireEvent.click(screen.getByTestId('agent-option-codex'))
+
+    expect(screen.queryByTestId('agent-option-codex')).toBeNull()
+    expect(screen.getByTestId('agent-current').textContent).toBe('Codex')
+    expect(screen.getByRole('switch', { name: 'Ask before edits' })).toBeTruthy()
+    expect(screen.getByTestId('session-settings').textContent).toContain('Codex')
   })
 
   it('keeps the text and shows the server message when creating the session fails', async () => {
@@ -153,7 +175,7 @@ describe('installing an agent from the picker', () => {
     })
     render(<NewSession api={stubApi({ listAgents: () => Promise.resolve(current), installAgent })} sessions={[]} onCreated={() => undefined} />)
 
-    fireEvent.click(await screen.findByTestId('agent-picker'))
+    await openAgentList()
     expect(screen.getByTestId('agent-option-codex').textContent).toContain('Click to install it')
     fireEvent.click(screen.getByTestId('agent-option-codex'))
 
@@ -169,7 +191,7 @@ describe('installing an agent from the picker', () => {
     const installAgent = vi.fn<Api['installAgent']>(() => Promise.resolve([claude, managed({ state: 'installing', progress: 'again' })]))
     render(<NewSession api={stubApi({ listAgents: () => Promise.resolve([claude, managed({ state: 'failed', error: 'npm error 404 Not Found' })]), installAgent })} sessions={[]} onCreated={() => undefined} />)
 
-    fireEvent.click(await screen.findByTestId('agent-picker'))
+    await openAgentList()
     const option = screen.getByTestId('agent-option-codex')
     expect(option.textContent).toContain('Install failed')
     expect(option.querySelector('[role=alert]')?.textContent).toBe('Install failed. npm error 404 Not Found')
@@ -180,7 +202,7 @@ describe('installing an agent from the picker', () => {
   it('shows the server refusal when the install cannot start', async () => {
     const installAgent = vi.fn<Api['installAgent']>(() => Promise.reject(new Error('codex is not installed by Mishu')))
     render(<NewSession api={stubApi({ listAgents: () => Promise.resolve([claude, managed({ state: 'missing' })]), installAgent })} sessions={[]} onCreated={() => undefined} />)
-    fireEvent.click(await screen.findByTestId('agent-picker'))
+    await openAgentList()
     fireEvent.click(screen.getByTestId('agent-option-codex'))
     await screen.findByText('codex is not installed by Mishu')
   })

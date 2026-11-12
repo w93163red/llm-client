@@ -57,12 +57,53 @@ export interface NewSessionForm {
   strict?: boolean
 }
 
+const SETTINGS_POPOVERS = '[data-testid="config-popover"], [data-testid="session-popover"]'
+
+export async function closeSettings(page: Page): Promise<void> {
+  for (let attempt = 0; attempt < 3 && (await page.count(SETTINGS_POPOVERS)) > 0; attempt++) {
+    await page.pressChord('Escape', 'Escape', 27, 0)
+  }
+  await page.waitFor(`document.querySelector('${SETTINGS_POPOVERS}') === null`)
+}
+
+async function openSettings(page: Page, trigger: string, popover: string): Promise<void> {
+  if ((await page.count(popover)) > 0) return
+  await page.click(`[data-testid="${trigger}"]`)
+  await page.waitForSelector(popover)
+}
+
+export const openNewSessionSettings = (page: Page) => openSettings(page, 'session-settings', '[data-testid="session-popover"]')
+
+export const openConfigSettings = (page: Page) => openSettings(page, 'config-settings', '[data-testid="config-popover"]')
+
+export async function chooseConfig(page: Page, id: string, value: string): Promise<void> {
+  await openConfigSettings(page)
+  if ((await page.count(`[data-testid="config-menu-${id}"]`)) === 0) await page.click(`[data-testid="config-row-${id}"]`)
+  await page.click(`[data-testid="config-value-${value}"]`)
+}
+
+export async function pickAgentInSettings(page: Page, agent: string): Promise<void> {
+  await openNewSessionSettings(page)
+  if ((await page.count('[data-testid="agent-option-' + agent + '"]')) === 0) await page.click('[data-testid="agent-picker"]')
+  await page.click(`[data-testid="agent-option-${agent}"]`)
+}
+
+export async function configValues(page: Page, ids: readonly string[]): Promise<(string | null)[]> {
+  await openConfigSettings(page)
+  if ((await page.count('[data-testid="settings-back"]')) > 0) await page.click('[data-testid="settings-back"]')
+  return page.eval<(string | null)[]>(`${JSON.stringify(ids)}.map((id) => {
+    const row = document.querySelector('[data-testid="config-row-' + id + '"]')
+    if (row === null) return null
+    return row.getAttribute('role') === 'switch' ? (row.getAttribute('aria-checked') === 'true' ? 'On' : 'Off') : row.querySelector('[data-testid="config-current-' + id + '"]').textContent.trim()
+  })`)
+}
+
 export async function pickWelcomeAgent(page: Page, { agent, folder }: { agent?: string | undefined; folder?: string | undefined }): Promise<void> {
   await page.waitForSelector('[data-testid="new-session"]')
-  await page.waitFor('document.querySelector("[data-testid=agent-picker]").textContent.trim() !== "No agent available"')
+  await page.waitFor('document.querySelector("[data-testid=session-settings]").textContent.trim() !== "No agent available"')
   if (agent !== undefined) {
-    await page.click('[data-testid="agent-picker"]')
-    await page.click(`[data-testid="agent-option-${agent}"]`)
+    await pickAgentInSettings(page, agent)
+    await closeSettings(page)
   }
   if (folder !== undefined) {
     await page.replaceText('input[aria-label="Folder"]', folder)
@@ -75,7 +116,11 @@ export const sessionIdOf = (page: Page): Promise<string> => page.eval<string>(SE
 
 export async function startSessionFromWelcome({ page, message, folder, agent, strict }: NewSessionForm): Promise<void> {
   await pickWelcomeAgent(page, { agent, folder })
-  if (strict === true) await page.click('[data-testid="strict-toggle"]')
+  if (strict === true) {
+    await openNewSessionSettings(page)
+    await page.click('[data-testid="strict-toggle"]')
+    await closeSettings(page)
+  }
   await page.type('textarea[aria-label="Message"]', message)
   await page.waitFor('!document.querySelector("[data-testid=start-button]").disabled')
   await page.click('[data-testid="start-button"]')

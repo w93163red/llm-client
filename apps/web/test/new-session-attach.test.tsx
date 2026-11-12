@@ -108,6 +108,7 @@ describe('attaching an image on the welcome screen', () => {
     await waitFor(() => { expect(screen.getByTestId('attachment').getAttribute('data-state')).toBe('ready') })
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'look' } })
 
+    fireEvent.click(screen.getByTestId('session-settings'))
     fireEvent.click(screen.getByTestId('agent-picker'))
     fireEvent.click(screen.getByTestId('agent-option-codex'))
     await waitFor(() => { expect(screen.getByText('Codex does not accept image attachments. Remove the images to send.')).toBeTruthy() })

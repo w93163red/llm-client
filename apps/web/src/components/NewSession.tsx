@@ -1,4 +1,4 @@
-import { ArrowUp, Check, ChevronDown } from 'lucide-react'
+import { ArrowUp, Bot, Check, ChevronDown, ShieldCheck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import type { AgentId, AgentInfo, SessionView } from '@mishu/protocol'
@@ -10,6 +10,8 @@ import { agentDetail, canInstall, cwdProblem, installTag, isInstalling, newSessi
 import { AgentTile } from './AgentTile.tsx'
 import { AttachButton, AttachDropZone, AttachmentTray } from './Attachments.tsx'
 import { FolderField } from './FolderField.tsx'
+import { SettingsPopover } from './SettingsPopover.tsx'
+import { SettingsBack, SettingsRow, SettingsSwitchRow } from './SettingsRows.tsx'
 import styles from './NewSession.module.css'
 
 export interface NewSessionProps {
@@ -26,7 +28,6 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
   const [pickedAgent, setPickedAgent] = useState<AgentId | null>(null)
   const [typedCwd, setTypedCwd] = useState<string | null>(null)
   const [text, setText] = useState('')
-  const [menuOpen, setMenuOpen] = useState(false)
   const [askFirst, setAskFirst] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
@@ -139,78 +140,96 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
           {folderProblem !== null && cwd !== '' && <div className={styles['failure']}>{folderProblem}</div>}
           <div className={styles['bar']}>
             <AttachButton attachments={attachments} className={styles['plus']} />
-            <button
-              type="button"
-              className={cx(styles['chip'], menuOpen && styles['open'])}
-              title="Agent"
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              data-testid="agent-picker"
+            <SettingsPopover
+              trigger={
+                <>
+                  {chosen !== undefined && <AgentTile agent={chosen.id} />}
+                  <span className={styles['summary']}>{chosen === undefined ? 'No agent available' : `${AGENT_NAMES[chosen.id]}${askFirst && strictModeId !== null ? ' · Ask first' : ''}`}</span>
+                  <ChevronDown className={styles['chev']} />
+                </>
+              }
+              triggerTestId="session-settings"
+              triggerLabel="Session settings"
+              popoverTestId="session-popover"
+              placement="below"
               disabled={created.current !== null}
-              onClick={() => { setMenuOpen(!menuOpen) }}
             >
-              {chosen !== undefined && <AgentTile agent={chosen.id} />}
-              {chosen === undefined ? 'No agent available' : AGENT_NAMES[chosen.id]}
-              <ChevronDown className={styles['chev']} />
-            </button>
-            {strictModeId !== null && (
-              <button
-                type="button"
-                className={cx(styles['chip'], askFirst && styles['open'])}
-                title="Ask before the agent edits files or runs commands"
-                aria-pressed={askFirst}
-                data-testid="strict-toggle"
-                disabled={created.current !== null}
-                onClick={() => { setAskFirst(!askFirst) }}
-              >
-                Ask before edits
-              </button>
-            )}
+              {(nav) =>
+                nav.page === 'agent' && agents !== null ? (
+                  <>
+                    <SettingsBack name="Agent" onBack={nav.back} />
+                    {installError !== null && <div className={styles['failure']} role="alert">{installError}</div>}
+                    <div role="menu" aria-label="Agent" className={styles['agents']}>
+                      {agents.map((entry) => {
+                        const failed = entry.install?.state === 'failed'
+                        const selectable = entry.installed || canInstall(entry)
+                        return (
+                          <button
+                            key={entry.id}
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={entry.id === agent}
+                            aria-disabled={!selectable}
+                            className={cx(styles['item'], !selectable && styles['missing'])}
+                            data-nav
+                            data-autofocus={entry.id === agent ? '' : undefined}
+                            data-testid={`agent-option-${entry.id}`}
+                            onClick={() => {
+                              if (!entry.installed) {
+                                if (canInstall(entry)) install(entry.id)
+                                return
+                              }
+                              setPickedAgent(entry.id)
+                              nav.back()
+                            }}
+                          >
+                            <AgentTile agent={entry.id} />
+                            <span className={styles['who']}>
+                              <span className={styles['nm']}>
+                                {AGENT_NAMES[entry.id]}
+                                {!entry.installed && <span className={styles['tag']}>{installTag(entry)}</span>}
+                              </span>
+                              <span className={cx(styles['sub'], failed && styles['error'])} role={failed ? 'alert' : undefined}>{agentDetail(entry)}</span>
+                            </span>
+                            {entry.id === agent && <Check className={styles['check']} />}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <SettingsRow
+                      rowKey="agent"
+                      testId="agent-picker"
+                      icon={chosen === undefined ? <Bot /> : <AgentTile agent={chosen.id} />}
+                      name="Agent"
+                      value={chosen === undefined ? 'No agent available' : AGENT_NAMES[chosen.id]}
+                      valueTestId="agent-current"
+                      disabled={agents === null}
+                      onOpen={() => { nav.go('agent') }}
+                    />
+                    {strictModeId !== null && (
+                      <SettingsSwitchRow
+                        rowKey="strict"
+                        testId="strict-toggle"
+                        icon={<ShieldCheck />}
+                        name="Ask before edits"
+                        title="Ask before the agent edits files or runs commands"
+                        checked={askFirst}
+                        onToggle={() => { setAskFirst(!askFirst) }}
+                      />
+                    )}
+                  </>
+                )
+              }
+            </SettingsPopover>
             <span className={styles['spacer']} />
             <button type="button" className={styles['send']} aria-label="Send" title="Send" data-testid="start-button" disabled={!canSend} onClick={() => void send()}>
               <ArrowUp />
             </button>
           </div>
 
-          {menuOpen && agents !== null && (
-            <div className={styles['menu']} role="menu" aria-label="Agent">
-              <div className={styles['menuLabel']}>Run this session with</div>
-              {installError !== null && <div className={styles['failure']} role="alert">{installError}</div>}
-              {agents.map((entry) => {
-                const failed = entry.install?.state === 'failed'
-                const selectable = entry.installed || canInstall(entry)
-                return (
-                  <button
-                    key={entry.id}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={entry.id === agent}
-                    aria-disabled={!selectable}
-                    className={cx(styles['item'], !selectable && styles['missing'])}
-                    data-testid={`agent-option-${entry.id}`}
-                    onClick={() => {
-                      if (!entry.installed) {
-                        if (canInstall(entry)) install(entry.id)
-                        return
-                      }
-                      setPickedAgent(entry.id)
-                      setMenuOpen(false)
-                    }}
-                  >
-                    <AgentTile agent={entry.id} />
-                    <span className={styles['who']}>
-                      <span className={styles['nm']}>
-                        {AGENT_NAMES[entry.id]}
-                        {!entry.installed && <span className={styles['tag']}>{installTag(entry)}</span>}
-                      </span>
-                      <span className={cx(styles['sub'], failed && styles['error'])} role={failed ? 'alert' : undefined}>{agentDetail(entry)}</span>
-                    </span>
-                    {entry.id === agent && <Check className={styles['check']} />}
-                  </button>
-                )
-              })}
-            </div>
-          )}
         </AttachDropZone>
       </div>
     </div>

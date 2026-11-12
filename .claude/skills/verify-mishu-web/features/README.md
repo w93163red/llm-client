@@ -28,7 +28,7 @@ Each feature file starts with an H1 and one paragraph. It then uses exactly four
 
 ## Features
 
-- [Shell layout](./shell-layout.md) covers the rail, sessions sidebar, folder groups, child-count chip, bridge widget, header and composer chrome.
+- [Shell layout](./shell-layout.md) covers the rail, sessions sidebar, folder groups, child-count chip, the flat search field, the Agent bridge status row, header and composer chrome. Scenario `shell-layout`, and `flat-sidebar` for the flat look in light and dark.
 - [Active list](./active-list.md) covers ordering, the second line and opening a session from a row.
 - [Failed turn](./failed-turn.md) covers the `Turn failed.` row, the idle composer, the `Failed` marker, reload replay and recovery, in mock and real runs.
 - [Stop during a permission request](./stop-during-permission.md) covers Stop on the approval card, a request that arrives after Stop and reload, against the real server.
@@ -38,7 +38,8 @@ Each feature file starts with an H1 and one paragraph. It then uses exactly four
 - [Folder picker](./folder-picker.md) covers Browse next to the folder field: the native macOS chooser behind the shell, the in-page folder browser without it (home start, up, subfolders, hidden folders off by default, Cancel), recent folders from existing sessions, and typing a path by hand.
 - [Real server end to end](./real-server.md) covers pong, edit with approval, background shells and reload replay against `apps/server`. `real-bfcache` is built mode only and is skipped in a `real` (Vite) run.
 - [Real Codex in the web UI](./real-codex.md) covers Codex chosen on the welcome screen: pong, the `Ask before edits` toggle, the approval card with Allow once and Reject. Gated by `MISHU_REAL_CODEX=1`.
-- [Agent config chips](./agent-config.md) covers one chip per advertised config option in the composer (model, effort found by category, switch for a boolean), the value the agent confirmed, restore in the agent's order after the agent restarts, inheritance by a new session and the effort carrying between agents. Real model change on Codex and Claude is gated by `MISHU_REAL_CODEX=1` and `MISHU_REAL_CLAUDE=1`.
+- [Composer settings](./composer-settings.md) covers the one settings control in the composer and in the new-session bar: its summary, the popover, keyboard use and Escape, in light and dark.
+- [Agent config settings](./agent-config.md) covers one popover row per advertised config option in the composer (model, effort found by category, switch for a boolean), the value the agent confirmed, restore in the agent's order after the agent restarts, inheritance by a new session and the effort carrying between agents. Real model change on Codex and Claude is gated by `MISHU_REAL_CODEX=1` and `MISHU_REAL_CLAUDE=1`.
 - [Right panel tabs](./panel-tabs.md) covers slot-fed tabs, the conditional Tasks and Messages tabs and closing the panel.
 - [Agent comms](./agent-comms.md) covers delegated sessions: the Active list "from" line, the child chip, tool row and header links, the Tasks and Messages tabs, and live updates, against the real server.
 - [Skills settings and skill review rows](./skills-settings.md) covers the Settings dialog, the Skills page, saving the threshold across a reload, the review log, ownership and the transcript row.
