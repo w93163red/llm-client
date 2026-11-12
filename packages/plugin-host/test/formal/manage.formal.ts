@@ -191,7 +191,7 @@ const LATE_CALL_AFTER_RETRY: OpsScenario = {
   safeMode: false,
   denied: [],
   plugins: [member({ provides: ['alpha'] }), member({ inject: ['alpha'], attempts: ['hang', 'return'] })],
-  ops: [op('retry', 1)],
+  ops: [op('retry', 1, false, true)],
 }
 
 const ESSENTIAL_DISABLED: OpsScenario = {
@@ -212,7 +212,7 @@ const SAFE_MODE_OVER_A_CHAIN: OpsScenario = {
   safeMode: false,
   denied: [],
   plugins: [member({ provides: ['alpha'] }), member({ provides: ['beta'], inject: ['alpha'] }), member({ inject: ['beta'] }), member({ essential: true, provides: ['gamma'] })],
-  ops: [op('safeOn', 0), op('enable', 0), op('safeOff', 0), op('safeOn', 0), op('remove', 1)],
+  ops: [op('disable', 0, true), op('safeOn', 0), op('enable', 0), op('safeOff', 0), op('safeOn', 0), op('remove', 1)],
 }
 
 const HUNG_RETRY: OpsScenario = {
@@ -220,6 +220,20 @@ const HUNG_RETRY: OpsScenario = {
   denied: [],
   plugins: [member({ provides: ['alpha'], attempts: ['hang', 'return'] })],
   ops: [op('retry', 0), op('retry', 0, false, true), op('cycle', 0)],
+}
+
+const SAFE_MODE_OVER_A_RUNNING_CHAIN: OpsScenario = {
+  safeMode: false,
+  denied: [],
+  plugins: [member({ provides: ['alpha'] }), member({ provides: ['beta'], inject: ['alpha'] }), member({ inject: ['beta'] })],
+  ops: [op('safeOn', 0), op('safeOff', 0)],
+}
+
+const CASCADE_PAST_A_HANG: OpsScenario = {
+  safeMode: false,
+  denied: [],
+  plugins: [member({ provides: ['alpha'] }), member({ inject: ['alpha'], attempts: ['hang', 'return'] })],
+  ops: [op('disable', 0), op('retry', 1, false, true), op('enable', 0, true)],
 }
 
 const SAFE_MODE_AFTER_A_HANG: OpsScenario = {
@@ -230,12 +244,12 @@ const SAFE_MODE_AFTER_A_HANG: OpsScenario = {
 }
 
 describe('PluginHost operations over every generated plugin set and operation sequence', { timeout: 600_000 }, () => {
-  it('dependency: no plugin is active while a service it needs has no active provider', holds(dependency, THREE_DEEP_CHAIN, UNRELATED_PAIR))
+  it('dependency: no plugin is active while a service it needs has no active provider', holds(dependency, THREE_DEEP_CHAIN, UNRELATED_PAIR, SAFE_MODE_OVER_A_RUNNING_CHAIN))
   it('fibers: a plugin has at most one live fiber, and an attempt that was retired cannot call the host', holds(fibers, LATE_CALL_AFTER_RETRY, THREE_DEEP_CHAIN))
-  it('outcome: an operation is accepted exactly when its state allows it, and a refusal changes nothing', holds(outcome, THREE_DEEP_CHAIN, ESSENTIAL_DISABLED, UNRELATED_PAIR))
+  it('outcome: an operation is accepted exactly when its state allows it, and a refusal changes nothing', holds(outcome, THREE_DEEP_CHAIN, ESSENTIAL_DISABLED, UNRELATED_PAIR, SAFE_MODE_OVER_A_CHAIN, HUNG_RETRY))
   it('settle: disable then enable ends running or failed, and no plugin is left starting or stopping', holds(settle, THREE_DEEP_CHAIN, LATE_CALL_AFTER_RETRY))
   it('quarantine: an operation changes only its plugin and the dependents it stops', holds(isolation, UNRELATED_PAIR, THREE_DEEP_CHAIN))
-  it('hung: a plugin reports exactly the starts that began and never ended, and a retry or enable that would run a second copy is refused unless confirmed', holds(hung, HUNG_RETRY, SAFE_MODE_AFTER_A_HANG))
-  it('safe: safe mode stops every non-core plugin and keeps each reason, leaving it starts only what it held', holds(safe, SAFE_MODE_OVER_A_CHAIN))
+  it('hung: a plugin reports exactly the starts that began and never ended, and a retry or enable that would run a second copy is refused unless confirmed', holds(hung, HUNG_RETRY, SAFE_MODE_AFTER_A_HANG, CASCADE_PAST_A_HANG))
+  it('safe: safe mode stops every non-core plugin and keeps each reason, leaving it starts only what it held', holds(safe, SAFE_MODE_OVER_A_CHAIN, SAFE_MODE_OVER_A_RUNNING_CHAIN))
   it('drain: boot and every operation return, and the host shuts down after them', holds(drain, LATE_CALL_AFTER_RETRY))
 })
