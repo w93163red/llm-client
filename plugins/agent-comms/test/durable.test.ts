@@ -221,6 +221,7 @@ describe('agent comms disabled and enabled again inside one running server', () 
     await say(runtime.sessions, root.id, directive('handoff', { agent: 'fake', prompt: 'pong' }))
     const child = childrenOf(runtime.sessions, root.id)[0]?.id ?? ''
 
+    if (!(runtime.comms instanceof Comms)) throw new Error('agent comms is not a Comms')
     await runtime.comms.sendMessage(child, { to: root.id, message: 'hello from the child' })
     await runtime.host.disable('agent-comms')
 
