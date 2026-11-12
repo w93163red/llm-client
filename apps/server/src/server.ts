@@ -120,7 +120,9 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     sendJson(res, 202, OK)
   })
   router.add('DELETE', '/api/sessions/:id', async ({ params }, res) => {
-    await sessions.delete(params['id'] ?? '')
+    const id = params['id'] ?? ''
+    await sessions.delete(id)
+    await terminalService?.killSession(id)
     sendJson(res, 200, OK)
   })
   router.add('POST', '/api/sessions/:id/cancel', async ({ params }, res) => {
