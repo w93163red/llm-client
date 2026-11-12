@@ -84,10 +84,15 @@ check "the tool.end preview holds the output without ANSI codes" jq -es '[.[]|se
 
 C_JSON=$(new_terminal "$SID")
 C_PID=$(jq -r .pid <<<"$C_JSON")
+C_ID=$(jq -r .id <<<"$C_JSON")
+node "$S/terminal-ws.ts" "$WS_URL/api/terminals/$C_ID/connect?ticket=$(ticket "$C_ID")" holdout --send 'trap "" HUP; sleep 5151' --seconds 2 >/dev/null 2>&1
+HOLD_PID=$(pgrep -f 'sleep 5151' | head -1)
+check "a command that ignores SIGHUP is running in a shell for the shutdown check" test -n "$HOLD_PID"
 D_PID=$(jq -r .pid < <(new_terminal "$TOOL_SID"))
 SERVER_PID=$(lsof -nP -iTCP:"$MISHU_VERIFY_PORT" -sTCP:LISTEN -t | head -1)
 kill -TERM "$SERVER_PID"
-check "SIGTERM on the server kills every shell (pids $C_PID $D_PID)" bash -c "$(declare -f gone alive); gone $C_PID && gone $D_PID"
+check "SIGTERM on the server kills every shell, and a command that ignores SIGHUP (pids $C_PID $D_PID ${HOLD_PID:-none})" bash -c "$(declare -f gone alive); gone $C_PID && gone $D_PID && gone ${HOLD_PID:-0}"
+[ -n "$HOLD_PID" ] && kill -KILL "$HOLD_PID" 2>/dev/null
 for _ in $(seq 1 50); do lsof -nP -iTCP:"$MISHU_VERIFY_PORT" -sTCP:LISTEN >/dev/null 2>&1 || break; sleep 0.1; done
 "$S/restart.sh" >/dev/null
 . "$STATE_DIR/current.env"
