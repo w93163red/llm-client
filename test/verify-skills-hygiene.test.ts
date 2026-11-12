@@ -1,9 +1,13 @@
-import { spawnSync } from 'node:child_process'
+import { execFile, spawnSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { describe, expect, it } from 'vitest'
 
 const SHELLCHECK_TIMEOUT_MS = 60_000
+const SCRIPTS_PER_PROCESS = 5
+
+const run = promisify(execFile)
 
 const root = join(import.meta.dirname, '..')
 const skillsDir = join(root, '.claude', 'skills')
@@ -62,9 +66,21 @@ describe('verify-mishu-* skills', () => {
   }
 
   const shellcheck = spawnSync('shellcheck', ['--version'])
-  it.skipIf(shellcheck.error !== undefined)('every skill and root verify script is clean under shellcheck at warning level', () => {
+  it.skipIf(shellcheck.error !== undefined)('every skill and root verify script is clean under shellcheck at warning level', async () => {
     const scripts = [...filesUnder(skillsDir), ...filesUnder(join(root, 'scripts', 'verify')), ...filesUnder(join(root, 'apps', 'shell', 'scripts'))].filter((file) => file.endsWith('.sh'))
-    const result = spawnSync('shellcheck', ['--severity=warning', ...scripts], { cwd: root, encoding: 'utf8' })
-    expect(result.stdout).toBe('')
+    // One shellcheck over all scripts is 5 s of CPU in one process, which a loaded machine stretches to 30 s. Small batches run side by side.
+    const batches = Array.from({ length: Math.ceil(scripts.length / SCRIPTS_PER_PROCESS) }, (_, i) => scripts.slice(i * SCRIPTS_PER_PROCESS, (i + 1) * SCRIPTS_PER_PROCESS))
+    const outputs = await Promise.all(
+      batches.map((batch) =>
+        run('shellcheck', ['--severity=warning', ...batch], { cwd: root, encoding: 'utf8' }).then(
+          ({ stdout }) => stdout,
+          (error: unknown) => {
+            if (error instanceof Error && 'code' in error && error.code === 1 && 'stdout' in error && typeof error.stdout === 'string') return error.stdout
+            throw error
+          },
+        ),
+      ),
+    )
+    expect(outputs.join('')).toBe('')
   }, SHELLCHECK_TIMEOUT_MS)
 })
