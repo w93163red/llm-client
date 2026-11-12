@@ -112,8 +112,7 @@ export class MessageQueue {
     await writeFile(`${this.#path}.tmp`, records.map(lineOf).join(''))
     await syncToDisk(`${this.#path}.tmp`)
     await rename(`${this.#path}.tmp`, this.#path)
-    await syncToDisk(dirname(this.#path))
-    this.#dirSynced = true
+    await this.#syncDir()
     this.#lines = records.length
   }
 
@@ -196,7 +195,10 @@ export class MessageQueue {
 
   async #makeDurable(): Promise<void> {
     await syncToDisk(this.#path)
-    if (this.#dirSynced) return
+    if (!this.#dirSynced) await this.#syncDir()
+  }
+
+  async #syncDir(): Promise<void> {
     await syncToDisk(dirname(this.#path))
     this.#dirSynced = true
   }

@@ -36,6 +36,18 @@ async function crash(runtime: Runtime): Promise<void> {
 
 const sessionFile = (id: string) => join(dir, 'sessions', `${id}.json`)
 const logLines = async () => (await readFile(join(dir, 'comms', 'messages.jsonl'), 'utf8')).split('\n').filter((line) => line !== '')
+const ops = async () => (await logLines()).map((line) => (JSON.parse(line) as { op: string }).op)
+
+const commsOf = (runtime: Runtime) => {
+  const comms = runtime.host.service(AgentCommsService)
+  if (!comms) throw new Error(`agent comms is not running: ${JSON.stringify(runtime.host.statuses())}`)
+  return comms
+}
+const commsInstance = (runtime: Runtime): Comms => {
+  const comms = commsOf(runtime)
+  if (!(comms instanceof Comms)) throw new Error('agent comms is not a Comms')
+  return comms
+}
 
 async function messageWaitingForBusyRoot(): Promise<{ runtime: Runtime; root: string; child: string; id: string }> {
   const runtime = await start()
@@ -85,7 +97,7 @@ describe('a restart of the server', () => {
     expect(second.comms.messages()).toMatchObject([{ id, state: 'delivered', deliveredAt: ts }])
     expect(second.sessions.get(root)?.status).toBe('closed')
     expect(userTexts(second.sessions, root).filter((text) => text === framed(child))).toHaveLength(1)
-    expect((await logLines()).map((line) => (JSON.parse(line) as { op: string }).op)).toEqual(['sent', 'delivered'])
+    expect(await ops()).toEqual(['sent', 'delivered'])
   })
 
   it('fails a message whose receiver was deleted while the server was down, with the reason receiver-gone', async () => {
@@ -105,8 +117,7 @@ describe('a restart of the server', () => {
   it('sends no second answer for an assign whose child was created but could not be prompted', async () => {
     const first = await start()
     const root = await newRoot(first)
-    const comms = first.comms
-    if (!(comms instanceof Comms)) throw new Error('agent comms is not a Comms')
+    const comms = commsInstance(first)
     first.sessions.prompt = () => Promise.reject(new SessionError('agent-unavailable', 'scripted prompt failure'))
 
     const answer = await comms.assign(root.id, { agent: 'fake', prompt: 'pong' })
@@ -205,11 +216,6 @@ describe('a transcript write that fails', () => {
 })
 
 describe('agent comms disabled and enabled again inside one running server', () => {
-  const commsOf = (runtime: Runtime) => {
-    const comms = runtime.host.service(AgentCommsService)
-    if (!comms) throw new Error(`agent comms is not running: ${JSON.stringify(runtime.host.statuses())}`)
-    return comms
-  }
   const reapply = async (runtime: Runtime) => {
     await runtime.host.disable('agent-comms')
     await runtime.host.enable('agent-comms')
@@ -239,11 +245,10 @@ describe('agent comms disabled and enabled again inside one running server', () 
     await say(runtime.sessions, root.id, directive('handoff', { agent: 'fake', prompt: 'pong' }))
     const child = childrenOf(runtime.sessions, root.id)[0]?.id ?? ''
 
-    if (!(runtime.comms instanceof Comms)) throw new Error('agent comms is not a Comms')
-    await runtime.comms.sendMessage(child, { to: root.id, message: 'hello from the child' })
+    await commsInstance(runtime).sendMessage(child, { to: root.id, message: 'hello from the child' })
     await runtime.host.disable('agent-comms')
 
-    expect((await logLines()).map((line) => (JSON.parse(line) as { op: string }).op)).toEqual(['sent', 'delivered'])
+    expect(await ops()).toEqual(['sent', 'delivered'])
   })
 
   it('shows a message blocked after the enable when its receiver began waiting on the user while agent comms was disabled', async () => {
@@ -288,14 +293,8 @@ describe('agent comms disabled and enabled again inside one running server', () 
     expect(again.teams()[0]?.children[0]?.endedAt).toBeDefined()
   })
 
-  const commsInstance = (runtime: Runtime): Comms => {
-    const comms = commsOf(runtime)
-    if (!(comms instanceof Comms)) throw new Error('agent comms is not a Comms')
-    return comms
-  }
   const reopen = (runtime: Runtime, previous: Comms) =>
     Comms.open({ sessions: runtime.sessions, agents: runtime.agents, dataDir: dir, onProblem: () => undefined, previous })
-  const ops = async () => (await logLines()).map((line) => (JSON.parse(line) as { op: string }).op)
 
   it('hands a delivery in flight to the re-applied instance, which shows it delivered while the receiver still works on it', async () => {
     const runtime = await start()
@@ -400,7 +399,7 @@ describe('the message log', () => {
       queue.markDelivered(first?.id ?? '')
       await queue.markFailedDurably(second?.id ?? '', 'agent')
       expect(sync).toHaveBeenCalledTimes(4)
-      expect((await logLines()).map((line) => (JSON.parse(line) as { op: string }).op)).toEqual(['sent', 'sent', 'delivered', 'failed'])
+      expect(await ops()).toEqual(['sent', 'sent', 'delivered', 'failed'])
     } finally {
       sync.mockRestore()
     }

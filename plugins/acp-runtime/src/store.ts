@@ -177,16 +177,17 @@ export class SessionStore {
   append(id: string, drafts: readonly EventDraft[], ts: string): TranscriptEvent[] {
     const entry = this.#entry(id)
     if (drafts.length === 0) return []
-    const added = this.#write(id, entry, drafts, ts)
+    const added = this.#write(entry, drafts, ts)
     if (entry.heldDuringDurableWrite) entry.heldDuringDurableWrite.push(...added)
-    else this.#publish(id, entry, added)
+    else this.#publish(entry, added)
     return added
   }
 
   async appendDurably(id: string, drafts: readonly EventDraft[], ts: string): Promise<void> {
     const entry = this.#entry(id)
+    if (drafts.length === 0) return
     if (entry.heldDuringDurableWrite) throw new Error(`a durable append to session ${id} is still pending`)
-    const added = this.#write(id, entry, drafts, ts)
+    const added = this.#write(entry, drafts, ts)
     entry.heldDuringDurableWrite = []
     let committed: TranscriptEvent[] = []
     try {
@@ -195,7 +196,7 @@ export class SessionStore {
     } finally {
       const later = entry.heldDuringDurableWrite
       entry.heldDuringDurableWrite = null
-      this.#publish(id, entry, [...committed, ...later])
+      this.#publish(entry, [...committed, ...later])
     }
   }
 
@@ -205,18 +206,18 @@ export class SessionStore {
     return entry
   }
 
-  #write(id: string, entry: Entry, drafts: readonly EventDraft[], ts: string): TranscriptEvent[] {
+  #write(entry: Entry, drafts: readonly EventDraft[], ts: string): TranscriptEvent[] {
     const added = drafts.map((draft) => TranscriptEvent.parse({ ...draft, seq: ++entry.lastSeq, ts }))
     const lines = added.map((event) => `${JSON.stringify(event)}\n`).join('')
-    entry.lastEventsWrite = this.#enqueue(() => appendFile(this.#eventsPath(id), lines))
+    entry.lastEventsWrite = this.#enqueue(() => appendFile(this.#eventsPath(entry.session.id), lines))
     return added
   }
 
-  #publish(id: string, entry: Entry, events: readonly TranscriptEvent[]): void {
+  #publish(entry: Entry, events: readonly TranscriptEvent[]): void {
     if (events.length === 0) return
     entry.events.push(...events)
     for (const listener of entry.listeners) listener(events)
-    for (const observer of this.#observers) observer(id, events)
+    for (const observer of this.#observers) observer(entry.session.id, events)
   }
 
   subscribe(id: string, listener: Listener): () => void {

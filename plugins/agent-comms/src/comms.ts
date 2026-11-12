@@ -77,8 +77,18 @@ interface DelegatedTurn {
   readonly baseline: number
 }
 
-const INTERRUPTED_BY_RESTART = Symbol('interrupted by a restart')
-const CLOSED_BEFORE_ANSWER = Symbol('closed before it answered')
+interface Spawned {
+  readonly child: SessionView
+  readonly turn: Turn
+  readonly baseline: number
+}
+
+type Unanswered = 'restart' | 'closed'
+
+function unansweredText(child: SessionView, why: Unanswered): string {
+  const what = why === 'restart' ? 'was interrupted by a server restart before it answered' : 'closed before it answered'
+  return `session ${child.id} (${child.agent}) ${what}.`
+}
 
 function delegatedTurn(events: readonly TranscriptEvent[]): DelegatedTurn | undefined {
   const task = events.find((e) => e.kind === 'user')
@@ -133,8 +143,12 @@ export class Comms {
     const onProblem = options.onProblem ?? ((message: string) => { console.error(message) })
     const queue = previous ? previous.#handOver() : await MessageQueue.open(join(options.dataDir, 'comms', 'messages.jsonl'), { clock: () => new Date(clock()).toISOString(), onProblem })
     const comms = new Comms(options, queue, onProblem)
-    if (previous) previous.#successor = comms
-    await comms.#settleAgainstTranscripts(previous ? 'reapplied' : 'restarted')
+    if (previous) {
+      previous.#successor = comms
+      await comms.#settleReapplied()
+    } else {
+      await comms.#settleRestarted()
+    }
     comms.#startPumping()
     return comms
   }
@@ -241,7 +255,7 @@ export class Comms {
     callerId: string,
     request: DelegationRequest,
     mode: 'handoff' | 'assign',
-  ): Promise<ToolOutcome | { child: SessionView; turn: Turn; baseline: number }> {
+  ): Promise<ToolOutcome | Spawned> {
     const caller = this.#sessions.get(callerId)
     if (!caller) return refused(`unknown calling session ${callerId}`)
     const depth = depthOf(new Map(this.#sessions.list().map((s) => [s.id, s])), callerId)
@@ -249,7 +263,7 @@ export class Comms {
     const agent = AgentId.safeParse(request.agent)
     if (!agent.success) return refused(`unknown agent "${request.agent}"; valid ids are ${AgentId.options.join(', ')}`)
     let child: SessionView | undefined
-    let spawned: { child: SessionView; turn: Turn; baseline: number }
+    let spawned: Spawned
     try {
       child = await this.#sessions.create(
         { agent: agent.data, cwd: request.cwd ?? caller.cwd, title: `${mode === 'handoff' ? 'Handoff' : 'Assignment'}: ${oneLine(request.prompt, 48)}` },
@@ -287,18 +301,30 @@ export class Comms {
     return ok(text === '' ? `(session ${childId} ended its turn without text)` : text)
   }
 
-  async #settleAgainstTranscripts(start: 'restarted' | 'reapplied'): Promise<void> {
-    if (start === 'restarted') {
-      await this.#queue.compact((key) => {
-        const child = this.#sessions.get(childOfKey(key))
-        return child?.delegation !== undefined && child.delegation.endedAt === undefined
-      })
+  #unendedDelegations(): SessionView[] {
+    return this.#sessions.list().filter((child) => child.delegation !== undefined && child.delegation.endedAt === undefined)
+  }
+
+  async #settleRestarted(): Promise<void> {
+    await this.#queue.compact((key) => {
+      const child = this.#sessions.get(childOfKey(key))
+      return child?.delegation !== undefined && child.delegation.endedAt === undefined
+    })
+    for (const child of this.#unendedDelegations()) {
+      if (child.status === 'closed') await this.#settleDelegation(child, 'restart')
+      else await this.#adoptOnLiveInstance(child.id)
     }
-    for (const child of this.#sessions.list()) {
-      if (child.delegation === undefined || child.delegation.endedAt !== undefined) continue
-      if (start === 'restarted' && child.status === 'closed') await this.#settleDelegation(child, INTERRUPTED_BY_RESTART)
-      else if (start === 'restarted' || this.#sessions.events(child.id).some((e) => e.kind === 'user')) await this.#adoptOnLiveInstance(child.id)
+    this.#settleWaitingMessages()
+  }
+
+  async #settleReapplied(): Promise<void> {
+    for (const child of this.#unendedDelegations()) {
+      if (this.#sessions.events(child.id).some((e) => e.kind === 'user')) await this.#adoptOnLiveInstance(child.id)
     }
+    this.#settleWaitingMessages()
+  }
+
+  #settleWaitingMessages(): void {
     for (const message of this.#queue.waiting()) {
       if (this.#queue.isClaimed(message.to)) continue
       if (!this.#sessions.get(message.to)) {
@@ -321,7 +347,7 @@ export class Comms {
     if (child?.delegation === undefined || child.delegation.endedAt !== undefined || this.#watchedChildren.has(childId)) return
     const turn = delegatedTurn(this.#sessions.events(childId))
     if (turn) await this.#settleDelegation(child, turn)
-    else if (child.status === 'closed') await this.#settleDelegation(child, CLOSED_BEFORE_ANSWER)
+    else if (child.status === 'closed') await this.#settleDelegation(child, 'closed')
     else this.#watchChild(childId)
   }
 
@@ -339,14 +365,9 @@ export class Comms {
     this.#watchedChildren.set(childId, unsubscribe)
   }
 
-  async #settleDelegation(child: SessionView, turn: DelegatedTurn | typeof INTERRUPTED_BY_RESTART | typeof CLOSED_BEFORE_ANSWER): Promise<void> {
+  async #settleDelegation(child: SessionView, turn: DelegatedTurn | Unanswered): Promise<void> {
     if (child.delegation?.via === 'assign' && child.parent !== undefined) {
-      const text =
-        turn === INTERRUPTED_BY_RESTART
-          ? `session ${child.id} (${child.agent}) was interrupted by a server restart before it answered.`
-          : turn === CLOSED_BEFORE_ANSWER
-            ? `session ${child.id} (${child.agent}) closed before it answered.`
-            : this.#resultOf(child.id, turn.outcome, turn.baseline).text
+      const text = typeof turn === 'string' ? unansweredText(child, turn) : this.#resultOf(child.id, turn.outcome, turn.baseline).text
       await this.#queue.enqueue({ from: child.id, to: child.parent, kind: 'result', text, key: resultKey(child.id) }, this.#sessions.get(child.parent)?.status)
     }
     this.#sessions.endDelegation(child.id)

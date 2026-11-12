@@ -366,6 +366,18 @@ describe('SessionStore', () => {
     await store.flush()
   })
 
+  it('does not fsync or publish anything for a durable append of no events', async () => {
+    const store = await SessionStore.open({ dir })
+    store.save(session('a'))
+    const synced = vi.spyOn(store, 'syncEvents')
+    const seen: number[] = []
+    store.subscribe('a', (events) => seen.push(...events.map((e) => e.seq)))
+    await store.appendDurably('a', [], '2026-11-10T22:42:00.000Z')
+    expect(synced).not.toHaveBeenCalled()
+    expect(seen).toEqual([])
+    await store.flush()
+  })
+
   it('refuses a session id that is not a safe file name', async () => {
     const store = await SessionStore.open({ dir })
     expect(() => {
