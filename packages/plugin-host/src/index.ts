@@ -1,16 +1,21 @@
 export { HOST_API, checkHostApi } from './host-api.ts'
 export type { HostApiCheck } from './host-api.ts'
-export { PluginHost } from './host.ts'
+export { PluginHost, PluginOpError } from './host.ts'
 export type {
   BootReport,
   BuiltinPlugin,
   BuiltinRegistry,
+  DisabledReason,
   PluginContext,
   PluginError,
   PluginErrorCode,
   PluginHostOptions,
+  PluginInfo,
+  PluginOpErrorCode,
   PluginStatus,
   SlotEntry,
+  StartOptions,
+  StopOptions,
 } from './host.ts'
 export { PLUGIN_TRANSITIONS, canTransition } from './lifecycle.ts'
 export type { PluginState } from './lifecycle.ts'
