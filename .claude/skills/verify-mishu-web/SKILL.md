@@ -39,7 +39,7 @@ Read-only. Checks that the launcher process is alive, that the listener on the p
 
 ```bash
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" shell-layout active-list streaming-chat approval-card panel-tabs theme settings-skills failed-turn titlebar
-node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-welcome real-pong real-edit real-shells real-reload real-bfcache real-skill-review   # real-bfcache only in a built run, a real run skips it
+node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-welcome real-pong real-edit real-shells real-reload real-bfcache real-skill-review
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" failed-turn stop-during-permission attachments
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" attach-gating
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" welcome-attach delete-session

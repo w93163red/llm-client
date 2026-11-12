@@ -3,7 +3,6 @@ import type { RunInfo, Scenario } from '../scenario.ts'
 
 export const chrome = { backForwardCache: true }
 
-// StrictMode mounts the hub twice under Vite, so the one-app-stream count can never hold there.
 export const skip = (info: RunInfo): string | undefined => (info.mode === 'real' ? 'real-bfcache counts event streams and needs the built app: StrictMode opens a second app stream in the dev server. Launch with MISHU_VERIFY_MODE=built.' : undefined)
 
 const TRACK_PAGE = `(() => {
