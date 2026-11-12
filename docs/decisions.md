@@ -1942,3 +1942,11 @@ Branch `folder-picker`, cut from main at 1124903. The user asked for a way to br
 | | Web scenarios | mock `folder-picker` (light and dark) and real `real-folder-picker` (stand-in shell answering a path, a cancel, 501 and no route, fixture HOME) pass |
 | | Shell scripts | `drive.sh pick-api` (10 checks, headless) and `drive.sh folder-dialog` (the real app: new 880 by 448 window for the shell pid, `folder chooser opened`, app alive) pass |
 | | Break by hand | `breaks-folders.ts`: 8 server, 8 Go, 12 web unit and 4 scenario breaks, all RED. Misses found and fixed on the way: a relative start was equivalent under the stat check (the test now makes `work` exist under the working directory), a break that did not compile, and the Go detector now counts `fatal error` |
+| | Comment Sicko | on `git diff 1124903...HEAD`: 4 comment lines deleted, all in Go files (the `Start` field, `lateFolderPicker`, `ErrNoPicker`, `FolderPicker`). The last finding was a convention in a comment, `""` meaning cancel, so `FolderPicker` and `folderDialog.ChooseFolder` now return `(path, chosen, err)` and only the Wails adapter reads an empty path as a cancel. No finding was left unapplied. |
+| | Merge | `git fetch origin && git merge origin/main`. Conflicts: `NewSession.tsx` (imports: kept F2's settings imports and my `FolderField`, dropped the unused `Folder` icon), the web skill's handle list and `new-session.md` (kept both), `decisions.md` (took theirs, appended this section). After the merge `npm test` (1007 passed), typecheck, lint, the web build and `go test ./...` pass, `folder-picker` (27 checks), `real-folder-picker` (21) and `real-welcome` pass, shell `pick-api` and `folder-dialog` pass, and 32 of 32 hand breaks are RED (two break texts were updated for the Comment Sicko change). |
+
+### Not done
+
+- Choosing and cancelling in the real native panel are not clicked (that needs an Accessibility grant). The panel's opening is proved with CoreGraphics, and the answers by Go tests with a faked dialog. The `path != ""` line in the Wails adapter has no unit test because it needs a live Wails app.
+- The in-page browser lists at most 2000 folders and says so. A folder with more needs the path typed.
+- The in-page browser starts at the home folder, as the brief asked, not at the typed folder.
