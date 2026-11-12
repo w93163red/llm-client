@@ -1,7 +1,7 @@
 import fc from 'fast-check'
 import { describe, it } from 'vitest'
-import { runOps, opsScenario } from './ops.ts'
-import type { OpsRun, OpsScenario, PluginSnapshot, Snapshot, Step } from './ops.ts'
+import { opsScenario, runOps } from './ops.ts'
+import type { Op, OpsRun, OpsScenario, OpSpec, PluginSnapshot, Snapshot, Step } from './ops.ts'
 
 const NUM_RUNS = Math.max(1, Math.ceil(Number(process.env['MISHU_FORMAL_RUNS'] ?? '400') / 2))
 
@@ -64,7 +64,7 @@ const fibers: Check = (run) => [
   ),
   ...run.calls
     .filter((c) => c.accepted && (c.attempt !== c.latestAttempt || (c.state !== 'active' && c.state !== 'starting')))
-    .map((c) => `${c.plugin} attempt ${String(c.attempt)} (latest ${String(c.latestAttempt)}, now ${c.state}) was let call the host after it was retired`),
+    .map((c) => `${c.plugin} attempt ${String(c.attempt)} (latest ${String(c.latestAttempt)}, now ${c.state}) was still able to call the host after it was retired`),
 ]
 
 function allowed(step: Step): boolean {
@@ -142,10 +142,28 @@ const drain: Check = (run) => [
   ...(run.disposeReturned ? [] : ['host.dispose() did not return after the operations']),
 ]
 
+const op = (kind: Op['kind'], plugin: number, cascade = false): Op => ({ kind, plugin, cascade })
+
+const member = (overrides: Partial<OpSpec>): OpSpec => ({ essential: false, provides: [], inject: [], attempts: ['return'], follows: false, ...overrides })
+
+const THREE_DEEP_CHAIN: OpsScenario = {
+  safeMode: false,
+  denied: [],
+  plugins: [member({ provides: ['alpha'] }), member({ provides: ['beta'], inject: ['alpha'] }), member({ inject: ['beta'] })],
+  ops: [op('disable', 0), op('disable', 0, true), op('enable', 0, true), op('cycle', 1)],
+}
+
+const LATE_CALL_AFTER_RETRY: OpsScenario = {
+  safeMode: false,
+  denied: [],
+  plugins: [member({ provides: ['alpha'] }), member({ inject: ['alpha'], attempts: ['hang', 'return'] })],
+  ops: [op('retry', 1)],
+}
+
 describe('PluginHost operations over every generated plugin set and operation sequence', { timeout: 600_000 }, () => {
-  it('dependency: no plugin is active while a service it needs has no active provider', holds(dependency))
-  it('fibers: a plugin has at most one live fiber, and an attempt that was retired cannot call the host', holds(fibers))
-  it('outcome: an operation is accepted exactly when its state allows it, and a refusal changes nothing', holds(outcome))
+  it('dependency: no plugin is active while a service it needs has no active provider', holds(dependency, THREE_DEEP_CHAIN))
+  it('fibers: a plugin has at most one live fiber, and an attempt that was retired cannot call the host', holds(fibers, LATE_CALL_AFTER_RETRY))
+  it('outcome: an operation is accepted exactly when its state allows it, and a refusal changes nothing', holds(outcome, THREE_DEEP_CHAIN))
   it('settle: disable then enable ends running or failed, and no plugin is left starting or stopping', holds(settle))
   it('quarantine: an operation changes only its plugin and the dependents it stops', holds(isolation))
   it('drain: boot and every operation return, and the host shuts down after them', holds(drain))

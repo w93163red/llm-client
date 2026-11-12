@@ -123,7 +123,7 @@ const BREAKS: readonly Break[] = [
     file: HOST,
     from: 'return providers.length > 0 && providers.every((provider) => gone.has(provider))',
     to: 'return providers.length > 0 && providers.every((provider) => provider === target)',
-    property: 'outcome',
+    property: 'dependency',
   },
   {
     name: 'an essential plugin can be disabled',

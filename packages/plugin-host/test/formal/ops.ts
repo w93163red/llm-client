@@ -33,17 +33,17 @@ const MAX_PLUGINS = 5
 
 const spec: fc.Arbitrary<OpSpec> = fc.record({
   essential: fc.oneof({ arbitrary: fc.constant(false), weight: 5 }, { arbitrary: fc.constant(true), weight: 1 }),
-  provides: fc.subarray([...SERVICES]),
+  provides: fc.subarray([...SERVICES], { minLength: 1 }),
   inject: fc.subarray([...SERVICES], { maxLength: 2 }),
   attempts: fc.array(
     fc.oneof(
       { arbitrary: fc.constant('return' as const), weight: 6 },
       { arbitrary: fc.constant('throw' as const), weight: 2 },
-      { arbitrary: fc.constant('hang' as const), weight: 1 },
+      { arbitrary: fc.constant('hang' as const), weight: 2 },
     ),
     { minLength: 1, maxLength: 3 },
   ),
-  follows: fc.boolean(),
+  follows: fc.oneof({ arbitrary: fc.constant(true), weight: 3 }, { arbitrary: fc.constant(false), weight: 1 }),
 })
 
 const op: fc.Arbitrary<Op> = fc.record({
@@ -141,9 +141,11 @@ export async function runOps(input: OpsScenario): Promise<OpsRun> {
     calls.push({ plugin: name, attempt, latestAttempt: attemptsStarted.get(name) ?? 0, state: host.status(name)?.state ?? 'removed', accepted })
   }
 
-  const lateCall = (name: string, attempt: number, ctx: PluginContext) => {
+  const lateCall = (name: string, attempt: number, ctx: PluginContext, inject: readonly Service[]) => {
     try {
-      ctx.effect(() => () => {})
+      const first = inject[0]
+      if (first === undefined) ctx.effect(() => () => {})
+      else ctx.use(KEYS[first])
       record(name, attempt, true)
     } catch {
       record(name, attempt, false)
@@ -167,7 +169,7 @@ export async function runOps(input: OpsScenario): Promise<OpsRun> {
           await new Promise<void>((resume) => {
             releases.push(resume)
           })
-          lateCall(name, attempt, ctx)
+          lateCall(name, attempt, ctx, given.inject)
         }
       },
     }
