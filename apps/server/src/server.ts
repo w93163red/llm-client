@@ -271,9 +271,7 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   })
   router.add('POST', '/api/skill-review/settings', async ({ req }, res) => {
     const patch = await readJson(req, ReviewSettingsPatch)
-    const settings = await skillReview().update(patch)
-    void skillReviewTopic.poke()
-    sendJson(res, 200, { settings })
+    sendJson(res, 200, { settings: await skillReview().update(patch) })
   })
   router.add('GET', '/api/skill-review/log', ({ url }, res) => {
     sendJson(res, 200, { entries: skillReview().log(url.searchParams.get('session') ?? undefined) })

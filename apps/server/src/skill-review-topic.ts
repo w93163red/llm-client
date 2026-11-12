@@ -18,9 +18,10 @@ const LIBRARY_QUIET_MS = 150
 /**
  * The page needs the settings, the review log and the skill table together, and
  * the skill table is read from disk, so the frame is computed on a change and
- * `snapshot` hands out the last result. A change is a review ending, a settings
- * or auto-update request (`poke`), the plugin appearing or going away, or a file
- * changing in the skill library.
+ * `snapshot` hands out the last result. A change is a review ending, an
+ * auto-update request (`poke`), a settings change (the plugin republishes its
+ * settings slot, which notifies the plugin manager), the plugin appearing or
+ * going away, or a file changing in the skill library.
  */
 export class SkillReviewTopic implements AppTopic {
   readonly #manager: PluginManager

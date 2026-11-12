@@ -51,7 +51,6 @@ const BREAKS: readonly Break[] = [
   { name: 'a start that throws prints no hint', file: MAIN, from: '    if (!config.safeMode) console.error(SAFE_MODE_HINT)\n', to: '', scenario: 'manager-start-crash' },
   { name: 'the hint is printed in safe mode too', file: MAIN, from: 'if (!config.safeMode) console.error(SAFE_MODE_HINT)', to: 'console.error(SAFE_MODE_HINT)', scenario: 'manager-start-crash' },
   { name: 'the skill-review topic is not on the app stream', file: SERVER, from: "        'skill-review': skillReviewTopic,\n", to: '', scenario: 'manager-skill-frames' },
-  { name: 'a settings change does not refresh the skill-review frame', file: SERVER, from: "    const settings = await skillReview().update(patch)\n    void skillReviewTopic.poke()", to: '    const settings = await skillReview().update(patch)', scenario: 'manager-skill-frames' },
   { name: 'the skill library is not watched', file: SKILL_TOPIC, from: 'this.#watcher = watch(library, { recursive: true }, () => {', to: 'this.#watcher = watch(library, { recursive: true }, () => {\n        return', scenario: 'manager-skill-frames' },
   { name: 'turning the plugin off or on does not refresh the frame', file: SKILL_TOPIC, from: 'manager.subscribe(() => { void this.poke() })', to: 'manager.subscribe(() => undefined)', scenario: 'manager-skill-frames' },
   { name: 'an auto-update change does not refresh the frame', file: SERVER, from: "autoUpdate)\n    void skillReviewTopic.poke()", to: 'autoUpdate)', scenario: 'manager-skill-frames' },

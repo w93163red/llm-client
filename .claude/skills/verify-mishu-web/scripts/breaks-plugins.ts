@@ -10,6 +10,7 @@ interface Break extends BaseBreak {
 }
 
 const PAGE = 'apps/web/src/components/PluginsPage.tsx'
+const HUB = 'apps/web/src/api/app-events.ts'
 
 const BREAKS: readonly Break[] = [
   { name: 'the rail Plugins button does nothing', file: 'apps/web/src/components/Rail.tsx', from: "{...(onOpenPlugins === undefined ? {} : { onClick: onOpenPlugins })}", to: '', mode: 'mock', scenario: 'plugins-page' },
@@ -22,8 +23,17 @@ const BREAKS: readonly Break[] = [
   { name: 'Retry does not call the server', file: PAGE, from: "onRetry={() => { begin(plugin, 'retry') }}", to: 'onRetry={() => undefined}', mode: 'real', scenario: 'real-plugins' },
   { name: 'the server forgets a disable', file: 'packages/plugin-host/src/manager.ts', from: '    this.#denied.add(name)\n', to: '', mode: 'real', scenario: 'real-plugins-restart', ownServer: true },
   { name: 'the page keeps only the first pushed state', file: 'apps/web/src/state/usePluginsLive.ts', from: 'setValue(state)', to: 'setValue((current) => current ?? state)', mode: 'real', scenario: 'real-plugins-live', ownServer: true },
-  { name: 'a dropped stream shows no notice', file: 'apps/web/src/api/plugins.ts', from: "() => { handlers.onProblem('Mishu could not reach the server. Showing the last list.') }", to: '() => undefined', mode: 'real', scenario: 'real-plugins-live', ownServer: true },
-  { name: 'the page polls instead of listening', file: 'apps/web/src/api/plugins.ts', from: "const source = new EventSource('/api/events')", to: "void send(BASE, 'GET')\n      const source = new EventSource('/api/events')", mode: 'real', scenario: 'real-plugins-live', ownServer: true },
+  { name: 'a dropped stream shows no notice', file: HUB, from: 'for (const subscriber of subscribers) subscriber.problem(UNREACHABLE)', to: '', mode: 'real', scenario: 'real-plugins-live', ownServer: true },
+  { name: 'the page polls instead of listening', file: 'apps/web/src/api/plugins.ts', from: "watch: (handlers) => events.watch('plugins', PluginsFrame, handlers),", to: "watch: (handlers) => {\n      void send(BASE, 'GET')\n      return events.watch('plugins', PluginsFrame, handlers)\n    },", mode: 'real', scenario: 'real-plugins-live', ownServer: true },
+  { name: 'a hung row offers no Restart server', file: PAGE, from: '            {restart}\n          </div>', to: '          </div>', mode: 'mock', scenario: 'plugins-restart' },
+  { name: 'the restart dialog sends normal mode even in safe mode', file: PAGE, from: 'plugins.restartServer(value.safeMode)', to: 'plugins.restartServer(false)', mode: 'real', scenario: 'real-plugins-restart-server', ownServer: true },
+  { name: 'the page never notices the new server', file: PAGE, from: 'serverId !== undefined && serverId !== restarting', to: 'false', mode: 'mock', scenario: 'plugins-restart' },
+  { name: 'a plain browser session gets a Restart button that cannot work', file: PAGE, from: "if (server.restart === 'manual') return", to: "if (server.restart === 'never') return", mode: 'mock', scenario: 'plugins-restart' },
+  { name: 'the hub does not reopen a stream the browser closed', file: HUB, from: 'if (subscribers.size > 0) timer = setTimeout(connect, RECONNECT_MS)', to: '', mode: 'real', scenario: 'real-plugins-restart-server', ownServer: true },
+  { name: 'a topic subscribed late misses its first frame', file: HUB, from: 'for (const topic of topics) attach(current, topic)', to: 'for (const subscriber of subscribers) attach(current, subscriber.topic)', mode: 'real', scenario: 'real-plugins-live', ownServer: true },
+  { name: 'the app stream stays open when the page is cached', file: HUB, from: "window.addEventListener('pagehide', leavePage)", to: '', mode: 'real', scenario: 'real-bfcache' },
+  { name: 'the Skills page shows no skills from the stream', file: 'apps/web/src/components/settings/SkillsSettings.tsx', from: 'skills={frame?.skills ?? []}', to: 'skills={[]}', mode: 'mock', scenario: 'settings-skills' },
+  { name: 'the Skills page polls the skill table again', file: 'apps/web/src/api/skill-review.ts', from: "watch: (handlers) => events.watch('skill-review', SkillReviewFrame, handlers),", to: "watch: (handlers) => {\n      void send(`${BASE}/skills`, 'GET')\n      return events.watch('skill-review', SkillReviewFrame, handlers)\n    },", mode: 'real', scenario: 'real-skill-review' },
   { name: 'switches stay usable in safe mode', file: PAGE, from: 'const locked = plugin.essential || busy || safeMode ||', to: 'const locked = plugin.essential || busy ||', mode: 'mock', scenario: 'plugins-safe-mode' },
   { name: 'Restart normally asks for safe mode again', file: PAGE, from: 'plugins.setSafeMode(false)', to: 'plugins.setSafeMode(true)', mode: 'mock', scenario: 'plugins-safe-mode' },
   { name: 'the crash-loop offer is never shown', file: PAGE, from: '{value?.crashLoop !== undefined && (', to: '{false && (', mode: 'mock', scenario: 'plugins-safe-mode' },
