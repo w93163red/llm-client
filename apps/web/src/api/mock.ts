@@ -4,6 +4,7 @@ import type { AgentId, CommsMessage, CreateSessionRequest, LiveStatus, Permissio
 import type { Api, EventStreamHandlers } from './client.ts'
 import { MOCK_DELEGATIONS, MOCK_MESSAGES, seedScenario } from './mock-scenario.ts'
 import { createMockSkillReview } from './mock-skill-review.ts'
+import { createMockTerminals } from './mock-terminal.ts'
 import type { NewEvent, ScriptControls, SessionSeed } from './mock-scenario.ts'
 
 export interface MockSession {
@@ -290,6 +291,7 @@ export function createMockApi(clock: MockClock = realClock): Api {
     commsMessages: (id) => Promise.resolve(messagesOf(id)),
     search: (query) => Promise.resolve({ indexing: false, groups: search(query) }),
     skillReview: createMockSkillReview(clock.now()),
+    terminals: createMockTerminals(),
     openEvents(id, handlers) {
       const m = get(id)
       let open = true

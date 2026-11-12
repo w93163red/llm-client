@@ -193,7 +193,7 @@ describe('Transcript jump', () => {
 describe('Rail', () => {
   it('opens the search from its button', () => {
     const onOpenSearch = vi.fn()
-    render(<Rail theme="system" onCycleTheme={() => undefined} settingsOpen={false} onOpenSettings={() => undefined} onOpenSearch={onOpenSearch} />)
+    render(<Rail theme="system" onCycleTheme={() => undefined} settingsOpen={false} onOpenSettings={() => undefined} onOpenSearch={onOpenSearch} terminalOpen={false} onToggleTerminal={() => undefined} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Search' }))
 

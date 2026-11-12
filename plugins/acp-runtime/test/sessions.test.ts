@@ -45,6 +45,26 @@ function pendingRequest(events: readonly TranscriptEvent[]) {
   return request
 }
 
+describe('removing a session', () => {
+  it('deletes an idle session, tells the removal listeners, and refuses a running one', async () => {
+    const runtime = await start()
+    const removed: string[] = []
+    runtime.sessions.onSessionRemoved((id) => removed.push(id))
+    const idle = await newFake(runtime, 'idle')
+    const busy = await newFake(runtime, 'busy')
+    await runtime.sessions.prompt(busy.id, 'slow')
+    await waitFor(() => runtime.sessions.get(busy.id)?.status === 'running', 'running')
+
+    await expect(runtime.sessions.delete(busy.id)).rejects.toEqual(new SessionError('conflict', 'stop the session before deleting it'))
+    await runtime.sessions.delete(idle.id)
+
+    expect(removed).toEqual([idle.id])
+    expect(runtime.sessions.list().map((s) => s.title)).toEqual(['busy'])
+    expect(() => { runtime.sessions.markSeen(idle.id) }).toThrow(/no session/)
+    await runtime.sessions.cancel(busy.id)
+  })
+})
+
 describe('prompting a fake agent session', () => {
   it('turns "pong" into an assistant event with text "pong" and a final idle status with end_turn', async () => {
     const runtime = await start()
@@ -61,6 +81,19 @@ describe('prompting a fake agent session', () => {
     expect(events.at(-1)).toMatchObject({ kind: 'status', status: { state: 'idle', stopReason: 'end_turn' } })
     expect(events.map((e) => e.seq)).toEqual([1, 2, 3, 4, 5, 6, 7])
     expect(sessions.get(id)).toMatchObject({ status: 'idle', agent: 'fake', started: true, usage: { used: 120, size: 200000 } })
+  })
+
+  it('advertises _meta.terminal_output, so the agent sends its command output as a display terminal on the tool call', async () => {
+    const runtime = await start()
+    const { id } = await newFake(runtime)
+
+    await (await runtime.sessions.prompt(id, 'termout')).done
+
+    const events = runtime.sessions.events(id)
+    const terminals = events.flatMap((e) => (e.kind === 'tool.update' && e.terminal ? [e.terminal] : []))
+    expect(terminals.map((t) => t.data ?? null)).toEqual([null, '\u001b[32mTERMINAL-MARKER\u001b[0m first\r\n', '\u001b[31mred line\u001b[0m\r\n', null])
+    expect(terminals.at(-1)?.exit).toEqual({ code: 0, signal: null })
+    expect(events.find((e) => e.kind === 'tool.end')).toMatchObject({ ok: true, output: 'TERMINAL-MARKER first\r\nred line\r\n' })
   })
 
   it('refuses a second prompt while one runs', async () => {

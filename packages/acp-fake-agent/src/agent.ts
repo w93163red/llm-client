@@ -145,6 +145,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
   function modeState(session: Stored) {
     return codex ? { modes: { currentModeId: session.mode, availableModes: CODEX_MODES.map((mode) => ({ ...mode })) } } : {}
   }
+  let terminalOutput = false
   const sessions = new Map<string, Live>()
   if (stateDir) mkdirSync(stateDir, { recursive: true })
 
@@ -311,6 +312,21 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     return true
   }
 
+  async function terminalFlow(client: AgentContext, sessionId: string): Promise<void> {
+    const toolCallId = `t-${randomUUID()}`
+    const terminal_id = toolCallId
+    const rawInput = { command: 'ls --color' }
+    if (!terminalOutput) {
+      await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId, title: 'Run ls', kind: 'execute', status: 'in_progress', rawInput }, true)
+      await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', rawOutput: 'TERMINAL-MARKER plain' }, true)
+      return
+    }
+    await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId, title: 'Run ls', kind: 'execute', status: 'in_progress', rawInput, _meta: { terminal_info: { terminal_id } } }, true)
+    await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, _meta: { terminal_output: { terminal_id, data: '\u001b[32mTERMINAL-MARKER\u001b[0m first\r\n' } } }, true)
+    await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, _meta: { terminal_output: { terminal_id, data: '\u001b[31mred line\u001b[0m\r\n' } } }, true)
+    await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', content: [{ type: 'terminal', terminalId: terminal_id }], _meta: { terminal_exit: { terminal_id, exit_code: 0, signal: null } } }, true)
+  }
+
   async function toolFlow(client: AgentContext, sessionId: string, tool: string, args: Record<string, unknown>, signal: AbortSignal): Promise<StopReason> {
     const url = find(sessionId).mcpUrl
     if (url === undefined) {
@@ -358,6 +374,11 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       }
       return 'end_turn'
     }
+    if (lower.includes('termout')) {
+      await terminalFlow(client, sessionId)
+      await say(client, sessionId, 'terminal done')
+      return 'end_turn'
+    }
     if (lower.includes('edit')) return editFlow(client, sessionId, signal)
     if (lower.includes('big')) {
       const toolCallId = `t-${randomUUID()}`
@@ -400,16 +421,19 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
   }
 
   return agent({ name: 'mishu-fake-agent' })
-    .onRequest(methods.agent.initialize, () => ({
-      protocolVersion: 1,
-      agentInfo: { name: 'mishu-fake-agent', version: '0.0.0' },
-      agentCapabilities: {
-        loadSession: true,
-        promptCapabilities: { image: images, audio: false, embeddedContext: false },
-        mcpCapabilities: { http: true, sse: false },
-        ...(fork ? { sessionCapabilities: FORK_CAPABILITY } : {}),
-      },
-    }))
+    .onRequest(methods.agent.initialize, ({ params }) => {
+      terminalOutput = params.clientCapabilities?._meta?.['terminal_output'] === true
+      return {
+        protocolVersion: 1,
+        agentInfo: { name: 'mishu-fake-agent', version: '0.0.0' },
+        agentCapabilities: {
+          loadSession: true,
+          promptCapabilities: { image: images, audio: false, embeddedContext: false },
+          mcpCapabilities: { http: true, sse: false },
+          ...(fork ? { sessionCapabilities: FORK_CAPABILITY } : {}),
+        },
+      }
+    })
     .onRequest(methods.agent.session.new, ({ params }) => {
       const sessionId = `fake-${randomUUID()}`
       const mcpUrl = firstHttpServer(params.mcpServers)

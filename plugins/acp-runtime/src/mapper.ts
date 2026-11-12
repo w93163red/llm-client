@@ -1,11 +1,13 @@
 import type { SessionUpdate, ToolCallContent, ToolCallUpdate } from '@agentclientprotocol/sdk'
-import type { EventDraft, ImageAttachment, StopReason, ToolContent, ToolKind, ToolStatus, TranscriptEvent } from '@mishu/protocol'
-import { previewOutput } from './preview.ts'
+import type { EventDraft, ImageAttachment, StopReason, ToolContent, ToolKind, ToolStatus, ToolTerminal, TranscriptEvent } from '@mishu/protocol'
+import { PREVIEW_LIMIT, previewOutput } from './preview.ts'
 
 interface OpenTool {
   readonly startedAt: number
   status: ToolStatus
   output: string
+  terminalOutput: string
+  terminalLength: number
 }
 
 interface Accumulating {
@@ -78,6 +80,40 @@ function outputOf(update: { rawOutput?: unknown; content?: readonly ToolCallCont
   if (rawOutput !== undefined && rawOutput !== null) return JSON.stringify(rawOutput)
   const text = contentOf(update.content).flatMap((c) => (c.type === 'text' ? [c.text] : []))
   return text.length > 0 ? text.join('\n') : undefined
+}
+
+const ANSI_SEQUENCE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;?]*[ -/]*[@-~]`, 'g')
+
+function stripAnsi(text: string): string {
+  return text.replace(ANSI_SEQUENCE, '')
+}
+
+function keepTerminalText(tool: OpenTool, data: string | undefined): void {
+  if (data === undefined) return
+  tool.terminalLength += data.length
+  if (tool.terminalOutput.length < PREVIEW_LIMIT) tool.terminalOutput += data.slice(0, PREVIEW_LIMIT - tool.terminalOutput.length)
+}
+
+function recordField(source: Record<string, unknown>, key: string): Record<string, unknown> | undefined {
+  const value = source[key]
+  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : undefined
+}
+
+export function terminalOf(meta: Record<string, unknown> | null | undefined): ToolTerminal | undefined {
+  if (!meta) return undefined
+  const info = recordField(meta, 'terminal_info')
+  const output = recordField(meta, 'terminal_output') ?? recordField(meta, 'terminal_output_delta')
+  const exit = recordField(meta, 'terminal_exit')
+  const id = [info, output, exit].map((part) => part?.['terminal_id']).find((value): value is string => typeof value === 'string' && value !== '')
+  if (id === undefined) return undefined
+  const data = output?.['data']
+  const code = exit?.['exit_code']
+  const signal = exit?.['signal']
+  return {
+    id,
+    ...(typeof data === 'string' && data !== '' ? { data } : {}),
+    ...(exit ? { exit: { code: typeof code === 'number' ? code : null, signal: typeof signal === 'string' ? signal : null } } : {}),
+  }
 }
 
 function isSystemError(update: SessionUpdate): boolean {
@@ -247,11 +283,16 @@ export class UpdateMapper {
   #toolCall(update: Extract<SessionUpdate, { sessionUpdate: 'tool_call' }>): EventDraft[] {
     const { toolCallId } = update
     if (this.#replay?.known.toolCallIds.has(toolCallId) || this.#open.has(toolCallId) || this.#ended.has(toolCallId)) return []
-    const tool: OpenTool = { startedAt: this.#now(), status: update.status ?? 'pending', output: outputOf(update) ?? '' }
+    const tool: OpenTool = { startedAt: this.#now(), status: update.status ?? 'pending', output: outputOf(update) ?? '', terminalOutput: '', terminalLength: 0 }
     this.#open.set(toolCallId, tool)
     const drafts: EventDraft[] = [
       { kind: 'tool.start', toolCallId, title: update.title, toolKind: update.kind ?? 'other', rawInput: update.rawInput },
     ]
+    const terminal = terminalOf(update._meta)
+    if (terminal !== undefined) {
+      keepTerminalText(tool, terminal.data)
+      drafts.push({ kind: 'tool.update', toolCallId, status: tool.status, content: [], terminal })
+    }
     if (tool.status === 'completed' || tool.status === 'failed') {
       drafts.push(this.#end(toolCallId, tool, tool.status === 'completed'))
       this.#open.delete(toolCallId)
@@ -266,19 +307,22 @@ export class UpdateMapper {
     let tool = this.#open.get(toolCallId)
     if (tool === undefined) {
       const kind: ToolKind = update.kind ?? 'other'
-      tool = { startedAt: this.#now(), status: 'pending', output: '' }
+      tool = { startedAt: this.#now(), status: 'pending', output: '', terminalOutput: '', terminalLength: 0 }
       this.#open.set(toolCallId, tool)
       drafts.push({ kind: 'tool.start', toolCallId, title: update.title ?? toolCallId, toolKind: kind, rawInput: update.rawInput })
     }
     tool.status = update.status ?? tool.status
     const output = outputOf(update)
     if (output !== undefined) tool.output = output
+    const terminal = terminalOf(update._meta)
+    keepTerminalText(tool, terminal?.data)
     drafts.push({
       kind: 'tool.update',
       toolCallId,
       status: tool.status,
       content: contentOf(update.content),
       ...(output === undefined ? {} : { output: previewOutput(output).output }),
+      ...(terminal === undefined ? {} : { terminal }),
     })
     if (tool.status === 'completed' || tool.status === 'failed') {
       drafts.push(this.#end(toolCallId, tool, tool.status === 'completed'))
@@ -289,7 +333,8 @@ export class UpdateMapper {
 
   #end(toolCallId: string, tool: OpenTool, ok: boolean): EventDraft {
     this.#ended.add(toolCallId)
-    const { output, fullOutputLength } = previewOutput(tool.output)
+    const shown = tool.output === '' && tool.terminalLength > 0 ? { output: stripAnsi(tool.terminalOutput), fullOutputLength: tool.terminalLength } : previewOutput(tool.output)
+    const { output, fullOutputLength } = shown
     return { kind: 'tool.end', toolCallId, ok, output, fullOutputLength, durationMs: this.#now() - tool.startedAt }
   }
 }

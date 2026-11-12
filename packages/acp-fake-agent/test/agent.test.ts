@@ -9,7 +9,7 @@ import type { Server } from 'node:http'
 import { Readable, Writable } from 'node:stream'
 import { afterEach, describe, expect, it } from 'vitest'
 import { client, methods, ndJsonStream } from '@agentclientprotocol/sdk'
-import type { ClientConnection, McpServer as AcpMcpServer, PermissionOptionKind, SessionUpdate, StopReason } from '@agentclientprotocol/sdk'
+import type { ClientCapabilities, ClientConnection, McpServer as AcpMcpServer, PermissionOptionKind, SessionUpdate, StopReason } from '@agentclientprotocol/sdk'
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server'
 import { FAKE_AGENT_ENTRY } from '@mishu/acp-fake-agent'
 import { z } from 'zod'
@@ -20,7 +20,7 @@ interface Harness {
   readonly offered: string[]
   answer: PermissionOptionKind
   prompt(sessionId: string, text: string): Promise<StopReason>
-  newSession(mcpUrl?: string): Promise<string>
+  newSession(mcpUrl?: string, clientCapabilities?: ClientCapabilities): Promise<string>
 }
 
 const children: ChildProcess[] = []
@@ -61,8 +61,8 @@ function start(dir?: string, extraEnv: NodeJS.ProcessEnv = {}): Harness {
       })
       return response.stopReason
     },
-    async newSession(mcpUrl) {
-      await harness.connection.agent.request(methods.agent.initialize, { protocolVersion: 1 })
+    async newSession(mcpUrl, clientCapabilities) {
+      await harness.connection.agent.request(methods.agent.initialize, { protocolVersion: 1, ...(clientCapabilities ? { clientCapabilities } : {}) })
       const mcpServers: AcpMcpServer[] = mcpUrl === undefined ? [] : [{ type: 'http', name: 'tools', url: mcpUrl, headers: [] }]
       const created = await harness.connection.agent.request(methods.agent.session.new, { cwd: '/work', mcpServers })
       return created.sessionId
@@ -117,6 +117,32 @@ describe('fake agent', () => {
 
     expect(h.updates.filter((u) => u.sessionUpdate === 'tool_call_update').map((u) => u.status)).toEqual(['failed'])
     expect(stop).toBe('end_turn')
+  })
+
+  it('streams a display terminal inside a tool call when the client advertised _meta.terminal_output', async () => {
+    const h = start()
+    const id = await h.newSession(undefined, { _meta: { terminal_output: true } })
+
+    await h.prompt(id, 'termout')
+
+    const tools = h.updates.filter((u) => u.sessionUpdate === 'tool_call' || u.sessionUpdate === 'tool_call_update')
+    const call = tools[0]
+    expect(call).toMatchObject({ sessionUpdate: 'tool_call', kind: 'execute', _meta: { terminal_info: { terminal_id: call?.toolCallId } } })
+    expect(tools.flatMap((u) => (u._meta?.['terminal_output'] as { data: string } | undefined)?.data ?? [])).toEqual([
+      '\u001b[32mTERMINAL-MARKER\u001b[0m first\r\n',
+      '\u001b[31mred line\u001b[0m\r\n',
+    ])
+    expect(tools.at(-1)).toMatchObject({ status: 'completed', _meta: { terminal_exit: { exit_code: 0, signal: null } } })
+  })
+
+  it('falls back to plain tool output when the client did not advertise _meta.terminal_output', async () => {
+    const h = start()
+    const id = await h.newSession()
+
+    await h.prompt(id, 'termout')
+
+    expect(h.updates.filter((u) => u.sessionUpdate === 'tool_call_update').at(-1)).toMatchObject({ status: 'completed', rawOutput: 'TERMINAL-MARKER plain' })
+    expect(h.updates.some((u) => u._meta?.['terminal_info'] !== undefined)).toBe(false)
   })
 
   it('starts a background shell as an execute tool call with run_in_background set', async () => {

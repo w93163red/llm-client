@@ -9,6 +9,7 @@ import { AGENT_NAMES } from '../sessions/agents.ts'
 import { delegationOf } from '../sessions/comms.ts'
 import { AgentTile } from './AgentTile.tsx'
 import { Disclosure } from './Disclosure.tsx'
+import { ToolTerminal } from './ToolTerminal.tsx'
 import { DiffCard } from './DiffCard.tsx'
 import { IconButton } from './IconButton.tsx'
 import styles from './ToolRow.module.css'
@@ -50,11 +51,13 @@ export interface ToolRowProps {
 export function ToolRow({ tool, child, waitingForApproval, now, onOpenShells }: ToolRowProps) {
   const diffs = diffsOf(tool)
   const [toggled, setToggled] = useState<boolean | null>(null)
-  const open = toggled ?? (diffs.length > 0 && !waitingForApproval)
+  const terminal = tool.terminal
+  const hasTerminal = terminal !== null && terminal.data !== ''
+  const open = toggled ?? ((diffs.length > 0 || hasTerminal) && !waitingForApproval)
   const running = isRunning(tool)
   const summary = summarizeTool(tool)
-  const shortOutput = tool.output !== '' && tool.output.length <= SHORT_OUTPUT && !tool.output.includes('\n')
-  const hasBody = diffs.length > 0 || (tool.output !== '' && !shortOutput)
+  const shortOutput = !hasTerminal && tool.output !== '' && tool.output.length <= SHORT_OUTPUT && !tool.output.includes('\n')
+  const hasBody = diffs.length > 0 || hasTerminal || (tool.output !== '' && !shortOutput)
   const background = isBackgroundShell(tool) && running
   const delegation = delegationOf(tool)
   const agentArg = (tool.rawInput as { agent?: unknown } | null)?.agent
@@ -76,7 +79,7 @@ export function ToolRow({ tool, child, waitingForApproval, now, onOpenShells }: 
       icon={delegation === null ? ICONS[tool.toolKind] : Send}
       title={delegation === null ? (tool.title === '' ? tool.toolKind : tool.title) : delegationTitle(delegation.via, agentArg)}
       summary={summaryText ?? (waitingForApproval ? 'waiting for approval' : undefined)}
-      {...(shortOutput && diffs.length === 0 ? { meta: tool.output } : {})}
+      {...(shortOutput && diffs.length === 0 ? { meta: tool.output } : terminal?.exit ? { meta: terminal.exit.signal !== null ? terminal.exit.signal : `exit ${terminal.exit.code === null ? '?' : String(terminal.exit.code)}` } : {})}
       {...(diffs.length > 0 ? { counts: { added: diffs.reduce((n, d) => n + d.added, 0), removed: diffs.reduce((n, d) => n + d.removed, 0) } } : {})}
       {...(child !== undefined
         ? {
@@ -105,7 +108,8 @@ export function ToolRow({ tool, child, waitingForApproval, now, onOpenShells }: 
       {diffs.map((diff) => (
         <DiffCard key={diff.path} diff={diff} />
       ))}
-      {tool.output !== '' && !shortOutput && <pre className={styles['output']}>{tool.output}</pre>}
+      {hasTerminal && <ToolTerminal data={terminal.data} />}
+      {!hasTerminal && tool.output !== '' && !shortOutput && <pre className={styles['output']}>{tool.output}</pre>}
     </Disclosure>
   )
 }

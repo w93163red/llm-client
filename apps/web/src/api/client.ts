@@ -1,5 +1,7 @@
 import { AgentsResponse, ApiError, CommsMessagesResponse, CommsTeamsResponse, ImageAttachment, SearchResponse, SessionsResponse, SessionView, SlotResponse, TranscriptEvent } from '@mishu/protocol'
 import { createHttpSkillReviewApi } from './skill-review.ts'
+import { createHttpTerminalApi } from './terminal.ts'
+import type { TerminalApi } from './terminal.ts'
 import type { SkillReviewApi } from './skill-review.ts'
 import type { AgentInfo, ApiErrorCode, CommsMessage, CreateSessionRequest, PermissionAnswerRequest, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
 
@@ -25,6 +27,7 @@ export interface Api {
   commsMessages(sessionId: string): Promise<CommsMessage[]>
   search(query: string, signal?: AbortSignal): Promise<SearchResponse>
   skillReview: SkillReviewApi
+  terminals: TerminalApi
   openEvents(sessionId: string, handlers: EventStreamHandlers): () => void
 }
 
@@ -50,7 +53,7 @@ function parseJson(text: string): unknown {
   }
 }
 
-async function send(path: string, method: 'GET' | 'POST', body?: unknown, signal?: AbortSignal): Promise<unknown> {
+async function send(path: string, method: 'GET' | 'POST' | 'DELETE', body?: unknown, signal?: AbortSignal): Promise<unknown> {
   return read(path, method, await fetch(path, {
     method,
     ...(signal === undefined ? {} : { signal }),
@@ -87,6 +90,7 @@ export function createHttpApi(): Api {
     commsMessages: async (id) => CommsMessagesResponse.parse(await send(`/api/comms/messages?session=${encodeURIComponent(id)}`, 'GET')).messages,
     search: async (query, signal) => SearchResponse.parse(await send(`/api/search?q=${encodeURIComponent(query)}`, 'GET', undefined, signal)),
     skillReview: createHttpSkillReviewApi(send),
+    terminals: createHttpTerminalApi(send),
     openEvents(id, handlers) {
       const source = new EventSource(sessionPath(id, 'events'))
       source.addEventListener('message', (message: MessageEvent<string>) => {

@@ -29,5 +29,12 @@ for p in $ports; do
   done
   if lsof -iTCP:"$p" -sTCP:LISTEN >/dev/null 2>&1; then echo "port $p is still listening" >&2; status=1; fi
 done
+if [ -f "$dir/terminal-pids.txt" ]; then
+  while read -r shell_pid; do
+    [ -n "$shell_pid" ] || continue
+    if kill -0 "$shell_pid" 2>/dev/null; then echo "terminal shell $shell_pid survived the server" >&2; kill -9 "$shell_pid" 2>/dev/null; status=1
+    else echo "terminal shell $shell_pid is gone"; fi
+  done <"$dir/terminal-pids.txt"
+fi
 [ "$status" = 0 ] && echo "ports $ports are free; evidence kept in $dir"
 exit $status

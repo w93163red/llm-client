@@ -24,6 +24,7 @@ import { skillsPageId } from './settings/sections.ts'
 import { Sidebar } from './Sidebar.tsx'
 import { SidePanel } from './SidePanel.tsx'
 import type { TranscriptJump } from './Transcript.tsx'
+import { TerminalPanel } from './TerminalPanel.tsx'
 import { BUILTIN_PANEL_TABS, WidgetSlot } from './slots.tsx'
 import type { ChildLink } from './ToolRow.tsx'
 import styles from './App.module.css'
@@ -40,6 +41,7 @@ export function App({ api }: { api: Api }) {
   const [panelOpen, setPanelOpen] = useState(true)
   const [searchOpen, setSearchOpen] = useState(false)
   const [jump, setJump] = useState<(TranscriptJump & { readonly sessionId: string }) | null>(null)
+  const [terminalOpen, setTerminalOpen] = useState(false)
   const [panelTab, setPanelTab] = useState('core/shells')
   const panelTabs = useSlot(api, 'panel.tab', BUILTIN_PANEL_TABS)
   const childrenSlot = useSlot(api, 'sessions.children', NO_ENTRIES)
@@ -125,7 +127,7 @@ export function App({ api }: { api: Api }) {
     <ApiProvider api={api}>
       <SkillsPageProvider page={skillsPageId(settingsSections)}>
         <div className={cx(styles['app'], !sidebarOpen && styles['noSidebar'], !(panelOpen && selected !== null) && styles['noPanel'])}>
-          <Rail theme={theme} onCycleTheme={cycleTheme} settingsOpen={settings !== null} onOpenSettings={openSettings} searchOpen={searchOpen} onOpenSearch={() => { setSearchOpen(true) }} />
+          <Rail theme={theme} onCycleTheme={cycleTheme} settingsOpen={settings !== null} onOpenSettings={openSettings} searchOpen={searchOpen} onOpenSearch={() => { setSearchOpen(true) }} terminalOpen={terminalOpen} onToggleTerminal={() => { setTerminalOpen(!terminalOpen) }} />
           <Sidebar
             sessions={sessions}
             error={error}
@@ -169,6 +171,7 @@ export function App({ api }: { api: Api }) {
                 jump={jump?.sessionId === selected.id ? jump : undefined}
               />
             )}
+            {terminalOpen && selected !== null && <TerminalPanel sessionId={selected.id} onHide={() => { setTerminalOpen(false) }} />}
           </main>
           {panelOpen && selected !== null && (
             <SidePanel

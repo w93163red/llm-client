@@ -206,6 +206,47 @@ describe('tools', () => {
   })
 })
 
+describe('display terminals in tool calls', () => {
+  const start: SessionUpdate = {
+    sessionUpdate: 'tool_call',
+    toolCallId: 't1',
+    title: 'ls',
+    kind: 'execute',
+    status: 'in_progress',
+    _meta: { terminal_info: { terminal_id: 't1' } },
+  }
+
+  it('turns terminal_info, terminal_output chunks and terminal_exit into terminal fields on tool.update', () => {
+    const mapper = new UpdateMapper(clock(0, 40))
+    const drafts = run(mapper, [
+      start,
+      { sessionUpdate: 'tool_call_update', toolCallId: 't1', _meta: { terminal_output: { terminal_id: 't1', data: '\u001b[32mok\u001b[0m\r\n' } } },
+      { sessionUpdate: 'tool_call_update', toolCallId: 't1', _meta: { terminal_output_delta: { terminal_id: 't1', data: 'more' } } },
+      {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 't1',
+        status: 'completed',
+        content: [{ type: 'terminal', terminalId: 't1' }],
+        _meta: { terminal_exit: { terminal_id: 't1', exit_code: 2, signal: null } },
+      },
+    ])
+
+    expect(drafts.filter((d) => d.kind === 'tool.update').map((d) => d.terminal)).toEqual([
+      { id: 't1' },
+      { id: 't1', data: '\u001b[32mok\u001b[0m\r\n' },
+      { id: 't1', data: 'more' },
+      { id: 't1', exit: { code: 2, signal: null } },
+    ])
+    expect(drafts.at(-1)).toEqual({ kind: 'tool.end', toolCallId: 't1', ok: true, output: 'ok\r\nmore', fullOutputLength: 17, durationMs: 40 })
+  })
+
+  it('leaves tool updates without terminal meta unchanged', () => {
+    const mapper = new UpdateMapper()
+    const drafts = run(mapper, [{ sessionUpdate: 'tool_call', toolCallId: 't2', title: 'ls', kind: 'execute', status: 'in_progress' }])
+    expect(drafts.map((d) => d.kind)).toEqual(['tool.start'])
+  })
+})
+
 describe('other updates', () => {
   it('maps usage, title, plan and commands', () => {
     const mapper = new UpdateMapper()
