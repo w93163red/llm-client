@@ -9,12 +9,14 @@ NoCall == [mode |-> "none", pc |-> "idle", child |-> 0]
 Busy == {"running", "needs_permission"}
 
 VARIABLES live, parent, st, call, results, resultMsgs, msgs, permLog, ended, writing, endedDisk, restarts,
-          enabled, reapplies
+          enabled, reapplies, adopted, staleSpawns
 
 vars == <<live, parent, st, call, results, resultMsgs, msgs, permLog, ended, writing, endedDisk, restarts,
-          enabled, reapplies>>
+          enabled, reapplies, adopted, staleSpawns>>
 
-durable == <<endedDisk, restarts, enabled, reapplies>>
+survivesRestart == <<endedDisk, restarts, enabled, reapplies>>
+
+ownershipVars == <<adopted, staleSpawns>>
 
 RECURSIVE Depth(_)
 Depth(s) == IF parent[s] = 0 THEN 0 ELSE 1 + Depth(parent[s])
@@ -38,6 +40,8 @@ Init ==
   /\ restarts = 0
   /\ enabled = TRUE
   /\ reapplies = 0
+  /\ adopted = {}
+  /\ staleSpawns = {}
 
 StartDelegation(s, mode) ==
   /\ enabled
@@ -49,7 +53,8 @@ StartDelegation(s, mode) ==
      ELSE /\ call' = [call EXCEPT ![s] = [mode |-> mode, pc |-> "creating", child |-> 0]]
           /\ UNCHANGED results
   /\ UNCHANGED <<live, parent, st, resultMsgs, msgs, permLog, ended>>
-  /\ UNCHANGED <<writing, durable>>
+  /\ UNCHANGED <<writing, survivesRestart>>
+  /\ UNCHANGED ownershipVars
 
 ChildCreated(s) ==
   /\ call[s].pc = "creating"
@@ -59,19 +64,22 @@ ChildCreated(s) ==
        /\ parent' = [parent EXCEPT ![c] = s]
        /\ st' = [st EXCEPT ![c] = "running"]
        /\ IF call[s].mode = "handoff"
-          THEN /\ call' = [call EXCEPT ![s].pc = "racing", ![s].child = c]
+          THEN /\ call' = [call EXCEPT ![s].pc = IF s \in staleSpawns THEN "lost" ELSE "racing", ![s].child = c]
                /\ UNCHANGED results
           ELSE /\ call' = [call EXCEPT ![s].pc = "assigned", ![s].child = c]
                /\ results' = [results EXCEPT ![s] = @ + 1]
+  /\ adopted' = IF call[s].mode = "assign" /\ enabled THEN adopted \cup {s} ELSE adopted
+  /\ staleSpawns' = staleSpawns \ {s}
   /\ UNCHANGED <<resultMsgs, msgs, permLog, ended>>
-  /\ UNCHANGED <<writing, durable>>
+  /\ UNCHANGED <<writing, survivesRestart>>
 
 ChildCreateFails(s) ==
   /\ call[s].pc = "creating"
   /\ call' = [call EXCEPT ![s].pc = "refused"]
   /\ results' = [results EXCEPT ![s] = @ + 1]
   /\ UNCHANGED <<live, parent, st, resultMsgs, msgs, permLog, ended>>
-  /\ UNCHANGED <<writing, durable>>
+  /\ UNCHANGED <<writing, survivesRestart>>
+  /\ UNCHANGED ownershipVars
 
 Settle(c) ==
   LET s == CallerOf(c) IN
@@ -79,7 +87,7 @@ Settle(c) ==
   THEN /\ call' = [call EXCEPT ![s].pc = "returned"]
        /\ results' = [results EXCEPT ![s] = @ + 1]
        /\ UNCHANGED <<resultMsgs, writing>>
-  ELSE IF call[s].pc = "assigned" /\ enabled
+  ELSE IF call[s].pc = "assigned" /\ enabled /\ s \in adopted
   THEN /\ writing' = writing \cup {s}
        /\ UNCHANGED <<call, results, resultMsgs>>
   ELSE UNCHANGED <<call, results, resultMsgs, writing>>
@@ -92,7 +100,8 @@ ChildTurnEnds(c) ==
   /\ ended' = [ended EXCEPT ![c] = TRUE]
   /\ Settle(c)
   /\ UNCHANGED <<live, parent, msgs, permLog>>
-  /\ UNCHANGED durable
+  /\ UNCHANGED survivesRestart
+  /\ UNCHANGED ownershipVars
 
 ChildTurnFails(c) ==
   /\ c /= Root
@@ -103,7 +112,8 @@ ChildTurnFails(c) ==
   /\ permLog' = IF st[c] = "needs_permission" THEN permLog \cup {[by |-> "turn", outcome |-> "cancelled"]} ELSE permLog
   /\ Settle(c)
   /\ UNCHANGED <<live, parent, msgs>>
-  /\ UNCHANGED durable
+  /\ UNCHANGED survivesRestart
+  /\ UNCHANGED ownershipVars
 
 ChildAsksPermission(c) ==
   /\ c /= Root
@@ -111,14 +121,16 @@ ChildAsksPermission(c) ==
   /\ ~ended[c]
   /\ st' = [st EXCEPT ![c] = "needs_permission"]
   /\ UNCHANGED <<live, parent, call, results, resultMsgs, msgs, permLog, ended>>
-  /\ UNCHANGED <<writing, durable>>
+  /\ UNCHANGED <<writing, survivesRestart>>
+  /\ UNCHANGED ownershipVars
 
 UserAnswersChild(c) ==
   /\ st[c] = "needs_permission"
   /\ st' = [st EXCEPT ![c] = "running"]
   /\ permLog' = permLog \cup {[by |-> "user", outcome |-> "selected"]}
   /\ UNCHANGED <<live, parent, call, results, resultMsgs, msgs, ended>>
-  /\ UNCHANGED <<writing, durable>>
+  /\ UNCHANGED <<writing, survivesRestart>>
+  /\ UNCHANGED ownershipVars
 
 HandoffStopsWaiting(s) ==
   /\ call[s].pc = "racing"
@@ -127,7 +139,8 @@ HandoffStopsWaiting(s) ==
      /\ st' = IF st[c] = "needs_permission" THEN [st EXCEPT ![c] = "running"] ELSE st
      /\ permLog' = IF st[c] = "needs_permission" THEN permLog \cup {[by |-> "caller", outcome |-> "cancelled"]} ELSE permLog
   /\ UNCHANGED <<live, parent, results, resultMsgs, msgs, ended>>
-  /\ UNCHANGED <<writing, durable>>
+  /\ UNCHANGED <<writing, survivesRestart>>
+  /\ UNCHANGED ownershipVars
 
 CancelSent(s) ==
   /\ call[s].pc = "cancelling"
@@ -137,7 +150,8 @@ CancelSent(s) ==
      ELSE /\ call' = [call EXCEPT ![s].pc = "draining"]
           /\ UNCHANGED results
   /\ UNCHANGED <<live, parent, st, resultMsgs, msgs, permLog, ended>>
-  /\ UNCHANGED <<writing, durable>>
+  /\ UNCHANGED <<writing, survivesRestart>>
+  /\ UNCHANGED ownershipVars
 
 SendMessage(a, b) ==
   /\ enabled
@@ -148,7 +162,8 @@ SendMessage(a, b) ==
   /\ CallerAndChildren(a, b)
   /\ msgs' = msgs \cup {<<a, b>>}
   /\ UNCHANGED <<live, parent, st, call, results, resultMsgs, permLog, ended>>
-  /\ UNCHANGED <<writing, durable>>
+  /\ UNCHANGED <<writing, survivesRestart>>
+  /\ UNCHANGED ownershipVars
 
 Assigned(s) == call[s].mode = "assign" /\ call[s].pc = "assigned"
 
@@ -157,6 +172,7 @@ ResultWritten(s) ==
   /\ writing' = writing \ {s}
   /\ resultMsgs' = [resultMsgs EXCEPT ![s] = @ + 1]
   /\ UNCHANGED <<live, parent, st, call, results, msgs, permLog, ended, endedDisk, restarts, enabled, reapplies>>
+  /\ UNCHANGED ownershipVars
 
 EndStamped(c) ==
   /\ ended[c]
@@ -167,6 +183,7 @@ EndStamped(c) ==
   /\ resultMsgs[CallerOf(c)] >= 1
   /\ endedDisk' = [endedDisk EXCEPT ![c] = TRUE]
   /\ UNCHANGED <<live, parent, st, call, results, resultMsgs, msgs, permLog, ended, writing, restarts, enabled, reapplies>>
+  /\ UNCHANGED ownershipVars
 
 ServerRestarts ==
   /\ restarts < MaxRestarts
@@ -182,26 +199,30 @@ ServerRestarts ==
   /\ permLog' = permLog \cup {[by |-> "turn", outcome |-> "cancelled"] : c \in {d \in Ids : st[d] = "needs_permission"}}
   /\ writing' = {}
   /\ enabled' = TRUE
+  /\ adopted' = {}
+  /\ staleSpawns' = {}
   /\ UNCHANGED <<live, parent, results, msgs, endedDisk, reapplies>>
 
-Cut(pc) == pc \in {"racing", "cancelling", "draining"}
+InterruptedByDisable(pc) == pc \in {"racing", "cancelling", "draining"}
 
 Disable ==
   /\ enabled
   /\ reapplies < MaxReapplies
-  /\ \A s \in Ids : call[s].pc /= "creating"
   /\ enabled' = FALSE
+  /\ adopted' = {}
+  /\ staleSpawns' = {s \in Ids : call[s].pc = "creating"}
   /\ reapplies' = reapplies + 1
   /\ resultMsgs' = [s \in Ids |-> IF s \in writing THEN resultMsgs[s] + 1 ELSE resultMsgs[s]]
   /\ writing' = {}
-  /\ call' = [s \in Ids |-> IF Cut(call[s].pc) THEN [call[s] EXCEPT !.pc = "lost"] ELSE call[s]]
+  /\ call' = [s \in Ids |-> IF InterruptedByDisable(call[s].pc) THEN [call[s] EXCEPT !.pc = "lost"] ELSE call[s]]
   /\ UNCHANGED <<live, parent, st, results, msgs, permLog, ended, endedDisk, restarts>>
 
 Enable ==
   /\ ~enabled
   /\ enabled' = TRUE
   /\ writing' = {s \in Ids : Assigned(s) /\ ended[call[s].child] /\ ~endedDisk[call[s].child] /\ resultMsgs[s] = 0}
-  /\ UNCHANGED <<live, parent, st, call, results, resultMsgs, msgs, permLog, ended, endedDisk, restarts, reapplies>>
+  /\ adopted' = {s \in Ids : Assigned(s)}
+  /\ UNCHANGED <<live, parent, st, call, results, resultMsgs, msgs, permLog, ended, endedDisk, restarts, reapplies, staleSpawns>>
 
 Settled ==
   /\ enabled

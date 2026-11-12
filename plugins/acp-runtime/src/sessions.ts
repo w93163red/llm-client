@@ -269,13 +269,14 @@ export class SessionService {
     live.runningSince = this.#iso()
     const retitle = !session.titleLocked && !session.started && titleFromPrompt(text) !== ''
     this.#update(id, { started: true, ...(retitle ? { title: titleFromPrompt(text) } : {}) })
-    this.#append(id, [
+    const opening: EventDraft[] = [
       { kind: 'user', id: randomUUID(), text: display, images, ...(origin ? { origin } : {}), ...(commsId ? { commsId } : {}) },
       { kind: 'status', status: { state: 'running' } },
-    ])
+    ]
+    const written = commsId === undefined ? null : this.#writeCommsEventDurably(id, commsId, opening)
+    if (written === null) this.#append(id, opening)
     const agentSessionId = session.agentSessionId
     const send = () => adapter.agent.request(methods.agent.session.prompt, { sessionId: agentSessionId, prompt: blocks })
-    const written = commsId === undefined ? null : this.#commsEventWritten(id, commsId)
     const done = (written ? written.then(send) : send())
       .then(
         (response): TurnResult => this.#finishTurn(id, live, response.stopReason),
@@ -297,10 +298,10 @@ export class SessionService {
     return event ? { kind: 'written', at: event.ts } : { kind: 'none' }
   }
 
-  async #commsEventWritten(id: string, commsId: string): Promise<void> {
+  async #writeCommsEventDurably(id: string, commsId: string, events: readonly EventDraft[]): Promise<void> {
     this.#commsWrites.set(commsId, { kind: 'pending' })
     try {
-      await this.#store.syncEvents(id)
+      await this.#store.appendDurably(id, events, this.#iso())
     } catch (cause) {
       const error = new TranscriptWriteError(cause)
       this.#commsWrites.set(commsId, { kind: 'failed', error })

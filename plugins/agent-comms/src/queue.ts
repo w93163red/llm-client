@@ -75,9 +75,10 @@ export class MessageQueue {
   readonly #onProblem: (message: string) => void
   readonly #messages = new Map<string, Stored>()
   readonly #keys = new Set<string>()
+  readonly #claimed = new Set<string>()
+  readonly #readyListeners = new Set<(to: string) => void>()
   #lines = 0
   #writes: Promise<void> = Promise.resolve()
-  #stopped = false
   #dirSynced = false
 
   private constructor(path: string, options: QueueOptions) {
@@ -111,12 +112,12 @@ export class MessageQueue {
     await writeFile(`${this.#path}.tmp`, records.map(lineOf).join(''))
     await syncToDisk(`${this.#path}.tmp`)
     await rename(`${this.#path}.tmp`, this.#path)
-    await this.#syncDir()
+    await syncToDisk(dirname(this.#path))
+    this.#dirSynced = true
     this.#lines = records.length
   }
 
   async enqueue(message: NewMessage, receiver: LiveStatus | undefined): Promise<CommsMessage | undefined> {
-    if (this.#stopped) throw new Error('the comms queue has stopped writing')
     const { key, ...fields } = message
     if (key !== undefined) {
       if (this.#keys.has(key)) return undefined
@@ -132,6 +133,7 @@ export class MessageQueue {
     }
     const created: CommsMessage = { id, ...fields, state: waitingState(receiver), createdAt }
     this.#messages.set(id, { message: created, key })
+    this.#ready(message.to)
     return created
   }
 
@@ -162,12 +164,38 @@ export class MessageQueue {
     return this.#writes
   }
 
-  stopWriting(): Promise<void> {
-    this.#stopped = true
+  drained(): Promise<void> {
     return this.#writes
   }
 
-  async #syncDir(): Promise<void> {
+  claim(to: string): boolean {
+    if (this.#claimed.has(to)) return false
+    this.#claimed.add(to)
+    return true
+  }
+
+  isClaimed(to: string): boolean {
+    return this.#claimed.has(to)
+  }
+
+  release(to: string): void {
+    this.#claimed.delete(to)
+    this.#ready(to)
+  }
+
+  onReady(listener: (to: string) => void): () => void {
+    this.#readyListeners.add(listener)
+    return () => {
+      this.#readyListeners.delete(listener)
+    }
+  }
+
+  #ready(to: string): void {
+    for (const listener of this.#readyListeners) listener(to)
+  }
+
+  async #makeDurable(): Promise<void> {
+    await syncToDisk(this.#path)
     if (this.#dirSynced) return
     await syncToDisk(dirname(this.#path))
     this.#dirSynced = true
@@ -192,12 +220,9 @@ export class MessageQueue {
   }
 
   #append(record: LogRecord): Promise<void> {
-    if (this.#stopped) return Promise.resolve()
     const written = this.#writes.then(async () => {
       await appendFile(this.#path, lineOf(record))
-      if (record.op === 'delivered') return
-      await syncToDisk(this.#path)
-      await this.#syncDir()
+      if (record.op !== 'delivered') await this.#makeDurable()
     })
     this.#writes = written.catch((error: unknown) => {
       this.#onProblem(`could not write ${this.#path}: ${error instanceof Error ? error.message : String(error)}`)

@@ -15,7 +15,7 @@ const ENV = { ...process.env, MISHU_DEV_FAKE_AGENT: '1', MISHU_FAKE_AGENT_SLOW_C
 
 type Who = 0 | 1 | 2
 type Command =
-  | { readonly op: 'send'; readonly pair: readonly [Who, Who] }
+  | { readonly op: 'send'; readonly pair: readonly [Who, Who]; readonly slow?: true }
   | { readonly op: 'busy'; readonly who: Who }
   | { readonly op: 'wait'; readonly ms: number }
   | { readonly op: 'restart'; readonly lostSettles: number; readonly torn: boolean; readonly remove: Who | null }
@@ -50,7 +50,8 @@ interface Stack {
   readonly disposing: Promise<void>[]
 }
 
-const openComms = (dir: string, sessions: SessionService, agents: AgentRegistry) => Comms.open({ sessions, agents, dataDir: dir, onProblem: () => undefined })
+const openComms = (dir: string, sessions: SessionService, agents: AgentRegistry, previous?: Comms) =>
+  Comms.open({ sessions, agents, dataDir: dir, onProblem: () => undefined, ...(previous ? { previous } : {}) })
 
 async function open(dir: string): Promise<Stack> {
   const agents = await AgentRegistry.open({ dataDir: dir, env: ENV })
@@ -62,7 +63,7 @@ async function open(dir: string): Promise<Stack> {
 async function reapply(dir: string, stack: Stack, awaitDispose: boolean): Promise<Stack> {
   const disposing = stack.comms.dispose()
   if (awaitDispose) await disposing
-  return { ...stack, comms: await openComms(dir, stack.sessions, stack.agents), disposing: [...stack.disposing, disposing] }
+  return { ...stack, comms: await openComms(dir, stack.sessions, stack.agents, stack.comms), disposing: [...stack.disposing, disposing] }
 }
 
 async function crash({ sessions, comms, disposing }: Stack): Promise<void> {
@@ -95,7 +96,7 @@ async function loseSettleRecords(dir: string, count: number, torn: boolean): Pro
   await writeFile(path, lines.map((line) => `${line}\n`).join('') + (torn ? '{"op":"delivered","id":"' : ''))
 }
 
-const messageText = /\n\n(m\d+)$/
+const messageText = /\n\n(?:slow )?(m\d+)$/
 
 async function agentReceipts(dir: string): Promise<string[]> {
   const stateDir = join(dir, 'fake-agent')
@@ -112,10 +113,34 @@ async function agentReceipts(dir: string): Promise<string[]> {
 
 const userEvents = (events: readonly TranscriptEvent[]) => events.flatMap((e) => (e.kind === 'user' ? [e] : []))
 
+const REGRESSIONS: Command[][] = [
+  [
+    { op: 'send', pair: [0, 1], slow: true },
+    { op: 'reapply', awaitDispose: false },
+    { op: 'wait', ms: 40 },
+  ],
+  [
+    { op: 'breakDisk', who: 0 },
+    { op: 'send', pair: [0, 1] },
+    { op: 'reapply', awaitDispose: false },
+    { op: 'send', pair: [0, 1] },
+    { op: 'wait', ms: 6 },
+    { op: 'reapply', awaitDispose: false },
+  ],
+  [
+    { op: 'breakDisk', who: 0 },
+    { op: 'send', pair: [2, 0] },
+    { op: 'reapply', awaitDispose: false },
+    { op: 'send', pair: [0, 1] },
+    { op: 'wait', ms: 0 },
+    { op: 'reapply', awaitDispose: false },
+  ],
+]
+
 async function checkPromises(dir: string, { sessions, comms }: Stack, removed: ReadonlySet<string>, broken: ReadonlySet<string>, final: boolean): Promise<void> {
+  const receipts = await agentReceipts(dir)
   const messages = comms.messages()
   const byId = new Map(messages.map((m) => [m.id, m]))
-  const receipts = await agentReceipts(dir)
   expect(receipts.length, `NeverDeliveredTwice: the agent got each message at most once (${receipts.join(',')})`).toBe(new Set(receipts).size)
   for (const session of sessions.list()) {
     const users = userEvents(sessions.events(session.id))
@@ -173,7 +198,7 @@ it('NeverDuplicated, NeverDeliveredTwice, OldestFirst, NeverLost and EveryMessag
           if (command.op === 'send') {
             const [from, to] = command.pair.map((i) => ids[i])
             if (from === undefined || to === undefined || removed.has(from) || removed.has(to)) continue
-            const outcome = await stack.comms.sendMessage(from, { to, message: `m${String(sent++)}` })
+            const outcome = await stack.comms.sendMessage(from, { to, message: `${command.slow ? 'slow ' : ''}m${String(sent++)}` })
             expect(outcome.ok, outcome.text).toBe(true)
           }
           if (command.op === 'busy') {
@@ -184,7 +209,10 @@ it('NeverDuplicated, NeverDeliveredTwice, OldestFirst, NeverLost and EveryMessag
               () => undefined,
             )
           }
-          if (command.op === 'wait') await new Promise((resolve) => setTimeout(resolve, command.ms))
+          if (command.op === 'wait') {
+            await new Promise((resolve) => setTimeout(resolve, command.ms))
+            await checkPromises(dir, stack, removed, broken, false)
+          }
           if (command.op === 'breakDisk' && !removed.has(ids[command.who])) {
             broken.add(ids[command.who])
             breaking.add(ids[command.who])
@@ -218,6 +246,6 @@ it('NeverDuplicated, NeverDeliveredTwice, OldestFirst, NeverLost and EveryMessag
         await rm(dir, { recursive: true, force: true })
       }
     }),
-    { numRuns, ...(seed === undefined ? {} : { seed }) },
+    { numRuns, examples: REGRESSIONS.map((script) => [script]), ...(seed === undefined ? {} : { seed }) },
   )
 }, 600_000)

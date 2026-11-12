@@ -34,7 +34,7 @@ Read-only. Checks the recorded pid, that the fake agent is installed, that `sess
 ## Drive
 
 ```bash
-$S/drive.sh all          # or: handoff assign queue depth allow permissions origin reapply restart
+$S/drive.sh all
 ```
 
 Each flow creates its own sessions through `POST /api/sessions`, prompts them through `POST /api/sessions/:id/prompt`, and asserts on `GET /api/sessions`, `GET /api/comms/teams`, `GET /api/comms/messages` and the SSE transcript. It prints `PASS` or `FAIL` per check and exits non-zero on any failure. Read `features/README.md` and the matching feature file for what each flow proves and for manual commands. Helpers for manual driving:

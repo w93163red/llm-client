@@ -24,6 +24,7 @@ export interface AgentCommsOptions {
 }
 
 export function agentComms(options: AgentCommsOptions): BuiltinPlugin {
+  let previous: Comms | undefined
   return {
     description: 'Lets agents hand work to each other and send messages, and adds the Tasks and Messages tabs.',
     inject: [SessionsService, AgentsService, McpServersService],
@@ -34,8 +35,13 @@ export function agentComms(options: AgentCommsOptions): BuiltinPlugin {
         agents: ctx.use(AgentsService),
         dataDir: options.dataDir,
         ...(options.allow ? { allow: options.allow } : {}),
+        ...(previous ? { previous } : {}),
       })
-      const loopback = await LoopbackServer.start((callerId) => createCommsServer(comms, callerId))
+      previous = comms
+      const loopback = await LoopbackServer.start((callerId) => createCommsServer(comms, callerId)).catch(async (error: unknown) => {
+        await comms.dispose()
+        throw error
+      })
       ctx.provide(AgentCommsService, comms)
       ctx.effect(() =>
         ctx.use(McpServersService).add((session) => [

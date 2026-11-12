@@ -612,7 +612,7 @@ describe('a prompt that carries a comms message id', () => {
     }
   })
 
-  it('sends the agent nothing while the user event write is still pending', async () => {
+  it('sends the agent nothing and shows no event while the user event write is still pending', async () => {
     const agents = await AgentRegistry.open({ dataDir: dir, env: { ...process.env, MISHU_DEV_FAKE_AGENT: '1' } })
     const store = await SessionStore.open({ dir })
     const sessions = new SessionService({ store, agents })
@@ -625,13 +625,17 @@ describe('a prompt that carries a comms message id', () => {
         await synced(session)
       }
 
+      const shown: string[] = []
+      sessions.subscribe(id, (events) => shown.push(...kinds(events)))
       const offer = sessions.promptIfIdle(id, 'pong', 'm-1')
       await new Promise((resolve) => setTimeout(resolve, 300))
-      expect(kinds(sessions.events(id))).toEqual(['user', 'status'])
+      expect(kinds(sessions.events(id))).toEqual([])
+      expect(shown).toEqual([])
 
       slowDisk.resolve(undefined)
       const started = await offer
       if (started.kind !== 'started') throw new Error(`expected a started turn, got ${started.kind}`)
+      expect(shown.slice(0, 2)).toEqual(['user', 'status'])
       await started.turn.done
       expect(kinds(sessions.events(id))).toContain('assistant')
     } finally {
@@ -678,7 +682,7 @@ describe('a comms prompt whose transcript write fails', () => {
     return { sessions, id }
   }
 
-  it('fails the offer, never prompts the agent, and refuses the same message again', async () => {
+  it('fails the offer, never prompts the agent, keeps the unsaved user event out of the transcript, and refuses the same message again', async () => {
     const { sessions, id } = await serviceWithBrokenTranscript()
     try {
       const offer = sessions.promptIfIdle(id, 'pong', 'm-1')
@@ -686,10 +690,10 @@ describe('a comms prompt whose transcript write fails', () => {
       await expect(offer).rejects.toThrow(TranscriptWriteError)
       await expect(offer).rejects.toThrow(/^the transcript write failed: EISDIR/)
       await waitFor(() => sessions.get(id)?.status === 'failed', 'the turn to fail')
-      expect(kinds(sessions.events(id))).toEqual(['user', 'status', 'error', 'status'])
+      expect(kinds(sessions.events(id))).toEqual(['error', 'status'])
       expect(sessions.commsWrite(id, 'm-1').kind).toBe('failed')
       await expect(sessions.promptIfIdle(id, 'pong', 'm-1')).rejects.toThrow(TranscriptWriteError)
-      expect(kinds(sessions.events(id))).toEqual(['user', 'status', 'error', 'status'])
+      expect(kinds(sessions.events(id))).toEqual(['error', 'status'])
     } finally {
       await sessions.close()
     }
