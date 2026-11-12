@@ -94,6 +94,17 @@ function shellOutput(run: number): string {
   return `${SHELL_HEAD}${SHELL_LINE.repeat(3)} … run ${String(run)} of 200`
 }
 
+const CLAUDE_OPTIONS = [
+  {
+    id: 'model', name: 'Model', category: 'model', source: 'config-option', type: 'select', currentValue: 'claude-opus-5-5',
+    options: [{ value: 'claude-opus-5-5', name: 'claude-opus-5-5' }, { value: 'claude-sonnet-5', name: 'claude-sonnet-5' }],
+  },
+  {
+    id: 'effort', name: 'Effort', category: 'thought_level', source: 'config-option', type: 'select', currentValue: 'high',
+    options: [{ value: 'low', name: 'Low' }, { value: 'medium', name: 'Medium' }, { value: 'high', name: 'High' }],
+  },
+]
+
 function sessionOf(fields: {
   id: string
   agent: AgentId
@@ -113,7 +124,8 @@ function sessionOf(fields: {
     extraDirs: [],
     appMode: 'code',
     ...(fields.mode === undefined ? {} : { agentMode: fields.mode }),
-    config: fields.agent === 'claude' ? { model: 'claude-opus-5-5', effort: 'High' } : {},
+    config: fields.agent === 'claude' ? { model: 'claude-opus-5-5', effort: 'high' } : {},
+    ...(fields.agent === 'claude' ? { configOptions: CLAUDE_OPTIONS } : {}),
     title: fields.title,
     titleLocked: true,
     started: true,

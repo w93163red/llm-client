@@ -30,8 +30,8 @@ func runWindow(f *front, signals <-chan os.Signal) error {
 		quit: func() { app.Quit() },
 	}
 
-	var bar *titlebar
-	var reportPage func(application.Window, string, *application.OriginInfo)
+	bar := &titlebar{preference: titlebarDoubleClickPreference, settle: realSettling, done: func(outcome string) { f.log.Info("title bar double click", "outcome", outcome) }}
+	reportPage := func(application.Window, string, *application.OriginInfo) {}
 	verify := verifyHooksOn(os.Getenv)
 	options := application.Options{
 		Name:                        "Mishu",
@@ -50,7 +50,7 @@ func runWindow(f *front, signals <-chan os.Signal) error {
 	app.Menu.SetApplicationMenu(application.DefaultApplicationMenu())
 
 	window := app.Window.NewWithOptions(mainWindowOptions(f.launchURL))
-	bar = &titlebar{win: wailsFrameWindow{window}, preference: titlebarDoubleClickPreference, settle: realSettling, done: func(outcome string) { f.log.Info("title bar double click", "outcome", outcome) }}
+	bar.attach(wailsFrameWindow{window})
 	windowVisibility := &visibility{
 		hide:  func() { window.Hide() },
 		show:  func() { window.Show() },

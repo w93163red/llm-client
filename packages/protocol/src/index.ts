@@ -13,10 +13,12 @@ export {
   SessionsResponse,
   SessionView,
   SetConfigRequest,
+  SetConfigResponse,
   SlotEntryView,
   SlotResponse,
   SyncedFrame,
 } from './api.ts'
+export { ConfigChoice, ConfigGroup, ConfigOption, ConfigValue, defaultKey, offers, optionOfCategory, selectSections, selectValues, valueLabel } from './config.ts'
 export { AgentCapabilities, AgentId, AgentRegistryEntry, StrictMode, supportsFork } from './agents.ts'
 export { Epoch, formatCursor, newEpoch, parseCursor, resolveCursor } from './cursor.ts'
 export type { Cursor, CursorResolution } from './cursor.ts'
@@ -38,14 +40,17 @@ export {
 } from './transcript.ts'
 export type { EventDraft, TranscriptEventKind, TranscriptEventOf } from './transcript.ts'
 export { CommsMessage, CommsMessageState, CommsMessagesResponse, CommsTeamsResponse, TeamNode } from './comms.ts'
+export { messageOf } from './errors.ts'
 export {
   AddPluginRequest,
+  CrashLoop,
   PluginDisabledReason,
   PluginsFile,
   PluginsResponse,
   PluginState,
   PluginToggleRequest,
   PluginView,
+  SafeModeRequest,
 } from './plugins.ts'
 export { MARK_CLOSE, MARK_OPEN, SearchGroup, SearchHit, SearchHitKind, SearchResponse, splitSnippet } from './search.ts'
 export {

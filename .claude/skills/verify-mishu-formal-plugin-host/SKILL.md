@@ -36,7 +36,7 @@ Boot properties (`packages/plugin-host/test/formal/boot.formal.ts`), checked aft
 | `shutdown:` | `dispose()` returns, whatever a plugin's apply does. | Server `close()` hangs. |
 | `effects:` | A plugin that is not active has no live effect, at boot, after settling and after dispose. | A timed-out plugin's timers and watchers keep running. |
 
-Operation properties (`manage.formal.ts`, runner in `ops.ts`). Each plugin has a list of attempts (`return`, `throw` or `hang`), so a retry can end differently from the first start. Every status change is recorded with the states and live fibers of all plugins, and every operation records the plugins before, after its first call and after it. The expected outcome is worked out in the test from the declared services and the states, never asked of the host:
+Operation properties (`manage.formal.ts`, runner in `ops.ts`). Each plugin has a list of attempts (`return`, `throw` or `hang`), so a retry can end differently from the first start. The operations include `safeOn` and `safeOff`, and enable and retry may carry `confirmHung`. An essential plugin never injects a service in the generated sets, because a core plugin that needs an optional one would break the dependency property by design. Live fibers are counted from the plugin's own effect and its teardown, not asked of the host. Every status change is recorded with the states, live fibers and unfinished starts of all plugins, and every operation records the plugins before, after its first call and after it. The expected outcome is worked out in the test from the declared services and the states, never asked of the host:
 
 | Test | Promise | Harm when broken |
 |---|---|---|
@@ -45,9 +45,11 @@ Operation properties (`manage.formal.ts`, runner in `ops.ts`). Each plugin has a
 | `outcome:` | An operation is accepted exactly when the state allows it (enable only `disabled(user)`, retry only `failed`, disable and remove not for an essential plugin and not for a provider with active dependents unless `cascade`), a refusal changes nothing, and a `has-dependents` refusal names exactly the plugins that would stop. | A toggle that should be refused goes through, or a refusal half-applies. |
 | `settle:` | Disable then enable ends running or failed. After every operation no plugin is left `starting`, `stopping` or `installed`, a disable ends `disabled`, a remove ends absent, and the dependents of a cascade end `failed`. | A plugin is stuck and the user cannot toggle it. |
 | `quarantine:` | An operation changes only its own plugin and the dependents it stops. | One toggle takes unrelated plugins down. |
+| `hung:` | A plugin reports exactly the starts that began and never ended (`hungAttempts`, worked out from the attempts the test itself started), and an enable or retry that would run a second copy is refused with `hung-attempt` unless `confirmHung` is set. A refusal changes nothing. | A retry double-binds ports or files without the user knowing. |
+| `safe:` | Entering safe mode at run time leaves every non-core plugin `disabled`, keeps the reason of one already disabled (`user`, `config-unreadable`) and gives the rest `safe-mode`, and leaves the core plugins as they were. Leaving it starts exactly the plugins that safe mode held, and enable is refused while it is on. | Safe mode leaves a plugin running, turns a user choice into a safe-mode stop, or starts something the user had turned off. |
 | `drain:` | `boot` and every operation return, however many applies hang, and `dispose` returns after them. | A hung plugin blocks the queue and the manager. |
 
-Pinned counterexamples (`THREE_DEEP_CHAIN`, `LATE_CALL_AFTER_RETRY`, `UNRELATED_PAIR`, `ESSENTIAL_DISABLED`) run first in the properties they guard, so the breaks below do not depend on the random search. A late call through the cordis context is refused by cordis itself once its fiber is disposed, so the retired-attempt check is proven through `ctx.use`, which only the host gate guards.
+Pinned counterexamples (`THREE_DEEP_CHAIN`, `LATE_CALL_AFTER_RETRY`, `UNRELATED_PAIR`, `ESSENTIAL_DISABLED`, `HUNG_RETRY`, `SAFE_MODE_OVER_A_CHAIN`) run first in the properties they guard, so the breaks below do not depend on the random search. A late call through the cordis context is refused by cordis itself once its fiber is disposed, so the retired-attempt check is proven through `ctx.use`, which only the host gate guards.
 
 Grant properties (`grants.formal.ts`), over random `Grants` and caps:
 
@@ -79,16 +81,17 @@ Real bug or harness error:
 node .claude/skills/verify-mishu-formal-plugin-host/scripts/breaks.ts [word...]
 ```
 
-It applies one hand break at a time to the real source, runs the property that guards it, restores the file in `finally`, and prints `RED` (caught), `GREEN` (missed) or `MISSING` (the break text is gone, so the script needs updating). At the sync commit it prints `27 of 27 breaks caught`. It takes an exclusive lock (`.scratch/breaks.lock`), refuses to start when `git diff` shows changes in a file it breaks, restores the file on SIGINT and SIGTERM, and checks the diff again at the end, because two overlapping runs once left a break in `host.ts`. If it reports `another breaks run holds`, make sure no run is active and remove that directory. A word filters breaks by name or property. Run `git status` afterwards. If the run was killed, `git diff` shows the one break left behind; `git checkout -- <file>` removes it.
+It applies one hand break at a time to the real source, runs the property that guards it, restores the file in `finally`, and prints `RED` (caught), `GREEN` (missed) or `MISSING` (the break text is gone, so the script needs updating). At the sync commit every break is caught. It takes an exclusive lock (`.scratch/breaks.lock`), refuses to start when `git diff` shows changes in a file it breaks, restores the file on SIGINT and SIGTERM, and checks the diff again at the end, because two overlapping runs once left a break in `host.ts`. If it reports `another breaks run holds`, make sure no run is active and remove that directory. A word filters breaks by name or property. Run `git status` afterwards. If the run was killed, `git diff` shows the one break left behind; `git checkout -- <file>` removes it.
+
 
 ## Coverage record
 
-Sync commit: the plugin-manager merge (branch `plugin-manager`). `host.ts` and `lifecycle.ts` were rewritten for the operations, and at this commit `npm run verify:formal:plugin-host` passes 17 of 17 and `breaks.ts` catches 27 of 27. The properties describe this code:
+Sync commit: the plugin-manager-2 merge (branch `plugin-manager-2`). At this commit `npm run verify:formal:plugin-host` passes and `breaks.ts` catches every break in its table. The properties describe this code:
 
 | File | Functions | Properties |
 |---|---|---|
 | `packages/plugin-host/src/host.ts` | `PluginHost.#run`, `PluginHost.#admit`, `PluginHost.#userHold`, `PluginHost.#nextToStart`, `PluginHost.#start` (all three `settle` outcomes), `PluginHost.#contextFor` (`provide`, `use`, `contribute`, `effect`, `assertRunning`, the per-attempt `teardowns` set), `PluginHost.#retire`, `PluginHost.#fail`, `PluginHost.#set`, `PluginHost.#missingServiceMessage`, `PluginHost.dispose`, `PluginHost.service`, `PluginHost.status`, `settle`, `declares` | order, containment, blame, rollback, isolation, teardown, shutdown, effects, gate |
-| `packages/plugin-host/src/host.ts` | `PluginHost.enable`, `disable`, `retry`, `remove`, `add`, `#takeDown`, `#settleTarget`, `#failDependents`, `#stop`, `#bounded`, `#restart`, `#retryMissingServiceFailures`, `closureOfLostProviders`, `#serialize`, `liveFibers`, `subscribe` | dependency, fibers, outcome, settle, quarantine, drain |
+| `packages/plugin-host/src/host.ts` | `PluginHost.enable`, `disable`, `retry`, `remove`, `add`, `#takeDown`, `#settleTarget`, `#failDependents`, `#stop`, `#bounded`, `#restart`, `#retryMissingServiceFailures`, `closureOfLostProviders`, `#serialize`, `enterSafeMode`, `leaveSafeMode`, `#startInOrder`, `hungCount`, `#announce` | dependency, fibers, outcome, settle, quarantine, drain, hung, safe |
 | `packages/plugin-host/src/lifecycle.ts` | `canTransition` | blame (an illegal transition throws out of `boot`), settle |
 | `packages/plugin-host/src/host-api.ts` | `checkHostApi` | blame |
 | `packages/plugin-host/src/slots.ts` | `SlotRegistry.add`, `list` | rollback, isolation, teardown |

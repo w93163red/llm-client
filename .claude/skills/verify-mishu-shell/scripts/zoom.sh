@@ -17,6 +17,8 @@ start_main_window() {
 
 bounds_are() { [ "$(main_bounds)" = "$1" ]; }
 
+window_gone() { ! main_window; }
+
 double_click_and_wait_for() {
   local outcome=$1 before
   before=$(double_click_outcomes "$outcome")
@@ -60,10 +62,8 @@ APP_ARGS=(-AppleActionOnDoubleClick Minimize)
 start_app zoom-minimize --env MISHU_VERIFY_HOOKS=1
 start_main_window "setting Minimize"
 check "setting Minimize: a double click is received and minimises" double_click_and_wait_for minimised
-window_gone() { ! main_window; }
 check "setting Minimize: the main window leaves the on-screen list" wait_until 10 window_gone
 cp "$DATA/shell.log" "$VERIFY_EVID/shell-minimize.log"
-APP_ARGS=()
 
 echo "evidence: $VERIFY_EVID"
 echo "PASS $PASSES, FAIL $FAILS"

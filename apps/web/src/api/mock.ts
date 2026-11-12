@@ -1,11 +1,12 @@
 import { AgentInfo, ImageAttachment, Session, SessionId, TranscriptEvent } from '@mishu/protocol'
 import { MARK_CLOSE, MARK_OPEN } from '@mishu/protocol'
-import type { AgentId, CommsMessage, CreateSessionRequest, LiveStatus, PermissionAnswerRequest, SearchGroup, SearchHit, SessionView, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
+import type { AgentId, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, LiveStatus, PermissionAnswerRequest, SearchGroup, SearchHit, SessionView, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
 import { attachmentUrl } from './attachment-url.ts'
 import { ApiRequestError } from './client.ts'
 import type { Api, EventStreamHandlers } from './client.ts'
 import { MOCK_DELEGATIONS, MOCK_MESSAGES, seedScenario } from './mock-scenario.ts'
 import { createMockPlugins } from './mock-plugins.ts'
+import type { MockPluginsOptions } from './mock-plugins.ts'
 import { createMockSkillReview } from './mock-skill-review.ts'
 import { createMockTerminals } from './mock-terminal.ts'
 import type { NewEvent, ScriptControls, SessionSeed } from './mock-scenario.ts'
@@ -19,6 +20,8 @@ export interface MockSession {
   running: boolean
   runningSince: string | undefined
   title: string
+  options: ConfigOption[]
+  config: Record<string, ConfigChoice>
   pending: Set<string>
   firstSubscribe: (() => void) | null
 }
@@ -60,7 +63,7 @@ export const realClock: MockClock = {
   later: (ms, task) => void setTimeout(task, ms),
 }
 
-export function createMockApi(clock: MockClock = realClock): Api {
+export function createMockApi(clock: MockClock = realClock, plugins: MockPluginsOptions = {}): Api {
   const sessions = new Map<string, MockSession>()
   const images = new Map<string, { ref: ImageAttachment; url: string }>()
   let nextId = 1
@@ -138,6 +141,8 @@ export function createMockApi(clock: MockClock = realClock): Api {
     return {
       ...m.base,
       title: m.title,
+      config: m.config,
+      configOptions: m.options,
       started: m.events.some((event) => event.kind === 'user'),
       updatedAt: last?.ts ?? m.base.updatedAt,
       status: liveStatus(m),
@@ -162,6 +167,8 @@ export function createMockApi(clock: MockClock = realClock): Api {
       running: false,
       runningSince: undefined,
       title: seed.session.title,
+      options: seed.session.configOptions ?? [],
+      config: seed.session.config,
       pending: new Set(),
       firstSubscribe: seed.live === undefined ? null : () => { seed.live?.(controls(m)) },
     }
@@ -296,13 +303,26 @@ export function createMockApi(clock: MockClock = realClock): Api {
       get(id).unseen = false
       return Promise.resolve()
     },
+    setConfig(id, configId, value) {
+      const m = get(id)
+      const option = m.options.find((o) => o.id === configId)
+      if (option === undefined) return Promise.reject(new Error(`the agent has no setting ${configId}`))
+      m.options = m.options.map((o) => {
+        if (o.id !== configId) return o
+        if (o.type === 'select' && typeof value === 'string') return { ...o, currentValue: value }
+        if (o.type === 'boolean' && typeof value === 'boolean') return { ...o, currentValue: value }
+        return o
+      })
+      m.config = { ...m.config, [configId]: value }
+      return Promise.resolve(m.options)
+    },
     slot: (name) => Promise.resolve(SLOT_TABLE[name] ?? []),
     commsTeams: () => Promise.resolve(teams()),
     commsMessages: (id) => Promise.resolve(messagesOf(id)),
     search: (query) => Promise.resolve({ indexing: false, groups: search(query) }),
     skillReview: createMockSkillReview(clock.now()),
     terminals: createMockTerminals(),
-    plugins: createMockPlugins(),
+    plugins: createMockPlugins(plugins),
     openEvents(id, handlers) {
       const m = get(id)
       let open = true

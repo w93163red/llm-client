@@ -196,8 +196,19 @@ func TestOnlyTheMainFramesDoubleClickMessageReachesTheTitlebar(t *testing.T) {
 	}
 }
 
-func TestRawMessagesWithNoOtherHandlerAreDropped(t *testing.T) {
-	route := routeRawMessages(func() { t.Error("zoomed") }, nil)
+func TestDoubleClickBeforeTheWindowExistsIsIgnored(t *testing.T) {
+	var outcomes []string
+	bar := &titlebar{done: func(outcome string) { outcomes = append(outcomes, outcome) }}
 
-	route(nil, "anything", &application.OriginInfo{IsMainFrame: true})
+	bar.DoubleClick()
+
+	if len(outcomes) != 0 {
+		t.Errorf("outcomes %q before the window existed, want none", outcomes)
+	}
+	win := &fakeFrameWindow{fullscreen: true}
+	bar.attach(win)
+	bar.DoubleClick()
+	if want := []string{"fullscreen"}; !slices.Equal(outcomes, want) {
+		t.Errorf("outcomes %q after attach, want %q", outcomes, want)
+	}
 }

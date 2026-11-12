@@ -36,8 +36,12 @@ function startOf(req: IncomingMessage, url: URL, epoch: Epoch, lastSeq: number):
   return { afterSeq: resolved.afterSeq, reset: null }
 }
 
-export function serveEvents(req: IncomingMessage, res: ServerResponse, url: URL, source: EventSource, options: SseOptions): () => void {
-  const { epoch, heartbeatMs } = options
+interface EventStream {
+  readonly send: (frame: string) => void
+  readonly end: (detach: () => void) => () => void
+}
+
+export function openEventStream(res: ServerResponse, heartbeatMs: number): EventStream {
   res.writeHead(200, {
     'content-type': 'text/event-stream; charset=utf-8',
     'cache-control': 'no-cache, no-transform',
@@ -53,6 +57,28 @@ export function serveEvents(req: IncomingMessage, res: ServerResponse, url: URL,
     }
     res.write(frame)
   }
+  const heartbeat = setInterval(() => {
+    send(': heartbeat\n\n')
+  }, heartbeatMs)
+  return {
+    send,
+    end(detach) {
+      const stop = () => {
+        clearInterval(heartbeat)
+        detach()
+      }
+      res.once('close', stop)
+      return () => {
+        stop()
+        res.end()
+      }
+    },
+  }
+}
+
+export function serveEvents(req: IncomingMessage, res: ServerResponse, url: URL, source: EventSource, options: SseOptions): () => void {
+  const { epoch, heartbeatMs } = options
+  const { send, end } = openEventStream(res, heartbeatMs)
 
   const attachment = source.attach((events) => {
     for (const event of events) send(eventFrame(epoch, event))
@@ -63,17 +89,5 @@ export function serveEvents(req: IncomingMessage, res: ServerResponse, url: URL,
   if (reset) send(namedFrame('reset', reset))
   for (const event of snapshot) if (event.seq > afterSeq) send(eventFrame(epoch, event))
   send(namedFrame('synced', { cursor: formatCursor({ epoch, seq: lastSeq }) }))
-  const heartbeat = setInterval(() => {
-    send(': heartbeat\n\n')
-  }, heartbeatMs)
-
-  const stop = () => {
-    clearInterval(heartbeat)
-    attachment.detach()
-  }
-  res.once('close', stop)
-  return () => {
-    stop()
-    res.end()
-  }
+  return end(() => { attachment.detach() })
 }

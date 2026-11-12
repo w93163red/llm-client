@@ -1,15 +1,14 @@
 import { Plus, Puzzle } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import type { SyntheticEvent } from 'react'
+import { messageOf } from '@mishu/protocol'
 import type { PluginView } from '@mishu/protocol'
 import { ApiRequestError } from '../api/client.ts'
 import { cx } from '../lib/cx.ts'
 import { useApi } from '../state/api-context.tsx'
-import { usePoll } from '../state/usePoll.ts'
+import { usePluginsLive } from '../state/usePluginsLive.ts'
 import { Switch } from './settings/Controls.tsx'
 import styles from './PluginsPage.module.css'
-
-const POLL_MS = 2000
 
 const STATE_LABEL: Readonly<Record<PluginView['state'], string>> = {
   installed: 'Installed',
@@ -18,7 +17,6 @@ const STATE_LABEL: Readonly<Record<PluginView['state'], string>> = {
   stopping: 'Stopping',
   failed: 'Failed',
   disabled: 'Disabled',
-  removed: 'Removed',
 }
 
 const DISABLED_WHY: Readonly<Record<NonNullable<PluginView['disabledReason']>, string>> = {
@@ -27,11 +25,9 @@ const DISABLED_WHY: Readonly<Record<NonNullable<PluginView['disabledReason']>, s
   'config-unreadable': 'plugins.json cannot be read, so this plugin stays off until it is fixed.',
 }
 
-type Confirm = { readonly kind: 'disable' | 'remove'; readonly plugin: PluginView; readonly dependents: readonly string[] }
+type Confirm = { readonly kind: 'disable' | 'remove' | 'enable' | 'retry'; readonly plugin: PluginView; readonly dependents: readonly string[] }
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
+const HUNG_WHY = 'An earlier start of this plugin never finished. It may still hold ports or files, and a new start runs a second copy next to it.'
 
 function Names({ label, names }: { label: string; names: readonly string[] }) {
   if (names.length === 0) return null
@@ -42,8 +38,8 @@ function Names({ label, names }: { label: string; names: readonly string[] }) {
   )
 }
 
-function Row({ plugin, busy, onToggle, onRetry, onRemove }: { plugin: PluginView; busy: boolean; onToggle: (on: boolean) => void; onRetry: () => void; onRemove: () => void }) {
-  const locked = plugin.essential || busy || plugin.state === 'starting' || plugin.state === 'stopping' || plugin.disabledReason === 'safe-mode' || plugin.disabledReason === 'config-unreadable'
+function Row({ plugin, busy, safeMode, onToggle, onRetry, onRemove }: { plugin: PluginView; busy: boolean; safeMode: boolean; onToggle: (on: boolean) => void; onRetry: () => void; onRemove: () => void }) {
+  const locked = plugin.essential || busy || safeMode || plugin.state === 'starting' || plugin.state === 'stopping' || plugin.disabledReason === 'config-unreadable'
   return (
     <li className={styles['row']} data-testid="plugin-row" data-plugin={plugin.name} data-state={plugin.state}>
       <div className={styles['main']}>
@@ -66,6 +62,7 @@ function Row({ plugin, busy, onToggle, onRetry, onRemove }: { plugin: PluginView
             <code>{plugin.error.code}</code> {plugin.error.message}
           </div>
         )}
+        {plugin.hungAttempts > 0 && <div className={styles['error']} data-testid="plugin-hung">{HUNG_WHY}</div>}
         {plugin.state === 'disabled' && plugin.disabledReason !== undefined && <div className={styles['desc']}>{DISABLED_WHY[plugin.disabledReason]}</div>}
         {plugin.essential && <div className={styles['desc']}>Core plugin. Mishu cannot run without it, so it cannot be turned off.</div>}
       </div>
@@ -84,11 +81,13 @@ function Row({ plugin, busy, onToggle, onRetry, onRemove }: { plugin: PluginView
 
 function ConfirmDialog({ confirm, busy, onCancel, onConfirm }: { confirm: Confirm; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
   const { plugin, dependents, kind } = confirm
-  const title = kind === 'disable' ? `Disable ${plugin.name}?` : `Uninstall ${plugin.name}?`
+  const restarting = kind === 'enable' || kind === 'retry'
+  const title = kind === 'disable' ? `Disable ${plugin.name}?` : kind === 'remove' ? `Uninstall ${plugin.name}?` : `Start ${plugin.name} again?`
   return (
     <div className={styles['mask']}>
       <div className={styles['dialog']} role="dialog" aria-modal="true" aria-label={title} data-testid={`confirm-${kind}`}>
         <h2 className={styles['dialogTitle']}>{title}</h2>
+        {restarting && <p className={styles['desc']} data-testid="hung-warning">{HUNG_WHY}</p>}
         {kind === 'remove' && <p className={styles['desc']}>Mishu forgets the folder <code>{plugin.path}</code>. The folder itself is not deleted.</p>}
         {dependents.length > 0 && (
           <>
@@ -102,7 +101,7 @@ function ConfirmDialog({ confirm, busy, onCancel, onConfirm }: { confirm: Confir
         <div className={styles['dialogActions']}>
           <button type="button" className={styles['btn']} onClick={onCancel}>Cancel</button>
           <button type="button" className={cx(styles['btn'], styles['primary'])} data-testid="confirm-ok" disabled={busy} onClick={onConfirm}>
-            {kind === 'disable' ? 'Disable' : 'Uninstall'}
+            {restarting ? 'Start anyway' : kind === 'disable' ? 'Disable' : 'Uninstall'}
             {dependents.length > 0 && ` and stop ${String(dependents.length)}`}
           </button>
         </div>
@@ -134,34 +133,47 @@ function AddForm({ onAdd, busy }: { onAdd: (path: string) => Promise<boolean>; b
 
 export function PluginsPage() {
   const { plugins } = useApi()
-  const load = useCallback(() => plugins.list(), [plugins])
-  const { value, failed, refresh } = usePoll(load, POLL_MS)
+  const { value, problem: streamProblem } = usePluginsLive(plugins)
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<Confirm | null>(null)
   const [adding, setAdding] = useState(false)
 
-  const run = useCallback(async (name: string, task: () => Promise<unknown>, onDependents?: (dependents: readonly string[]) => void): Promise<boolean> => {
+  const run = useCallback(async (name: string, task: () => Promise<unknown>, refusal?: (error: ApiRequestError) => boolean): Promise<boolean> => {
     setProblem(null)
     setBusy(name)
     try {
       await task()
       return true
     } catch (error) {
-      if (error instanceof ApiRequestError && error.dependents.length > 0 && onDependents) onDependents(error.dependents)
-      else setProblem(messageOf(error))
+      if (!(error instanceof ApiRequestError && refusal?.(error) === true)) setProblem(messageOf(error))
       return false
     } finally {
       setBusy(null)
-      refresh()
     }
-  }, [refresh])
+  }, [])
 
   const disable = (plugin: PluginView, cascade: boolean) =>
-    run(plugin.name, () => plugins.disable(plugin.name, cascade), (dependents) => { setConfirm({ kind: 'disable', plugin, dependents }) })
+    run(plugin.name, () => plugins.disable(plugin.name, cascade), (error) => {
+      if (error.dependents.length === 0) return false
+      setConfirm({ kind: 'disable', plugin, dependents: error.dependents })
+      return true
+    })
+
+  const start = (plugin: PluginView, verb: 'enable' | 'retry', confirmHung: boolean) =>
+    run(plugin.name, () => plugins[verb](plugin.name, confirmHung), (error) => {
+      if (error.code !== 'hung-attempt') return false
+      setConfirm({ kind: verb, plugin, dependents: [] })
+      return true
+    })
+
+  const begin = (plugin: PluginView, verb: 'enable' | 'retry') => {
+    if (plugin.hungAttempts > 0) setConfirm({ kind: verb, plugin, dependents: [] })
+    else void start(plugin, verb, false)
+  }
 
   const toggle = (plugin: PluginView, on: boolean) => {
-    if (on) void run(plugin.name, () => plugins.enable(plugin.name))
+    if (on) begin(plugin, 'enable')
     else if (plugin.dependents.length > 0) setConfirm({ kind: 'disable', plugin, dependents: plugin.dependents })
     else void disable(plugin, false)
   }
@@ -169,7 +181,7 @@ export function PluginsPage() {
   const confirmed = async () => {
     if (confirm === null) return
     const { kind, plugin } = confirm
-    const ok = kind === 'disable' ? await disable(plugin, true) : await run(plugin.name, () => plugins.remove(plugin.name, true))
+    const ok = kind === 'enable' || kind === 'retry' ? await start(plugin, kind, true) : kind === 'disable' ? await disable(plugin, true) : await run(plugin.name, () => plugins.remove(plugin.name, true))
     if (ok) setConfirm(null)
   }
 
@@ -185,6 +197,18 @@ export function PluginsPage() {
         </div>
         <p className={styles['lead']}>Everything Mishu can do beyond the core comes from a plugin. Turning one off stops it at once and is remembered across restarts.</p>
         {adding && <AddForm busy={busy !== null} onAdd={(path) => run('add', () => plugins.add(path)).then((added) => { if (added) setAdding(false); return added })} />}
+        {value?.safeMode === true && (
+          <div className={styles['notice']} role="status" data-testid="safe-mode-banner">
+            <span>Safe mode. Only core plugins are running and your saved choices are unchanged.</span>
+            <button type="button" className={styles['btn']} data-testid="safe-mode-leave" disabled={busy !== null} onClick={() => { void run('safe-mode', () => plugins.setSafeMode(false)) }}>Restart normally</button>
+          </div>
+        )}
+        {value?.crashLoop !== undefined && (
+          <div className={styles['notice']} role="alert" data-testid="crash-loop-banner">
+            <span>Mishu stopped without closing {String(value.crashLoop.count)} times in the last {String(value.crashLoop.windowSeconds / 60)} minutes. A plugin may be the cause.</span>
+            <button type="button" className={cx(styles['btn'], styles['primary'])} data-testid="safe-mode-enter" disabled={busy !== null} onClick={() => { void run('safe-mode', () => plugins.setSafeMode(true)) }}>Start in safe mode</button>
+          </div>
+        )}
         {value?.configError !== undefined && (
           <div className={styles['banner']} role="alert" data-testid="plugins-config-error">
             plugins.json cannot be read ({value.configError}). Only core plugins run. Fix or delete the file, then restart Mishu.
@@ -192,8 +216,8 @@ export function PluginsPage() {
         )}
         {value?.warnings.map((warning) => <div key={warning} className={styles['banner']}>{warning}</div>)}
         {problem !== null && <div className={styles['banner']} role="alert" data-testid="plugins-error">{problem}</div>}
-        {failed && <div className={styles['banner']} role="alert">Mishu could not reach the server. Showing the last list.</div>}
-        {value === null && !failed ? (
+        {streamProblem !== null && <div className={styles['banner']} role="alert" data-testid="plugins-stream-problem">{streamProblem}</div>}
+        {value === null && streamProblem === null ? (
           <div className={styles['empty']}>Loading plugins</div>
         ) : (
           <ul className={styles['list']} aria-label="Plugins">
@@ -202,8 +226,9 @@ export function PluginsPage() {
                 key={plugin.name}
                 plugin={plugin}
                 busy={busy === plugin.name}
+                safeMode={value?.safeMode === true}
                 onToggle={(on) => { toggle(plugin, on) }}
-                onRetry={() => { void run(plugin.name, () => plugins.retry(plugin.name)) }}
+                onRetry={() => { begin(plugin, 'retry') }}
                 onRemove={() => { setConfirm({ kind: 'remove', plugin, dependents: plugin.dependents }) }}
               />
             ))}

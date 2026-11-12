@@ -64,20 +64,29 @@ func (s settling) wait(read func() frame) frame {
 
 type zoomRecord struct{ user, zoomed frame }
 
-// AppKit's isZoomed is true only while the frame equals the screen's standard frame, so a program that re-fits the window after a zoom makes it report false and the next zoom: goes to the standard frame again. The bar keeps the user's frame and the frame the zoom ended on instead.
+// AppKit's isZoomed is true only while the frame equals the screen's standard frame, so a program that re-fits the window after a zoom makes it report false and the next zoom goes to the standard frame again.
 type titlebar struct {
-	win        frameWindow
 	preference func() string
 	settle     settling
 	done       func(outcome string)
 
 	mu   sync.Mutex
+	win  frameWindow
 	zoom *zoomRecord
+}
+
+func (t *titlebar) attach(win frameWindow) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.win = win
 }
 
 func (t *titlebar) DoubleClick() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if t.win == nil {
+		return
+	}
 	t.done(t.act())
 }
 
@@ -121,9 +130,7 @@ func routeRawMessages(doubleClick func(), other func(application.Window, string,
 			}
 			return
 		}
-		if other != nil {
-			other(window, message, origin)
-		}
+		other(window, message, origin)
 	}
 }
 

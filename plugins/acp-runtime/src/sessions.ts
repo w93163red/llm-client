@@ -2,10 +2,12 @@ import { randomUUID } from 'node:crypto'
 import { userInfo } from 'node:os'
 import { methods, RequestError } from '@agentclientprotocol/sdk'
 import type { ContentBlock, McpServer, PermissionOption, RequestPermissionRequest, RequestPermissionResponse, SessionUpdate } from '@agentclientprotocol/sdk'
-import { SessionId } from '@mishu/protocol'
+import { defaultKey, messageOf, offers, optionOfCategory, SessionId } from '@mishu/protocol'
 import type {
   AgentId,
   ApiErrorCode,
+  ConfigChoice,
+  ConfigOption,
   CreateSessionRequest,
   Delegation,
   EventDraft,
@@ -23,6 +25,9 @@ import type { SessionSink } from './adapter.ts'
 import type { AgentRegistry } from './agents.ts'
 import { AttachmentError } from './attachments.ts'
 import type { AttachmentStore } from './attachments.ts'
+import { fromAgent, NOTHING_REPORTED, reported, settle, unmet, view, withMode, withOptions } from './config.ts'
+import type { Reported, Wants } from './config.ts'
+import type { AgentDefaults } from './defaults.ts'
 import type { McpServerRegistry, McpSessionInfo } from './mcp.ts'
 import { knownHistory, UpdateMapper } from './mapper.ts'
 import type { ImageIntake } from './mapper.ts'
@@ -84,6 +89,7 @@ interface Live {
   runningSince: string | null
   adapter: Adapter | null
   readonly mapper: UpdateMapper
+  reported: Reported
   readonly pending: Map<string, PendingPermission>
   stopRequested: boolean
   detach: (() => void) | null
@@ -96,6 +102,7 @@ export interface SessionServiceOptions {
   readonly agents: AgentRegistry
   readonly mcp?: McpServerRegistry
   readonly attachments?: AttachmentStore
+  readonly defaults?: AgentDefaults
   readonly clock?: () => number
   readonly beforeCommsPrompt?: (id: string, commsId: string) => void
 }
@@ -116,6 +123,7 @@ export class SessionService {
   readonly #agents: AgentRegistry
   readonly #mcp: McpServerRegistry | undefined
   readonly #attachments: AttachmentStore | undefined
+  readonly #defaults: AgentDefaults | undefined
   readonly #clock: () => number
   readonly #beforeCommsPrompt: ((id: string, commsId: string) => void) | undefined
   readonly #live = new Map<string, Live>()
@@ -130,6 +138,7 @@ export class SessionService {
     this.#agents = options.agents
     this.#mcp = options.mcp
     this.#attachments = options.attachments
+    this.#defaults = options.defaults
     this.#clock = options.clock ?? Date.now
     this.#beforeCommsPrompt = options.beforeCommsPrompt
     for (const session of this.#store.list()) this.#live.set(session.id, this.#freshLive(session.id))
@@ -191,6 +200,7 @@ export class SessionService {
       appMode: 'default',
       ...(request.agentMode ? { agentMode: request.agentMode } : {}),
       config: {},
+      configOptions: view(reported(created)),
       title: request.title ?? 'New session',
       titleLocked: request.title !== undefined,
       started: false,
@@ -205,11 +215,11 @@ export class SessionService {
     }
     this.#store.save(session)
     const live = this.#freshLive(id)
+    live.reported = reported(created)
     this.#live.set(id, live)
     this.#attach(id, live, adapter, created.sessionId)
-    if (request.agentMode) {
-      await this.#call(() => adapter.agent.request(methods.agent.session.setMode, { sessionId: created.sessionId, modeId: request.agentMode ?? '' }))
-    }
+    if (request.agentMode) await this.#chooseMode(id, live, adapter, created.sessionId, request.agentMode)
+    await this.#applyDefaultsQuietly(id, live, adapter, created.sessionId, request.agent)
     this.#transition(live, 'open')
     return this.#view(session)
   }
@@ -367,14 +377,18 @@ export class SessionService {
     this.#resolvePermission(id, live, requestId, pending, { outcome: { outcome: 'selected', optionId: option.optionId } })
   }
 
-  async setConfig(id: string, configId: string, value: string): Promise<void> {
+  async setConfig(id: string, configId: string, choice: ConfigChoice): Promise<ConfigOption[]> {
     const live = await this.#ensureLive(id)
     const { session } = this.#find(id)
     if (live.adapter === null || session.agentSessionId === undefined) throw new SessionError('conflict', 'session has no live agent')
-    const { adapter } = live
-    const agentSessionId = session.agentSessionId
-    await this.#call(() => adapter.agent.request(methods.agent.session.setConfigOption, { sessionId: agentSessionId, configId, value }))
-    this.#update(id, { config: { ...session.config, [configId]: value } })
+    const option = view(live.reported).find((o) => o.id === configId)
+    if (option === undefined) throw new SessionError('bad-request', `the agent has no setting ${configId}`)
+    if (!offers(option, choice)) throw new SessionError('bad-request', `${option.name} does not offer ${String(choice)}`)
+    const options = await this.#applyOption(id, live, live.adapter, session.agentSessionId, option, choice)
+    this.#confirm(id, options, [configId], true)
+    const confirmed = options.find((o) => o.id === configId)
+    if (confirmed) await this.#defaults?.remember(session.agent, defaultKey(confirmed), confirmed.currentValue)
+    return options
   }
 
   async load(id: string): Promise<void> {
@@ -395,11 +409,24 @@ export class SessionService {
     const adapters = await Promise.allSettled([...this.#adapters.values()])
     await Promise.all(adapters.flatMap((a) => (a.status === 'fulfilled' ? [a.value.close()] : [])))
     await Promise.all(this.#turns)
+    await this.#defaults?.flush()
     await this.#store.flush()
   }
 
   #freshLive(id: string): Live {
-    return { id, status: 'closed', runningSince: null, adapter: null, mapper: new UpdateMapper(this.#clock, this.#imageIntake()), pending: new Map(), stopRequested: false, detach: null, opening: null, promptsWaiting: 0 }
+    return {
+      id,
+      status: 'closed',
+      runningSince: null,
+      adapter: null,
+      mapper: new UpdateMapper(this.#clock, this.#imageIntake()),
+      reported: NOTHING_REPORTED,
+      pending: new Map(),
+      stopRequested: false,
+      detach: null,
+      opening: null,
+      promptsWaiting: 0,
+    }
   }
 
   #imageIntake(): ImageIntake | undefined {
@@ -440,7 +467,7 @@ export class SessionService {
     try {
       live.status = nextStatus(live.status, input)
     } catch (error) {
-      throw new SessionError('conflict', error instanceof Error ? error.message : String(error))
+      throw new SessionError('conflict', messageOf(error))
     }
     if (live.status !== before) for (const listener of this.#statusListeners) listener(live.id, live.status)
   }
@@ -507,6 +534,14 @@ export class SessionService {
   #onUpdate(id: string, live: Live, update: SessionUpdate): void {
     const session = this.#store.get(id)
     if (!session) return
+    if (update.sessionUpdate === 'config_option_update') {
+      this.#saveReportedOptions(id, live, withOptions(live.reported, fromAgent(update.configOptions)))
+      return
+    }
+    if (update.sessionUpdate === 'current_mode_update') {
+      this.#saveReportedOptions(id, live, withMode(live.reported, update.currentModeId))
+      return
+    }
     const drafts = live.mapper.map(update).filter((draft) => !(draft.kind === 'title' && session.titleLocked))
     for (const draft of drafts) {
       if (draft.kind === 'title') this.#update(id, { title: draft.text })
@@ -568,7 +603,7 @@ export class SessionService {
   async #explainFailure(adapter: Adapter, error: unknown): Promise<{ message: string; source: 'prompt' | 'agent' }> {
     const exit = await adapter.lostReason()
     if (exit !== undefined) return { message: exit, source: 'agent' }
-    return { message: error instanceof Error ? error.message : String(error), source: 'prompt' }
+    return { message: messageOf(error), source: 'prompt' }
   }
 
   #failTurn(id: string, live: Live, message: string, source: 'prompt' | 'agent'): TurnResult {
@@ -614,6 +649,7 @@ export class SessionService {
   async #renew(id: string, live: Live, adapter: Adapter, session: Session, mcpServers: McpServer[]): Promise<string> {
     const created = await this.#call(() => adapter.agent.request(methods.agent.session.new, { cwd: session.cwd, mcpServers }))
     this.#update(id, { agentSessionId: created.sessionId })
+    this.#saveReportedOptions(id, live, reported(created))
     this.#attach(id, live, adapter, created.sessionId)
     return created.sessionId
   }
@@ -624,12 +660,12 @@ export class SessionService {
     live.mapper.startReplay(knownHistory(events))
     this.#attach(id, live, adapter, agentSessionId)
     try {
-      await adapter.agent.request(methods.agent.session.load, { sessionId: agentSessionId, cwd: session.cwd, mcpServers })
+      this.#saveReportedOptions(id, live, reported(await adapter.agent.request(methods.agent.session.load, { sessionId: agentSessionId, cwd: session.cwd, mcpServers })))
     } catch (error) {
       live.adapter = null
       live.detach?.()
       live.detach = null
-      const message = error instanceof Error ? error.message : String(error)
+      const message = messageOf(error)
       if (error instanceof RequestError) this.#update(id, { gone: true })
       this.#append(id, [{ kind: 'error', message: `could not load the session: ${message}`, source: 'agent' }])
       throw new SessionError('agent-unavailable', message)
@@ -638,21 +674,90 @@ export class SessionService {
     return agentSessionId
   }
 
+  // The agent resets its settings on load (Codex does), so the ones the user confirmed are sent again.
   async #restoreSettings(id: string, live: Live, adapter: Adapter, session: Session, agentSessionId: string): Promise<void> {
-    const attempts: [string, () => Promise<unknown>][] = Object.entries(session.config).map(([configId, value]) => [
-      `the ${configId} setting ${value}`,
-      () => adapter.agent.request(methods.agent.session.setConfigOption, { sessionId: agentSessionId, configId, value }),
-    ])
-    if (session.agentMode) {
-      const modeId = session.agentMode
-      attempts.push([`the mode ${modeId}`, () => adapter.agent.request(methods.agent.session.setMode, { sessionId: agentSessionId, modeId })])
+    const wants = new Map<string, ConfigChoice[]>(Object.entries(session.config).map(([configId, choice]) => [configId, [choice]]))
+    const modeOption = optionOfCategory(view(live.reported), 'mode')
+    if (session.agentMode !== undefined && modeOption !== undefined) wants.set(modeOption.id, [session.agentMode])
+    const settled = await settle(view(live.reported), wants, (o) => o.id, this.#applyAndConfirm(id, live, adapter, agentSessionId))
+    const problems = settled.failures.map(({ option, value, error }) => `${describe(option.id, value)}: ${messageOf(error)}`)
+    for (const { key, value, reason } of unmet(settled.options, wants, (o) => o.id, settled.failures)) {
+      problems.push(`${describe(key, value)}: ${reason === 'no-such-option' ? 'the agent has no such setting' : 'the agent does not offer that value'}`)
     }
-    for (const [what, run] of attempts) {
-      try {
-        await run()
-      } catch (error) {
-        this.#append(id, [{ kind: 'error', message: `could not restore ${what}: ${error instanceof Error ? error.message : String(error)}`, source: 'agent' }])
-      }
+    if (session.agentMode !== undefined && modeOption === undefined) {
+      const modeId = session.agentMode
+      await adapter.agent.request(methods.agent.session.setMode, { sessionId: agentSessionId, modeId }).catch((error: unknown) => {
+        problems.push(`the mode ${modeId}: ${messageOf(error)}`)
+      })
+    }
+    this.#append(id, problems.map((problem) => ({ kind: 'error', message: `could not restore ${problem}`, source: 'agent' })))
+  }
+
+  async #applyDefaultsQuietly(id: string, live: Live, adapter: Adapter, agentSessionId: string, agent: AgentId): Promise<void> {
+    const defaults = this.#defaults
+    if (defaults === undefined) return
+    const wants: Wants = new Map(
+      view(live.reported).flatMap((option): [string, ConfigChoice[]][] => {
+        const candidates = defaults.candidates(agent, defaultKey(option))
+        return candidates.length === 0 ? [] : [[defaultKey(option), candidates]]
+      }),
+    )
+    await settle(view(live.reported), wants, defaultKey, this.#applyAndConfirm(id, live, adapter, agentSessionId))
+  }
+
+  #applyAndConfirm(id: string, live: Live, adapter: Adapter, agentSessionId: string): (option: ConfigOption, choice: ConfigChoice) => Promise<ConfigOption[]> {
+    return async (option, choice) => {
+      const options = await this.#applyOption(id, live, adapter, agentSessionId, option, choice)
+      this.#confirm(id, options, [option.id], false)
+      return options
     }
   }
+
+  async #chooseMode(id: string, live: Live, adapter: Adapter, agentSessionId: string, modeId: string): Promise<void> {
+    const option = optionOfCategory(view(live.reported), 'mode')
+    if (option === undefined) {
+      await this.#call(() => adapter.agent.request(methods.agent.session.setMode, { sessionId: agentSessionId, modeId }))
+      return
+    }
+    await this.#applyOption(id, live, adapter, agentSessionId, option, modeId)
+  }
+
+  async #applyOption(id: string, live: Live, adapter: Adapter, agentSessionId: string, option: ConfigOption, choice: ConfigChoice): Promise<ConfigOption[]> {
+    if (option.source === 'session-mode' && typeof choice === 'string') {
+      await this.#call(() => adapter.agent.request(methods.agent.session.setMode, { sessionId: agentSessionId, modeId: choice }))
+      this.#saveReportedOptions(id, live, withMode(live.reported, choice))
+    } else {
+      const response = await this.#call(() =>
+        adapter.agent.request(
+          methods.agent.session.setConfigOption,
+          typeof choice === 'boolean' ? { sessionId: agentSessionId, configId: option.id, type: 'boolean', value: choice } : { sessionId: agentSessionId, configId: option.id, value: choice },
+        ),
+      )
+      this.#saveReportedOptions(id, live, withOptions(live.reported, fromAgent(response.configOptions)))
+    }
+    return view(live.reported)
+  }
+
+  #saveReportedOptions(id: string, live: Live, next: Reported): void {
+    live.reported = next
+    const session = this.#store.get(id)
+    const options = view(next)
+    if (session && JSON.stringify(session.configOptions) !== JSON.stringify(options)) this.#store.save({ ...session, configOptions: options })
+  }
+
+  #confirm(id: string, options: readonly ConfigOption[], touched: readonly string[], refreshOtherSavedOptions: boolean): void {
+    const session = this.#store.get(id)
+    if (!session) return
+    const config = { ...session.config }
+    let agentMode = session.agentMode
+    for (const option of options) {
+      if (touched.includes(option.id) && option.type === 'select' && option.category === 'mode' && !(option.id in config)) agentMode = option.currentValue
+      else if (touched.includes(option.id) || (refreshOtherSavedOptions && option.id in config)) config[option.id] = option.currentValue
+    }
+    this.#update(id, { config, ...(agentMode === undefined ? {} : { agentMode }) })
+  }
+}
+
+function describe(configId: string, choice: ConfigChoice): string {
+  return configId === 'mode' ? `the mode ${String(choice)}` : `the ${configId} setting ${String(choice)}`
 }

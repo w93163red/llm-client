@@ -1,12 +1,13 @@
-import { addFolder, openPlugins, rowSelector, stateOf, switchOf, waitForNoRow, waitForState } from '../plugins.ts'
+import { addFolder, becomes, holds, rowSelector, shown, stateOf, switchOf, waitForNoRow, waitForState } from '../plugins.ts'
 import { inBothThemes, mockUrl } from '../scenario.ts'
 import type { Scenario } from '../scenario.ts'
 
 export const run: Scenario = async ({ page, base, shot, check }) => {
   await page.goto(mockUrl(base, '&theme=light', '#/sessions/s-fix-flaky'))
   await page.waitForSelector('[data-testid="rail-plugins"]')
-  await openPlugins(page)
-  check('the rail Plugins button opens the page at #/plugins', (await page.eval<string>('location.hash')) === '#/plugins')
+  await page.click('[data-testid="rail-plugins"]')
+  check('the rail Plugins button opens the page at #/plugins', (await holds(page, shown('[data-testid="plugins-page"]'))) && (await page.eval<string>('location.hash')) === '#/plugins')
+  await page.waitFor('document.querySelectorAll("[data-testid=plugin-row]").length > 0')
   check('the rail marks Plugins as the current page', (await page.eval<string | null>('document.querySelector("[data-testid=rail-plugins]").getAttribute("aria-current")')) === 'page')
   const names = await page.eval<string[]>('[...document.querySelectorAll("[data-testid=plugin-row]")].map((row) => row.dataset.plugin)')
   check('the page lists the four built-in plugins', names.join() === 'acp-runtime,agent-comms,skill-review,terminal', names)
@@ -16,8 +17,8 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
   await inBothThemes({ page, shot }, 'plugins-list')
 
   await page.click(switchOf('agent-comms'))
-  await waitForState(page, 'agent-comms', 'disabled')
-  check('turning agent-comms off shows it Disabled with the reason', ((await page.text(rowSelector('agent-comms'))) ?? '').includes('Turned off by you.'))
+  check('turning agent-comms off shows it Disabled', await becomes(page, 'agent-comms', 'disabled'))
+  check('with the reason', ((await page.text(rowSelector('agent-comms'))) ?? '').includes('Turned off by you.'))
   await page.click(switchOf('agent-comms'))
   await waitForState(page, 'agent-comms', 'active')
   check('turning it on again shows it Running', (await stateOf(page, 'agent-comms')) === 'active')

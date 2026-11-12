@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { AgentId, AgentRegistryEntry } from './agents.ts'
+import { ConfigChoice, ConfigOption } from './config.ts'
 import { AbsolutePath, IMAGE_LIMITS, ImageId, IsoTime, Session } from './session.ts'
 import { PermissionOptionKind } from './transcript.ts'
 
@@ -42,8 +43,11 @@ export type PromptRequest = z.infer<typeof PromptRequest>
 export const PermissionAnswerRequest = z.object({ requestId: z.string().min(1), kind: PermissionOptionKind })
 export type PermissionAnswerRequest = z.infer<typeof PermissionAnswerRequest>
 
-export const SetConfigRequest = z.object({ configId: z.string().min(1), value: z.string().min(1) })
+export const SetConfigRequest = z.object({ configId: z.string().min(1), value: ConfigChoice.refine((value) => value !== '', 'value must not be empty') })
 export type SetConfigRequest = z.infer<typeof SetConfigRequest>
+
+export const SetConfigResponse = z.object({ ok: z.literal(true), options: z.array(ConfigOption) })
+export type SetConfigResponse = z.infer<typeof SetConfigResponse>
 
 export const OkResponse = z.object({ ok: z.literal(true) })
 export type OkResponse = z.infer<typeof OkResponse>
@@ -59,7 +63,7 @@ export type SlotEntryView = z.infer<typeof SlotEntryView>
 export const SlotResponse = z.object({ slot: z.string(), entries: z.array(SlotEntryView) })
 export type SlotResponse = z.infer<typeof SlotResponse>
 
-export const ApiErrorCode = z.enum(['bad-request', 'not-found', 'conflict', 'agent-unavailable', 'forbidden', 'internal'])
+export const ApiErrorCode = z.enum(['bad-request', 'not-found', 'conflict', 'agent-unavailable', 'forbidden', 'hung-attempt', 'internal'])
 export type ApiErrorCode = z.infer<typeof ApiErrorCode>
 
 export const ApiError = z.object({ error: z.object({ code: ApiErrorCode, message: z.string(), dependents: z.array(z.string()).optional() }) })

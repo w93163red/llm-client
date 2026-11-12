@@ -1,6 +1,7 @@
 import fc from 'fast-check'
 import { defineService, PluginHost, PluginOpError } from '@mishu/plugin-host'
 import type { BuiltinPlugin, BuiltinRegistry, PluginContext, PluginOpErrorCode, ServiceKey } from '@mishu/plugin-host'
+import { counted } from '../helpers.ts'
 import { APPLY_TIMEOUT_MS, isOwned, pluginName, SERVICES } from './scenario.ts'
 import type { Owned, Service } from './scenario.ts'
 
@@ -14,12 +15,13 @@ export interface OpSpec {
   readonly follows: boolean
 }
 
-export type OpKind = 'enable' | 'disable' | 'retry' | 'remove' | 'cycle'
+export type OpKind = 'enable' | 'disable' | 'retry' | 'remove' | 'cycle' | 'safeOn' | 'safeOff'
 
 export interface Op {
   readonly kind: OpKind
   readonly plugin: number
   readonly cascade: boolean
+  readonly confirmHung: boolean
 }
 
 export interface OpsScenario {
@@ -53,13 +55,17 @@ const op: fc.Arbitrary<Op> = fc.record({
     { arbitrary: fc.constant<OpKind>('retry'), weight: 2 },
     { arbitrary: fc.constant<OpKind>('remove'), weight: 1 },
     { arbitrary: fc.constant<OpKind>('cycle'), weight: 3 },
+    { arbitrary: fc.constant<OpKind>('safeOn'), weight: 1 },
+    { arbitrary: fc.constant<OpKind>('safeOff'), weight: 1 },
   ),
   plugin: fc.nat({ max: MAX_PLUGINS - 1 }),
   cascade: fc.boolean(),
+  confirmHung: fc.boolean(),
 })
 
 function chainedByFirstService(plugins: OpSpec[]): OpSpec[] {
   return plugins.map((plugin, i) => {
+    if (plugin.essential) return { ...plugin, inject: [], follows: false }
     const need = plugin.follows ? plugins[i - 1]?.provides[0] : undefined
     return need === undefined || plugin.inject.includes(need) || plugin.provides.includes(need) ? plugin : { ...plugin, inject: [...plugin.inject, need] }
   })
@@ -84,6 +90,9 @@ export interface PluginSnapshot {
   readonly reason: string | undefined
   readonly errorCode: string | undefined
   readonly liveFibers: number
+  readonly hung: number
+  readonly hangsStarted: number
+  readonly starts: number
   readonly essential: boolean
   readonly provides: readonly string[]
   readonly injects: readonly string[]
@@ -96,6 +105,7 @@ export type Outcome = { readonly accepted: true } | { readonly accepted: false; 
 export interface Step {
   readonly op: Op
   readonly name: string
+  readonly safe: boolean
   readonly outcome: Outcome
   readonly second: Outcome | null
   readonly returnedInTime: boolean
@@ -133,6 +143,8 @@ export async function runOps(input: OpsScenario): Promise<OpsRun> {
   const calls: LateCall[] = []
   const events: Snapshot[] = []
   const releases: (() => void)[] = []
+  const live = new Map<string, () => number>()
+  const hangs = new Map<string, number>()
 
   const record = (name: string, attempt: number, accepted: boolean) => {
     calls.push({ plugin: name, attempt, latestAttempt: attemptsStarted.get(name) ?? 0, state: host.status(name)?.state ?? 'removed', accepted })
@@ -151,7 +163,7 @@ export async function runOps(input: OpsScenario): Promise<OpsRun> {
 
   const plugin = (index: number, given: OpSpec): BuiltinPlugin => {
     const name = pluginName(index)
-    return {
+    const raw: BuiltinPlugin = {
       essential: given.essential,
       provides: given.provides.map((s) => KEYS[s]),
       inject: given.inject.map((s) => KEYS[s]),
@@ -163,6 +175,7 @@ export async function runOps(input: OpsScenario): Promise<OpsRun> {
         for (const service of given.inject) ctx.use(KEYS[service])
         if (behavior === 'throw') throw new Error(`${name} throws on purpose`)
         if (behavior === 'hang') {
+          hangs.set(name, (hangs.get(name) ?? 0) + 1)
           await new Promise<void>((resume) => {
             releases.push(resume)
           })
@@ -170,6 +183,9 @@ export async function runOps(input: OpsScenario): Promise<OpsRun> {
         }
       },
     }
+    const wrapped = counted(raw)
+    live.set(name, () => wrapped.live())
+    return wrapped.plugin
   }
 
   const builtins: BuiltinRegistry = Object.fromEntries(input.plugins.map((p, i) => [pluginName(i), plugin(i, p)]))
@@ -186,7 +202,10 @@ export async function runOps(input: OpsScenario): Promise<OpsRun> {
       state: info.status.state,
       reason: info.status.state === 'disabled' ? info.status.reason : undefined,
       errorCode: info.status.state === 'failed' ? info.status.error.code : undefined,
-      liveFibers: host.liveFibers(info.name),
+      liveFibers: live.get(info.name)?.() ?? 0,
+      hung: info.hungAttempts,
+      hangsStarted: hangs.get(info.name) ?? 0,
+      starts: attemptsStarted.get(info.name) ?? 0,
       essential: info.essential,
       provides: info.provides,
       injects: info.injects,
@@ -197,8 +216,24 @@ export async function runOps(input: OpsScenario): Promise<OpsRun> {
   })
   const bootReturned = await Promise.race([host.boot().then(() => true), pause(OP_DEADLINE_MS).then(() => false)])
 
-  const attempt = async (kind: Exclude<OpKind, 'cycle'>, name: string, cascade: boolean): Promise<{ outcome: Outcome; returnedInTime: boolean }> => {
-    const done: Promise<Outcome> = (kind === 'remove' ? host.remove(name, { cascade }).then(() => undefined) : host[kind](name, { cascade }).then(() => undefined)).then<Outcome, Outcome>(
+  const invoke = (kind: Exclude<OpKind, 'cycle'>, name: string, cascade: boolean, confirmHung: boolean): Promise<unknown> => {
+    switch (kind) {
+      case 'remove':
+        return host.remove(name, { cascade })
+      case 'disable':
+        return host.disable(name, { cascade })
+      case 'enable':
+      case 'retry':
+        return host[kind](name, { cascade, confirmHung })
+      case 'safeOn':
+        return host.enterSafeMode()
+      case 'safeOff':
+        return host.leaveSafeMode()
+    }
+  }
+
+  const attempt = async (kind: Exclude<OpKind, 'cycle'>, name: string, cascade: boolean, confirmHung: boolean): Promise<{ outcome: Outcome; returnedInTime: boolean }> => {
+    const done: Promise<Outcome> = invoke(kind, name, cascade, confirmHung).then<Outcome, Outcome>(
       () => ({ accepted: true }),
       (error: unknown) =>
         error instanceof PluginOpError ? { accepted: false, code: error.code, dependents: error.dependents } : { accepted: false, code: 'other', dependents: [] },
@@ -211,12 +246,14 @@ export async function runOps(input: OpsScenario): Promise<OpsRun> {
   for (const current of input.ops) {
     const name = pluginName(current.plugin % input.plugins.length)
     const before = snapshot()
-    const first = await attempt(current.kind === 'cycle' ? 'disable' : current.kind, name, current.kind === 'cycle' || current.cascade)
+    const safe = host.safeMode
+    const first = await attempt(current.kind === 'cycle' ? 'disable' : current.kind, name, current.kind === 'cycle' || current.cascade, current.confirmHung)
     const middle = snapshot()
-    const second = current.kind === 'cycle' && first.outcome.accepted ? await attempt('enable', name, true) : null
+    const second = current.kind === 'cycle' && first.outcome.accepted ? await attempt('enable', name, true, current.confirmHung) : null
     steps.push({
       op: current,
       name,
+      safe,
       outcome: first.outcome,
       second: second?.outcome ?? null,
       returnedInTime: first.returnedInTime && (second?.returnedInTime ?? true),

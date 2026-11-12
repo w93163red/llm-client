@@ -1,10 +1,10 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import type { PluginView } from '@mishu/protocol'
+import type { PluginsResponse, PluginView } from '@mishu/protocol'
 import { ApiRequestError } from '../src/api/client.ts'
 import type { Api } from '../src/api/client.ts'
 import { createMockApi } from '../src/api/mock.ts'
-import type { PluginsApi } from '../src/api/plugins.ts'
+import type { PluginsApi, PluginsWatch } from '../src/api/plugins.ts'
 import { PluginsPage } from '../src/components/PluginsPage.tsx'
 import { Rail } from '../src/components/Rail.tsx'
 import { ApiProvider } from '../src/state/api-context.tsx'
@@ -32,15 +32,22 @@ const plugin = (over: Partial<PluginView> & { name: string }): PluginView => ({
   provides: [],
   injects: [],
   dependents: [],
+  hungAttempts: 0,
   ...over,
 })
 
-function stubPlugins(initial: PluginView[], over: Partial<PluginsApi> = {}): Api {
+const snapshot = (plugins: PluginView[], extra: Partial<PluginsResponse> = {}): PluginsResponse => ({ plugins, safeMode: false, warnings: [], ...extra })
+
+function stubPlugins(initial: PluginView[], over: Partial<PluginsApi> = {}, extra: Partial<PluginsResponse> = {}): Api {
   const unused = () => Promise.reject(new Error('not used by this test'))
   return {
     ...createMockApi(),
     plugins: {
-      list: () => Promise.resolve({ plugins: initial, warnings: [] }),
+      watch: (handlers) => {
+        queueMicrotask(() => { handlers.onState(snapshot(initial, extra)) })
+        return () => undefined
+      },
+      setSafeMode: unused,
       enable: unused,
       disable: unused,
       retry: unused,
@@ -117,7 +124,7 @@ describe('the Plugins page', () => {
     expect(within(row).getByTestId('plugin-error').textContent).toBe('apply-failed config missing')
     expect(within(row).getByTestId('plugin-path').textContent).toBe('/dev/mine')
     fireEvent.click(within(row).getByRole('button', { name: 'Retry' }))
-    await waitFor(() => { expect(retry).toHaveBeenCalledWith('mine') })
+    await waitFor(() => { expect(retry).toHaveBeenCalledWith('mine', false) })
   })
 
   it('adds a local folder from the form, and a plugin that fails at start shows its error', async () => {
@@ -154,12 +161,140 @@ describe('the Plugins page', () => {
   })
 
   it('says so when plugins.json cannot be read', async () => {
-    const api = stubPlugins([plugin({ name: 'skill-review', state: 'disabled', disabledReason: 'config-unreadable' })])
-    const list = () => Promise.resolve({ plugins: [plugin({ name: 'skill-review', state: 'disabled' as const, disabledReason: 'config-unreadable' as const })], configError: 'not valid JSON', warnings: [] })
-    open({ ...api, plugins: { ...api.plugins, list } })
+    open(stubPlugins([plugin({ name: 'skill-review', state: 'disabled', disabledReason: 'config-unreadable' })], {}, { configError: 'not valid JSON' }))
     expect((await screen.findByTestId('plugins-config-error')).textContent).toContain('plugins.json cannot be read (not valid JSON)')
     const row = await rowOf('skill-review')
     expect(within(row).getByRole('switch', { name: 'skill-review enabled' })).toHaveProperty('disabled', true)
+  })
+})
+
+describe('live state', () => {
+  function pushed() {
+    let handlers: PluginsWatch | null = null
+    let closed = 0
+    const api: Api = {
+      ...stubPlugins([]),
+      plugins: {
+        ...stubPlugins([]).plugins,
+        watch: (given) => {
+          handlers = given
+          return () => { closed += 1 }
+        },
+      },
+    }
+    return { api, send: (state: PluginsResponse) => { handlers?.onState(state) }, fail: (message: string) => { handlers?.onProblem(message) }, closed: () => closed }
+  }
+
+  it('shows each state the server pushes, with no request of its own', async () => {
+    const live = pushed()
+    open(live.api)
+    expect(await screen.findByText('Loading plugins')).toBeTruthy()
+    live.send(snapshot([plugin({ name: 'agent-comms' })]))
+    expect((await rowOf('agent-comms')).getAttribute('data-state')).toBe('active')
+    live.send(snapshot([plugin({ name: 'agent-comms', state: 'failed', error: { code: 'apply-failed', message: 'boom' } })]))
+    await waitFor(async () => { expect((await rowOf('agent-comms')).getAttribute('data-state')).toBe('failed') })
+  })
+
+  it('keeps the last list with a notice while the stream is down, and clears it with the next state', async () => {
+    const live = pushed()
+    open(live.api)
+    live.send(snapshot([plugin({ name: 'agent-comms' })]))
+    await rowOf('agent-comms')
+    live.fail('Mishu could not reach the server. Showing the last list.')
+    expect((await screen.findByTestId('plugins-stream-problem')).textContent).toContain('Showing the last list')
+    expect(await rowOf('agent-comms')).toBeTruthy()
+    live.send(snapshot([plugin({ name: 'agent-comms', state: 'disabled', disabledReason: 'user' })]))
+    await waitFor(() => { expect(screen.queryByTestId('plugins-stream-problem')).toBeNull() })
+    expect((await rowOf('agent-comms')).getAttribute('data-state')).toBe('disabled')
+  })
+
+  it('closes the stream when the page goes away', () => {
+    const live = pushed()
+    const view = open(live.api)
+    view.unmount()
+    expect(live.closed()).toBe(1)
+  })
+})
+
+describe('safe mode', () => {
+  it('says so, locks every switch, and Restart normally asks the server to leave it', async () => {
+    const setSafeMode = vi.fn(() => Promise.resolve())
+    open(stubPlugins([plugin({ name: 'agent-comms', state: 'disabled', disabledReason: 'safe-mode' }), plugin({ name: 'terminal', state: 'disabled', disabledReason: 'user' })], { setSafeMode }, { safeMode: true }))
+    expect((await screen.findByTestId('safe-mode-banner')).textContent).toContain('Safe mode. Only core plugins are running and your saved choices are unchanged.')
+    expect(within(await rowOf('terminal')).getByRole('switch', { name: 'terminal enabled' })).toHaveProperty('disabled', true)
+    fireEvent.click(screen.getByRole('button', { name: 'Restart normally' }))
+    await waitFor(() => { expect(setSafeMode).toHaveBeenCalledWith(false) })
+  })
+
+  it('offers safe mode after a crash loop, and not while already in it', async () => {
+    const setSafeMode = vi.fn(() => Promise.resolve())
+    open(stubPlugins([plugin({ name: 'agent-comms' })], { setSafeMode }, { crashLoop: { count: 3, windowSeconds: 300 } }))
+    expect((await screen.findByTestId('crash-loop-banner')).textContent).toContain('Mishu stopped without closing 3 times in the last 5 minutes.')
+    fireEvent.click(screen.getByRole('button', { name: 'Start in safe mode' }))
+    await waitFor(() => { expect(setSafeMode).toHaveBeenCalledWith(true) })
+  })
+
+  it('the mock server enters and leaves safe mode and keeps the user choices', async () => {
+    const api = createMockApi(undefined, { crashLoop: { count: 3, windowSeconds: 300 } })
+    open(api)
+    await api.plugins.disable('terminal')
+    fireEvent.click(await screen.findByRole('button', { name: 'Start in safe mode' }))
+    await waitFor(async () => { expect((await rowOf('agent-comms')).getAttribute('data-state')).toBe('disabled') })
+    expect((await rowOf('agent-comms')).textContent).toContain('Mishu is in safe mode')
+    expect((await rowOf('acp-runtime')).getAttribute('data-state')).toBe('active')
+    fireEvent.click(await screen.findByRole('button', { name: 'Restart normally' }))
+    await waitFor(async () => { expect((await rowOf('agent-comms')).getAttribute('data-state')).toBe('active') })
+    expect((await rowOf('terminal')).getAttribute('data-state')).toBe('disabled')
+    expect((await rowOf('terminal')).textContent).toContain('Turned off by you.')
+  })
+})
+
+describe('a retry while the earlier start still hangs', () => {
+  const hung = plugin({ name: 'mine', source: 'local', path: '/dev/mine', state: 'failed', hungAttempts: 1, error: { code: 'apply-timeout', message: 'apply did not finish within 5000 ms' } })
+
+  it('warns on the row, asks before Retry, and sends the confirmation only after it', async () => {
+    const retry = vi.fn(() => Promise.resolve(hung))
+    open(stubPlugins([hung], { retry }))
+    const row = await rowOf('mine')
+    expect(within(row).getByTestId('plugin-hung').textContent).toContain('never finished')
+    fireEvent.click(within(row).getByRole('button', { name: 'Retry' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Start mine again?' })
+    expect(within(dialog).getByTestId('hung-warning').textContent).toContain('runs a second copy next to it')
+    expect(retry).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByTestId('confirm-ok'))
+    await waitFor(() => { expect(retry).toHaveBeenCalledWith('mine', true) })
+  })
+
+  it('cancelling starts nothing', async () => {
+    const retry = vi.fn(() => Promise.resolve(hung))
+    open(stubPlugins([hung], { retry }))
+    fireEvent.click(within(await rowOf('mine')).getByRole('button', { name: 'Retry' }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+    expect(retry).not.toHaveBeenCalled()
+  })
+
+  it('opens the same dialog when only the server knows about the hung start', async () => {
+    const stale = plugin({ name: 'mine', source: 'local', path: '/dev/mine', state: 'failed', error: { code: 'apply-timeout', message: 'x' } })
+    const retry = vi.fn((_name: string, confirm?: boolean) =>
+      confirm === true ? Promise.resolve(stale) : Promise.reject(new ApiRequestError('an earlier start of mine never finished', 409, 'hung-attempt')),
+    )
+    open(stubPlugins([stale], { retry }))
+    fireEvent.click(within(await rowOf('mine')).getByRole('button', { name: 'Retry' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Start mine again?' })
+    expect(screen.queryByTestId('plugins-error')).toBeNull()
+    fireEvent.click(within(dialog).getByTestId('confirm-ok'))
+    await waitFor(() => { expect(retry).toHaveBeenLastCalledWith('mine', true) })
+  })
+
+  it('the mock refuses an unconfirmed retry of a plugin whose start hangs and runs it again when confirmed', async () => {
+    const api = createMockApi(undefined, { hangs: ['hangs-demo'] })
+    await api.plugins.add('/work/hangs-demo')
+    open(api)
+    fireEvent.click(within(await rowOf('hangs-demo')).getByRole('button', { name: 'Retry' }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByTestId('confirm-ok'))
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
+    await waitFor(async () => { expect(within(await rowOf('hangs-demo')).getByTestId('plugin-hung')).toBeTruthy() })
+    await expect(api.plugins.retry('hangs-demo')).rejects.toMatchObject({ code: 'hung-attempt', status: 409 })
   })
 })
 

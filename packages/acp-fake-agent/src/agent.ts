@@ -18,7 +18,7 @@ export interface FakeAgentOptions {
   readonly reviewDelayMs?: number
   readonly reviewSteps?: number
   readonly reviewRefuses?: boolean
-  readonly profile?: 'codex'
+  readonly profile?: 'codex' | 'modes'
   readonly images?: boolean
   readonly rejectImages?: boolean
 }
@@ -32,6 +32,13 @@ const FORK_CAPABILITY = { fork: {} } as SessionCapabilities
 
 const MODELS = ['fake-fast', 'fake-smart'] as const
 const DEFAULT_MODEL = 'fake-fast'
+
+const EFFORTS_BY_MODEL: Record<(typeof MODELS)[number], readonly string[]> = {
+  'fake-fast': ['low', 'medium'],
+  'fake-smart': ['low', 'medium', 'high', 'max'],
+}
+const DEFAULT_EFFORT = 'medium'
+const COLLABORATION_MODES = ['default', 'plan'] as const
 
 const CODEX_MODES = [
   { id: 'read-only', name: 'Read-only', description: 'Requires approval to edit files and access the internet.' },
@@ -49,12 +56,16 @@ const PERMISSION_OPTIONS: readonly PermissionOption[] = [
 ]
 
 const isModel = (value: string | undefined): value is (typeof MODELS)[number] => MODELS.some((model) => model === value)
+const isCollaboration = (value: string | undefined): value is (typeof COLLABORATION_MODES)[number] => COLLABORATION_MODES.some((mode) => mode === value)
 const isCodexMode = (value: string | undefined): value is (typeof CODEX_MODES)[number]['id'] => CODEX_MODES.some((mode) => mode.id === value)
 
 interface Stored {
   cwd: string
   model: string
   mode: string
+  effort?: string
+  fast?: boolean
+  collaboration?: string
   updates: SessionUpdate[]
 }
 
@@ -107,6 +118,21 @@ function modelOption(current: string): SessionConfigOption {
   }
 }
 
+function effortValues(model: string): readonly string[] {
+  return isModel(model) ? EFFORTS_BY_MODEL[model] : EFFORTS_BY_MODEL[DEFAULT_MODEL]
+}
+
+function effortOption(id: string, model: string, current: string): SessionConfigOption {
+  return {
+    id,
+    name: 'Effort',
+    category: 'thought_level',
+    type: 'select',
+    currentValue: current,
+    options: effortValues(model).map((value) => ({ value, name: value.charAt(0).toUpperCase() + value.slice(1) })),
+  }
+}
+
 function promptText(blocks: readonly ContentBlock[]): string {
   return blocks.map((block) => (block.type === 'text' ? block.text : '')).join('')
 }
@@ -141,14 +167,38 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
   const { stateDir, slowChunks = 10, slowChunkMs = 200, fork = false, reviewPlanFile, reviewDelayMs = 0, reviewSteps = 0, reviewRefuses = false, profile, images = true, rejectImages = false } = options
   const codex = profile === 'codex'
-  const defaultMode = codex ? CODEX_DEFAULT_MODE : 'default'
+  const hasModes = codex || profile === 'modes'
+  const defaultMode = hasModes ? CODEX_DEFAULT_MODE : 'default'
+  const effortId = codex ? 'reasoning_effort' : 'thinking_level'
+  let booleanOptions = false
+
+  function currentEffort(session: Stored): string {
+    return session.effort !== undefined && effortValues(session.model).includes(session.effort) ? session.effort : DEFAULT_EFFORT
+  }
 
   function configOptions(session: Stored): SessionConfigOption[] {
-    return codex ? [modeOption(session.mode), modelOption(session.model)] : [modelOption(session.model)]
+    const model = modelOption(session.model)
+    const effort = effortOption(effortId, session.model, currentEffort(session))
+    if (codex) {
+      const collaboration: SessionConfigOption = {
+        id: 'collaboration_mode',
+        name: 'Collaboration mode',
+        category: 'collaboration_mode',
+        type: 'select',
+        currentValue: session.collaboration ?? 'default',
+        options: COLLABORATION_MODES.map((value) => ({ value, name: value })),
+      }
+      return [modeOption(session.mode), model, effort, collaboration]
+    }
+    const fast = session.fast === true
+    const speed: SessionConfigOption = booleanOptions
+      ? { id: 'fast', name: 'Fast mode', category: 'model_config', type: 'boolean', currentValue: fast }
+      : { id: 'fast', name: 'Fast mode', category: 'model_config', type: 'select', currentValue: fast ? 'on' : 'off', options: [{ value: 'off', name: 'Off' }, { value: 'on', name: 'On' }] }
+    return [model, effort, speed]
   }
 
   function modeState(session: Stored) {
-    return codex ? { modes: { currentModeId: session.mode, availableModes: CODEX_MODES.map((mode) => ({ ...mode })) } } : {}
+    return hasModes ? { modes: { currentModeId: session.mode, availableModes: CODEX_MODES.map((mode) => ({ ...mode })) } } : {}
   }
   let terminalOutput = false
   const sessions = new Map<string, Live>()
@@ -158,7 +208,15 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
 
   function persist(id: string, session: Live): void {
     if (!stateDir) return
-    const stored: Stored = { cwd: session.cwd, model: session.model, mode: session.mode, updates: session.updates }
+    const stored: Stored = {
+      cwd: session.cwd,
+      model: session.model,
+      mode: session.mode,
+      ...(session.effort === undefined ? {} : { effort: session.effort }),
+      ...(session.fast === undefined ? {} : { fast: session.fast }),
+      ...(session.collaboration === undefined ? {} : { collaboration: session.collaboration }),
+      updates: session.updates,
+    }
     writeFileSync(`${file(id)}.tmp`, JSON.stringify(stored))
     renameSync(`${file(id)}.tmp`, file(id))
   }
@@ -432,6 +490,17 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       await say(client, sessionId, 'rate limit reached')
       return 'end_turn'
     }
+    if (lower.includes('settings')) {
+      await say(client, sessionId, `settings: model=${session.model} effort=${currentEffort(session)} fast=${String(session.fast === true)} mode=${session.mode}`)
+      return 'end_turn'
+    }
+    if (lower.includes('retune')) {
+      session.effort = 'low'
+      persist(sessionId, session)
+      await emit(client, sessionId, { sessionUpdate: 'config_option_update', configOptions: configOptions(session) }, false)
+      await say(client, sessionId, 'retuned')
+      return 'end_turn'
+    }
     if (lower.includes('model')) {
       await say(client, sessionId, `model: ${session.model}`)
       return 'end_turn'
@@ -446,6 +515,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
 
   return agent({ name: 'mishu-fake-agent' })
     .onRequest(methods.agent.initialize, ({ params }) => {
+      booleanOptions = params.clientCapabilities?.session?.configOptions?.boolean != null
       terminalOutput = params.clientCapabilities?._meta?.['terminal_output'] === true
       return {
         protocolVersion: 1,
@@ -482,6 +552,9 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       }
       session.model = DEFAULT_MODEL
       session.mode = defaultMode
+      delete session.effort
+      delete session.fast
+      delete session.collaboration
       const mcpUrl = firstHttpServer(params.mcpServers)
       if (mcpUrl !== undefined) session.mcpUrl = mcpUrl
       for (const update of session.updates) await emit(client, params.sessionId, update, false)
@@ -489,11 +562,20 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     })
     .onRequest(methods.agent.session.setConfigOption, ({ params }) => {
       const session = find(params.sessionId)
-      const value = 'value' in params && typeof params.value === 'string' ? params.value : undefined
-      if (codex && params.configId === 'mode' && isCodexMode(value)) {
-        session.mode = value
-      } else if (params.configId === 'model' && isModel(value)) {
-        session.model = value
+      const { value } = params
+      const text = typeof value === 'string' ? value : undefined
+      if (codex && params.configId === 'mode' && isCodexMode(text)) {
+        session.mode = text
+      } else if (params.configId === 'model' && isModel(text)) {
+        session.model = text
+        session.effort = currentEffort(session)
+        if (text !== 'fake-smart') session.fast = false
+      } else if (params.configId === effortId && text !== undefined && effortValues(session.model).includes(text)) {
+        session.effort = text
+      } else if (codex && params.configId === 'collaboration_mode' && isCollaboration(text)) {
+        session.collaboration = text
+      } else if (!codex && params.configId === 'fast' && (typeof value === 'boolean' || text === 'on' || text === 'off')) {
+        session.fast = (typeof value === 'boolean' ? value : text === 'on') && session.model === 'fake-smart'
       } else {
         throw RequestError.invalidParams(undefined, 'unknown config option or value')
       }
@@ -502,7 +584,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     })
     .onRequest(methods.agent.session.setMode, ({ params }) => {
       const session = find(params.sessionId)
-      if (!codex || !CODEX_MODES.some((mode) => mode.id === params.modeId)) throw RequestError.invalidParams(undefined, `unknown mode ${params.modeId}`)
+      if (!hasModes || !CODEX_MODES.some((mode) => mode.id === params.modeId)) throw RequestError.invalidParams(undefined, `unknown mode ${params.modeId}`)
       session.mode = params.modeId
       persist(params.sessionId, session)
       return {}
