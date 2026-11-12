@@ -27,11 +27,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-server_up() {
-  local port
-  port=$(jq -r '.serverPort // 0' "$DATA/shell-state.json" 2>/dev/null)
-  [ -n "$port" ] && [ "$port" != 0 ]
-}
 check "start-crash: after three start crashes the shell brings a server up within 30 s" wait_until 30 server_up
 BASE=http://127.0.0.1:$(jq -r .proxyPort "$DATA/shell-state.json")
 JAR=$VERIFY_EVID/cookies.txt

@@ -18,6 +18,7 @@ MAIN_NUMBER=$(awk '$2 == 0 && $3 >= 480 && $4 >= 360 { print $1; exit }' "$VERIF
 new_item() { new_status_items >"$VERIFY_EVID/statusbar-new.txt"; }
 check "hide-on-close: the tray item is in the bar before the close" wait_until 20 new_item
 ITEM=$(awk 'NR == 1 { print $1 }' "$VERIFY_EVID/statusbar-new.txt")
+check "hide-on-close: the shell's Node server is up" wait_until 30 server_up
 SERVER_PID=$(jq -r .serverPid "$DATA/shell-state.json")
 SERVER_PORT=$(jq -r .serverPort "$DATA/shell-state.json")
 check "hide-on-close: Node is up before the close" curl -fs "http://127.0.0.1:$SERVER_PORT/api/agents" -o /dev/null

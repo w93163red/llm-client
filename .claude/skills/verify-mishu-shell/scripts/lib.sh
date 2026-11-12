@@ -10,6 +10,9 @@ export BIN=$APP/Contents/MacOS/Mishu
 
 shell_state() { jq -r ".$1" "$VERIFY_DATA/shell-state.json" 2>/dev/null; }
 
+# The window and the state file appear before the shell's Node server does, so a script that talks to the server waits for a non-zero serverPort first.
+server_up() { [ "$(jq -r '.serverPort // 0' "$DATA/shell-state.json" 2>/dev/null)" -gt 0 ]; }
+
 # The dev app reads the checkout at run time, so a binary older than the Go sources, the server or the web it serves hangs or lies in a drive.
 app_stale() {
   local root=$1 bin=$1/apps/shell/build/Mishu.app/Contents/MacOS/Mishu

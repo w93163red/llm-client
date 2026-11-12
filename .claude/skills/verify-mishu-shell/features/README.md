@@ -13,6 +13,7 @@ This directory is the maintained source for verifying what a user of the desktop
 - `S=.claude/skills/verify-mishu-shell/scripts`; state is read from `.scratch/verify-shell/current.env`.
 - The launch URL (with the secret) comes from `shell-state.json` in the run's data dir.
 - Use `wait_until`-style polling (built into `drive.sh`), never fixed sleeps.
+- The window and `shell-state.json` appear before the shell's Node server does (`serverPort` is 0 until it is up). A script that starts the app itself with `start_app` and then calls the server or reads its pid waits with `wait_until 30 server_up` first. `launch.sh` already waits.
 - Scenarios that end the run (`quit`, `orphan`) are the last step of their run.
 
 ## Proof and skip reporting
