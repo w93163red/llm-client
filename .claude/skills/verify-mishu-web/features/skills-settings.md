@@ -30,7 +30,7 @@ Preconditions: a mock run for `settings-skills`; a fresh real run (`MISHU_VERIFY
 
 ## Gotchas
 
-- Nothing polls. The Skills page and the transcript rows read the `skill-review` topic of `GET /api/events`, which the server pushes when a review ends, a setting or switch changes, the plugin starts or stops, or a file changes in the skill library. `real-skill-review` proves it: no resource entry for `/api/skill-review/log`, `/skills` or `/settings`, and a skill folder written by hand into the library shows up in the table by itself (the scenario removes it and the links it caused afterwards).
+- The Skills page and the transcript rows read the `skill-review` topic of `GET /api/events`, which the server pushes when a review ends, a setting or switch changes, the plugin starts or stops, or a file changes in the skill library. `real-skill-review` proves it: no resource entry for `/api/skill-review/log`, `/skills` or `/settings`, and a skill folder written by hand into the library shows up in the table by itself (the scenario removes it and the links it caused afterwards).
 - A row is placed after the last turn that ended before the review ended. A fork review that ends during the next turn still sits before that turn.
 - Capabilities of an agent are known only after a session has run on it. A fresh data dir has none, so the fork gate shows.
 - The mock's settings live in memory, so only the real scenario proves persistence.

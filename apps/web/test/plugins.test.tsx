@@ -4,7 +4,8 @@ import type { PluginsFrame, PluginView, ServerInfo } from '@mishu/protocol'
 import { ApiRequestError } from '../src/api/client.ts'
 import type { Api } from '../src/api/client.ts'
 import { createMockApi } from '../src/api/mock.ts'
-import type { PluginsApi, PluginsWatch } from '../src/api/plugins.ts'
+import type { TopicHandlers } from '../src/api/app-events.ts'
+import type { PluginsApi } from '../src/api/plugins.ts'
 import { PluginsPage } from '../src/components/PluginsPage.tsx'
 import { Rail } from '../src/components/Rail.tsx'
 import { railProps } from './fixtures.ts'
@@ -174,7 +175,7 @@ describe('the Plugins page', () => {
 
 describe('live state', () => {
   function pushed() {
-    let handlers: PluginsWatch | null = null
+    let handlers: TopicHandlers<PluginsFrame> | null = null
     let closed = 0
     const api: Api = {
       ...stubPlugins([]),
@@ -336,7 +337,7 @@ describe('Restart server', () => {
   })
 
   it('shows Restarting until a frame from a different server arrives, then shows the new state', async () => {
-    let handlers: PluginsWatch | null = null
+    let handlers: TopicHandlers<PluginsFrame> | null = null
     const restartServer = vi.fn(() => Promise.resolve())
     const base = stubPlugins([hung], { restartServer })
     open({ ...base, plugins: { ...base.plugins, watch: (given) => { handlers = given; given.onState(snapshot([hung])); return () => undefined } } })
@@ -356,7 +357,7 @@ describe('Restart server', () => {
   it('a server that answers the same id after the restart was ordered does not clear it early, and gives up after a minute', async () => {
     vi.useFakeTimers()
     try {
-      let handlers: PluginsWatch | null = null
+      let handlers: TopicHandlers<PluginsFrame> | null = null
       const base = stubPlugins([hung], { restartServer: () => Promise.resolve() })
       open({ ...base, plugins: { ...base.plugins, watch: (given) => { handlers = given; given.onState(snapshot([hung])); return () => undefined } } })
       await act(async () => { await vi.advanceTimersByTimeAsync(0) })

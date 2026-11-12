@@ -82,10 +82,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
 
   rmSync(`${info.data}/skills/by-hand`, { recursive: true, force: true })
   for (const folder of [`${homedir()}/.claude/skills/by-hand`, `${homedir()}/.agents/skills/by-hand`]) {
-    try {
-      if (lstatSync(folder).isSymbolicLink() && readlinkSync(folder).startsWith(info.data)) unlinkSync(folder)
-    } catch {
-      continue
-    }
+    const stat = lstatSync(folder, { throwIfNoEntry: false })
+    if (stat?.isSymbolicLink() === true && readlinkSync(folder).startsWith(info.data)) unlinkSync(folder)
   }
 }

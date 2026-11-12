@@ -1,13 +1,8 @@
 import { PluginsFrame, PluginView } from '@mishu/protocol'
-import type { AppEvents } from './app-events.ts'
-
-export interface PluginsWatch {
-  onState(state: PluginsFrame): void
-  onProblem(message: string): void
-}
+import type { AppEvents, TopicHandlers } from './app-events.ts'
 
 export interface PluginsApi {
-  watch(handlers: PluginsWatch): () => void
+  watch(handlers: TopicHandlers<PluginsFrame>): () => void
   enable(name: string, confirmHung?: boolean): Promise<PluginView>
   disable(name: string, cascade?: boolean): Promise<PluginView>
   retry(name: string, confirmHung?: boolean): Promise<PluginView>
@@ -20,7 +15,7 @@ export interface PluginsApi {
 export type PluginsTransport = (path: string, method: 'GET' | 'POST' | 'DELETE', body?: unknown) => Promise<unknown>
 
 const BASE = '/api/plugins'
-export const RESTART_PATH = '/__mishu/restart'
+const RESTART_PATH = '/__mishu/restart'
 const at = (name: string, tail = '') => `${BASE}/${encodeURIComponent(name)}${tail}`
 const restartDependents = (confirmHung: boolean) => ({ cascade: true, confirmHung })
 

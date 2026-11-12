@@ -59,8 +59,7 @@ export function createAppEvents(topics: readonly string[], open: () => EventSour
     source = null
   }
 
-  // An open EventSource keeps the page out of the back/forward cache.
-  const leavePage = () => { close() }
+  const closeStreamForBackForwardCache = () => { close() }
   const returnToPage = (event: PageTransitionEvent) => {
     if (event.persisted && source === null && timer === undefined && subscribers.size > 0) connect()
   }
@@ -68,7 +67,7 @@ export function createAppEvents(topics: readonly string[], open: () => EventSour
   const disconnect = () => {
     close()
     latest.clear()
-    window.removeEventListener('pagehide', leavePage)
+    window.removeEventListener('pagehide', closeStreamForBackForwardCache)
     window.removeEventListener('pageshow', returnToPage)
   }
 
@@ -85,7 +84,7 @@ export function createAppEvents(topics: readonly string[], open: () => EventSour
       }
       subscribers.add(subscriber)
       if (subscribers.size === 1) {
-        window.addEventListener('pagehide', leavePage)
+        window.addEventListener('pagehide', closeStreamForBackForwardCache)
         window.addEventListener('pageshow', returnToPage)
       }
       if (source === null && timer === undefined) connect()

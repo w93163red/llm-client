@@ -16,7 +16,7 @@ interface Mutant {
 const mutants: readonly Mutant[] = [
   {
     name: 'restart-counted-as-crash',
-    codeBreak: 'loop counts a requested restart in s.restarts and in the start failures',
+    codeBreak: 'loop counts a requested restart in s.restarts',
     property: 'RequestedRestartsAreNotCrashes',
     temporal: false,
     restart: true,

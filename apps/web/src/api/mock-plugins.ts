@@ -1,6 +1,7 @@
 import type { CrashLoop, PluginsFrame, PluginView, RestartSupport } from '@mishu/protocol'
 import { ApiRequestError } from './client.ts'
-import type { PluginsApi, PluginsWatch } from './plugins.ts'
+import type { TopicHandlers } from './app-events.ts'
+import type { PluginsApi } from './plugins.ts'
 
 const SEED: readonly PluginView[] = [
   { name: 'acp-runtime', source: 'builtin', essential: true, state: 'active', description: 'Runs coding agents over ACP and keeps the sessions. Mishu cannot work without it.', provides: ['agents', 'sessions', 'mcpServers', 'attachments'], injects: [], dependents: [], hungAttempts: 0 },
@@ -33,7 +34,7 @@ export function createMockPlugins(options: MockPluginsOptions = {}): PluginsApi 
   let plugins: PluginView[] = SEED.map((plugin) => ({ ...plugin }))
   let safeMode = false
   let boot = 1
-  const watchers = new Set<PluginsWatch>()
+  const watchers = new Set<TopicHandlers<PluginsFrame>>()
   const state = (): PluginsFrame => ({
     plugins: plugins.map((plugin) => ({ ...plugin })),
     safeMode,
