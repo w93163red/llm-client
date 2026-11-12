@@ -1,6 +1,6 @@
 ---
 name: verify-mishu-web
-description: Drive the Mishu web UI (apps/web, Vite + React) in headless Chrome, against the in-browser mock or the real apps/server with the fake ACP agent, to prove shell layout, the Active list, streaming chat, the approval card, right-panel tabs, the theme toggle, the new-session screen, agent-to-agent delegation (Active children, child chip, Tasks and Messages tabs) and reload replay, the Settings dialog with the Skills page and the skill review rows in the transcript. Use after any change under apps/web, apps/server's HTTP or SSE routes, or the protocol API types, or when asked to show the web UI working, before claiming a UI change is done.
+description: Drive the Mishu web UI (apps/web, Vite + React) in headless Chrome, against the in-browser mock or the real apps/server with the fake ACP agent, to prove shell layout, the Active list, streaming chat, the approval card, right-panel tabs, the theme toggle, the new-session screen, agent-to-agent delegation (Active children, child chip, Tasks and Messages tabs) and reload replay, the Settings dialog with the Skills page and the skill review rows in the transcript, and the Plugins page (list, switches, the dependents dialog, adding and uninstalling a local folder, a failed plugin and Retry, choices kept across a server restart). Use after any change under apps/web, apps/server's HTTP or SSE routes, or the protocol API types, or when asked to show the web UI working, before claiming a UI change is done.
 ---
 
 # Verify the Mishu web UI
@@ -43,13 +43,15 @@ node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-welcome real-p
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" failed-turn stop-during-permission
 MISHU_REAL_CODEX=1 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-codex
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-handoff real-assign real-queue real-blocked
+node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" plugins-page
+node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-plugins real-plugins-restart
 ```
 
-The first line is for a mock run. `failed-turn` runs in a mock, real or built run. `stop-during-permission` needs a real or built run. The `real-*` scenarios need a real or built run and throw at once in a mock run. The mock scenarios still work in a real run because `?mock=1` selects the mock, but they prove nothing about the server.
+The first line is for a mock run, and so is `plugins-page`. `real-plugins` and `real-plugins-restart` need a real or built run, and `real-plugins-restart` also needs `apps/web/dist` (run `npm -w apps/web run build`). `failed-turn` runs in a mock, real or built run. `stop-during-permission` needs a real or built run. The `real-*` scenarios need a real or built run and throw at once in a mock run. The mock scenarios still work in a real run because `?mock=1` selects the mock, but they prove nothing about the server.
 
 `drive.ts` starts its own headless Chrome (`--remote-debugging-port` on a free port, a throwaway profile), talks Chrome DevTools Protocol over Node's built-in `WebSocket`, and runs each named scenario from `scripts/scenarios/`. No Playwright. Real mouse events (`Input.dispatchMouseEvent`) and real text input are used for clicks and typing. Each scenario prints `PASS` or `FAIL` lines, saves screenshots under `$RUN/<scenario>/`, and `$RUN/result.json` holds every check. Exit 1 when any check failed.
 
-Stable handles, in the order the app exposes them: `aria-label` on the rail (`App`), sidebar (`Sessions`), side panel and icon buttons (`New session`, `Show side panel`, `Close side panel`), and `data-testid` on `session-row`, `child-chip`, `active-row` (with `data-group`), `active-list`, `bridge-widget`, `session-title`, `agent-chip`, `new-session`, `agent-picker`, `agent-option-<id>`, `start-button`, `draft-row`, `transcript`, `user-bubble`, `assistant-text`, `tool-row`, `working-row`, `composer`, `context-meter`, `approval-card`, `approval-stop`, `permission-<kind>`, `error-row`, `side-panel`, `panel-tab-<id>`, `shell-row`, `shells-view`, `review-view`, `tasks-view`, `task-row` (with `data-state`), `messages-view`, `message-row` (with `data-state`), `message-state`, `child-link` (on a tool row), `parent-link` (in the header), `theme-toggle`, `rail-settings`, `settings`, `review-row`, `review-marker`, `review-entry`, `review-line`, `skill-row` (with `data-skill` and `data-focused`). A `tool-row` carries `data-status` (`pending`, `in_progress`, `completed`, `failed`). Prefer these over coordinates.
+Stable handles, in the order the app exposes them: `aria-label` on the rail (`App`), sidebar (`Sessions`), side panel and icon buttons (`New session`, `Show side panel`, `Close side panel`), and `data-testid` on `session-row`, `child-chip`, `active-row` (with `data-group`), `active-list`, `bridge-widget`, `session-title`, `agent-chip`, `new-session`, `agent-picker`, `agent-option-<id>`, `start-button`, `draft-row`, `transcript`, `user-bubble`, `assistant-text`, `tool-row`, `working-row`, `composer`, `context-meter`, `approval-card`, `approval-stop`, `permission-<kind>`, `error-row`, `side-panel`, `panel-tab-<id>`, `shell-row`, `shells-view`, `review-view`, `tasks-view`, `task-row` (with `data-state`), `messages-view`, `message-row` (with `data-state`), `message-state`, `child-link` (on a tool row), `parent-link` (in the header), `theme-toggle`, `rail-settings`, `settings`, `review-row`, `review-marker`, `review-entry`, `review-line`, `skill-row` (with `data-skill` and `data-focused`), `rail-plugins`, `plugins-page`, `plugin-row` (with `data-plugin` and `data-state`), `plugin-state`, `plugin-core`, `plugin-path`, `plugin-error`, `plugin-retry`, `plugin-uninstall`, `add-plugin-toggle`, `add-plugin`, `plugins-error`, `plugins-config-error`, `confirm-disable`, `confirm-remove`, `confirm-ok`, `dependent`. A `tool-row` carries `data-status` (`pending`, `in_progress`, `completed`, `failed`). Prefer these over coordinates.
 
 Deep links: `#/new` opens the welcome screen, `?mock=1#/sessions/<id>` opens a session. Mock ids: `s-fix-flaky` (running, 3 delegated children, a handoff and an assign row, one queued and one delivered message), `s-tracing` (needs approval), `s-review`, `s-timers`, `s-ci`. `?theme=light|dark` forces a theme for one page load.
 
@@ -67,6 +69,14 @@ The feature map in `features/README.md` lists each user-facing feature and the s
 - Capture the action and the resulting state: the approval proof has `before-allow-once.png`, the click, then `after-allow-once.png`, plus checks that the card is gone and the agent's follow-up text arrived.
 - Compare layout against the mockup shots in `.work/mockup/shots/` (`chat-light.png`, `chat-dark.png`, `chat-approval-light.png`) at 1440x900.
 - In a mock run the mock backend stands in for the server. In a real run nothing is stubbed between the browser and the fake ACP agent: HTTP routes, SSE with `Last-Event-ID`, the session store and the ACP mapping are the shipped code. The reload scenario proves SSE replay, because the page is the only thing that restarts.
+
+## Break each Plugins check once
+
+```bash
+RUN_MOCK=<mock run dir> RUN_REAL=<real run dir> node .claude/skills/verify-mishu-web/scripts/breaks-plugins.ts [word...]
+```
+
+It applies one hand break at a time to the page, the rail or the server's manager, runs the scenario that guards it, restores the file in `finally`, and prints `RED`, `GREEN` or `MISSING`. It holds `.scratch/web-breaks.lock` and refuses to start on a dirty diff of the files it breaks. Expect `9 of 9 breaks caught`; run `git status` afterwards. The whole run takes about 4 minutes, so launch both runs first and expect the tool timeout to move it to the background.
 
 ## Cleanup
 
