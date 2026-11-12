@@ -27,6 +27,6 @@ Preconditions: a real run launched with the fake Codex profile: `MISHU_DEV_FAKE_
 
 ## Gotchas
 
-- Run `real-config` once per launch. It never runs in CI or the release gate.
+- Run `agent-config` once per launch: a second run finds the first run's defaults and its first check fails. Run `real-config` once per launch. It never runs in CI or the release gate.
 - The effort values follow the model in the fake agent: `high` and `max` exist only on `fake-smart`.
 - `config-value-<value>` is the handle of a menu item, so it is only present while a menu is open.
