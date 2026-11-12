@@ -24,6 +24,8 @@ export interface FakeAgentOptions {
 }
 
 const execFileAsync = promisify(execFile)
+const TPM_ERROR =
+  'rate limit exceeded: Request too large for gpt-6.1-sol in organization org-PLACEHOLDER on tokens per min (TPM): Limit 10000, Requested 18451. The input or output tokens must be reduced in order to run successfully.'
 const SHELL_PROMPT = /^[ \t]*run-shell[ \t]+(.+)$/im
 
 const ForkParams = z.object({ sessionId: z.string().min(1), cwd: z.string().min(1) })
@@ -260,6 +262,9 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     }
   }
 
+  const sendTextChunk = (client: AgentContext, sessionId: string, text: string): Promise<void> =>
+    emit(client, sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }, false)
+
   function writeNotes(sessionId: string): void {
     writeFileSync(join(find(sessionId).cwd, 'notes.txt'), 'hello world\n')
   }
@@ -488,6 +493,12 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     if (lower.includes('syserr')) {
       await reportSystemError(client, sessionId)
       await say(client, sessionId, 'rate limit reached')
+      return 'end_turn'
+    }
+    if (lower.includes('ratelimit')) {
+      await reportSystemError(client, sessionId)
+      await sendTextChunk(client, sessionId, `Warning: Falling back from WebSockets to HTTPS transport. ${TPM_ERROR}\n\n`)
+      await sendTextChunk(client, sessionId, `${TPM_ERROR}\n\n`)
       return 'end_turn'
     }
     if (lower.includes('settings')) {

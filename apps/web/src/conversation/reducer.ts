@@ -53,6 +53,8 @@ export interface ErrorBlock {
   readonly type: 'error'
   readonly message: string
   readonly endedTurn?: true
+  readonly notices?: readonly string[]
+  readonly pickModel?: true
 }
 
 export type Block = UserBlock | AssistantBlock | ReasoningBlock | ToolBlock | PlanBlock | ErrorBlock
@@ -241,8 +243,16 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
       return { ...state, title: event.text }
     case 'usage':
       return { ...state, usage: { used: event.used, size: event.size } }
-    case 'error':
-      return { ...state, blocks: [...blocks, { type: 'error', message: event.message }] }
+    case 'error': {
+      const failure: ErrorBlock = {
+        type: 'error',
+        message: event.message,
+        ...(event.notices === undefined ? {} : { notices: event.notices }),
+        ...(event.retry?.action === 'pick-model' ? { pickModel: true as const } : {}),
+      }
+      const index = event.messageId === undefined ? -1 : indexOfMessage(blocks, 'assistant', event.messageId)
+      return { ...state, blocks: index < 0 ? [...blocks, failure] : replaceAt(blocks, index, failure) }
+    }
     case 'commands':
     case 'queued':
     case 'unsent':

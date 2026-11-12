@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { Fragment, useEffect, useRef } from 'react'
 import type { AgentId } from '@mishu/protocol'
 import { backgroundShells, isRunning } from '../conversation/derive.ts'
 import type { ConversationState } from '../conversation/reducer.ts'
@@ -47,6 +47,7 @@ export interface TranscriptProps {
   childOf?: ((toolCallId: string) => ChildLink | undefined) | undefined
   reviews?: readonly ReviewLogEntry[] | undefined
   onOpenShells: () => void
+  onPickModel?: (() => void) | undefined
   sessionId?: string | undefined
   jump?: TranscriptJump | undefined
 }
@@ -58,7 +59,7 @@ export interface TranscriptJump {
 
 const NO_REVIEWS: readonly ReviewLogEntry[] = []
 
-export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, onOpenShells, sessionId, jump }: TranscriptProps) {
+export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, onOpenShells, onPickModel, sessionId, jump }: TranscriptProps) {
   const scroller = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   const lastJumpNonce = useRef(0)
@@ -131,10 +132,25 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, o
           }
           if (block.type === 'assistant') return <Markdown key={block.messageId} text={block.text} streaming={block.streaming} anchor={`assistant:${block.messageId}`} />
           return (
-            <div key={`error-${String(index)}`} className={styles['error']} role="alert" data-testid="error-row">
-              {block.endedTurn === true && <strong>Turn failed. </strong>}
-              {block.message}
-            </div>
+            <Fragment key={`error-${String(index)}`}>
+              {block.notices?.map((notice) => (
+                <div key={notice} className={styles['notice']} data-testid="notice-row">{notice}</div>
+              ))}
+              <div className={styles['error']} role="alert" data-testid="error-row">
+                {block.endedTurn === true && <strong>Turn failed. </strong>}
+                {block.message}
+                {block.pickModel === true && (
+                  <div className={styles['errorAction']}>
+                    <span>This request is over your per-minute token limit for the model.</span>
+                    {onPickModel !== undefined && (
+                      <button type="button" className={styles['errorButton']} data-testid="error-pick-model" onClick={onPickModel}>
+                        Choose another model
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </Fragment>
           )
         })}
         {state.run.state === 'running' && state.permissions.length === 0 && (

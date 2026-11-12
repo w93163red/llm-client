@@ -4,6 +4,7 @@ import type { ComponentType } from 'react'
 import { selectSections, selectValues, valueLabel } from '@mishu/protocol'
 import type { ConfigChoice, ConfigOption, ConfigValue } from '@mishu/protocol'
 import { cx } from '../lib/cx.ts'
+import { useModelPickerRequest } from '../lib/model-picker.ts'
 import styles from './ConfigChips.module.css'
 
 const ICONS: Record<string, ComponentType> = {
@@ -39,6 +40,11 @@ function SelectChip({ option, busy, onPick }: { option: Select; busy: boolean; o
   const root = useRef<HTMLDivElement>(null)
   const Icon = iconFor(option)
   const searchable = selectValues(option).length >= SEARCH_FROM
+
+  useModelPickerRequest(option.category === 'model' && !busy, () => {
+    setQuery('')
+    setOpen(true)
+  })
 
   useEffect(() => {
     if (!open) return undefined

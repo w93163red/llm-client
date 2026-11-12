@@ -1,6 +1,7 @@
 import { stripVTControlCharacters } from 'node:util'
 import type { SessionUpdate, ToolCallContent, ToolCallUpdate } from '@agentclientprotocol/sdk'
 import type { EventDraft, ImageAttachment, StopReason, ToolContent, ToolKind, ToolStatus, ToolTerminal, TranscriptEvent } from '@mishu/protocol'
+import { describeFailure } from './failure.ts'
 import { PREVIEW_LIMIT, previewOutput } from './preview.ts'
 
 interface OpenTool {
@@ -26,6 +27,8 @@ export interface ImageIntake {
 
 // Codex replays a sent image as the text `[@image](data:<mime>;base64,<data>)`, one chunk per image.
 const CODEX_IMAGE_LINK = /^\[@image\]\(data:([^;,)]+);base64,([A-Za-z0-9+/=]+)\)$/
+
+const SYSTEM_ERROR_TEXT = 'The agent reported a system error.'
 
 type IdlessKind = 'message' | 'thought'
 
@@ -161,7 +164,7 @@ export class UpdateMapper {
     const drafts = this.#closeAgentOutput()
     if (this.#systemError) {
       this.#systemError = false
-      drafts.push({ kind: 'error', message: 'The agent reported a system error.', source: 'agent' })
+      drafts.push({ kind: 'error', message: SYSTEM_ERROR_TEXT, source: 'agent' })
     }
     for (const [toolCallId, tool] of this.#open) drafts.push(this.#end(toolCallId, tool, false))
     this.#open.clear()
@@ -270,7 +273,15 @@ export class UpdateMapper {
     const drafts: EventDraft[] = [{ kind: 'assistant', messageId: message.id, text: message.text }]
     if (this.#systemError) {
       this.#systemError = false
-      drafts.push({ kind: 'error', message: message.text, source: 'agent' })
+      const { message: failure, notices, pickModel } = describeFailure(message.text)
+      drafts.push({
+        kind: 'error',
+        message: failure === '' ? SYSTEM_ERROR_TEXT : failure,
+        source: 'agent',
+        messageId: message.id,
+        ...(notices.length > 0 ? { notices } : {}),
+        ...(pickModel ? { retry: { action: 'pick-model' } } : {}),
+      })
     }
     return drafts
   }

@@ -69,6 +69,35 @@ describe('a failed turn', () => {
   })
 })
 
+describe('an error that is the text of an assistant message', () => {
+  const failure = { kind: 'error', message: 'Request too large', source: 'agent', messageId: 'm1', notices: ['Falling back.'], retry: { action: 'pick-model' } }
+
+  it('takes the place of the message instead of repeating it', () => {
+    const state = run([
+      { kind: 'status', status: { state: 'running' } },
+      { kind: 'assistant.delta', messageId: 'm1', text: 'Request too large' },
+      { kind: 'assistant', messageId: 'm1', text: 'Request too large\n\n' },
+      failure,
+      { kind: 'status', status: { state: 'idle', stopReason: 'end_turn' } },
+    ])
+    expect(state.blocks).toEqual([{ type: 'error', message: 'Request too large', notices: ['Falling back.'], pickModel: true }])
+  })
+
+  it('stays where the message was, among later blocks', () => {
+    const state = run([
+      { kind: 'assistant', messageId: 'm1', text: 'Request too large' },
+      { kind: 'assistant', messageId: 'm2', text: 'later' },
+      failure,
+    ])
+    expect(state.blocks.map((block) => block.type)).toEqual(['error', 'assistant'])
+  })
+
+  it('is appended when the message it names is not in the transcript', () => {
+    const state = run([{ kind: 'assistant', messageId: 'other', text: 'kept' }, failure])
+    expect(state.blocks.map((block) => block.type)).toEqual(['assistant', 'error'])
+  })
+})
+
 describe('tool rows', () => {
   it('keeps one row per toolCallId across start, update and end', () => {
     const state = run([
