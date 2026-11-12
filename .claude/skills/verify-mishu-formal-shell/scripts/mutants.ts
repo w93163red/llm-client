@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -9,6 +9,7 @@ interface Mutant {
   readonly property: string
   readonly temporal: boolean
   readonly restart?: true
+  readonly pick?: true
   readonly from: string
   readonly to: string
 }
@@ -23,12 +24,12 @@ const mutants: readonly Mutant[] = [
     from: String.raw`    /\ restartCtx' = [restartCtx EXCEPT ![s] = FALSE]
     /\ waits' = [waits EXCEPT ![s] = 0]
     /\ Goto(s, "top")
-    /\ UNCHANGED <<shell, cancelled, lockHolder, gen, current, node, lifeline, exited, ready, failures, restarts, failed, refusals, asked, askedTotal>>`,
+    /\ UNCHANGED <<shell, cancelled, lockHolder, gen, current, node, lifeline, exited, ready, failures, restarts, failed, refusals, asked, askedTotal, dialog, picks>>`,
     to: String.raw`    /\ restartCtx' = [restartCtx EXCEPT ![s] = FALSE]
     /\ waits' = [waits EXCEPT ![s] = 0]
     /\ restarts' = [restarts EXCEPT ![s] = @ + 1]
     /\ Goto(s, "top")
-    /\ UNCHANGED <<shell, cancelled, lockHolder, gen, current, node, lifeline, exited, ready, failures, failed, refusals, asked, askedTotal>>`,
+    /\ UNCHANGED <<shell, cancelled, lockHolder, gen, current, node, lifeline, exited, ready, failures, failed, refusals, asked, askedTotal, dialog, picks>>`,
   },
   {
     name: 'restart-ends-loop',
@@ -60,10 +61,10 @@ const mutants: readonly Mutant[] = [
     property: 'ProxyTargetsReadyNode',
     temporal: false,
     from: String.raw`    /\ Goto(s, "select1")
-    /\ UNCHANGED <<shell, cancelled, lockHolder, current, exited, ready, failures, waits, restarts, failed, refusals, restartCtx, asked, askedTotal>>`,
+    /\ UNCHANGED <<shell, cancelled, lockHolder, current, exited, ready, failures, waits, restarts, failed, refusals, restartCtx, asked, askedTotal, dialog, picks>>`,
     to: String.raw`    /\ Goto(s, "select1")
     /\ current' = [current EXCEPT ![s] = n]
-    /\ UNCHANGED <<shell, cancelled, lockHolder, exited, ready, failures, waits, restarts, failed, refusals, restartCtx, asked, askedTotal>>`,
+    /\ UNCHANGED <<shell, cancelled, lockHolder, exited, ready, failures, waits, restarts, failed, refusals, restartCtx, asked, askedTotal, dialog, picks>>`,
   },
   {
     name: 'no-lifeline',
@@ -113,10 +114,10 @@ const mutants: readonly Mutant[] = [
     from: String.raw`    /\ ready[Cur(s)] = "err"
     /\ node' = [node EXCEPT ![Cur(s)] = AfterSigterm(@)]
     /\ Goto(s, "term")
-    /\ UNCHANGED <<shell, cancelled, lockHolder, gen, current, lifeline, exited, ready, failures, waits, restarts, failed, refusals, restartCtx, asked, askedTotal>>`,
+    /\ UNCHANGED <<shell, cancelled, lockHolder, gen, current, lifeline, exited, ready, failures, waits, restarts, failed, refusals, restartCtx, asked, askedTotal, dialog, picks>>`,
     to: String.raw`    /\ ready[Cur(s)] = "err"
     /\ Goto(s, "ret")
-    /\ UNCHANGED <<shell, cancelled, lockHolder, gen, current, node, lifeline, exited, ready, failures, waits, restarts, failed, refusals, restartCtx, asked, askedTotal>>`,
+    /\ UNCHANGED <<shell, cancelled, lockHolder, gen, current, node, lifeline, exited, ready, failures, waits, restarts, failed, refusals, restartCtx, asked, askedTotal, dialog, picks>>`,
   },
   {
     name: 'no-server-lock',
@@ -197,20 +198,129 @@ const mutants: readonly Mutant[] = [
     /\ sup[s] = "never"
 `,
   },
+  {
+    name: 'second-dialog-while-open',
+    codeBreak: 'requestPick drops the `g.picking.TryLock()` guard, so a second request opens a second chooser while one is open',
+    property: 'OneDialogPerShell',
+    temporal: false,
+    pick: true,
+    from: String.raw`    /\ dialog' = [dialog EXCEPT ![s] = IF @ = 0 THEN 1 ELSE @]`,
+    to: String.raw`    /\ dialog' = [dialog EXCEPT ![s] = @ + 1]`,
+  },
+  {
+    name: 'quit-waits-for-dialog',
+    codeBreak: 'shutdown waits for the open chooser: http.Server.Shutdown has no timeout and no Close after it, so a chooser that nobody answers keeps the quit from finishing',
+    property: 'QuitFinishes',
+    temporal: true,
+    pick: true,
+    from: String.raw`    /\ shell[s] = "stopping"
+    /\ sup[s] = "done"
+    /\ shell' = [shell EXCEPT ![s] = "exited"]`,
+    to: String.raw`    /\ shell[s] = "stopping"
+    /\ sup[s] = "done"
+    /\ dialog[s] = 0
+    /\ shell' = [shell EXCEPT ![s] = "exited"]`,
+  },
+]
+
+interface GoMutant {
+  readonly name: string
+  readonly codeBreak: string
+  readonly caughtBy: string
+  readonly run: string
+  readonly expected: string
+  readonly from: string
+  readonly to: string
+}
+
+const goMutants: readonly GoMutant[] = [
+  {
+    name: 'pick-without-cookie',
+    codeBreak: 'ServeHTTP answers the folder route before it checks the cookie',
+    caughtBy: 'FuzzGate seed',
+    run: '^FuzzGate$',
+    expected: 'without the mishu_shell cookie ran the folder dialog',
+    from: '\tcookie, err := r.Cookie(CookieName)\n',
+    to: '\tif r.URL.Path == PickPath {\n\t\tg.requestPick(w, r)\n\t\treturn\n\t}\n\tcookie, err := r.Cookie(CookieName)\n',
+  },
+  {
+    name: 'pick-any-method',
+    codeBreak: 'requestPick drops the POST-only check',
+    caughtBy: 'FuzzGate seed',
+    run: '^FuzzGate$',
+    expected: 'a GET request ran the folder dialog',
+    from: 'func (g *gate) requestPick(w http.ResponseWriter, r *http.Request) {\n\tif r.Method != http.MethodPost {',
+    to: 'func (g *gate) requestPick(w http.ResponseWriter, r *http.Request) {\n\tif false {',
+  },
+  {
+    name: 'pick-foreign-origin',
+    codeBreak: 'requestPick drops the loopback Origin check',
+    caughtBy: 'FuzzGate seed',
+    run: '^FuzzGate$',
+    expected: 'with Origin "http://evil.example" ran the folder dialog',
+    from: '\tif !loopbackOrigin(r.Header.Get("Origin")) {\n\t\thttp.Error(w, "forbidden", http.StatusForbidden)\n\t\treturn\n\t}\n\tvar body struct {\n\t\tStart string',
+    to: '\tif false {\n\t\thttp.Error(w, "forbidden", http.StatusForbidden)\n\t\treturn\n\t}\n\tvar body struct {\n\t\tStart string',
+  },
+  {
+    name: 'pick-forwarded-to-node',
+    codeBreak: 'ServeHTTP does not route PickPath to the shell, so the request goes to Node',
+    caughtBy: 'FuzzGate seed',
+    run: '^FuzzGate$',
+    expected: 'a request for /__mishu/pick-folder reached Node',
+    from: '\tif r.URL.Path == PickPath {',
+    to: '\tif r.URL.Path == PickPath+"-off" {',
+  },
+  {
+    name: 'pick-prefix-match',
+    codeBreak: 'ServeHTTP matches every path that starts with PickPath',
+    caughtBy: 'FuzzGate seed',
+    run: '^FuzzGate$',
+    expected: 'ran the folder dialog',
+    from: '\tif r.URL.Path == PickPath {',
+    to: '\tif strings.HasPrefix(r.URL.Path, PickPath) {',
+  },
+  {
+    name: 'pick-runs-twice',
+    codeBreak: 'requestPick calls the chooser twice for one request',
+    caughtBy: 'FuzzGate seed',
+    run: '^FuzzGate$',
+    expected: 'one request ran the folder dialog 2 times',
+    from: '\tpath, chosen, err := g.pick(body.Start)\n',
+    to: '\t_, _, _ = g.pick(body.Start)\n\tpath, chosen, err := g.pick(body.Start)\n',
+  },
+  {
+    name: 'pick-no-lock',
+    codeBreak: 'requestPick drops the `g.picking.TryLock()` guard',
+    caughtBy: 'TestPickRouteOpensOnlyOneChooserAtATime',
+    run: '^TestPickRouteOpensOnlyOneChooserAtATime$',
+    expected: '--- FAIL: TestPickRouteOpensOnlyOneChooserAtATime',
+    from: '\tif !g.picking.TryLock() {\n\t\twriteJSON(w, http.StatusConflict, map[string]string{"error": "a folder chooser is already open"})\n\t\treturn\n\t}\n\tdefer g.picking.Unlock()\n',
+    to: '',
+  },
 ]
 
 const skill = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const repo = resolve(skill, '../../..')
 const spec = readFileSync(join(skill, 'model/ShellSupervisor.tla'), 'utf8')
+const proxyDir = join(repo, 'apps/shell/internal/proxy')
+const proxySource = readFileSync(join(proxyDir, 'proxy.go'), 'utf8')
 const only = process.argv[2]
-const picked = only === undefined ? mutants : mutants.filter((m) => m.name === only)
-if (picked.length === 0) {
-  console.error(`no mutant named ${String(only)}; known: ${mutants.map((m) => m.name).join(', ')}`)
+const pickedModel = only === undefined ? mutants : mutants.filter((m) => m.name === only)
+const pickedGo = only === undefined ? goMutants : goMutants.filter((m) => m.name === only)
+if (pickedModel.length + pickedGo.length === 0) {
+  const known = [...mutants, ...goMutants].map((m) => m.name).join(', ')
+  console.error(`no mutant named ${String(only)}; known: ${known}`)
   process.exit(2)
 }
 
+function budgets(mutant: Mutant): { failures: number; refusals: number; waits: number; restarts: number; picks: number } {
+  if (mutant.restart === true) return { failures: 0, refusals: 1, waits: 1, restarts: 1, picks: 0 }
+  if (mutant.pick === true) return { failures: 0, refusals: 0, waits: 0, restarts: 0, picks: 2 }
+  return { failures: 1, refusals: 2, waits: 1, restarts: 0, picks: 0 }
+}
+
 let failed = 0
-for (const mutant of picked) {
+for (const mutant of pickedModel) {
   const hits = spec.split(mutant.from).length - 1
   if (hits !== 1) {
     console.log(`STALE ${mutant.name}: its anchor text occurs ${String(hits)} times in ShellSupervisor.tla, want 1`)
@@ -220,16 +330,18 @@ for (const mutant of picked) {
   const dir = join(repo, '.scratch/formal-shell/mutants', mutant.name)
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'ShellSupervisor.tla'), spec.replace(mutant.from, mutant.to))
+  const b = budgets(mutant)
   writeFileSync(
     join(dir, 'ShellSupervisor.cfg'),
     [
       'SPECIFICATION Spec',
       'CONSTANTS',
       '    Shells = {s1, s2}',
-      `    MaxFailures = ${mutant.restart === true ? '0' : '1'}`,
-      '    MaxWaits = 1',
-      `    MaxRefusals = ${mutant.restart === true ? '1' : '2'}`,
-      `    MaxRestartRequests = ${mutant.restart === true ? '1' : '0'}`,
+      `    MaxFailures = ${String(b.failures)}`,
+      `    MaxWaits = ${String(b.waits)}`,
+      `    MaxRefusals = ${String(b.refusals)}`,
+      `    MaxRestartRequests = ${String(b.restarts)}`,
+      `    MaxPicks = ${String(b.picks)}`,
       '    None = None',
       'CHECK_DEADLOCK FALSE',
       `${mutant.temporal ? 'PROPERTIES' : 'INVARIANTS'} ${mutant.property}`,
@@ -247,6 +359,32 @@ for (const mutant of picked) {
     console.log(`CAUGHT ${mutant.name}: ${mutant.codeBreak} -> ${mutant.property} fails`)
   } else {
     console.log(`MISSED ${mutant.name}: ${mutant.codeBreak}; TLC output in ${join(dir, 'tlc.out')}`)
+    failed++
+  }
+}
+
+for (const mutant of pickedGo) {
+  const hits = proxySource.split(mutant.from).length - 1
+  if (hits !== 1) {
+    console.log(`STALE ${mutant.name}: its anchor text occurs ${String(hits)} times in proxy.go, want 1`)
+    failed++
+    continue
+  }
+  const dir = join(repo, '.scratch/formal-shell/go-mutants', mutant.name)
+  rmSync(dir, { recursive: true, force: true })
+  mkdirSync(dir, { recursive: true })
+  for (const file of readdirSync(proxyDir)) {
+    if (file.endsWith('.go')) copyFileSync(join(proxyDir, file), join(dir, file))
+  }
+  writeFileSync(join(dir, 'proxy.go'), proxySource.replace(mutant.from, mutant.to))
+  writeFileSync(join(dir, 'go.mod'), 'module mutant\n\ngo 1.27\n')
+  const run = spawnSync('go', ['test', '-count=1', '-run', mutant.run, '.'], { cwd: dir, encoding: 'utf8' })
+  const output = run.stdout + run.stderr
+  writeFileSync(join(dir, 'go-test.out'), output)
+  if (run.status !== 0 && output.includes(mutant.expected)) {
+    console.log(`CAUGHT ${mutant.name}: ${mutant.codeBreak} -> ${mutant.caughtBy} fails`)
+  } else {
+    console.log(`MISSED ${mutant.name}: ${mutant.codeBreak}; go test output in ${join(dir, 'go-test.out')}`)
     failed++
   }
 }
