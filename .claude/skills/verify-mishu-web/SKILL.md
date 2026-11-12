@@ -48,7 +48,7 @@ node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" failed-turn stop-du
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" attach-gating
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" welcome-attach delete-session
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-terminal
-# real Codex needs the real HOME: launch with MISHU_VERIFY_REAL_AGENTS=1 MISHU_VERIFY_MODE=real
+MISHU_VERIFY_REAL_AGENTS=1 MISHU_VERIFY_MODE=real .claude/skills/verify-mishu-web/scripts/launch.sh
 MISHU_REAL_CODEX=1 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-codex
 MISHU_DEV_FAKE_CODEX=1 MISHU_VERIFY_MODE=real .claude/skills/verify-mishu-web/scripts/launch.sh   # then: drive.ts "$RUN" agent-config composer-settings
 MISHU_REAL_CODEX=1 MISHU_REAL_CLAUDE=1 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-config

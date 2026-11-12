@@ -1932,6 +1932,16 @@ Skill review's default `publishTo` is `<CLAUDE_CONFIG_DIR or $HOME/.claude>/skil
 | VI4 | Every doctor (web, server, agent-comms, skill-review, shell, package) runs `isolation.ts check <server> <scratch> <data>`, which reads `/api/skill-review/settings` and fails when the data dir, the library or a `publishTo` folder is outside the scratch folder, lexically or through a link. `VerifyServer.start` runs the same check and throws. | The doctor reads what the server really uses, so it also catches a launch that seeded correctly but was overridden later. | Checking only the seeded file: misses an override. |
 | VI5 | `test/verify-isolation.test.ts` scans every file under `.claude/skills/verify-mishu-*` and `scripts/verify`. A bash line that runs `npm run dev`, `dev:server`, `start`, `open -n` or the headless shell must name the helper. A TypeScript file that spawns `apps/server/src/main.ts` or calls `createMishuServer` must pass `isolationEnv` within the call. It also runs the helper for real and checks the containment rules. | Encodes the lesson as a check, so the next launch script cannot go back. | A review checklist: it is what let the web launch through. |
 
+### Log
+
+| Unit | Result |
+|---|---|
+| Reproduction | `HOME=<scratch> launch.sh` (real) then `drive.ts real-skill-review`: `publishTo` was `<scratch>/.claude/skills` and `<scratch>/.agents/skills`, and both held `probe-skill` after the run. |
+| After the fix | A built web run with the real `HOME` and `drive.ts real-skill-review`: 15 of 15 checks pass, both links are in `<run>/home/.claude/skills` and `<run>/home/.agents/skills`, and `~/.claude/skills` and `~/.agents/skills` (name, mode, mtime, link target of every entry) are identical before and after. |
+| Other launches | server (`terminals.sh`), agent-comms (`drive.sh`), skill-review (`drive.sh basic`), plugin-host (three manager features), shell headless (`drive.sh`, 56 passed) and app (`launch.sh app`), package (`package.sh all`, 54 passed) all run and pass their doctor with the new isolation check. |
+| Break by hand | Helper dropped from the web built launch, from the shell `start_app`, from `manager.ts`, from `VerifyServer`: `test/verify-isolation.test.ts` goes red each time. `HOME` removed from `isolationEnv`, the seed pointed at the real folders, the real-folders allowance made unconditional: the helper tests go red. Each restored. |
+| Comment Sicko | One finding (a narrating comment in the web SKILL.md), fixed. |
+
 ### Not covered
 
 - The real agents write their own session stores in the real home when `MISHU_VERIFY_REAL_AGENTS=1`.
