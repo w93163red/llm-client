@@ -6,7 +6,7 @@ import type { SearchGroup, SearchHit, SearchHitKind, SearchResponse, TranscriptE
 import { docOf } from './extract.ts'
 import { ftsPhrase, likePattern, markedWindow, usesFts } from './query.ts'
 
-export const SCHEMA_VERSION = '1'
+const SCHEMA_VERSION = '1'
 
 const FLUSH_MS = 150
 const CATCH_UP_CHUNK = 100
@@ -62,7 +62,9 @@ function removeFiles(path: string): void {
   for (const suffix of ['', '-wal', '-shm']) rmSync(`${path}${suffix}`, { force: true })
 }
 
-function openDatabase(path: string): DatabaseSync {
+type Rebuild = { readonly because: string | null }
+
+function openDatabase(path: string): DatabaseSync | Rebuild {
   mkdirSync(dirname(path), { recursive: true })
   if (!existsSync(path)) removeFiles(path)
   const db = new DatabaseSync(path)
@@ -72,7 +74,7 @@ function openDatabase(path: string): DatabaseSync {
   const version = hasMeta ? (db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string } | undefined)?.value : undefined
   if (version === SCHEMA_VERSION) return db
   db.close()
-  throw new Error(version === undefined && !hasMeta ? 'empty' : `schema version ${version ?? 'missing'}`)
+  return { because: version === undefined && !hasMeta ? null : `schema version ${version ?? 'missing'}` }
 }
 
 function freshDatabase(path: string): DatabaseSync {
@@ -124,15 +126,15 @@ export class SearchIndex {
   }
 
   static open({ path, source, onProblem = (message) => { console.error(message) } }: SearchIndexOptions): SearchIndex {
-    let db: DatabaseSync
+    let opened: DatabaseSync | Rebuild
     try {
-      db = openDatabase(path)
+      opened = openDatabase(path)
     } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error)
-      if (reason !== 'empty') onProblem(`rebuilding ${path}: ${reason}`)
-      db = freshDatabase(path)
+      opened = { because: error instanceof Error ? error.message : String(error) }
     }
-    return new SearchIndex(db, source, onProblem)
+    if (opened instanceof DatabaseSync) return new SearchIndex(opened, source, onProblem)
+    if (opened.because !== null) onProblem(`rebuilding ${path}: ${opened.because}`)
+    return new SearchIndex(freshDatabase(path), source, onProblem)
   }
 
   get indexing(): boolean {
@@ -289,10 +291,7 @@ export class SearchIndex {
       const start = firstAfter(events, cursor)
       const chunk = events.slice(start, start + CATCH_UP_CHUNK)
       const end = chunk.at(-1)
-      if (end === undefined) {
-        this.#catching.delete(id)
-        return
-      }
+      if (end === undefined) return
       this.#transaction(() => {
         this.#write(id, chunk)
       })

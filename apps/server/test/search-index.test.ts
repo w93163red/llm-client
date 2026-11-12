@@ -1,4 +1,5 @@
-import { rmSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { TranscriptEvent } from '@mishu/protocol'
@@ -232,5 +233,32 @@ describe('SearchIndex', () => {
 
     expect(index.search('rebuild').groups[0]?.hits.map((hit) => hit.seq)).toEqual([1])
     await index.close()
+  })
+
+  it('stays silent when search.db is missing and reports one problem when it cannot be used', async () => {
+    const source = new FakeSource()
+    source.add('a', 'A', [user('keep me')])
+    const problems: string[] = []
+    const reopen = async () => {
+      const index = SearchIndex.open({ path, source, onProblem: (message) => problems.push(message) })
+      await index.whenCaughtUp()
+      const seqs = index.search('keep').groups[0]?.hits.map((hit) => hit.seq)
+      await index.close()
+      return seqs
+    }
+
+    expect(await reopen()).toEqual([1])
+    expect(problems).toEqual([])
+
+    const db = new DatabaseSync(path)
+    db.exec("UPDATE meta SET value = '0' WHERE key = 'schema_version'")
+    db.close()
+    expect(await reopen()).toEqual([1])
+    expect(problems).toEqual([`rebuilding ${path}: schema version 0`])
+
+    writeFileSync(path, 'this is not a database, but long enough to look like one'.repeat(40))
+    expect(await reopen()).toEqual([1])
+    expect(problems).toHaveLength(2)
+    expect(problems[1]).toMatch(`rebuilding ${path}: `)
   })
 })
