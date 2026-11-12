@@ -98,6 +98,7 @@ export class SessionService {
   readonly #adapters = new Map<AgentId, Promise<Adapter>>()
   readonly #turns = new Set<Promise<TurnResult>>()
   readonly #statusListeners = new Set<StatusListener>()
+  readonly #removedListeners = new Set<(id: string) => void>()
 
   constructor(options: SessionServiceOptions) {
     this.#store = options.store
@@ -243,6 +244,13 @@ export class SessionService {
     return { done }
   }
 
+  onSessionRemoved(listener: (id: string) => void): () => void {
+    this.#removedListeners.add(listener)
+    return () => {
+      this.#removedListeners.delete(listener)
+    }
+  }
+
   async delete(id: string): Promise<void> {
     const { live } = this.#find(id)
     if (live.status === 'running' || live.status === 'needs-permission') throw new SessionError('conflict', 'stop the session before deleting it')
@@ -253,6 +261,7 @@ export class SessionService {
     await this.#store.flush()
     const shared = this.#referencedImages()
     this.#attachments?.remove([...own].filter((image) => !shared.has(image)))
+    for (const listener of this.#removedListeners) listener(id)
   }
 
   sweepAttachments(graceMs = UNREFERENCED_IMAGE_GRACE_MS): number {

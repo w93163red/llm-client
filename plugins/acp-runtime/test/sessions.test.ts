@@ -648,8 +648,11 @@ describe('image attachments', () => {
     await (await runtime.sessions.prompt(a.id, 'one', 'one', undefined, [shared.id, only.id])).done
     await (await runtime.sessions.prompt(b.id, 'two', 'two', undefined, [shared.id])).done
 
+    const removed: string[] = []
+    runtime.sessions.onSessionRemoved((id) => removed.push(id))
     await runtime.sessions.delete(a.id)
 
+    expect(removed).toEqual([a.id])
     expect(imageFiles()).toEqual([`${shared.id}.png`])
     expect(runtime.sessions.get(a.id)).toBeUndefined()
     await runtime.sessions.close()

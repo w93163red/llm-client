@@ -76,7 +76,7 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   const agents = pluginHost.service(AgentsService)
   const sessions = pluginHost.service(SessionsService)
   const attachments = pluginHost.service(AttachmentsService)
-  if (!agents || !sessions || !attachments) {
+  if (!agents || !sessions) {
     const failed = pluginHost.statuses().map((s) => `${s.name}: ${s.state}${s.state === 'failed' ? ` (${s.error.message})` : ''}`)
     await pluginHost.dispose()
     throw new Error(`the acp-runtime plugin did not start: ${failed.join(', ')}`)
@@ -105,22 +105,6 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   router.add('DELETE', '/api/sessions/:id', async ({ params }, res) => {
     await sessions.delete(params['id'] ?? '')
     sendJson(res, 200, OK)
-  })
-  router.add('POST', '/api/attachments', async ({ req }, res) => {
-    const stored = attachments.put(await readBytes(req, IMAGE_LIMITS.uploadCap), req.headers['content-type'] ?? '')
-    const body: ImageAttachment = stored
-    sendJson(res, 201, body)
-  })
-  router.add('GET', '/api/attachments/:id', ({ params }, res) => {
-    const found = attachments.get(params['id'] ?? '')
-    if (!found) throw new HttpError('not-found', `no image ${params['id'] ?? ''}`)
-    res.writeHead(200, {
-      'content-type': found.attachment.mimeType,
-      'content-length': found.data.length,
-      'cache-control': 'private, max-age=31536000, immutable',
-      'x-content-type-options': 'nosniff',
-    })
-    res.end(found.data)
   })
   router.add('POST', '/api/sessions/:id/cancel', async ({ params }, res) => {
     await sessions.cancel(params['id'] ?? '')
@@ -155,6 +139,24 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     open.add(end)
     res.once('close', () => open.delete(end))
   })
+  if (attachments) {
+    router.add('POST', '/api/attachments', async ({ req }, res) => {
+      const stored = attachments.put(await readBytes(req, IMAGE_LIMITS.uploadCap), req.headers['content-type'] ?? '')
+      const body: ImageAttachment = stored
+      sendJson(res, 201, body)
+    })
+    router.add('GET', '/api/attachments/:id', ({ params }, res) => {
+      const found = attachments.get(params['id'] ?? '')
+      if (!found) throw new HttpError('not-found', `no image ${params['id'] ?? ''}`)
+      res.writeHead(200, {
+        'content-type': found.attachment.mimeType,
+        'content-length': found.data.length,
+        'cache-control': 'private, max-age=31536000, immutable',
+        'x-content-type-options': 'nosniff',
+      })
+      res.end(found.data)
+    })
+  }
   const comms = () => {
     const state = pluginHost.service(AgentCommsService)
     if (!state) throw new HttpError('not-found', 'the agent-comms plugin is not running')
