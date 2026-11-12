@@ -159,10 +159,6 @@ export class MessageQueue {
     return this.#writes
   }
 
-  flush(): Promise<void> {
-    return this.#writes
-  }
-
   stopWriting(): Promise<void> {
     this.#stopped = true
     return this.#writes

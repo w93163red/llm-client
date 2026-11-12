@@ -1,5 +1,5 @@
-import { appendFile, readFile, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { SessionId } from '@mishu/protocol'
 import { RECEIVER_GONE } from '../src/comms.ts'
@@ -77,7 +77,7 @@ describe('a restart of the server', () => {
     await appendFile(events, `${JSON.stringify({ kind: 'user', seq, ts, id: 'u-crash', text: framed(child), images: [], commsId: id })}\n`)
 
     const second = await start()
-    await second.comms.flush()
+    await second.comms.dispose()
 
     expect(second.comms.messages()).toMatchObject([{ id, state: 'delivered', deliveredAt: ts }])
     expect(second.sessions.get(root)?.status).toBe('closed')
@@ -91,7 +91,7 @@ describe('a restart of the server', () => {
     await rm(sessionFile(root))
 
     const second = await start()
-    await second.comms.flush()
+    await second.comms.dispose()
 
     expect(second.comms.messages(child)).toMatchObject([{ id, from: child, to: root, state: 'failed', reason: RECEIVER_GONE }])
     await crash(second)
@@ -118,7 +118,7 @@ describe('a restart of the server', () => {
     await writeFile(sessionFile(child), JSON.stringify({ ...stored, delegation: { via: 'assign', prompt: 'slow' } }))
 
     const third = await start()
-    await third.comms.flush()
+    await third.comms.dispose()
 
     expect(third.comms.messages()).toHaveLength(1)
     expect(third.sessions.events(root.id).filter((e) => e.kind === 'user' && e.text.endsWith(interrupted))).toHaveLength(1)
@@ -128,17 +128,18 @@ describe('a restart of the server', () => {
 describe('the message log', () => {
   const clock = () => '2026-01-01T00:00:00.000Z'
   const path = () => join(dir, 'comms', 'messages.jsonl')
+  const open = () => MessageQueue.open(path(), { clock, onProblem: () => undefined })
   const sent = (id: string, key?: string) => ({ op: 'sent', id, from: 'a', to: 'b', kind: 'result', text: id, createdAt: clock(), ...(key ? { key } : {}) })
   const delivered = (id: string) => ({ op: 'delivered', id, at: clock() })
   const write = async (records: readonly object[], tail = '') => {
-    await MessageQueue.open(path(), { clock, onProblem: () => undefined })
+    await mkdir(dirname(path()), { recursive: true })
     await writeFile(path(), records.map((r) => `${JSON.stringify(r)}\n`).join('') + tail)
   }
 
   it('cuts a torn last line and keeps every whole record', async () => {
     await write([sent('m1'), delivered('m1'), sent('m2')], '{"op":"delivered","id":"m2","a')
 
-    const queue = await MessageQueue.open(path(), { clock, onProblem: () => undefined })
+    const queue = await open()
 
     expect(queue.list().map((m) => [m.id, m.state])).toEqual([['m1', 'delivered'], ['m2', 'queued']])
     expect(await readFile(path(), 'utf8')).toMatch(/"id":"m2".*\}\n$/)
@@ -154,14 +155,14 @@ describe('the message log', () => {
       ...settled.flatMap((id) => [sent(id), delivered(id)]),
       sent('waiting'),
     ])
-    const queue = await MessageQueue.open(path(), { clock, onProblem: () => undefined })
+    const queue = await open()
 
     await queue.compact((key) => key === 'result:keep')
 
     const kept = queue.list().map((m) => m.id)
     expect(kept).toEqual(['pinned', ...settled.slice(-KEEP_SETTLED), 'waiting'])
     expect(await logLines()).toHaveLength(2 * (KEEP_SETTLED + 1) + 1)
-    const reopened = await MessageQueue.open(path(), { clock, onProblem: () => undefined })
+    const reopened = await open()
     expect(reopened.list()).toEqual(queue.list())
     expect(await reopened.enqueue({ from: SessionId.parse('a'), to: SessionId.parse('b'), kind: 'result', text: 'again', key: 'result:keep' }, 'idle')).toBeUndefined()
     expect(await reopened.enqueue({ from: SessionId.parse('a'), to: SessionId.parse('b'), kind: 'result', text: 'again', key: 'result:drop' }, 'idle')).toMatchObject({ text: 'again' })

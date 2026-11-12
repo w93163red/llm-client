@@ -118,7 +118,7 @@ async function settle(stack: Stack): Promise<void> {
     if (Date.now() > deadline) throw new Error(`messages still waiting: ${JSON.stringify(stack.comms.messages().filter(busy))}`)
     await new Promise((resolve) => setTimeout(resolve, 20))
   }
-  await stack.comms.flush()
+  await stack.comms.dispose()
 }
 
 it('NeverDuplicated, NeverDeliveredTwice, OldestFirst, NeverLost and EveryMessageSettles hold on the real queue across crashes, restarts and deleted receivers', async () => {

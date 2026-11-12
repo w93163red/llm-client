@@ -55,14 +55,25 @@ descendants() {
   for pid in $(pgrep -P "$1" 2>/dev/null); do descendants "$pid"; echo "$pid"; done
 }
 
+dev_server_tree() {
+  if ! ps -o command= -p "$1" 2>/dev/null | grep -q 'dev:server'; then
+    echo "pid $1 is not our npm run dev:server; leaving it alone" >&2
+    return 1
+  fi
+  descendants "$1"
+  echo "$1"
+}
+
+kill_tree() {
+  local victims pid
+  victims=$(dev_server_tree "$2") || return 1
+  for pid in $victims; do kill "-$1" "$pid" 2>/dev/null || true; done
+  echo "$victims"
+}
+
 stop_tree() {
   local victims pid alive
-  if ! ps -o command= -p "$1" 2>/dev/null | grep -q 'dev:server'; then
-    echo "pid $1 is not our npm run dev:server any more; leaving it alone" >&2
-    return 0
-  fi
-  victims=$(descendants "$1"; echo "$1")
-  for pid in $victims; do kill "$pid" 2>/dev/null || true; done
+  victims=$(kill_tree TERM "$1") || return 0
   for _ in $(seq 1 50); do
     alive=0
     for pid in $victims; do kill -0 "$pid" 2>/dev/null && alive=1; done
