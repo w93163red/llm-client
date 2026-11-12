@@ -174,8 +174,8 @@ const BREAKS: readonly Break[] = [
   {
     name: 'a retry that would run a second copy needs no confirmation',
     file: HOST,
-    from: 'if (hung > 0 && options.confirmHung !== true) {',
-    to: 'if (hung > 99) {',
+    from: 'if (hungCount(entry) > 0 && options.confirmHung !== true) {',
+    to: 'if (hungCount(entry) > 99) {',
     property: 'outcome',
   },
   {
@@ -195,7 +195,7 @@ const BREAKS: readonly Break[] = [
   {
     name: 'leaving safe mode starts a plugin that has an unfinished start',
     file: HOST,
-    from: 'await this.#startInOrder(held.filter((entry) => hungCount(entry) === 0))',
+    from: 'await this.#startInOrder(idle)',
     to: 'await this.#startInOrder(held)',
     property: 'hung',
   },
@@ -209,8 +209,8 @@ const BREAKS: readonly Break[] = [
   {
     name: 'leaving safe mode also starts what the user turned off',
     file: HOST,
-    from: "entry.status.state === 'disabled' && entry.status.reason === 'safe-mode')\n      for",
-    to: "entry.status.state === 'disabled')\n      for",
+    from: "entry.status.state === 'disabled' && entry.status.reason === 'safe-mode')\n      const hung",
+    to: "entry.status.state === 'disabled')\n      const hung",
     property: 'safe',
   },
   {

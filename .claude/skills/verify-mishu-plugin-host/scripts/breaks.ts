@@ -35,7 +35,7 @@ const BREAKS: readonly Break[] = [
   { name: 'a clean boot does not end the loop', file: BOOT_LOG, from: 'run = record.endedAt === undefined ? run + 1 : 0', to: 'run = record.endedAt === undefined ? run + 1 : run', scenario: 'manager-crash-loop' },
   { name: 'a clean shutdown is never recorded', file: SERVER, from: '      await bootLog.markClean()\n', to: '', scenario: 'manager-crash-loop' },
   { name: 'the crash-loop offer stays once in safe mode', file: MANAGER, from: 'this.#crashLoop === undefined || this.host.safeMode ? {}', to: 'this.#crashLoop === undefined ? {}', scenario: 'manager-crash-loop' },
-  { name: 'a retry that would run a second copy needs no confirmation', file: HOST, from: 'if (hung > 0 && options.confirmHung !== true) {', to: 'if (hung > 99) {', scenario: 'manager-hung' },
+  { name: 'a retry that would run a second copy needs no confirmation', file: HOST, from: 'if (hungCount(entry) > 0 && options.confirmHung !== true) {', to: 'if (hungCount(entry) > 99) {', scenario: 'manager-hung' },
   { name: 'an unfinished start is forgotten when it is replaced', file: HOST, from: 'if (attempt?.applying === true) entry.abandoned', to: 'if (attempt?.applying === undefined) entry.abandoned', scenario: 'manager-hung' },
   { name: 'the route drops confirmHung', file: SERVER, from: '...(confirmHung === undefined ? {} : { confirmHung }) }', to: '}', scenario: 'manager-hung' },
   { name: 'hung-attempt answers 500', file: HTTP, from: "'hung-attempt': 409,", to: "'hung-attempt': 500,", scenario: 'manager-hung' },
