@@ -73,7 +73,7 @@ const messageText = /\n\n(m\d+)$/
 async function agentReceipts(dir: string): Promise<string[]> {
   const stateDir = join(dir, 'fake-agent')
   const texts: string[] = []
-  for (const name of await readdir(stateDir).catch(() => [])) {
+  for (const name of (await readdir(stateDir).catch(() => [])).filter((entry) => entry.endsWith('.json'))) {
     const stored = JSON.parse(await readFile(join(stateDir, name), 'utf8')) as { updates: { sessionUpdate: string; content?: { text?: string } }[] }
     for (const update of stored.updates) {
       const match = update.sessionUpdate === 'user_message_chunk' ? messageText.exec(update.content?.text ?? '') : null
