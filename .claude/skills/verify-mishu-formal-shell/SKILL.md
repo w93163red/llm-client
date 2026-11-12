@@ -35,7 +35,7 @@ TLC comes from `scripts/verify/formal/tlc.sh` (tla2tools 1.7.4 pinned by sha256,
 
 ## Coverage record
 
-Sync commit: `SYNC`. The model and the fuzz harness were checked against the code at this commit. Run `git diff <sync>..HEAD -- apps/shell/main.go apps/shell/shellui.go apps/shell/startfailure.go apps/shell/internal apps/server/src/main.ts apps/server/src/server.ts apps/server/src/data-dir-lock.ts`. If it shows changes to the functions below, recheck each changed function against its actions, update the model, rerun, and only then move the sync commit forward. For drift built up across many commits, use the pstack `/maintain-formal-verification-skill` skill.
+Sync commit: `57b2234`. The model and the fuzz harness were checked against the code at this commit. Run `git diff <sync>..HEAD -- apps/shell/main.go apps/shell/shellui.go apps/shell/startfailure.go apps/shell/internal apps/server/src/main.ts apps/server/src/server.ts apps/server/src/data-dir-lock.ts`. If it shows changes to the functions below, recheck each changed function against its actions, update the model, rerun, and only then move the sync commit forward. For drift built up across many commits, use the pstack `/maintain-formal-verification-skill` skill.
 
 | Model action | Code |
 |---|---|
