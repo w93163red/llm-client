@@ -60,23 +60,22 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, o
   const scroller = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   const jumped = useRef(0)
-  const shown = useRef(sessionId)
-  const loading = useRef(false)
+  const lastSessionId = useRef(sessionId)
+  const awaitingReset = useRef(false)
 
   useEffect(() => {
     const element = scroller.current
     if (element && pinned.current) element.scrollTop = element.scrollHeight
   })
 
-  // After a session switch the first render still carries the previous session's state; wait for the reset to show.
   useEffect(() => {
-    if (shown.current !== sessionId) {
-      shown.current = sessionId
-      loading.current = true
+    if (lastSessionId.current !== sessionId) {
+      lastSessionId.current = sessionId
+      awaitingReset.current = true
     }
-    if (!state.synced) loading.current = false
+    if (!state.synced) awaitingReset.current = false
     const element = scroller.current
-    if (!element || jump === undefined || jumped.current === jump.nonce || !state.synced || loading.current) return
+    if (!element || jump === undefined || jumped.current === jump.nonce || !state.synced || awaitingReset.current) return
     jumped.current = jump.nonce
     const target = [...element.querySelectorAll<HTMLElement>('[data-anchor]')].find((candidate) => candidate.dataset['anchor'] === jump.anchor)
     if (target === undefined) return
