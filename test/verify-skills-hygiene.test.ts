@@ -68,7 +68,6 @@ describe('verify-mishu-* skills', () => {
   const shellcheck = spawnSync('shellcheck', ['--version'])
   it.skipIf(shellcheck.error !== undefined)('every skill and root verify script is clean under shellcheck at warning level', async () => {
     const scripts = [...filesUnder(skillsDir), ...filesUnder(join(root, 'scripts', 'verify')), ...filesUnder(join(root, 'apps', 'shell', 'scripts'))].filter((file) => file.endsWith('.sh'))
-    // One shellcheck over all scripts is 5 s of CPU in one process, which a loaded machine stretches to 30 s. Small batches run side by side.
     const batches = Array.from({ length: Math.ceil(scripts.length / SCRIPTS_PER_PROCESS) }, (_, i) => scripts.slice(i * SCRIPTS_PER_PROCESS, (i + 1) * SCRIPTS_PER_PROCESS))
     const outputs = await Promise.all(
       batches.map((batch) =>

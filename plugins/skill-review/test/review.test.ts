@@ -336,7 +336,6 @@ describe('a user message before an inline review starts its turn', () => {
     await r.plan([{ path: join(r.library, 'a', 'SKILL.md'), content: 'x\n' }])
     const id = await newSession(r)
     let spoke = false
-    // The prompt of an open session appends its user row within microtasks, before the review's snapshot read of the library finishes.
     const stop = r.sessions.observe((sessionId, events) => {
       if (sessionId !== id || spoke || !events.some((e) => e.kind === 'status' && e.status.state === 'idle')) return
       spoke = true

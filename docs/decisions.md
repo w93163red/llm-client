@@ -1061,3 +1061,4 @@ Branch `flaky-review-timeout`, cut from main at 7ae9ea6. `npm test` exited 1 und
 | 21:15 | Full `npm test` x5 under load, before the shellcheck change | Run 1: only "every skill and root verify script is clean under shellcheck" failed (60 s limit). Runs 2 to 5 pass, 510 passed 1 skipped |
 | 21:22 | Hygiene file x10 after FR6 | 10 of 10 pass |
 | 21:26 | Full `npm test` x5 under load (113 to 190) after FR6 | 5 of 5 pass, 510 passed 1 skipped each. No test outside skill-review and the shellcheck test failed in 10 full runs, so none belongs to an open branch |
+| 21:30 | Comment Sicko | 2 comment lines deleted (the two timing explanations now in FR4 to FR6), 0 findings left, 0 fixed another way |
