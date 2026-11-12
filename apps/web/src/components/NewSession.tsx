@@ -3,10 +3,12 @@ import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import type { AgentId, AgentInfo, SessionView } from '@mishu/protocol'
 import type { Api } from '../api/client.ts'
+import { useAttachments } from '../attachments/useAttachments.ts'
 import { cx } from '../lib/cx.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
 import { agentDetail, cwdProblem, newSessionDefaults } from '../sessions/newSession.ts'
 import { AgentTile } from './AgentTile.tsx'
+import { AttachButton, AttachDropZone, AttachmentTray } from './Attachments.tsx'
 import styles from './NewSession.module.css'
 
 export interface NewSessionProps {
@@ -43,7 +45,9 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
   const strictModeId = chosen?.strictMode.via === 'session-mode' ? chosen.strictMode.modeId : null
   const folderProblem = cwdProblem(cwd)
   const message = text.trim()
-  const canSend = !busy && chosen !== undefined && folderProblem === null && message !== ''
+  const attachments = useAttachments({ agent })
+  const strandedImages = !attachments.support.ok && attachments.items.length > 0
+  const canSend = !busy && chosen !== undefined && folderProblem === null && (message !== '' || attachments.images.length > 0) && attachments.settled && !strandedImages
 
   const send = async () => {
     if (!canSend) return
@@ -55,7 +59,7 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
         cwd: cwd.trim(),
         ...(askFirst && strictModeId !== null ? { agentMode: strictModeId } : {}),
       })
-      await api.prompt(created.current.id, message)
+      await api.prompt(created.current.id, message, attachments.images)
       onCreated(created.current)
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'The server refused the request.'
@@ -98,7 +102,8 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
           />
         </label>
 
-        <div className={styles['composer']}>
+        <AttachDropZone attachments={attachments} className={styles['composer']} data-testid="new-composer">
+          <AttachmentTray attachments={attachments} />
           <textarea
             className={styles['editor']}
             aria-label="Message"
@@ -109,8 +114,10 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
             onKeyDown={onKeyDown}
           />
           {(failure ?? loadError) !== null && <div className={styles['failure']} role="alert">{failure ?? loadError}</div>}
+          {!attachments.support.ok && strandedImages && <div className={styles['failure']} role="alert">{`${attachments.support.reason}. Remove the images to send.`}</div>}
           {folderProblem !== null && cwd !== '' && <div className={styles['failure']}>{folderProblem}</div>}
           <div className={styles['bar']}>
+            <AttachButton attachments={attachments} className={styles['plus']} />
             <button
               type="button"
               className={cx(styles['chip'], menuOpen && styles['open'])}
@@ -175,7 +182,7 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
               ))}
             </div>
           )}
-        </div>
+        </AttachDropZone>
       </div>
     </div>
   )

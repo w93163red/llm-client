@@ -51,7 +51,7 @@ describe('NewSession', () => {
 
     await waitFor(() => { expect(onCreated).toHaveBeenCalledExactlyOnceWith(created) })
     expect(createSession).toHaveBeenCalledExactlyOnceWith({ agent: 'claude', cwd: '/work/app' })
-    expect(prompt).toHaveBeenCalledExactlyOnceWith('s9', 'pong')
+    expect(prompt).toHaveBeenCalledExactlyOnceWith('s9', 'pong', [])
   })
 
   it('asks the agent to use its strict mode when Ask before edits is on, and sends no mode otherwise', async () => {

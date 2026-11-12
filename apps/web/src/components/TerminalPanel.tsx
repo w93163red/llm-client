@@ -1,11 +1,12 @@
 import { Plus, X } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import type { TerminalExit, TerminalInfo } from '@mishu/protocol'
 import { cx } from '../lib/cx.ts'
 import { useApi } from '../state/api-context.tsx'
 import { IconButton } from './IconButton.tsx'
-import { TerminalView } from './TerminalView.tsx'
 import styles from './TerminalPanel.module.css'
+
+const TerminalView = lazy(() => import('./TerminalView.tsx').then((loaded) => ({ default: loaded.TerminalView })))
 
 const DEFAULT_SIZE = { cols: 80, rows: 24 }
 
@@ -84,7 +85,9 @@ export function TerminalPanel({ sessionId, onHide }: { sessionId: string; onHide
       </header>
       {error !== null && <div className={styles['error']} role="alert" data-testid="terminal-error">{error}</div>}
       {active !== undefined ? (
-        <TerminalView key={active.id} terminal={active} onExit={markExited} />
+        <Suspense fallback={<div className={styles['empty']}>Starting a shell</div>}>
+          <TerminalView key={active.id} terminal={active} onExit={markExited} />
+        </Suspense>
       ) : (
         error === null && <div className={styles['empty']}>{terminals === null ? 'Starting a shell' : 'No terminal open'}</div>
       )}

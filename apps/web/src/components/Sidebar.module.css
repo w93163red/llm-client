@@ -59,3 +59,6 @@
 .draft svg { width: 13px; height: 13px; color: var(--business); }
 .draftTag { margin-left: auto; font-size: 11px; color: var(--label-tertiary); }
 :global(:root[data-shell]) .top { padding-left: calc(var(--lights-w) - var(--rail-w)); }
+.delete { display: none; }
+.row:hover .delete, .row:focus-within .delete, .row.selected .delete { display: inline-flex; }
+.row:hover .time, .row:focus-within .time, .row.selected .time { display: none; }

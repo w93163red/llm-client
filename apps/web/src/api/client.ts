@@ -1,4 +1,5 @@
 import { AgentsResponse, ApiError, CommsMessagesResponse, CommsTeamsResponse, ImageAttachment, SearchResponse, SessionsResponse, SessionView, SlotResponse, TranscriptEvent } from '@mishu/protocol'
+import { ATTACHMENTS_PATH, attachmentUrl } from './attachment-url.ts'
 import { createHttpSkillReviewApi } from './skill-review.ts'
 import { createHttpTerminalApi } from './terminal.ts'
 import type { TerminalApi } from './terminal.ts'
@@ -17,6 +18,7 @@ export interface Api {
   listAgents(): Promise<AgentInfo[]>
   listSessions(): Promise<SessionView[]>
   createSession(request: CreateSessionRequest): Promise<SessionView>
+  deleteSession(sessionId: string): Promise<void>
   prompt(sessionId: string, text: string, images?: readonly string[]): Promise<void>
   uploadImage(image: Blob): Promise<ImageAttachment>
   imageUrl(imageId: string): string
@@ -71,10 +73,11 @@ export function createHttpApi(): Api {
     listAgents: async () => AgentsResponse.parse(await send('/api/agents', 'GET')).agents,
     listSessions: async () => SessionsResponse.parse(await send('/api/sessions', 'GET')).sessions,
     createSession: async (request) => SessionView.parse(await send('/api/sessions', 'POST', request)),
+    deleteSession: async (id) => { await send(`/api/sessions/${encodeURIComponent(id)}`, 'DELETE') },
     prompt: async (id, text, images = []) => { await send(sessionPath(id, 'prompt'), 'POST', { text, ...(images.length > 0 ? { images } : {}) }) },
     uploadImage: async (image) =>
-      ImageAttachment.parse(await read('/api/attachments', 'POST', await fetch('/api/attachments', { method: 'POST', headers: { 'content-type': image.type }, body: image }))),
-    imageUrl: (id) => `/api/attachments/${encodeURIComponent(id)}`,
+      ImageAttachment.parse(await read(ATTACHMENTS_PATH, 'POST', await fetch(ATTACHMENTS_PATH, { method: 'POST', headers: { 'content-type': image.type }, body: image }))),
+    imageUrl: attachmentUrl,
     cancel: async (id) => { await send(sessionPath(id, 'cancel'), 'POST', {}) },
     answerPermission: async (id, answer) => { await send(sessionPath(id, 'permission'), 'POST', answer) },
     markSeen: async (id) => { await send(sessionPath(id, 'seen'), 'POST', {}) },

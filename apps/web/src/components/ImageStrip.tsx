@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { ImageAttachment } from '@mishu/protocol'
+import { attachmentUrl } from '../api/attachment-url.ts'
 import { useMaybeApi } from '../state/api-context.tsx'
 import styles from './ImageStrip.module.css'
 
@@ -31,7 +32,7 @@ export function Thumb({ url, label, children, onOpen }: { url: string; label: st
 export function ImageStrip({ images }: { images: readonly ImageAttachment[] }) {
   const api = useMaybeApi()
   const [open, setOpen] = useState<ImageAttachment | null>(null)
-  const urlOf = (image: ImageAttachment) => api?.imageUrl(image.id) ?? `/api/attachments/${image.id}`
+  const urlOf = (image: ImageAttachment) => api?.imageUrl(image.id) ?? attachmentUrl(image.id)
   return (
     <div className={styles['strip']} data-testid="user-images">
       {images.map((image, index) => (
