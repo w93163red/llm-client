@@ -599,7 +599,7 @@ export class PluginHost {
     const attempt = entry.attempt
     entry.attempt = null
     this.#leaveStartOrder(entry)
-    if (attempt?.applying === true) entry.abandoned = [...entry.abandoned.filter((earlier) => earlier.applying), attempt]
+    if (attempt?.applying === undefined) entry.abandoned = [...entry.abandoned.filter((earlier) => earlier.applying), attempt]
     return attempt ? this.#supersede(attempt) : null
   }
 
