@@ -11,6 +11,7 @@ if lsof -nP -iTCP:"$MISHU_VERIFY_PORT" -sTCP:LISTEN >/dev/null 2>&1; then
 fi
 
 for gone in ${MISHU_VERIFY_RM:-}; do rm -f "$MISHU_VERIFY_DATA/$gone"; done
+if [ "$#" -gt 0 ]; then "$@"; fi
 
 n=$(( $(find "$MISHU_VERIFY_EVID" -name 'server*.log' | wc -l) + 1 ))
 log=$MISHU_VERIFY_EVID/server-$n.log

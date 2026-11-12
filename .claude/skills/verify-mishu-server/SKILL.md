@@ -44,7 +44,7 @@ Read `features/README.md`, then the feature file that matches the change. Each f
 - `$S/call.sh METHOD PATH [JSON]` sends one request and saves request, status and body as numbered files in the evidence dir. Stdout is the body; the status line goes to stderr. `EXPECT=404 $S/call.sh ...` requires a specific status.
 - `$S/wait-status.sh SESSION_ID STATUS [SECONDS]` waits until `GET /api/sessions` shows that live status.
 - `$S/sse.sh SESSION_ID NAME [SECONDS] [LAST_EVENT_ID]` reads the event stream and saves the raw frames as `sse-NAME.txt`.
-- `$S/restart.sh` stops our server and starts a new one on the same port and data dir (and the same `MISHU_DEV_FAKE_CODEX`, which `launch.sh` records in `current.env`), to prove state survives a restart and that old cursors reset.
+- `$S/restart.sh` stops our server and starts a new one on the same port and data dir (and the same `MISHU_DEV_FAKE_CODEX`, which `launch.sh` records in `current.env`), to prove state survives a restart and that old cursors reset. Arguments after `restart.sh` run as a command while the server is stopped.
 
 A minimal pass over the main path:
 
@@ -56,7 +56,9 @@ $S/wait-status.sh $ID idle
 $S/sse.sh $ID pong 2
 ```
 
-The features cover: sessions, prompt streaming, permissions, SSE resume, agents registry, search, the data-dir lock, and real Codex.
+The features cover: sessions, prompt streaming, permissions, SSE resume, agents registry, search, the data-dir lock, a corrupt line in an event file, and real Codex.
+
+`$S/corrupt-line.sh` runs the `corrupt-line` scenario end to end: it writes a session, damages one middle line on disk while the server is stopped (`restart.sh` takes a command to run in that window), starts the server and checks that the session is listed and its other events are served over the API and SSE. It prints `PASS` or `FAIL` per check.
 
 `$S/search.sh` runs the whole search feature as checks: English and Chinese hits (3 and 2 characters), a title hit, a restart, a deleted `search.db` rebuilt from the event files, and a removed session. `MISHU_VERIFY_RM="<paths relative to the data dir>" $S/restart.sh` removes files while the server is stopped; that is the only way these scripts touch the data dir.
 
@@ -74,7 +76,7 @@ Evidence goes to `<main checkout>/.work/verify-evidence/server/<timestamp>/` (ov
 
 Proof standards:
 
-- Use the public routes only. Do not write into the data dir (the one exception is `MISHU_VERIFY_RM` on `restart.sh`, below), call the runtime from a script, or use a test-only endpoint.
+- Use the public routes only. Do not write into the data dir, call the runtime from a script, or use a test-only endpoint. The one exception is `corrupt-line.sh`, which damages one line of an event file while the server is stopped. The other exception is `MISHU_VERIFY_RM` on `restart.sh`, which removes files while the server is stopped.
 - Capture the action and the resulting state. A prompt is proven by the SSE transcript showing the events, not by the 202 alone.
 - Check the stored side effect with a second view: after a turn, `GET /api/sessions` for the status and `unseen`, and the files under `$MISHU_VERIFY_DATA/sessions/` (one `<id>.json` and one `<id>.events.jsonl`).
 - The fake agent stands in for the real adapters. Everything else (HTTP, SSE, persistence, ACP over stdio) is the production path. A real-agent check is a different command: `MISHU_REAL_AGENT=claude npx vitest run plugins/acp-runtime/test/real-agent`.
@@ -90,4 +92,4 @@ It kills the recorded pid and the processes below it, never anything matched by 
 
 ## Helpers
 
-Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `restart.sh`, `search.sh`, `cleanup.sh`. `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh`, `sse.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.
+Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `search.sh`, `restart.sh` (optionally followed by a command to run while the server is down), `corrupt-line.sh`, `cleanup.sh`. `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh`, `sse.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.

@@ -18,7 +18,7 @@ This directory is the maintained source for verifying what a user of the desktop
 ## Proof and skip reporting
 
 - Every scenario appends PASS or FAIL lines to `drive.log`; raw headers and SSE timing are kept next to it.
-- Report what the window check cannot see (page pixels, tray menu, quit dialog) as not verified.
+- Report what the checks cannot see as not verified: page pixels, the tray menu opened on screen, the dialog drawn on screen. Their labels and texts are pinned by Go tests in `apps/shell`.
 
 ## Feature entry contract
 
