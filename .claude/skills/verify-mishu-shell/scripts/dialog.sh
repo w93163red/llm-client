@@ -2,7 +2,7 @@
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 need jq lsof ps perl node osascript
-[ -x "$BIN" ] || (cd "$REPO" && npm run build:shell) || exit 1
+ensure_app_built || exit 1
 
 BOUND_WAIT=${MISHU_VERIFY_DIALOG_WAIT:-85}
 TS=$(date +%Y%m%d-%H%M%S)

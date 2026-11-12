@@ -2,7 +2,7 @@
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 need curl jq lsof ps
-[ -x "$BIN" ] || (cd "$REPO" && npm run build:shell) || exit 1
+ensure_app_built || exit 1
 
 begin_run start-crash
 SCRATCH=$STATE_DIR/start-crash-$RUN_TS

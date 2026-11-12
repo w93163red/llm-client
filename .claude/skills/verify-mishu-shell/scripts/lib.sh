@@ -10,6 +10,19 @@ export BIN=$APP/Contents/MacOS/Mishu
 
 shell_state() { jq -r ".$1" "$VERIFY_DATA/shell-state.json" 2>/dev/null; }
 
+# The dev app reads the checkout at run time, so a binary older than the Go sources, the server or the web it serves hangs or lies in a drive.
+app_stale() {
+  local root=$1 bin=$1/apps/shell/build/Mishu.app/Contents/MacOS/Mishu
+  [ -x "$bin" ] || return 0
+  [ -n "$(find "$root/apps/shell" "$root/apps/server/src" "$root/apps/web/src" -type f -newer "$bin" -not -path "$root/apps/shell/build/*" -print -quit 2>/dev/null)" ]
+}
+
+ensure_app_built() {
+  if app_stale "$REPO"; then
+    (cd "$REPO" && npm run build:shell)
+  fi
+}
+
 alive() { kill -0 "$1" 2>/dev/null; }
 
 group_members() { ps -axo pid=,pgid= | awk -v g="$1" '$2 == g { print $1 }'; }

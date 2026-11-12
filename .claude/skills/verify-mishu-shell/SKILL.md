@@ -24,7 +24,7 @@ $S/launch.sh            # headless: the binary with MISHU_SHELL_HEADLESS=1, no w
 $S/launch.sh app        # the real .app through `open -n`, with a window and tray item
 ```
 
-Both build `apps/shell/build/Mishu.app` first when it is missing (`npm run build:shell`). Rebuild after changing Go code. Launch waits up to 30 s for `shell-state.json` in the data dir to show a server port, then prints the shell pid, proxy port, server port, the evidence dir and the data dir. Headless mode prints `MISHU_LAUNCH_URL=...` on stdout (into `shell.stdout` in the evidence dir). The shell writes the same URL to `shell-state.json` (mode 0600); the scripts read it from there.
+Both build `apps/shell/build/Mishu.app` first when it is missing or when a file under `apps/shell`, `apps/server/src` or `apps/web/src` is newer than its binary (`npm run build:shell`). Launch waits up to 30 s for `shell-state.json` in the data dir to show a server port, then prints the shell pid, proxy port, server port, the evidence dir and the data dir. Headless mode prints `MISHU_LAUNCH_URL=...` on stdout (into `shell.stdout` in the evidence dir). The shell writes the same URL to `shell-state.json` (mode 0600); the scripts read it from there.
 
 ## Doctor
 

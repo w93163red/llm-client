@@ -2,7 +2,7 @@
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 need jq lsof ps perl osascript plutil iconutil sips
-[ -x "$BIN" ] || (cd "$REPO" && npm run build:shell) || exit 1
+ensure_app_built || exit 1
 
 begin_run tray
 trap stop_app EXIT

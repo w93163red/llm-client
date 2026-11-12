@@ -6,7 +6,7 @@ MODE=${1:-headless}
 
 refuse_if_active VERIFY_PID
 
-[ -x "$BIN" ] || (cd "$REPO" && npm run build:shell)
+ensure_app_built
 
 TS=$(date +%Y%m%d-%H%M%S)
 EVID=$EVIDENCE_ROOT/$TS
