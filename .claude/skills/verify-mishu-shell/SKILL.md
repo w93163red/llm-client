@@ -48,6 +48,7 @@ $S/drive.sh all       # gate, sse, lock, restart, quit
 $S/drive.sh orphan    # SIGKILL the shell: the server must still die (needs its own run)
 $S/drive.sh window    # app mode only: Foreground app, WKWebView loaded the page, an on-screen window
 $S/drive.sh dialog    # the "Mishu could not start" dialog (same as $S/dialog.sh); needs no launch.sh run
+$S/drive.sh titlebar  # no title bar strip: the window frame is as tall as the configured content (same as $S/titlebar.sh); needs no launch.sh run
 $S/drive.sh tray           # the menu-bar item and the app icon; needs no launch.sh run
 $S/drive.sh quit-dialog    # SIGUSR1 quits at once when idle and shows the confirmation when busy; needs no launch.sh run
 $S/drive.sh hide-on-close  # SIGUSR2 hides the window, Node lives, reopen shows the same window; needs no launch.sh run
@@ -60,6 +61,8 @@ $S/drive.sh hide-on-close  # SIGUSR2 hides the window, Node lives, reopen shows 
 - `tray` lists the menu bar with `scripts/statusbar.jxa` (layer 25, y 0, every owner) before launch and after. On macOS 26 Control Center owns third-party status items, so the pid filter used for windows finds nothing; the proof is a new item that is as high as the other items and as wide as it is high (up to 1.5 times; the old text label was wider). It also checks `CFBundleIconFile`, unpacks `Mishu.icns` and reads its largest image, and that the item leaves the bar when the app quits.
 - `quit-dialog` runs twice: idle (SIGUSR1, the app exits, no dialog) and busy (a fake-agent session held in `running` by `MISHU_FAKE_AGENT_SLOW_CHUNK_MS=20000`, SIGUSR1, a new 200 to 700 point window for the shell pid, the app and session still alive).
 - `hide-on-close` records the main window number, sends SIGUSR2, and checks the window leaves the on-screen list while the shell, its lock, Node and the tray item stay. It then runs `open` on the bundle (the reopen event a Dock click sends) and requires the same window number back and no second Mishu process. A window that was destroyed and rebuilt would have a new number.
+
+`titlebar` runs alone too. It runs the Go test that reads the configured Wails options (`TestMainWindowHasNoTitleBarStrip`), opens the real `Mishu.app` on a scratch data dir and lists its windows with `scripts/winlist.jxa`. A native title bar makes the frame 28 to 31 points taller than the configured content (1279 x 851 for 1280 x 820, measured on main); with the hidden full-size title bar it is within 2 points of 1280 x 820 (1279 x 819). It also writes the window number to `window-number.txt` for `screencapture -x -l <number> out.png`, which needs Screen Recording; without that grant it prints `could not create image from window`. About 15 s.
 
 `quit` and `orphan` end the run, so they come last and each needs a fresh `launch.sh`. Each check prints `PASS <what>` or `FAIL <what>` and is appended to `drive.log` in the evidence dir. The script exits 1 when any check fails.
 
@@ -89,4 +92,4 @@ It sends SIGTERM to the recorded shell pid (only if that pid is still a Mishu bi
 
 ## Helpers
 
-Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `drive.sh`, `evidence.sh`, `cleanup.sh`. `lib.sh` is sourced by the others. `dialog.sh`, `tray.sh`, `quit-dialog.sh` and `hide-on-close.sh` are the self-contained commands. `windows.swift` is compiled by `drive.sh window`. `winlist.jxa` lists a pid's windows and `statusbar.jxa` the menu bar; `hold-data-dir.ts` serves `dialog.sh`. The icons are rendered by `apps/shell/scripts/render-icons.sh`.
+Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `drive.sh`, `evidence.sh`, `cleanup.sh`. `lib.sh` is sourced by the others. `dialog.sh`, `titlebar.sh`, `tray.sh`, `quit-dialog.sh` and `hide-on-close.sh` are the self-contained commands. `windows.swift` is compiled by `drive.sh window`. `winlist.jxa` lists a pid's windows (also for `titlebar.sh`) and `statusbar.jxa` the menu bar; `hold-data-dir.ts` serves `dialog.sh`. The icons are rendered by `apps/shell/scripts/render-icons.sh`.
