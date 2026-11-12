@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
-[ "${1:-}" = dialog ] && exec "$(dirname "$0")/dialog.sh"
+case "${1:-}" in
+  dialog) exec "$(dirname "$0")/dialog.sh" ;;
+  tray) exec "$(dirname "$0")/tray.sh" ;;
+  quit-dialog) exec "$(dirname "$0")/quit-dialog.sh" ;;
+  hide-on-close) exec "$(dirname "$0")/hide-on-close.sh" ;;
+esac
 need curl jq lsof ps perl
 load_state
 cd "$VERIFY_EVID" || exit 2
