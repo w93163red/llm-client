@@ -18,6 +18,7 @@ export function Rail({ theme, onCycleTheme, settingsOpen, onOpenSettings, termin
   const ThemeIcon = THEME_ICONS[theme]
   return (
     <nav className={styles['rail']} aria-label="App">
+      <div className={cx('titlebar-drag', styles['dragStrip'])} data-testid="rail-drag" />
       <RailButton icon={MessageSquare} label="Chat" active={!settingsOpen} />
       <RailButton icon={Search} label="Search" />
       <RailButton icon={Puzzle} label="Plugins" />

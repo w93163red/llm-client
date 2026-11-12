@@ -75,11 +75,16 @@ if [ "${1:-}" = --mutants ]; then
   mutant no-reset-frame ServerEvents.tla ServerEvents.cfg 'INVARIANT GapFree' 'fail (Invariant GapFree is violated)' \
     'IF st.reset THEN <<ResetFrame>>' 'IF FALSE THEN <<ResetFrame>>'
   mutant unchained-writes ServerEvents.tla ServerEvents.cfg 'PROPERTY RestartKeepsPrefix' 'fail (Action property RestartKeepsPrefix is violated)' \
-    "disk' = Append(disk, [id |-> Head(unwrittenIds), whole |-> TRUE])
-    /\\ unwrittenIds' = Tail(unwrittenIds)" "disk' = Append(disk, [id |-> unwrittenIds[Len(unwrittenIds)], whole |-> TRUE])
+    "disk' = Append(disk, [id |-> Head(unwrittenIds), whole |-> TRUE, bad |-> FALSE])
+    /\\ unwrittenIds' = Tail(unwrittenIds)" "disk' = Append(disk, [id |-> unwrittenIds[Len(unwrittenIds)], whole |-> TRUE, bad |-> FALSE])
     /\\ unwrittenIds' = SubSeq(unwrittenIds, 1, Len(unwrittenIds) - 1)"
-  mutant torn-tail-kept ServerEvents.tla ServerEvents.cfg 'INVARIANT SessionSurvives' 'fail (Invariant SessionSurvives is violated)' \
-    'kept == SelectSeq(crashed, LAMBDA line : line.whole)' 'kept == crashed'
+  mutant torn-tail-kept ServerEvents.tla ServerEvents.cfg 'INVARIANT OneMarkerPerCorruption' 'fail (Invariant OneMarkerPerCorruption is violated)' \
+    'cut == SelectSeq(crashed, LAMBDA line : line.whole)' 'cut == crashed'
+  mutant damaged-line-dropped ServerEvents.tla ServerEvents.cfg 'PROPERTY RestartKeepsPrefix' 'fail (Action property RestartKeepsPrefix is violated)' \
+    "/\\ log' = [i \\in 1..(IF n > 0 /\\ ~repaired[n].whole THEN n - 1 ELSE n) |-> repaired[i].id]" \
+    "/\\ log' = SelectSeq([i \\in 1..(IF n > 0 /\\ ~repaired[n].whole THEN n - 1 ELSE n) |-> repaired[i].id], LAMBDA id : id # Marker)"
+  mutant damaged-line-uncounted ServerEvents.tla ServerEvents.cfg 'INVARIANT OneMarkerPerCorruption' 'fail (Invariant OneMarkerPerCorruption is violated)' \
+    "/\\ corruptions' = IF hit > 0 THEN corruptions + 1 ELSE corruptions" "/\\ corruptions' = corruptions"
   mutant answer-twice PermissionLifecycle.tla PermissionCooperative.cfg 'INVARIANT AnsweredAtMostOnce' 'fail (Invariant AnsweredAtMostOnce is violated)' \
     "/\\ pending' = pending \\ S" "/\\ pending' = pending"
   mutant prompt-while-running PermissionLifecycle.tla PermissionCooperative.cfg 'INVARIANT OnePromptAtATime' 'fail (Invariant OnePromptAtATime is violated)' \

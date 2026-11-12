@@ -42,3 +42,4 @@ Each feature file starts with an H1 and one paragraph. It then uses exactly four
 - [Skills settings and skill review rows](./skills-settings.md) covers the Settings dialog, the Skills page, saving the threshold across a reload, the review log, ownership and the transcript row.
 - [Terminal](./terminal.md) covers the rail's Terminal button: a shell in the session folder, typing, resize, reload replay, closing a tab, and the display terminal drawn in a tool card, against the real server.
 - [Theme](./theme.md) covers light, dark, system and persistence.
+- [Titlebar](./titlebar.md) covers the shell flag, the drag regions, the traffic light padding, drag and zoom messages, and that a plain browser is unchanged.
