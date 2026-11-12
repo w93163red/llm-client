@@ -44,6 +44,7 @@ export const SkillRow = z.object({
   autoUpdate: z.boolean(),
   lastChange: z.object({ at: z.string(), summary: z.string(), session: z.string().optional() }).nullable(),
   blockedIn: z.array(z.string()),
+  unreadableIn: z.array(z.string()),
 })
 export type SkillRow = z.infer<typeof SkillRow>
 

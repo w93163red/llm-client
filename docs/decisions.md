@@ -1446,3 +1446,23 @@ Branch `flaky-review-timeout`, cut from main at 7ae9ea6. `npm test` exited 1 und
 | 21:22 | Hygiene file x10 after FR6 | 10 of 10 pass |
 | 21:26 | Full `npm test` x5 under load (113 to 190) after FR6 | 5 of 5 pass, 510 passed 1 skipped each. No test outside skill-review and the shellcheck test failed in 10 full runs |
 | 21:30 | Comment Sicko | 2 comment lines deleted (the two timing explanations now in FR4 to FR6), 0 findings left, 0 fixed another way |
+
+## Sicko-skill-review workstream
+
+Goal. Fix the four Comment Sicko findings the release agent left on the review-real merge. Each was a code smell, not a comment.
+
+### Decisions
+| # | Decision | Why | Alternative |
+|---|---|---|---|
+| SS1 | `occupiedFolders` returns `{ occupied, unreadable }`. Only ENOENT counts as "nothing there". Any other error on a folder, or on a library skill's `SKILL.md`, lands in `unreadable` with the folder and the error, the same shape as `publish`'s `unwritable`. `SkillRow.unreadableIn` lists those folders, the Skills table prints "Could not read <folder>" for them, and `blockedIn` stays the folders a skill of yours blocks. The publish path logs the failure through `onProblem`. A read of the table does not log. | `.catch(() => [])` hid an unreadable folder: no row note, no log line, so a skill the agent never loads looked linked. `blockedIn` could not carry it, because its UI line says a skill of yours has this name. | Throw: one bad folder would break the whole Skills table. Log in `skills()`: the same line on every poll. |
+| SS2 | `Reviewer` has one serialisation mechanism, `#serial(task)`, used by `settings.json`, `log.json`, `provenance.json` and `#publish`. A failed task goes to its own caller and never blocks the next one. A write failure is handed to the caller and logged once: `update` and `setAutoUpdate` reject to the route, and `#conclude` logs it through `onProblem` because nothing awaits it. `publish()` no longer throws: an unreadable library comes back in `Publication.unreadable`, so the outer try/catch in `#publish` is gone. | `#writes` and `#publishing` were two hand-rolled chains, `provenance.json` was written outside both, and the try/catch covered only the errors thrown before the loop. | Reuse `#writes` only: its raw promise leaked the rejection into the chain. |
+| SS3 | `childEnv(entry, env)` is a pure export in `plugins/acp-runtime/src/agents.ts`. `AgentRegistry.childEnv` calls it. `skills-seen.ts` calls it too. | The script re-implemented the drop filter and left out the `entry.env` merge, so it launched agents with an environment the server never uses. Nothing else in acp-runtime moved. | Export the registry: it needs the data dir and the capability cache. |
+| SS4 | `ok`, `bad`, `check` and `expect` live in the skill's `lib.sh` and print `PASS  label` or `FAIL  label (detail)`. Each line also goes to `$SUMMARY` when it is set. `drive.sh`, `real-review.sh` and `doctor.sh` use them. | Three scripts had three copies with two output formats. | Leave doctor alone: it would be a third copy. |
+
+Prior art. None searched: these are internal duplications, not designs.
+
+### Log
+| Time | Unit | Result |
+|---|---|---|
+| 21:30 | Hand breaks, each run against its test, all restored | SS1: unreadable swallowed (red), ENOENT no longer empty (red, 7 tests), `SKILL.md` stat error swallowed (red), `unreadableIn` empty (red), unreadable merged into `blockedIn` (red), logging on a table read (red), web row removed (red). SS2: no serialisation (red, a link created twice), failed task poisons the queue (red), provenance write outside the queue (red, tmp-file collision), library failure thrown (red), unwritable not logged (red), log write failure not logged (red), write logged and rethrown (red). SS3: entry env merge dropped (red), wildcard match broken (red). SS4: `bad` does not count (red), no write to `$SUMMARY` (red), `expect` drops `--arg` (red), `check` inverted (red) |
+| 21:33 | verify-mishu-skill-review | doctor 9 PASS, `basic` 26 PASS, `fork` 9 PASS, `fallback` 2 PASS, `real-review.sh fake` 0 failed |
