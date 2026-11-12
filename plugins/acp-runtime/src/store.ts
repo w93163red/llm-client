@@ -3,7 +3,7 @@ import { appendFile, copyFile, mkdir, readdir, readFile, rename, rm, truncate, w
 import { basename, join } from 'node:path'
 import { Session, TranscriptEvent } from '@mishu/protocol'
 import type { EventDraft } from '@mishu/protocol'
-import { hasCode, readJsonlBytes } from './jsonl.ts'
+import { hasCode, readJsonlBytes, syncToDisk } from './jsonl.ts'
 
 const SAFE_ID = /^[A-Za-z0-9_-]+$/
 
@@ -99,6 +99,7 @@ export class SessionStore {
   readonly #entries = new Map<string, Entry>()
   readonly #onProblem: (message: string) => void
   readonly #observers = new Set<Observer>()
+  readonly #syncedEntries = new Set<string>()
   #queue: Promise<void> = Promise.resolve()
 
   private constructor(dir: string, onProblem: (message: string) => void) {
@@ -196,8 +197,12 @@ export class SessionStore {
     return this.#queue
   }
 
-  lastEventsWritten(id: string): Promise<void> {
-    return this.#entries.get(id)?.lastEventsWrite ?? Promise.resolve()
+  async syncEvents(id: string): Promise<void> {
+    await this.#entries.get(id)?.lastEventsWrite
+    await syncToDisk(this.#eventsPath(id))
+    if (this.#syncedEntries.has(id)) return
+    await syncToDisk(this.#dir)
+    this.#syncedEntries.add(id)
   }
 
   #eventsPath(id: string): string {

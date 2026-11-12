@@ -290,7 +290,7 @@ export class SessionService {
   async #commsEventWritten(id: string, commsId: string): Promise<void> {
     this.#commsWrites.set(commsId, { kind: 'pending' })
     try {
-      await this.#store.lastEventsWritten(id)
+      await this.#store.syncEvents(id)
     } catch (cause) {
       const error = new TranscriptWriteError(cause)
       this.#commsWrites.set(commsId, { kind: 'failed', error })

@@ -1,6 +1,6 @@
-import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, open as openFile, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SessionId } from '@mishu/protocol'
 import { AgentRegistry, SessionService } from '@mishu/acp-runtime'
 import { Comms, RECEIVER_GONE, STARTUP_DELIVERY_LANES } from '../src/comms.ts'
@@ -215,6 +215,19 @@ describe('agent comms disabled and enabled again inside one running server', () 
     expect(runtime.sessions.events(root).filter((e) => e.kind === 'user' && e.commsId === id)).toHaveLength(1)
   })
 
+  it('keeps a message blocked across the disable and enable while its receiver waits on the user', async () => {
+    const runtime = await start()
+    const root = await newRoot(runtime)
+    await say(runtime.sessions, root.id, directive('assign', { agent: 'fake', prompt: 'edit notes' }))
+    const child = childrenOf(runtime.sessions, root.id)[0]?.id ?? ''
+    await waitFor(() => runtime.sessions.get(child)?.status === 'needs-permission', 'the child to ask')
+    await say(runtime.sessions, root.id, directive('send_message', { to: child, message: 'yes, allow it' }))
+
+    const comms = await reapply(runtime)
+
+    expect(comms.messages()).toMatchObject([{ from: root.id, to: child, state: 'blocked' }])
+  })
+
   it('sends the real result of an assign child that finished while agent comms was disabled, once', async () => {
     const runtime = await start()
     const root = await newRoot(runtime)
@@ -258,6 +271,27 @@ describe('the message log', () => {
     await mkdir(dirname(path()), { recursive: true })
     await writeFile(path(), records.map((r) => `${JSON.stringify(r)}\n`).join('') + tail)
   }
+
+  it('fsyncs a sent and a failed record, and the folder once, before it answers, and leaves a delivered record to the transcript', async () => {
+    await mkdir(dirname(path()), { recursive: true })
+    const probe = await openFile(join(dir, 'probe'), 'w')
+    const sync = vi.spyOn(Object.getPrototypeOf(probe) as { sync: () => Promise<void> }, 'sync')
+    await probe.close()
+    try {
+      const queue = await open()
+      const message = { from: SessionId.parse('a'), to: SessionId.parse('b'), kind: 'message', text: 't' } as const
+      const first = await queue.enqueue(message, 'idle')
+      expect(sync).toHaveBeenCalledTimes(2)
+      const second = await queue.enqueue(message, 'idle')
+      expect(sync).toHaveBeenCalledTimes(3)
+      queue.markDelivered(first?.id ?? '')
+      await queue.markFailedDurably(second?.id ?? '', 'agent')
+      expect(sync).toHaveBeenCalledTimes(4)
+      expect((await logLines()).map((line) => (JSON.parse(line) as { op: string }).op)).toEqual(['sent', 'sent', 'delivered', 'failed'])
+    } finally {
+      sync.mockRestore()
+    }
+  })
 
   it('cuts a torn last line and keeps every whole record', async () => {
     await write([sent('m1'), delivered('m1'), sent('m2')], '{"op":"delivered","id":"m2","a')

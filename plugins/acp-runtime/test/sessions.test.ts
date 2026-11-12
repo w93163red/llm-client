@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync as writeFileSyncNow } from 'node:fs'
-import { readFile, rm, writeFile } from 'node:fs/promises'
+import { open, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TranscriptEvent } from '@mishu/protocol'
@@ -619,10 +619,10 @@ describe('a prompt that carries a comms message id', () => {
     const slowDisk = Promise.withResolvers<undefined>()
     try {
       const { id } = await sessions.create({ agent: 'fake', cwd: '/work' })
-      const written = store.lastEventsWritten.bind(store)
-      store.lastEventsWritten = async (session) => {
+      const synced = store.syncEvents.bind(store)
+      store.syncEvents = async (session) => {
         await slowDisk.promise
-        await written(session)
+        await synced(session)
       }
 
       const offer = sessions.promptIfIdle(id, 'pong', 'm-1')
@@ -636,6 +636,31 @@ describe('a prompt that carries a comms message id', () => {
       expect(kinds(sessions.events(id))).toContain('assistant')
     } finally {
       slowDisk.resolve(undefined)
+      await sessions.close()
+    }
+  })
+})
+
+describe('a comms prompt and the disk', () => {
+  it('fsyncs the transcript, and the sessions folder once, before the agent is prompted', async () => {
+    const probe = await open(join(dir, 'probe'), 'w')
+    const sync = vi.spyOn(Object.getPrototypeOf(probe) as { sync: () => Promise<void> }, 'sync')
+    await probe.close()
+    const agents = await AgentRegistry.open({ dataDir: dir, env: { ...process.env, MISHU_DEV_FAKE_AGENT: '1' } })
+    const syncsAtPrompt: number[] = []
+    const sessions = new SessionService({ store: await SessionStore.open({ dir }), agents, beforeCommsPrompt: () => syncsAtPrompt.push(sync.mock.calls.length) })
+    try {
+      const { id } = await sessions.create({ agent: 'fake', cwd: '/work' })
+      for (const commsId of ['m-1', 'm-2']) {
+        const offer = await sessions.promptIfIdle(id, 'pong', commsId)
+        if (offer.kind === 'started') await offer.turn.done
+      }
+      await (await sessions.prompt(id, 'pong')).done
+
+      expect(syncsAtPrompt).toEqual([2, 3])
+      expect(sync).toHaveBeenCalledTimes(3)
+    } finally {
+      sync.mockRestore()
       await sessions.close()
     }
   })

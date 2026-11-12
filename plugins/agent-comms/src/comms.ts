@@ -104,7 +104,7 @@ export class Comms {
   readonly #allow: AllowPolicy
   readonly #queue: MessageQueue
   readonly #delivering = new Set<string>()
-  readonly #pumping = new Set<Promise<void>>()
+  readonly #inFlight = new Set<Promise<unknown>>()
   readonly #watchedChildren = new Map<string, () => void>()
   readonly #onProblem: (message: string) => void
   #stopStatus: () => void = () => undefined
@@ -133,7 +133,7 @@ export class Comms {
     this.#stopStatus()
     for (const unsubscribe of this.#watchedChildren.values()) unsubscribe()
     this.#watchedChildren.clear()
-    await Promise.all(this.#pumping)
+    await Promise.allSettled(this.#inFlight)
     await this.#queue.stopWriting()
   }
 
@@ -146,7 +146,7 @@ export class Comms {
   }
 
   async handoff(callerId: string, request: HandoffRequest, signal: AbortSignal): Promise<ToolOutcome> {
-    const spawned = await this.#spawn(callerId, request, 'handoff')
+    const spawned = await this.#track(this.#spawn(callerId, request, 'handoff'))
     if (!('turn' in spawned)) return spawned
     const { child, turn, baseline } = spawned
     const timeoutMs = request.timeoutSeconds * 1000
@@ -176,7 +176,7 @@ export class Comms {
   }
 
   async assign(callerId: string, request: DelegationRequest): Promise<ToolOutcome> {
-    const spawned = await this.#spawn(callerId, request, 'assign')
+    const spawned = await this.#track(this.#spawn(callerId, request, 'assign'))
     if (!('turn' in spawned)) return spawned
     const { child, turn, baseline } = spawned
     void turn.done
@@ -286,6 +286,7 @@ export class Comms {
       if (write.kind === 'written') this.#queue.markDelivered(message.id, write.at)
       if (write.kind === 'failed') void this.#queue.markFailedDurably(message.id, write.error.message)
     }
+    for (const to of new Set(this.#queue.waiting().map((m) => m.to))) this.#queue.refresh(to, this.#sessions.get(to)?.status)
   }
 
   #watchChild(childId: string): void {
@@ -324,11 +325,15 @@ export class Comms {
     for (let i = 0; i < Math.min(STARTUP_DELIVERY_LANES, receivers.length); i++) void lane()
   }
 
+  #track<T>(work: Promise<T>): Promise<T> {
+    this.#inFlight.add(work)
+    const forget = () => this.#inFlight.delete(work)
+    work.then(forget, forget)
+    return work
+  }
+
   #pump(to: string): Promise<void> {
-    const run = this.#deliverOldest(to)
-    this.#pumping.add(run)
-    void run.finally(() => this.#pumping.delete(run))
-    return run
+    return this.#track(this.#deliverOldest(to))
   }
 
   async #deliverOldest(to: string): Promise<void> {
