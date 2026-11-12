@@ -24,8 +24,8 @@ const BREAKS: readonly Break[] = [
   {
     name: 'a failed transcript write still prompts',
     file: SESSIONS,
-    from: '      await this.#store.syncEvents(id)\n',
-    to: '      await this.#store.syncEvents(id).catch(() => undefined)\n',
+    from: '      await this.#store.appendDurably(id, events, this.#iso())\n',
+    to: '      await this.#store.appendDurably(id, events, this.#iso()).catch(() => undefined)\n',
     guard: { test: COMMS_TEST, name: 'fails the message instead of prompting it' },
   },
   {
@@ -110,7 +110,7 @@ const BREAKS: readonly Break[] = [
     file: COMMS,
     from: '    for (const to of new Set(this.#queue.waiting().map((m) => m.to))) this.#queue.refresh(to, this.#sessions.get(to)?.status)\n',
     to: '',
-    guard: { test: COMMS_TEST, name: 'blocked across the disable and enable' },
+    guard: { test: COMMS_TEST, name: 'began waiting on the user while agent comms was disabled' },
   },
   {
     name: 'the plugin teardown is not awaited',
@@ -148,11 +148,11 @@ const BREAKS: readonly Break[] = [
     guard: { spec: 'CommsDelivery', rule: 'NeverLost' },
   },
   {
-    name: 'model: an offer prompts a message already in the transcript',
+    name: 'model: a pump ignores the claim another pump holds',
     file: `${MODELS}/CommsDelivery.tla`,
-    from: '  ELSE IF cw[m] = "written" THEN "already"\n',
-    to: '',
-    guard: { spec: 'CommsDelivery', rule: 'NeverDeliveredTwice' },
+    from: '  /\\ IF ~enabled \\/ delivering \\/ ~Deliverable(Head(sync).s)',
+    to: '  /\\ IF ~enabled \\/ ~Deliverable(Head(sync).s)',
+    guard: { spec: 'CommsDelivery', rule: 'NeverLost' },
   },
   {
     name: 'model: enable leaves every waiting message queued',

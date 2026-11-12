@@ -246,6 +246,18 @@ describe('agent comms disabled and enabled again inside one running server', () 
     expect((await logLines()).map((line) => (JSON.parse(line) as { op: string }).op)).toEqual(['sent', 'delivered'])
   })
 
+  it('shows a message blocked after the enable when its receiver began waiting on the user while agent comms was disabled', async () => {
+    const { runtime, root, id } = await messageWaitingForBusyRoot()
+    await runtime.host.disable('agent-comms')
+    await waitFor(() => runtime.sessions.get(root)?.status === 'idle', 'the receiver to finish its own turn', 4000)
+    await runtime.sessions.prompt(root, 'edit notes')
+    await waitFor(() => runtime.sessions.get(root)?.status === 'needs-permission', 'the receiver to ask')
+
+    await runtime.host.enable('agent-comms')
+
+    expect(commsOf(runtime).messages()).toMatchObject([{ id, state: 'blocked' }])
+  })
+
   it('keeps a message blocked across the disable and enable while its receiver waits on the user', async () => {
     const runtime = await start()
     const root = await newRoot(runtime)
