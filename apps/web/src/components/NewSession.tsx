@@ -181,6 +181,7 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
                             aria-disabled={!selectable}
                             className={cx(styles['item'], !selectable && styles['missing'])}
                             data-nav
+                            data-autofocus={entry.id === agent ? '' : undefined}
                             data-testid={`agent-option-${entry.id}`}
                             onClick={() => {
                               if (!entry.installed) {

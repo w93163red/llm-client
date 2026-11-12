@@ -1,15 +1,18 @@
+import { closeSettings, openNewSessionSettings } from '../scenario.ts'
 import type { Scenario } from '../scenario.ts'
 
 export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   if (info.mode === 'mock') throw new Error('real-welcome needs a real-server run: launch with MISHU_VERIFY_MODE=real or built')
   await page.goto(`${base}?theme=light#/new`)
   await page.waitForSelector('[data-testid="new-session"]')
-  await page.waitFor('document.querySelector("[data-testid=agent-picker]").textContent.trim() !== "No agent available"')
+  await page.waitFor('document.querySelector("[data-testid=session-settings]").textContent.trim() !== "No agent available"')
   check('the welcome screen shows the Mishu name', (await page.text('[data-testid="new-session"] h1')) === 'Mishu')
   check('the draft row is selected in the sidebar', (await page.count('[data-testid="draft-row"]')) === 1)
-  check('the fake agent is the default agent', ((await page.text('[data-testid="agent-picker"]')) ?? '').includes('Fake agent'))
+  check('the fake agent is the default agent', ((await page.text('[data-testid="session-settings"]')) ?? '').includes('Fake agent'))
+  check('the agent menu is closed until the settings open', (await page.count('[role="menu"][aria-label="Agent"]')) === 0)
   check('send is disabled while the message is empty', await page.eval('document.querySelector("[data-testid=start-button]").disabled'))
 
+  await openNewSessionSettings(page)
   await page.click('[data-testid="agent-picker"]')
   await page.waitForSelector('[role="menu"][aria-label="Agent"]')
   const options = await page.eval<{ id: string; disabled: boolean; text: string }[]>(
@@ -21,5 +24,6 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   check('the fake agent is selectable', options.some((option) => option.id === 'fake' && !option.disabled), options)
   await shot('agent-menu')
   await page.click('[data-testid="agent-option-fake"]')
+  await closeSettings(page)
   await shot('welcome')
 }
