@@ -32,7 +32,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
     const fill = await page.eval<string>(style(SEARCH, 'background-color'))
     const rest = await page.eval<string>(style(SEARCH, 'box-shadow'))
     check(`${theme}: the search field has a subtle fill, not transparent`, fill !== 'rgba(0, 0, 0, 0)' && fill !== 'transparent', fill)
-    check(`${theme}: the search field is flat at rest, no inset ring`, !rest.includes('inset') && rest === 'none', rest)
+    check(`${theme}: the search field is flat at rest, no inset ring`, rest === 'none', rest)
     check(`${theme}: the search field keeps its icon and placeholder`, await page.eval<boolean>(`document.querySelector(${JSON.stringify(SEARCH)}).querySelector("svg") !== null && document.querySelector(${JSON.stringify(INPUT)}).placeholder === "Search sessions"`))
 
     const widgetFill = await page.eval<string>(style(WIDGET, 'background-color'))
