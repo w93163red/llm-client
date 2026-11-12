@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, rmSync } from 'node:fs'
+import { mkdirSync, rmSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { MARK_CLOSE, MARK_OPEN, MAX_HITS_PER_GROUP } from '@mishu/protocol'
@@ -65,7 +65,6 @@ type Rebuild = { readonly because: string | null }
 
 function openDatabase(path: string): DatabaseSync | Rebuild {
   mkdirSync(dirname(path), { recursive: true })
-  if (!existsSync(path)) removeFiles(path)
   const db = new DatabaseSync(path)
   db.exec('PRAGMA journal_mode = WAL')
   db.exec('PRAGMA synchronous = NORMAL')

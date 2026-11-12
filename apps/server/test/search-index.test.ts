@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, rmSync, writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -258,27 +258,6 @@ describe('SearchIndex', () => {
     await (await open(source)).close()
 
     expect(lists).toBe(1)
-  })
-
-  it('does not replay a stale -wal over a new search.db', async () => {
-    const old = new FakeSource()
-    old.add('a', 'A', [user('stale words')])
-    const first = await open(old)
-    copyFileSync(`${path}-wal`, join(dir, 'stale-wal'))
-    await first.close()
-    rmSync(path)
-    rmSync(`${path}-wal`, { force: true })
-    rmSync(`${path}-shm`, { force: true })
-    copyFileSync(join(dir, 'stale-wal'), `${path}-wal`)
-    expect(existsSync(path)).toBe(false)
-
-    const source = new FakeSource()
-    source.add('a', 'A', [user('fresh words')])
-    const index = await open(source)
-
-    expect(index.search('stale').groups).toEqual([])
-    expect(index.search('fresh').groups[0]?.hits.map((hit) => hit.seq)).toEqual([1])
-    await index.close()
   })
 
   it('stays silent when search.db is missing and reports one problem when it cannot be used', async () => {
