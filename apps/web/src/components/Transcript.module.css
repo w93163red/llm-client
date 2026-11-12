@@ -10,5 +10,10 @@
 .proc { display: flex; flex-direction: column; gap: 4px; margin: 16px 0 12px; }
 .error { margin: 12px 0; padding: 10px 14px; border-radius: var(--r-lg); background: var(--error-tertiary); color: var(--error); font-size: 13px; line-height: 20px; }
 .error strong { font-weight: 600; }
+.notice { margin: 8px 0 0; padding: 0 14px; color: var(--label-tertiary); font-size: 12px; line-height: 18px; }
+.errorAction { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; font-size: 12px; line-height: 18px; }
+.errorButton { flex: none; padding: 4px 10px; border-radius: var(--r-md); border: .5px solid currentColor; background: transparent; color: inherit; font: inherit; font-weight: 500; cursor: pointer; }
+.errorButton:hover { background: var(--hover-danger); }
+.errorButton:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .jumped { animation: jumped 1.6s ease-out; border-radius: var(--r-md); }
 @keyframes jumped { 0%, 40% { background: var(--hover-accent); } 100% { background: transparent; } }

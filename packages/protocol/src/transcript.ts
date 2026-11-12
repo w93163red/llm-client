@@ -41,6 +41,7 @@ export type RunStatus = z.infer<typeof RunStatus>
 export const RetryHint = z.discriminatedUnion('action', [
   z.object({ action: z.literal('restart') }),
   z.object({ action: z.literal('pick-folder'), missingPaths: z.array(z.string().min(1)).min(1) }),
+  z.object({ action: z.literal('pick-model') }),
 ])
 export type RetryHint = z.infer<typeof RetryHint>
 
@@ -109,6 +110,8 @@ export const TranscriptEvent = z.discriminatedUnion('kind', [
     message: z.string(),
     source: z.enum(['prompt', 'agent', 'app']),
     retry: RetryHint.optional(),
+    messageId: z.string().min(1).optional(),
+    notices: z.array(z.string().min(1)).optional(),
   }),
 ])
 export type TranscriptEvent = z.infer<typeof TranscriptEvent>

@@ -1,6 +1,7 @@
 import type { ConfigChoice, PermissionOptionKind, SessionView } from '@mishu/protocol'
 import type { ReviewLogEntry } from '../api/skill-review.ts'
 import { promptOutcome } from '../attachments/outcome.ts'
+import { requestModelPicker } from '../lib/model-picker.ts'
 import type { ConversationState } from '../conversation/reducer.ts'
 import { ApprovalCard } from './ApprovalCard.tsx'
 import { Composer } from './Composer.tsx'
@@ -26,9 +27,20 @@ export interface ConversationProps {
 export function Conversation({ session, state, now, childOf, reviews, onOpenShells, onSend, onStop, onConfig, onAnswer, jump }: ConversationProps) {
   const permission = state.permissions[0]
   const tool = permission?.toolCallId == null ? undefined : state.blocks.find((block) => block.type === 'tool' && block.toolCallId === permission.toolCallId)
+  const canPickModel = onConfig !== undefined && session.configOptions?.some((option) => option.category === 'model') === true
   return (
     <>
-      <Transcript state={state} sessionId={session.id} agent={session.agent} now={now} childOf={childOf} reviews={reviews} onOpenShells={onOpenShells} jump={jump} />
+      <Transcript
+        state={state}
+        sessionId={session.id}
+        agent={session.agent}
+        now={now}
+        childOf={childOf}
+        reviews={reviews}
+        onOpenShells={onOpenShells}
+        onPickModel={canPickModel ? requestModelPicker : undefined}
+        jump={jump}
+      />
       <div className={styles['foot']}>
         <div className={styles['fade']} />
         <div className={styles['inner']}>

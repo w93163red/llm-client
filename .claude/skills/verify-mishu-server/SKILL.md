@@ -64,6 +64,10 @@ The features cover: sessions, prompt streaming, permissions, SSE resume, agents 
 
 `$S/agent-config.sh` drives the config options end to end (stored options, the confirmed value, restore in the agent's order after a restart, defaults, the effort carrying between agents, the mode). Launch with `MISHU_DEV_FAKE_CODEX=1 MISHU_DEV_FAKE_MODES=1`; read `features/agent-config.md`.
 
+## Codex failures and request size
+
+`$S/codex-failure.sh` drives the fake Codex through a token-limit failure and checks the single error event, its notice and hint, and the replay after a restart (launch with `MISHU_DEV_FAKE_CODEX=1`; read `features/codex-failure.md`). `node $S/codex-request-size.ts` counts the tokens of a real Codex request without spending quota (read `features/codex-request-size.md`).
+
 ## Real Codex
 
 `$S/real-codex.sh` drives the real Codex adapter through the API: pong, strict mode with Allow once and Reject, a model that survives a restart, and Codex as the child of a handoff. It spends the user's Codex quota (about five turns), so it refuses to start unless `MISHU_REAL_CODEX=1` is set, and nothing else in this skill, the release gate or CI sets it. `MISHU_DEV_FAKE_CODEX=1` at launch plus `MISHU_CODEX_TARGET=fake` runs the same checks against the codex profile of the fake agent. Read `features/real-codex.md` first.

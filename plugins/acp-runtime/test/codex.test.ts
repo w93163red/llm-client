@@ -110,6 +110,30 @@ describe('Codex profile of the fake agent', () => {
 
     expect(runtime.sessions.events(id).filter((e) => e.kind === 'error')).toMatchObject([{ message: 'rate limit reached', source: 'agent' }])
   })
+
+  it('shows a Codex tokens-per-minute failure once, with the transport warning as a notice and a way to pick another model', async () => {
+    const runtime = await start()
+    const { id } = await runtime.sessions.create({ agent: 'codex', cwd: work })
+
+    await (await runtime.sessions.prompt(id, 'ratelimit')).done
+
+    const reported =
+      'rate limit exceeded: Request too large for gpt-6.1-sol in organization org-PLACEHOLDER on tokens per min (TPM): Limit 10000, Requested 18451. The input or output tokens must be reduced in order to run successfully.'
+    const events = runtime.sessions.events(id)
+    expect(events.filter((e) => e.kind === 'error')).toMatchObject([
+      {
+        message: reported,
+        source: 'agent',
+        messageId: 'message-1',
+        notices: ['Falling back from WebSockets to HTTPS transport.'],
+        retry: { action: 'pick-model' },
+      },
+    ])
+    expect(events.filter((e) => e.kind === 'assistant')).toMatchObject([
+      { messageId: 'message-1', text: `Warning: Falling back from WebSockets to HTTPS transport. ${reported}\n\n${reported}\n\n` },
+    ])
+    expect(events.at(-1)).toMatchObject({ kind: 'status', status: { state: 'idle', stopReason: 'end_turn' } })
+  })
 })
 
 describe('Codex across a restart', () => {

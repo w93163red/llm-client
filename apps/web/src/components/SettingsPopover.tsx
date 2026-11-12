@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
 import { cx } from '../lib/cx.ts'
+import { useModelPickerRequest } from '../lib/model-picker.ts'
 import styles from './SettingsPopover.module.css'
 
 export interface SettingsNav {
@@ -17,12 +18,13 @@ export interface SettingsPopoverProps {
   readonly popoverTestId: string
   readonly placement: 'above' | 'below'
   readonly disabled?: boolean
+  readonly modelPage?: string
   readonly children: (nav: SettingsNav) => ReactNode
 }
 
 const NAV = '[data-nav]:not(:disabled)'
 
-export function SettingsPopover({ trigger, triggerTestId, triggerLabel, triggerTitle, popoverTestId, placement, disabled = false, children }: SettingsPopoverProps) {
+export function SettingsPopover({ trigger, triggerTestId, triggerLabel, triggerTitle, popoverTestId, placement, disabled = false, modelPage, children }: SettingsPopoverProps) {
   const [open, setOpen] = useState(false)
   const [page, setPage] = useState<string | null>(null)
   const root = useRef<HTMLDivElement>(null)
@@ -43,6 +45,12 @@ export function SettingsPopover({ trigger, triggerTestId, triggerLabel, triggerT
     cameFrom.current = page
     setPage(null)
   }
+
+  useModelPickerRequest(modelPage !== undefined && !disabled, () => {
+    cameFrom.current = null
+    setOpen(true)
+    setPage(modelPage ?? null)
+  })
 
   useEffect(() => {
     if (!open) return undefined

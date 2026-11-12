@@ -70,7 +70,46 @@ describe('assistant messages', () => {
     expect(drafts).toEqual([{ kind: 'assistant.delta', messageId: 'm1', text: 'rate limit reached' }])
     expect(mapper.endTurn()).toEqual([
       { kind: 'assistant', messageId: 'm1', text: 'rate limit reached' },
-      { kind: 'error', message: 'rate limit reached', source: 'agent' },
+      { kind: 'error', message: 'rate limit reached', source: 'agent', messageId: 'm1' },
+    ])
+  })
+
+  it('reports the failure once when Codex sends the warning and the error as two idless chunks', () => {
+    const mapper = new UpdateMapper()
+    const error = 'rate limit exceeded: Request too large for gpt-6.1-sol in organization org-PLACEHOLDER on tokens per min (TPM): Limit 10000, Requested 18451.'
+    run(mapper, [
+      { sessionUpdate: 'session_info_update', _meta: { codex: { threadStatus: { type: 'systemError' } } } },
+      chunk(null, `Warning: Falling back from WebSockets to HTTPS transport. ${error}\n\n`),
+      chunk(null, `${error}\n\n`),
+    ])
+    expect(mapper.endTurn()).toEqual([
+      { kind: 'assistant', messageId: 'message-1', text: `Warning: Falling back from WebSockets to HTTPS transport. ${error}\n\n${error}\n\n` },
+      {
+        kind: 'error',
+        message: error,
+        source: 'agent',
+        messageId: 'message-1',
+        notices: ['Falling back from WebSockets to HTTPS transport.'],
+        retry: { action: 'pick-model' },
+      },
+    ])
+  })
+
+  it('reports a systemError flag that arrives after the text just the same', () => {
+    const mapper = new UpdateMapper()
+    run(mapper, [
+      chunk('m1', 'Request too large for gpt-x on tokens per min (TPM): Limit 10, Requested 20.'),
+      { sessionUpdate: 'session_info_update', _meta: { codex: { threadStatus: { type: 'systemError' } } } },
+    ])
+    expect(mapper.endTurn()).toEqual([
+      { kind: 'assistant', messageId: 'm1', text: 'Request too large for gpt-x on tokens per min (TPM): Limit 10, Requested 20.' },
+      {
+        kind: 'error',
+        message: 'Request too large for gpt-x on tokens per min (TPM): Limit 10, Requested 20.',
+        source: 'agent',
+        messageId: 'm1',
+        retry: { action: 'pick-model' },
+      },
     ])
   })
 

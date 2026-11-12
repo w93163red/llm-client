@@ -109,6 +109,7 @@ export function ConfigSettings({ options, onChange, onFailure }: ConfigSettingsP
 
   if (options.length === 0) return null
   const summary = settingsSummary(options)
+  const model = options.find((option) => option.category === 'model' && option.type === 'select')
   return (
     <SettingsPopover
       trigger={<><SlidersHorizontal /><span className={styles['summary']}>{summary}</span></>}
@@ -118,6 +119,7 @@ export function ConfigSettings({ options, onChange, onFailure }: ConfigSettingsP
       popoverTestId="config-popover"
       placement="above"
       disabled={onChange === undefined}
+      {...(model === undefined ? {} : { modelPage: model.id })}
     >
       {(nav) => {
         const open = options.find((option) => option.id === nav.page)

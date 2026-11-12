@@ -1950,3 +1950,69 @@ Branch `folder-picker`, cut from main at 1124903. The user asked for a way to br
 - Choosing and cancelling in the real native panel are not clicked (that needs an Accessibility grant). The panel's opening is proved with CoreGraphics, and the answers by Go tests with a faked dialog. The `path != ""` line in the Wails adapter has no unit test because it needs a live Wails app.
 - The in-page browser lists at most 2000 folders and says so. A folder with more needs the path typed.
 - The in-page browser starts at the home folder, as the brief asked, not at the typed folder.
+## Codex-errors workstream
+
+Task F4 of phase 3. The user ran a real Codex session around 13:56 and sent "test". The transcript showed one rate-limit error 3 to 4 times, mixed with "Warning: Falling back from WebSockets to HTTPS transport."
+
+### Evidence
+
+The session is `170c5075...` in the dev data dir `~/.mishu/sessions/`. Its event file holds, in order (the organization id is replaced by `org-PLACEHOLDER` here and everywhere):
+
+| seq | event |
+|---|---|
+| 4 | `assistant.delta`, id `message-1`: `Warning: Falling back from WebSockets to HTTPS transport. rate limit exceeded: Request too large for gpt-6.1-sol in organization org-PLACEHOLDER on tokens per min (TPM): Limit 10000, Requested 18451. ...` |
+| 5 | `assistant.delta`, id `message-1`, 11 s later: the same error text without the warning |
+| 7 | `assistant`, `message-1`: both chunks joined, so the error twice |
+| 8 | `error`, source `agent`: the whole text of seq 7 again, so the error twice more |
+| 9 | `status` idle, `end_turn` |
+
+### Decisions
+
+| ID | Decision | Why | Rejected |
+|---|---|---|---|
+| E1 | The repeats have two causes. (a) codex-acp 2.6.0 sends the failure as text twice: `createWarningEvent` writes `Warning: <message>\n\n`, and the transport warning's message already contains the underlying error; the final error follows as its own chunk. Neither chunk has a message id, so the mapper joined them. (b) `UpdateMapper.#closeMessage` copied the whole assistant text into an `error` event, so the web showed the assistant message and the error row. Rendered: 2 copies in the message, 2 in the error row. | Read from the event file and `node_modules/@agentclientprotocol/codex-acp/dist/index.js` (the `createWarningEvent` and the `createAgentTextMessageChunk` of the final error). A fake-agent profile, prompt `ratelimit`, reproduces the same event file shape (red test first). | Dedupe in the page only: the stored events would keep the repeats, and the delegation code reads `error.message`. |
+| E2 | A new pure function `describeFailure(text)` (`plugins/acp-runtime/src/failure.ts`) splits the text into paragraphs, drops repeated ones, takes `Warning: ` paragraphs apart and removes from each warning the error it repeated. What is left of a warning is a notice. The error event carries `message` (the error once), `messageId` (the assistant message it quotes), `notices` and, for a token limit, `retry: {action: 'pick-model'}`. | The agent's text stays in the log as one `assistant` event, so replay dedupe (`knownHistory`) and history are unchanged. Nothing is deleted from storage. | Dropping the assistant event: `session/load` could replay the text as a new message. |
+| E3 | The reducer replaces the assistant block named by `error.messageId` with the error block, in place. Without a `messageId` it appends, as before. `ErrorBlock` gains `notices` and `pickModel`. | One row per failure. The live stream still shows the raw text until the message closes, then the row replaces it. | Hiding the message with CSS. |
+| E4 | The error row shows each notice as a grey line above it (`notice-row`) and, when `pickModel` is set, a hint and a Choose another model button (`error-pick-model`). A token limit is `/request too large\|tokens per min\|\bTPM\b/i`. `RetryHint` gains `{action: 'pick-model'}`. | The user asked to see the error as an error and be told what to do. `RetryHint` already holds the actions an error can offer (`restart`, `pick-folder`), so this is one more case. | A new event kind. |
+| E5 | The button calls `requestModelPicker()` (`apps/web/src/lib/model-picker.ts`), which dispatches the window event `mishu:open-model-picker`. A control that owns the model option calls `useModelPickerRequest(enabled, open)`. `Conversation` passes the callback only when the session has a model option. `SettingsPopover` (the composer settings control that replaced the chips) listens when `ConfigSettings` gives it a `modelPage`, and opens on the model list. | The composer settings control is being rebuilt by another owner. An event keeps this task from depending on the chip's internals. The settings control must call the hook and open at the model option. | A prop threaded through Composer. |
+
+### Prior art
+
+- Zed, `crates/agent_ui/src/conversation_view.rs` (read through `gh api`): one `thread_error: Option<ThreadError>` slot per thread, an enum with `RateLimitExceeded`, `PromptTooLarge`, `ServerOverloaded`, `AuthenticationRequired`, rendered as one callout and cleared on the next prompt. Borrowed: one typed slot per failure and a category that decides the text and action. Mishu keeps a list of rows, but one row per failure.
+- Codex TUI, `codex-rs/tui/src/chatwidget.rs` (WebFetch): a warning and an error are separate history cells (`add_warning_message`, `add_error_message`), and the reconnect/retry state is a status header (`restore_retry_status_header_if_present`), not a history cell. Borrowed: the warning is not part of the error text.
+- codex-acp 2.6.0 `dist/index.js`: with a client that supports typed session failures (the AIR client), `createSessionFailureUpdate` sends structured failures. A plain client gets the text chunks. Mishu is a plain client, so it classifies the text itself.
+
+### Request size
+
+Measured with `.claude/skills/verify-mishu-server/scripts/codex-request-size.ts`: the real adapter (codex-acp 2.6.0 through `npx`, Codex 0.167) behind Mishu, `CODEX_HOME` pointing to a copy of the user's config with a local capture server as the model provider. The server refuses every request, so no model runs. The body is counted with `o200k_base` (js-tiktoken).
+
+| Setup | Tokens |
+|---|---|
+| Mishu, the user's Codex setup, agent comms on | 18054 |
+| the same, agent comms off | 18043 |
+| Mishu, empty Codex setup, agent comms off | 13470 |
+| the real error said | 18451 |
+| the four comms tool declarations alone | 543 |
+
+Parts of the first row: tool declarations 5936 (Codex's own), skills list 5172 (68 skills of the user, 670 with an empty setup), Codex base instructions 4387, multi-agent notes 633, environment 479, permissions 248, collaboration mode 201, AGENTS.md 123.
+
+| ID | Decision | Why | Rejected |
+|---|---|---|---|
+| E6 | No reduction of Mishu's MCP tools. | Codex 0.167 defers MCP tools in its `exec` tool, so the four comms tools were not in the request at all (`/mcp` showed `mishu-agent-comms: 4 tools` connected, and the body held none of their names). With and without comms the totals differ by 11 tokens, which is the cwd path and ids. Inlined they would cost 543 tokens, 3 percent. An empty setup is already 13470, over a 10000 limit. The request is Codex's own prompt and the user's 68 skills. | Comms tools only when another agent is reachable: saves nothing today. |
+| E7 | A real Codex turn was run once, through the web server with the default model, to see the real event order. It succeeded (`Ready.`, context 20336 of 475000), so the account accepted a request that the 10000 limit refused earlier, and the real TPM error could not be reproduced. The fake profile carries the recorded sequence. | One turn, as ordered. | A second turn. |
+
+### Log
+
+| Unit | Result |
+|---|---|
+| Reproduction | The new test in `codex.test.ts` failed with the whole text (both chunks) as the error message, the same shape as the real file. |
+| Fix | `failure.ts`, the mapper, protocol (`RetryHint`, error `messageId` and `notices`), reducer, Transcript, model-picker event. Unit tests: `failure.test.ts` (5), mapper (3 new), `codex.test.ts` (1 new), reducer (3 new), `rate-limit-error.test.tsx` (3). |
+| verify-mishu-web | `codex-rate-limit` passes in a real run with the fake Codex: one error row, the limit once, one notice, the button opens the settings popover on the model list, two Escapes close it, reload shows the same. Screenshots light, dark and with the menu open were read. |
+| verify-mishu-server | `codex-failure.sh` 10 checks pass, including replay after a restart. `codex-request-size.ts` produced the table above. |
+| Break by hand | `breaks-codex-errors.ts`: 8 of 8 caught (a first run left the repeated-error break green, because the test's input only had one non-warning paragraph; it was pointed at the test with the repeated paragraph). |
+
+### Not done
+
+- A session recorded before this change keeps its old events and still shows the repeated text.
+- The real TPM error could not be reproduced against the account (see E7).
+- The new-session screen has no transcript, so the event has no sender there.
