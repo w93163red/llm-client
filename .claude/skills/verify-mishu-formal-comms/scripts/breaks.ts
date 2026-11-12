@@ -73,8 +73,8 @@ const BREAKS: readonly Break[] = [
   {
     name: 'a child closed inside the process gets the restart text',
     file: COMMS,
-    from: "      if (start === 'restarted' && child.status === 'closed') await",
-    to: "      if (child.status === 'closed') await",
+    from: "      if (this.#sessions.events(child.id).some((e) => e.kind === 'user')) await this.#adoptOnLiveInstance(child.id)\n",
+    to: "      if (child.status === 'closed') await this.#settleDelegation(child, 'restart')\n      else if (this.#sessions.events(child.id).some((e) => e.kind === 'user')) await this.#adoptOnLiveInstance(child.id)\n",
     guard: { test: COMMS_TEST, name: 'closed while agent comms was disabled' },
   },
   {
@@ -87,8 +87,8 @@ const BREAKS: readonly Break[] = [
   {
     name: 'a failed comms write keeps its user event in the transcript',
     file: STORE,
-    from: '      this.#publish(id, entry, [...committed, ...later])\n',
-    to: '      this.#publish(id, entry, [...added, ...later])\n',
+    from: '      this.#publish(entry, [...committed, ...later])\n',
+    to: '      this.#publish(entry, [...added, ...later])\n',
     guard: { test: RUNTIME_TEST, name: 'keeps the unsaved user event out' },
   },
   {
