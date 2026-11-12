@@ -204,7 +204,7 @@ export class SessionService {
     this.#live.set(id, live)
     this.#attach(id, live, adapter, created.sessionId)
     if (request.agentMode) await this.#chooseMode(id, live, adapter, created.sessionId, request.agentMode)
-    await this.#applyDefaults(id, live, adapter, created.sessionId, request.agent)
+    await this.#applyDefaultsQuietly(id, live, adapter, created.sessionId, request.agent)
     this.#transition(live, 'open')
     return this.#view(session)
   }
@@ -500,11 +500,11 @@ export class SessionService {
     const session = this.#store.get(id)
     if (!session) return
     if (update.sessionUpdate === 'config_option_update') {
-      this.#adopt(id, live, withOptions(live.reported, fromAgent(update.configOptions)))
+      this.#saveReportedOptions(id, live, withOptions(live.reported, fromAgent(update.configOptions)))
       return
     }
     if (update.sessionUpdate === 'current_mode_update') {
-      this.#adopt(id, live, withMode(live.reported, update.currentModeId))
+      this.#saveReportedOptions(id, live, withMode(live.reported, update.currentModeId))
       return
     }
     const drafts = live.mapper.map(update).filter((draft) => !(draft.kind === 'title' && session.titleLocked))
@@ -614,7 +614,7 @@ export class SessionService {
   async #renew(id: string, live: Live, adapter: Adapter, session: Session, mcpServers: McpServer[]): Promise<string> {
     const created = await this.#call(() => adapter.agent.request(methods.agent.session.new, { cwd: session.cwd, mcpServers }))
     this.#update(id, { agentSessionId: created.sessionId })
-    this.#adopt(id, live, reported(created))
+    this.#saveReportedOptions(id, live, reported(created))
     this.#attach(id, live, adapter, created.sessionId)
     return created.sessionId
   }
@@ -625,7 +625,7 @@ export class SessionService {
     live.mapper.startReplay(knownHistory(events))
     this.#attach(id, live, adapter, agentSessionId)
     try {
-      this.#adopt(id, live, reported(await adapter.agent.request(methods.agent.session.load, { sessionId: agentSessionId, cwd: session.cwd, mcpServers })))
+      this.#saveReportedOptions(id, live, reported(await adapter.agent.request(methods.agent.session.load, { sessionId: agentSessionId, cwd: session.cwd, mcpServers })))
     } catch (error) {
       live.adapter = null
       live.detach?.()
@@ -662,9 +662,7 @@ export class SessionService {
     this.#append(id, problems.map((problem) => ({ kind: 'error', message: `could not restore ${problem}`, source: 'agent' })))
   }
 
-  // Unlike a restore, a value the agent does not offer is skipped without a word: the chip then shows
-  // the agent's own default.
-  async #applyDefaults(id: string, live: Live, adapter: Adapter, agentSessionId: string, agent: AgentId): Promise<void> {
+  async #applyDefaultsQuietly(id: string, live: Live, adapter: Adapter, agentSessionId: string, agent: AgentId): Promise<void> {
     if (this.#defaults === undefined) return
     const wants: Wants = new Map(
       view(live.reported).flatMap((option): [string, ConfigChoice[]][] => {
@@ -691,7 +689,7 @@ export class SessionService {
   async #applyOption(id: string, live: Live, adapter: Adapter, agentSessionId: string, option: ConfigOption, choice: ConfigChoice): Promise<ConfigOption[]> {
     if (option.source === 'session-mode') {
       await this.#call(() => adapter.agent.request(methods.agent.session.setMode, { sessionId: agentSessionId, modeId: String(choice) }))
-      this.#adopt(id, live, withMode(live.reported, String(choice)))
+      this.#saveReportedOptions(id, live, withMode(live.reported, String(choice)))
     } else {
       const response = await this.#call(() =>
         adapter.agent.request(
@@ -699,30 +697,26 @@ export class SessionService {
           typeof choice === 'boolean' ? { sessionId: agentSessionId, configId: option.id, type: 'boolean', value: choice } : { sessionId: agentSessionId, configId: option.id, value: choice },
         ),
       )
-      this.#adopt(id, live, withOptions(live.reported, fromAgent(response.configOptions)))
+      this.#saveReportedOptions(id, live, withOptions(live.reported, fromAgent(response.configOptions)))
     }
     return view(live.reported)
   }
 
-  // Never written to session.config, so a mode the agent leaves by itself (plan mode ending) is not
-  // forced back after the next load.
-  #adopt(id: string, live: Live, next: Reported): void {
+  #saveReportedOptions(id: string, live: Live, next: Reported): void {
     live.reported = next
     const session = this.#store.get(id)
     const options = view(next)
     if (session && JSON.stringify(session.configOptions) !== JSON.stringify(options)) this.#store.save({ ...session, configOptions: options })
   }
 
-  // The agent may move a saved option with a change (a new model resets its effort), so a user change
-  // also refreshes the options already saved.
-  #confirm(id: string, options: readonly ConfigOption[], touched: readonly string[], refreshSaved: boolean): void {
+  #confirm(id: string, options: readonly ConfigOption[], touched: readonly string[], refreshOtherSavedOptions: boolean): void {
     const session = this.#store.get(id)
     if (!session) return
     const config = { ...session.config }
     let agentMode = session.agentMode
     for (const option of options) {
       if (touched.includes(option.id) && option.category === 'mode' && !(option.id in config)) agentMode = String(option.currentValue)
-      else if (touched.includes(option.id) || (refreshSaved && option.id in config)) config[option.id] = option.currentValue
+      else if (touched.includes(option.id) || (refreshOtherSavedOptions && option.id in config)) config[option.id] = option.currentValue
     }
     this.#update(id, { config, ...(agentMode === undefined ? {} : { agentMode }) })
   }

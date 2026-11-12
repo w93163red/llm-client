@@ -10,11 +10,8 @@ const Stored = z.object({
 })
 type Stored = z.infer<typeof Stored>
 
-// A mode is a permission level, so a new session never inherits one.
 const NEVER_INHERITED: ReadonlySet<string> = new Set(['mode'])
-// An effort chosen for one agent is offered to the others, since the values (low, high) are shared
-// even when the option ids differ. Models are not: a model id means nothing to another agent.
-const CARRIED: ReadonlySet<string> = new Set(['thought_level'])
+const SHARED_ACROSS_AGENTS: ReadonlySet<string> = new Set(['thought_level'])
 
 export class AgentDefaults {
   readonly #path: string
@@ -37,7 +34,7 @@ export class AgentDefaults {
 
   candidates(agent: AgentId, key: string): ConfigChoice[] {
     if (NEVER_INHERITED.has(key)) return []
-    const wanted = [CARRIED.has(key) ? this.#stored.carry[key] : undefined, this.#stored.agents[agent]?.[key]]
+    const wanted = [SHARED_ACROSS_AGENTS.has(key) ? this.#stored.carry[key] : undefined, this.#stored.agents[agent]?.[key]]
     return wanted.filter((choice): choice is ConfigChoice => choice !== undefined).filter((choice, index, all) => all.indexOf(choice) === index)
   }
 
@@ -46,7 +43,7 @@ export class AgentDefaults {
     const { agents, carry } = this.#stored
     this.#stored = {
       agents: { ...agents, [agent]: { ...agents[agent], [key]: choice } },
-      carry: CARRIED.has(key) ? { ...carry, [key]: choice } : carry,
+      carry: SHARED_ACROSS_AGENTS.has(key) ? { ...carry, [key]: choice } : carry,
     }
     const snapshot = JSON.stringify(this.#stored)
     this.#queue = this.#queue.then(() => writeFile(this.#path, snapshot)).catch((error: unknown) => {

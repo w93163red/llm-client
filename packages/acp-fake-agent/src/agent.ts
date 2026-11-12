@@ -33,9 +33,7 @@ const FORK_CAPABILITY = { fork: {} } as SessionCapabilities
 const MODELS = ['fake-fast', 'fake-smart'] as const
 const DEFAULT_MODEL = 'fake-fast'
 
-// The effort values follow the model, as they do in the real agents, so a restore that sets the
-// effort before the model asks for a value the agent does not offer yet.
-const EFFORTS: Record<(typeof MODELS)[number], readonly string[]> = {
+const EFFORTS_BY_MODEL: Record<(typeof MODELS)[number], readonly string[]> = {
   'fake-fast': ['low', 'medium'],
   'fake-smart': ['low', 'medium', 'high', 'max'],
 }
@@ -121,7 +119,7 @@ function modelOption(current: string): SessionConfigOption {
 }
 
 function effortValues(model: string): readonly string[] {
-  return isModel(model) ? EFFORTS[model] : EFFORTS[DEFAULT_MODEL]
+  return isModel(model) ? EFFORTS_BY_MODEL[model] : EFFORTS_BY_MODEL[DEFAULT_MODEL]
 }
 
 function effortOption(id: string, model: string, current: string): SessionConfigOption {
@@ -178,8 +176,6 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     return session.effort !== undefined && effortValues(session.model).includes(session.effort) ? session.effort : DEFAULT_EFFORT
   }
 
-  // Codex puts the mode first and keeps its own id for the effort; the other profiles use a
-  // different effort id, so a client that looks the effort up by its id alone misses one of them.
   function configOptions(session: Stored): SessionConfigOption[] {
     const model = modelOption(session.model)
     const effort = effortOption(effortId, session.model, currentEffort(session))

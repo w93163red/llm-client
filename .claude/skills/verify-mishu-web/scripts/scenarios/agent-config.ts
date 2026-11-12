@@ -20,10 +20,7 @@ async function ask(page: Page, text: string): Promise<string> {
 
 const isOn = (page: Page, id: string) => page.eval<boolean>(`document.querySelector(${JSON.stringify(chip(id))}).getAttribute('aria-checked') === 'true'`)
 
-// The server keeps the last confirmed choices of each agent for the whole launch, so a second run would
-// start from the first run's choices. Setting the baseline through the chips makes the run repeatable.
-// Choosing the value a chip already shows saves nothing, so each effort is set to Low first.
-async function resetDefaults(page: Page, base: string, workspace: string): Promise<void> {
+async function setRememberedChoicesToBaseline(page: Page, base: string, workspace: string): Promise<void> {
   const open = async (agent: string) => {
     await page.goto(`${base}?theme=light#/new`)
     await startSessionFromWelcome({ page, message: 'settings', folder: workspace, agent })
@@ -51,7 +48,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   const codexIsFake = await page.eval<boolean>('fetch("/api/agents").then((r) => r.json()).then((b) => b.agents.find((a) => a.id === "codex")?.env?.MISHU_FAKE_PROFILE === "codex")')
   if (!codexIsFake) throw new Error('agent-config needs the fake Codex profile: launch with MISHU_DEV_FAKE_CODEX=1')
 
-  await resetDefaults(page, base, info.workspace)
+  await setRememberedChoicesToBaseline(page, base, info.workspace)
 
   await page.goto(`${base}?theme=light#/new`)
   await startSessionFromWelcome({ page, message: 'settings', folder: info.workspace, agent: 'fake' })

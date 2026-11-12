@@ -50,7 +50,7 @@ const SINGLE_CATEGORIES: ReadonlySet<string> = new Set(['mode', 'model', 'though
 
 // Defaults are keyed by category for the three single-selector categories so that agents which name
 // the same thing differently (effort, reasoning_effort) share a key. The other categories can hold
-// several options at once (claude has two model_config options), so those stay keyed by id.
+// several options at once (claude has two model_config options).
 export function defaultKey(option: ConfigOption): string {
   return option.category !== undefined && SINGLE_CATEGORIES.has(option.category) ? option.category : option.id
 }
