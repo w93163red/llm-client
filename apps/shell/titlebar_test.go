@@ -75,7 +75,7 @@ func TestASecondDoubleClickRestoresTheFrameTheUserHad(t *testing.T) {
 }
 
 func TestAProgramThatRefitsTheZoomedWindowDoesNotStopTheRestore(t *testing.T) {
-	win := &fakeFrameWindow{current: userFrame, afterZoom: []frame{standardFrame, standardFrame, refitFrame}}
+	win := &fakeFrameWindow{current: userFrame, afterZoom: []frame{standardFrame, {0, 30, 2786, 1120}, {0, 30, 2786, 1105}, refitFrame}}
 	bar := newTitlebar(win, "Maximize")
 
 	bar.DoubleClick()
