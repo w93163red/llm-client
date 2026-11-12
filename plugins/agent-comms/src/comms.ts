@@ -108,14 +108,15 @@ export class Comms {
     const onProblem = options.onProblem ?? ((message: string) => { console.error(message) })
     const queue = await MessageQueue.open(join(options.dataDir, 'comms', 'messages.jsonl'), { clock: () => new Date(clock()).toISOString(), onProblem })
     const comms = new Comms(options, queue)
-    await comms.#recover()
+    await comms.#settleAgainstTranscripts()
+    comms.#startPumping()
     return comms
   }
 
   dispose(): Promise<void> {
     this.#disposed = true
     this.#stopStatus()
-    return this.#queue.close()
+    return this.#queue.stopWriting()
   }
 
   flush(): Promise<void> {
@@ -251,9 +252,7 @@ export class Comms {
     return queued
   }
 
-  // Order matters: every waiting message is settled against the transcripts before anything is pumped, or a
-  // message whose user event survived the crash would be prompted a second time.
-  async #recover(): Promise<void> {
+  async #settleAgainstTranscripts(): Promise<void> {
     await this.#queue.compact((key) => {
       const child = this.#sessions.get(key.slice('result:'.length))
       return child?.delegation !== undefined && child.delegation.endedAt === undefined
@@ -267,12 +266,15 @@ export class Comms {
     for (const child of interrupted) this.#sessions.endDelegation(child.id)
     for (const message of this.#queue.waiting()) {
       if (!this.#sessions.get(message.to)) {
-        void this.#queue.markFailed(message.id, RECEIVER_GONE)
+        void this.#queue.markFailedDurably(message.id, RECEIVER_GONE)
         continue
       }
       const event = this.#sessions.events(message.to).find((e) => e.kind === 'user' && e.commsId === message.id)
       if (event) this.#queue.markDelivered(message.id, event.ts)
     }
+  }
+
+  #startPumping(): void {
     this.#stopStatus = this.#sessions.onStatus((id, status) => {
       this.#queue.refresh(id, status)
       void this.#pump(id)
@@ -291,9 +293,7 @@ export class Comms {
       const offer = await this.#sessions.promptIfIdle(to, frameMessage(message, this.#sessions.get(message.from)), message.id)
       if (offer.kind === 'started') this.#queue.markDelivered(message.id)
     } catch (error) {
-      // The next message waits for this record: a crash that kept a later delivery but lost the failure would
-      // otherwise bring this message back after the later one.
-      await this.#queue.markFailed(message.id, error instanceof Error ? error.message : String(error))
+      await this.#queue.markFailedDurably(message.id, error instanceof Error ? error.message : String(error))
     } finally {
       this.#delivering.delete(to)
     }

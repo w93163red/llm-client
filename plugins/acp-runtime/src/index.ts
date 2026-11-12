@@ -23,8 +23,7 @@ export interface AcpRuntimeOptions {
   readonly env?: NodeJS.ProcessEnv
 }
 
-// Verification only: lets a check kill the server in the one window a durable comms delivery must survive.
-function failpoints(env: NodeJS.ProcessEnv): Pick<SessionServiceOptions, 'beforeCommsPrompt'> {
+function devKillBeforeCommsPrompt(env: NodeJS.ProcessEnv): Pick<SessionServiceOptions, 'beforeCommsPrompt'> {
   if (env['MISHU_DEV_FAILPOINT'] !== 'comms-before-prompt') return {}
   return {
     beforeCommsPrompt: () => {
@@ -41,7 +40,7 @@ export function acpRuntime({ dataDir, env = process.env }: AcpRuntimeOptions): B
       const agents = await AgentRegistry.open({ dataDir, env })
       const store = await SessionStore.open({ dir: dataDir })
       const mcp = new McpServerRegistry()
-      const sessions = new SessionService({ store, agents, mcp, ...failpoints(env) })
+      const sessions = new SessionService({ store, agents, mcp, ...devKillBeforeCommsPrompt(env) })
       ctx.provide(AgentsService, agents)
       ctx.provide(SessionsService, sessions)
       ctx.provide(McpServersService, mcp)

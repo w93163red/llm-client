@@ -101,15 +101,15 @@ Files: `plugins/agent-comms/src/comms.ts`, `queue.ts`, `team.ts`, `plugins/acp-r
 |---|---|
 | `Step` | `status.ts` `LIVE_TRANSITIONS`, `nextStatus`; `sessions.ts` `SessionService.#transition` |
 | `Deliverable`, `WaitingState`, `Refreshed`, `Oldest` | `team.ts` `isDeliverable`; `queue.ts` `waitingState`, `MessageQueue.refresh`, `MessageQueue.oldestWaiting` |
-| a `PumpOn` item in `sync` | the `onStatus` listener that `Comms.#recover` installs (`refresh`, then `#pump`), and `Comms.#enqueue` |
+| a `PumpOn` item in `sync` | the `onStatus` listener that `Comms.#startPumping` installs (`refresh`, then `#pump`), and `Comms.#enqueue` |
 | `SendMessage` | `comms.ts` `Comms.sendMessage`, `Comms.#enqueue` after `await this.#queue.enqueue`, which resolves once the `sent` record is written; `queue.ts` `MessageQueue.enqueue`, `#append` |
 | `Pump`, `EnsureLive` | `comms.ts` `Comms.#pump` up to `await this.#sessions.promptIfIdle`; `sessions.ts` `SessionService.promptIfIdle` up to `await this.#ensureLive`; `#ensureLive` (join `live.opening` first, then return if `live.adapter` is set, else start `#open`); `#open` up to its first await |
-| `MessagePromptResumes`, `MessageOutcome` | `sessions.ts` `SessionService.promptIfIdle` after `await this.#ensureLive`: it yields (`{ kind: 'deferred' }`) when `live.promptsWaiting > 0`, the adapter is null or the status is not `idle` or `failed`, and otherwise `#startTurn` up to the `flush()` it waits on (`flushing`) |
+| `MessagePromptResumes`, `MessageOutcome` | `sessions.ts` `SessionService.promptIfIdle` after `await this.#ensureLive`: it yields (`{ kind: 'deferred' }`) when `live.promptsWaiting > 0`, the adapter is null or the status is not `idle` or `failed`, and otherwise `#startTurn` up to `userEventWritten`, the `flush()` that `promptIfIdle` and `#promptOnceWritten` both wait on (`flushing`) |
 | `TranscriptFlushed`, `tx` | the `SessionStore.flush()` promise resolving after the user event with `commsId` is appended to `<id>.events.jsonl` |
-| `PromptSent`, `started` | `#startTurn`'s `flush().then`: `beforeCommsPrompt`, then `session/prompt`; then `promptIfIdle` returns `started` |
-| `PumpSettles` | `comms.ts` `Comms.#pump` after its await: `markDelivered` for a started turn, nothing for a yield, `markFailed` for a throw (and `await` it: `outcome = "awaiting-log"`), then `#delivering.delete` and the next `#pump` |
+| `PromptSent`, `started` | `#promptOnceWritten` after `userEventWritten`: `beforeCommsPrompt`, then `session/prompt`; `promptIfIdle` returns `started` after the same `userEventWritten` |
+| `PumpSettles` | `comms.ts` `Comms.#pump` after its await: `markDelivered` for a started turn, nothing for a yield, `markFailedDurably` for a throw (and `await` it: `outcome = "awaiting-log"`), then `#delivering.delete` and the next `#pump` |
 | `LogWritten`, `logged`, `unlogged` | `queue.ts` `MessageQueue.#append`: the `appendFile` of a `delivered` or `failed` record completing in the write chain; for an awaited failure, `#pump` resuming after it |
-| `ServerRestarts`, `Recovered` | a SIGKILL, then `Comms.open`: `MessageQueue.open` (`readJsonlCuttingTornTail`, `#apply`), `compact`, the interrupted delegations, the settle loop (`RECEIVER_GONE`, `commsId` lookup in `SessionService.events`), the `onStatus` listener, the startup `#pump` of each receiver; `SessionService`'s constructor makes every session `closed` |
+| `ServerRestarts`, `Recovered` | a SIGKILL, then `Comms.open`: `MessageQueue.open` (`readJsonlCuttingTornTail`, `#apply`), then `#settleAgainstTranscripts` (`compact`, the interrupted delegations, the settle loop with `RECEIVER_GONE` and the `commsId` lookup in `SessionService.events`), then `#startPumping` (the `onStatus` listener, the startup `#pump` of each receiver); `SessionService`'s constructor makes every session `closed` |
 | `UserPrompts` | `server.ts` route `POST /api/sessions/:id/prompt` to `SessionService.prompt` up to `await this.#ensureLive`, which has already done `live.promptsWaiting += 1` |
 | `UserPromptResumes` | `SessionService.prompt` after `await this.#ensureLive` for the user's call: `#startTurn`, then `promptsWaiting -= 1` |
 | `OpenAttaches` | `sessions.ts` `#load` or `#renew` calling `#attach` |
@@ -131,7 +131,7 @@ Files: `plugins/agent-comms/src/comms.ts`, `queue.ts`, `team.ts`, `plugins/acp-r
 | `ChildCreateFails` | `#spawn`'s `catch` of a `SessionError` |
 | `ChildTurnEnds`, `ChildTurnFails`, `Settle` | the child's `#finishTurn` or `#failTurn`; `handoff`'s `Promise.race` continuation and `#resultOf`; `assign`'s `turn.done.then` and `await this.#enqueue` with the key `result:<childId>` |
 | `EndStamped`, `endedDisk` | `assign`'s `endDelegation` after the result is written, and the session file write it queues |
-| `ServerRestarts` | a SIGKILL, then `Comms.#recover`: each `closed` session with an unended delegation; for an assign, `MessageQueue.enqueue` with the key (ignored when the key is in the fold), then `endDelegation`. A handoff in flight is `lost`: its caller's tool call died with the server |
+| `ServerRestarts` | a SIGKILL, then `Comms.#settleAgainstTranscripts`: each `closed` session with an unended delegation; for an assign, `MessageQueue.enqueue` with the key (ignored when the key is in the fold), then `endDelegation`. A handoff in flight is `lost`: its caller's tool call died with the server |
 | `HandoffStopsWaiting` | `handoff`'s timer or abort listener; `SessionService.cancel` up to `await notify` |
 | `CancelSent` | `handoff` after `await this.#sessions.cancel`, then `await turn.done` |
 | `ChildAsksPermission`, `UserAnswersChild` | the child's `#onPermission`, `answerPermission` |

@@ -77,7 +77,7 @@ export class MessageQueue {
   readonly #keys = new Set<string>()
   #lines = 0
   #writes: Promise<void> = Promise.resolve()
-  #closed = false
+  #stopped = false
 
   private constructor(path: string, options: QueueOptions) {
     this.#path = path
@@ -113,7 +113,7 @@ export class MessageQueue {
   }
 
   async enqueue(message: NewMessage, receiver: LiveStatus | undefined): Promise<CommsMessage | undefined> {
-    if (this.#closed) throw new Error('the comms queue is closed')
+    if (this.#stopped) throw new Error('the comms queue has stopped writing')
     const { key, ...fields } = message
     if (key !== undefined) {
       if (this.#keys.has(key)) return undefined
@@ -154,7 +154,7 @@ export class MessageQueue {
     if (this.#settle(id, { state: 'delivered', deliveredAt: at })) void this.#append({ op: 'delivered', id, at })
   }
 
-  markFailed(id: string, reason: string): Promise<void> {
+  markFailedDurably(id: string, reason: string): Promise<void> {
     if (this.#settle(id, { state: 'failed', reason })) void this.#append({ op: 'failed', id, at: this.#clock(), reason })
     return this.#writes
   }
@@ -163,9 +163,8 @@ export class MessageQueue {
     return this.#writes
   }
 
-  // A closed queue writes nothing more, so the instance that replaces it is the only writer of the file.
-  close(): Promise<void> {
-    this.#closed = true
+  stopWriting(): Promise<void> {
+    this.#stopped = true
     return this.#writes
   }
 
@@ -188,7 +187,7 @@ export class MessageQueue {
   }
 
   #append(record: LogRecord): Promise<void> {
-    if (this.#closed) return Promise.resolve()
+    if (this.#stopped) return Promise.resolve()
     const written = this.#writes.then(() => appendFile(this.#path, lineOf(record)))
     this.#writes = written.catch((error: unknown) => {
       this.#onProblem(`could not write ${this.#path}: ${error instanceof Error ? error.message : String(error)}`)

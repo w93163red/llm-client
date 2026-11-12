@@ -57,7 +57,6 @@ async function crash({ sessions, comms }: Stack): Promise<void> {
   await sessions.close()
 }
 
-// A crash can lose the settle records that were still queued for the log, never an acknowledged `sent`.
 async function loseSettleRecords(dir: string, count: number, torn: boolean): Promise<void> {
   const path = join(dir, 'comms', 'messages.jsonl')
   const lines = (await readFile(path, 'utf8').catch(() => '')).split('\n').filter((line) => line !== '')

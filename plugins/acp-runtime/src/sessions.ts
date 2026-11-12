@@ -45,6 +45,10 @@ export interface Turn {
   readonly done: Promise<TurnResult>
 }
 
+interface StartedTurn extends Turn {
+  readonly userEventWritten: Promise<void>
+}
+
 export type TurnOffer = { readonly kind: 'started'; readonly turn: Turn } | { readonly kind: 'deferred' }
 
 interface PendingPermission {
@@ -186,7 +190,8 @@ export class SessionService {
     live.promptsWaiting += 1
     try {
       await this.#ensureLive(id)
-      return this.#startTurn(id, live, text, display, origin)
+      const { done } = this.#startTurn(id, live, text, display, origin)
+      return { done }
     } finally {
       live.promptsWaiting -= 1
     }
@@ -197,12 +202,12 @@ export class SessionService {
     await this.#ensureLive(id)
     const startable = live.adapter !== null && (live.status === 'idle' || live.status === 'failed')
     if (!startable || live.promptsWaiting > 0) return { kind: 'deferred' }
-    const turn = this.#startTurn(id, live, text, text, undefined, commsId)
-    if (commsId !== undefined) await this.#store.flush()
-    return { kind: 'started', turn }
+    const { done, userEventWritten } = this.#startTurn(id, live, text, text, undefined, commsId)
+    await userEventWritten
+    return { kind: 'started', turn: { done } }
   }
 
-  #startTurn(id: string, live: Live, text: string, display: string, origin?: UserOrigin, commsId?: string): Turn {
+  #startTurn(id: string, live: Live, text: string, display: string, origin?: UserOrigin, commsId?: string): StartedTurn {
     const { session } = this.#find(id)
     const adapter = live.adapter
     if (adapter === null || session.agentSessionId === undefined) throw new SessionError('conflict', 'session has no live agent')
@@ -216,15 +221,8 @@ export class SessionService {
     ])
     const agentSessionId = session.agentSessionId
     const send = () => adapter.agent.request(methods.agent.session.prompt, { sessionId: agentSessionId, prompt: [{ type: 'text', text }] })
-    // A message is final once its user event is on disk, so the agent must not see it before then: after a
-    // crash, a restart finds the event and never sends the message again.
-    const sent =
-      commsId === undefined
-        ? send()
-        : this.#store.flush().then(() => {
-            this.#beforeCommsPrompt?.(id, commsId)
-            return send()
-          })
+    const userEventWritten = commsId === undefined ? Promise.resolve() : this.#store.flush()
+    const sent = commsId === undefined ? send() : this.#promptOnceWritten(userEventWritten, id, commsId, send)
     const done = sent
       .then(
         (response): TurnResult => this.#finishTurn(id, live, response.stopReason),
@@ -235,7 +233,13 @@ export class SessionService {
       )
     this.#turns.add(done)
     void done.finally(() => this.#turns.delete(done))
-    return { done }
+    return { done, userEventWritten }
+  }
+
+  async #promptOnceWritten<T>(userEventWritten: Promise<void>, id: string, commsId: string, send: () => Promise<T>): Promise<T> {
+    await userEventWritten
+    this.#beforeCommsPrompt?.(id, commsId)
+    return send()
   }
 
   endDelegation(id: string): void {
