@@ -20,6 +20,27 @@ async function search(page: Page, query: string): Promise<void> {
   await page.waitForSelector(RESULT, 10000)
 }
 
+async function fillTranscript(page: Page): Promise<void> {
+  for (let i = 0; i < 6; i++) {
+    await sendInComposer(page, `${FILLER}${String(i)}`)
+    await page.waitFor('document.querySelector("[data-testid=working-row]") === null && document.querySelector("[data-testid=stop-button]") === null', 15000)
+  }
+}
+
+interface Results {
+  readonly sessions: string[]
+  readonly anchors: (string | null)[]
+  readonly marked: string[]
+}
+
+function resultsOf(page: Page): Promise<Results> {
+  return page.eval<Results>(`({
+    sessions: [...document.querySelectorAll(${JSON.stringify(RESULT)})].map((row) => row.dataset.sessionId),
+    anchors: [...document.querySelectorAll(${JSON.stringify(RESULT)})].map((row) => row.dataset.anchor ?? null),
+    marked: [...document.querySelectorAll(${JSON.stringify(`${RESULT} mark`)})].map((mark) => mark.textContent),
+  })`)
+}
+
 async function landing(page: Page, anchor: string): Promise<Landing> {
   await page.waitFor(`document.querySelector('[data-anchor=${JSON.stringify(anchor)}]') !== null`, 10000)
   await page.waitFor(`(() => {
@@ -49,15 +70,9 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   const longChinese = '登录页'
 
   const first = await startFakeSession({ page, base, run: info, message: `remember the ${english} deploy` })
-  for (let i = 0; i < 6; i++) {
-    await sendInComposer(page, `${FILLER}${String(i)}`)
-    await page.waitFor('document.querySelector("[data-testid=working-row]") === null && document.querySelector("[data-testid=stop-button]") === null', 15000)
-  }
+  await fillTranscript(page)
   const second = await startFakeSession({ page, base, run: info, message: `修复${longChinese}面的崩溃问题 ${tag}` })
-  for (let i = 0; i < 6; i++) {
-    await sendInComposer(page, `${FILLER}${String(i)}`)
-    await page.waitFor('document.querySelector("[data-testid=working-row]") === null && document.querySelector("[data-testid=stop-button]") === null', 15000)
-  }
+  await fillTranscript(page)
   check('the Chinese session is the open one', second.id !== first.id && (await sessionIdOf(page)) === second.id)
 
   await page.click('[data-testid="rail-search"]')
@@ -68,11 +83,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   check('Escape closes the palette', true)
 
   await search(page, english)
-  const found = await page.eval<{ sessions: string[]; anchors: (string | null)[]; marked: string[] }>(`({
-    sessions: [...document.querySelectorAll(${JSON.stringify(RESULT)})].map((row) => row.dataset.sessionId),
-    anchors: [...document.querySelectorAll(${JSON.stringify(RESULT)})].map((row) => row.dataset.anchor ?? null),
-    marked: [...document.querySelectorAll(${JSON.stringify(`${RESULT} mark`)})].map((mark) => mark.textContent),
-  })`)
+  const found = await resultsOf(page)
   check('the English marker finds only its session', found.sessions.length > 0 && found.sessions.every((id) => id === first.id), found.sessions)
   check('the match is marked and the result carries the event anchor', found.marked.includes(english) && (found.anchors[0] ?? '').startsWith('user:'), found)
   await shot('english-results')
@@ -85,11 +96,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   await shot('english-landed')
 
   await search(page, chinese)
-  const two = await page.eval<{ sessions: string[]; anchors: string[]; marked: string[] }>(`({
-    sessions: [...document.querySelectorAll(${JSON.stringify(RESULT)})].map((row) => row.dataset.sessionId),
-    anchors: [...document.querySelectorAll(${JSON.stringify(RESULT)})].map((row) => row.dataset.anchor),
-    marked: [...document.querySelectorAll(${JSON.stringify(`${RESULT} mark`)})].map((mark) => mark.textContent),
-  })`)
+  const two = await resultsOf(page)
   check('a 2-character Chinese query finds the Chinese session', two.sessions.includes(second.id) && !two.sessions.includes(first.id), two.sessions)
   check('the 2-character match is marked', two.marked.every((text) => text === chinese) && two.marked.length > 0, two.marked)
   await shot('chinese-two-results')
@@ -99,7 +106,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   check('clicking the result opens the Chinese session at its message', chinese1.hash === second.id && chinese1.inView && chinese1.notAtBottom, chinese1)
 
   await search(page, longChinese)
-  const three = await page.eval<string[]>(`[...document.querySelectorAll(${JSON.stringify(RESULT)})].map((row) => row.dataset.sessionId)`)
+  const three = (await resultsOf(page)).sessions
   check('a 3-character Chinese query finds the Chinese session', three.includes(second.id) && !three.includes(first.id), three)
   await page.pressChord('Escape', 'Escape', 27, 0)
 }

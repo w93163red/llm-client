@@ -1,5 +1,5 @@
 import { AgentInfo, ImageAttachment, Session, SessionId, TranscriptEvent } from '@mishu/protocol'
-import { MARK_CLOSE, MARK_OPEN } from '@mishu/protocol'
+import { MARK_CLOSE, MARK_OPEN, MAX_HITS_PER_GROUP } from '@mishu/protocol'
 import type { AgentId, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, LiveStatus, PermissionAnswerRequest, SearchGroup, SearchHit, SessionView, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
 import { attachmentUrl } from './attachment-url.ts'
 import { ApiRequestError } from './client.ts'
@@ -209,7 +209,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
     return [...sessions.values()].flatMap((m) => {
       const hits = m.events.flatMap((event) => searchHit(event, needle) ?? [])
       const titleSnippet = marked(m.title, needle)
-      return hits.length === 0 && titleSnippet === null ? [] : [{ sessionId: m.base.id, title: m.title, titleSnippet, hits: hits.slice(0, 3) }]
+      return hits.length === 0 && titleSnippet === null ? [] : [{ sessionId: m.base.id, title: m.title, titleSnippet, hits: hits.slice(0, MAX_HITS_PER_GROUP) }]
     })
   }
 

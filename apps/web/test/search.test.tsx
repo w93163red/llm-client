@@ -193,7 +193,7 @@ describe('Transcript jump', () => {
 describe('Rail', () => {
   it('opens the search from its button', () => {
     const onOpenSearch = vi.fn()
-    render(<Rail theme="system" onCycleTheme={() => undefined} settingsOpen={false} onOpenSettings={() => undefined} onOpenSearch={onOpenSearch} terminalOpen={false} onToggleTerminal={() => undefined} />)
+    render(<Rail theme="system" onCycleTheme={() => undefined} settingsOpen={false} onOpenSettings={() => undefined} searchOpen={false} onOpenSearch={onOpenSearch} pluginsOpen={false} onOpenPlugins={() => undefined} terminalOpen={false} onToggleTerminal={() => undefined} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Search' }))
 
@@ -218,6 +218,12 @@ describe('search in the app, against the mock backend', () => {
       expect(scrolled.at(-1)?.getAttribute('data-anchor')).toBe('user:u2')
     })
     expect(screen.queryByTestId('search-palette')).toBeNull()
+  })
+
+  it('returns at most three hits per session', async () => {
+    const { groups } = await createMockApi().search('e')
+
+    expect(Math.max(...groups.map((group) => group.hits.length))).toBe(3)
   })
 
   it('opens from the rail button and closes with Ctrl+K', async () => {

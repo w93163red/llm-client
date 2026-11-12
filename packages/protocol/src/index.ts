@@ -52,7 +52,7 @@ export {
   PluginView,
   SafeModeRequest,
 } from './plugins.ts'
-export { MARK_CLOSE, MARK_OPEN, SearchGroup, SearchHit, SearchHitKind, SearchResponse, splitSnippet } from './search.ts'
+export { MARK_CLOSE, MARK_OPEN, MAX_HITS_PER_GROUP, SearchGroup, SearchHit, SearchHitKind, SearchResponse, splitSnippet } from './search.ts'
 export {
   CreateTerminalRequest,
   TerminalAttachQuery,

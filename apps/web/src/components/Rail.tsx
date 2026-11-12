@@ -19,9 +19,9 @@ export function Rail({
   onCycleTheme,
   settingsOpen,
   onOpenSettings,
-  searchOpen = false,
+  searchOpen,
   onOpenSearch,
-  pluginsOpen = false,
+  pluginsOpen,
   onOpenPlugins,
   terminalOpen,
   onToggleTerminal,
@@ -30,10 +30,10 @@ export function Rail({
   onCycleTheme: () => void
   settingsOpen: boolean
   onOpenSettings: () => void
-  searchOpen?: boolean
-  onOpenSearch?: () => void
-  pluginsOpen?: boolean
-  onOpenPlugins?: () => void
+  searchOpen: boolean
+  onOpenSearch: () => void
+  pluginsOpen: boolean
+  onOpenPlugins: () => void
   terminalOpen: boolean
   onToggleTerminal: () => void
 }) {
@@ -42,8 +42,8 @@ export function Rail({
     <nav className={styles['rail']} aria-label="App">
       <div className={cx('titlebar-drag', styles['dragStrip'])} data-testid="rail-drag" />
       <RailButton icon={MessageSquare} label="Chat" active={!settingsOpen && !pluginsOpen} />
-      <RailButton icon={Search} label="Search" active={searchOpen} testId="rail-search" {...(onOpenSearch === undefined ? {} : { onClick: onOpenSearch })} />
-      <RailButton icon={Puzzle} label="Plugins" active={pluginsOpen} testId="rail-plugins" {...(onOpenPlugins === undefined ? {} : { onClick: onOpenPlugins })} />
+      <RailButton icon={Search} label="Search" active={searchOpen} testId="rail-search" onClick={onOpenSearch} />
+      <RailButton icon={Puzzle} label="Plugins" active={pluginsOpen} testId="rail-plugins" onClick={onOpenPlugins} />
       <div className={styles['sep']} />
       <RailButton icon={SquareTerminal} label="Terminal" active={terminalOpen} testId="rail-terminal" onClick={onToggleTerminal} />
       <div className={styles['spacer']} />

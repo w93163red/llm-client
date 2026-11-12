@@ -13,6 +13,7 @@ import type { Failure, Occupancy } from './publish.ts'
 import { buildDigest, buildReviewPrompt, REVIEW_DISPLAY } from './prompt.ts'
 import type { Ownership } from './prompt.ts'
 import { SkillReviewError } from './service.ts'
+import { serialQueue } from './serial.ts'
 import { SessionTracker } from './tracker.ts'
 import type { TrackerSignal } from './tracker.ts'
 import { ReviewSettings, readJson, writeJson } from './settings.ts'
@@ -122,7 +123,7 @@ export class Reviewer implements SkillReviewService {
   #timer: NodeJS.Timeout | undefined
   #stopObserving: (() => void) | null = null
   #closed = false
-  #queue: Promise<unknown> = Promise.resolve()
+  readonly #serial = serialQueue()
 
   constructor(options: ReviewerOptions) {
     this.#sessions = options.sessions
@@ -234,12 +235,6 @@ export class Reviewer implements SkillReviewService {
 
   #path(name: string): string {
     return join(this.#dir, name)
-  }
-
-  #serial<T>(task: () => Promise<T>): Promise<T> {
-    const run = this.#queue.then(task)
-    this.#queue = run.catch(() => undefined)
-    return run
   }
 
   #persist(name: string, value: unknown): Promise<void> {

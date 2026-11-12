@@ -126,7 +126,7 @@ describe('display terminal in a tool call', () => {
 describe('Rail terminal button', () => {
   it('toggles the panel and shows as current while it is open', () => {
     const toggles: number[] = []
-    const props = { theme: 'light' as const, onCycleTheme: () => undefined, settingsOpen: false, onOpenSettings: () => undefined, onToggleTerminal: () => toggles.push(1) }
+    const props = { theme: 'light' as const, onCycleTheme: () => undefined, settingsOpen: false, onOpenSettings: () => undefined, searchOpen: false, onOpenSearch: () => undefined, pluginsOpen: false, onOpenPlugins: () => undefined, onToggleTerminal: () => toggles.push(1) }
     const { rerender } = render(<Rail {...props} terminalOpen={false} />)
 
     fireEvent.click(screen.getByTestId('rail-terminal'))

@@ -14,8 +14,22 @@ interface SearchOption {
   readonly hit: SearchHit | null
 }
 
-function optionsOf(groups: readonly SearchGroup[]): SearchOption[] {
-  return groups.flatMap((group): SearchOption[] => (group.hits.length === 0 ? [{ group, hit: null }] : group.hits.map((hit) => ({ group, hit }))))
+interface SearchLayout {
+  readonly options: readonly SearchOption[]
+  readonly starts: readonly number[]
+}
+
+const NO_LAYOUT: SearchLayout = { options: [], starts: [] }
+
+function layoutOf(groups: readonly SearchGroup[]): SearchLayout {
+  const options: SearchOption[] = []
+  const starts: number[] = []
+  for (const group of groups) {
+    starts.push(options.length)
+    if (group.hits.length === 0) options.push({ group, hit: null })
+    else for (const hit of group.hits) options.push({ group, hit })
+  }
+  return { options, starts }
 }
 
 function Marked({ snippet }: { snippet: string }) {
@@ -38,7 +52,7 @@ export function SearchPalette({ api, onClose, onPick }: SearchPaletteProps) {
   const search = useSearch(api, query)
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
-  const options = useMemo(() => (search.status === 'done' ? optionsOf(search.groups) : []), [search])
+  const { options, starts } = useMemo(() => (search.status === 'done' ? layoutOf(search.groups) : NO_LAYOUT), [search])
   const current = Math.min(active, Math.max(0, options.length - 1))
 
   useEffect(() => {
@@ -70,7 +84,6 @@ export function SearchPalette({ api, onClose, onPick }: SearchPaletteProps) {
     }
   }
 
-  const firstOption = (groupIndex: number) => options.findIndex((option) => option.group === (search.status === 'done' ? search.groups[groupIndex] : undefined))
   return (
     <div className={styles['mask']} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
       <div className={styles['palette']} role="dialog" aria-modal="true" aria-label="Search sessions" data-testid="search-palette" onKeyDown={onKeyDown}>
@@ -105,7 +118,7 @@ export function SearchPalette({ api, onClose, onPick }: SearchPaletteProps) {
                   {group.titleSnippet === null ? group.title : <Marked snippet={group.titleSnippet} />}
                 </div>
                 {(group.hits.length === 0 ? [null] : group.hits).map((hit, hitIndex) => {
-                  const position = firstOption(groupIndex) + hitIndex
+                  const position = (starts[groupIndex] ?? 0) + hitIndex
                   return (
                     <div
                       key={hit?.anchor ?? 'title'}

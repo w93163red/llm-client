@@ -53,6 +53,15 @@ describe('settings', () => {
     })
   })
 
+  it('keeps one settings.section entry when updates overlap', async () => {
+    const r = await rig()
+    await Promise.all([r.review.update({ threshold: 7 }), r.review.update({ threshold: 9 }), r.review.update({ threshold: 11 })])
+
+    const entries = r.host.slots.list('settings.section')
+    expect(entries).toHaveLength(1)
+    expect(entries[0]).toMatchObject({ payload: { settings: { threshold: 11 } } })
+  })
+
   it('keeps updated values across a restart', async () => {
     const first = await rig()
     await first.review.update({ threshold: 3, includeSubagents: true, reviewModel: 'fake-smart' })

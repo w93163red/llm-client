@@ -211,11 +211,11 @@ describe('Skills page', () => {
 describe('Rail settings button', () => {
   it('opens settings and shows as current while settings are open', () => {
     let opened = 0
-    const { rerender } = render(<Rail theme="light" onCycleTheme={() => undefined} settingsOpen={false} onOpenSettings={() => { opened++ }} terminalOpen={false} onToggleTerminal={() => undefined} />)
+    const { rerender } = render(<Rail theme="light" onCycleTheme={() => undefined} settingsOpen={false} onOpenSettings={() => { opened++ }} searchOpen={false} onOpenSearch={() => undefined} pluginsOpen={false} onOpenPlugins={() => undefined} terminalOpen={false} onToggleTerminal={() => undefined} />)
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
     expect(opened).toBe(1)
     expect(screen.getByRole('button', { name: 'Settings' }).getAttribute('aria-current')).toBeNull()
-    rerender(<Rail theme="light" onCycleTheme={() => undefined} settingsOpen onOpenSettings={() => undefined} terminalOpen={false} onToggleTerminal={() => undefined} />)
+    rerender(<Rail theme="light" onCycleTheme={() => undefined} settingsOpen onOpenSettings={() => undefined} searchOpen={false} onOpenSearch={() => undefined} pluginsOpen={false} onOpenPlugins={() => undefined} terminalOpen={false} onToggleTerminal={() => undefined} />)
     expect(screen.getByRole('button', { name: 'Settings' }).getAttribute('aria-current')).toBe('page')
   })
 })

@@ -73,7 +73,7 @@ describe('theme', () => {
 
   it('saves the choice when the rail toggle is clicked', () => {
     const onCycle = vi.fn()
-    render(<Rail theme="light" onCycleTheme={onCycle} settingsOpen={false} onOpenSettings={() => undefined} terminalOpen={false} onToggleTerminal={() => undefined} />)
+    render(<Rail theme="light" onCycleTheme={onCycle} settingsOpen={false} onOpenSettings={() => undefined} searchOpen={false} onOpenSearch={() => undefined} pluginsOpen={false} onOpenPlugins={() => undefined} terminalOpen={false} onToggleTerminal={() => undefined} />)
     const toggle = screen.getByTestId('theme-toggle')
     expect(toggle.getAttribute('aria-label')).toBe('Theme: light')
     fireEvent.click(toggle)
