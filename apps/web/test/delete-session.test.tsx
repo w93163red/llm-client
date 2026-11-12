@@ -79,6 +79,24 @@ describe('deleting a session', () => {
     expect(window.location.hash).toBe('#/sessions/s-fix-flaky')
   })
 
+  it('moves to the next session, never to the one just deleted', async () => {
+    window.location.hash = '#/sessions/s-fix-flaky'
+    const base = createMockApi()
+    const gone = new Set<string>()
+    const api: Api = {
+      ...base,
+      listSessions: async () => (await base.listSessions()).filter((session) => !gone.has(session.id)).map((session) => ({ ...session, status: 'idle' as const })),
+      deleteSession: (id) => { gone.add(id); return Promise.resolve() },
+    }
+    render(<App api={api} />)
+    await screen.findAllByTestId('session-row')
+
+    fireEvent.click(deleteIn(screen.getByRole('banner')))
+    fireEvent.click(screen.getByTestId('delete-confirm'))
+    await waitFor(() => { expect(document.querySelector('[data-session-id="s-fix-flaky"]')).toBeNull() })
+    expect(window.location.hash).toBe('#/sessions/s-tracing')
+  })
+
   it('forgets that its terminal panel was open', async () => {
     window.location.hash = '#/sessions/s-jitter'
     render(<App api={createMockApi()} />)

@@ -81,6 +81,9 @@ describe('attaching an image on the welcome screen', () => {
     fireEvent.drop(screen.getByTestId('new-composer'), { dataTransfer: { types: ['Files'], files: [png()] } })
     await waitFor(() => { expect(screen.getByTestId('attachment').getAttribute('data-state')).toBe('uploading') })
     expect(screen.getByTestId<HTMLButtonElement>('start-button').disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'with text' } })
+    expect(screen.getByTestId<HTMLButtonElement>('start-button').disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: '' } })
     finish(ref('b'))
     await waitFor(() => { expect(screen.getByTestId<HTMLButtonElement>('start-button').disabled).toBe(false) })
     fireEvent.click(screen.getByTestId('start-button'))
@@ -100,6 +103,13 @@ describe('attaching an image on the welcome screen', () => {
     paste([png()])
     expect((await screen.findByTestId('attachment-notice')).textContent).toBe('Codex does not accept image attachments')
     expect(uploadImage).not.toHaveBeenCalled()
+  })
+
+  it('says to choose an agent when none is installed, and attaches nothing', async () => {
+    mount({}, [])
+    const button = await screen.findByTestId<HTMLButtonElement>('attach-button')
+    expect(button.disabled).toBe(true)
+    expect(button.getAttribute('data-reason')).toBe('Choose an agent to attach images')
   })
 
   it('refuses to start with images that the newly picked agent cannot take, and says why', async () => {

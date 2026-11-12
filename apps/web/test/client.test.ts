@@ -24,6 +24,14 @@ describe('http api', () => {
     })
   })
 
+  it('deletes a session with DELETE on its own route, and reports the 409 text of the server', async () => {
+    const fetchStub = stubFetch(null)
+    await createHttpApi().deleteSession('s 1')
+    expect(fetchStub).toHaveBeenCalledExactlyOnceWith('/api/sessions/s%201', { method: 'DELETE' })
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(() => Promise.resolve(new Response(JSON.stringify({ error: { code: 'conflict', message: 'stop the session before deleting it' } }), { status: 409 }))))
+    await expect(createHttpApi().deleteSession('s1')).rejects.toMatchObject({ status: 409, code: 'conflict', message: 'stop the session before deleting it' })
+  })
+
   it('posts the permission answer with requestId and kind', async () => {
     const fetchStub = stubFetch(null)
     await createHttpApi().answerPermission('s1', { requestId: 'perm-1', kind: 'allow_once' })
