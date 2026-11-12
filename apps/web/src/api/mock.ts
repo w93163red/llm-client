@@ -2,6 +2,7 @@ import { AgentInfo, Session, SessionId, TranscriptEvent } from '@mishu/protocol'
 import type { AgentId, CommsMessage, CreateSessionRequest, LiveStatus, PermissionAnswerRequest, SessionView, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
 import type { Api, EventStreamHandlers } from './client.ts'
 import { MOCK_DELEGATIONS, MOCK_MESSAGES, seedScenario } from './mock-scenario.ts'
+import { createMockPlugins } from './mock-plugins.ts'
 import { createMockSkillReview } from './mock-skill-review.ts'
 import type { NewEvent, ScriptControls, SessionSeed } from './mock-scenario.ts'
 
@@ -251,6 +252,7 @@ export function createMockApi(clock: MockClock = realClock): Api {
     commsTeams: () => Promise.resolve(teams()),
     commsMessages: (id) => Promise.resolve(messagesOf(id)),
     skillReview: createMockSkillReview(clock.now()),
+    plugins: createMockPlugins(),
     openEvents(id, handlers) {
       const m = get(id)
       let open = true

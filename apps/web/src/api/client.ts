@@ -1,4 +1,6 @@
 import { AgentsResponse, ApiError, CommsMessagesResponse, CommsTeamsResponse, SessionsResponse, SessionView, SlotResponse, TranscriptEvent } from '@mishu/protocol'
+import { createHttpPluginsApi } from './plugins.ts'
+import type { PluginsApi } from './plugins.ts'
 import { createHttpSkillReviewApi } from './skill-review.ts'
 import type { SkillReviewApi } from './skill-review.ts'
 import type { AgentInfo, ApiErrorCode, CommsMessage, CreateSessionRequest, PermissionAnswerRequest, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
@@ -22,18 +24,21 @@ export interface Api {
   commsTeams(): Promise<TeamNode[]>
   commsMessages(sessionId: string): Promise<CommsMessage[]>
   skillReview: SkillReviewApi
+  plugins: PluginsApi
   openEvents(sessionId: string, handlers: EventStreamHandlers): () => void
 }
 
 export class ApiRequestError extends Error {
   readonly status: number
   readonly code: ApiErrorCode | null
+  readonly dependents: readonly string[]
 
-  constructor(message: string, status: number, code: ApiErrorCode | null) {
+  constructor(message: string, status: number, code: ApiErrorCode | null, dependents: readonly string[] = []) {
     super(message)
     this.name = 'ApiRequestError'
     this.status = status
     this.code = code
+    this.dependents = dependents
   }
 }
 
@@ -47,7 +52,7 @@ function parseJson(text: string): unknown {
   }
 }
 
-async function send(path: string, method: 'GET' | 'POST', body?: unknown): Promise<unknown> {
+async function send(path: string, method: 'GET' | 'POST' | 'DELETE', body?: unknown): Promise<unknown> {
   const response = await fetch(path, {
     method,
     ...(body === undefined ? {} : { headers: JSON_HEADERS, body: JSON.stringify(body) }),
@@ -55,7 +60,7 @@ async function send(path: string, method: 'GET' | 'POST', body?: unknown): Promi
   const text = await response.text()
   if (!response.ok) {
     const failure = ApiError.safeParse(parseJson(text))
-    if (failure.success) throw new ApiRequestError(failure.data.error.message, response.status, failure.data.error.code)
+    if (failure.success) throw new ApiRequestError(failure.data.error.message, response.status, failure.data.error.code, failure.data.error.dependents)
     throw new ApiRequestError(`${method} ${path} failed with ${String(response.status)}`, response.status, null)
   }
   return text === '' ? null : parseJson(text)
@@ -76,6 +81,7 @@ export function createHttpApi(): Api {
     commsTeams: async () => CommsTeamsResponse.parse(await send('/api/comms/teams', 'GET')).teams,
     commsMessages: async (id) => CommsMessagesResponse.parse(await send(`/api/comms/messages?session=${encodeURIComponent(id)}`, 'GET')).messages,
     skillReview: createHttpSkillReviewApi(send),
+    plugins: createHttpPluginsApi(send),
     openEvents(id, handlers) {
       const source = new EventSource(sessionPath(id, 'events'))
       source.addEventListener('message', (message: MessageEvent<string>) => {

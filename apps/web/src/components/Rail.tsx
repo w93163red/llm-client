@@ -14,13 +14,27 @@ function RailButton({ icon: Icon, label, active = false, testId, onClick }: { ic
   )
 }
 
-export function Rail({ theme, onCycleTheme, settingsOpen, onOpenSettings }: { theme: ThemePreference; onCycleTheme: () => void; settingsOpen: boolean; onOpenSettings: () => void }) {
+export function Rail({
+  theme,
+  onCycleTheme,
+  settingsOpen,
+  onOpenSettings,
+  pluginsOpen = false,
+  onOpenPlugins,
+}: {
+  theme: ThemePreference
+  onCycleTheme: () => void
+  settingsOpen: boolean
+  onOpenSettings: () => void
+  pluginsOpen?: boolean
+  onOpenPlugins?: () => void
+}) {
   const ThemeIcon = THEME_ICONS[theme]
   return (
     <nav className={styles['rail']} aria-label="App">
-      <RailButton icon={MessageSquare} label="Chat" active={!settingsOpen} />
+      <RailButton icon={MessageSquare} label="Chat" active={!settingsOpen && !pluginsOpen} />
       <RailButton icon={Search} label="Search" />
-      <RailButton icon={Puzzle} label="Plugins" />
+      <RailButton icon={Puzzle} label="Plugins" active={pluginsOpen} testId="rail-plugins" {...(onOpenPlugins === undefined ? {} : { onClick: onOpenPlugins })} />
       <div className={styles['sep']} />
       <RailButton icon={SquareTerminal} label="Terminal" />
       <div className={styles['spacer']} />

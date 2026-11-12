@@ -17,6 +17,7 @@ import { useSlot } from '../state/useSlot.ts'
 import { Conversation } from './Conversation.tsx'
 import { MainHeader } from './MainHeader.tsx'
 import { NewSession } from './NewSession.tsx'
+import { PluginsPage } from './PluginsPage.tsx'
 import { Rail } from './Rail.tsx'
 import { SettingsDialog } from './settings/SettingsDialog.tsx'
 import { skillsPageId } from './settings/sections.ts'
@@ -33,7 +34,7 @@ export function App({ api }: { api: Api }) {
   const { sessions, loaded, error, refresh } = useSessions(api)
   const now = useNow(1000)
   const widgets = useSlot(api, 'sessions.widget', NO_ENTRIES)
-  const { route, settings, select, startNew, openSettings, closeSettings } = useRoute()
+  const { route, settings, select, startNew, openPlugins, openSettings, closeSettings } = useRoute()
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [panelOpen, setPanelOpen] = useState(true)
   const [panelTab, setPanelTab] = useState('core/shells')
@@ -42,6 +43,7 @@ export function App({ api }: { api: Api }) {
   const opensOnChip = childrenSlot[0]?.payload['opens']
   const settingsSections = useSlot(api, 'settings.section', NO_ENTRIES)
 
+  const pluginsOpen = route.kind === 'plugins'
   const creating = route.kind === 'new' || (route.kind === 'none' && loaded && sessions.length === 0)
   const selected: SessionView | null = creating
     ? null
@@ -103,8 +105,8 @@ export function App({ api }: { api: Api }) {
   return (
     <ApiProvider api={api}>
       <SkillsPageProvider page={skillsPageId(settingsSections)}>
-        <div className={cx(styles['app'], !sidebarOpen && styles['noSidebar'], !(panelOpen && selected !== null) && styles['noPanel'])}>
-          <Rail theme={theme} onCycleTheme={cycleTheme} settingsOpen={settings !== null} onOpenSettings={openSettings} />
+        <div className={cx(styles['app'], !sidebarOpen && styles['noSidebar'], !(panelOpen && selected !== null && !pluginsOpen) && styles['noPanel'])}>
+          <Rail theme={theme} onCycleTheme={cycleTheme} settingsOpen={settings !== null} onOpenSettings={openSettings} pluginsOpen={pluginsOpen} onOpenPlugins={openPlugins} />
           <Sidebar
             sessions={sessions}
             error={error}
@@ -118,6 +120,7 @@ export function App({ api }: { api: Api }) {
             onCollapse={() => { setSidebarOpen(false) }}
           />
           <main className={styles['main']}>
+            {pluginsOpen ? <PluginsPage /> : <>
             <MainHeader
               session={selected}
               parent={selected === null ? null : parentOf(selected, sessions)}
@@ -147,8 +150,9 @@ export function App({ api }: { api: Api }) {
                 onAnswer={answer}
               />
             )}
+            </>}
           </main>
-          {panelOpen && selected !== null && (
+          {panelOpen && selected !== null && !pluginsOpen && (
             <SidePanel
               tabs={panelTabs}
               activeTab={panelTab}
