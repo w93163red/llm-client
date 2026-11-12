@@ -24,7 +24,7 @@ Preconditions: a real run launched with the fake Codex profile: `MISHU_DEV_FAKE_
 - **Settings and placement.** The control reads `fake-fast · Medium`, no `config-row-*` exists until it is clicked, and its right edge is next to Send. The popover holds `model`, `thinking_level` and `fast` in that order.
 - **Change.** The scenario opens the popover, picks effort `low`, picks model `fake-smart`, picks effort `high` and flips Fast mode. The prompt `settings` makes the fake agent answer `settings: model=fake-smart effort=high fast=true mode=default`.
 - **Restore.** The prompt `crash` kills the agent; after `Page.reload` the control and rows still read `fake-smart` and `High`; the next `settings` prompt answers with the same line and the error row count has not grown.
-- **Real agents.** `MISHU_REAL_CODEX=1 MISHU_REAL_CLAUDE=1 node scripts/drive.ts "$RUN" real-config` (either flag alone runs that agent). It spends two turns per agent: `pong`, then a turn after the model changed. It prints the chosen model, what the agent says and what its own log says it ran on.
+- **Real agents.** Launch with `MISHU_VERIFY_REAL_AGENTS=1` (a scratch `HOME` has no login), then `MISHU_REAL_CODEX=1 MISHU_REAL_CLAUDE=1 node scripts/drive.ts "$RUN" real-config` (either flag alone runs that agent). It spends two turns per agent: `pong`, then a turn after the model changed. It prints the chosen model, what the agent says and what its own log says it ran on.
 
 ## Gotchas
 

@@ -8,6 +8,35 @@ evidence_root() {
   echo "${MISHU_VERIFY_EVIDENCE_ROOT:-$main/.work/verify-evidence/$2}"
 }
 
+isolation_cli() { node "$VERIFY_LIB_DIR/isolation.ts" "$@"; }
+
+isolated_env_pairs() {
+  ISOLATED_ENV=()
+  [ "${MISHU_VERIFY_REAL_AGENTS:-}" = 1 ] && return 0
+  local pair
+  while IFS= read -r pair; do ISOLATED_ENV+=("$pair"); done < <(isolation_cli env "$1")
+}
+
+isolated_run() {
+  local scratch=$1
+  shift
+  mkdir -p "$scratch/home"
+  isolation_cli seed "${MISHU_DATA_DIR:?isolated_run needs MISHU_DATA_DIR}" "$scratch"
+  isolated_env_pairs "$scratch"
+  exec env ${ISOLATED_ENV[@]+"${ISOLATED_ENV[@]}"} "$@"
+}
+
+isolated_open_args() {
+  mkdir -p "$1/home"
+  isolation_cli seed "$2" "$1"
+  isolated_env_pairs "$1"
+  ISOLATED_OPEN_ARGS=()
+  local pair
+  for pair in ${ISOLATED_ENV[@]+"${ISOLATED_ENV[@]}"}; do ISOLATED_OPEN_ARGS+=(--env "$pair"); done
+}
+
+assert_isolated() { isolation_cli check "$1" "$2" "$3"; }
+
 pick_ports() { node "${MISHU_VERIFY_PORT_PICKER:-$VERIFY_LIB_DIR/free-ports.ts}" "$1"; }
 
 retry_on_port_taken() {

@@ -7,13 +7,15 @@ fork=0
 delay=0
 idle=6000
 real=0
+folders=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --fork) fork=1 ;;
     --delay-ms) shift; delay=$1 ;;
     --idle-ms) shift; idle=$1 ;;
     --real) real=1 ;;
-    *) echo "usage: launch.sh [--fork] [--delay-ms N] [--idle-ms N] [--real]" >&2; exit 2 ;;
+    --real-folders) folders=1 ;;
+    *) echo "usage: launch.sh [--fork] [--delay-ms N] [--idle-ms N] [--real [--real-folders]]" >&2; exit 2 ;;
   esac
   shift
 done
@@ -21,6 +23,16 @@ done
 if [ "$real" = 1 ] && [ "${MISHU_REAL_REVIEW:-}" != 1 ]; then
   echo "refusing to start a server for real agents: set MISHU_REAL_REVIEW=1 (real review runs spend the user's Claude and Codex quota)" >&2
   exit 2
+fi
+
+if [ "$folders" = 1 ]; then
+  [ "$real" = 1 ] || { echo "--real-folders only goes with --real" >&2; exit 2; }
+  if [ "${MISHU_VERIFY_REAL_FOLDERS:-}" != 1 ]; then
+    echo "refusing to publish into the user's real agent skill folders: set MISHU_VERIFY_REAL_FOLDERS=1 (real-review.sh removes its links when it ends)" >&2
+    exit 2
+  fi
+else
+  export MISHU_VERIFY_REAL_FOLDERS=0
 fi
 
 refuse_if_active MISHU_VERIFY_PID
@@ -31,18 +43,16 @@ SCRATCH=$STATE_DIR/$TS
 mkdir -p "$EVID" "$SCRATCH/data/skill-review"
 cd "$REPO"
 
-if [ "$real" = 0 ]; then
-  jq -n --arg claude "$SCRATCH/agent-folders/claude-skills" --arg agents "$SCRATCH/agent-folders/agents-skills" '{publishTo: [$claude, $agents]}' >"$SCRATCH/data/skill-review/settings.json"
-fi
-
-if [ "$real" = 1 ]; then export CODEX_CONFIG=${CODEX_CONFIG:-'{"model":"gpt-6-luna","model_reasoning_effort":"low"}'}; fi
+if [ "$real" = 1 ]; then
+  export MISHU_VERIFY_REAL_AGENTS=1
+  export CODEX_CONFIG=${CODEX_CONFIG:-'{"model":"gpt-6-luna","model_reasoning_effort":"low"}'}; fi
 
 start_server() {
   PORT=$(pick_ports 1)
   MISHU_DATA_DIR="$SCRATCH/data" MISHU_PORT="$PORT" \
     MISHU_FAKE_FORK=$fork MISHU_FAKE_REVIEW_DELAY_MS=$delay MISHU_SKILL_REVIEW_IDLE_MS=$idle \
     MISHU_FAKE_REVIEW_PLAN="$SCRATCH/plan.json" \
-    npm run dev:server >"$EVID/server.log" 2>&1 &
+    isolated_run "$SCRATCH" npm run dev:server >"$EVID/server.log" 2>&1 &
   PID=$!
   cat >"$STATE_DIR/current.env" <<STATE_EOF
 export MISHU_VERIFY_PID=$PID
@@ -54,6 +64,8 @@ export MISHU_VERIFY_DATA=$SCRATCH/data
 export MISHU_VERIFY_FORK=$fork
 export MISHU_VERIFY_IDLE_MS=$idle
 export MISHU_VERIFY_REAL=$real
+export MISHU_VERIFY_REAL_FOLDERS=$folders
+export MISHU_VERIFY_REAL_AGENTS=$real
 STATE_EOF
   await_server "http://127.0.0.1:$PORT/api/skill-review/settings" "$PID" "$EVID/server.log"
 }

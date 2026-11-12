@@ -29,6 +29,10 @@ Report fields:
 
 Error codes. The host raises `host-too-old`, `host-api-unsupported`, `missing-service`, `apply-failed` and `apply-timeout`. The inspect command adds `not-bundle`, `invalid-manifest`, `entry-unloadable`, `entry-invalid` and `duplicate-name` for folders that never reached the host.
 
+## Isolation
+
+A run never writes into the user's home. Every launch starts its server or app through the shared helper in `scripts/verify/common.sh` (`isolated_run`, `isolated_open_args`) or, in TypeScript, `scripts/verify/isolation.ts` (`isolationEnv`, `VerifyServer`). The helper points `HOME`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `ZDOTDIR` and the `XDG_*` folders at `<scratch>/home`, and writes `library` and `publishTo` for skill review into `<data>/skill-review/settings.json`, so the agent skill folders (`~/.claude/skills`, `~/.agents/skills`) are `<scratch>/home/...`. `VerifyServer` seeds the settings, sets the environment and checks `/api/skill-review/settings` when the server answers; it throws if anything points outside the scratch folder. A repo test (`test/verify-isolation.test.ts`) fails when a verify launch starts a server without the helper. A run that drives real Claude or Codex needs their login, so it keeps the real `HOME` (`MISHU_VERIFY_REAL_AGENTS=1` at launch); the server still publishes into the scratch folders, and only the agents' own session stores (`~/.claude/projects`, `~/.codex/sessions`) are written.
+
 ## Launch
 
 There is no server. Launch checks dependencies and opens a run directory for evidence.

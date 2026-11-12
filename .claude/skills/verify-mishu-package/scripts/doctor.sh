@@ -23,5 +23,7 @@ if [ "$SPID" != null ] && ps -o command= -p "$SPID" | grep -qF "$VERIFY_APP/Cont
 else
   bad "server pid $SPID is not the bundled node"
 fi
+server_url=http://127.0.0.1:$(shell_state serverPort)
+node "$REPO/scripts/verify/isolation.ts" check "$server_url" "$VERIFY_SCRATCH" "$VERIFY_DATA" && ok "the data dir, the skill library and every skill publish folder are inside the scratch folder" || bad "the app writes outside the scratch folder"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$(proxy_base)/api/agents")" = 403 ] && ok "front door refuses a request without the cookie" || bad "front door did not answer 403"
 exit "$fail"

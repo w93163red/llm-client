@@ -39,6 +39,8 @@ else
   bad "no live server pid in the state file"
 fi
 
+node "$REPO/scripts/verify/isolation.ts" check "http://127.0.0.1:$SPORT" "$VERIFY_SCRATCH" "$VERIFY_DATA" && ok "the data dir, the skill library and every skill publish folder are inside the scratch folder" || bad "the app writes outside the scratch folder"
+
 CODE=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PPORT/api/agents")
 [ "$CODE" = 403 ] && ok "proxy refuses a request without the cookie (403)" || bad "request without cookie answered $CODE"
 

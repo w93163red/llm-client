@@ -2,11 +2,13 @@ import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { isolationEnv, isolationProblems, seedSkillReview } from './isolation.ts'
 import { reserveFreePort } from './ports.ts'
 
 export interface VerifyServerOptions {
   readonly repo: string
   readonly dataDir: string
+  readonly scratch?: string
   readonly log: string
   readonly pidFile?: string
   readonly env?: Readonly<Record<string, string>>
@@ -18,14 +20,16 @@ export class VerifyServer {
   #reservedPort = 0
 
   readonly dataDir: string
+  readonly scratch: string
   readonly #repo: string
   readonly #log: string
   readonly #pidFile: string | undefined
   readonly #env: Readonly<Record<string, string>>
   readonly #args: readonly string[]
 
-  constructor({ repo, dataDir, log, pidFile, env, args }: VerifyServerOptions) {
+  constructor({ repo, dataDir, scratch, log, pidFile, env, args }: VerifyServerOptions) {
     this.dataDir = dataDir
+    this.scratch = scratch ?? dirname(dataDir)
     this.#repo = repo
     this.#log = log
     this.#pidFile = pidFile
@@ -36,9 +40,10 @@ export class VerifyServer {
 
   async start(): Promise<void> {
     if (this.#reservedPort === 0) this.#reservedPort = await reserveFreePort()
+    seedSkillReview(this.dataDir, this.scratch)
     const child = spawn('node', ['apps/server/src/main.ts', ...this.#args], {
       cwd: this.#repo,
-      env: { ...process.env, MISHU_DEV_FAKE_AGENT: '1', MISHU_DATA_DIR: this.dataDir, MISHU_PORT: String(this.#reservedPort), ...this.#env },
+      env: { ...process.env, ...isolationEnv(this.scratch), MISHU_DEV_FAKE_AGENT: '1', MISHU_DATA_DIR: this.dataDir, MISHU_PORT: String(this.#reservedPort), ...this.#env },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     this.#child = child
@@ -47,11 +52,16 @@ export class VerifyServer {
     if (this.#pidFile !== undefined) writeFileSync(this.#pidFile, `${String(child.pid)}\n`)
     for (let attempt = 0; attempt < 100; attempt++) {
       if (child.exitCode !== null) throw new Error(`the server exited with ${String(child.exitCode)}; see ${this.#log}`)
-      try {
-        if ((await fetch(`${this.url}/api/agents`)).ok) return
-      } catch {
-        await new Promise((done) => setTimeout(done, 100))
+      const answered = await fetch(`${this.url}/api/agents`).then((response) => response.ok, () => false)
+      if (answered) {
+        const problems = await isolationProblems(this.url, this.scratch, this.dataDir)
+        if (problems.length > 0) {
+          await this.stop()
+          throw new Error(`the server is not isolated: ${problems.join('; ')}`)
+        }
+        return
       }
+      await new Promise((done) => setTimeout(done, 100))
     }
     throw new Error(`the server did not answer; see ${this.#log}`)
   }

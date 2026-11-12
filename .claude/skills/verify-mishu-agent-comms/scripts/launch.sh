@@ -12,7 +12,7 @@ cd "$REPO"
 
 start_server() {
   PORT=$(pick_ports 1)
-  MISHU_DATA_DIR="$SCRATCH/data" MISHU_PORT="$PORT" npm run dev:server >"$EVID/server.log" 2>&1 &
+  MISHU_DATA_DIR="$SCRATCH/data" MISHU_PORT="$PORT" isolated_run "$SCRATCH" npm run dev:server >"$EVID/server.log" 2>&1 &
   PID=$!
   cat >"$STATE_DIR/current.env" <<STATE_EOF
 export MISHU_VERIFY_PID=$PID

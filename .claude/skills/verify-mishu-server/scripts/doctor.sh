@@ -28,6 +28,8 @@ check "GET /api/agents answers" test -n "$agents"
 check "registry lists claude, codex, opencode, dsh and fake" \
   sh -c "echo '$agents' | jq -e '[.agents[].id] == [\"claude\",\"codex\",\"opencode\",\"dsh\",\"fake\"]'"
 check "fake agent is installed" sh -c "echo '$agents' | jq -e '.agents[] | select(.id==\"fake\") | .installed'"
+check "the data dir, the skill library and every skill publish folder are inside the scratch folder" \
+  node "$REPO/scripts/verify/isolation.ts" check "$MISHU_VERIFY_URL" "$MISHU_VERIFY_SCRATCH" "$MISHU_VERIFY_DATA"
 check "server log names our data dir" grep -qF "$MISHU_VERIFY_DATA" "$MISHU_VERIFY_EVID/server.log"
 check "unknown routes answer 404 JSON" sh -c "curl -s -o /dev/null -w '%{http_code}' $MISHU_VERIFY_URL/api/nope | grep -qx 404"
 

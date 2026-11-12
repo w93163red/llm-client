@@ -16,6 +16,7 @@ if [ "$TARGET" = fake ]; then
   MODEL=${MISHU_CODEX_MODEL:-fake-smart}
   TURN_WAIT=15
 else
+  [ "$MISHU_VERIFY_REAL_AGENTS" = 1 ] || { echo "this server has a scratch HOME, so Codex has no login: run cleanup.sh and launch again with MISHU_VERIFY_REAL_AGENTS=1" >&2; exit 2; }
   MODEL=${MISHU_CODEX_MODEL:-gpt-5.6-luna}
   TURN_WAIT=${MISHU_CODEX_TURN_SECONDS:-240}
 fi

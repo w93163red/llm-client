@@ -13,7 +13,7 @@ mkdir -p "$DATA"
 
 MISHU_SHELL_HEADLESS=1 MISHU_DEV_FAKE_AGENT=1 MISHU_DATA_DIR="$DATA" MISHU_NODE="$SKILL_DIR/scripts/crash-node.sh" \
   MISHU_VERIFY_REAL_NODE="$(command -v node)" MISHU_VERIFY_STARTS="$STARTS" MISHU_VERIFY_CRASHES=3 \
-  "$BIN" >"$VERIFY_EVID/shell.stdout" 2>"$VERIFY_EVID/shell.stderr" &
+  isolated_run "$SCRATCH" "$BIN" >"$VERIFY_EVID/shell.stdout" 2>"$VERIFY_EVID/shell.stderr" &
 SHELL_PID=$!
 cleanup() {
   kill -TERM "$SHELL_PID" 2>/dev/null

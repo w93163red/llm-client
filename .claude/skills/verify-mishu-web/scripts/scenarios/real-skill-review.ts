@@ -1,5 +1,6 @@
-import { lstatSync, mkdirSync, readFileSync, readlinkSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { lstatSync, mkdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { agentSkillFolders, outside } from '../../../../../scripts/verify/isolation.ts'
 import { entryCount } from '../plugins.ts'
 import { sendInComposer, startSessionFromWelcome } from '../scenario.ts'
 import type { Scenario } from '../scenario.ts'
@@ -10,7 +11,7 @@ const SEQUENCE =
 
 export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   if (info.mode === 'mock') throw new Error('real-skill-review needs a real-server run: launch with MISHU_VERIFY_MODE=real or built')
-  const serverSettings = () => page.eval<{ settings: { threshold: number; library: string } }>('fetch("/api/skill-review/settings").then((r) => r.json())')
+  const serverSettings = () => page.eval<{ settings: { threshold: number; library: string; publishTo: string[] } }>('fetch("/api/skill-review/settings").then((r) => r.json())')
   const plan = (skill: string, body: string) => {
     writeFileSync(info.plan, JSON.stringify([{ path: `${info.data}/skills/${skill}/SKILL.md`, content: `---\nname: ${skill}\n---\n${body}\n` }]))
   }
@@ -81,8 +82,14 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   await shot('skill-added-by-hand')
 
   rmSync(`${info.data}/skills/by-hand`, { recursive: true, force: true })
-  for (const folder of [`${homedir()}/.claude/skills/by-hand`, `${homedir()}/.agents/skills/by-hand`]) {
-    const stat = lstatSync(folder, { throwIfNoEntry: false })
-    if (stat?.isSymbolicLink() === true && readlinkSync(folder).startsWith(info.data)) unlinkSync(folder)
-  }
+
+  const published = agentSkillFolders(info.scratch).map((folder) => join(folder, 'probe-skill'))
+  const targets = published.map((link) => (lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink() === true ? readlinkSync(link) : null))
+  check('both agent skill folders in the scratch HOME hold a link to the library copy of probe-skill', targets.every((target) => target === `${info.data}/skills/probe-skill`), targets)
+  const { settings } = await serverSettings()
+  const folders: Record<string, string> = { library: settings.library }
+  settings.publishTo.forEach((folder, index) => {
+    folders[`publishTo[${String(index)}]`] = folder
+  })
+  check('the server publishes only into the scratch folder', outside(info.scratch, folders).length === 0, settings.publishTo)
 }

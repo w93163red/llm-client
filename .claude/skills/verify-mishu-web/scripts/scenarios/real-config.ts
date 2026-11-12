@@ -78,6 +78,8 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   const agents = (['codex', 'claude'] as const).filter((agent) => process.env[agent === 'codex' ? 'MISHU_REAL_CODEX' : 'MISHU_REAL_CLAUDE'] === '1')
   if (agents.length === 0) throw new Error('real-config spends the user\'s agent quota (two turns per agent): set MISHU_REAL_CODEX=1 and/or MISHU_REAL_CLAUDE=1')
 
+  if (!info.realAgents) throw new Error('this run has a scratch HOME, so the agents have no login: relaunch with MISHU_VERIFY_REAL_AGENTS=1')
+
   for (const agent of agents) {
     const folder = join(info.workspace, `real-config-${agent}`)
     mkdirSync(folder, { recursive: true })

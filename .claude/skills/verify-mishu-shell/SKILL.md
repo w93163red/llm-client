@@ -17,6 +17,8 @@ S=.claude/skills/verify-mishu-shell/scripts
 
 Each run gets its own data dir under `.scratch/verify-shell/<timestamp>/data` (gitignored), so the shell's `~/.mishu` is never touched and the flock is the run's own. The shell picks its own free ports. `launch.sh` refuses to start while a run is recorded as alive. Every other script drives only the shell recorded in `.scratch/verify-shell/current.env`. Never point these scripts at a Mishu you did not start with `launch.sh`.
 
+A run never writes into the user's home. Every launch starts its server or app through the shared helper in `scripts/verify/common.sh` (`isolated_run`, `isolated_open_args`) or, in TypeScript, `scripts/verify/isolation.ts` (`isolationEnv`, `VerifyServer`). The helper points `HOME`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `ZDOTDIR` and the `XDG_*` folders at `<scratch>/home`, and writes `library` and `publishTo` for skill review into `<data>/skill-review/settings.json`, so the agent skill folders (`~/.claude/skills`, `~/.agents/skills`) are `<scratch>/home/...`. `doctor.sh` fails when the data dir, the skill library or a publish folder is outside `$VERIFY_SCRATCH`. The scratch `HOME` does not move Foundation's own folders: the app still writes `~/Library/Caches/app.mishu.shell`, `~/Library/WebKit/app.mishu.shell` and `~/Library/Preferences/app.mishu.shell.plist`. A repo test (`test/verify-isolation.test.ts`) fails when a verify launch starts a server without the helper. A run that drives real Claude or Codex needs their login, so it keeps the real `HOME` (`MISHU_VERIFY_REAL_AGENTS=1` at launch); the server still publishes into the scratch folders, and only the agents' own session stores (`~/.claude/projects`, `~/.codex/sessions`) are written.
+
 ## Launch
 
 ```bash

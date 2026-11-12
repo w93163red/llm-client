@@ -81,7 +81,7 @@ sse() {
 
 lock() {
   echo "== lock"
-  MISHU_SHELL_HEADLESS=1 MISHU_DATA_DIR="$VERIFY_DATA" "$BIN" >lock-second.stdout 2>lock-second.stderr
+  (MISHU_SHELL_HEADLESS=1 MISHU_DATA_DIR="$VERIFY_DATA" isolated_run "$VERIFY_SCRATCH" "$BIN") >lock-second.stdout 2>lock-second.stderr
   local code=$?
   echo "second instance exit code $code" >>"$VERIFY_EVID/drive.log"
   check "lock: a second shell on the same data dir exits 3" test "$code" = 3

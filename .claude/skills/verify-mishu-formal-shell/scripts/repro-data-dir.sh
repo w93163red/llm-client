@@ -28,7 +28,7 @@ trap stop_all EXIT
 
 shell() {
   MISHU_SHELL_HEADLESS=1 MISHU_DEV_FAKE_AGENT=1 MISHU_DATA_DIR="$DATA" \
-    MISHU_SERVER_ENTRY="$REPO/apps/server/src/main.ts" "$BIN" >>"$EVID/shells.out" 2>&1 &
+    MISHU_SERVER_ENTRY="$REPO/apps/server/src/main.ts" isolated_run "$SCRATCH" "$BIN" >>"$EVID/shells.out" 2>&1 &
   echo $!
 }
 

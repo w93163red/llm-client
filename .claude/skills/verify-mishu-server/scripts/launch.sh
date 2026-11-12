@@ -12,7 +12,7 @@ cd "$REPO"
 
 start_server() {
   PORT=$(pick_ports 1)
-  MISHU_DATA_DIR="$SCRATCH/data" MISHU_PORT="$PORT" npm run dev:server >"$EVID/server.log" 2>&1 &
+  MISHU_DATA_DIR="$SCRATCH/data" MISHU_PORT="$PORT" isolated_run "$SCRATCH" npm run dev:server >"$EVID/server.log" 2>&1 &
   PID=$!
   cat >"$STATE_DIR/current.env" <<STATE_EOF
 export MISHU_VERIFY_PID=$PID
@@ -21,6 +21,7 @@ export MISHU_VERIFY_URL=http://127.0.0.1:$PORT
 export MISHU_VERIFY_EVID=$EVID
 export MISHU_VERIFY_SCRATCH=$SCRATCH
 export MISHU_VERIFY_DATA=$SCRATCH/data
+export MISHU_VERIFY_REAL_AGENTS=${MISHU_VERIFY_REAL_AGENTS:-0}
 STATE_EOF
   for flag in MISHU_DEV_FAKE_CODEX MISHU_DEV_FAKE_MODES; do
     if [ -n "${!flag:-}" ]; then
