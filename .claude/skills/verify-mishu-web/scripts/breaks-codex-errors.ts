@@ -27,7 +27,7 @@ const BREAKS: readonly Break[] = [
     file: FAILURE,
     from: "const errors = unique(paragraphs.filter((paragraph) => !paragraph.startsWith(WARNING)))",
     to: "const errors = paragraphs.filter((paragraph) => !paragraph.startsWith(WARNING))",
-    guard: { test: FAILURE_TEST, name: 'keeps one copy' },
+    guard: { test: FAILURE_TEST, name: 'collapses an error' },
   },
   {
     name: 'the warning keeps the error it repeated',
