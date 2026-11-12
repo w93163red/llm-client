@@ -1950,6 +1950,7 @@ Branch `folder-picker`, cut from main at 1124903. The user asked for a way to br
 - Choosing and cancelling in the real native panel are not clicked (that needs an Accessibility grant). The panel's opening is proved with CoreGraphics, and the answers by Go tests with a faked dialog. The `path != ""` line in the Wails adapter has no unit test because it needs a live Wails app.
 - The in-page browser lists at most 2000 folders and says so. A folder with more needs the path typed.
 - The in-page browser starts at the home folder, as the brief asked, not at the typed folder.
+
 ## Codex-errors workstream
 
 Task F4 of phase 3. The user ran a real Codex session around 13:56 and sent "test". The transcript showed one rate-limit error 3 to 4 times, mixed with "Warning: Falling back from WebSockets to HTTPS transport."
