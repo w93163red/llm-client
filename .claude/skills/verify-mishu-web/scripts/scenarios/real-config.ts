@@ -82,10 +82,18 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
     const folder = join(info.workspace, `real-config-${agent}`)
     mkdirSync(folder, { recursive: true })
     const answers = () => page.texts('[data-testid="assistant-text"]')
-    await page.goto(`${base}?theme=light#/new`)
-    await startSessionFromWelcome({ page, message: 'Reply with the single word pong.', folder, agent })
-    await page.waitFor('[...document.querySelectorAll("[data-testid=assistant-text]")].some((e) => e.textContent.toLowerCase().includes("pong"))', TURN_MS)
-    await page.waitFor('document.querySelector("[data-testid=working-row]") === null', TURN_MS)
+    if (process.env['MISHU_REAL_CONFIG_REUSE'] === '1') {
+      await page.goto(`${base}?theme=light#/new`)
+      const id = await page.eval<string | undefined>(`fetch("/api/sessions").then((r) => r.json()).then((b) => b.sessions.filter((s) => s.agent === ${JSON.stringify(agent)} && s.started).sort((a, c) => c.createdAt.localeCompare(a.createdAt))[0]?.id)`)
+      if (id === undefined) throw new Error(`MISHU_REAL_CONFIG_REUSE=1 but there is no started ${agent} session to continue`)
+      await page.eval(`location.hash = "#/sessions/${id}"`)
+      await page.waitForSelector('[data-testid="composer"]')
+    } else {
+      await page.goto(`${base}?theme=light#/new`)
+      await startSessionFromWelcome({ page, message: 'Reply with the single word pong.', folder, agent })
+      await page.waitFor('[...document.querySelectorAll("[data-testid=assistant-text]")].some((e) => e.textContent.toLowerCase().includes("pong"))', TURN_MS)
+      await page.waitFor('document.querySelector("[data-testid=working-row]") === null', TURN_MS)
+    }
     const before = await sessionNow(page)
     const model = before.configOptions.find((o) => o.category === 'model')
     const effort = before.configOptions.find((o) => o.category === 'thought_level')
@@ -94,7 +102,8 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
     console.log(`${agent}: options ${JSON.stringify(before.configOptions.map((o) => [o.id, o.category, o.currentValue]))}`)
     await shot(`${agent}-before`)
 
-    const target = model.options.filter((o) => o.value !== model.currentValue).find((o) => CHEAP.test(`${o.value} ${o.name}`)) ?? model.options.find((o) => o.value !== model.currentValue)
+    const named = process.env[`MISHU_REAL_CONFIG_MODEL_${agent.toUpperCase()}`]
+    const target = model.options.find((o) => o.value === named) ?? model.options.filter((o) => o.value !== model.currentValue).find((o) => CHEAP.test(`${o.value} ${o.name}`)) ?? model.options.find((o) => o.value !== model.currentValue)
     if (target === undefined) throw new Error(`${agent} offers only one model: ${JSON.stringify(model.options)}`)
     await pick(page, model, target.value)
     const lowEffort = effort?.options.find((o) => LOW_EFFORT.test(o.value))

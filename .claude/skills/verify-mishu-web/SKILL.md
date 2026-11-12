@@ -86,4 +86,5 @@ Stops Chrome (by the pid in `chrome.pid`, only if a drive crashed) and the launc
 - Never pick Claude Code, Codex or OpenCode in a real run unless the scenario is meant to: the registry marks them installed when `npx` is on PATH, and they would start a real agent. Every scenario but `real-codex` picks `fake`. `real-codex` throws unless `MISHU_REAL_CODEX=1` (it spends the user's Codex quota) or `MISHU_CODEX_TARGET=fake` with `MISHU_DEV_FAKE_CODEX=1` at launch; read `features/real-codex.md`. Never run it in CI or the release gate.
 - `launch.sh` exports `MISHU_FAKE_AGENT_SLOW_CHUNK_MS` (default 1200) so the fake agent's `slow` prompt lasts about 12 s; the comms scenarios need a child that stays busy.
 - `built` mode needs `apps/web` to build; the launcher waits up to 60 seconds for the first answer.
+- `MISHU_VERIFY_SEED_DATA=<an earlier run's data dir>` copies it into the new run's data dir before the server starts, so a real-agent scenario can continue a session instead of spending another turn (`MISHU_REAL_CONFIG_REUSE=1` for `real-config`).
 - A run's server data lives in `$RUN/data`. It stays after cleanup with the rest of the evidence.
