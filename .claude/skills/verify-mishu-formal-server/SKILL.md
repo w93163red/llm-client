@@ -34,7 +34,7 @@ All files are in `scripts/verify/formal/server/`.
 | `resume.prop` | fast-check, real `createMishuServer`, `SessionStore`, `serveEvents` over HTTP, a browser stand-in | `GapFree`, `OneEpoch`, `Agrees`, `CaughtUp` |
 | `survives.prop` | fast-check, real `SessionStore` on real files, crashes cut the file at a random byte, `corrupt` overwrites one line | `RestartKeepsPrefix` (a damaged line shows as `error`, seq stays `1..N`), the session is listed |
 
-The `--mutants` run copies a spec with one change (`mutate.ts`, which refuses unless the text occurs exactly once) and checks it against the one property that change should break. `torn-tail-kept` puts F1 back, `damaged-line-dropped` puts back the old behaviour of skipping a damaged line (every later record moves up), `damaged-line-uncounted` lets a marker appear without a corruption, and `late-request-stored` and `late-request-stored-and-kept` put F2 and F3 back; each must fail its property, which shows the checks can still see those three defects.
+The `--mutants` run copies a spec with one change (`mutate.ts`, which refuses unless the text occurs exactly once) and checks it against the one property that change should break. `torn-tail-kept` puts F1 back, `damaged-line-dropped` puts back the old behaviour of skipping a damaged line (every later record moves up), `damaged-line-uncounted` lets a marker appear without a corruption, and `late-request-stored` and `late-request-stored-and-kept` put F2 and F3 back; each must fail its property, which shows the checks can still see those five defects.
 
 ## Known findings
 
@@ -58,7 +58,7 @@ Before you call it a bug, walk the path against the code:
 
 ## Coverage record
 
-Sync commit: the store-recover merge (before it, `4a1e8a2`: fix-server-findings, merged with main at 4d52fdf; the models were rechecked against `recoverEvents`, `stopRequested` and `#settlePermissions`, and against the earlier `lostReason`, `parseStoredSession` and `UpdateMapper.finishTurn` changes). At that commit the verification describes these functions. When any of them changes, rerun this skill, recheck the coverage record below, and move the sync commit only after the run matches and the record still holds.
+Sync commit: `59c0583` (the models were rechecked against `recoverEvents`, `saveCopy`, `stopRequested` and `#settlePermissions`). At that commit the verification describes these functions. When any of them changes, rerun this skill, recheck the coverage record below, and move the sync commit only after the run matches and the record still holds.
 
 | Code | Checked by |
 |---|---|

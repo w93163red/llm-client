@@ -52,6 +52,10 @@ function damagedLineMarker(seq: number, ts: string, line: number, backup: string
   })
 }
 
+function hasCode(error: unknown, code: string): boolean {
+  return error instanceof Error && 'code' in error && error.code === code
+}
+
 async function saveCopy(path: string): Promise<string> {
   const stamp = new Date().toISOString().replace(/[-:.]/g, '')
   for (let attempt = 1; ; attempt++) {
@@ -60,7 +64,7 @@ async function saveCopy(path: string): Promise<string> {
       await copyFile(path, backup, constants.COPYFILE_EXCL)
       return backup
     } catch (error) {
-      if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error
+      if (!hasCode(error, 'EEXIST')) throw error
     }
   }
 }
@@ -70,7 +74,7 @@ async function recoverEvents(path: string, createdAt: string): Promise<Recovered
   try {
     bytes = await readFile(path)
   } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return { events: [] }
+    if (hasCode(error, 'ENOENT')) return { events: [] }
     throw error
   }
   const end = bytes.lastIndexOf('\n') + 1
