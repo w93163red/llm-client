@@ -165,7 +165,7 @@ flow_origin() {
 }
 
 restart_server() {
-  "$S/crash.sh" >/dev/null && "$S/relaunch.sh" "$@" >/dev/null
+  "$S/crash.sh" >/dev/null && "$S/relaunch.sh" >/dev/null
 }
 
 user_count() { transcript "$1" "$2" | jq --arg t "$3" '[.[] | select(.kind=="user" and (.text | endswith($t)))] | length'; }
