@@ -73,10 +73,10 @@ function Row({ plugin, busy, onToggle, onRetry, onRemove }: { plugin: PluginView
       </div>
       <div className={styles['actions']}>
         {plugin.state === 'failed' && (
-          <button type="button" className={styles['btn']} disabled={busy} onClick={onRetry}>Retry</button>
+          <button type="button" className={styles['btn']} data-testid="plugin-retry" disabled={busy} onClick={onRetry}>Retry</button>
         )}
         {plugin.source === 'local' && (
-          <button type="button" className={styles['btn']} disabled={busy} onClick={onRemove}>Uninstall</button>
+          <button type="button" className={styles['btn']} data-testid="plugin-uninstall" disabled={busy} onClick={onRemove}>Uninstall</button>
         )}
         <Switch checked={plugin.state !== 'disabled'} label={`${plugin.name} enabled`} disabled={locked} onChange={onToggle} />
       </div>
@@ -181,7 +181,7 @@ export function PluginsPage() {
       <div className={cx(styles['body'], 'scroll')}>
         <div className={styles['head']}>
           <h1 className={styles['title']}><Puzzle aria-hidden /> Plugins</h1>
-          <button type="button" className={styles['btn']} aria-expanded={adding} onClick={() => { setAdding(!adding) }}>
+          <button type="button" className={styles['btn']} data-testid="add-plugin-toggle" aria-expanded={adding} onClick={() => { setAdding(!adding) }}>
             <Plus aria-hidden /> Add local folder
           </button>
         </div>
