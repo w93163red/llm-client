@@ -1,25 +1,8 @@
-import { existsSync, mkdirSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
-import { VerifyServer } from '../../../../../scripts/verify/server.ts'
-import { addFolder, apiStatus, fixtureDir, openPlugins, rowSelector, stateOf, switchOf, waitForState } from '../plugins.ts'
+import { addFolder, apiStatus, fixtureDir, openPlugins, rowSelector, stateOf, switchOf, waitForState, withOwnServer } from '../plugins.ts'
 import type { Scenario } from '../scenario.ts'
 
 export const run: Scenario = async ({ page, run: info, shot, check }) => {
-  if (info.mode === 'mock') throw new Error('real-plugins-restart needs a real-server run: launch with MISHU_VERIFY_MODE=real or built')
-  const webDir = join(info.repo, 'apps/web/dist')
-  if (!existsSync(join(webDir, 'index.html'))) throw new Error(`build the web app first: npm -w apps/web run build (${webDir} has no index.html)`)
-  const data = join(info.workspace, '..', 'restart-data')
-  rmSync(data, { recursive: true, force: true })
-  mkdirSync(data, { recursive: true })
-  const server = new VerifyServer({
-    repo: info.repo,
-    dataDir: data,
-    log: join(data, '..', 'restart-server.log'),
-    env: { MISHU_WEB_DIR: webDir },
-  })
-
-  try {
-    await server.start()
+  await withOwnServer(info, 'restart', {}, async (server) => {
     const url = `${server.url}/?theme=light#/`
     await page.goto(url)
     await page.waitForSelector('[data-testid="rail-plugins"]')
@@ -47,7 +30,5 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
     await page.click(switchOf('skill-review'))
     await waitForState(page, 'skill-review', 'active')
     check('turning it on again works after the restart', (await apiStatus(page, 'GET', '/api/skill-review/settings')).status === 200)
-  } finally {
-    await server.stop()
-  }
+  })
 }

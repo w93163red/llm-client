@@ -1,4 +1,6 @@
+import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { VerifyServer } from '../../../../scripts/verify/server.ts'
 import type { Page } from './cdp.ts'
 import type { RunInfo } from './scenario.ts'
 
@@ -38,3 +40,40 @@ export const apiStatus = (page: Page, method: string, path: string, body?: unkno
     const text = await r.text()
     return { status: r.status, body: text === '' ? null : JSON.parse(text) }
   })()`)
+
+export interface OwnServer {
+  readonly env?: Record<string, string>
+  readonly args?: readonly string[]
+  readonly seed?: (dataDir: string) => void
+}
+
+export async function withOwnServer(run: RunInfo, name: string, options: OwnServer, body: (server: VerifyServer) => Promise<void>): Promise<void> {
+  if (run.mode === 'mock') throw new Error(`${name} needs a real-server run: launch with MISHU_VERIFY_MODE=real or built`)
+  const webDir = join(run.repo, 'apps/web/dist')
+  if (!existsSync(join(webDir, 'index.html'))) throw new Error(`build the web app first: npm -w apps/web run build (${webDir} has no index.html)`)
+  const data = join(run.workspace, '..', `${name}-data`)
+  rmSync(data, { recursive: true, force: true })
+  mkdirSync(data, { recursive: true })
+  options.seed?.(data)
+  const server = new VerifyServer({
+    repo: run.repo,
+    dataDir: data,
+    log: join(data, '..', `${name}-server.log`),
+    env: { MISHU_WEB_DIR: webDir, ...options.env },
+    ...(options.args === undefined ? {} : { args: options.args }),
+  })
+  try {
+    await server.start()
+    await body(server)
+  } finally {
+    await server.stop()
+  }
+}
+
+export const entryCount = (page: Page, suffix: string): Promise<number> =>
+  page.eval<number>(`performance.getEntriesByType('resource').filter((entry) => new URL(entry.name).pathname === ${JSON.stringify(suffix)}).length`)
+
+export const holds = (page: Page, expression: string, timeoutMs = 8000): Promise<boolean> => page.waitFor(expression, timeoutMs).then(() => true, () => false)
+
+export const becomes = (page: Page, name: string, state: string, timeoutMs = 8000): Promise<boolean> =>
+  holds(page, `document.querySelector(${JSON.stringify(rowSelector(name))})?.dataset.state === ${JSON.stringify(state)}`, timeoutMs)

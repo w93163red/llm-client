@@ -20,6 +20,16 @@ const BREAKS: readonly Break[] = [
   { name: 'the dialog does not list the dependents', file: PAGE, from: '{dependents.map((name) => <li key={name} data-testid="dependent">{name}</li>)}', to: '', mode: 'real', scenario: 'real-plugins' },
   { name: 'Retry does not call the server', file: PAGE, from: 'onRetry={() => { void run(plugin.name, () => plugins.retry(plugin.name)) }}', to: 'onRetry={() => undefined}', mode: 'real', scenario: 'real-plugins' },
   { name: 'the server forgets a disable', file: 'packages/plugin-host/src/manager.ts', from: '    this.#denied.add(name)\n', to: '', mode: 'real', scenario: 'real-plugins-restart' },
+  { name: 'the page keeps only the first pushed state', file: 'apps/web/src/state/usePluginsLive.ts', from: 'setValue(state)', to: 'setValue((current) => current ?? state)', mode: 'real', scenario: 'real-plugins-live' },
+  { name: 'a dropped stream shows no notice', file: 'apps/web/src/api/plugins.ts', from: "() => { handlers.onProblem('Mishu could not reach the server. Showing the last list.') }", to: '() => undefined', mode: 'real', scenario: 'real-plugins-live' },
+  { name: 'the page polls instead of listening', file: 'apps/web/src/api/plugins.ts', from: "const source = new EventSource('/api/events')", to: "void send(BASE, 'GET')\n      const source = new EventSource('/api/events')", mode: 'real', scenario: 'real-plugins-live' },
+  { name: 'switches stay usable in safe mode', file: PAGE, from: 'const locked = plugin.essential || busy || safeMode ||', to: 'const locked = plugin.essential || busy ||', mode: 'mock', scenario: 'plugins-safe-mode' },
+  { name: 'Restart normally asks for safe mode again', file: PAGE, from: 'plugins.setSafeMode(false)', to: 'plugins.setSafeMode(true)', mode: 'mock', scenario: 'plugins-safe-mode' },
+  { name: 'the crash-loop offer is never shown', file: PAGE, from: '{value?.crashLoop !== undefined && (', to: '{false && (', mode: 'mock', scenario: 'plugins-safe-mode' },
+  { name: 'Start in safe mode does nothing', file: PAGE, from: "onClick={() => { void run('safe-mode', () => plugins.setSafeMode(true)) }}", to: 'onClick={() => undefined}', mode: 'real', scenario: 'real-plugins-safe-mode' },
+  { name: 'Start anyway sends no confirmation', file: PAGE, from: 'plugins[verb](plugin.name, confirmHung)', to: 'plugins[verb](plugin.name, false)', mode: 'real', scenario: 'real-plugins-hung' },
+  { name: 'a failed row hides the unfinished-start warning', file: PAGE, from: '{plugin.hungAttempts > 0 && <div', to: '{false && <div', mode: 'real', scenario: 'real-plugins-hung' },
+  { name: 'the dialog does not say a second copy would run', file: PAGE, from: 'and a new start runs a second copy next to it.', to: 'and a new start is fine.', mode: 'mock', scenario: 'plugins-safe-mode' },
 ]
 
 const root = resolve(import.meta.dirname, '../../../..')
