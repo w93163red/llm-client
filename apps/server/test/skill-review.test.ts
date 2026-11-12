@@ -95,6 +95,18 @@ describe('the skill-review topic of /api/events', () => {
     expect(reviewFrames(await watching).at(-1)).toMatchObject({ settings: { threshold: 4 }, skills: [{ name: 'release-checklist', autoUpdate: true }] })
   })
 
+  it('a stream opened right after a change is answered already shows it', async () => {
+    await mkdir(join(dir, 'skills', 'release-checklist'), { recursive: true })
+    await writeFile(join(dir, 'skills', 'release-checklist', 'SKILL.md'), '---\nname: release-checklist\n---\nsteps\n')
+    for (let threshold = 20; threshold < 26; threshold++) {
+      await api(server, 'POST', '/api/skill-review/settings', { threshold })
+      const first = reviewFrames(await frames((all) => all.some((f) => f.event === 'skill-review')))[0]
+      expect(first?.settings.threshold).toBe(threshold)
+    }
+    await api(server, 'POST', '/api/skill-review/skills/release-checklist', { autoUpdate: true })
+    expect(reviewFrames(await frames((all) => all.some((f) => f.event === 'skill-review')))[0]?.skills[0]?.autoUpdate).toBe(true)
+  })
+
   it('pushes a skill that appears in the library without any request', async () => {
     const watching = frames((all) => reviewFrames(all).some((f) => f?.skills.some((skill) => skill.name === 'from-disk') === true))
     await new Promise((resolve) => setTimeout(resolve, 150))

@@ -27,7 +27,7 @@ export class SkillReviewTopic implements AppTopic {
   #watcher: FSWatcher | undefined
   #watched: string | undefined
   #quiet: NodeJS.Timeout | undefined
-  #running = false
+  #inflight: Promise<void> | undefined
   #again = false
   #closed = false
 
@@ -47,18 +47,12 @@ export class SkillReviewTopic implements AppTopic {
   }
 
   poke(): Promise<void> {
-    if (this.#running) {
+    if (this.#inflight) {
       this.#again = true
-      return Promise.resolve()
+      return this.#inflight
     }
-    this.#running = true
-    return this.#refresh().finally(() => {
-      this.#running = false
-      if (this.#again && !this.#closed) {
-        this.#again = false
-        void this.poke()
-      }
-    })
+    this.#inflight = this.#run().finally(() => { this.#inflight = undefined })
+    return this.#inflight
   }
 
   close(): void {
@@ -68,6 +62,13 @@ export class SkillReviewTopic implements AppTopic {
     this.#watcher?.close()
     clearTimeout(this.#quiet)
     this.#listeners.clear()
+  }
+
+  async #run(): Promise<void> {
+    do {
+      this.#again = false
+      await this.#refresh()
+    } while (this.#again && !this.#closed)
   }
 
   async #refresh(): Promise<void> {
