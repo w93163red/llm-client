@@ -56,7 +56,7 @@ $S/wait-status.sh $ID idle
 $S/sse.sh $ID pong 2
 ```
 
-The features cover: sessions, prompt streaming, permissions, SSE resume, agents registry, search, the data-dir lock, a corrupt line in an event file, and real Codex.
+The features cover: sessions, prompt streaming, permissions, SSE resume, agents registry, search, the data-dir lock, a corrupt line in an event file, real Codex and image attachments (`$S/attachments.sh` runs them all).
 
 `$S/corrupt-line.sh` runs the `corrupt-line` scenario end to end: it writes a session, damages one middle line on disk while the server is stopped (`restart.sh` takes a command to run in that window), starts the server and checks that the session is listed and its other events are served over the API and SSE. It prints `PASS` or `FAIL` per check.
 
@@ -65,6 +65,10 @@ The features cover: sessions, prompt streaming, permissions, SSE resume, agents 
 ## Real Codex
 
 `$S/real-codex.sh` drives the real Codex adapter through the API: pong, strict mode with Allow once and Reject, a model that survives a restart, and Codex as the child of a handoff. It spends the user's Codex quota (about five turns), so it refuses to start unless `MISHU_REAL_CODEX=1` is set, and nothing else in this skill, the release gate or CI sets it. `MISHU_DEV_FAKE_CODEX=1` at launch plus `MISHU_CODEX_TARGET=fake` runs the same checks against the codex profile of the fake agent. Read `features/real-codex.md` first.
+
+## Real images
+
+`$S/real-images.sh codex|claude` sends one small image to the real adapter and records what it said it saw. It refuses to run unless `MISHU_REAL_CODEX=1` or `MISHU_REAL_CLAUDE=1` is set. Read `features/attachments.md` first.
 
 ## Evidence
 
@@ -92,4 +96,4 @@ It kills the recorded pid and the processes below it, never anything matched by 
 
 ## Helpers
 
-Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `search.sh`, `restart.sh` (optionally followed by a command to run while the server is down), `corrupt-line.sh`, `cleanup.sh`. `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh`, `sse.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.
+Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `search.sh`, `restart.sh` (optionally followed by a command to run while the server is down), `corrupt-line.sh`, `cleanup.sh`, `attachments.sh`, `upload.sh`, `make-png.ts`, `real-images.sh`. `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh`, `sse.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.

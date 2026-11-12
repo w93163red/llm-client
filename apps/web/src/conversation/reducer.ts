@@ -1,4 +1,4 @@
-import type { PermissionOptionKind, ToolContent, ToolKind, ToolStatus, TranscriptEvent, TurnOutcome, UserOrigin } from '@mishu/protocol'
+import type { ImageAttachment, PermissionOptionKind, ToolContent, ToolKind, ToolStatus, TranscriptEvent, TurnOutcome, UserOrigin } from '@mishu/protocol'
 
 export interface UserBlock {
   readonly type: 'user'
@@ -6,6 +6,7 @@ export interface UserBlock {
   readonly text: string
   readonly at: string
   readonly origin?: UserOrigin
+  readonly images?: readonly ImageAttachment[]
 }
 
 export interface AssistantBlock {
@@ -155,7 +156,7 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
   const { blocks } = state
   switch (event.kind) {
     case 'user':
-      return { ...state, blocks: [...blocks, { type: 'user', id: event.id, text: event.text, at: event.ts, ...(event.origin ? { origin: event.origin } : {}) }] }
+      return { ...state, blocks: [...blocks, { type: 'user', id: event.id, text: event.text, at: event.ts, ...(event.origin ? { origin: event.origin } : {}), ...(event.images.length > 0 ? { images: event.images } : {}) }] }
     case 'assistant.delta':
       return { ...state, blocks: appendDelta(blocks, 'assistant', event.messageId, event.text) }
     case 'reasoning.delta':

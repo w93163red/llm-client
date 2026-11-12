@@ -322,6 +322,23 @@ describe('SessionStore', () => {
     ])
   })
 
+  it('deletes a session with its event file and the copies saved when lines were damaged', async () => {
+    const sessionsDir = join(dir, 'sessions')
+    const store = await SessionStore.open({ dir })
+    store.save(session('a'))
+    store.save(session('b'))
+    store.append('a', [{ kind: 'title', text: 'one' }], '2026-11-10T22:42:00.000Z')
+    await store.flush()
+    await writeFile(join(sessionsDir, 'a.events.jsonl.corrupt-20261111T000000000Z'), 'x')
+    await writeFile(join(sessionsDir, 'ab.events.jsonl.corrupt-20261111T000000000Z'), 'x')
+
+    store.delete('a')
+    await store.flush()
+
+    expect(store.get('a')).toBeUndefined()
+    expect((await readdir(sessionsDir)).sort()).toEqual(['ab.events.jsonl.corrupt-20261111T000000000Z', 'b.json'])
+  })
+
   it('delivers new events to subscribers until they unsubscribe', async () => {
     const store = await SessionStore.open({ dir })
     store.save(session('a'))

@@ -107,9 +107,9 @@ export function App({ api }: { api: Api }) {
     return child === undefined ? undefined : { id: child.id, title: child.title, agent: child.agent }
   }, [links, sessions])
 
-  const send = useCallback(async (text: string) => {
+  const send = useCallback(async (text: string, images?: readonly string[]) => {
     if (selectedId === null) return
-    await api.prompt(selectedId, text)
+    await api.prompt(selectedId, text, images)
     await refresh()
   }, [api, refresh, selectedId])
   const stop = useCallback(() => {

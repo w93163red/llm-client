@@ -146,6 +146,27 @@ export class Page {
     await this.send('Input.insertText', { text })
   }
 
+  async pasteImage(selector: string, image: { type: string; base64: string }): Promise<void> {
+    await this.send('Browser.grantPermissions', { permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'], origin: await this.eval<string>('location.origin') })
+    await this.eval(`(async () => {
+      const bytes = Uint8Array.from(atob(${JSON.stringify(image.base64)}), (c) => c.charCodeAt(0))
+      await navigator.clipboard.write([new ClipboardItem({ ${JSON.stringify(image.type)}: new Blob([bytes], { type: ${JSON.stringify(image.type)} }) })])
+      document.querySelector(${JSON.stringify(selector)}).focus()
+    })()`)
+    await this.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'v', code: 'KeyV', windowsVirtualKeyCode: 86, modifiers: 4, commands: ['paste'] })
+    await this.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'v', code: 'KeyV', windowsVirtualKeyCode: 86, modifiers: 4 })
+  }
+
+  async dropFiles(selector: string, paths: readonly string[]): Promise<void> {
+    const box = await this.eval<Box | null>(`(() => {
+      const r = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect()
+      return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null
+    })()`)
+    if (!box) throw new Error(`dropFiles: no element for ${selector}`)
+    const data = { items: [], files: paths, dragOperationsMask: 1 }
+    for (const type of ['dragEnter', 'dragOver', 'drop']) await this.send('Input.dispatchDragEvent', { type, x: box.x, y: box.y, data })
+  }
+
   async pressEnter(): Promise<void> {
     const key = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }
     await this.send('Input.dispatchKeyEvent', { type: 'keyDown', ...key })
@@ -201,6 +222,7 @@ export async function launchChrome(options: ChromeOptions & { pidFile: string })
   const page = new Page(socket)
   await page.send('Page.enable')
   await page.send('Runtime.enable')
+  await page.send('Emulation.setFocusEmulationEnabled', { enabled: true })
   await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
   return {
     page,

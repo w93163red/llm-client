@@ -2,12 +2,13 @@ import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
-import { AgentsService, SessionError, SessionsService } from '@mishu/acp-runtime'
+import { AgentsService, AttachmentError, AttachmentsService, SessionError, SessionsService } from '@mishu/acp-runtime'
 import { AgentCommsService } from '@mishu/agent-comms'
 import { PluginHost } from '@mishu/plugin-host'
 import type { BuiltinRegistry } from '@mishu/plugin-host'
 import {
   CreateSessionRequest,
+  IMAGE_LIMITS,
   isSlotName,
   newEpoch,
   PermissionAnswerRequest,
@@ -15,10 +16,10 @@ import {
   SetConfigRequest,
 } from '@mishu/protocol'
 import { AutoUpdateRequest, ReviewSettingsPatch, SkillReviewError, SkillReviewKey } from '@mishu/skill-review'
-import type { AgentsResponse, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, SearchResponse, SessionsResponse, SlotResponse } from '@mishu/protocol'
+import type { AgentsResponse, CommsMessagesResponse, CommsTeamsResponse, Epoch, ImageAttachment, OkResponse, SearchResponse, SessionsResponse, SlotResponse } from '@mishu/protocol'
 import { builtins } from './builtins.ts'
 import { acquireDataDirLock } from './data-dir-lock.ts'
-import { HttpError, readJson, sendError, sendJson } from './http.ts'
+import { HttpError, readBytes, readJson, sendError, sendJson } from './http.ts'
 import { Router } from './router.ts'
 import { SearchIndex } from './search/search-index.ts'
 import { serveEvents } from './sse.ts'
@@ -45,7 +46,7 @@ const OK: OkResponse = { ok: true }
 
 function toHttpError(error: unknown): HttpError {
   if (error instanceof HttpError) return error
-  if (error instanceof SessionError || error instanceof SkillReviewError) return new HttpError(error.code, error.message)
+  if (error instanceof SessionError || error instanceof SkillReviewError || error instanceof AttachmentError) return new HttpError(error.code, error.message)
   return new HttpError('internal', error instanceof Error ? error.message : String(error))
 }
 
@@ -76,6 +77,7 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   await pluginHost.boot()
   const agents = pluginHost.service(AgentsService)
   const sessions = pluginHost.service(SessionsService)
+  const attachments = pluginHost.service(AttachmentsService)
   if (!agents || !sessions) {
     const failed = pluginHost.statuses().map((s) => `${s.name}: ${s.state}${s.state === 'failed' ? ` (${s.error.message})` : ''}`)
     await pluginHost.dispose()
@@ -105,9 +107,13 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     sendJson(res, 201, await sessions.create(request))
   })
   router.add('POST', '/api/sessions/:id/prompt', async ({ req, params }, res) => {
-    const { text } = await readJson(req, PromptRequest)
-    await sessions.prompt(params['id'] ?? '', text)
+    const { text, images } = await readJson(req, PromptRequest)
+    await sessions.prompt(params['id'] ?? '', text, text, undefined, images)
     sendJson(res, 202, OK)
+  })
+  router.add('DELETE', '/api/sessions/:id', async ({ params }, res) => {
+    await sessions.delete(params['id'] ?? '')
+    sendJson(res, 200, OK)
   })
   router.add('POST', '/api/sessions/:id/cancel', async ({ params }, res) => {
     await sessions.cancel(params['id'] ?? '')
@@ -142,6 +148,24 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     open.add(end)
     res.once('close', () => open.delete(end))
   })
+  if (attachments) {
+    router.add('POST', '/api/attachments', async ({ req }, res) => {
+      const stored = attachments.put(await readBytes(req, IMAGE_LIMITS.uploadCap), req.headers['content-type'] ?? '')
+      const body: ImageAttachment = stored
+      sendJson(res, 201, body)
+    })
+    router.add('GET', '/api/attachments/:id', ({ params }, res) => {
+      const found = attachments.get(params['id'] ?? '')
+      if (!found) throw new HttpError('not-found', `no image ${params['id'] ?? ''}`)
+      res.writeHead(200, {
+        'content-type': found.attachment.mimeType,
+        'content-length': found.data.length,
+        'cache-control': 'private, max-age=31536000, immutable',
+        'x-content-type-options': 'nosniff',
+      })
+      res.end(found.data)
+    })
+  }
   const comms = () => {
     const state = pluginHost.service(AgentCommsService)
     if (!state) throw new HttpError('not-found', 'the agent-comms plugin is not running')

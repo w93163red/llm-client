@@ -1,11 +1,13 @@
 import { defineService } from '@mishu/plugin-host'
 import type { BuiltinPlugin } from '@mishu/plugin-host'
 import { AgentRegistry } from './agents.ts'
+import { AttachmentStore } from './attachments.ts'
 import { McpServerRegistry } from './mcp.ts'
 import { SessionService } from './sessions.ts'
 import { SessionStore } from './store.ts'
 
 export { AgentRegistry } from './agents.ts'
+export { AttachmentError, AttachmentStore } from './attachments.ts'
 export { McpServerRegistry } from './mcp.ts'
 export type { McpServerSource, McpSessionInfo } from './mcp.ts'
 export { SessionError, SessionService } from './sessions.ts'
@@ -14,6 +16,7 @@ export type { SideTurn, SideTurnOptions, SideTurnPermission, SideTurnResult } fr
 
 export const AgentsService = defineService('agents', (value): value is AgentRegistry => value instanceof AgentRegistry)
 export const SessionsService = defineService('sessions', (value): value is SessionService => value instanceof SessionService)
+export const AttachmentsService = defineService('attachments', (value): value is AttachmentStore => value instanceof AttachmentStore)
 export const McpServersService = defineService('mcpServers', (value): value is McpServerRegistry => value instanceof McpServerRegistry)
 
 export interface AcpRuntimeOptions {
@@ -24,13 +27,16 @@ export interface AcpRuntimeOptions {
 export function acpRuntime({ dataDir, env = process.env }: AcpRuntimeOptions): BuiltinPlugin {
   return {
     essential: true,
-    provides: [AgentsService, SessionsService, McpServersService],
+    provides: [AgentsService, SessionsService, McpServersService, AttachmentsService],
     async apply(ctx) {
       const agents = await AgentRegistry.open({ dataDir, env })
       const store = await SessionStore.open({ dir: dataDir })
       const mcp = new McpServerRegistry()
-      const sessions = new SessionService({ store, agents, mcp })
+      const attachments = new AttachmentStore(dataDir)
+      const sessions = new SessionService({ store, agents, mcp, attachments })
+      sessions.sweepAttachments()
       ctx.provide(AgentsService, agents)
+      ctx.provide(AttachmentsService, attachments)
       ctx.provide(SessionsService, sessions)
       ctx.provide(McpServersService, mcp)
       ctx.effect(() => () => {

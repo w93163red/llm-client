@@ -33,6 +33,20 @@ export function sendError(res: ServerResponse, error: HttpError): void {
   sendJson(res, STATUS[error.code], body)
 }
 
+export async function readBytes(req: IncomingMessage, limit: number): Promise<Buffer> {
+  const declared = Number(req.headers['content-length'] ?? 0)
+  if (declared > limit) throw new HttpError('bad-request', `request body is larger than ${String(limit)} bytes`)
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of req) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk))
+    size += buffer.length
+    if (size > limit) throw new HttpError('bad-request', `request body is larger than ${String(limit)} bytes`)
+    chunks.push(buffer)
+  }
+  return Buffer.concat(chunks)
+}
+
 export async function readJson<S extends z.ZodType>(req: IncomingMessage, schema: S): Promise<z.infer<S>> {
   const chunks: Buffer[] = []
   let size = 0
