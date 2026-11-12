@@ -5,7 +5,7 @@ export type Occupied = { readonly folder: string; readonly skill: string }
 
 export interface Publication {
   readonly occupied: readonly Occupied[]
-  readonly unwritable: readonly { readonly folder: string; readonly message: string }[]
+  readonly unwritable: readonly { readonly folder: string; readonly error: unknown }[]
 }
 
 type LinkState = 'linked' | 'missing' | 'occupied'
@@ -78,17 +78,16 @@ async function publishTo(library: string, folder: string, names: readonly string
   return occupied
 }
 
-// A real folder or a link to somewhere else under the same name is the user's own skill: it stays.
 export async function publish(library: string, folders: readonly string[]): Promise<Publication> {
   const names = await skillNames(library)
   const occupied: Occupied[] = []
-  const unwritable: { folder: string; message: string }[] = []
+  const unwritable: { folder: string; error: unknown }[] = []
   for (const folder of new Set(folders)) {
     if (folder === library) continue
     try {
       occupied.push(...(await publishTo(library, folder, names)))
     } catch (error) {
-      unwritable.push({ folder, message: error instanceof Error ? error.message : String(error) })
+      unwritable.push({ folder, error })
     }
   }
   return { occupied, unwritable }

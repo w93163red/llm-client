@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# One agent, four turns: an inline review writes a skill, a fork review writes another, and the agent
-# in a new session finds and loads the first one. AGENT is claude, codex or fake (a rehearsal with no quota).
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 need curl jq node
@@ -42,7 +40,6 @@ assistant_text() { jq -r 'select(.kind=="assistant") | .text' "$(events_file "$1
 FOLDERS=()
 while IFS= read -r folder; do FOLDERS+=("$folder"); done < <(curl -fsS "$MISHU_VERIFY_URL/api/skill-review/settings" | jq -r '.settings.publishTo[]')
 
-# The links of a real run point into a scratch library that the cleanup deletes, so they must not outlive it.
 unlink_ours() {
   local folder link
   for folder in "${FOLDERS[@]}"; do
@@ -65,7 +62,6 @@ new_session() {
   api POST /api/sessions "$(jq -nc --arg agent "$AGENT" --arg cwd "$WORK/$1" '{agent:$agent,cwd:$cwd,title:"review-real"}')" | jq -r .id
 }
 
-# Answers every permission request with Allow once until the session is idle and the log has WANT entries.
 settle() {
   local id=$1 want=$2 end=$(( $(date +%s) + TURN_WAIT )) status req
   while [ "$(date +%s)" -le "$end" ]; do

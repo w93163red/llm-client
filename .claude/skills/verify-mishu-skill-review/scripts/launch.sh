@@ -31,7 +31,6 @@ SCRATCH=$STATE_DIR/$TS
 mkdir -p "$EVID" "$SCRATCH/data/skill-review"
 cd "$REPO"
 
-# A real run links skills into the user's real agent folders on purpose. Every other run links into its scratch dir.
 if [ "$real" = 0 ]; then
   jq -n --arg claude "$SCRATCH/agent-folders/claude-skills" --arg agents "$SCRATCH/agent-folders/agents-skills" '{publishTo: [$claude, $agents]}' >"$SCRATCH/data/skill-review/settings.json"
 fi

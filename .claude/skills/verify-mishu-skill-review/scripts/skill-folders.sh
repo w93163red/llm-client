@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Plants uniquely named probe skills in every candidate skills folder of Claude Code and Codex,
-# asks each real adapter which skills it lists for a new session (no model turn), then removes them.
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 need node git

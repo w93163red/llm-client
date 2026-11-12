@@ -242,13 +242,12 @@ export class Reviewer implements SkillReviewService {
     return { name, owner: entry?.createdBy ?? 'user', autoUpdate: entry?.autoUpdate ?? false, lastChange, blockedIn }
   }
 
-  // The library is Mishu's own folder. The agents read their own skills folders, so each skill is linked into them.
   #publish(): Promise<void> {
     const run = this.#publishing.then(async () => {
       const { library, publishTo } = this.#settings
       try {
         const { unwritable } = await publish(library, publishTo)
-        for (const { folder, message } of unwritable) this.#onProblem(`skill-review: could not link skills into ${folder}: ${message}`)
+        for (const { folder, error } of unwritable) this.#onProblem(`skill-review: could not link skills into ${folder}: ${errorText(error)}`)
       } catch (error) {
         this.#onProblem(`skill-review: could not link skills into the agent folders: ${errorText(error)}`)
       }
