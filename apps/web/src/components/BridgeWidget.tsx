@@ -20,12 +20,10 @@ export function BridgeWidget() {
       <span className={styles['icon']}>
         <Network />
       </span>
-      <div className={styles['text']}>
-        <div className={styles['t1']}>
-          Agent bridge <StateDot kind="done" />
-        </div>
-        <div className={styles['t2']}>{agentsAvailable} agents available</div>
+      <div className={styles['t1']}>
+        Agent bridge <StateDot kind="done" />
       </div>
+      <div className={styles['t2']}>{agentsAvailable} agents available</div>
     </div>
   )
 }

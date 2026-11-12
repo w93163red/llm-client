@@ -1847,3 +1847,33 @@ Branch `plugin-manager-3`, cut from main at 4561557. It closes the "Not done" li
 - The skill-library watcher uses `fs.watch` with `recursive`, tested on macOS only. A watcher that fails reports once and the page then updates on the next other change.
 - The folders agents load skills from (`publishTo`) are not watched, so a same-name skill added there by hand shows up in the "blocked" notes only at the next change.
 - `npm run dev` and a plain `npm run start` cannot restart themselves; the page says so.
+
+## Flat-sidebar workstream
+
+Branch `flat-sidebar`, cut from main at 1124903. The user asked why the sidebar search field and the Agent bridge card were "recessed" ("凹进去的效果"). Both came from the first shell commit a479155 as a `bg-layer-1` fill with an `inset 0 0 0 .5px` ring over the sidebar wash, and no earlier decision row gives a reason for it. This section flattens both.
+
+### Prior art (sources read this session)
+
+- Apple HIG, Search fields (`https://developer.apple.com/design/human-interface-guidelines/search-fields`, read from Apple's JSON feed of the page): a search field "displays a Search icon, a Clear button, and placeholder text"; "Include search at the top of the sidebar when filtering content or navigation there"; use placeholder text to show what can be searched. The affordance is icon and placeholder, nothing about a recessed well.
+- Apple HIG, Sidebars (`https://developer.apple.com/design/human-interface-guidelines/sidebars`, same feed): sidebars "can float above content"; "Avoid putting critical information or actions at the bottom of a sidebar", because people move windows so that the bottom edge is hidden. So the bridge status is a quiet row, not a card that asks for attention.
+- shadcn/ui sidebar, `apps/v4/registry/new-york-v4/ui/sidebar.tsx` at dd41d19e (`https://github.com/shadcn-ui/ui`): `SidebarInput` is `h-8 w-full bg-background shadow-none`, so the search field is a flat 32px fill with no shadow; `SidebarFooter` is `flex flex-col gap-2 p-2` with no card, and footer items use the same row classes as menu items. Borrowed: no ring at rest, row-shaped footer.
+- shadcn/ui `input.tsx` at the same commit: `focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50`. A 3px translucent ring appears on focus only.
+- opencode `packages/ui/src/components/text-field.css` at f179e6e5 (`https://github.com/anomalyco/opencode`): on `:focus-within` the wrapper gets `0 0 0 3px color-mix(in srgb, <focus colour> 25%, transparent)` plus `0 0 0 1px <focus colour>`. Borrowed: the 1px ring plus a 25% halo, written as two outset shadows.
+- Zed `crates/ui_input/src/input_field.rs` at 8e474e15 (`https://github.com/zed-industries/zed`): the border switches to `border_focused` when the editor holds focus. Same idea, the focus colour is the only change.
+- GitHub Desktop `app/styles/ui/_filter-list.scss` (`https://github.com/desktop/desktop`): the filter field sits in a plain margin row above its list, with no card around it. Read, nothing borrowed beyond the placement.
+
+### Decisions
+
+| ID | Decision | Why | Rejected |
+|---|---|---|---|
+| FS1 | The search field is a flat fill (`--field-fill`, a 6% ink tint in light mode and a 7% white tint in dark) with no ring at rest. Focus draws a 1px `--business` ring and a 3px halo (`--focus-halo`, 25% of `--business`), and the icon darkens one step. Height, margin and radius are unchanged, so no row moves. | The fill is translucent, so the sidebar wash shows through and the field sits in the layer instead of under it. The ring at rest was the recess. The focus ring is the one clear signal, as in shadcn and opencode. | A solid `--bg-layer-1` fill without a ring: a white slab on the grey sidebar still reads as a card. A border at rest: it keeps a visible outline around an idle control. |
+| FS2 | The bridge card becomes a status row: no fill, no ring, no radius. A 0.5px `--border-l2` hairline above it separates it from the Active list. It is one line: a 16px Network icon in the same column as the folder icons, "Agent bridge" with the status dot, and "N agents available" at the right in tertiary label colour. The 28px icon tile is gone. | A footer item that has the same icon column and text size as the rows reads as part of the list (shadcn `SidebarFooter`). The two-line card with a tile was the second well. The row is 32px high, 44px less than the card, which gives the session list more room. | Keeping the card with a lighter fill: still a recessed or raised box. No separator: the row then touches the last Active row. |
+| FS3 | Two tokens added to `tokens.css`: `--field-fill` and `--focus-halo`. Nothing existing changed. | Other owners add tokens in parallel; additive tokens cannot conflict in meaning. | Reusing `--hover` for the fill: its meaning is "pointer is over a row", and a later retune of hover would move the field. |
+| FS4 | A new web scenario `flat-sidebar` checks the computed styles in light and dark: the search field has a non-transparent fill, no `inset` shadow and `none` at rest, an accent ring on focus, and the icon and placeholder remain; the bridge row has no background and no shadow and still reads "Agent bridge" and "N agents available". It also saves sidebar crops at 2x. | The user complaint is about computed paint, so the check reads computed paint. The break script is by hand, see the log. | A pixel diff against a golden image: it breaks on every font or wash change. |
+
+### Log
+| Time | Unit | Result |
+|---|---|---|
+| | Before | `flat-sidebar` run against the old CSS: 8 checks red (inset ring on the search field and on the bridge card, the white layer fill on the bridge card, and in each theme the ring check on focus). Shots in `.work/verify-evidence/flat-sidebar/before/`. |
+| | After | 14 of 14 checks pass in light and dark. Shots in `.work/verify-evidence/flat-sidebar/after/`. |
+| | Break by hand | Focus shadow set to `none`: the two focus checks go red. Fill set to `transparent`: the two fill checks go red. An inset ring and a layer fill put back on the bridge row: the background and shadow checks go red in both themes. Each file was restored after its break. |

@@ -28,7 +28,7 @@ Each feature file starts with an H1 and one paragraph. It then uses exactly four
 
 ## Features
 
-- [Shell layout](./shell-layout.md) covers the rail, sessions sidebar, folder groups, child-count chip, bridge widget, header and composer chrome.
+- [Shell layout](./shell-layout.md) covers the rail, sessions sidebar, folder groups, child-count chip, the flat search field, the Agent bridge status row, header and composer chrome. Scenario `shell-layout`, and `flat-sidebar` for the flat look in light and dark.
 - [Active list](./active-list.md) covers ordering, the second line and opening a session from a row.
 - [Failed turn](./failed-turn.md) covers the `Turn failed.` row, the idle composer, the `Failed` marker, reload replay and recovery, in mock and real runs.
 - [Stop during a permission request](./stop-during-permission.md) covers Stop on the approval card, a request that arrives after Stop and reload, against the real server.
