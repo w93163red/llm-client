@@ -2,9 +2,12 @@ import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { SessionId } from '@mishu/protocol'
-import { RECEIVER_GONE } from '../src/comms.ts'
+import { AgentRegistry, SessionService } from '@mishu/acp-runtime'
+import { Comms, RECEIVER_GONE, STARTUP_DELIVERY_LANES } from '../src/comms.ts'
+import { AgentCommsService } from '../src/index.ts'
 import { COMPACT_ABOVE_LINES, KEEP_SETTLED, MessageQueue } from '../src/queue.ts'
-import { boot, childrenOf, directive, newRoot, removeDir, say, tempDir, userTexts, waitFor } from './helpers.ts'
+import { SessionStore } from '../../acp-runtime/src/store.ts'
+import { boot, childrenOf, directive, lastAssistant, newRoot, removeDir, say, tempDir, userTexts, waitFor } from './helpers.ts'
 import type { Runtime } from './helpers.ts'
 
 let dir = ''
@@ -122,6 +125,126 @@ describe('a restart of the server', () => {
 
     expect(third.comms.messages()).toHaveLength(1)
     expect(third.sessions.events(root.id).filter((e) => e.kind === 'user' && e.text.endsWith(interrupted))).toHaveLength(1)
+  })
+})
+
+describe('the pump after a restart', () => {
+  it(`offers waiting messages to at most ${String(STARTUP_DELIVERY_LANES)} receivers at a time, and delivers every one`, async () => {
+    const first = await start()
+    const sender = await newRoot(first)
+    const receivers = await Promise.all([1, 2, 3, 4, 5, 6].map(() => newRoot(first)))
+    await crash(first)
+    const createdAt = '2026-11-12T08:00:00.000Z'
+    const sent = receivers.map((r, i) => ({ op: 'sent', id: `m${String(i)}`, from: sender.id, to: r.id, kind: 'message', text: `m${String(i)}`, createdAt }))
+    await mkdir(join(dir, 'comms'), { recursive: true })
+    await writeFile(join(dir, 'comms', 'messages.jsonl'), sent.map((r) => `${JSON.stringify(r)}\n`).join(''))
+
+    const agents = await AgentRegistry.open({ dataDir: dir, env: { ...process.env, MISHU_DEV_FAKE_AGENT: '1' } })
+    const sessions = new SessionService({ store: await SessionStore.open({ dir }), agents })
+    const offer = sessions.promptIfIdle.bind(sessions)
+    let offering = 0
+    let most = 0
+    sessions.promptIfIdle = async (...args) => {
+      most = Math.max(most, ++offering)
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 100))
+        return await offer(...args)
+      } finally {
+        offering -= 1
+      }
+    }
+    const comms = await Comms.open({ sessions, agents, dataDir: dir, onProblem: () => undefined })
+    try {
+      await waitFor(() => comms.messages().every((m) => m.state === 'delivered'), 'every waiting message to be delivered')
+      expect(most).toBe(STARTUP_DELIVERY_LANES)
+    } finally {
+      await comms.dispose()
+      await sessions.close()
+    }
+  })
+})
+
+describe('a transcript write that fails', () => {
+  it('fails the message instead of prompting it, and a restart neither delivers nor revives it', async () => {
+    const { runtime, root, id } = await messageWaitingForBusyRoot()
+    const events = join(dir, 'sessions', `${root}.events.jsonl`)
+    await rm(events)
+    await mkdir(events)
+
+    await waitFor(() => runtime.comms.messages().every((m) => m.state === 'failed'), 'the message to fail')
+    expect(runtime.comms.messages()[0]?.reason).toMatch(/^the transcript write failed: EISDIR/)
+    const after = runtime.sessions.events(root).slice(runtime.sessions.events(root).findIndex((e) => e.kind === 'user' && e.commsId === id))
+    await waitFor(() => runtime.sessions.get(root)?.status === 'failed', 'the receiver turn to fail')
+    expect(after.map((e) => e.kind)).toEqual(['user', 'status', 'error', 'status'])
+    await crash(runtime)
+    await rm(events, { recursive: true })
+
+    const second = await start()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(second.comms.messages()).toMatchObject([{ id, state: 'failed' }])
+    expect(second.sessions.events(root).filter((e) => e.kind === 'user' && e.commsId === id)).toEqual([])
+  })
+})
+
+describe('agent comms disabled and enabled again inside one running server', () => {
+  const commsOf = (runtime: Runtime) => {
+    const comms = runtime.host.service(AgentCommsService)
+    if (!comms) throw new Error(`agent comms is not running: ${JSON.stringify(runtime.host.statuses())}`)
+    return comms
+  }
+  const reapply = async (runtime: Runtime) => {
+    await runtime.host.disable('agent-comms')
+    await runtime.host.enable('agent-comms')
+    return commsOf(runtime)
+  }
+
+  it('delivers a message that waited through the disable once, after the enable', async () => {
+    const { runtime, root, child, id } = await messageWaitingForBusyRoot()
+    await runtime.host.disable('agent-comms')
+    await waitFor(() => runtime.sessions.get(root)?.status === 'idle', 'the receiver to finish its own turn')
+    expect(userTexts(runtime.sessions, root)).not.toContain(framed(child))
+
+    await runtime.host.enable('agent-comms')
+    const comms = commsOf(runtime)
+    await waitFor(() => comms.messages().every((m) => m.state === 'delivered'), 'the message to be delivered after the enable')
+    await waitFor(() => runtime.sessions.get(root)?.status === 'idle', 'the receiver to finish the delivered turn')
+    const again = await reapply(runtime)
+    await new Promise((resolve) => setTimeout(resolve, 300))
+
+    expect(again.messages()).toMatchObject([{ id, state: 'delivered' }])
+    expect(runtime.sessions.events(root).filter((e) => e.kind === 'user' && e.commsId === id)).toHaveLength(1)
+  })
+
+  it('sends the real result of an assign child that finished while agent comms was disabled, once', async () => {
+    const runtime = await start()
+    const root = await newRoot(runtime)
+    await say(runtime.sessions, root.id, directive('assign', { agent: 'fake', prompt: 'slow' }))
+    const child = childrenOf(runtime.sessions, root.id)[0]?.id ?? ''
+    await runtime.host.disable('agent-comms')
+    await waitFor(() => runtime.sessions.get(child)?.status === 'idle', 'the child to finish while comms is off')
+
+    const comms = await runtime.host.enable('agent-comms').then(() => commsOf(runtime))
+    await waitFor(() => comms.messages().some((m) => m.state === 'delivered'), 'the result to be delivered')
+    await waitFor(() => runtime.sessions.get(root.id)?.status === 'idle', 'the caller to finish the result turn')
+    const again = await reapply(runtime)
+
+    expect(again.messages()).toMatchObject([{ from: child, to: root.id, kind: 'result', state: 'delivered', text: lastAssistant(runtime.sessions, child) }])
+    expect(again.teams()[0]?.children[0]?.endedAt).toBeDefined()
+  })
+
+  it('sends the result of an assign child that is still running across the disable and enable, once it finishes', async () => {
+    const runtime = await start()
+    const root = await newRoot(runtime)
+    await say(runtime.sessions, root.id, directive('assign', { agent: 'fake', prompt: 'slow' }))
+    const child = childrenOf(runtime.sessions, root.id)[0]?.id ?? ''
+
+    const comms = await reapply(runtime)
+    expect(runtime.sessions.get(child)?.status).toBe('running')
+    await waitFor(() => comms.messages().some((m) => m.state === 'delivered'), 'the result to be delivered')
+    await waitFor(() => runtime.sessions.get(root.id)?.status === 'idle', 'the caller to finish the result turn')
+
+    expect(comms.messages()).toMatchObject([{ from: child, to: root.id, kind: 'result', state: 'delivered', text: lastAssistant(runtime.sessions, child) }])
+    expect(userTexts(runtime.sessions, root.id).filter((text) => text.startsWith('Result of a task you assigned'))).toHaveLength(1)
   })
 })
 

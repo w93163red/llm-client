@@ -11,6 +11,7 @@ import type { AllowPolicy } from './team.ts'
 export const DEFAULT_TIMEOUT_SECONDS = 600
 export const MAX_TIMEOUT_SECONDS = 3600
 export const RECEIVER_GONE = 'receiver-gone'
+export const STARTUP_DELIVERY_LANES = 2
 
 export interface ToolOutcome {
   readonly ok: boolean
@@ -71,6 +72,17 @@ function frameTask(caller: SessionView, task: string, delivery: 'handoff' | 'ass
   ].join('\n')
 }
 
+function delegatedTurn(events: readonly TranscriptEvent[]): { readonly outcome: TurnResult; readonly baseline: number } | undefined {
+  const task = events.find((e) => e.kind === 'user')
+  if (task === undefined) return undefined
+  const end = events.find((e) => e.seq > task.seq && e.kind === 'status' && e.status.state === 'idle')
+  if (end?.kind !== 'status' || end.status.state !== 'idle') return undefined
+  const { stopReason } = end.status
+  if (stopReason !== 'failed') return { outcome: { kind: 'stopped', stopReason }, baseline: task.seq }
+  const error = events.findLast((e) => e.kind === 'error' && e.seq > task.seq && e.seq < end.seq)
+  return { outcome: { kind: 'failed', message: error?.kind === 'error' ? error.message : 'the turn failed' }, baseline: task.seq }
+}
+
 const resultKey = (childId: string): string => `result:${childId}`
 const childOfKey = (key: string): string => key.slice('result:'.length)
 
@@ -92,6 +104,8 @@ export class Comms {
   readonly #allow: AllowPolicy
   readonly #queue: MessageQueue
   readonly #delivering = new Set<string>()
+  readonly #pumping = new Set<Promise<void>>()
+  readonly #watchedChildren = new Map<string, () => void>()
   readonly #onProblem: (message: string) => void
   #stopStatus: () => void = () => undefined
   #disposed = false
@@ -114,10 +128,13 @@ export class Comms {
     return comms
   }
 
-  dispose(): Promise<void> {
+  async dispose(): Promise<void> {
     this.#disposed = true
     this.#stopStatus()
-    return this.#queue.stopWriting()
+    for (const unsubscribe of this.#watchedChildren.values()) unsubscribe()
+    this.#watchedChildren.clear()
+    await Promise.all(this.#pumping)
+    await this.#queue.stopWriting()
   }
 
   messages(session?: string): CommsMessage[] {
@@ -254,21 +271,45 @@ export class Comms {
       const child = this.#sessions.get(childOfKey(key))
       return child?.delegation !== undefined && child.delegation.endedAt === undefined
     })
-    const interrupted = this.#sessions.list().filter((s) => s.status === 'closed' && s.delegation !== undefined && s.delegation.endedAt === undefined)
-    for (const child of interrupted) {
-      if (child.delegation?.via !== 'assign' || child.parent === undefined) continue
-      const text = `session ${child.id} (${child.agent}) was interrupted by a server restart before it answered.`
-      await this.#queue.enqueue({ from: child.id, to: child.parent, kind: 'result', text, key: resultKey(child.id) }, this.#sessions.get(child.parent)?.status)
+    for (const child of this.#sessions.list()) {
+      if (child.delegation === undefined || child.delegation.endedAt !== undefined) continue
+      const turn = child.status === 'closed' ? undefined : delegatedTurn(this.#sessions.events(child.id))
+      if (turn === undefined && child.status !== 'closed') this.#watchChild(child.id)
+      else await this.#settleDelegation(child, turn)
     }
-    for (const child of interrupted) this.#sessions.endDelegation(child.id)
     for (const message of this.#queue.waiting()) {
       if (!this.#sessions.get(message.to)) {
         void this.#queue.markFailedDurably(message.id, RECEIVER_GONE)
         continue
       }
-      const event = this.#sessions.events(message.to).find((e) => e.kind === 'user' && e.commsId === message.id)
-      if (event) this.#queue.markDelivered(message.id, event.ts)
+      const write = this.#sessions.commsWrite(message.to, message.id)
+      if (write.kind === 'written') this.#queue.markDelivered(message.id, write.at)
+      if (write.kind === 'failed') void this.#queue.markFailedDurably(message.id, write.error.message)
     }
+  }
+
+  #watchChild(childId: string): void {
+    const unsubscribe = this.#sessions.subscribe(childId, () => {
+      const child = this.#sessions.get(childId)
+      const turn = delegatedTurn(this.#sessions.events(childId))
+      if (child === undefined || turn === undefined) return
+      unsubscribe()
+      this.#watchedChildren.delete(childId)
+      this.#settleDelegation(child, turn)
+        .then(() => (child.parent === undefined ? undefined : this.#pump(child.parent)))
+        .catch((error: unknown) => {
+        this.#onProblem(`the result of session ${childId} was not queued: ${error instanceof Error ? error.message : String(error)}`)
+      })
+    })
+    this.#watchedChildren.set(childId, unsubscribe)
+  }
+
+  async #settleDelegation(child: SessionView, turn: { readonly outcome: TurnResult; readonly baseline: number } | undefined): Promise<void> {
+    if (child.delegation?.via === 'assign' && child.parent !== undefined) {
+      const text = turn ? this.#resultOf(child.id, turn.outcome, turn.baseline).text : `session ${child.id} (${child.agent}) was interrupted by a server restart before it answered.`
+      await this.#queue.enqueue({ from: child.id, to: child.parent, kind: 'result', text, key: resultKey(child.id) }, this.#sessions.get(child.parent)?.status)
+    }
+    this.#sessions.endDelegation(child.id)
   }
 
   #startPumping(): void {
@@ -276,10 +317,21 @@ export class Comms {
       this.#queue.refresh(id, status)
       void this.#pump(id)
     })
-    for (const to of new Set(this.#queue.waiting().map((m) => m.to))) void this.#pump(to)
+    const receivers = [...new Set(this.#queue.waiting().map((m) => m.to))]
+    const lane = async () => {
+      for (let to = receivers.shift(); to !== undefined; to = receivers.shift()) await this.#pump(to)
+    }
+    for (let i = 0; i < Math.min(STARTUP_DELIVERY_LANES, receivers.length); i++) void lane()
   }
 
-  async #pump(to: string): Promise<void> {
+  #pump(to: string): Promise<void> {
+    const run = this.#deliverOldest(to)
+    this.#pumping.add(run)
+    void run.finally(() => this.#pumping.delete(run))
+    return run
+  }
+
+  async #deliverOldest(to: string): Promise<void> {
     if (this.#disposed || this.#delivering.has(to)) return
     const status = this.#sessions.get(to)?.status
     if (!isDeliverable(status)) return
@@ -289,6 +341,7 @@ export class Comms {
     try {
       const offer = await this.#sessions.promptIfIdle(to, frameMessage(message, this.#sessions.get(message.from)), message.id)
       if (offer.kind === 'started') this.#queue.markDelivered(message.id)
+      if (offer.kind === 'in-transcript') this.#queue.markDelivered(message.id, offer.at)
     } catch (error) {
       await this.#queue.markFailedDurably(message.id, error instanceof Error ? error.message : String(error))
     } finally {
