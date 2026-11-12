@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
-need jq perl node osascript go
+need osascript go
 [ -x "$BIN" ] || (cd "$REPO" && npm run build:shell) || exit 1
 
 begin_run titlebar
@@ -26,7 +26,6 @@ within_two() { [ "$(( $1 > $2 ? $1 - $2 : $2 - $1 ))" -le 2 ]; }
 check "titlebar: the window frame is as tall as the configured content (${HEIGHT} within 2 of ${WIN_H}); a native title bar makes it taller" within_two "${HEIGHT:-0}" "$WIN_H"
 check "titlebar: the window frame is as wide as configured" within_two "${WIDTH:-0}" "$WIN_W"
 
-echo "window number for screencapture: $NUMBER" >"$VERIFY_EVID/window-number.txt"
 echo "evidence: $VERIFY_EVID"
 echo "PASS $PASSES, FAIL $FAILS"
 [ "$FAILS" = 0 ]

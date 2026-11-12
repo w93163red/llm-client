@@ -8,7 +8,7 @@ The shell shows one WKWebView window titled Mishu. Closing it only hides it; the
 - `window-hide-on-close` closing the window hides it; the process, Node and the tray item keep running; a reopen shows the same window (`drive.sh hide-on-close`).
 - `tray` a status-bar item as high as the bar and about as wide as high, an `.icns` in the bundle (`drive.sh tray`). The menu rows and the click actions are Go tests with fakes, because a menu cannot be opened without a grant.
 - `start-failure-dialog` when the data dir stays locked past the 60 s bound, a "Mishu could not start" alert appears and its Quit button quits (drivable without grants: the window appears in the CoreGraphics list; the dialog is dismissed by quitting the app).
-- `no-titlebar-strip` the window has a transparent, hidden-title, full-size-content bar with the traffic lights floating over the page. Drivable without grants: the frame height equals the configured content height. The lights' position and the page's drag regions are not (the page half is `verify-mishu-web` `titlebar`).
+- `no-titlebar-strip` the window has a transparent, hidden-title, full-size-content bar with the traffic lights floating over the page. Drivable without grants: the frame height equals the configured content height.
 - `quit-confirm` Cmd+Q or tray Quit with a running session shows "N session(s) still working" with Quit and Keep Running. `drive.sh quit-dialog` proves the window appears (and that an idle quit shows none); the text and the buttons are Go tests.
 
 ## How to get to it (user POV)

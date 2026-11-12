@@ -18,12 +18,11 @@ Inside the Mishu macOS shell the window has no title bar strip: the app's top ro
 Preconditions: a mock run. Headless Chrome has no Wails bridge, so the scenario registers one with `Page.addScriptToEvaluateOnNewDocument` for the shell half and leaves the first half without it.
 
 - **Run.** `node scripts/drive.ts "$RUN" titlebar`.
-- **Without the bridge.** No `data-shell`, no `--wails-draggable`, header padding 16px, sidebar header padding 10px, the rail strip `display: none`.
-- **With the bridge.** `data-shell` is `macos`, headers compute `--wails-draggable: drag`, their buttons `no-drag`, the sidebar header pads 22px, the rail strip is a 56x52 box at the top-left, and the main header pads 22px once the sidebar is hidden.
+- **Without the bridge.** No `data-shell`, no drag regions, default paddings.
+- **With the bridge.** `data-shell=macos`, drag and no-drag regions, 22px lights padding.
 - **Messages.** Real `Input.dispatchMouseEvent` presses record `wails:drag` on the breadcrumb, nothing on a button, and `wails:drag:doubleclick` on a double click.
 - **Proof.** `titlebar/shell-open.png`, `titlebar/shell-collapsed.png`, `titlebar/browser-collapsed.png`.
 
 ## Gotchas
 
 - The bridge here is a stand-in. That the real WKWebView exposes `window.webkit.messageHandlers.external` to a page served from the shell's own server rests on Wails' own runtime using it (`system.ts` `_invoke`); `verify-mishu-shell titlebar` proves only the window frame.
-- Headless screenshots show the shell layout without traffic lights.
