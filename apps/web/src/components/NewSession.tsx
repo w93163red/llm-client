@@ -76,8 +76,8 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
   const folderProblem = cwdProblem(cwd)
   const message = text.trim()
   const attachments = useAttachments({ agent })
-  const strandedImages = !attachments.support.ok && attachments.items.length > 0
-  const canSend = !busy && chosen !== undefined && folderProblem === null && (message !== '' || attachments.images.length > 0) && attachments.settled && !strandedImages
+  const strandedReason = !attachments.support.ok && attachments.items.length > 0 ? attachments.support.reason : null
+  const canSend = !busy && chosen !== undefined && folderProblem === null && (message !== '' || attachments.images.length > 0) && attachments.settled && strandedReason === null
 
   const send = async () => {
     if (!canSend) return
@@ -144,7 +144,7 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
             onKeyDown={onKeyDown}
           />
           {(failure ?? loadError) !== null && <div className={styles['failure']} role="alert">{failure ?? loadError}</div>}
-          {!attachments.support.ok && strandedImages && <div className={styles['failure']} role="alert">{`${attachments.support.reason}. Remove the images to send.`}</div>}
+          {strandedReason !== null && <div className={styles['failure']} role="alert">{`${strandedReason}. Remove the images to send.`}</div>}
           {folderProblem !== null && cwd !== '' && <div className={styles['failure']}>{folderProblem}</div>}
           <div className={styles['bar']}>
             <AttachButton attachments={attachments} className={styles['plus']} />

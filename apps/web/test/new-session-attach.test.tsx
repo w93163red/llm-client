@@ -5,23 +5,15 @@ import type { Api } from '../src/api/client.ts'
 import { createMockApi } from '../src/api/mock.ts'
 import { NewSession } from '../src/components/NewSession.tsx'
 import { ApiProvider } from '../src/state/api-context.tsx'
-import { summary } from './fixtures.ts'
+import { paste, png, ref, stubObjectUrls, summary } from './fixtures.ts'
 
-vi.mock('../src/attachments/normalize.ts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/attachments/normalize.ts')>()),
-  normalizeImage: (file: Blob) => Promise.resolve(file),
-}))
+vi.mock('../src/attachments/normalize.ts', async (importOriginal) => (await import('./fixtures.ts')).withPassThroughNormalize(await importOriginal<typeof import('../src/attachments/normalize.ts')>()))
 
-const ref = (seed: string) => ImageAttachment.parse({ id: seed.repeat(64).slice(0, 64), mimeType: 'image/png', bytes: 7 })
 const agent = (id: 'claude' | 'codex', image: boolean | undefined) =>
   AgentInfo.parse({
     id, command: id, args: [], envDropPatterns: [], strictMode: { via: 'agent-config' }, installed: true,
     ...(image === undefined ? {} : { capabilities: { promptCapabilities: { image } } }),
   })
-
-const png = (name = 'shot.png') => new File([new Uint8Array([1, 2, 3])], name, { type: 'image/png' })
-const paste = (files: File[]) =>
-  fireEvent.paste(screen.getByLabelText('Message'), { clipboardData: { items: files.map((file) => ({ kind: 'file', type: file.type, getAsFile: () => file })) } })
 
 function mount(over: Partial<Api> = {}, agents = [agent('claude', true), agent('codex', false)]) {
   const created = summary('s9', 'New session', 'idle')
@@ -43,10 +35,7 @@ const ready = async () => {
   await waitFor(() => { expect(screen.getByTestId<HTMLButtonElement>('attach-button').disabled).toBe(false) })
 }
 
-beforeEach(() => {
-  let n = 0
-  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => `blob:fake/${String(++n)}`, revokeObjectURL: () => undefined }))
-})
+beforeEach(() => { stubObjectUrls() })
 afterEach(() => { vi.unstubAllGlobals() })
 
 describe('attaching an image on the welcome screen', () => {

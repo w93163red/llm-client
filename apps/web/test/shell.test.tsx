@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ActiveList } from '../src/components/ActiveList.tsx'
 import { Rail } from '../src/components/Rail.tsx'
-import { NOW, summary } from './fixtures.ts'
+import { memoryStorage, NOW, summary } from './fixtures.ts'
 import { applyTheme, initialTheme, nextTheme, readStoredTheme } from '../src/state/theme.ts'
 
 describe('ActiveList', () => {
@@ -31,20 +31,6 @@ describe('ActiveList', () => {
     expect(onSelect).toHaveBeenCalledWith('ask')
   })
 })
-
-function memoryStorage(): Storage {
-  const data = new Map<string, string>()
-  return {
-    get length() {
-      return data.size
-    },
-    clear: () => { data.clear() },
-    getItem: (key) => data.get(key) ?? null,
-    key: (index) => [...data.keys()][index] ?? null,
-    removeItem: (key) => { data.delete(key) },
-    setItem: (key, value) => { data.set(key, value) },
-  }
-}
 
 describe('theme', () => {
   beforeEach(() => {

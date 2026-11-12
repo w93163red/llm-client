@@ -1,4 +1,4 @@
-import { sendInComposer, startSessionFromWelcome } from '../scenario.ts'
+import { sendInComposer, sessionIdOf, startSessionFromWelcome } from '../scenario.ts'
 import type { Scenario } from '../scenario.ts'
 
 const ERROR_ROW = '[data-testid="error-row"]'
@@ -16,7 +16,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   check('the working row is gone', (await page.count('[data-testid="working-row"]')) === 0)
   check('the Stop button is gone', (await page.count('[data-testid="stop-button"]')) === 0)
   check('the composer is back', (await page.count('[data-testid="composer"]')) === 1 && (await page.count('[data-testid="approval-card"]')) === 0)
-  const id = await page.eval<string>('decodeURIComponent(location.hash.slice("#/sessions/".length))')
+  const id = await sessionIdOf(page)
   const failedDot = `[data-testid="session-row"][data-session-id="${id}"] [role="img"][aria-label="Failed"]`
   await page.waitForSelector(failedDot, 10000)
   check('the session row carries the Failed marker', true)

@@ -34,5 +34,5 @@ Preconditions: a real or built run (the mock API has no shell). The doctor spawn
 - Rows wrap at the panel width. The scenario removes the line breaks before it matches text, and it uses `(?!\d)` instead of `\b`, because the next row starts right after the digit.
 - `launch.sh` sets `MISHU_TERMINAL_SHELL=/bin/sh` for the run. Without it the panel starts the user's login shell, with the user's prompt.
 - The terminal is off when the server listens beyond loopback (`MISHU_HOST=0.0.0.0`). The panel then shows the server's refusal.
-- The panel's open state is stored per session in `localStorage`. Another session starts with its panel closed. The xterm.js code is a separate chunk that loads when the panel or a tool card terminal first renders.
+- The xterm.js code is a separate chunk that loads when the panel or a tool card terminal first renders.
 - `real-terminal` creates its own sessions and leaves one terminal running on purpose, for the shutdown check in `cleanup.sh`.

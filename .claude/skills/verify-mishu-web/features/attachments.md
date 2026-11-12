@@ -29,7 +29,6 @@ Preconditions: a `real` or `built` run for `attachments`; a mock run for `attach
 
 ## Gotchas
 
-- Each step asserts its own outcome with `gate` (4 s), so a broken step fails the check named for it, not the scenario timeout.
 - Fixtures use a random tint per run so a content hash never collides with an earlier run in the same data dir.
 - The page needs `Emulation.setFocusEmulationEnabled`, which `launchChrome` sets, or clipboard writes fail with "Document is not focused".
 - An image-only message has no text bubble. Wait for `[data-testid="user-images"]`, not `user-bubble`.
