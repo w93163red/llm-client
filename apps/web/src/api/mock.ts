@@ -5,6 +5,7 @@ import { attachmentUrl } from './attachment-url.ts'
 import { ApiRequestError } from './client.ts'
 import type { Api, EventStreamHandlers } from './client.ts'
 import { MOCK_DELEGATIONS, MOCK_MESSAGES, seedScenario } from './mock-scenario.ts'
+import { createMockFolders } from './mock-folders.ts'
 import { createMockPlugins } from './mock-plugins.ts'
 import type { MockPluginsOptions } from './mock-plugins.ts'
 import { createMockSkillReview } from './mock-skill-review.ts'
@@ -320,6 +321,8 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
     commsTeams: () => Promise.resolve(teams()),
     commsMessages: (id) => Promise.resolve(messagesOf(id)),
     search: (query) => Promise.resolve({ indexing: false, groups: search(query) }),
+    ...createMockFolders(),
+    pickFolder: () => Promise.resolve({ kind: 'unavailable' }),
     skillReview: createMockSkillReview(clock.now()),
     terminals: createMockTerminals(),
     plugins: createMockPlugins(plugins),
