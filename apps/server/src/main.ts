@@ -2,6 +2,7 @@ import { Socket } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { resolveConfig } from './config.ts'
 import { DataDirLockedError } from './data-dir-lock.ts'
+import { describeLoginEnv, resolveLoginEnv } from './login-env.ts'
 import { createMishuServer } from './server.ts'
 
 function lanUrls(port: number): string[] {
@@ -14,7 +15,13 @@ function lanUrls(port: number): string[] {
 const EXIT_DATA_DIR_LOCKED = 3
 
 const config = resolveConfig(process.env)
-const server = await createMishuServer(config).catch((error: unknown) => {
+let env = process.env
+if (process.env['MISHU_LOGIN_ENV'] === '1') {
+  const login = await resolveLoginEnv(process.env)
+  console.log(describeLoginEnv(login))
+  env = login.env
+}
+const server = await createMishuServer({ ...config, env }).catch((error: unknown) => {
   if (!(error instanceof DataDirLockedError)) throw error
   console.error(error.message)
   process.exit(EXIT_DATA_DIR_LOCKED)

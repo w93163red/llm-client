@@ -176,7 +176,7 @@ func startFront(cfg config) (*front, error) {
 }
 
 func serverEnv(cfg config, inherited []string) []string {
-	env := append([]string{"MISHU_WEB_DIR=" + cfg.webDir}, inherited...)
+	env := append([]string{"MISHU_WEB_DIR=" + cfg.webDir, "MISHU_LOGIN_ENV=1"}, inherited...)
 	return append(env, cfg.serverEnv...)
 }
 
