@@ -66,9 +66,14 @@ export class SkillReviewTopic implements AppTopic {
 
   async #run(): Promise<void> {
     do {
-      this.#again = false
       await this.#refresh()
-    } while (this.#again && !this.#closed)
+    } while (this.#takeAgain() && !this.#closed)
+  }
+
+  #takeAgain(): boolean {
+    const again = this.#again
+    this.#again = false
+    return again
   }
 
   async #refresh(): Promise<void> {
