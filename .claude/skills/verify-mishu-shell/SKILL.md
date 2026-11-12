@@ -1,6 +1,6 @@
 ---
 name: verify-mishu-shell
-description: Use to prove the Mishu macOS shell (apps/shell, Go + Wails v3) works. Launches the built Mishu.app binary headless or as the real app, checks the process, ports and flock, then drives the front door (no cookie refused, cookie URL gives 302 plus HttpOnly cookie), SSE flushing, the single-instance lock, kill -9 of Node (restart on a new port), quit and shell-killed cleanup, and the real window. Reach for it after any change under apps/shell, apps/server/src/main.ts startup code, or the build:shell script.
+description: Use to prove the Mishu macOS shell (apps/shell, Go + Wails v3) works. Launches the built Mishu.app binary headless or as the real app, checks the process, ports and flock, then drives the front door (no cookie refused, cookie URL gives 302 plus HttpOnly cookie), SSE flushing, the single-instance lock, kill -9 of Node (restart on a new port), quit and shell-killed cleanup, the real window, the tray item, the quit confirmation and hide on close. Reach for it after any change under apps/shell, apps/server/src/main.ts startup code, or the build:shell script.
 ---
 
 # Verify the Mishu shell
@@ -48,9 +48,18 @@ $S/drive.sh all       # gate, sse, lock, restart, quit
 $S/drive.sh orphan    # SIGKILL the shell: the server must still die (needs its own run)
 $S/drive.sh window    # app mode only: Foreground app, WKWebView loaded the page, an on-screen window
 $S/drive.sh dialog    # the "Mishu could not start" dialog (same as $S/dialog.sh); needs no launch.sh run
+$S/drive.sh tray           # the menu-bar item and the app icon; needs no launch.sh run
+$S/drive.sh quit-dialog    # SIGUSR1 quits at once when idle and shows the confirmation when busy; needs no launch.sh run
+$S/drive.sh hide-on-close  # SIGUSR2 hides the window, Node lives, reopen shows the same window; needs no launch.sh run
 ```
 
 `dialog` runs alone and cleans up after itself. It holds a scratch data dir with `scripts/hold-data-dir.ts` (the server's own `acquireDataDirLock`), opens the real `Mishu.app` on it with a scratch `HOME`, and lists the app's windows with `scripts/winlist.jxa` (JXA, CoreGraphics) before and after the shell's 60 s lock-wait bound. A new window of 200 to 700 points each way for the shell pid must appear, after `gave up waiting for the data dir` in `shell.log`. Then it sends SIGTERM (SIGKILL if the app stays up) and checks that nothing holds the locks. It takes about 70 s with the dialog and up to 100 s when the dialog is missing (red). Its evidence is `dialog-<timestamp>/` next to the other runs: `windows-before.txt`, `windows-after.txt`, `windows-new.txt` (window number, layer, width, height), `shell-log-lines.txt`, `drive.log`.
+
+`tray`, `quit-dialog` and `hide-on-close` are self-contained like `dialog`: each opens the real `Mishu.app` through `open -n` with a scratch `HOME` and data dir, and quits it. The shell has two same-user triggers for them, because Cmd+Q and the red button need an Accessibility grant: SIGUSR1 asks the shell to quit through the same `ShouldQuit` gate as Cmd+Q, and SIGUSR2 emits the `WindowClosing` event the red button emits. Both exist only in window mode.
+
+- `tray` lists the menu bar with `scripts/statusbar.jxa` (layer 25, y 0, every owner) before launch and after. On macOS 26 Control Center owns third-party status items, so the pid filter used for windows finds nothing; the proof is a new item that is as high as the other items and as wide as it is high (up to 1.5 times; the old text label was wider). It also checks `CFBundleIconFile`, unpacks `Mishu.icns` and reads its largest image, and that the item leaves the bar when the app quits.
+- `quit-dialog` runs twice: idle (SIGUSR1, the app exits, no dialog) and busy (a fake-agent session held in `running` by `MISHU_FAKE_AGENT_SLOW_CHUNK_MS=20000`, SIGUSR1, a new 200 to 700 point window for the shell pid, the app and session still alive).
+- `hide-on-close` records the main window number, sends SIGUSR2, and checks the window leaves the on-screen list while the shell, its lock, Node and the tray item stay. It then runs `open` on the bundle (the reopen event a Dock click sends) and requires the same window number back and no second Mishu process. A window that was destroyed and rebuilt would have a new number.
 
 `quit` and `orphan` end the run, so they come last and each needs a fresh `launch.sh`. Each check prints `PASS <what>` or `FAIL <what>` and is appended to `drive.log` in the evidence dir. The script exits 1 when any check fails.
 
@@ -67,7 +76,7 @@ Proof standards:
 - Use only what a user's machine exposes: the URL in the state file, HTTP, pids, ports and the lock file. Do not edit the data dir or call into Go.
 - A refusal is proved by the status code and by the request not reaching the server. An action is proved by its result: after `kill -9`, the new port answers and the old one is closed; after quit, no pid, no process-group member, no listener and no lock holder remain.
 - No check here needs a TCC grant. `CGWindowListCopyWindowInfo` targets no other app, so it needs neither Automation nor Screen Recording. It returns each window's owner pid, owner name, layer, bounds, number and on-screen flag. It hides only `kCGWindowName` (the title) and the pixels. Reading a title or clicking a button needs Accessibility or Screen Recording, so this skill never does either; a dialog is dismissed by quitting the app.
-- The window check cannot read the page or click the tray or the quit dialog. It proves the app is Foreground, that WKWebView fetched `/__mishu/enter` then `/` (the proxy logs each page load as `page request path=... webkit=...` into `shell.log`; `internal/proxy` tests that line), and that CoreGraphics lists an on-screen window. Report the rest (quit confirmation dialog text, tray menu, hide on close) as not verified by this skill. The count that drives the dialog is covered by Go tests. The text of the "Mishu could not start" dialog is pinned by `TestStartFailureShowsTheDialogOnceAfterTheRefusalBoundThenQuits` in `apps/shell`; `dialog` proves the real window appears, not what it says.
+- The window check cannot read the page or click the tray or the quit dialog. It proves the app is Foreground, that WKWebView fetched `/__mishu/enter` then `/` (the proxy logs each page load as `page request path=... webkit=...` into `shell.log`; `internal/proxy` tests that line), and that CoreGraphics lists an on-screen window. Text, labels, clicks and the tray icon's template flag are not visible to it, so Go tests with fakes pin them: `shellui_test.go` asserts the exact tray menu rows, the template icon call, the tray click, the quit dialog's title, message and buttons, and what each button does; `TestTrayIconIsABlackOnTransparentTemplateImage` asserts the embedded PNG is 44 pixels square and black on transparent. The "Mishu could not start" dialog is pinned by `TestStartFailureShowsTheDialogOnceAfterTheRefusalBoundThenQuits`. The commands prove the real window or item appears; the tests prove what it says.
 - Report a scenario you could not reach with the command you tried and the unmet precondition.
 
 ## Cleanup
@@ -80,4 +89,4 @@ It sends SIGTERM to the recorded shell pid (only if that pid is still a Mishu bi
 
 ## Helpers
 
-Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `drive.sh`, `evidence.sh`, `cleanup.sh`. `lib.sh` is sourced by the others. `dialog.sh` is the `dialog` command. `windows.swift` is compiled by `drive.sh window`. `winlist.jxa` and `hold-data-dir.ts` serve `dialog.sh`.
+Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `drive.sh`, `evidence.sh`, `cleanup.sh`. `lib.sh` is sourced by the others. `dialog.sh`, `tray.sh`, `quit-dialog.sh` and `hide-on-close.sh` are the self-contained commands. `windows.swift` is compiled by `drive.sh window`. `winlist.jxa` lists a pid's windows and `statusbar.jxa` the menu bar; `hold-data-dir.ts` serves `dialog.sh`. The icons are rendered by `apps/shell/scripts/render-icons.sh`.
