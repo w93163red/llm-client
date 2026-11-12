@@ -1,5 +1,6 @@
 import { ChevronDown, GitCompare, PanelLeftOpen, PanelRightClose, PanelRightOpen, SquarePen } from 'lucide-react'
 import type { SessionView } from '@mishu/protocol'
+import { cx } from '../lib/cx.ts'
 import { basename } from '../lib/format.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
 import { AgentTile } from './AgentTile.tsx'
@@ -25,7 +26,7 @@ function appModeLabel(mode: string): string {
 
 export function MainHeader({ session, parent, drafting, title, sidebarOpen, panelOpen, onNewSession, onShowSidebar, onTogglePanel, onOpenReview }: MainHeaderProps) {
   return (
-    <header className={styles['header']}>
+    <header className={cx('titlebar-drag', styles['header'], !sidebarOpen && styles['beneathLights'])}>
       {!sidebarOpen && <IconButton icon={PanelLeftOpen} label="Show sidebar" onClick={onShowSidebar} />}
       <IconButton icon={SquarePen} label="New session" active={drafting} onClick={onNewSession} />
       {drafting && (
