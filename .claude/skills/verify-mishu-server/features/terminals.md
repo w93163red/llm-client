@@ -42,6 +42,6 @@ The whole recipe is one command, `$S/terminals.sh`. It prints `PASS` or `FAIL` p
 
 - The shell is `$MISHU_TERMINAL_SHELL`, else `$SHELL`, run as a login shell. The recipe only uses `echo`, `stty` and `sleep`, so any shell works.
 - `$WORK` is resolved with `pwd -P`, because a shell reports the physical path in `$PWD`.
-- `terminal-ws.ts` uses Node's global `WebSocket`, which cannot set `Host` or `Origin`, so the 403 checks use `curl`.
+- `terminal-ws.ts` uses Node's global `WebSocket`, which cannot set `Host` or `Origin`, so the 403 checks use `curl`. It sends a `Cookie` header when `MISHU_VERIFY_COOKIE` is set, which verify-mishu-package uses to reach a terminal through the shell's front door.
 - The script restarts the server twice. Sessions from earlier recipes show as `closed` afterwards.
 - A terminal whose shell exited stays listed with its `exit` until it is deleted, and its output can still be replayed.

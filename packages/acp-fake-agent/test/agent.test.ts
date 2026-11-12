@@ -145,6 +145,27 @@ describe('fake agent', () => {
     expect(h.updates.some((u) => u._meta?.['terminal_info'] !== undefined)).toBe(false)
   })
 
+  it('runs a run-shell prompt in /bin/sh with its own environment, like an agent tool', async () => {
+    const h = start(undefined, { MISHU_FAKE_TOOL_VAR: 'seen-by-the-tool' })
+    const id = await h.newSession()
+
+    await h.prompt(id, 'run-shell printf "%s" "$MISHU_FAKE_TOOL_VAR"')
+
+    expect(h.updates.find((u) => u.sessionUpdate === 'tool_call')).toMatchObject({ kind: 'execute', rawInput: { command: 'printf "%s" "$MISHU_FAKE_TOOL_VAR"' } })
+    expect(h.updates.filter((u) => u.sessionUpdate === 'tool_call_update').at(-1)).toMatchObject({ status: 'completed', rawOutput: 'seen-by-the-tool' })
+    expect(textOf(h.updates, 'agent_message_chunk')).toBe('shell exit 0: seen-by-the-tool')
+  })
+
+  it('reports a failing run-shell command as a failed tool with its exit code', async () => {
+    const h = start()
+    const id = await h.newSession()
+
+    await h.prompt(id, 'run-shell echo partial; exit 3')
+
+    expect(h.updates.filter((u) => u.sessionUpdate === 'tool_call_update').at(-1)).toMatchObject({ status: 'failed', rawOutput: 'partial' })
+    expect(textOf(h.updates, 'agent_message_chunk')).toBe('shell exit 3: partial')
+  })
+
   it('starts a background shell as an execute tool call with run_in_background set', async () => {
     const h = start()
     const id = await h.newSession()
