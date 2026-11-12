@@ -160,11 +160,25 @@ const LATE_CALL_AFTER_RETRY: OpsScenario = {
   ops: [op('retry', 1)],
 }
 
+const ESSENTIAL_DISABLED: OpsScenario = {
+  safeMode: false,
+  denied: [],
+  plugins: [member({ essential: true, provides: ['alpha'] })],
+  ops: [op('disable', 0, true), op('remove', 0, true)],
+}
+
+const UNRELATED_PAIR: OpsScenario = {
+  safeMode: false,
+  denied: [],
+  plugins: [member({ provides: ['alpha'] }), member({ provides: ['beta'] })],
+  ops: [op('disable', 0, true)],
+}
+
 describe('PluginHost operations over every generated plugin set and operation sequence', { timeout: 600_000 }, () => {
-  it('dependency: no plugin is active while a service it needs has no active provider', holds(dependency, THREE_DEEP_CHAIN))
-  it('fibers: a plugin has at most one live fiber, and an attempt that was retired cannot call the host', holds(fibers, LATE_CALL_AFTER_RETRY))
-  it('outcome: an operation is accepted exactly when its state allows it, and a refusal changes nothing', holds(outcome, THREE_DEEP_CHAIN))
-  it('settle: disable then enable ends running or failed, and no plugin is left starting or stopping', holds(settle))
-  it('quarantine: an operation changes only its plugin and the dependents it stops', holds(isolation))
-  it('drain: boot and every operation return, and the host shuts down after them', holds(drain))
+  it('dependency: no plugin is active while a service it needs has no active provider', holds(dependency, THREE_DEEP_CHAIN, UNRELATED_PAIR))
+  it('fibers: a plugin has at most one live fiber, and an attempt that was retired cannot call the host', holds(fibers, LATE_CALL_AFTER_RETRY, THREE_DEEP_CHAIN))
+  it('outcome: an operation is accepted exactly when its state allows it, and a refusal changes nothing', holds(outcome, THREE_DEEP_CHAIN, ESSENTIAL_DISABLED, UNRELATED_PAIR))
+  it('settle: disable then enable ends running or failed, and no plugin is left starting or stopping', holds(settle, THREE_DEEP_CHAIN, LATE_CALL_AFTER_RETRY))
+  it('quarantine: an operation changes only its plugin and the dependents it stops', holds(isolation, UNRELATED_PAIR, THREE_DEEP_CHAIN))
+  it('drain: boot and every operation return, and the host shuts down after them', holds(drain, LATE_CALL_AFTER_RETRY))
 })

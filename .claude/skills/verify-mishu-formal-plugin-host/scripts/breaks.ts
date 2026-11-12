@@ -51,15 +51,15 @@ const BREAKS: readonly Break[] = [
   {
     name: 'dispose skips active plugins',
     file: HOST,
-    from: 'if (wasActive) await entry.fiber?.dispose()',
-    to: 'if (wasActive && entry.fiber === null) await entry.fiber.dispose()',
+    from: "if (entry.status.state === 'active') await attempt?.fiber?.dispose()",
+    to: "if (entry.status.state === 'active' && attempt === null) await attempt?.fiber?.dispose()",
     property: 'teardown',
   },
   {
     name: 'safe mode starts non-essential plugins',
     file: HOST,
-    from: 'if (this.#safeMode && entry.plugin.essential !== true) {',
-    to: 'if (this.#safeMode && entry.plugin.essential === undefined) {',
+    from: "if (plugin.essential !== true) {\n      if (this.#safeMode) return",
+    to: "if (plugin.essential === undefined) {\n      if (this.#safeMode) return",
     property: 'blame',
   },
   {
@@ -72,22 +72,22 @@ const BREAKS: readonly Break[] = [
   {
     name: 'a failed plugin keeps its effects, slot entries and services',
     file: HOST,
-    from: '    this.#tearDown(entry)\n',
-    to: '',
+    from: 'for (const teardown of [...attempt.teardowns].reverse()) {',
+    to: 'for (const teardown of [...attempt.teardowns].reverse().filter(() => false)) {',
     property: 'effects',
   },
   {
     name: 'a failed plugin keeps its slot entries and services',
     file: HOST,
-    from: '    this.#tearDown(entry)\n',
-    to: '',
+    from: 'for (const teardown of [...attempt.teardowns].reverse()) {',
+    to: 'for (const teardown of [...attempt.teardowns].reverse().filter(() => false)) {',
     property: 'rollback',
   },
   {
     name: "a failure tears down every plugin's effects",
     file: HOST,
-    from: '    this.#tearDown(entry)\n',
-    to: '    for (const other of this.#entries) this.#tearDown(other)\n',
+    from: '    attempt.teardowns.clear()\n',
+    to: '    attempt.teardowns.clear()\n    for (const other of this.#entries) if (other !== entry) for (const teardown of other.attempt?.teardowns ?? []) void teardown()\n',
     property: 'isolation',
   },
   {
@@ -107,8 +107,8 @@ const BREAKS: readonly Break[] = [
   {
     name: 'a failed plugin keeps calling the host',
     file: HOST,
-    from: 'if (entry.retired) throw',
-    to: 'if (entry.retired && entry.fiber === null) throw',
+    from: 'if (attempt.retired) throw new Error(`plugin ${name} is no longer running`)',
+    to: "if (attempt.retired && entry.status.state === 'starting') throw new Error(`plugin ${name} is no longer running`)",
     property: 'gate',
   },
   {
