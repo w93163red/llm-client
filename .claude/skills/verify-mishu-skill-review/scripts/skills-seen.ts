@@ -33,5 +33,4 @@ if (listed.names === null) {
   console.error(`${agentId} sent no available_commands_update within ${String(COMMANDS_WAIT_MS)} ms`)
   process.exit(1)
 }
-const seen = listed.names
-console.log(JSON.stringify({ agent: agentId, cwd, total: seen.length, seen: seen.filter((name) => name.includes(prefix)).sort() }))
+console.log(JSON.stringify({ agent: agentId, cwd, total: listed.names.length, seen: listed.names.filter((name) => name.includes(prefix)).sort() }))

@@ -49,16 +49,18 @@ async function occupiedIn(library: string, folder: string, names: readonly strin
   return occupied
 }
 
+const targets = (library: string, folders: readonly string[]): string[] => [...new Set(folders)].filter((folder) => folder !== library)
+
 export async function occupiedFolders(library: string, folders: readonly string[]): Promise<Occupied[]> {
   const names = await skillNames(library)
   const occupied: Occupied[] = []
-  for (const folder of folders) {
-    if (folder !== library) occupied.push(...(await occupiedIn(library, folder, names).catch(() => [])))
+  for (const folder of targets(library, folders)) {
+    occupied.push(...(await occupiedIn(library, folder, names).catch(() => [])))
   }
   return occupied
 }
 
-async function publishTo(library: string, folder: string, names: readonly string[]): Promise<Occupied[]> {
+async function linkInto(library: string, folder: string, names: readonly string[]): Promise<Occupied[]> {
   const occupied: Occupied[] = []
   for (const skill of names) {
     const link = join(folder, skill)
@@ -72,8 +74,7 @@ async function publishTo(library: string, folder: string, names: readonly string
   for (const name of await entries(folder)) {
     if (names.includes(name)) continue
     const link = join(folder, name)
-    const info = await lstat(link)
-    if (info.isSymbolicLink() && resolve(folder, await readlink(link)) === join(library, name)) await rm(link)
+    if ((await linkState(link, join(library, name))) === 'linked') await rm(link)
   }
   return occupied
 }
@@ -82,10 +83,9 @@ export async function publish(library: string, folders: readonly string[]): Prom
   const names = await skillNames(library)
   const occupied: Occupied[] = []
   const unwritable: { folder: string; error: unknown }[] = []
-  for (const folder of new Set(folders)) {
-    if (folder === library) continue
+  for (const folder of targets(library, folders)) {
     try {
-      occupied.push(...(await publishTo(library, folder, names)))
+      occupied.push(...(await linkInto(library, folder, names)))
     } catch (error) {
       unwritable.push({ folder, error })
     }

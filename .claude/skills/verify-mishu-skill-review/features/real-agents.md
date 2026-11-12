@@ -24,4 +24,3 @@ The skill review runs against the real Claude Code and Codex adapters. It proves
 - A real run links the skills into the user's real agent folders on purpose. `real-review.sh` removes its links when it ends, before `cleanup.sh` deletes the scratch library. After a killed run, remove `mishu-rr-*` links from `~/.claude/skills` and `~/.agents/skills` by hand.
 - The run replaces the review prompt with one that names the skill and its content, because a default review may rightly decide nothing is worth saving. The path from threshold to the written, linked and loaded skill is the real one.
 - Permission requests of the work turns and of the inline review are answered Allow once by the script. The fork review is decided by the plugin (library writes only).
-- Without `MISHU_REAL_REVIEW=1`, `launch.sh --real` and `real-review.sh claude|codex` refuse with exit 2.
