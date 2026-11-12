@@ -90,7 +90,7 @@ When you change a covered function on purpose, change the matching action, then 
 - A1: after `killGroup(pgid, SIGKILL)` returns, the Node group is dead. The code waits `TermGrace` (3 s) and then returns whether or not `exited` closed; the model does not cover a process that survives SIGKILL for 3 s (a hung disk read).
 - Weak fairness on every code step and on Node startup and close. Crashes, readiness timeouts, quits and kills are never forced.
 - Ports are not modeled: `freePort` closes its listener before Node binds, and `waitReady` does not check that the answer came from its own child.
-- Not covered: ACP agent processes that Node starts in their own process groups, the Wails window, its visibility and full screen state (`mainwindow.go`, `verify.go`), the tray, `sessions.Busy` and the quit dialog text, `writeState`. The `quitGate` and `announceStartFailure` paths that the table names are covered only as far as they reach `f.shutdown` and `f.sup.Stop()`.
+- Not covered: ACP agent processes that Node starts in their own process groups, the Wails window, its visibility and full screen state (`mainwindow.go`, `verify.go`), the title bar double click and its zoom state (`titlebar.go`, `doubleclick_darwin.go`; Go tests and `verify-mishu-shell` `zoom`), the tray, `sessions.Busy` and the quit dialog text, `writeState`. The `quitGate` and `announceStartFailure` paths that the table names are covered only as far as they reach `f.shutdown` and `f.sup.Stop()`.
 
 ## Data-dir proof on the real binary
 

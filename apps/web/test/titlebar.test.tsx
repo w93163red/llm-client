@@ -99,6 +99,6 @@ describe('installTitlebar', () => {
     expect(fireEvent.dblClick(button)).toBe(true)
     expect(post.mock.calls).toEqual([['wails:runtime:ready']])
     expect(fireEvent.dblClick(bar)).toBe(false)
-    expect(post.mock.calls).toEqual([['wails:runtime:ready'], ['wails:drag:doubleclick']])
+    expect(post.mock.calls).toEqual([['wails:runtime:ready'], ['mishu:titlebar:doubleclick']])
   })
 })
