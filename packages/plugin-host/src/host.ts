@@ -4,6 +4,7 @@ import { messageOf, PluginName } from '@mishu/protocol'
 import type { HostApiVersion, PluginDisabledReason, SlotName, SlotPayload } from '@mishu/protocol'
 import { checkHostApi, HOST_API } from './host-api.ts'
 import { canTransition } from './lifecycle.ts'
+import type { LifecycleState } from './lifecycle.ts'
 import { checkedService } from './services.ts'
 import type { ServiceKey, ServiceRef } from './services.ts'
 import { SlotRegistry } from './slots.ts'
@@ -620,7 +621,7 @@ export class PluginHost {
     return attempt.fiber
   }
 
-  #requireTransition(entry: Entry, to: PluginStatus['state']): void {
+  #requireTransition(entry: Entry, to: LifecycleState): void {
     if (!canTransition(entry.status.state, to)) {
       throw new Error(`plugin ${entry.name}: illegal transition ${entry.status.state} -> ${to}`)
     }

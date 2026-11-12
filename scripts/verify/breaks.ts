@@ -22,7 +22,11 @@ export interface BreakRun<B extends Break> {
   readonly test: (b: B) => Verdict | Promise<Verdict>
 }
 
-// Returns the exit code: 0 all caught, 1 a break was missed or left behind, 2 refused to start.
+const ALL_CAUGHT = 0
+const MISSED_OR_LEFT_BEHIND = 1
+const REFUSED_TO_START = 2
+const INTERRUPTED = 130
+
 export async function runBreaks<B extends Break>({ repo, breaks, filter, key, test }: BreakRun<B>): Promise<number> {
   const selected = breaks.filter((b) => filter.length === 0 || filter.some((word) => b.name.includes(word) || key(b) === word))
   const touched = [...new Set(breaks.map((b) => b.file))]
@@ -34,7 +38,7 @@ export async function runBreaks<B extends Break>({ repo, breaks, filter, key, te
     mkdirSync(lock)
   } catch {
     console.error(`another breaks run holds ${lock}; if none is running, remove that directory`)
-    return 2
+    return REFUSED_TO_START
   }
 
   let current: { path: string; original: string } | null = null
@@ -46,7 +50,7 @@ export async function runBreaks<B extends Break>({ repo, breaks, filter, key, te
     process.on(signal, () => {
       restore()
       rmSync(lock, { recursive: true, force: true })
-      process.exit(130)
+      process.exit(INTERRUPTED)
     })
   }
 
@@ -54,7 +58,7 @@ export async function runBreaks<B extends Break>({ repo, breaks, filter, key, te
   try {
     if (dirty()) {
       console.error(`git diff shows uncommitted changes in ${touched.join(', ')}; commit or restore them first`)
-      return 2
+      return REFUSED_TO_START
     }
     for (const b of selected) {
       const path = join(repo, b.file)
@@ -78,9 +82,9 @@ export async function runBreaks<B extends Break>({ repo, breaks, filter, key, te
     console.log(`${String(caught)} of ${String(selected.length)} breaks caught`)
     if (dirty()) {
       console.log(`a break was left behind: git diff -- ${touched.join(' ')}`)
-      return 1
+      return MISSED_OR_LEFT_BEHIND
     }
-    return caught === selected.length ? 0 : 1
+    return caught === selected.length ? ALL_CAUGHT : MISSED_OR_LEFT_BEHIND
   } finally {
     rmSync(lock, { recursive: true, force: true })
   }

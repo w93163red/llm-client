@@ -133,8 +133,9 @@ describe('the boot log', () => {
     await writeFile(join(dir, 'boots.json'), JSON.stringify([{ startedAt: now - 3 }, { startedAt: now - 2 }, { startedAt: now - 1 }]))
     const log = await BootLog.open(dir, now)
     expect(log.crashLoop).toEqual({ count: 3, windowSeconds: 300 })
-    await log.markClean(now + 5)
-    expect((await read()).at(-1)).toEqual({ startedAt: now, endedAt: now + 5 })
+    await log.markClean()
+    expect((await read()).at(-1)?.startedAt).toBe(now)
+    expect((await read()).at(-1)?.endedAt).toBeGreaterThanOrEqual(now)
   })
 
   it('a boot that ended cleanly breaks the run, so one good session ends the loop', async () => {

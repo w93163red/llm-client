@@ -1,6 +1,6 @@
 import { cpSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { apiStatus, becomes, fixtureDir, holds, openPlugins, rowSelector, stateOf, withOwnServer } from '../plugins.ts'
+import { apiStatus, becomes, fixtureDir, holds, openPluginsAt, rowSelector, stateOf, withOwnServer } from '../plugins.ts'
 import type { Scenario } from '../scenario.ts'
 
 const DIALOG = '[data-testid="confirm-retry"]'
@@ -13,9 +13,7 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
     const starts = () => readFileSync(join(folder, 'starts.log'), 'utf8').trim().split('\n').length
     const row = rowSelector('hangs-apply')
 
-    await page.goto(`${server.url}/?theme=light#/`)
-    await page.waitForSelector('[data-testid="rail-plugins"]')
-    await openPlugins(page)
+    await openPluginsAt(page, `${server.url}/?theme=light#/`)
     await page.click('[data-testid="add-plugin-toggle"]')
     await page.replaceText('input[aria-label="Plugin folder path"]', folder)
     await page.click('[data-testid="add-plugin"] button[type="submit"]')

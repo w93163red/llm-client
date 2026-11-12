@@ -15,8 +15,7 @@ export interface VerifyServerOptions {
 
 export class VerifyServer {
   #child: ChildProcess | null = null
-  // Reserved by the first start and kept, so a page opened on url before a restart still points at the server after it.
-  #port = 0
+  #reservedPort = 0
 
   readonly dataDir: string
   readonly #repo: string
@@ -36,10 +35,10 @@ export class VerifyServer {
   }
 
   async start(): Promise<void> {
-    if (this.#port === 0) this.#port = await reserveFreePort()
+    if (this.#reservedPort === 0) this.#reservedPort = await reserveFreePort()
     const child = spawn('node', ['apps/server/src/main.ts', ...this.#args], {
       cwd: this.#repo,
-      env: { ...process.env, MISHU_DEV_FAKE_AGENT: '1', MISHU_DATA_DIR: this.dataDir, MISHU_PORT: String(this.#port), ...this.#env },
+      env: { ...process.env, MISHU_DEV_FAKE_AGENT: '1', MISHU_DATA_DIR: this.dataDir, MISHU_PORT: String(this.#reservedPort), ...this.#env },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     this.#child = child
@@ -58,11 +57,11 @@ export class VerifyServer {
   }
 
   get url(): string {
-    return `http://127.0.0.1:${String(this.#port)}`
+    return `http://127.0.0.1:${String(this.#reservedPort)}`
   }
 
   get port(): number {
-    return this.#port
+    return this.#reservedPort
   }
 
   async stop(): Promise<void> {

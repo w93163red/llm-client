@@ -31,7 +31,7 @@ const BREAKS: readonly Break[] = [
   { name: 'leaving safe mode also starts what the user turned off', file: HOST, from: "entry.status.state === 'disabled' && entry.status.reason === 'safe-mode'))", to: "entry.status.state === 'disabled'))", scenario: 'manager-safe-mode' },
   { name: 'MISHU_SAFE_MODE does nothing', file: CONFIG, from: "safeMode: env['MISHU_SAFE_MODE'] === '1' ||", to: 'safeMode: false ||', scenario: 'manager-safe-mode' },
   { name: '--safe-mode does nothing', file: CONFIG, from: "|| argv.includes('--safe-mode')", to: '|| false', scenario: 'manager-safe-mode' },
-  { name: 'two crashes already count as a loop', file: BOOT_LOG, from: 'export const CRASH_LIMIT = 3', to: 'export const CRASH_LIMIT = 2', scenario: 'manager-crash-loop' },
+  { name: 'two crashes already count as a loop', file: BOOT_LOG, from: 'const CRASH_LIMIT = 3', to: 'const CRASH_LIMIT = 2', scenario: 'manager-crash-loop' },
   { name: 'a clean boot does not end the loop', file: BOOT_LOG, from: 'run = record.endedAt === undefined ? run + 1 : 0', to: 'run = record.endedAt === undefined ? run + 1 : run', scenario: 'manager-crash-loop' },
   { name: 'a clean shutdown is never recorded', file: SERVER, from: '      await bootLog.markClean()\n', to: '', scenario: 'manager-crash-loop' },
   { name: 'the crash-loop offer stays once in safe mode', file: MANAGER, from: 'this.#crashLoop === undefined || this.host.safeMode ? {}', to: 'this.#crashLoop === undefined ? {}', scenario: 'manager-crash-loop' },

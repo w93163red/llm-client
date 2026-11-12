@@ -11,7 +11,6 @@ export interface AppEventsOptions {
   readonly topics: Readonly<Record<string, AppTopic>>
 }
 
-// Every connection starts with each topic's whole state, so a client that reconnects after a cut or a server restart is current again without a cursor.
 export function serveAppEvents(res: ServerResponse, options: AppEventsOptions): () => void {
   const { send, end } = openEventStream(res, options.heartbeatMs)
   const last = new Map<string, string>()

@@ -28,7 +28,6 @@ const DISABLED_WHY: Readonly<Record<NonNullable<PluginView['disabledReason']>, s
 type Confirm = { readonly kind: 'disable' | 'remove' | 'enable' | 'retry'; readonly plugin: PluginView; readonly dependents: readonly string[] }
 
 const HUNG_WHY = 'An earlier start of this plugin never finished. It may still hold ports or files, and a new start runs a second copy next to it.'
-const TITLES: Readonly<Record<Confirm['kind'], string>> = { disable: 'Disable', remove: 'Uninstall', enable: 'Start', retry: 'Retry' }
 
 function Names({ label, names }: { label: string; names: readonly string[] }) {
   if (names.length === 0) return null
@@ -40,7 +39,7 @@ function Names({ label, names }: { label: string; names: readonly string[] }) {
 }
 
 function Row({ plugin, busy, safeMode, onToggle, onRetry, onRemove }: { plugin: PluginView; busy: boolean; safeMode: boolean; onToggle: (on: boolean) => void; onRetry: () => void; onRemove: () => void }) {
-  const locked = plugin.essential || busy || safeMode || plugin.state === 'starting' || plugin.state === 'stopping' || plugin.disabledReason === 'safe-mode' || plugin.disabledReason === 'config-unreadable'
+  const locked = plugin.essential || busy || safeMode || plugin.state === 'starting' || plugin.state === 'stopping' || plugin.disabledReason === 'config-unreadable'
   return (
     <li className={styles['row']} data-testid="plugin-row" data-plugin={plugin.name} data-state={plugin.state}>
       <div className={styles['main']}>
@@ -82,12 +81,13 @@ function Row({ plugin, busy, safeMode, onToggle, onRetry, onRemove }: { plugin: 
 
 function ConfirmDialog({ confirm, busy, onCancel, onConfirm }: { confirm: Confirm; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
   const { plugin, dependents, kind } = confirm
+  const restarting = kind === 'enable' || kind === 'retry'
   const title = kind === 'disable' ? `Disable ${plugin.name}?` : kind === 'remove' ? `Uninstall ${plugin.name}?` : `Start ${plugin.name} again?`
   return (
     <div className={styles['mask']}>
       <div className={styles['dialog']} role="dialog" aria-modal="true" aria-label={title} data-testid={`confirm-${kind}`}>
         <h2 className={styles['dialogTitle']}>{title}</h2>
-        {(kind === 'enable' || kind === 'retry') && <p className={styles['desc']} data-testid="hung-warning">{HUNG_WHY}</p>}
+        {restarting && <p className={styles['desc']} data-testid="hung-warning">{HUNG_WHY}</p>}
         {kind === 'remove' && <p className={styles['desc']}>Mishu forgets the folder <code>{plugin.path}</code>. The folder itself is not deleted.</p>}
         {dependents.length > 0 && (
           <>
@@ -101,7 +101,7 @@ function ConfirmDialog({ confirm, busy, onCancel, onConfirm }: { confirm: Confir
         <div className={styles['dialogActions']}>
           <button type="button" className={styles['btn']} onClick={onCancel}>Cancel</button>
           <button type="button" className={cx(styles['btn'], styles['primary'])} data-testid="confirm-ok" disabled={busy} onClick={onConfirm}>
-            {kind === 'enable' || kind === 'retry' ? 'Start anyway' : TITLES[kind]}
+            {restarting ? 'Start anyway' : kind === 'disable' ? 'Disable' : 'Uninstall'}
             {dependents.length > 0 && ` and stop ${String(dependents.length)}`}
           </button>
         </div>

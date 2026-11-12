@@ -1,12 +1,10 @@
-import { addFolder, apiStatus, fixtureDir, openPlugins, rowSelector, stateOf, switchOf, waitForState, withOwnServer } from '../plugins.ts'
+import { addFolder, apiStatus, fixtureDir, openPluginsAt, rowSelector, stateOf, switchOf, waitForState, withOwnServer } from '../plugins.ts'
 import type { Scenario } from '../scenario.ts'
 
 export const run: Scenario = async ({ page, run: info, shot, check }) => {
   await withOwnServer(info, 'restart', {}, async (server) => {
     const url = `${server.url}/?theme=light#/`
-    await page.goto(url)
-    await page.waitForSelector('[data-testid="rail-plugins"]')
-    await openPlugins(page)
+    await openPluginsAt(page, url)
     await page.click(switchOf('skill-review'))
     await waitForState(page, 'skill-review', 'disabled')
     const greeter = fixtureDir(info, 'greeter')
@@ -16,9 +14,7 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
 
     await server.stop()
     await server.start()
-    await page.goto(url)
-    await page.waitForSelector('[data-testid="rail-plugins"]')
-    await openPlugins(page)
+    await openPluginsAt(page, url)
     await waitForState(page, 'greeter', 'active')
     check('after a server restart skill-review is still off', (await stateOf(page, 'skill-review')) === 'disabled')
     check('the reason is the user, not the config', ((await page.text(rowSelector('skill-review'))) ?? '').includes('Turned off by you.'))

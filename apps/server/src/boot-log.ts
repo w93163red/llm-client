@@ -2,7 +2,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { CrashLoop } from '@mishu/protocol'
 
-export const CRASH_LIMIT = 3
+const CRASH_LIMIT = 3
 export const CRASH_WINDOW_MS = 5 * 60 * 1000
 
 interface BootRecord {
@@ -30,7 +30,6 @@ function uncleanRun(records: readonly BootRecord[]): number {
   return run
 }
 
-// A boot that never recorded an end died without a clean shutdown, and a clean one breaks the run, so one good session ends the loop. A history that cannot be read counts as no history, so a damaged file cannot keep the server from starting.
 export class BootLog {
   readonly crashLoop: CrashLoop | undefined
   readonly #file: string
@@ -54,8 +53,8 @@ export class BootLog {
     return log
   }
 
-  async markClean(now: number = Date.now()): Promise<void> {
-    this.#records = this.#records.map((record) => (record.startedAt === this.#startedAt ? { ...record, endedAt: now } : record))
+  async markClean(): Promise<void> {
+    this.#records = this.#records.map((record) => (record.startedAt === this.#startedAt ? { ...record, endedAt: Date.now() } : record))
     await this.#save()
   }
 

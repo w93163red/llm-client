@@ -9,10 +9,22 @@ export const fixtureDir = (run: RunInfo, name: string): string => join(run.repo,
 export const rowSelector = (name: string) => `[data-testid="plugin-row"][data-plugin="${name}"]`
 export const switchOf = (name: string) => `${rowSelector(name)} [role="switch"]`
 
+export const SAFE_MODE_BANNER = '[data-testid="safe-mode-banner"]'
+export const CRASH_LOOP_OFFER = '[data-testid="crash-loop-banner"]'
+
+export const shown = (selector: string): string => `document.querySelector(${JSON.stringify(selector)}) !== null`
+export const gone = (selector: string): string => `document.querySelector(${JSON.stringify(selector)}) === null`
+
 export async function openPlugins(page: Page): Promise<void> {
   await page.click('[data-testid="rail-plugins"]')
   await page.waitForSelector('[data-testid="plugins-page"]')
   await page.waitFor('document.querySelectorAll("[data-testid=plugin-row]").length > 0')
+}
+
+export async function openPluginsAt(page: Page, url: string): Promise<void> {
+  await page.goto(url)
+  await page.waitForSelector('[data-testid="rail-plugins"]')
+  await openPlugins(page)
 }
 
 export const stateOf = (page: Page, name: string): Promise<string | null> =>
