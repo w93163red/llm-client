@@ -18,7 +18,7 @@ interface Route {
 export class Router {
   readonly #routes: Route[] = []
 
-  add(method: 'GET' | 'POST', template: string, handler: Handler): void {
+  add(method: 'GET' | 'POST' | 'DELETE', template: string, handler: Handler): void {
     this.#routes.push({ method, segments: template.split('/'), handler })
   }
 

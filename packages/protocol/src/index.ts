@@ -20,7 +20,7 @@ export { AgentCapabilities, AgentId, AgentRegistryEntry, StrictMode, supportsFor
 export { Epoch, formatCursor, newEpoch, parseCursor, resolveCursor } from './cursor.ts'
 export type { Cursor, CursorResolution } from './cursor.ts'
 export { BundlePath, Grants, HostApiVersion, PluginManifest, PluginName, ServiceName } from './manifest.ts'
-export { AbsolutePath, Delegation, DelegationKind, ImageAttachment, IsoTime, Session, SessionId, SessionUsage, UnsentMessage } from './session.ts'
+export { AbsolutePath, Delegation, DelegationKind, IMAGE_LIMITS, ImageAttachment, ImageId, ImageMime, IsoTime, Session, SessionId, SessionUsage, UnsentMessage } from './session.ts'
 export { isSlotName, RailBadge, SLOTS } from './slots.ts'
 export type { SlotName, SlotPayload } from './slots.ts'
 export {

@@ -1,5 +1,5 @@
 import type { SessionUpdate, ToolCallContent, ToolCallUpdate } from '@agentclientprotocol/sdk'
-import type { EventDraft, StopReason, ToolContent, ToolKind, ToolStatus, TranscriptEvent } from '@mishu/protocol'
+import type { EventDraft, ImageAttachment, StopReason, ToolContent, ToolKind, ToolStatus, TranscriptEvent } from '@mishu/protocol'
 import { previewOutput } from './preview.ts'
 
 interface OpenTool {
@@ -12,6 +12,17 @@ interface Accumulating {
   readonly id: string
   text: string
 }
+
+interface AccumulatingUser extends Accumulating {
+  readonly images: ImageAttachment[]
+}
+
+export interface ImageIntake {
+  store(mimeType: string, base64: string): ImageAttachment | undefined
+}
+
+// Codex replays a sent image as the text `[@image](data:<mime>;base64,<data>)`, one chunk per image.
+const CODEX_IMAGE_LINK = /^\[@image\]\(data:([^;,)]+);base64,([A-Za-z0-9+/=]+)\)$/
 
 type IdlessKind = 'message' | 'thought'
 
@@ -84,14 +95,16 @@ export class UpdateMapper {
   readonly #ended = new Set<string>()
   #message: Accumulating | null = null
   readonly #closedText = new Map<string, string>()
-  #user: Accumulating | null = null
+  #user: AccumulatingUser | null = null
   #anonymousUsers = 0
   readonly #idless = new IdlessIds()
   #systemError = false
   #replay: { readonly known: KnownHistory; usersSeen: number } | null = null
+  readonly #intake: ImageIntake | undefined
 
-  constructor(now: () => number = Date.now) {
+  constructor(now: () => number = Date.now, intake?: ImageIntake) {
     this.#now = now
+    this.#intake = intake
   }
 
   startReplay(known: KnownHistory): void {
@@ -133,14 +146,28 @@ export class UpdateMapper {
   }
 
   #mapUserChunk(update: Extract<SessionUpdate, { sessionUpdate: 'user_message_chunk' }>): EventDraft[] {
-    if (this.#replay === null || update.content.type !== 'text') return []
+    const { content } = update
+    if (this.#replay === null || (content.type !== 'text' && content.type !== 'image')) return []
     const id = update.messageId ?? this.#user?.id ?? `user-${String(++this.#anonymousUsers)}`
     const startsUser = this.#user?.id !== id
     const drafts = this.#user && this.#user.id !== id ? this.#closeUser() : []
     if (startsUser) drafts.push(...this.#closeAgentOutput())
-    this.#user ??= { id, text: '' }
-    this.#user.text += update.content.text
+    this.#user ??= { id, text: '', images: [] }
+    if (content.type === 'image') this.#addImage(content.mimeType, content.data)
+    else {
+      const link = CODEX_IMAGE_LINK.exec(content.text)
+      if (link?.[1] !== undefined && link[2] !== undefined) this.#addImage(link[1], link[2])
+      else this.#user.text += content.text
+    }
     return drafts
+  }
+
+  #addImage(mimeType: string, base64: string): void {
+    const replay = this.#replay
+    const user = this.#user
+    if (replay === null || user === null || replay.usersSeen < replay.known.userMessages) return
+    const image = this.#intake?.store(mimeType, base64)
+    if (image) user.images.push(image)
   }
 
   #closeUser(): EventDraft[] {
@@ -149,7 +176,7 @@ export class UpdateMapper {
     if (user === null || this.#replay === null) return []
     const index = this.#replay.usersSeen++
     if (index < this.#replay.known.userMessages) return []
-    return [{ kind: 'user', id: user.id, text: user.text, images: [] }]
+    return [{ kind: 'user', id: user.id, text: user.text, images: user.images }]
   }
 
   #mapOther(update: SessionUpdate): EventDraft[] {

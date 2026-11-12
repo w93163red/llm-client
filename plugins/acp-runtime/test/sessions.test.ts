@@ -1,11 +1,12 @@
-import { readFile, rm } from 'node:fs/promises'
+import { existsSync, readdirSync, utimesSync } from 'node:fs'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TranscriptEvent } from '@mishu/protocol'
 import { Adapter } from '../src/adapter.ts'
-import { AgentRegistry, SessionError, SessionService } from '../src/index.ts'
+import { AgentRegistry, AttachmentsService, SessionError, SessionService } from '../src/index.ts'
 import { SessionStore } from '../src/store.ts'
-import { boot, kinds, removeDir, tempDir, waitFor } from './helpers.ts'
+import { boot, kinds, removeDir, tempDir, tinyPng, waitFor } from './helpers.ts'
 
 type Runtime = Awaited<ReturnType<typeof boot>>
 
@@ -545,5 +546,137 @@ describe('create', () => {
     const { PATH } = process.env
     const runtime = await start({ MISHU_DEV_FAKE_AGENT: '0', ...(PATH ? { PATH } : {}) })
     await expect(runtime.sessions.create({ agent: 'fake', cwd: '/work' })).rejects.toMatchObject({ code: 'not-found', message: 'unknown agent fake' })
+  })
+})
+
+describe('image attachments', () => {
+  const eventsFile = (id: string) => join(dir, 'sessions', `${id}.events.jsonl`)
+  const imageFiles = () => readdirSync(join(dir, 'attachments'))
+
+  function upload(runtime: Runtime, seed: number) {
+    const attachments = runtime.host.service(AttachmentsService)
+    if (!attachments) throw new Error('no attachments service')
+    return attachments.put(tinyPng(seed), 'image/png')
+  }
+
+  it('gives the agent the stored bytes, records only a reference, and keeps base64 out of the event log', async () => {
+    const runtime = await start()
+    const { id } = await newFake(runtime)
+    const image = upload(runtime, 1)
+
+    const turn = await runtime.sessions.prompt(id, 'what is this', 'what is this', undefined, [image.id])
+    await turn.done
+    await runtime.sessions.close()
+
+    const events = runtime.sessions.events(id)
+    expect(events.find((e) => e.kind === 'user')).toMatchObject({ text: 'what is this', images: [image] })
+    expect(events.find((e) => e.kind === 'assistant')).toMatchObject({ text: `saw 1 image: image/png ${String(image.bytes)} bytes sha256 ${image.id}` })
+    const log = await readFile(eventsFile(id), 'utf8')
+    expect(log).not.toContain('data:')
+    expect(log).not.toContain(tinyPng(1).toString('base64'))
+  })
+
+  it('sends an image with no text', async () => {
+    const runtime = await start()
+    const { id } = await newFake(runtime)
+    const image = upload(runtime, 2)
+    await (await runtime.sessions.prompt(id, '', '', undefined, [image.id])).done
+    expect(runtime.sessions.events(id).find((e) => e.kind === 'assistant')).toMatchObject({ text: expect.stringContaining('saw 1 image') as unknown })
+  })
+
+  it('refuses an image id that is not stored, before the turn starts', async () => {
+    const runtime = await start()
+    const { id } = await newFake(runtime)
+    await expect(runtime.sessions.prompt(id, 'x', 'x', undefined, ['0'.repeat(64)])).rejects.toMatchObject({ code: 'bad-request', message: `no stored image ${'0'.repeat(64)}` })
+    expect(kinds(runtime.sessions.events(id))).toEqual([])
+    expect(runtime.sessions.get(id)?.status).toBe('idle')
+  })
+
+  it('ends the turn as failed with the agent reason when the agent rejects the image', async () => {
+    const runtime = await start()
+    const { id } = await newFake(runtime)
+    const image = upload(runtime, 3)
+    const result = await (await runtime.sessions.prompt(id, 'rejectimages please', 'rejectimages please', undefined, [image.id])).done
+    expect(result).toEqual({ kind: 'failed', message: 'Invalid request: The current model does not support image input' })
+    expect(runtime.sessions.events(id).filter((e) => e.kind === 'error')).toMatchObject([{ source: 'prompt', message: 'Invalid request: The current model does not support image input' }])
+  })
+
+  it('keeps the thumbnail through a reload and adds no data: text, for Claude-style and Codex-style replay', async () => {
+    for (const { agent, env } of [{ agent: 'fake', env: {} }, { agent: 'codex', env: { MISHU_DEV_FAKE_CODEX: '1' } }] as const) {
+      await removeDir(dir)
+      dir = await tempDir('mishu-runtime-')
+      const first = await start(env)
+      const { id } = await first.sessions.create({ agent, cwd: '/work' })
+      const image = upload(first, 4)
+      await (await first.sessions.prompt(id, 'look', 'look', undefined, [image.id])).done
+      const before = first.sessions.events(id)
+      await stop(first)
+
+      const second = await start(env)
+      await second.sessions.load(id)
+      await second.sessions.close()
+      expect(second.sessions.events(id)).toEqual(before)
+      expect(await readFile(eventsFile(id), 'utf8')).not.toContain('data:')
+    }
+  })
+
+  it('maps a replayed Codex image the transcript lacks back to the stored file', async () => {
+    const first = await start({ MISHU_DEV_FAKE_CODEX: '1' })
+    const { id } = await first.sessions.create({ agent: 'codex', cwd: '/work' })
+    const image = upload(first, 5)
+    await (await first.sessions.prompt(id, 'look', 'look', undefined, [image.id])).done
+    await stop(first)
+    const log = eventsFile(id)
+    const kept = (await readFile(log, 'utf8')).split('\n').filter((line) => line !== '' && !line.includes('"kind":"user"'))
+    await writeFile(log, `${kept.join('\n')}\n`)
+    await rm(join(dir, 'attachments'), { recursive: true })
+
+    const second = await start({ MISHU_DEV_FAKE_CODEX: '1' })
+    await second.sessions.load(id)
+    const user = second.sessions.events(id).find((e) => e.kind === 'user')
+    expect(user).toMatchObject({ text: 'look', images: [image] })
+    expect(imageFiles()).toEqual([`${image.id}.png`])
+    expect(await readFile(log, 'utf8')).not.toContain('data:')
+  })
+
+  it('deletes a session and its image, but keeps an image another session still uses', async () => {
+    const runtime = await start()
+    const a = await newFake(runtime, 'a')
+    const b = await newFake(runtime, 'b')
+    const shared = upload(runtime, 6)
+    const only = upload(runtime, 7)
+    await (await runtime.sessions.prompt(a.id, 'one', 'one', undefined, [shared.id, only.id])).done
+    await (await runtime.sessions.prompt(b.id, 'two', 'two', undefined, [shared.id])).done
+
+    await runtime.sessions.delete(a.id)
+
+    expect(imageFiles()).toEqual([`${shared.id}.png`])
+    expect(runtime.sessions.get(a.id)).toBeUndefined()
+    await runtime.sessions.close()
+    expect(existsSync(eventsFile(a.id))).toBe(false)
+    expect(existsSync(join(dir, 'sessions', `${a.id}.json`))).toBe(false)
+  })
+
+  it('refuses to delete a running session', async () => {
+    const runtime = await start()
+    const { id } = await newFake(runtime)
+    const turn = await runtime.sessions.prompt(id, 'slow')
+    await expect(runtime.sessions.delete(id)).rejects.toMatchObject({ code: 'conflict', message: 'stop the session before deleting it' })
+    await runtime.sessions.cancel(id)
+    await turn.done
+  })
+
+  it('sweeps images no session uses, once they are older than the grace period, and does it again with nothing to do', async () => {
+    const runtime = await start()
+    const { id } = await newFake(runtime)
+    const used = upload(runtime, 8)
+    const stray = upload(runtime, 9)
+    await (await runtime.sessions.prompt(id, 'x', 'x', undefined, [used.id])).done
+    expect(runtime.sessions.sweepAttachments()).toBe(0)
+    const old = new Date(Date.now() - 2 * 3_600_000)
+    utimesSync(join(dir, 'attachments', `${stray.id}.png`), old, old)
+    expect(runtime.sessions.sweepAttachments()).toBe(1)
+    expect(runtime.sessions.sweepAttachments()).toBe(0)
+    expect(imageFiles()).toEqual([`${used.id}.png`])
   })
 })

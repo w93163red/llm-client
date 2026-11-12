@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { AgentId, AgentRegistryEntry } from './agents.ts'
-import { AbsolutePath, IsoTime, Session } from './session.ts'
+import { AbsolutePath, IMAGE_LIMITS, ImageId, IsoTime, Session } from './session.ts'
 import { PermissionOptionKind } from './transcript.ts'
 
 export const LiveStatus = z.enum(['idle', 'running', 'needs-permission', 'failed', 'closed'])
@@ -26,7 +26,9 @@ export const CreateSessionRequest = z.object({
 })
 export type CreateSessionRequest = z.infer<typeof CreateSessionRequest>
 
-export const PromptRequest = z.object({ text: z.string().min(1) })
+export const PromptRequest = z
+  .object({ text: z.string(), images: z.array(ImageId).max(IMAGE_LIMITS.perPrompt).default([]) })
+  .refine((prompt) => prompt.text.trim() !== '' || prompt.images.length > 0, 'a prompt needs text or an image')
 export type PromptRequest = z.infer<typeof PromptRequest>
 
 export const PermissionAnswerRequest = z.object({ requestId: z.string().min(1), kind: PermissionOptionKind })

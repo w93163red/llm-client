@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { deflateSync } from 'node:zlib'
 import { PluginHost } from '@mishu/plugin-host'
 import type { TranscriptEvent } from '@mishu/protocol'
 import { acpRuntime, AgentsService, SessionsService } from '../src/index.ts'
@@ -32,4 +33,37 @@ export async function boot(dataDir: string, env: NodeJS.ProcessEnv = {}) {
   const agents = host.service(AgentsService)
   if (!sessions || !agents) throw new Error(`acp-runtime did not start: ${JSON.stringify(host.statuses())}`)
   return { host, sessions, agents }
+}
+
+// A 1x1 PNG with a distinct pixel per seed, so each seed has its own sha256.
+export function tinyPng(seed = 0): Buffer {
+  const crcTable = Array.from({ length: 256 }, (_, n) => {
+    let c = n
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+    return c >>> 0
+  })
+  const crc = (bytes: Buffer) => {
+    let c = 0xffffffff
+    for (const byte of bytes) c = (crcTable[(c ^ byte) & 0xff] ?? 0) ^ (c >>> 8)
+    return (c ^ 0xffffffff) >>> 0
+  }
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, 'latin1'), data])
+    const head = Buffer.alloc(4)
+    head.writeUInt32BE(data.length)
+    const tail = Buffer.alloc(4)
+    tail.writeUInt32BE(crc(body))
+    return Buffer.concat([head, body, tail])
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(1, 0)
+  header.writeUInt32BE(1, 4)
+  header.set([8, 2, 0, 0, 0], 8)
+  const pixel = Buffer.from([0, seed & 0xff, (seed >> 8) & 0xff, 0x40])
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(pixel)),
+    chunk('IEND', Buffer.alloc(0)),
+  ])
 }
