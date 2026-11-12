@@ -34,6 +34,14 @@ const forbidden: { name: string; pattern: RegExp; examples: string[] }[] = [
   { name: 'shellcheck directive', pattern: /#\s*shellcheck\s+disable/, examples: ['# shellcheck disable=SC1090'] },
 ]
 
+function chunk<T>(items: readonly T[], size: number): T[][] {
+  return Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size))
+}
+
+function isShellcheckFindings(error: unknown): error is Error & { code: 1; stdout: string } {
+  return error instanceof Error && 'code' in error && error.code === 1 && 'stdout' in error && typeof error.stdout === 'string'
+}
+
 function violations(text: string): string[] {
   return forbidden.filter(({ pattern }) => pattern.test(text)).map(({ name }) => name)
 }
@@ -68,13 +76,13 @@ describe('verify-mishu-* skills', () => {
   const shellcheck = spawnSync('shellcheck', ['--version'])
   it.skipIf(shellcheck.error !== undefined)('every skill and root verify script is clean under shellcheck at warning level', async () => {
     const scripts = [...filesUnder(skillsDir), ...filesUnder(join(root, 'scripts', 'verify')), ...filesUnder(join(root, 'apps', 'shell', 'scripts'))].filter((file) => file.endsWith('.sh'))
-    const batches = Array.from({ length: Math.ceil(scripts.length / SCRIPTS_PER_PROCESS) }, (_, i) => scripts.slice(i * SCRIPTS_PER_PROCESS, (i + 1) * SCRIPTS_PER_PROCESS))
+    const batches = chunk(scripts, SCRIPTS_PER_PROCESS)
     const outputs = await Promise.all(
       batches.map((batch) =>
         run('shellcheck', ['--severity=warning', ...batch], { cwd: root, encoding: 'utf8' }).then(
           ({ stdout }) => stdout,
           (error: unknown) => {
-            if (error instanceof Error && 'code' in error && error.code === 1 && 'stdout' in error && typeof error.stdout === 'string') return error.stdout
+            if (isShellcheckFindings(error)) return error.stdout
             throw error
           },
         ),

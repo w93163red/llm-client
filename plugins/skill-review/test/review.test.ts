@@ -52,6 +52,16 @@ function holdReviewTurn(r: Rig, session: string): () => void {
   return held.open
 }
 
+function holdSideTurnStart(r: Rig): () => void {
+  const held = gate()
+  const sideTurn = r.sessions.sideTurn.bind(r.sessions)
+  vi.spyOn(r.sessions, 'sideTurn').mockImplementation(async (id, options) => {
+    await held.opened
+    return sideTurn(id, options)
+  })
+  return held.open
+}
+
 function holdSideTurns(r: Rig, cancel?: () => Promise<void>): () => void {
   const held = gate()
   const sideTurn = r.sessions.sideTurn.bind(r.sessions)
@@ -62,7 +72,7 @@ function holdSideTurns(r: Rig, cancel?: () => Promise<void>): () => void {
   return held.open
 }
 
-function hangFirstReviewUntilCancelled(r: Rig): () => Promise<void> {
+function holdFirstReviewTurnOpen(r: Rig): () => Promise<void> {
   const sideTurn = r.sessions.sideTurn.bind(r.sessions)
   let calls = 0
   let events: readonly TranscriptEvent[] = []
@@ -76,11 +86,14 @@ function hangFirstReviewUntilCancelled(r: Rig): () => Promise<void> {
 }
 
 async function permissionRequest(r: Rig, id: string): Promise<string> {
-  const find = () => r.sessions.events(id).find((e) => e.kind === 'permission.request')
-  await waitFor(() => find() !== undefined, 'the permission request')
-  const request = find()
-  if (request?.kind !== 'permission.request') throw new Error('no permission request')
-  return request.requestId
+  let requestId: string | undefined
+  await waitFor(() => {
+    const request = r.sessions.events(id).find((e) => e.kind === 'permission.request')
+    requestId = request?.kind === 'permission.request' ? request.requestId : undefined
+    return requestId !== undefined
+  }, 'the permission request')
+  if (requestId === undefined) throw new Error('no permission request')
+  return requestId
 }
 
 async function settled(r: Rig): Promise<void> {
@@ -244,7 +257,8 @@ describe('wait until idle', () => {
   })
 
   it('runs the review anyway once the fallback time has passed', async () => {
-    const r = await rig({ fork: true, idleFallbackMs: 300 })
+    const fallbackMs = 300
+    const r = await rig({ fork: true, idleFallbackMs: fallbackMs })
     await r.review.update({ threshold: 2, style: 'fork', waitUntilIdle: true })
     const busy = await newSession(r)
     const worker = await newSession(r)
@@ -255,7 +269,7 @@ describe('wait until idle', () => {
     await say(r, worker, 'tools 3')
     await waitFor(() => r.review.log().length === 1, 'the fallback review')
 
-    expect(Date.now() - queuedAt).toBeGreaterThanOrEqual(300)
+    expect(Date.now() - queuedAt).toBeGreaterThanOrEqual(fallbackMs)
     expect(r.sessions.get(busy)?.status).toBe('needs-permission')
   })
 
@@ -314,7 +328,7 @@ describe('inline or fork', () => {
 
   it('cancels a fork review when the user sends a new message, then reviews at the next turn end', async () => {
     const r = await rig({ fork: true })
-    const agentStarted = hangFirstReviewUntilCancelled(r)
+    const agentStarted = holdFirstReviewTurnOpen(r)
     await r.review.update({ threshold: 2, style: 'fork', waitUntilIdle: false })
     await r.plan([{ path: join(r.library, 'a', 'SKILL.md'), content: 'x\n' }])
     const id = await newSession(r)
@@ -359,12 +373,7 @@ describe('closing the reviewer before a fork review starts its turn', () => {
     await r.review.update({ threshold: 2, style: 'fork', waitUntilIdle: false })
     await r.plan([{ path: join(r.library, 'a', 'SKILL.md'), content: 'x\n' }])
     const id = await newSession(r)
-    const disposed = gate()
-    const sideTurn = r.sessions.sideTurn.bind(r.sessions)
-    vi.spyOn(r.sessions, 'sideTurn').mockImplementation(async (sessionId, options) => {
-      await disposed.opened
-      return sideTurn(sessionId, options)
-    })
+    const openSideTurn = holdSideTurnStart(r)
     let closed: Promise<void> | undefined
     const stop = r.sessions.observe((sessionId, events) => {
       if (sessionId !== id || closed !== undefined || !events.some((e) => e.kind === 'status' && e.status.state === 'idle')) return
@@ -375,7 +384,7 @@ describe('closing the reviewer before a fork review starts its turn', () => {
     await waitFor(() => closed !== undefined, 'the close')
     await closed
     await waitFor(() => r.sessions.get(id)?.status === 'closed', 'the agent to exit')
-    disposed.open()
+    openSideTurn()
     stop()
     await waitFor(() => r.review.log().length === 1, 'the review log entry')
 
