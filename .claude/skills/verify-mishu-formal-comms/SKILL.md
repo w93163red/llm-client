@@ -10,14 +10,14 @@ Two TLA+ models describe how `plugins/agent-comms` and `SessionService` interlea
 ## Run
 
 ```sh
-npm run verify:formal:comms                       # every rule and the property, about 6 min
+npm run verify:formal:comms                       # every rule and the property, about 7 min
 npm run verify:formal:comms -- CommsDeliveryOpen  # one config (or one spec name)
 npm run verify:formal:comms -- durable            # only the fast-check property, about 25 s
 ```
 
 `run.sh` checks each rule in its own TLC run through the shared runner `scripts/verify/formal/tlc.sh` (tla2tools 1.7.4, pinned by sha256, cached in `~/.cache/mishu-formal`, Java 21). It compares each verdict with `scripts/verify/formal/comms/expected.txt`, whose lines read `spec cfg rule verdict`.
 
-- Exit 0. Every verdict matches `expected.txt`, and the property holds. A rule recorded as `breaks` would be a known finding. Today all 23 lines are `holds`. The whole run takes about 9 minutes; `CommsDelegation EveryCallAnswers` is the longest line.
+- Exit 0. Every verdict matches `expected.txt`, and the property holds. A rule recorded as `breaks` would be a known finding. Today all 23 lines are `holds`. The whole run takes about 7 minutes; `CommsDelegation EveryCallAnswers` is the longest line.
 - `MISHU_FORMAL_RUNS` (default 12) sets the property's case count and `MISHU_FORMAL_SEED` replays one. Each case boots the stack up to six times, about 2 s.
 - Exit 1. A line is marked `MISMATCH`. Either a rule that held now breaks (a new bug or a model that no longer fits the code) or a rule recorded as `breaks` now holds (the code was fixed, so change its line to `holds`).
 - Exit 2. TLC did not finish. The log path is printed.
@@ -64,6 +64,14 @@ Both findings recorded by the first run are fixed. The design is a mailbox that 
 2. **UserPromptNeverPreempted.** The message's `prompt` used to win the turn, and the user's `POST /api/sessions/:id/prompt` was refused. Now `prompt` counts itself in `live.promptsWaiting` from its call until its turn starts, and `promptIfIdle` yields while the count is above zero, in whichever order the two resumed.
 
 The model's `UserPrompts` action (`userBusy` is `live.promptsWaiting > 0`) stands for any prompt caller that runs in its own macrotask. That covers the server route and skill-review's inline review, which awaits a library snapshot before it prompts.
+
+## Breaks
+
+```sh
+node .claude/skills/verify-mishu-formal-comms/scripts/breaks.ts [word...]
+```
+
+It runs the shared runner `scripts/verify/breaks.ts`. It applies one hand break at a time to the real code or to a model. Then it runs the vitest case or the single TLC rule that guards the break, restores the file in `finally`, and prints `RED`, `GREEN` or `MISSING`. It holds the exclusive lock `.scratch/breaks.lock`. It refuses to start while `git diff` shows changes in a file it breaks, and it checks that diff again at the end. A word filters breaks by name or guard. The table covers the durable-queue-2 fixes: the failed write, the `in-transcript` offer, the re-apply (child adoption, refresh, teardown, in-flight work), the startup lanes and fsync. It also has four model breaks. The `EveryCallAnswers` break takes a few minutes. Run `git status` afterwards.
 
 ## Read a result
 
