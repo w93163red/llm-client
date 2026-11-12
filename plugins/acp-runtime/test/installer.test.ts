@@ -2,8 +2,9 @@ import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { AgentInstaller, AgentNotManagedError, AgentRegistry, withUserCliDirs } from '../src/index.ts'
-import type { ManagedPackage } from '../src/index.ts'
+import { AgentNotManagedError, AgentRegistry } from '../src/index.ts'
+import { AgentInstaller, withUserCliDirs } from '../src/installer.ts'
+import type { ManagedPackage } from '../src/installer.ts'
 import { removeDir, tempDir, waitFor } from './helpers.ts'
 
 const PKG: ManagedPackage = { name: '@acme/agent-acp', version: '1.2.3', cli: { command: 'acmecli', env: 'ACME_CLI' } }
@@ -155,7 +156,7 @@ describe('AgentRegistry as a packaged app', () => {
 
   it('lists claude and codex as missing with an install state, and launches the installed adapter with the bundled node instead of npx', async () => {
     const registry = await AgentRegistry.open({ dataDir: dir, env: packaged() })
-    const before = await registry.list()
+    const before = registry.list()
     expect(before.find((a) => a.id === 'claude')).toMatchObject({ installed: false, install: { state: 'missing' } })
     expect(before.find((a) => a.id === 'opencode')?.install).toBeUndefined()
 
@@ -163,7 +164,7 @@ describe('AgentRegistry as a packaged app', () => {
     await registry.settled('codex')
 
     expect(registry.get('codex')).toMatchObject({ command: process.execPath, args: [expect.stringContaining(join('agents', 'codex', '2.6.0'))] })
-    expect(await registry.isInstalled('codex')).toBe(true)
+    expect(registry.isInstalled('codex')).toBe(true)
   })
 
   it('refuses to install an agent Mishu does not manage, and an unknown one', async () => {
@@ -175,7 +176,7 @@ describe('AgentRegistry as a packaged app', () => {
   it('does not manage anything in dev, where npx stays the launcher', async () => {
     const registry = await AgentRegistry.open({ dataDir: dir, env: { PATH: '' } })
     expect(registry.isManaged('claude')).toBe(false)
-    expect((await registry.list()).every((agent) => agent.install === undefined)).toBe(true)
+    expect(registry.list().every((agent) => agent.install === undefined)).toBe(true)
   })
 })
 

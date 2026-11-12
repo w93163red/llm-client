@@ -33,15 +33,15 @@ Exit 0 means every check passed. `package.sh break <name>` exits 0 only when the
 
 The steps `package.sh` runs, each usable alone: `$S/build.sh [arch]` (runs `npm run package`, records the dmg), `$S/install.sh` (attach the DMG read-only, `ditto` the app out, detach), `$S/launch.sh` (open the copy; waits for `shell-state.json` in the scratch Application Support folder), `$S/doctor.sh` (read-only: the pid is the copy, the server is the bundled node, the front door answers 403 without the cookie), `$S/drive.sh <scenario>`:
 
-| scenario | proves | checks |
-|---|---|---|
-| `serve` | the bundled server and web UI answer; the window loaded | 1 to 4 |
-| `data` | all data is under the scratch HOME's `Library/Application Support/app.mishu.shell` | 4 |
-| `agent` | the fake ACP agent finishes a turn (`pong`) on the bundled node | 5 |
-| `signing` | `codesign --verify --deep --strict` passes, the signature is ad hoc, `spctl -a -vv` rejects (expected), every Mach-O verifies | 6 |
-| `repo-paths` | no file in the bundle contains the worktree or main checkout path; the copy is outside any git checkout | 7 |
-| `adapter` | first-use install of codex-acp 2.6.0 from the real npm registry, then a codex session starts. Needs `MISHU_PACKAGE_REAL_INSTALL=1`; otherwise prints `SKIP` | 8 |
-| `relocate` | stops the app, moves it to `moved folder/Mishu.app`, launches again, repeats `serve` and `agent` | 3 |
+| scenario | proves |
+|---|---|
+| `serve` | the bundled server and web UI answer; the window loaded |
+| `data` | all data is under the scratch HOME's `Library/Application Support/app.mishu.shell` |
+| `agent` | the fake ACP agent finishes a turn (`pong`) on the bundled node |
+| `signing` | `codesign --verify --deep --strict` passes, the signature is ad hoc, `spctl -a -vv` rejects (expected), every Mach-O verifies |
+| `repo-paths` | no file in the bundle contains the worktree or main checkout path; the copy is outside any git checkout |
+| `adapter` | first-use install of codex-acp 2.6.0 from the real npm registry, then a codex session starts. Needs `MISHU_PACKAGE_REAL_INSTALL=1`; otherwise prints `SKIP` |
+| `relocate` | stops the app, moves it to `moved folder/Mishu.app`, launches again, repeats `serve` and `agent` |
 
 The fake agent is not in the release bundle (decision PK5 in docs/decisions.md). `launch.sh` bundles it with `node scripts/package/bundle.ts` into the scratch folder and the app reaches it through `MISHU_DEV_FAKE_AGENT=1` and `MISHU_FAKE_AGENT_ENTRY`.
 
@@ -54,7 +54,7 @@ Proof standards:
 - Every check reads what a recipient's Mac exposes: HTTP through the front door, process command lines, files, `codesign`, `spctl`. None needs a TCC grant (`verify-launched-macos-app`). Window checks use LaunchServices and CoreGraphics window metadata only.
 - A check proves the packaged copy and not a development fallback: the server's command line must name `Contents/Resources/runtime/node/bin/node` inside the copy.
 - The `spctl` rejection is recorded as expected. It changes only when the app is notarized (see docs/install.md and the notarize path in `scripts/package`).
-- Not verified here: a Finder double click on a quarantined download (Gatekeeper and App Translocation), the tray and quit dialog (see verify-mishu-shell), and notarization (no credentials exist).
+- Not verified here: a Finder double click on a quarantined download (Gatekeeper and App Translocation), the tray and quit dialog (see verify-mishu-shell), and notarization (see signing.md).
 
 ## Cleanup
 

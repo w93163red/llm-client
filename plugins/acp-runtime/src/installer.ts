@@ -31,8 +31,8 @@ const PackageJson = z.object({ bin: z.union([z.string(), z.record(z.string(), z.
 const TAIL = 600
 const DEFAULT_TIMEOUT_MS = 10 * 60_000
 
-export const DEFAULT_CLI_DIRS = ['.local/bin', '.claude/local', '.bun/bin', '.npm-global/bin']
-export const SYSTEM_CLI_DIRS = ['/opt/homebrew/bin', '/usr/local/bin']
+const DEFAULT_CLI_DIRS = ['.local/bin', '.claude/local', '.bun/bin', '.npm-global/bin']
+const SYSTEM_CLI_DIRS = ['/opt/homebrew/bin', '/usr/local/bin']
 
 // A Finder-launched app inherits only /usr/bin:/bin:/usr/sbin:/sbin.
 export function withUserCliDirs(env: NodeJS.ProcessEnv, home: string): NodeJS.ProcessEnv {
@@ -78,12 +78,12 @@ export class AgentInstaller {
     this.#options = options
   }
 
-  prefix(id: string, pkg: ManagedPackage): string {
+  #prefix(id: string, pkg: ManagedPackage): string {
     return join(this.#options.agentsDir, id, pkg.version)
   }
 
   resolve(id: string, pkg: ManagedPackage): Resolved | undefined {
-    const prefix = this.prefix(id, pkg)
+    const prefix = this.#prefix(id, pkg)
     let marker: z.infer<typeof Marker>
     try {
       marker = Marker.parse(JSON.parse(readFileSync(join(prefix, '.mishu-install.json'), 'utf8')))
@@ -94,7 +94,7 @@ export class AgentInstaller {
     if (script === undefined) return undefined
     const cli = pkg.cli ? findOnPath(pkg.cli.command, this.#options.env) : undefined
     if (!marker.bundledCli && cli === undefined) return undefined
-    return { script, env: cli && pkg.cli ? { [pkg.cli.env]: cli } : {} }
+    return { script, env: pkg.cli && cli ? { [pkg.cli.env]: cli } : {} }
   }
 
   state(id: string, pkg: ManagedPackage): AgentInstall {
@@ -125,7 +125,7 @@ export class AgentInstaller {
 
   async #install(id: string, pkg: ManagedPackage): Promise<void> {
     const { agentsDir, cacheDir, npmCli } = this.#options
-    const final = this.prefix(id, pkg)
+    const final = this.#prefix(id, pkg)
     const partial = `${final}.partial`
     const cli = pkg.cli ? findOnPath(pkg.cli.command, this.#options.env) : undefined
     await rm(partial, { recursive: true, force: true })
@@ -146,7 +146,7 @@ export class AgentInstaller {
       ...(cli ? ['--omit=optional'] : []),
       `${pkg.name}@${pkg.version}`,
     ]
-    const lines = await this.#runNpm(id, args, cli ? `Installing ${pkg.name}@${pkg.version} (using your ${pkg.cli?.command ?? 'CLI'})` : `Installing ${pkg.name}@${pkg.version}`)
+    const lines = await this.#runNpm(id, args, pkg.cli && cli ? `Installing ${pkg.name}@${pkg.version} (using your ${pkg.cli.command})` : `Installing ${pkg.name}@${pkg.version}`)
     if (binScript(partial, pkg) === undefined) throw new Error(`npm finished but ${pkg.name} has no runnable bin\n${lines}`)
     await writeFile(join(partial, '.mishu-install.json'), JSON.stringify({ package: pkg.name, version: pkg.version, bundledCli: cli === undefined } satisfies z.infer<typeof Marker>))
     await mkdir(join(agentsDir, id), { recursive: true })

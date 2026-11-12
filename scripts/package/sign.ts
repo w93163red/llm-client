@@ -1,6 +1,7 @@
-import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { findMachO } from './macho.ts'
+import { run } from './run.ts'
+import type { Argv } from './run.ts'
 
 export interface SigningOptions {
   readonly identity: string | undefined
@@ -9,16 +10,17 @@ export interface SigningOptions {
 
 export interface SignStep {
   readonly path: string
-  readonly argv: readonly string[]
+  readonly argv: Argv
 }
 
-export function isAdHoc(identity: string | undefined): boolean {
+function isAdHoc(identity: string | undefined): boolean {
   return identity === undefined || identity === '' || identity === '-'
 }
 
-function codesignArgv(path: string, options: SigningOptions, entitlements: boolean): string[] {
-  const argv = ['codesign', '--force', '--sign', isAdHoc(options.identity) ? '-' : (options.identity ?? '-')]
-  if (!isAdHoc(options.identity)) argv.push('--options', 'runtime', '--timestamp')
+function codesignArgv(path: string, options: SigningOptions, entitlements: boolean): Argv {
+  const identity = isAdHoc(options.identity) ? undefined : options.identity
+  const argv: [string, ...string[]] = ['codesign', '--force', '--sign', identity ?? '-']
+  if (identity !== undefined) argv.push('--options', 'runtime', '--timestamp')
   if (entitlements) argv.push('--entitlements', options.entitlements)
   argv.push(path)
   return argv
@@ -34,14 +36,10 @@ export function signPlan(app: string, machos: readonly string[], options: Signin
   return steps
 }
 
-export async function signApp(app: string, options: SigningOptions): Promise<SignStep[]> {
-  const steps = signPlan(app, await findMachO(app), options)
-  for (const step of steps) {
-    const [command, ...args] = step.argv
-    const run = spawnSync(command ?? 'codesign', args, { stdio: ['ignore', 'ignore', 'inherit'] })
-    if (run.status !== 0) throw new Error(`signing ${step.path} failed`)
+export async function signApp(app: string, options: SigningOptions): Promise<void> {
+  for (const step of signPlan(app, await findMachO(app), options)) {
+    run(step.argv, { stdio: ['ignore', 'ignore', 'inherit'] })
   }
-  return steps
 }
 
 export interface NotarizeOptions {
@@ -57,17 +55,9 @@ export function notarizationRequest(options: { identity: string | undefined; key
   return { identity: options.identity ?? '', keychainProfile: options.keychainProfile === '' ? undefined : options.keychainProfile }
 }
 
-export function notarizeCommands(dmg: string, profile: string): string[][] {
+export function notarizeCommands(dmg: string, profile: string): Argv[] {
   return [
     ['xcrun', 'notarytool', 'submit', dmg, '--keychain-profile', profile, '--wait'],
     ['xcrun', 'stapler', 'staple', dmg],
   ]
-}
-
-export function runCommands(commands: readonly (readonly string[])[]): void {
-  for (const argv of commands) {
-    const [command, ...args] = argv
-    const run = spawnSync(command ?? '', args, { stdio: 'inherit' })
-    if (run.status !== 0) throw new Error(`${argv.join(' ')} failed`)
-  }
 }

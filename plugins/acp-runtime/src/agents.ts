@@ -17,7 +17,7 @@ function fakeAgentEntry(env: NodeJS.ProcessEnv): string {
   return env['MISHU_FAKE_AGENT_ENTRY'] || FAKE_AGENT_ENTRY
 }
 
-export function managedPackages(env: NodeJS.ProcessEnv): Readonly<Record<string, ManagedPackage>> {
+function managedPackages(env: NodeJS.ProcessEnv): Readonly<Record<string, ManagedPackage>> {
   return env['MISHU_DEV_FAKE_CODEX'] === '1' ? { claude: CLAUDE_ADAPTER } : { claude: CLAUDE_ADAPTER, codex: CODEX_ADAPTER }
 }
 
@@ -105,49 +105,46 @@ export class AgentRegistry {
     }
   }
 
-  #installed(id: AgentId): { pkg: ManagedPackage; installer: AgentInstaller } | undefined {
+  #managedFor(id: AgentId): { pkg: ManagedPackage; installer: AgentInstaller } | undefined {
     const pkg = this.#managed[id]
     return pkg && this.#installer ? { pkg, installer: this.#installer } : undefined
   }
 
-  get(id: AgentId): AgentRegistryEntry | undefined {
-    const entry = this.#entries.find((e) => e.id === id)
-    if (!entry) return undefined
-    const managed = this.#installed(id)
+  #inspect(id: AgentId): { entry: AgentRegistryEntry; installed: boolean } | undefined {
+    const base = this.#entries.find((e) => e.id === id)
+    if (!base) return undefined
+    const managed = this.#managedFor(id)
     const resolved = managed?.installer.resolve(id, managed.pkg)
-    const launch = resolved ? { ...entry, command: process.execPath, args: [resolved.script], env: { ...entry.env, ...resolved.env } } : entry
+    const launch = resolved ? { ...base, command: process.execPath, args: [resolved.script], env: { ...base.env, ...resolved.env } } : base
     const capabilities = this.#capabilities.get(id)
-    return capabilities ? { ...launch, capabilities } : launch
+    return {
+      entry: capabilities ? { ...launch, capabilities } : launch,
+      installed: managed ? resolved !== undefined : findOnPath(launch.command, this.#env) !== undefined,
+    }
+  }
+
+  get(id: AgentId): AgentRegistryEntry | undefined {
+    return this.#inspect(id)?.entry
   }
 
   isManaged(id: AgentId): boolean {
-    return this.#installed(id) !== undefined
+    return this.#managedFor(id) !== undefined
   }
 
-  isInstalled(id: AgentId): Promise<boolean> {
-    const entry = this.get(id)
-    if (!entry) return Promise.resolve(false)
-    const managed = this.#installed(id)
-    if (managed) return Promise.resolve(managed.installer.resolve(id, managed.pkg) !== undefined)
-    return Promise.resolve(findOnPath(entry.command, this.#env) !== undefined)
+  isInstalled(id: AgentId): boolean {
+    return this.#inspect(id)?.installed ?? false
   }
 
-  async list(): Promise<AgentInfo[]> {
-    return Promise.all(
-      this.#entries.map(async (entry) => {
-        const withCapabilities = this.get(entry.id) ?? entry
-        const managed = this.#installed(entry.id)
-        return {
-          ...withCapabilities,
-          installed: await this.isInstalled(entry.id),
-          ...(managed ? { install: managed.installer.state(entry.id, managed.pkg) } : {}),
-        }
-      }),
-    )
+  list(): AgentInfo[] {
+    return this.#entries.map(({ id }) => {
+      const { entry, installed } = this.#inspect(id) as { entry: AgentRegistryEntry; installed: boolean }
+      const managed = this.#managedFor(id)
+      return { ...entry, installed, ...(managed ? { install: managed.installer.state(id, managed.pkg) } : {}) }
+    })
   }
 
   install(id: AgentId): AgentInstall {
-    const managed = this.#installed(id)
+    const managed = this.#managedFor(id)
     if (!managed) throw new AgentNotManagedError(id, this.#entries.some((entry) => entry.id === id))
     managed.installer.start(id, managed.pkg)
     return managed.installer.state(id, managed.pkg)

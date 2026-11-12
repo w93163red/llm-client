@@ -1,6 +1,4 @@
-import { spawnSync } from 'node:child_process'
 import { cp, mkdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { bundleEntry } from './bundle.ts'
@@ -8,16 +6,12 @@ import { makeHelpersExecutable, findMachO } from './macho.ts'
 import { nativeReport, productionClosure } from './natives.ts'
 import { fetchNode } from './node-runtime.ts'
 import type { Arch } from './node-runtime.ts'
-import { notarizationRequest, notarizeCommands, runCommands, signApp } from './sign.ts'
+import { run } from './run.ts'
+import { notarizationRequest, notarizeCommands, signApp } from './sign.ts'
 
-export const BUNDLE_ID = 'app.mishu.shell'
+const BUNDLE_ID = 'app.mishu.shell'
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
-
-function run(command: string, args: readonly string[], options: { cwd?: string; env?: NodeJS.ProcessEnv } = {}): void {
-  const result = spawnSync(command, args, { stdio: 'inherit', ...options })
-  if (result.status !== 0) throw new Error(`${command} ${args.join(' ')} failed (${String(result.status)})`)
-}
 
 export function parseArch(argv: readonly string[]): Arch {
   const index = argv.indexOf('--arch')
@@ -26,7 +20,7 @@ export function parseArch(argv: readonly string[]): Arch {
   return value
 }
 
-export function infoPlist(version: string, icon: boolean): string {
+export function infoPlist(version: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -36,7 +30,8 @@ export function infoPlist(version: string, icon: boolean): string {
   <key>CFBundleIdentifier</key><string>${BUNDLE_ID}</string>
   <key>CFBundleExecutable</key><string>Mishu</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-${icon ? '  <key>CFBundleIconFile</key><string>Mishu</string>\n' : ''}  <key>CFBundleVersion</key><string>${version}</string>
+  <key>CFBundleIconFile</key><string>Mishu</string>
+  <key>CFBundleVersion</key><string>${version}</string>
   <key>CFBundleShortVersionString</key><string>${version}</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
@@ -69,8 +64,11 @@ async function buildServer(stageResources: string, arch: Arch, cacheDir: string)
   await rm(stage, { recursive: true, force: true })
   await mkdir(stage, { recursive: true })
   await writeFile(join(stage, 'package.json'), '{"private":true}')
-  const pinned = installRoots.map((name) => `${name}@${closure.get(name)?.version ?? 'latest'}`)
-  run('npm', ['install', '--prefix', stage, '--os=darwin', `--cpu=${arch}`, '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund', ...pinned])
+  const pinned = installRoots.flatMap((name) => {
+    const node = closure.get(name)
+    return node ? [`${name}@${node.version}`] : []
+  })
+  run(['npm', 'install', '--prefix', stage, '--os=darwin', `--cpu=${arch}`, '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund', ...pinned])
   await cp(join(stage, 'node_modules'), join(out, 'node_modules'), { recursive: true, verbatimSymlinks: true })
 }
 
@@ -78,7 +76,7 @@ function buildShell(binary: string, arch: Arch): void {
   const goarch = arch === 'arm64' ? 'arm64' : 'amd64'
   const clangArch = arch === 'arm64' ? 'arm64' : 'x86_64'
   const flags = `-mmacosx-version-min=13.0 -arch ${clangArch}`
-  run('go', ['build', '-trimpath', '-buildvcs=false', '-ldflags=-s -w', '-o', binary, '.'], {
+  run(['go', 'build', '-trimpath', '-buildvcs=false', '-ldflags=-s -w', '-o', binary, '.'], {
     cwd: join(REPO, 'apps', 'shell'),
     env: {
       ...process.env,
@@ -93,12 +91,7 @@ function buildShell(binary: string, arch: Arch): void {
   })
 }
 
-export interface PackageResult {
-  readonly app: string
-  readonly dmg: string
-}
-
-export async function packageMishu(arch: Arch, outDir: string, env: NodeJS.ProcessEnv): Promise<PackageResult> {
+export async function packageMishu(arch: Arch, outDir: string, env: NodeJS.ProcessEnv): Promise<void> {
   const version = (JSON.parse(await readFile(join(REPO, 'package.json'), 'utf8')) as { version: string }).version
   const cacheDir = env['MISHU_PACKAGE_CACHE'] ?? join(REPO, '.scratch', 'package-cache')
   const identity = env['SIGN_IDENTITY']
@@ -114,7 +107,7 @@ export async function packageMishu(arch: Arch, outDir: string, env: NodeJS.Proce
   await mkdir(join(app, 'Contents', 'MacOS'), { recursive: true })
   await mkdir(resources, { recursive: true })
 
-  run('npm', ['-w', 'apps/web', 'run', 'build'], { cwd: REPO })
+  run(['npm', '-w', 'apps/web', 'run', 'build'], { cwd: REPO })
   await cp(join(REPO, 'apps', 'web', 'dist'), join(resources, 'web'), { recursive: true })
 
   const nodeDir = await fetchNode(arch, cacheDir)
@@ -129,32 +122,29 @@ export async function packageMishu(arch: Arch, outDir: string, env: NodeJS.Proce
   await buildServer(resources, arch, cacheDir)
   buildShell(join(app, 'Contents', 'MacOS', 'Mishu'), arch)
 
-  const icon = join(REPO, 'apps', 'shell', 'assets', 'Mishu.icns')
-  const hasIcon = existsSync(icon)
-  if (hasIcon) await cp(icon, join(resources, 'Mishu.icns'))
-  await writeFile(join(app, 'Contents', 'Info.plist'), infoPlist(version, hasIcon))
+  await cp(join(REPO, 'apps', 'shell', 'assets', 'Mishu.icns'), join(resources, 'Mishu.icns'))
+  await writeFile(join(app, 'Contents', 'Info.plist'), infoPlist(version))
   await writeFile(join(resources, 'shell.json'), shellJson())
 
   await makeHelpersExecutable(await findMachO(app))
   const entitlements = join(dirname(fileURLToPath(import.meta.url)), 'entitlements.plist')
   await signApp(app, { identity, entitlements })
-  run('codesign', ['--verify', '--deep', '--strict', app])
+  run(['codesign', '--verify', '--deep', '--strict', app])
 
   const staging = join(root, 'dmg')
   await mkdir(staging, { recursive: true })
   await cp(app, join(staging, 'Mishu.app'), { recursive: true, verbatimSymlinks: true })
   await symlink('/Applications', join(staging, 'Applications'))
-  run('hdiutil', ['create', '-volname', 'Mishu', '-srcfolder', staging, '-ov', '-format', 'UDZO', dmg])
+  run(['hdiutil', 'create', '-volname', 'Mishu', '-srcfolder', staging, '-ov', '-format', 'UDZO', dmg])
   await rm(staging, { recursive: true, force: true })
 
   if (notarize !== undefined) {
-    run('codesign', ['--force', '--sign', notarize.identity, '--timestamp', dmg])
+    run(['codesign', '--force', '--sign', notarize.identity, '--timestamp', dmg])
     if (notarize.keychainProfile === undefined) console.warn('SIGN_IDENTITY is set but KEYCHAIN_PROFILE is not: signed, not notarized')
-    else runCommands(notarizeCommands(dmg, notarize.keychainProfile))
+    else for (const argv of notarizeCommands(dmg, notarize.keychainProfile)) run(argv)
   }
   const size = (await stat(dmg)).size
   console.log(`built ${app}\nbuilt ${dmg} (${String(Math.round(size / 1e6))} MB)`)
-  return { app, dmg }
 }
 
 if (process.argv[1] !== undefined && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {

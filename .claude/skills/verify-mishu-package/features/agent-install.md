@@ -8,7 +8,7 @@ A packaged app has no npx. The first time the user picks Claude Code or Codex, M
 - `install-route` `POST /api/agents/<id>/install` answers 202 and installs in the background; an agent Mishu does not install answers 409.
 - `refuse-uninstalled` a session on an uninstalled managed agent is refused with "not installed yet".
 - `user-cli` when the user already has `claude` or `codex` on PATH or in the usual folders, the adapter is installed without its bundled CLI and pointed at the user's with `CLAUDE_CODE_EXECUTABLE` or `CODEX_PATH`.
-- `fake-agent` the test agent is not in the release bundle; tests inject it with `MISHU_DEV_FAKE_AGENT=1` and `MISHU_FAKE_AGENT_ENTRY`.
+- `fake-agent` the test agent is not in the release bundle (see SKILL.md).
 
 ## How to get to it (user POV)
 

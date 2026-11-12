@@ -15,7 +15,7 @@ afterEach(async () => {
 describe('AgentRegistry', () => {
   it('lists the four agents with their launch commands, and no fake agent by default', async () => {
     const registry = await AgentRegistry.open({ dataDir: dir, env: { PATH: '' } })
-    const agents = await registry.list()
+    const agents = registry.list()
     expect(agents.map((a) => [a.id, a.command, ...a.args])).toEqual([
       ['claude', 'npx', '-y', '@agentclientprotocol/claude-agent-acp@0.106.0'],
       ['codex', 'npx', '-y', '@agentclientprotocol/codex-acp@2.6.0'],
@@ -26,7 +26,7 @@ describe('AgentRegistry', () => {
 
   it('adds the fake agent when MISHU_DEV_FAKE_AGENT is 1', async () => {
     const registry = await AgentRegistry.open({ dataDir: dir, env: { MISHU_DEV_FAKE_AGENT: '1' } })
-    const fake = (await registry.list()).find((a) => a.id === 'fake')
+    const fake = registry.list().find((a) => a.id === 'fake')
     expect(fake).toMatchObject({ command: process.execPath, installed: true, env: { MISHU_FAKE_AGENT_STATE_DIR: join(dir, 'fake-agent') } })
   })
 
@@ -44,7 +44,7 @@ describe('AgentRegistry', () => {
     await writeFile(join(bin, 'dsh'), '#!/bin/sh\n')
     const registry = await AgentRegistry.open({ dataDir: dir, env: { PATH: bin } })
 
-    const installed = Object.fromEntries((await registry.list()).map((a) => [a.id, a.installed]))
+    const installed = Object.fromEntries(registry.list().map((a) => [a.id, a.installed]))
 
     expect(installed).toEqual({ claude: false, codex: false, opencode: true, dsh: false })
   })
@@ -85,7 +85,7 @@ describe('AgentRegistry', () => {
   it('starts with no capabilities when the cache file is corrupt', async () => {
     await writeFile(join(dir, 'agent-capabilities.json'), '{not json')
     const registry = await AgentRegistry.open({ dataDir: dir, env: {} })
-    expect((await registry.list()).map((a) => a.capabilities)).toEqual([undefined, undefined, undefined, undefined])
+    expect(registry.list().map((a) => a.capabilities)).toEqual([undefined, undefined, undefined, undefined])
   })
 
   it('keeps capabilities from initialize across a restart', async () => {

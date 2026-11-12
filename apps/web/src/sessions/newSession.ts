@@ -23,6 +23,12 @@ export function agentDetail(agent: AgentInfo): string {
   return `${command} is not installed on this machine`
 }
 
+export function installTag(agent: AgentInfo): string {
+  if (agent.install?.state === 'installing') return 'Installing'
+  if (agent.install?.state === 'failed') return 'Install failed'
+  return 'Not installed'
+}
+
 export function canInstall(agent: AgentInfo): boolean {
   return !agent.installed && (agent.install?.state === 'missing' || agent.install?.state === 'failed')
 }

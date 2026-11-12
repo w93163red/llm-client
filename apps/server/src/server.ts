@@ -121,15 +121,15 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     sendJson(res, 200, body)
   })
 
-  router.add('GET', '/api/agents', async (_ctx, res) => {
-    const body: AgentsResponse = { agents: await agents.list() }
+  router.add('GET', '/api/agents', (_ctx, res) => {
+    const body: AgentsResponse = { agents: agents.list() }
     sendJson(res, 200, body)
   })
-  router.add('POST', '/api/agents/:id/install', async ({ params }, res) => {
+  router.add('POST', '/api/agents/:id/install', ({ params }, res) => {
     const id = AgentId.safeParse(params['id'])
     if (!id.success) throw new HttpError('not-found', `unknown agent ${params['id'] ?? ''}`)
     agents.install(id.data)
-    const body: AgentsResponse = { agents: await agents.list() }
+    const body: AgentsResponse = { agents: agents.list() }
     sendJson(res, 202, body)
   })
   router.add('GET', '/api/sessions', (_ctx, res) => {

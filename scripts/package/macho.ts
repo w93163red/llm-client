@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 const MAGICS = new Set(['feedface', 'feedfacf', 'cefaedfe', 'cffaedfe', 'cafebabe', 'bebafeca'])
 
-export function isMachO(path: string): boolean {
+function isMachO(path: string): boolean {
   const fd = openSync(path, 'r')
   try {
     const head = Buffer.alloc(4)

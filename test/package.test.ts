@@ -128,11 +128,10 @@ describe('bundle metadata', () => {
     })
   })
 
-  it('puts the version and the bundle id in Info.plist, and the icon only when there is one', () => {
-    expect(infoPlist('1.2.3', false)).toContain('<key>CFBundleShortVersionString</key><string>1.2.3</string>')
-    expect(infoPlist('1.2.3', false)).not.toContain('CFBundleIconFile')
-    expect(infoPlist('1.2.3', true)).toContain('<key>CFBundleIconFile</key><string>Mishu</string>')
-    expect(infoPlist('1.2.3', true)).toContain('<string>app.mishu.shell</string>')
+  it('puts the version, the bundle id and the icon in Info.plist', () => {
+    expect(infoPlist('1.2.3')).toContain('<key>CFBundleShortVersionString</key><string>1.2.3</string>')
+    expect(infoPlist('1.2.3')).toContain('<key>CFBundleIconFile</key><string>Mishu</string>')
+    expect(infoPlist('1.2.3')).toContain('<string>app.mishu.shell</string>')
   })
 
   it('reads --arch and refuses other values', () => {

@@ -8,8 +8,6 @@ import { SessionStore } from './store.ts'
 
 export { AgentNotManagedError, AgentRegistry } from './agents.ts'
 export { AttachmentError, AttachmentStore } from './attachments.ts'
-export { AgentInstaller, withUserCliDirs } from './installer.ts'
-export type { ManagedPackage } from './installer.ts'
 export { McpServerRegistry } from './mcp.ts'
 export type { McpServerSource, McpSessionInfo } from './mcp.ts'
 export { SessionError, SessionService } from './sessions.ts'

@@ -35,10 +35,6 @@ type config struct {
 
 func loadConfig(env func(string) string, exe string) (config, error) {
 	var cfg config
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return cfg, err
-	}
 	cfg.headless = env("MISHU_SHELL_HEADLESS") == "1"
 
 	bundled, err := readBundleConfig(exe)
@@ -46,7 +42,21 @@ func loadConfig(env func(string) string, exe string) (config, error) {
 		return cfg, err
 	}
 	if bundled.Packaged {
-		return packagedConfig(cfg, bundled, env)
+		cfg, err = packagedConfig(cfg, bundled, env)
+	} else {
+		cfg, err = devConfig(cfg, bundled, env, exe)
+	}
+	if err != nil {
+		return cfg, err
+	}
+	cfg.serverEnv = append([]string{"MISHU_DATA_DIR=" + cfg.dataDir}, cfg.serverEnv...)
+	return cfg, nil
+}
+
+func devConfig(cfg config, bundled bundleConfig, env func(string) string, exe string) (config, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return cfg, err
 	}
 	cfg.dataDir = firstNonEmpty(env("MISHU_DATA_DIR"), filepath.Join(home, ".mishu"))
 	entry := firstNonEmpty(env("MISHU_SERVER_ENTRY"), bundled.ServerEntry, findServerEntry(exe))
@@ -60,7 +70,6 @@ func loadConfig(env func(string) string, exe string) (config, error) {
 	cfg.webDir = bundled.WebDir
 	cfg.argv = []string{node, entry}
 	cfg.serverCwd = filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(entry))))
-	cfg.serverEnv = []string{"MISHU_DATA_DIR=" + cfg.dataDir}
 	return cfg, nil
 }
 
@@ -85,7 +94,6 @@ func packagedConfig(cfg config, bundled bundleConfig, env func(string) string) (
 	cfg.argv = []string{bundled.Node, bundled.ServerEntry}
 	cfg.serverCwd = cfg.dataDir
 	cfg.serverEnv = []string{
-		"MISHU_DATA_DIR=" + cfg.dataDir,
 		"MISHU_AGENTS_DIR=" + filepath.Join(cfg.dataDir, "agents"),
 		"MISHU_CACHE_DIR=" + cacheDir,
 		"MISHU_NPM_CLI=" + bundled.NPMCLI,

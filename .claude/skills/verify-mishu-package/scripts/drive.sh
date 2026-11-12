@@ -42,6 +42,8 @@ data_dir() {
   echo "== data dir"
   local expected
   expected=$(expected_data_dir)
+  check "data: the bundle id the checks expect is the one in Info.plist" \
+    bash -c "[ \"\$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' '$VERIFY_APP/Contents/Info.plist')\" = '$BUNDLE_ID' ]"
   check "data: the state file is under the scratch HOME's Application Support/$BUNDLE_ID" test -s "$expected/shell-state.json"
   check "data: the server log says its data is in that folder" bash -c "grep -qF 'data in $expected' '$expected/server.log'"
   check "data: the sessions store and the locks are there" bash -c "test -d '$expected/sessions' && test -e '$expected/shell.lock'"
@@ -70,7 +72,8 @@ agent() {
 signing() {
   echo "== signing"
   codesign --verify --deep --strict --verbose=2 "$VERIFY_APP" >signing-verify.txt 2>&1
-  check "signing: codesign --verify --deep --strict passes" bash -c "codesign --verify --deep --strict '$VERIFY_APP'"
+  local verify=$?
+  check "signing: codesign --verify --deep --strict passes" test "$verify" = 0
   codesign -dvv "$VERIFY_APP" >signing-details.txt 2>&1
   check "signing: the signature is ad hoc" grep -q 'Signature=adhoc' signing-details.txt
   spctl -a -vv "$VERIFY_APP" >spctl.txt 2>&1
@@ -158,10 +161,13 @@ adapter() {
   done
   check "adapter: the install reaches ready (progress lines were shown while it ran)" \
     bash -c "echo '$state' | grep -q '\"ready\"' && grep -q 'installing' adapter-progress.log"
-  local pkg="$VERIFY_HOME/Library/Application Support/$BUNDLE_ID/agents/codex/2.6.0/node_modules/@agentclientprotocol/codex-acp/package.json"
-  check "adapter: codex-acp 2.6.0 sits in the scratch Application Support agents folder" test -s "$pkg"
+  local pkg folder
+  pkg=$(ls "$VERIFY_HOME/Library/Application Support/$BUNDLE_ID"/agents/codex/*/node_modules/@agentclientprotocol/codex-acp/package.json 2>/dev/null | head -1)
+  folder=$(basename "$(dirname "$(dirname "$(dirname "$(dirname "${pkg:-/x/x/x/x/x}")")")")")
+  check "adapter: codex-acp sits in the scratch Application Support agents folder, named for its own version" \
+    bash -c "[ -s '$pkg' ] && [ \"\$(jq -r .version '$pkg')\" = '$folder' ]"
   check "adapter: the npm cache is under the scratch HOME's Library/Caches/$BUNDLE_ID" test -d "$VERIFY_HOME/Library/Caches/$BUNDLE_ID/npm"
-  check "adapter: /api/agents now lists codex as installed" bash -c "api() { curl -s -b cookies.txt \"\$@\"; }; api '$base/api/agents' | jq -e '.agents[] | select(.id == \"codex\") | .installed'"
+  check "adapter: /api/agents now lists codex as installed" bash -c "api '$base/api/agents' | jq -e '.agents[] | select(.id == \"codex\") | .installed'"
   id=$(api -X POST -d "{\"agent\":\"codex\",\"cwd\":\"$work\"}" -w '\n%{http_code}\n' "$base/api/sessions" | tee adapter-session.txt | head -1 | jq -r .id)
   check "adapter: the installed adapter answered initialize on the bundled node (its capabilities are recorded in the data dir)" \
     jq -e '.codex' "$VERIFY_HOME/Library/Application Support/$BUNDLE_ID/agent-capabilities.json"

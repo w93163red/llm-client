@@ -17,7 +17,7 @@ A recipient opens Mishu.app from the DMG and it runs with nothing else installed
 ## Driving it with the scripts
 
 - `$S/drive.sh serve`, `data`, `repo-paths` and `relocate` after `launch.sh`.
-- `$S/package.sh break relocate|datadir|repo-path` shows checks 3, 4 and 7 go red when the build writes absolute paths into shell.json, the data dir is elsewhere, or a repo path is in the bundle.
+- `$S/package.sh break relocate|datadir|repo-path` shows the `relocate`, `data` and `repo-paths` scenarios go red when the build writes absolute paths into shell.json, the data dir is elsewhere, or a repo path is in the bundle.
 
 ## Gotchas
 

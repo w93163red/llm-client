@@ -2,11 +2,11 @@ import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { run } from './run.ts'
 
 export type Arch = 'arm64' | 'x64'
 
-export const NODE_VERSION = '24.22.3'
+const NODE_VERSION = '24.22.3'
 
 // From https://nodejs.org/dist/v24.22.3/SHASUMS256.txt
 export const NODE_SHA256: Readonly<Record<Arch, string>> = {
@@ -18,7 +18,7 @@ export function nodeTarball(arch: Arch): string {
   return `node-v${NODE_VERSION}-darwin-${arch}.tar.gz`
 }
 
-export function sha256(bytes: Uint8Array): string {
+function sha256(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex')
 }
 
@@ -48,8 +48,7 @@ export async function fetchNode(arch: Arch, cacheDir: string): Promise<string> {
   }
   if (!existsSync(join(extracted, 'bin', 'node'))) {
     await rm(extracted, { recursive: true, force: true })
-    const untar = spawnSync('tar', ['-xzf', tarball, '-C', root], { stdio: 'inherit' })
-    if (untar.status !== 0) throw new Error(`extracting ${name} failed`)
+    run(['tar', '-xzf', tarball, '-C', root])
   }
   return extracted
 }

@@ -5,7 +5,7 @@ import type { AgentId, AgentInfo, SessionView } from '@mishu/protocol'
 import type { Api } from '../api/client.ts'
 import { cx } from '../lib/cx.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
-import { agentDetail, canInstall, cwdProblem, isInstalling, newSessionDefaults } from '../sessions/newSession.ts'
+import { agentDetail, canInstall, cwdProblem, installTag, isInstalling, newSessionDefaults } from '../sessions/newSession.ts'
 import { AgentTile } from './AgentTile.tsx'
 import styles from './NewSession.module.css'
 
@@ -178,35 +178,39 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
             <div className={styles['menu']} role="menu" aria-label="Agent">
               <div className={styles['menuLabel']}>Run this session with</div>
               {installError !== null && <div className={styles['failure']} role="alert">{installError}</div>}
-              {agents.map((entry) => (
-                <button
-                  key={entry.id}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={entry.id === agent}
-                  aria-disabled={!entry.installed && !canInstall(entry)}
-                  className={cx(styles['item'], !entry.installed && !canInstall(entry) && styles['missing'])}
-                  data-testid={`agent-option-${entry.id}`}
-                  onClick={() => {
-                    if (!entry.installed) {
-                      if (canInstall(entry)) install(entry.id)
-                      return
-                    }
-                    setPickedAgent(entry.id)
-                    setMenuOpen(false)
-                  }}
-                >
-                  <AgentTile agent={entry.id} />
-                  <span className={styles['who']}>
-                    <span className={styles['nm']}>
-                      {AGENT_NAMES[entry.id]}
-                      {!entry.installed && <span className={styles['tag']}>{entry.install?.state === 'installing' ? 'Installing' : entry.install?.state === 'failed' ? 'Install failed' : 'Not installed'}</span>}
+              {agents.map((entry) => {
+                const failed = entry.install?.state === 'failed'
+                const selectable = entry.installed || canInstall(entry)
+                return (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={entry.id === agent}
+                    aria-disabled={!selectable}
+                    className={cx(styles['item'], !selectable && styles['missing'])}
+                    data-testid={`agent-option-${entry.id}`}
+                    onClick={() => {
+                      if (!entry.installed) {
+                        if (canInstall(entry)) install(entry.id)
+                        return
+                      }
+                      setPickedAgent(entry.id)
+                      setMenuOpen(false)
+                    }}
+                  >
+                    <AgentTile agent={entry.id} />
+                    <span className={styles['who']}>
+                      <span className={styles['nm']}>
+                        {AGENT_NAMES[entry.id]}
+                        {!entry.installed && <span className={styles['tag']}>{installTag(entry)}</span>}
+                      </span>
+                      <span className={cx(styles['sub'], failed && styles['error'])} role={failed ? 'alert' : undefined}>{agentDetail(entry)}</span>
                     </span>
-                    <span className={cx(styles['sub'], entry.install?.state === 'failed' && styles['error'])} role={entry.install?.state === 'failed' ? 'alert' : undefined}>{agentDetail(entry)}</span>
-                  </span>
-                  {entry.id === agent && <Check className={styles['check']} />}
-                </button>
-              ))}
+                    {entry.id === agent && <Check className={styles['check']} />}
+                  </button>
+                )
+              })}
             </div>
           )}
         </div>
