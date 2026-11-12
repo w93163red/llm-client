@@ -1,6 +1,6 @@
 ---
 name: verify-mishu-agent-comms
-description: Use to prove that agents talk to each other through Mishu. Launches the real dev server with the fake ACP agent, then drives handoff, assign, send_message, the depth cap, the allow-list, the permission rule and the loopback Host and Origin guard through the public HTTP API, using two fake agents. Reach for it after any change under plugins/agent-comms, the MCP hook in plugins/acp-runtime, the fake agent's tool directive, or the /api/comms routes.
+description: Use to prove that agents talk to each other through Mishu. Launches the real dev server with the fake ACP agent, then drives handoff, assign, send_message, the depth cap, the allow-list, the permission rule, the loopback Host and Origin guard, and the durable queue across SIGKILL restarts through the public HTTP API, using two fake agents. Reach for it after any change under plugins/agent-comms, the MCP hook in plugins/acp-runtime, the fake agent's tool directive, or the /api/comms routes.
 ---
 
 # Verify Mishu agent-to-agent communication
@@ -34,7 +34,7 @@ Read-only. Checks the recorded pid, that the fake agent is installed, that `sess
 ## Drive
 
 ```bash
-$S/drive.sh all          # or: handoff assign queue depth allow permissions origin
+$S/drive.sh all          # or: handoff assign queue depth allow permissions origin restart
 ```
 
 Each flow creates its own sessions through `POST /api/sessions`, prompts them through `POST /api/sessions/:id/prompt`, and asserts on `GET /api/sessions`, `GET /api/comms/teams`, `GET /api/comms/messages` and the SSE transcript. It prints `PASS` or `FAIL` per check and exits non-zero on any failure. Read `features/README.md` and the matching feature file for what each flow proves and for manual commands. Helpers for manual driving:
@@ -43,12 +43,16 @@ Each flow creates its own sessions through `POST /api/sessions`, prompts them th
 - `$S/wait-status.sh SESSION_ID STATUS [SECONDS]` waits for a live status.
 - `$S/sse.sh SESSION_ID NAME [SECONDS]` saves the raw event stream as `sse-NAME.txt`.
 - `$S/loopback-port.sh` prints the loopback MCP port of our server.
+- `$S/crash.sh` sends SIGKILL to our node server and every process below it, and waits until the port is free.
+- `$S/relaunch.sh [--expect-exit] [NAME=value ...]` starts the server again on the same data dir and port. With `--expect-exit` it waits for the server to die, for a run with a failpoint.
+
+The `restart` flows (`restart-queued`, `restart-commit`, `restart-assign`, `restart-gone`) kill and relaunch the server, so `all` runs them last. See `features/restart.md`.
 
 ## Evidence
 
-Evidence goes to `<main checkout>/.work/verify-evidence/agent-comms/<timestamp>/` (override the root with `MISHU_VERIFY_EVIDENCE_ROOT`): one request, status and response file per call, `sse-*.txt` transcripts, `drive-summary.txt`, `server.log`. Proof standards:
+Evidence goes to `<main checkout>/.work/verify-evidence/agent-comms/<timestamp>/` (override the root with `MISHU_VERIFY_EVIDENCE_ROOT`): one request, status and response file per call, `sse-*.txt` transcripts, `drive-summary.txt`, `server.log`, one `server-<n>.log` per relaunch and `crashes.txt`, which lists each SIGKILL and failpoint exit. Proof standards:
 
-- Use public routes only. Never write into the data dir or call the runtime from a script.
+- Use public routes only. Never write into the data dir or call the runtime from a script. The one exception is `restart-gone`, which deletes a session file while the server is down, because Mishu has no delete route.
 - Prove an action by the resulting state: a handoff by the caller's final assistant text and the team tree, a queued message by `GET /api/comms/messages`, not by the 202 alone.
 - Everything but the agent is the production path (HTTP, SSE, persistence, the MCP server, ACP over stdio). Real agents are a different check; say so if you did not run one.
 - Report a flow you could not reach with the command you tried and the unmet precondition.
@@ -63,4 +67,4 @@ Kills the recorded pid and the processes below it (never by name), confirms the 
 
 ## Helpers
 
-`launch.sh`, `doctor.sh`, `drive.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `loopback-port.sh`, `cleanup.sh` are executable and shown above. `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh`, `sse.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.
+`launch.sh`, `doctor.sh`, `drive.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `loopback-port.sh`, `crash.sh`, `relaunch.sh`, `cleanup.sh` are executable and shown above. `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh`, `sse.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.

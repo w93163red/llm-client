@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, utimesSync, writeFileSync as writeFileSyncNow } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync as writeFileSyncNow } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -579,6 +579,65 @@ describe('create', () => {
     const { PATH } = process.env
     const runtime = await start({ MISHU_DEV_FAKE_AGENT: '0', ...(PATH ? { PATH } : {}) })
     await expect(runtime.sessions.create({ agent: 'fake', cwd: '/work' })).rejects.toMatchObject({ code: 'not-found', message: 'unknown agent fake' })
+  })
+})
+
+describe('a prompt that carries a comms message id', () => {
+  it('writes the user event with the id to disk before the agent is prompted, and starts only after that write', async () => {
+    const agents = await AgentRegistry.open({ dataDir: dir, env: { ...process.env, MISHU_DEV_FAKE_AGENT: '1' } })
+    const store = await SessionStore.open({ dir })
+    const onDisk: string[] = []
+    const sessions = new SessionService({
+      store,
+      agents,
+      beforeCommsPrompt: (id, commsId) => {
+        const lines = readFileSync(join(dir, 'sessions', `${id}.events.jsonl`), 'utf8').trim().split('\n')
+        onDisk.push(...lines.map((line) => JSON.parse(line) as TranscriptEvent).flatMap((e) => (e.kind === 'user' && e.commsId === commsId ? [e.text] : [])))
+      },
+    })
+    try {
+      const { id } = await sessions.create({ agent: 'fake', cwd: '/work' })
+
+      const offer = await sessions.promptIfIdle(id, 'pong', 'm-1')
+      expect(offer.kind).toBe('started')
+      expect(onDisk).toEqual(['pong'])
+      if (offer.kind === 'started') await offer.turn.done
+      expect(sessions.events(id).flatMap((e) => (e.kind === 'user' ? [e.commsId] : []))).toEqual(['m-1'])
+      expect(kinds(sessions.events(id))).toContain('assistant')
+
+      await (await sessions.prompt(id, 'pong')).done
+      expect(onDisk).toEqual(['pong'])
+    } finally {
+      await sessions.close()
+    }
+  })
+
+  it('sends the agent nothing while the user event write is still pending', async () => {
+    const agents = await AgentRegistry.open({ dataDir: dir, env: { ...process.env, MISHU_DEV_FAKE_AGENT: '1' } })
+    const store = await SessionStore.open({ dir })
+    const sessions = new SessionService({ store, agents })
+    const slowDisk = Promise.withResolvers<undefined>()
+    try {
+      const { id } = await sessions.create({ agent: 'fake', cwd: '/work' })
+      const flush = store.flush.bind(store)
+      store.flush = async () => {
+        await slowDisk.promise
+        await flush()
+      }
+
+      const offer = sessions.promptIfIdle(id, 'pong', 'm-1')
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      expect(kinds(sessions.events(id))).toEqual(['user', 'status'])
+
+      slowDisk.resolve(undefined)
+      const started = await offer
+      if (started.kind !== 'started') throw new Error(`expected a started turn, got ${started.kind}`)
+      await started.turn.done
+      expect(kinds(sessions.events(id))).toContain('assistant')
+    } finally {
+      slowDisk.resolve(undefined)
+      await sessions.close()
+    }
   })
 })
 
