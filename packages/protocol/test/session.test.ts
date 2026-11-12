@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AgentRegistryEntry, Session } from '@mishu/protocol'
+import { AgentRegistryEntry, ConfigOption, offers, SetConfigRequest, Session, valueLabel } from '@mishu/protocol'
 
 const base = {
   id: 's-1',
@@ -48,5 +48,30 @@ describe('AgentRegistryEntry', () => {
     })
     expect(entry.strictMode).toEqual({ via: 'agent-config' })
     expect(entry.env).toEqual({ FOO: 'bar' })
+  })
+})
+
+describe('config options', () => {
+  const grouped = ConfigOption.parse({
+    id: 'model',
+    name: 'Model',
+    category: 'model',
+    source: 'config-option',
+    type: 'select',
+    currentValue: 'b',
+    options: [{ group: 'Big', name: 'Big', options: [{ value: 'b', name: 'Bee' }] }, { group: 'Small', name: 'Small', options: [{ value: 's', name: 'Ess' }] }],
+  })
+
+  it('finds a value inside a group and labels the current value by its name', () => {
+    expect([offers(grouped, 's'), offers(grouped, 'x'), valueLabel(grouped)]).toEqual([true, false, 'Bee'])
+  })
+
+  it('keeps boolean settings and the advertised options on a stored session', () => {
+    const parsed = Session.parse({ ...base, config: { fast: true, model: 'b' }, configOptions: [grouped] })
+    expect([parsed.config, parsed.configOptions?.length]).toEqual([{ fast: true, model: 'b' }, 1])
+  })
+
+  it('accepts a boolean or a non-empty string as the value to set and rejects an empty string', () => {
+    expect([SetConfigRequest.safeParse({ configId: 'fast', value: false }).success, SetConfigRequest.safeParse({ configId: 'model', value: 'x' }).success, SetConfigRequest.safeParse({ configId: 'model', value: '' }).success]).toEqual([true, true, false])
   })
 })

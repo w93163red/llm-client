@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { AgentId } from './agents.ts'
+import { ConfigChoice, ConfigOption } from './config.ts'
 
 export const IsoTime = z.iso.datetime({ offset: true })
 
@@ -58,7 +59,8 @@ export const Session = z.object({
   extraDirs: z.array(AbsolutePath),
   appMode: z.string().min(1),
   agentMode: z.string().min(1).optional(),
-  config: z.record(z.string(), z.string()),
+  config: z.record(z.string(), ConfigChoice),
+  configOptions: z.array(ConfigOption).optional(),
   title: z.string(),
   titleLocked: z.boolean(),
   started: z.boolean(),
