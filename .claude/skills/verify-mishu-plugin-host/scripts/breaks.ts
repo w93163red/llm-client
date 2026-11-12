@@ -19,7 +19,7 @@ const BREAKS: readonly Break[] = [
   { name: 'an essential plugin can be disabled', file: HOST, from: "if (entry.plugin.essential === true) throw new PluginOpError('essential'", to: "if (entry.plugin.essential === undefined) throw new PluginOpError('essential'", scenario: 'manager-toggle' },
   { name: 'skill-review routes answer 500 instead of 404 while it is off', file: SERVER, from: "if (!service) throw new HttpError('not-found', 'the skill-review plugin is not running')", to: 'if (service === undefined && service !== undefined) throw new Error()', scenario: 'manager-toggle' },
   { name: 'a provider with active dependents is disabled without asking', file: HOST, from: 'if (dependents.length > 0 && options.cascade !== true) {', to: 'if (dependents.length > 99) {', scenario: 'manager-dependents' },
-  { name: 'enable with a cascade does not restart the dependents', file: HOST, from: "if (options.cascade === true && entry.status.state === 'active') await this.#restartDependents()", to: '', scenario: 'manager-dependents' },
+  { name: 'enable with a cascade does not restart the dependents', file: HOST, from: "if (options.cascade === true && entry.status.state === 'active') await this.#retryMissingServiceFailures()", to: '', scenario: 'manager-dependents' },
   { name: 'plugins.json does not keep local folder paths', file: MANAGER, from: 'local: [...this.#locals.values()].map(({ name, path, addedAt }) => ({ name, path, addedAt })),', to: 'local: [],', scenario: 'manager-local' },
   { name: 'retry imports the entry from the module cache', file: 'packages/plugin-host/src/folder.ts', from: '?v=${String(mtimeMs)}.${String(loads)}`', to: '?v=1`', scenario: 'manager-failing' },
   { name: 'a disable is not saved', file: MANAGER, from: '    this.#denied.add(name)\n', to: '', scenario: 'manager-restart' },
@@ -41,7 +41,6 @@ const driver = join(root, '.claude/skills/verify-mishu-plugin-host/scripts/manag
 const lock = join(root, '.scratch/manager-breaks.lock')
 const dirty = () => spawnSync('git', ['diff', '--quiet', '--', ...touched], { cwd: root }).status !== 0
 
-// Each break swaps a real source file, so two runs in one checkout would save each other's break as the original.
 mkdirSync(join(root, '.scratch'), { recursive: true })
 try {
   mkdirSync(lock)

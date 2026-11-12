@@ -39,7 +39,6 @@ const driver = join(root, '.claude/skills/verify-mishu-web/scripts/drive.ts')
 const lock = join(root, '.scratch/web-breaks.lock')
 const dirty = () => spawnSync('git', ['diff', '--quiet', '--', ...touched], { cwd: root }).status !== 0
 
-// Each break swaps a real source file, so two runs in one checkout would save each other's break as the original.
 mkdirSync(join(root, '.scratch'), { recursive: true })
 try {
   mkdirSync(lock)

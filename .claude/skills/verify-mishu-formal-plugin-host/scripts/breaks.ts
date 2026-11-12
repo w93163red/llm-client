@@ -58,8 +58,8 @@ const BREAKS: readonly Break[] = [
   {
     name: 'safe mode starts non-essential plugins',
     file: HOST,
-    from: "if (plugin.essential !== true) {\n      if (this.#safeMode) return",
-    to: "if (plugin.essential === undefined) {\n      if (this.#safeMode) return",
+    from: "if (entry.plugin.essential === true) return null\n    if (this.#safeMode)",
+    to: "if (entry.plugin.essential !== undefined) return null\n    if (this.#safeMode)",
     property: 'blame',
   },
   {
@@ -107,8 +107,8 @@ const BREAKS: readonly Break[] = [
   {
     name: 'a failed plugin keeps calling the host',
     file: HOST,
-    from: 'if (attempt.retired) throw new Error(`plugin ${name} is no longer running`)',
-    to: "if (attempt.retired && entry.status.state === 'starting') throw new Error(`plugin ${name} is no longer running`)",
+    from: 'if (attempt.superseded) throw new Error(`plugin ${name} is no longer running`)',
+    to: "if (attempt.superseded && entry.status.state === 'starting') throw new Error(`plugin ${name} is no longer running`)",
     property: 'gate',
   },
   {
@@ -149,7 +149,7 @@ const BREAKS: readonly Break[] = [
   {
     name: 'one retired flag for the plugin, so a late call from an old attempt passes after a retry',
     file: HOST,
-    from: '      if (attempt.retired) throw new Error(`plugin ${name} is no longer running`)',
+    from: '      if (attempt.superseded) throw new Error(`plugin ${name} is no longer running`)',
     to: '      if (entry.attempt === null) throw new Error(`plugin ${name} is no longer running`)',
     property: 'fibers',
   },
@@ -213,7 +213,6 @@ const touched = [...new Set(BREAKS.map((b) => b.file))]
 const lock = join(root, '.scratch/breaks.lock')
 const dirty = () => spawnSync('git', ['diff', '--quiet', '--', ...touched], { cwd: root }).status !== 0
 
-// Each break swaps a real source file, so two runs in one checkout would save each other's break as the original.
 mkdirSync(join(root, '.scratch'), { recursive: true })
 try {
   mkdirSync(lock)

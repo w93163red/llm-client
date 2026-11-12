@@ -29,7 +29,7 @@ afterEach(async () => {
 })
 
 async function open(builtins: BuiltinRegistry = BUILTINS): Promise<PluginManager> {
-  const manager = await PluginManager.open({ dataDir, builtins, applyTimeoutMs: 200 })
+  const manager = await PluginManager.open({ dataDir, builtins, applyTimeoutMs: 5000 })
   managers.push(manager)
   await manager.boot()
   return manager

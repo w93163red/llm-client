@@ -87,8 +87,8 @@ Sync commit: the plugin-manager merge (branch `plugin-manager`). `host.ts` and `
 
 | File | Functions | Properties |
 |---|---|---|
-| `packages/plugin-host/src/host.ts` | `PluginHost.#run`, `PluginHost.#admit`, `PluginHost.#nextToStart`, `PluginHost.#start` (all three `settle` outcomes), `PluginHost.#contextFor` (`provide`, `use`, `contribute`, `effect`, `assertRunning`, the per-attempt `teardowns` set), `PluginHost.#retire`, `PluginHost.#fail`, `PluginHost.#failBefore`, `PluginHost.#set`, `PluginHost.#missingServiceMessage`, `PluginHost.dispose`, `PluginHost.service`, `PluginHost.status`, `settle`, `declares` | order, containment, blame, rollback, isolation, teardown, shutdown, effects, gate |
-| `packages/plugin-host/src/host.ts` | `PluginHost.enable`, `disable`, `retry`, `remove`, `add`, `#takeDown`, `#stop`, `#restart`, `#restartDependents`, `#dependentsOf`, `#enqueue`, `liveFibers`, `subscribe` | dependency, fibers, outcome, settle, quarantine, drain |
+| `packages/plugin-host/src/host.ts` | `PluginHost.#run`, `PluginHost.#admit`, `PluginHost.#userHold`, `PluginHost.#nextToStart`, `PluginHost.#start` (all three `settle` outcomes), `PluginHost.#contextFor` (`provide`, `use`, `contribute`, `effect`, `assertRunning`, the per-attempt `teardowns` set), `PluginHost.#retire`, `PluginHost.#fail`, `PluginHost.#set`, `PluginHost.#missingServiceMessage`, `PluginHost.dispose`, `PluginHost.service`, `PluginHost.status`, `settle`, `declares` | order, containment, blame, rollback, isolation, teardown, shutdown, effects, gate |
+| `packages/plugin-host/src/host.ts` | `PluginHost.enable`, `disable`, `retry`, `remove`, `add`, `#takeDown`, `#settleTarget`, `#failDependents`, `#stop`, `#bounded`, `#restart`, `#retryMissingServiceFailures`, `closureOfLostProviders`, `#serialize`, `liveFibers`, `subscribe` | dependency, fibers, outcome, settle, quarantine, drain |
 | `packages/plugin-host/src/lifecycle.ts` | `canTransition` | blame (an illegal transition throws out of `boot`), settle |
 | `packages/plugin-host/src/host-api.ts` | `checkHostApi` | blame |
 | `packages/plugin-host/src/slots.ts` | `SlotRegistry.add`, `list` | rollback, isolation, teardown |

@@ -5,8 +5,8 @@ export const PLUGIN_TRANSITIONS = {
   starting: ['active', 'failed'],
   active: ['stopping'],
   stopping: ['disabled', 'failed', 'removed'],
-  failed: ['starting', 'disabled', 'removed'],
-  disabled: ['starting', 'removed'],
+  failed: ['starting', 'failed', 'disabled', 'removed'],
+  disabled: ['starting', 'failed', 'removed'],
   removed: [],
 } as const satisfies Record<PluginState, readonly PluginState[]>
 

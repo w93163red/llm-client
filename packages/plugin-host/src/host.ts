@@ -107,10 +107,9 @@ export interface PluginHostOptions {
   readonly configUnreadable?: boolean
 }
 
-// One per start, so a hung apply that wakes late finds its own attempt retired and cannot touch the next one.
-interface Attempt {
+interface StartAttempt {
   fiber: Fiber | null
-  retired: boolean
+  superseded: boolean
   readonly teardowns: Set<() => unknown>
   readonly provided: Set<string>
 }
@@ -119,7 +118,7 @@ interface Entry {
   readonly name: PluginName
   plugin: BuiltinPlugin
   status: PluginStatus
-  attempt: Attempt | null
+  attempt: StartAttempt | null
 }
 
 type Settled = { readonly kind: 'ok' } | { readonly kind: 'threw'; readonly error: unknown } | { readonly kind: 'timeout' }
@@ -142,6 +141,31 @@ function settle(fiber: PromiseLike<unknown>, ms: number): Promise<Settled> {
 
 function declares(keys: readonly ServiceRef[] | undefined, name: string): boolean {
   return (keys ?? []).some((key) => key.name === name)
+}
+
+function providesNow(entry: Entry, service: string): boolean {
+  return entry.status.state === 'active' && entry.attempt?.provided.has(service) === true
+}
+
+// The plugins that stop when `target` stops, `target` excluded: active plugins whose every active provider of an injected service is already in the set.
+function closureOfLostProviders(entries: readonly Entry[], startOrder: readonly Entry[], target: Entry): Set<Entry> {
+  const gone = new Set<Entry>([target])
+  const lost = (entry: Entry) =>
+    (entry.plugin.inject ?? []).some((key) => {
+      const providers = entries.filter((other) => providesNow(other, key.name))
+      return providers.length > 0 && providers.every((provider) => gone.has(provider))
+    })
+  for (let grew = true; grew; ) {
+    grew = false
+    for (const entry of startOrder) {
+      if (entry.status.state === 'active' && !gone.has(entry) && lost(entry)) {
+        gone.add(entry)
+        grew = true
+      }
+    }
+  }
+  gone.delete(target)
+  return gone
 }
 
 function messageOf(error: unknown): string {
@@ -199,7 +223,7 @@ export class PluginHost {
   // Counts attempts still allowed to act. One plugin never has two: a retry retires the old attempt first.
   liveFibers(name: string): number {
     const entry = this.#find(name)
-    return entry?.attempt && !entry.attempt.retired ? 1 : 0
+    return entry?.attempt && !entry.attempt.superseded ? 1 : 0
   }
 
   subscribe(listener: (status: PluginStatus) => void): () => void {
@@ -210,7 +234,7 @@ export class PluginHost {
   }
 
   boot(): Promise<BootReport> {
-    this.#boot ??= this.#enqueue(() => this.#run())
+    this.#boot ??= this.#serialize(() => this.#run())
     return this.#boot
   }
 
@@ -259,11 +283,11 @@ export class PluginHost {
   }
 
   async dispose(): Promise<void> {
-    await this.#enqueue(async () => {
+    await this.#serialize(async () => {
       this.#disposed = true
       for (const entry of this.#started.splice(0).reverse()) {
         const attempt = entry.attempt
-        if (attempt) attempt.retired = true
+        if (attempt) attempt.superseded = true
         if (entry.status.state === 'active') await attempt?.fiber?.dispose()
       }
     })
@@ -289,15 +313,14 @@ export class PluginHost {
     return new PluginOpError('illegal-transition', `cannot ${verb} ${entry.name} while it is ${entry.status.state}`)
   }
 
-  // One queue for every change: a transition touches only its own plugin and the dependents it names, and a hung apply times out, so the queue always drains.
-  #enqueue<T>(task: () => Promise<T>): Promise<T> {
+  #serialize<T>(task: () => Promise<T>): Promise<T> {
     const run = this.#tail.then(task)
     this.#tail = run.catch(() => undefined)
     return run
   }
 
   #operate<T>(task: () => Promise<T>): Promise<T> {
-    return this.#enqueue(() => {
+    return this.#serialize(() => {
       if (this.#disposed) return Promise.reject(new PluginOpError('disposed', 'the plugin host is shut down'))
       return task()
     })
@@ -332,13 +355,11 @@ export class PluginHost {
     return { safeMode: this.#safeMode, skipped }
   }
 
-  // The user's choices come first, then what the host cannot run. Essential plugins ignore the first two.
   #admit(entry: Entry): boolean {
-    const { plugin, name } = entry
-    if (plugin.essential !== true) {
-      if (this.#safeMode) return this.#park(entry, 'safe-mode')
-      if (this.#configUnreadable) return this.#park(entry, 'config-unreadable')
-      if (this.#denied.has(name)) return this.#park(entry, 'user')
+    const reason = this.#userHold(entry)
+    if (reason !== null) {
+      this.#set(entry, { name: entry.name, state: 'disabled', reason })
+      return false
     }
     const error = this.#hostApiError(entry)
     if (error) {
@@ -348,9 +369,12 @@ export class PluginHost {
     return true
   }
 
-  #park(entry: Entry, reason: DisabledReason): false {
-    this.#set(entry, { name: entry.name, state: 'disabled', reason })
-    return false
+  // Essential plugins ignore safe mode, an unreadable config and the denylist.
+  #userHold(entry: Entry): DisabledReason | null {
+    if (entry.plugin.essential === true) return null
+    if (this.#safeMode) return 'safe-mode'
+    if (this.#configUnreadable) return 'config-unreadable'
+    return this.#denied.has(entry.name) ? 'user' : null
   }
 
   #hostApiError(entry: Entry): PluginError | null {
@@ -372,12 +396,11 @@ export class PluginHost {
   async #restart(entry: Entry, options: StartOptions): Promise<PluginStatus> {
     if (options.plugin) entry.plugin = options.plugin
     await this.#start(entry)
-    if (options.cascade === true && entry.status.state === 'active') await this.#restartDependents()
+    if (options.cascade === true && entry.status.state === 'active') await this.#retryMissingServiceFailures()
     return entry.status
   }
 
-  // Cascade after a provider comes back: every plugin that failed for want of a service tries again, in registry order, until a pass starts nothing.
-  async #restartDependents(): Promise<void> {
+  async #retryMissingServiceFailures(): Promise<void> {
     for (let progressed = true; progressed; ) {
       progressed = false
       for (const entry of [...this.#entries]) {
@@ -390,29 +413,12 @@ export class PluginHost {
     }
   }
 
-  // The plugins that stop when `target` stops: every active plugin left with no active plugin that actually provided a service it injects, repeated until nothing more is left behind. Latest started first.
   #dependentsOf(target: Entry): Entry[] {
     if (target.status.state !== 'active') return []
-    const gone = new Set<Entry>([target])
-    const lost = (entry: Entry) =>
-      (entry.plugin.inject ?? []).some((key) => {
-        const providers = this.#entries.filter((other) => other.status.state === 'active' && other.attempt?.provided.has(key.name) === true)
-        return providers.length > 0 && providers.every((provider) => gone.has(provider))
-      })
-    for (let grew = true; grew; ) {
-      grew = false
-      for (const entry of this.#started) {
-        if (entry.status.state === 'active' && !gone.has(entry) && lost(entry)) {
-          gone.add(entry)
-          grew = true
-        }
-      }
-    }
-    gone.delete(target)
+    const gone = closureOfLostProviders(this.#entries, this.#started, target)
     return this.#started.filter((entry) => gone.has(entry)).reverse()
   }
 
-  // Dependents stop first, then `entry`, so no plugin ever runs on a stopped service. They end as failed(missing-service) and `entry` ends in `final`.
   async #takeDown(entry: Entry, options: StopOptions, final: PluginStatus): Promise<void> {
     if (entry.plugin.essential === true) throw new PluginOpError('essential', `${entry.name} is essential and cannot be ${final.state === 'removed' ? 'removed' : 'disabled'}`)
     const dependents = this.#dependentsOf(entry)
@@ -421,38 +427,49 @@ export class PluginHost {
       throw new PluginOpError('has-dependents', `${entry.name} is needed by ${names.join(', ')}`, names)
     }
     for (const dependent of dependents) await this.#stop(dependent)
+    await this.#settleTarget(entry, final)
+    this.#failDependents(dependents)
+  }
+
+  async #settleTarget(entry: Entry, final: PluginStatus): Promise<void> {
     if (entry.status.state === 'active') await this.#stop(entry)
     this.#set(entry, final)
     if (final.state === 'removed') this.#entries.splice(this.#entries.indexOf(entry), 1)
+  }
+
+  #failDependents(dependents: readonly Entry[]): void {
     for (const dependent of [...dependents].reverse()) {
       const lacking = (dependent.plugin.inject ?? []).find((key) => this.#root.get(key.name) === undefined)
       this.#fail(dependent, { code: 'missing-service', message: this.#missingServiceMessage(lacking?.name ?? '') })
     }
   }
 
+  #bounded(pending: PromiseLike<unknown>): Promise<Settled> {
+    return settle(pending, this.#applyTimeoutMs)
+  }
+
   async #stop(entry: Entry): Promise<void> {
     this.#set(entry, { name: entry.name, state: 'stopping' })
     const fiber = this.#retire(entry)
-    // A teardown that never returns must not hold the queue.
-    if (fiber) await settle(fiber.dispose(), this.#applyTimeoutMs)
+    if (fiber) await this.#bounded(fiber.dispose())
   }
 
   async #start(entry: Entry): Promise<void> {
     const inject = entry.plugin.inject ?? []
     const apiError = this.#hostApiError(entry)
     if (apiError) {
-      this.#failBefore(entry, apiError)
+      this.#fail(entry, apiError)
       return
     }
     const missing = inject.find((key) => this.#root.get(key.name) === undefined)
     if (missing) {
-      this.#failBefore(entry, { code: 'missing-service', message: this.#missingServiceMessage(missing.name) })
+      this.#fail(entry, { code: 'missing-service', message: this.#missingServiceMessage(missing.name) })
       return
     }
     this.#set(entry, { name: entry.name, state: 'starting' })
     // No cordis `inject`: it makes a provider's unload wait for every dependent's apply, so one hung consumer would hang dispose().
     // A fresh fiber for every start, because cordis cannot restart a disposed one.
-    const attempt: Attempt = { fiber: null, retired: false, teardowns: new Set(), provided: new Set() }
+    const attempt: StartAttempt = { fiber: null, superseded: false, teardowns: new Set(), provided: new Set() }
     entry.attempt = attempt
     const fiber = this.#root.plugin({
       name: entry.name,
@@ -460,7 +477,7 @@ export class PluginHost {
     })
     attempt.fiber = fiber
     this.#started.push(entry)
-    const outcome = await settle(fiber, this.#applyTimeoutMs)
+    const outcome = await this.#bounded(fiber)
     switch (outcome.kind) {
       case 'ok':
         this.#set(entry, { name: entry.name, state: 'active' })
@@ -474,10 +491,10 @@ export class PluginHost {
     }
   }
 
-  #contextFor(entry: Entry, attempt: Attempt, ctx: Context): PluginContext {
+  #contextFor(entry: Entry, attempt: StartAttempt, ctx: Context): PluginContext {
     const { name, plugin } = entry
     const assertRunning = () => {
-      if (attempt.retired) throw new Error(`plugin ${name} is no longer running`)
+      if (attempt.superseded) throw new Error(`plugin ${name} is no longer running`)
     }
     return {
       name,
@@ -534,12 +551,6 @@ export class PluginHost {
     return `needs service "${service}"; its provider${providers.length === 1 ? '' : 's'} ${clauses.join('; ')}`
   }
 
-  // A plugin that never started has no attempt to fail, and one whose state was never `starting` may not go through it.
-  #failBefore(entry: Entry, error: PluginError): void {
-    if (entry.status.state !== 'installed') this.#set(entry, { name: entry.name, state: 'starting' })
-    this.#fail(entry, error)
-  }
-
   #fail(entry: Entry, error: PluginError): void {
     const fiber = this.#retire(entry)
     // Cordis settles the dispose of a hung apply only when the apply itself ends.
@@ -547,14 +558,20 @@ export class PluginHost {
     this.#set(entry, { name: entry.name, state: 'failed', error })
   }
 
-  // The attempt stops acting first, then its registrations go. Returns the fiber to dispose, and drops the plugin from the start order.
   #retire(entry: Entry): Fiber | null {
     const attempt = entry.attempt
     entry.attempt = null
+    this.#leaveStartOrder(entry)
+    return attempt ? this.#supersede(attempt) : null
+  }
+
+  #leaveStartOrder(entry: Entry): void {
     const at = this.#started.indexOf(entry)
     if (at >= 0) this.#started.splice(at, 1)
-    if (!attempt) return null
-    attempt.retired = true
+  }
+
+  #supersede(attempt: StartAttempt): Fiber | null {
+    attempt.superseded = true
     for (const teardown of [...attempt.teardowns].reverse()) {
       new Promise((resolve) => {
         resolve(teardown())

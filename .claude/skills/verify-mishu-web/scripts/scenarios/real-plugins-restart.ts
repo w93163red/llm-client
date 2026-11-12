@@ -6,8 +6,6 @@ import { reserveFreePort } from '../../../../../scripts/verify/ports.ts'
 import { addFolder, apiStatus, fixtureDir, openPlugins, rowSelector, stateOf, switchOf, waitForState } from '../plugins.ts'
 import type { Scenario } from '../scenario.ts'
 
-// The launched server cannot be restarted from here, because `npm run dev` stops everything when its server exits.
-// So this scenario runs a server of its own on a throwaway data directory, serving the built web app.
 export const run: Scenario = async ({ page, run: info, shot, check }) => {
   if (info.mode === 'mock') throw new Error('real-plugins-restart needs a real-server run: launch with MISHU_VERIFY_MODE=real or built')
   const webDir = join(info.repo, 'apps/web/dist')

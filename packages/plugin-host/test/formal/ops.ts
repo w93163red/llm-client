@@ -58,8 +58,7 @@ const op: fc.Arbitrary<Op> = fc.record({
   cascade: fc.boolean(),
 })
 
-// A plugin that follows needs the first service its predecessor provides, so dependents are common.
-function chained(plugins: OpSpec[]): OpSpec[] {
+function chainedByFirstService(plugins: OpSpec[]): OpSpec[] {
   return plugins.map((plugin, i) => {
     const need = plugin.follows ? plugins[i - 1]?.provides[0] : undefined
     return need === undefined || plugin.inject.includes(need) || plugin.provides.includes(need) ? plugin : { ...plugin, inject: [...plugin.inject, need] }
@@ -69,7 +68,7 @@ function chained(plugins: OpSpec[]): OpSpec[] {
 export const opsScenario: fc.Arbitrary<OpsScenario> = fc.record({
   safeMode: fc.oneof({ arbitrary: fc.constant(false), weight: 5 }, { arbitrary: fc.constant(true), weight: 1 }),
   denied: fc.array(fc.nat({ max: MAX_PLUGINS - 1 }), { maxLength: 2 }),
-  plugins: fc.array(spec, { minLength: 1, maxLength: MAX_PLUGINS }).map(chained),
+  plugins: fc.array(spec, { minLength: 1, maxLength: MAX_PLUGINS }).map(chainedByFirstService),
   ops: fc.array(op, { minLength: 1, maxLength: 8 }),
 })
 

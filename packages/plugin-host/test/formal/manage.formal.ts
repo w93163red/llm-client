@@ -21,7 +21,6 @@ function holds(check: Check, ...counterexamples: readonly OpsScenario[]) {
 
 const byName = (snapshot: Snapshot, name: string): PluginSnapshot | undefined => snapshot.find((p) => p.name === name)
 
-// Every active plugin that stops when `name` stops, worked out here from the declared services and the states, not asked of the host.
 function oracleDependents(snapshot: Snapshot, name: string): Set<string> {
   const target = byName(snapshot, name)
   if (target?.state !== 'active') return new Set()

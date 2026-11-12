@@ -52,8 +52,7 @@ async function readStored(path: string): Promise<Stored> {
   return { kind: 'unreadable', message: `${issue?.path.join('.') ?? ''}: ${issue?.message ?? 'invalid'}` }
 }
 
-// Reads a folder's manifest into a plugin the host can start. The entry is imported at start, not here, so a broken entry shows as a failed plugin and a retry sees the fixed file.
-async function readFolder(dir: string, caps: Grants): Promise<Read> {
+async function readFolderManifest(dir: string, caps: Grants): Promise<Read> {
   const manifest = await readPluginManifest(dir, caps)
   if (manifest.kind === 'not-bundle') return { kind: 'bad', message: `${dir} has no package.json with a "mishu" key` }
   if (manifest.kind === 'invalid-manifest') return { kind: 'bad', message: `invalid manifest at ${manifest.path}: ${manifest.message}` }
@@ -105,7 +104,7 @@ export class PluginManager {
         warnings.push(`the local plugin ${record.name} (${record.path}) was not loaded because a plugin of that name is built in`)
         continue
       }
-      const read = await readFolder(record.path, caps)
+      const read = await readFolderManifest(record.path, caps)
       registry[record.name] = read.kind === 'ok' ? read.plugin : failingPlugin(read.message)
       locals.push({ ...record, ...(read.kind === 'ok' && read.grants ? { grants: read.grants } : {}) })
     }
@@ -161,7 +160,7 @@ export class PluginManager {
 
   async enable(name: string, options: StopOptions = {}): Promise<PluginView> {
     this.#writable()
-    await this.host.enable(name, { ...options, ...(await this.#fresh(name)) })
+    await this.host.enable(name, { ...options, ...(await this.#rereadLocal(name)) })
     this.#denied.delete(name)
     await this.#save()
     return this.#view(name)
@@ -177,14 +176,14 @@ export class PluginManager {
 
   async retry(name: string, options: StopOptions = {}): Promise<PluginView> {
     this.#writable()
-    await this.host.retry(name, { ...options, ...(await this.#fresh(name)) })
+    await this.host.retry(name, { ...options, ...(await this.#rereadLocal(name)) })
     return this.#view(name)
   }
 
   async add(path: string): Promise<PluginView> {
     this.#writable()
     const dir = resolve(path)
-    const read = await readFolder(dir, this.#caps)
+    const read = await readFolderManifest(dir, this.#caps)
     if (read.kind === 'bad') throw new PluginOpError('invalid-folder', read.message)
     const taken = this.#locals.get(read.name)
     if (taken || this.#builtinNames.has(read.name)) {
@@ -215,11 +214,10 @@ export class PluginManager {
     }
   }
 
-  // A local plugin is read again before it starts, so a retry or enable sees the manifest and entry as they are now.
-  async #fresh(name: string): Promise<{ plugin?: BuiltinPlugin }> {
+  async #rereadLocal(name: string): Promise<{ plugin?: BuiltinPlugin }> {
     const local = this.#locals.get(name)
     if (!local) return {}
-    const read = await readFolder(local.path, this.#caps)
+    const read = await readFolderManifest(local.path, this.#caps)
     if (read.kind === 'ok') {
       if (read.grants) local.grants = read.grants
       else delete local.grants
