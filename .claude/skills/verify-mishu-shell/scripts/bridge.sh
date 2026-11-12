@@ -23,20 +23,6 @@ check "bridge: the traffic light padding is 22px on the sidebar header" test "$(
 check "bridge: it is not in full screen" test "$(report_field fullscreen)" = false
 check "bridge: the page's runtime-ready message reached Wails" test "$(wails_message_count wails:runtime:ready)" -ge 1
 
-check "bridge: the window frame has settled" wait_until 15 frame_settled
-read -r W0 H0 < <(main_frame)
-echo "frame before the double click: $W0 x $H0" | tee -a "$VERIFY_EVID/drive.log"
-DBL0=$(wails_message_count wails:drag:doubleclick)
-poke gesture
-frame_changed() { [ "$(main_frame)" != "$W0 $H0" ] && [ -n "$(main_frame)" ]; }
-check "bridge: a double click on the title row reaches Wails (wails:drag:doubleclick logged)" wait_until 10 at_least wails_message_count wails:drag:doubleclick $((DBL0 + 1))
-check "bridge: and Wails zooms the window (CoreGraphics bounds change)" wait_until 10 frame_changed
-echo "frame after the double click: $(main_frame | sed 's/ / x /')" | tee -a "$VERIFY_EVID/drive.log"
-check "bridge: the zoomed frame has settled" wait_until 15 frame_settled
-poke gesture
-check "bridge: a second double click is delivered too" wait_until 10 at_least wails_message_count wails:drag:doubleclick $((DBL0 + 2))
-echo "frame after the second double click: $(main_frame)" | tee -a "$VERIFY_EVID/drive.log"
-
 poke fullscreen
 in_fullscreen() { ask_report && [ "$(report_field fullscreen)" = true ]; }
 check "bridge: entering full screen reaches the page through Wails' window event and ExecJS" wait_until 15 in_fullscreen

@@ -81,8 +81,9 @@ start_app() {
   SCRATCH=$STATE_DIR/$label-$RUN_TS
   DATA=$SCRATCH/data
   mkdir -p "$DATA" "$SCRATCH/home"
+  # APP_ARGS reaches the app as its command line, which NSUserDefaults reads as per-process overrides (-AppleActionOnDoubleClick Minimize).
   open -n "$APP" --env HOME="$SCRATCH/home" --env MISHU_DEV_FAKE_AGENT=1 --env MISHU_DATA_DIR="$DATA" "$@" \
-    --stdout "$VERIFY_EVID/$label.stdout" --stderr "$VERIFY_EVID/$label.stderr"
+    --stdout "$VERIFY_EVID/$label.stdout" --stderr "$VERIFY_EVID/$label.stderr" ${APP_ARGS[@]+--args "${APP_ARGS[@]}"}
   wait_until 20 test -s "$DATA/shell-state.json"
   APP_PID=$(jq -r .pid "$DATA/shell-state.json" 2>/dev/null || echo 0)
 }
@@ -103,6 +104,9 @@ stop_app() {
 }
 
 main_frame() { winlist "$APP_PID" | awk '$2 == 0 && $3 >= 480 && $4 >= 360 { print $3, $4; exit }'; }
+
+# x y width height of the main window, as CoreGraphics reports them.
+main_bounds() { winlist "$APP_PID" | awk '$2 == 0 && $3 >= 480 && $4 >= 360 { print $5, $6, $3, $4; exit }'; }
 
 main_window() { [ -n "$(main_frame)" ]; }
 
@@ -136,6 +140,8 @@ ask_report() {
 report_field() { last_report | jq -r ".$1"; }
 
 wails_message_count() { grep -c "DBG handleWindowMessage: Processing wails message message=$1\$" "$VERIFY_EVID/$APP_LABEL.stderr"; }
+
+double_click_outcomes() { grep -c "msg=\"title bar double click\" outcome=$1\$" "$DATA/shell.log"; }
 
 page_loads() { grep -c "msg=\"page loaded\" $1\$" "$DATA/shell.log"; }
 

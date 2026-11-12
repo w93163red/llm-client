@@ -6,6 +6,6 @@ function run(argv) {
   const windows = ObjC.deepUnwrap(ObjC.castRefToObject(info))
   const rows = windows
     .filter((w) => w.kCGWindowOwnerPID === pid)
-    .map((w) => `${w.kCGWindowNumber} ${w.kCGWindowLayer} ${Math.round(w.kCGWindowBounds.Width)} ${Math.round(w.kCGWindowBounds.Height)}`)
+    .map((w) => `${w.kCGWindowNumber} ${w.kCGWindowLayer} ${Math.round(w.kCGWindowBounds.Width)} ${Math.round(w.kCGWindowBounds.Height)} ${Math.round(w.kCGWindowBounds.X)} ${Math.round(w.kCGWindowBounds.Y)}`)
   return rows.join('\n')
 }
