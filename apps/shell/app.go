@@ -45,7 +45,7 @@ func runWindow(f *front, signals <-chan os.Signal) error {
 	}
 	options.RawMessageHandler = routeRawMessages(func() { go bar.DoubleClick() }, reportPage)
 	app = application.New(options)
-	dialog := wailsDialog{app: app}
+	dialog := wailsDialog{app: app, log: f.log}
 	gate.dialog = dialog
 	app.Menu.SetApplicationMenu(application.DefaultApplicationMenu())
 
@@ -119,6 +119,7 @@ func (t wailsTray) OnClick(handler func()) { t.tray.OnClick(handler) }
 type wailsDialog struct {
 	app    *application.App
 	window application.Window
+	log    *slog.Logger
 }
 
 func (d wailsDialog) ChooseFolder(r folderRequest) (string, error) {
@@ -133,7 +134,10 @@ func (d wailsDialog) ChooseFolder(r folderRequest) (string, error) {
 	if r.Start != "" {
 		dialog.SetDirectory(r.Start)
 	}
-	return dialog.PromptForSingleSelection()
+	d.log.Info("folder chooser opened", "hasStart", r.Start != "")
+	path, err := dialog.PromptForSingleSelection()
+	d.log.Info("folder chooser closed", "chosen", path != "", "failed", err != nil)
+	return path, err
 }
 
 func (d wailsDialog) Show(title, message string, quit func()) {
