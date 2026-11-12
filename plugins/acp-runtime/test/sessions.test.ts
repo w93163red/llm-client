@@ -611,6 +611,34 @@ describe('a prompt that carries a comms message id', () => {
       await sessions.close()
     }
   })
+
+  it('sends the agent nothing while the user event write is still pending', async () => {
+    const agents = await AgentRegistry.open({ dataDir: dir, env: { ...process.env, MISHU_DEV_FAKE_AGENT: '1' } })
+    const store = await SessionStore.open({ dir })
+    const sessions = new SessionService({ store, agents })
+    const slowDisk = Promise.withResolvers<undefined>()
+    try {
+      const { id } = await sessions.create({ agent: 'fake', cwd: '/work' })
+      const flush = store.flush.bind(store)
+      store.flush = async () => {
+        await slowDisk.promise
+        await flush()
+      }
+
+      const offer = sessions.promptIfIdle(id, 'pong', 'm-1')
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      expect(kinds(sessions.events(id))).toEqual(['user', 'status'])
+
+      slowDisk.resolve(undefined)
+      const started = await offer
+      if (started.kind !== 'started') throw new Error(`expected a started turn, got ${started.kind}`)
+      await started.turn.done
+      expect(kinds(sessions.events(id))).toContain('assistant')
+    } finally {
+      slowDisk.resolve(undefined)
+      await sessions.close()
+    }
+  })
 })
 
 describe('image attachments', () => {
