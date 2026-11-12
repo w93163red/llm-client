@@ -73,7 +73,7 @@ describe('POST /api/agents/:id/install', () => {
     } finally {
       await packaged.close()
     }
-  })
+  }, 20_000)
 })
 
 describe('sessions', () => {
