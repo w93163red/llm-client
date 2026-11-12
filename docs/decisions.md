@@ -1875,6 +1875,6 @@ Branch `composer-settings`, cut from main at 1124903. The user asked: "聊天框
 ### Log
 | Unit | Result |
 |---|---|
-| Web unit tests | `config-settings.test.tsx` (13 tests: summary, rows in order, pick, return to rows, switch, failure, search and groups, no options, disabled states, four keyboard tests, summary helper, the composer through the mock), `new-session.test.tsx` and `new-session-attach.test.tsx` through the popover |
+| Web unit tests | `config-settings.test.tsx` (15 tests: summary, rows in order, pick, return to rows, switch, failure, search and groups, no options, disabled states, four keyboard tests, summary helper, the composer through the mock), `new-session.test.tsx` and `new-session-attach.test.tsx` through the popover |
 | Break by hand | 25 breaks, one at a time, each restored in a `finally` (lock, clean-tree check before and after). 23 RED on the first run. Two were GREEN: group headings dropped (the test read only `aria-label`; it now reads the heading text) and an agent pick that stays on the list (the test sat in the wrong file; a new test covers it). Both RED after the fix. Four were scenario breaks (`composer-settings`, `agent-config`), caught by the named check, none by a timeout |
 | Web scenarios | real run with the fake Codex: `agent-config` (twice on one launch), `composer-settings` (new, light and dark), `real-welcome`, `real-pong`, `welcome-attach`, `attachments`, `real-reload` |
