@@ -12,6 +12,7 @@ PIDS_BEFORE=$(mishu_pids)
 statusbar >"$VERIFY_EVID/statusbar-before.txt"
 start_app hide
 check "hide-on-close: the main window is on screen" wait_until 20 main_window
+check "hide-on-close: the window frame has settled" wait_until 15 frame_settled
 winlist "$APP_PID" >"$VERIFY_EVID/windows-before.txt"
 MAIN_NUMBER=$(awk '$2 == 0 && $3 >= 480 && $4 >= 360 { print $1; exit }' "$VERIFY_EVID/windows-before.txt")
 new_item() { new_status_items >"$VERIFY_EVID/statusbar-new.txt"; }
@@ -45,6 +46,21 @@ quit_app
 check "hide-on-close: SIGTERM still quits the hidden app" gone "$APP_PID"
 check "hide-on-close: Node is gone with it" bash -c "! kill -0 $SERVER_PID"
 cp "$DATA/shell.log" "$VERIFY_EVID/shell.log" 2>/dev/null || true
+
+stop_app
+
+REAL_NODE=$(command -v node)
+start_app early --env MISHU_NODE="$SKILL_DIR/scripts/slow-node.sh" --env MISHU_VERIFY_REAL_NODE="$REAL_NODE" --env MISHU_VERIFY_NODE_DELAY=4
+check "hide-on-close, early: the first page loaded and the window is shown" wait_until 20 at_least page_loads shown=true 1
+kill -USR2 "$APP_PID"
+check "hide-on-close, early: the main window leaves the on-screen list" wait_until 10 window_hidden
+check "hide-on-close, early: a page loads while the window is closed and does not show it" wait_until 20 at_least page_loads shown=false 1
+node_ready() { grep -q 'msg="server ready"' "$DATA/shell.log"; }
+check "hide-on-close, early: Node comes up" wait_until 30 node_ready
+check "hide-on-close, early: the app page itself loads after Node is up, still with the window closed" wait_until 20 app_page_loaded_closed
+check "hide-on-close, early: the window is still hidden after every load" window_hidden
+check "hide-on-close, early: no load showed it (shown=true was logged once, before the close)" test "$(page_loads shown=true)" = 1
+cp "$DATA/shell.log" "$VERIFY_EVID/shell-early.log"
 
 echo "evidence: $VERIFY_EVID"
 echo "PASS $PASSES, FAIL $FAILS"

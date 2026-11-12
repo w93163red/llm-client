@@ -77,6 +77,7 @@ begin_run() {
 start_app() {
   local label=$1
   shift
+  APP_LABEL=$label
   SCRATCH=$STATE_DIR/$label-$RUN_TS
   DATA=$SCRATCH/data
   mkdir -p "$DATA" "$SCRATCH/home"
@@ -96,3 +97,49 @@ stop_app() {
 }
 
 main_window() { winlist "$APP_PID" | awk '$2 == 0 && $3 >= 480 && $4 >= 360 { found = 1 } END { exit !found }'; }
+
+main_frame() { winlist "$APP_PID" | awk '$2 == 0 && $3 >= 480 && $4 >= 360 { print $3, $4; exit }'; }
+
+frame_settled() {
+  local first second
+  first=$(main_frame)
+  [ -n "$first" ] || return 1
+  sleep 0.5
+  second=$(main_frame)
+  [ "$first" = "$second" ]
+}
+
+last_report() {
+  grep 'msg="page report"' "$DATA/shell.log" | tail -1 | sed -E 's/.*message="mishu-verify:(.*)"$/\1/; s/\\"/"/g'
+}
+
+report_count() { grep -c 'msg="page report"' "$DATA/shell.log"; }
+
+poke() {
+  echo "$1" >"$DATA/verify-command"
+  kill -WINCH "$APP_PID"
+}
+
+ask_report() {
+  local before
+  before=$(report_count)
+  poke report
+  wait_until 10 bash -c "[ \"\$(grep -c 'msg=\"page report\"' '$DATA/shell.log')\" -gt $before ]"
+}
+
+report_field() { last_report | jq -r ".$1"; }
+
+# Wails logs each message it handles at debug level, which the app turns on only under MISHU_VERIFY_HOOKS.
+wails_message_count() { grep -c "DBG handleWindowMessage: Processing wails message message=$1\$" "$VERIFY_EVID/$APP_LABEL.stderr"; }
+
+page_loads() { grep -c "msg=\"page loaded\" $1\$" "$DATA/shell.log"; }
+
+at_least() { [ "$("$1" "$2")" -ge "$3" ]; }
+
+app_page_loaded_closed() {
+  awk '
+    /msg="server ready"/ { ready = 1 }
+    ready && /msg="page request" path=\// { requested = 1 }
+    requested && /msg="page loaded" shown=false/ { found = 1 }
+    END { exit !found }' "$DATA/shell.log"
+}
