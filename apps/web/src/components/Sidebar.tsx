@@ -82,7 +82,7 @@ export function Sidebar({ sessions, error, selectedId, drafting, now, showChildr
 
   return (
     <aside className={styles['sidebar']} aria-label="Sessions">
-      <div className={styles['top']}>
+      <div className={cx('titlebar-drag', styles['top'])}>
         <IconButton icon={PanelLeftClose} label="Hide sidebar" onClick={onCollapse} />
       </div>
       <div className={styles['brand']}>

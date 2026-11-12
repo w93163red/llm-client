@@ -42,3 +42,4 @@ Each feature file starts with an H1 and one paragraph. It then uses exactly four
 - [Skills settings and skill review rows](./skills-settings.md) covers the Settings dialog, the Skills page, saving the threshold across a reload, the review log, ownership and the transcript row.
 - [Theme](./theme.md) covers light, dark, system and persistence.
 - [Plugins page](./plugins.md) covers the rail Plugins button, the list with state, services and Core marks, the on and off switches, the dependents dialog, adding and uninstalling a local folder, a plugin that fails at start and Retry, and choices kept across a server restart.
+- [Titlebar](./titlebar.md) covers the shell flag, the drag regions, the traffic light padding, drag and zoom messages, and that a plain browser is unchanged.
