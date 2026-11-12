@@ -45,7 +45,7 @@ read -r NUMBER WIDTH HEIGHT < <(awk '$2 == 0 && $3 >= 480 && $4 >= 360 { print $
 echo "main window $NUMBER: ${WIDTH} x ${HEIGHT} points, configured ${WIN_W} x ${WIN_H}" | tee -a "$VERIFY_EVID/drive.log"
 
 within_two() { [ "$(( $1 > $2 ? $1 - $2 : $2 - $1 ))" -le 2 ]; }
-check "titlebar: the window frame is as tall as the configured content (${HEIGHT} within 2 of ${WIN_H}); a native title bar adds 28 to 31 points on top (851 measured on main)" within_two "${HEIGHT:-0}" "$WIN_H"
+check "titlebar: the window frame is as tall as the configured content (${HEIGHT} within 2 of ${WIN_H}); a native title bar makes it taller" within_two "${HEIGHT:-0}" "$WIN_H"
 check "titlebar: the window frame is as wide as configured" within_two "${WIDTH:-0}" "$WIN_W"
 
 echo "window number for screencapture: $NUMBER" >"$VERIFY_EVID/window-number.txt"
