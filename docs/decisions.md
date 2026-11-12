@@ -1226,6 +1226,8 @@ Branch `plugin-manager`, worktree `~/.worktrees/llm-client-plugin-manager`, cut 
 | 21:27 | verify-mishu-web after the merge | Mock run 98 PASS including `titlebar`: `.work/verify-evidence/web/20261111-212642-mock-19689`. Real run 59 PASS (`real-plugins`, `real-plugins-restart`, `real-welcome`, `real-skill-review`, `failed-turn`, `stop-during-permission`): `.work/verify-evidence/web/20261111-212706-real-23499` |
 | 21:28 | Gates | Typecheck, lint and the web build pass. `npm test` 584 passed and 1 failed: `plugins/skill-review/test/review.test.ts` "waits for the turn to end and then reviews the session once", which times out at 5 s. It fails the same way on main (89aa1ae) with no change of mine, so it is not from this branch. One earlier flake in `manager.test.ts` came from a 200 ms apply timeout on a fresh import under load; it is 5000 ms now |
 
+| 21:30 | Second merge of main (search workstream) | Conflicts in `App.tsx`, `Rail.tsx`, `client.ts`, `server.ts`, protocol `index.ts` and the web skill: both sides kept (the rail takes both the Search and the Plugins props). Mock scenarios `plugins-page`, `shell-layout`, `settings-skills`, `titlebar` 56 PASS (`.work/verify-evidence/web/20261111-212940-mock-36259`); real `real-plugins`, `real-plugins-restart`, `real-search` 31 PASS (`20261111-212957-real-37934`). `npm test` 614 passed, the same one skill-review failure as main |
+
 ### Not done
 
 - The Plugins page does not follow server-side changes live. It polls every 2 s, so a change made from another window shows within 2 s. No SSE.
