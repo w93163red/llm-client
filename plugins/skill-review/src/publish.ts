@@ -3,9 +3,18 @@ import { dirname, join, resolve } from 'node:path'
 
 export type Occupied = { readonly folder: string; readonly skill: string }
 
-export interface Publication {
+export interface Failure {
+  readonly folder: string
+  readonly error: unknown
+}
+
+export interface Occupancy {
   readonly occupied: readonly Occupied[]
-  readonly unwritable: readonly { readonly folder: string; readonly error: unknown }[]
+  readonly unreadable: readonly Failure[]
+}
+
+export interface Publication extends Occupancy {
+  readonly unwritable: readonly Failure[]
 }
 
 type LinkState = 'linked' | 'missing' | 'occupied'
@@ -41,6 +50,14 @@ export async function skillNames(library: string): Promise<string[]> {
   return names.sort()
 }
 
+async function readNames(library: string): Promise<{ names: string[] } | { failure: Failure }> {
+  try {
+    return { names: await skillNames(library) }
+  } catch (error) {
+    return { failure: { folder: library, error } }
+  }
+}
+
 async function occupiedIn(library: string, folder: string, names: readonly string[]): Promise<Occupied[]> {
   const occupied: Occupied[] = []
   for (const skill of names) {
@@ -51,13 +68,19 @@ async function occupiedIn(library: string, folder: string, names: readonly strin
 
 const targets = (library: string, folders: readonly string[]): string[] => [...new Set(folders)].filter((folder) => folder !== library)
 
-export async function occupiedFolders(library: string, folders: readonly string[]): Promise<Occupied[]> {
-  const names = await skillNames(library)
+export async function occupiedFolders(library: string, folders: readonly string[]): Promise<Occupancy> {
+  const read = await readNames(library)
+  if ('failure' in read) return { occupied: [], unreadable: [read.failure] }
   const occupied: Occupied[] = []
+  const unreadable: Failure[] = []
   for (const folder of targets(library, folders)) {
-    occupied.push(...(await occupiedIn(library, folder, names).catch(() => [])))
+    try {
+      occupied.push(...(await occupiedIn(library, folder, read.names)))
+    } catch (error) {
+      unreadable.push({ folder, error })
+    }
   }
-  return occupied
+  return { occupied, unreadable }
 }
 
 async function linkInto(library: string, folder: string, names: readonly string[]): Promise<Occupied[]> {
@@ -80,15 +103,16 @@ async function linkInto(library: string, folder: string, names: readonly string[
 }
 
 export async function publish(library: string, folders: readonly string[]): Promise<Publication> {
-  const names = await skillNames(library)
+  const read = await readNames(library)
+  if ('failure' in read) return { occupied: [], unreadable: [read.failure], unwritable: [] }
   const occupied: Occupied[] = []
-  const unwritable: { folder: string; error: unknown }[] = []
+  const unwritable: Failure[] = []
   for (const folder of targets(library, folders)) {
     try {
-      occupied.push(...(await linkInto(library, folder, names)))
+      occupied.push(...(await linkInto(library, folder, read.names)))
     } catch (error) {
       unwritable.push({ folder, error })
     }
   }
-  return { occupied, unwritable }
+  return { occupied, unreadable: [], unwritable }
 }

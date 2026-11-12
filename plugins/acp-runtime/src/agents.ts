@@ -49,6 +49,15 @@ export function builtinEntries(env: NodeJS.ProcessEnv, dataDir: string): AgentRe
   return entries
 }
 
+export function childEnv(entry: AgentRegistryEntry, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const kept: NodeJS.ProcessEnv = {}
+  for (const [name, value] of Object.entries(env)) {
+    const dropped = entry.envDropPatterns.some((pattern) => (pattern.endsWith('*') ? name.startsWith(pattern.slice(0, -1)) : name === pattern))
+    if (!dropped) kept[name] = value
+  }
+  return { ...kept, ...entry.env }
+}
+
 async function executableOnPath(command: string, env: NodeJS.ProcessEnv): Promise<boolean> {
   const candidates = isAbsolute(command) || command.includes('/') ? [command] : (env['PATH'] ?? '').split(delimiter).filter((dir) => dir !== '').map((dir) => join(dir, command))
   for (const candidate of candidates) {
@@ -123,11 +132,6 @@ export class AgentRegistry {
   }
 
   childEnv(entry: AgentRegistryEntry): NodeJS.ProcessEnv {
-    const kept: NodeJS.ProcessEnv = {}
-    for (const [name, value] of Object.entries(this.#env)) {
-      const dropped = entry.envDropPatterns.some((pattern) => (pattern.endsWith('*') ? name.startsWith(pattern.slice(0, -1)) : name === pattern))
-      if (!dropped) kept[name] = value
-    }
-    return { ...kept, ...entry.env }
+    return childEnv(entry, this.#env)
   }
 }

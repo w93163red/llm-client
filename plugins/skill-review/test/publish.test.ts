@@ -30,7 +30,7 @@ describe('publish', () => {
 
     const result = await publish(library, [claude, agents])
 
-    expect(result).toEqual({ occupied: [], unwritable: [] })
+    expect(result).toEqual({ occupied: [], unreadable: [], unwritable: [] })
     for (const folder of [claude, agents]) {
       expect(await readlink(join(folder, 'alpha'))).toBe(join(library, 'alpha'))
       expect(await readlink(join(folder, 'beta'))).toBe(join(library, 'beta'))
@@ -58,7 +58,7 @@ describe('publish', () => {
 
     const second = await publish(library, [claude])
 
-    expect(second).toEqual({ occupied: [], unwritable: [] })
+    expect(second).toEqual({ occupied: [], unreadable: [], unwritable: [] })
     expect((await lstat(join(claude, 'alpha'))).ino).toBe(before)
   })
 
@@ -80,7 +80,7 @@ describe('publish', () => {
     expect((await lstat(join(claude, 'alpha'))).isSymbolicLink()).toBe(false)
     expect(await readlink(join(agents, 'beta'))).toBe(join(dir, 'elsewhere'))
     expect(await readlink(join(claude, 'beta'))).toBe(join(library, 'beta'))
-    expect(await occupiedFolders(library, [claude, agents])).toEqual(result.occupied)
+    expect(await occupiedFolders(library, [claude, agents])).toEqual({ occupied: result.occupied, unreadable: [] })
   })
 
   it('removes the link of a skill that left the library and keeps links and folders it does not own', async () => {
@@ -105,7 +105,7 @@ describe('publish', () => {
     const { library } = await setup()
     await skill(library, 'alpha')
 
-    expect(await publish(library, [library])).toEqual({ occupied: [], unwritable: [] })
+    expect(await publish(library, [library])).toEqual({ occupied: [], unreadable: [], unwritable: [] })
     expect(await skillNames(library)).toEqual(['alpha'])
   })
 
@@ -130,7 +130,46 @@ describe('publish', () => {
     await rm(join(library, 'alpha'), { recursive: true })
     await skill(library, 'alpha')
 
-    expect(await publish(library, [claude])).toEqual({ occupied: [], unwritable: [] })
+    expect(await publish(library, [claude])).toEqual({ occupied: [], unreadable: [], unwritable: [] })
     expect(await readlink(join(claude, 'alpha'))).toBe(join(library, 'alpha'))
   })
 })
+
+describe('occupiedFolders', () => {
+  it('treats a folder that does not exist yet as empty', async () => {
+    const { library, claude } = await setup()
+    await skill(library, 'alpha')
+
+    expect(await occupiedFolders(library, [claude])).toEqual({ occupied: [], unreadable: [] })
+  })
+
+  it('reports a folder it cannot read instead of showing it as free, and still checks the others', async () => {
+    const { dir, library, agents } = await setup()
+    await skill(library, 'alpha')
+    await writeText(join(agents, 'alpha', 'SKILL.md'), 'mine')
+    await mkdir(join(dir, 'locked', 'skills'), { recursive: true })
+    await chmod(join(dir, 'locked'), 0o000)
+    const sealed = join(dir, 'locked', 'skills')
+
+    const result = await occupiedFolders(library, [sealed, agents])
+
+    expect(result.occupied).toEqual([{ folder: agents, skill: 'alpha' }])
+    expect(result.unreadable).toHaveLength(1)
+    expect(result.unreadable[0]?.folder).toBe(sealed)
+    expect(String(result.unreadable[0]?.error)).toContain('EACCES')
+  })
+
+  it('reports an unreadable library from both functions instead of throwing', async () => {
+    const { dir, claude } = await setup()
+    const library = join(dir, 'library-file')
+    await writeText(library, 'not a folder')
+
+    const occupancy = await occupiedFolders(library, [claude])
+    const publication = await publish(library, [claude])
+
+    expect(occupancy.unreadable.map((f) => f.folder)).toEqual([library])
+    expect(publication).toMatchObject({ occupied: [], unwritable: [] })
+    expect(publication.unreadable.map((f) => f.folder)).toEqual([library])
+  })
+})
+

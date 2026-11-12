@@ -9,7 +9,7 @@ import type { OutcomeKind, ReviewState, SkillReviewService, SkillRow } from './s
 import { judge, loadRegistry, saveRegistry, skillOf, snapshot } from './library.ts'
 import type { Judgement, Registry } from './library.ts'
 import { occupiedFolders, publish } from './publish.ts'
-import type { Occupied } from './publish.ts'
+import type { Failure, Occupancy } from './publish.ts'
 import { buildDigest, buildReviewPrompt, REVIEW_DISPLAY } from './prompt.ts'
 import type { Ownership } from './prompt.ts'
 import { SkillReviewError } from './service.ts'
@@ -122,8 +122,7 @@ export class Reviewer implements SkillReviewService {
   #timer: NodeJS.Timeout | undefined
   #stopObserving: (() => void) | null = null
   #closed = false
-  #writes: Promise<unknown> = Promise.resolve()
-  #publishing: Promise<unknown> = Promise.resolve()
+  #queue: Promise<unknown> = Promise.resolve()
 
   constructor(options: ReviewerOptions) {
     this.#sessions = options.sessions
@@ -179,16 +178,22 @@ export class Reviewer implements SkillReviewService {
     return merged.data
   }
 
-  #occupied(): Promise<Occupied[]> {
-    return occupiedFolders(this.#settings.library, this.#settings.publishTo)
+  async #occupancy(): Promise<Occupancy> {
+    const occupancy = await occupiedFolders(this.#settings.library, this.#settings.publishTo)
+    this.#report('read', occupancy.unreadable)
+    return occupancy
+  }
+
+  #report(verb: 'read' | 'link skills into', failures: readonly Failure[]): void {
+    for (const { folder, error } of failures) this.#onProblem(`skill-review: could not ${verb} ${folder}: ${errorText(error)}`)
   }
 
   async skills(): Promise<SkillRow[]> {
     const files = await snapshot(this.#settings.library)
     const names = new Set([...files.keys()].filter((f) => f.endsWith('/SKILL.md')).map(skillOf))
-    const occupied = await this.#occupied()
+    const occupancy = await this.#occupancy()
     const rows: SkillRow[] = []
-    for (const name of [...names].sort()) rows.push(await this.#row(name, occupied))
+    for (const name of [...names].sort()) rows.push(await this.#row(name, occupancy))
     return rows
   }
 
@@ -198,7 +203,7 @@ export class Reviewer implements SkillReviewService {
     const entry = this.#registry[name] ?? { createdBy: 'user' as const, autoUpdate: false }
     this.#registry = { ...this.#registry, [name]: { ...entry, autoUpdate } }
     await this.#persistRegistry()
-    return this.#row(name, await this.#occupied())
+    return this.#row(name, await this.#occupancy())
   }
 
   log(session?: string): readonly ReviewLogEntry[] {
@@ -227,37 +232,39 @@ export class Reviewer implements SkillReviewService {
     return join(this.#dir, name)
   }
 
+  #serial<T>(task: () => Promise<T>): Promise<T> {
+    const run = this.#queue.then(task)
+    this.#queue = run.catch(() => undefined)
+    return run
+  }
+
   #persist(name: string, value: unknown): Promise<void> {
-    const write = this.#writes.then(() => writeJson(this.#path(name), value))
-    this.#writes = write.catch((error: unknown) => {
-      this.#onProblem(`skill-review: could not write ${name}: ${errorText(error)}`)
-    })
-    return write
+    return this.#serial(() =>
+      writeJson(this.#path(name), value).catch((error: unknown) => {
+        this.#onProblem(`skill-review: could not write ${name}: ${errorText(error)}`)
+        throw error
+      }),
+    )
   }
 
   #persistRegistry(): Promise<void> {
     return saveRegistry(this.#path('provenance.json'), this.#registry)
   }
 
-  async #row(name: string, occupied: readonly Occupied[]): Promise<SkillRow> {
+  async #row(name: string, { occupied, unreadable }: Occupancy): Promise<SkillRow> {
     const entry = this.#registry[name]
     const lastChange = entry?.lastChange ?? (await this.#fileTime(name))
-    const blockedIn = occupied.filter((o) => o.skill === name).map((o) => o.folder)
+    const blockedIn = [...occupied.filter((o) => o.skill === name).map((o) => o.folder), ...unreadable.map((u) => u.folder)]
     return { name, owner: entry?.createdBy ?? 'user', autoUpdate: entry?.autoUpdate ?? false, lastChange, blockedIn }
   }
 
   #publish(): Promise<void> {
-    const run = this.#publishing.then(async () => {
+    return this.#serial(async () => {
       const { library, publishTo } = this.#settings
-      try {
-        const { unwritable } = await publish(library, publishTo)
-        for (const { folder, error } of unwritable) this.#onProblem(`skill-review: could not link skills into ${folder}: ${errorText(error)}`)
-      } catch (error) {
-        this.#onProblem(`skill-review: could not link skills into the agent folders: ${errorText(error)}`)
-      }
+      const { unreadable, unwritable } = await publish(library, publishTo)
+      this.#report('read', unreadable)
+      this.#report('link skills into', unwritable)
     })
-    this.#publishing = run
-    return run
   }
 
   async #fileTime(name: string): Promise<SkillRow['lastChange']> {
