@@ -36,7 +36,7 @@ const BREAKS: readonly Break[] = [
   { name: 'a chooser failure leaks its detail', file: PROXY, from: 'map[string]string{"error": "the folder chooser failed"}', to: 'map[string]string{"error": err.Error()}', guard: PROXY_TEST },
   { name: 'a shell without a chooser answers a cancel', file: PROXY, from: 'if g.pick == nil {', to: 'if g.pick == nil && false {', guard: PROXY_TEST },
   { name: 'the shell opens the panel at a relative start', file: 'apps/shell/folderdialog.go', from: 'if !filepath.IsAbs(start) {', to: 'if false {', guard: SHELL_TEST },
-  { name: 'the shell opens the panel inside a file', file: 'apps/shell/folderdialog.go', from: 'err != nil || !info.IsDir()', to: 'err != nil', guard: SHELL_TEST },
+  { name: 'the shell opens the panel inside a file', file: 'apps/shell/folderdialog.go', from: 'err != nil || !info.IsDir()', to: 'err != nil || !info.IsDir() && false', guard: SHELL_TEST },
   { name: 'the window-less shell has a chooser', file: 'apps/shell/folderdialog.go', from: 'return "", proxy.ErrNoPicker', to: 'return "", nil', guard: SHELL_TEST },
   { name: 'no in-page browser when the shell has no chooser', file: FIELD, from: "else if (choice.kind === 'unavailable') setBrowsing(true)", to: '', guard: WEB_TEST },
   { name: 'a cancel puts the empty path in the field', file: FIELD, from: "if (choice.kind === 'chosen') onChange(choice.path)", to: "if (choice.kind !== 'unavailable') onChange(choice.kind === 'chosen' ? choice.path : '')", guard: WEB_TEST },
@@ -81,7 +81,7 @@ process.exitCode = await runBreaks({
     }
     if (guard.kind === 'go') {
       const run = spawnSync('go', ['test', guard.target], { cwd: join(root, 'apps/shell'), encoding: 'utf8' })
-      const line = /^\s*--- FAIL.*$/m.exec(run.stdout)?.[0]?.trim() ?? ''
+      const line = /^\s*(?:--- FAIL.*|fatal error:.*)$/m.exec(`${run.stdout}${run.stderr}`)?.[0]?.trim() ?? ''
       return { red: run.status === 1 && line !== '', line: line.slice(0, 200) }
     }
     if (guard.mode === 'real' && b.file.startsWith('apps/web/')) {
