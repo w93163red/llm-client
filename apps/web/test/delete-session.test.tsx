@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../src/api/client.ts'
 import { ApiRequestError } from '../src/api/client.ts'
 import { createMockApi } from '../src/api/mock.ts'
 import { App } from '../src/components/App.tsx'
+import { DELETE_TIMEOUT_MS } from '../src/components/DeleteSessionDialog.tsx'
 import { afterDelete } from '../src/sessions/remove.ts'
 import { readOpenTerminals } from '../src/state/terminalOpen.ts'
 import { memoryStorage, summary } from './fixtures.ts'
@@ -101,5 +102,23 @@ describe('deleting a session', () => {
     expect((await screen.findByTestId('delete-error')).textContent).toBe('stop the session before deleting it')
     expect(screen.getByTestId('delete-dialog')).toBeTruthy()
     expect(rowOf('s-jitter')).toBeTruthy()
+  })
+
+  it('gives up on a server that never answers, so the buttons come back', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const deleteSession = vi.fn<Api['deleteSession']>(() => new Promise(() => undefined))
+      render(<App api={{ ...createMockApi(), deleteSession }} />)
+      await vi.waitFor(() => { expect(screen.getAllByTestId('session-row').length).toBeGreaterThan(0) })
+
+      fireEvent.click(deleteIn(rowOf('s-jitter')))
+      fireEvent.click(screen.getByTestId('delete-confirm'))
+      expect(screen.getByTestId<HTMLButtonElement>('delete-confirm').disabled).toBe(true)
+      await act(() => vi.advanceTimersByTimeAsync(DELETE_TIMEOUT_MS))
+      expect(screen.getByTestId('delete-error').textContent).toContain('did not answer')
+      expect(screen.getByTestId<HTMLButtonElement>('delete-confirm').disabled).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

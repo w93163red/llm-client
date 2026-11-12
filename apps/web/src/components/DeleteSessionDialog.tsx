@@ -2,6 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import type { SessionView } from '@mishu/protocol'
 import styles from './DeleteSessionDialog.module.css'
 
+export const DELETE_TIMEOUT_MS = 15_000
+
+function withTimeout(work: Promise<void>, ms: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { reject(new Error('The server did not answer in time. Check the list before you try again.')) }, ms)
+    work.then(resolve, reject).finally(() => { clearTimeout(timer) })
+  })
+}
+
 export interface DeleteSessionDialogProps {
   session: SessionView
   onConfirm: (session: SessionView) => Promise<void>
@@ -25,7 +34,7 @@ export function DeleteSessionDialog({ session, onConfirm, onCancel }: DeleteSess
     setBusy(true)
     setFailure(null)
     try {
-      await onConfirm(session)
+      await withTimeout(onConfirm(session), DELETE_TIMEOUT_MS)
     } catch (error) {
       setFailure(error instanceof Error ? error.message : 'The server refused to delete the session.')
       setBusy(false)
