@@ -298,7 +298,11 @@ export class PluginHost {
     return this.#operate(async () => {
       if (!this.#safeMode) return
       this.#safeMode = false
-      await this.#startInOrder(this.#entries.filter((entry) => entry.status.state === 'disabled' && entry.status.reason === 'safe-mode'))
+      const held = this.#entries.filter((entry) => entry.status.state === 'disabled' && entry.status.reason === 'safe-mode')
+      for (const entry of held.filter((candidate) => hungCount(candidate) > 0)) {
+        this.#fail(entry, { code: 'apply-timeout', message: 'an earlier start never finished, so leaving safe mode did not start it again; retry to confirm' })
+      }
+      await this.#startInOrder(held.filter((entry) => hungCount(entry) === 0))
     })
   }
 

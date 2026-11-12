@@ -139,9 +139,13 @@ const isolation: Check = (run) =>
   })
 
 const hung: Check = (run) =>
-  run.steps.flatMap((step, i) =>
-    step.after.filter((p) => p.hung !== p.hangsStarted).map((p) => `after step ${String(i)} (${step.op.kind} ${step.name}): ${p.name} reports ${String(p.hung)} unfinished starts, but ${String(p.hangsStarted)} began and none ended`),
-  )
+  run.steps.flatMap((step, i) => [
+    ...step.before
+      .filter((p) => p.hangsStarted > 0)
+      .filter((p) => (byName(step.after, p.name)?.starts ?? p.starts) > p.starts && !(p.name === step.name && ['enable', 'retry', 'cycle'].includes(step.op.kind) && step.op.confirmHung))
+      .map((p) => `step ${String(i)} (${step.op.kind} ${step.name}): ${p.name} has an unfinished start and was started again without a confirmation`),
+    ...step.after.filter((p) => p.hung !== p.hangsStarted).map((p) => `after step ${String(i)} (${step.op.kind} ${step.name}): ${p.name} reports ${String(p.hung)} unfinished starts, but ${String(p.hangsStarted)} began and none ended`),
+  ])
 
 const safe: Check = (run) =>
   run.steps.flatMap((step, i) => {
@@ -218,13 +222,20 @@ const HUNG_RETRY: OpsScenario = {
   ops: [op('retry', 0), op('retry', 0, false, true), op('cycle', 0)],
 }
 
+const SAFE_MODE_AFTER_A_HANG: OpsScenario = {
+  safeMode: false,
+  denied: [],
+  plugins: [member({ provides: ['alpha'], attempts: ['hang', 'return'] })],
+  ops: [op('safeOn', 0), op('safeOff', 0), op('retry', 0, false, true)],
+}
+
 describe('PluginHost operations over every generated plugin set and operation sequence', { timeout: 600_000 }, () => {
   it('dependency: no plugin is active while a service it needs has no active provider', holds(dependency, THREE_DEEP_CHAIN, UNRELATED_PAIR))
   it('fibers: a plugin has at most one live fiber, and an attempt that was retired cannot call the host', holds(fibers, LATE_CALL_AFTER_RETRY, THREE_DEEP_CHAIN))
   it('outcome: an operation is accepted exactly when its state allows it, and a refusal changes nothing', holds(outcome, THREE_DEEP_CHAIN, ESSENTIAL_DISABLED, UNRELATED_PAIR))
   it('settle: disable then enable ends running or failed, and no plugin is left starting or stopping', holds(settle, THREE_DEEP_CHAIN, LATE_CALL_AFTER_RETRY))
   it('quarantine: an operation changes only its plugin and the dependents it stops', holds(isolation, UNRELATED_PAIR, THREE_DEEP_CHAIN))
-  it('hung: a plugin reports exactly the starts that began and never ended, and a retry or enable that would run a second copy is refused unless confirmed', holds(hung, HUNG_RETRY))
+  it('hung: a plugin reports exactly the starts that began and never ended, and a retry or enable that would run a second copy is refused unless confirmed', holds(hung, HUNG_RETRY, SAFE_MODE_AFTER_A_HANG))
   it('safe: safe mode stops every non-core plugin and keeps each reason, leaving it starts only what it held', holds(safe, SAFE_MODE_OVER_A_CHAIN))
   it('drain: boot and every operation return, and the host shuts down after them', holds(drain, LATE_CALL_AFTER_RETRY))
 })

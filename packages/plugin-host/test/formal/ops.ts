@@ -91,6 +91,7 @@ export interface PluginSnapshot {
   readonly liveFibers: number
   readonly hung: number
   readonly hangsStarted: number
+  readonly starts: number
   readonly essential: boolean
   readonly provides: readonly string[]
   readonly injects: readonly string[]
@@ -208,6 +209,7 @@ export async function runOps(input: OpsScenario): Promise<OpsRun> {
       liveFibers: live.get(info.name) ?? 0,
       hung: info.hungAttempts,
       hangsStarted: hangs.get(info.name) ?? 0,
+      starts: attemptsStarted.get(info.name) ?? 0,
       essential: info.essential,
       provides: info.provides,
       injects: info.injects,

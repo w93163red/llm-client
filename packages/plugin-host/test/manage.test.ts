@@ -402,6 +402,17 @@ describe('safe mode at run time', () => {
     expect(host.status('flaky')).toEqual({ name: 'flaky', state: 'active' })
   })
 
+  it('leaving does not start a plugin whose earlier start still hangs, and Retry then asks', async () => {
+    let starts = 0
+    const host = hostWith({ stuck: { async apply() { starts += 1; if (starts === 1) await new Promise<void>(() => {}) } } })
+    await host.boot()
+    await host.enterSafeMode()
+    await host.leaveSafeMode()
+    expect(starts).toBe(1)
+    expect(host.status('stuck')).toMatchObject({ state: 'failed', error: { code: 'apply-timeout' } })
+    expect((await rejection(host.retry('stuck'))).code).toBe('hung-attempt')
+  })
+
   it('a host that booted in safe mode can leave it, and a user-disabled plugin keeps its own reason', async () => {
     const host = hostWith({ one: { apply() {} }, two: { apply() {} } }, { safeMode: true, disabled: ['two'] })
     await host.boot()
