@@ -1,5 +1,6 @@
 {
   "name": "mishu",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -25,7 +26,8 @@
     "verify:formal:plugin-host": "vitest run --config packages/plugin-host/test/formal/vitest.config.ts",
     "verify:formal:shell": "bash .claude/skills/verify-mishu-formal-shell/scripts/run.sh",
     "verify:formal:skill-review": "bash scripts/verify/formal/skill-review/check.sh",
-    "verify:formal:web": "vitest run --config apps/web/test/formal/vitest.config.ts --reporter=verbose"
+    "verify:formal:web": "vitest run --config apps/web/test/formal/vitest.config.ts --reporter=verbose",
+    "package": "node scripts/package/package.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -33,6 +35,7 @@
     "eslint": "10.14.0",
     "fast-check": "4.10.2",
     "jiti": "2.7.0",
+    "rolldown": "1.2.18",
     "typescript": "6.0.3",
     "typescript-eslint": "8.72.2",
     "vitest": "4.1.12"
