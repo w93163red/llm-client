@@ -6,7 +6,7 @@ import type { TranscriptEvent } from '@mishu/protocol'
 import { Adapter } from '../src/adapter.ts'
 import { AgentRegistry, AttachmentsService, SessionError, SessionService } from '../src/index.ts'
 import { SessionStore } from '../src/store.ts'
-import { boot, kinds, removeDir, tempDir, tinyPng, waitFor } from './helpers.ts'
+import { boot, kinds, removeDir, tempDir, distinctPng, waitFor } from './helpers.ts'
 
 type Runtime = Awaited<ReturnType<typeof boot>>
 
@@ -556,7 +556,7 @@ describe('image attachments', () => {
   function upload(runtime: Runtime, seed: number) {
     const attachments = runtime.host.service(AttachmentsService)
     if (!attachments) throw new Error('no attachments service')
-    return attachments.put(tinyPng(seed), 'image/png')
+    return attachments.put(distinctPng(seed), 'image/png')
   }
 
   it('gives the agent the stored bytes, records only a reference, and keeps base64 out of the event log', async () => {
@@ -573,7 +573,7 @@ describe('image attachments', () => {
     expect(events.find((e) => e.kind === 'assistant')).toMatchObject({ text: `saw 1 image: image/png ${String(image.bytes)} bytes sha256 ${image.id}` })
     const log = await readFile(eventsFile(id), 'utf8')
     expect(log).not.toContain('data:')
-    expect(log).not.toContain(tinyPng(1).toString('base64'))
+    expect(log).not.toContain(distinctPng(1).toString('base64'))
   })
 
   it('sends an image with no text', async () => {
@@ -687,7 +687,7 @@ describe('image attachments', () => {
     const orphan = '1'.repeat(64)
     const attachmentsDir = join(dir, 'attachments')
     mkdirSync(attachmentsDir, { recursive: true })
-    writeFileSyncNow(join(attachmentsDir, `${orphan}.png`), tinyPng(20))
+    writeFileSyncNow(join(attachmentsDir, `${orphan}.png`), distinctPng(20))
     const old = new Date(Date.now() - 2 * 3_600_000)
     utimesSync(join(attachmentsDir, `${orphan}.png`), old, old)
     await start()

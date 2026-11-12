@@ -265,7 +265,7 @@ export class SessionService {
   }
 
   sweepAttachments(graceMs = UNREFERENCED_IMAGE_GRACE_MS): number {
-    return this.#attachments?.sweep(this.#referencedImages(), this.#clock() - graceMs) ?? 0
+    return this.#attachments?.sweepOlderThan(this.#referencedImages(), this.#clock() - graceMs) ?? 0
   }
 
   #imagesOf(id: string): Set<string> {

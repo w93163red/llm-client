@@ -82,12 +82,11 @@ export class AttachmentStore {
     return removed
   }
 
-  // A draft's upload is referenced by no session until it is sent, so a file is only swept once it is older than the cutoff.
-  sweep(referenced: ReadonlySet<string>, writtenBefore: number): number {
+  sweepOlderThan(referenced: ReadonlySet<string>, cutoffMs: number): number {
     const stale: string[] = []
     for (const name of readdirSync(this.#dir)) {
       const path = join(this.#dir, name)
-      if (statSync(path).mtimeMs >= writtenBefore) continue
+      if (statSync(path).mtimeMs >= cutoffMs) continue
       if (name.endsWith('.tmp')) {
         rmSync(path)
         continue

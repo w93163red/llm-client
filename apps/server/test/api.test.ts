@@ -7,7 +7,7 @@ import type { PermissionOptionKind } from '@mishu/protocol'
 import { builtins } from '../src/builtins.ts'
 import { resolveConfig } from '../src/index.ts'
 import type { MishuServer } from '../src/index.ts'
-import { tinyPng } from '../../../plugins/acp-runtime/test/helpers.ts'
+import { distinctPng } from '../../../plugins/acp-runtime/test/helpers.ts'
 import { api, readFrames, removeDir, startServer, tempDir, waitFor } from './helpers.ts'
 
 let dir = ''
@@ -214,7 +214,7 @@ describe('image attachments', () => {
   const stored = () => readdirSync(join(dir, 'attachments'))
 
   it('stores an upload by its sha256 and serves the bytes back with the type and a long cache lifetime', async () => {
-    const png = tinyPng(1)
+    const png = distinctPng(1)
     const response = await upload(png)
     const ref = (await response.json()) as { id: string; mimeType: string; bytes: number }
     expect(response.status).toBe(201)
@@ -228,11 +228,11 @@ describe('image attachments', () => {
   })
 
   it('refuses an upload that is over its own 4 MiB cap, though a JSON body may not pass 1 MiB', async () => {
-    const big = Buffer.concat([tinyPng(), Buffer.alloc(4 * 1024 * 1024)])
+    const big = Buffer.concat([distinctPng(), Buffer.alloc(4 * 1024 * 1024)])
     const over = await upload(big)
     expect(over.status).toBe(400)
     expect(await over.json()).toEqual({ error: { code: 'bad-request', message: 'request body is larger than 4194304 bytes' } })
-    const justUnder = Buffer.concat([tinyPng(2), Buffer.alloc(3_900_000)])
+    const justUnder = Buffer.concat([distinctPng(2), Buffer.alloc(3_900_000)])
     expect((await upload(justUnder)).status).toBe(201)
     expect(await api(server, 'POST', '/api/sessions/nope/prompt', { text: 'x'.repeat(1024 * 1024 + 1) })).toEqual({
       status: 400,
@@ -241,7 +241,7 @@ describe('image attachments', () => {
   })
 
   it('refuses a type it does not accept and bytes that are not that type', async () => {
-    expect(await (await upload(tinyPng(), 'image/svg+xml')).json()).toEqual({
+    expect(await (await upload(distinctPng(), 'image/svg+xml')).json()).toEqual({
       error: { code: 'bad-request', message: 'image/svg+xml is not an image type Mishu accepts (png, jpeg, gif, webp)' },
     })
     expect(await (await upload(Buffer.from('not an image'))).json()).toEqual({ error: { code: 'bad-request', message: 'the bytes are not an image, not image/png' } })
@@ -253,7 +253,7 @@ describe('image attachments', () => {
   })
 
   it('takes a prompt of image ids, shows the agent the exact bytes, and logs a reference only', async () => {
-    const png = tinyPng(3)
+    const png = distinctPng(3)
     const ref = (await (await upload(png)).json()) as { id: string }
     const id = await createSession()
 
@@ -279,7 +279,7 @@ describe('image attachments', () => {
   })
 
   it('deletes a session with DELETE and removes the image only it used', async () => {
-    const ref = (await (await upload(tinyPng(4))).json()) as { id: string }
+    const ref = (await (await upload(distinctPng(4))).json()) as { id: string }
     const id = await createSession()
     await api(server, 'POST', `/api/sessions/${id}/prompt`, { text: 'look', images: [ref.id] })
     await waitFor(async () => (await statusOf(id)) === 'idle', 'idle')

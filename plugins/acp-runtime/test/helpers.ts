@@ -35,8 +35,7 @@ export async function boot(dataDir: string, env: NodeJS.ProcessEnv = {}) {
   return { host, sessions, agents }
 }
 
-// A 1x1 PNG with a distinct pixel per seed, so each seed has its own sha256.
-export function tinyPng(seed = 0): Buffer {
+export function distinctPng(seed = 0): Buffer {
   const crcTable = Array.from({ length: 256 }, (_, n) => {
     let c = n
     for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
