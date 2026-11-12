@@ -17,6 +17,8 @@ import (
 
 const secret = "s3cret"
 
+func noRestart(bool) {}
+
 func front(t *testing.T, upstream http.Handler) (*httptest.Server, *http.Client) {
 	t.Helper()
 	back := httptest.NewServer(upstream)
@@ -25,7 +27,7 @@ func front(t *testing.T, upstream http.Handler) (*httptest.Server, *http.Client)
 	if err != nil {
 		t.Fatal(err)
 	}
-	front := httptest.NewServer(New(secret, func() (*url.URL, bool) { return backURL, true }, slog.New(slog.NewTextHandler(io.Discard, nil))))
+	front := httptest.NewServer(New(secret, func() (*url.URL, bool) { return backURL, true }, noRestart, slog.New(slog.NewTextHandler(io.Discard, nil))))
 	t.Cleanup(front.Close)
 	jar, err := cookiejar.New(nil)
 	if err != nil {
@@ -148,7 +150,7 @@ func TestStreamedFramesArriveBeforeTheResponseEnds(t *testing.T) {
 }
 
 func TestNoServerAnswersWithStartingPage(t *testing.T) {
-	front := httptest.NewServer(New(secret, func() (*url.URL, bool) { return nil, false }, slog.New(slog.NewTextHandler(io.Discard, nil))))
+	front := httptest.NewServer(New(secret, func() (*url.URL, bool) { return nil, false }, noRestart, slog.New(slog.NewTextHandler(io.Discard, nil))))
 	defer front.Close()
 	req, _ := http.NewRequest(http.MethodGet, front.URL+"/", nil)
 	req.AddCookie(&http.Cookie{Name: CookieName, Value: secret})
@@ -165,7 +167,7 @@ func TestNoServerAnswersWithStartingPage(t *testing.T) {
 
 func TestPageLoadsAreLoggedWithTheirEngine(t *testing.T) {
 	var logged strings.Builder
-	gate := New(secret, func() (*url.URL, bool) { return nil, false }, slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{
+	gate := New(secret, func() (*url.URL, bool) { return nil, false }, noRestart, slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{
 		ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
 			if a.Key == slog.TimeKey {
 				return slog.Attr{}
@@ -290,5 +292,71 @@ func TestWebSocketUpgradeWithAForeignOriginIsRefused(t *testing.T) {
 	_, _, status = upgradeRequest(t, front.URL, secret, "http://127.0.0.1:4317")
 	if status != "HTTP/1.1 101 Switching Protocols" {
 		t.Fatalf("loopback origin status = %q, want 101", status)
+	}
+}
+
+type restartProbe struct {
+	calls []bool
+	gate  http.Handler
+}
+
+func newRestartProbe(target Target) *restartProbe {
+	p := &restartProbe{}
+	p.gate = New(secret, target, func(safeMode bool) { p.calls = append(p.calls, safeMode) }, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	return p
+}
+
+func (p *restartProbe) post(headers map[string]string, host, body string, cookie bool) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, RestartPath, strings.NewReader(body))
+	req.Host = host
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	if cookie {
+		req.AddCookie(&http.Cookie{Name: CookieName, Value: secret})
+	}
+	rec := httptest.NewRecorder()
+	p.gate.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestRestartRequestReachesTheShellEvenWithNoServerAndIsNeverForwarded(t *testing.T) {
+	probe := newRestartProbe(func() (*url.URL, bool) { return nil, false })
+
+	rec := probe.post(map[string]string{"Origin": "http://127.0.0.1:5173"}, "127.0.0.1:9", `{"safeMode":true}`, true)
+	if rec.Code != http.StatusAccepted || strings.TrimSpace(rec.Body.String()) != `{"ok":true}` {
+		t.Fatalf("got %d %q", rec.Code, rec.Body.String())
+	}
+	probe.post(nil, "localhost:9", "", true)
+	if got := fmt.Sprint(probe.calls); got != "[true false]" {
+		t.Fatalf("restart calls = %s, want [true false]", got)
+	}
+}
+
+func TestRestartRequestIsRefusedWithoutTheCookieOnAForeignHostOrOriginOrWithAnotherMethod(t *testing.T) {
+	probe := newRestartProbe(func() (*url.URL, bool) { return nil, false })
+
+	for name, rec := range map[string]*httptest.ResponseRecorder{
+		"no cookie":      probe.post(nil, "127.0.0.1:9", `{}`, false),
+		"foreign host":   probe.post(nil, "192.168.1.5:4317", `{}`, true),
+		"foreign origin": probe.post(map[string]string{"Origin": "https://evil.example"}, "127.0.0.1:9", `{}`, true),
+	} {
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("%s: status %d, want 403", name, rec.Code)
+		}
+	}
+	get := httptest.NewRequest(http.MethodGet, RestartPath, nil)
+	get.Host = "127.0.0.1:9"
+	get.AddCookie(&http.Cookie{Name: CookieName, Value: secret})
+	rec := httptest.NewRecorder()
+	probe.gate.ServeHTTP(rec, get)
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Errorf("GET: status %d, want 405", rec.Code)
+	}
+	if rec := probe.post(nil, "127.0.0.1:9", `{"safeMode":`, true); rec.Code != http.StatusBadRequest {
+		t.Errorf("bad body: status %d, want 400", rec.Code)
+	}
+	if len(probe.calls) != 0 {
+		t.Fatalf("a refused request restarted the server: %v", probe.calls)
 	}
 }

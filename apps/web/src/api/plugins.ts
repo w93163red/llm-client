@@ -1,8 +1,8 @@
-import { PluginsResponse, PluginView } from '@mishu/protocol'
-import { parseJson } from './transport.ts'
+import { PluginsFrame, PluginView } from '@mishu/protocol'
+import type { AppEvents } from './app-events.ts'
 
 export interface PluginsWatch {
-  onState(state: PluginsResponse): void
+  onState(state: PluginsFrame): void
   onProblem(message: string): void
 }
 
@@ -14,26 +14,19 @@ export interface PluginsApi {
   add(path: string): Promise<PluginView>
   remove(name: string, cascade?: boolean): Promise<void>
   setSafeMode(on: boolean): Promise<void>
+  restartServer(safeMode: boolean): Promise<void>
 }
 
 export type PluginsTransport = (path: string, method: 'GET' | 'POST' | 'DELETE', body?: unknown) => Promise<unknown>
 
 const BASE = '/api/plugins'
+export const RESTART_PATH = '/__mishu/restart'
 const at = (name: string, tail = '') => `${BASE}/${encodeURIComponent(name)}${tail}`
 const restartDependents = (confirmHung: boolean) => ({ cascade: true, confirmHung })
 
-export function createHttpPluginsApi(send: PluginsTransport): PluginsApi {
+export function createHttpPluginsApi(send: PluginsTransport, events: AppEvents): PluginsApi {
   return {
-    watch(handlers) {
-      const source = new EventSource('/api/events')
-      source.addEventListener('plugins', (message: MessageEvent<string>) => {
-        const parsed = PluginsResponse.safeParse(parseJson(message.data))
-        if (parsed.success) handlers.onState(parsed.data)
-        else handlers.onProblem('The server sent a plugin list this client does not understand.')
-      })
-      source.addEventListener('error', () => { handlers.onProblem('Mishu could not reach the server. Showing the last list.') })
-      return () => { source.close() }
-    },
+    watch: (handlers) => events.watch('plugins', PluginsFrame, handlers),
     enable: async (name, confirmHung = false) => PluginView.parse(await send(at(name, '/enable'), 'POST', restartDependents(confirmHung))),
     disable: async (name, cascade = false) => PluginView.parse(await send(at(name, '/disable'), 'POST', { cascade })),
     retry: async (name, confirmHung = false) => PluginView.parse(await send(at(name, '/retry'), 'POST', restartDependents(confirmHung))),
@@ -43,6 +36,9 @@ export function createHttpPluginsApi(send: PluginsTransport): PluginsApi {
     },
     setSafeMode: async (on) => {
       await send(`${BASE}/safe-mode`, 'POST', { on })
+    },
+    restartServer: async (safeMode) => {
+      await send(RESTART_PATH, 'POST', { safeMode })
     },
   }
 }

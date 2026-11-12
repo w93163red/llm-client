@@ -1,4 +1,5 @@
 import { AgentsResponse, ApiError, CommsMessagesResponse, CommsTeamsResponse, ImageAttachment, SearchResponse, SessionsResponse, SessionView, SlotResponse, TranscriptEvent } from '@mishu/protocol'
+import { createAppEvents } from './app-events.ts'
 import { ATTACHMENTS_PATH, attachmentUrl } from './attachment-url.ts'
 import { createHttpPluginsApi } from './plugins.ts'
 import type { PluginsApi } from './plugins.ts'
@@ -75,6 +76,7 @@ async function read(path: string, method: string, response: Response): Promise<u
 const sessionPath = (id: string, tail: string) => `/api/sessions/${encodeURIComponent(id)}/${tail}`
 
 export function createHttpApi(): Api {
+  const events = createAppEvents()
   return {
     listAgents: async () => AgentsResponse.parse(await send('/api/agents', 'GET')).agents,
     installAgent: async (id) => AgentsResponse.parse(await send(`/api/agents/${encodeURIComponent(id)}/install`, 'POST', {})).agents,
@@ -92,9 +94,9 @@ export function createHttpApi(): Api {
     commsTeams: async () => CommsTeamsResponse.parse(await send('/api/comms/teams', 'GET')).teams,
     commsMessages: async (id) => CommsMessagesResponse.parse(await send(`/api/comms/messages?session=${encodeURIComponent(id)}`, 'GET')).messages,
     search: async (query, signal) => SearchResponse.parse(await send(`/api/search?q=${encodeURIComponent(query)}`, 'GET', undefined, signal)),
-    skillReview: createHttpSkillReviewApi(send),
+    skillReview: createHttpSkillReviewApi(send, events),
     terminals: createHttpTerminalApi(send),
-    plugins: createHttpPluginsApi(send),
+    plugins: createHttpPluginsApi(send, events),
     openEvents(id, handlers) {
       const source = new EventSource(sessionPath(id, 'events'))
       source.addEventListener('message', (message: MessageEvent<string>) => {

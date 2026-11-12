@@ -22,7 +22,7 @@ import {
 } from '@mishu/protocol'
 import { AutoUpdateRequest, ReviewSettingsPatch, SkillReviewError, SkillReviewKey } from '@mishu/skill-review'
 import { TerminalsService } from '@mishu/terminal'
-import type { AgentsResponse, ApiErrorCode, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, PluginsResponse, SearchResponse, SessionsResponse, SlotResponse } from '@mishu/protocol'
+import type { AgentsResponse, ApiErrorCode, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, PluginsFrame, SearchResponse, SessionsResponse, SlotResponse } from '@mishu/protocol'
 import { serveAppEvents } from './app-events.ts'
 import { BootLog } from './boot-log.ts'
 import { builtins } from './builtins.ts'
@@ -31,6 +31,7 @@ import { HttpError, readBytes, readJson, sendError, sendJson } from './http.ts'
 import { isLoopbackBind, loopbackRejection } from './loopback.ts'
 import { Router } from './router.ts'
 import { SearchIndex } from './search/search-index.ts'
+import { SkillReviewTopic } from './skill-review-topic.ts'
 import { serveEvents } from './sse.ts'
 import { serveStatic } from './static.ts'
 import { registerTerminalRoutes } from './terminals.ts'
@@ -45,6 +46,8 @@ export interface MishuServerOptions {
   readonly webDir?: string | undefined
   readonly safeMode?: boolean
   readonly applyTimeoutMs?: number
+  readonly shell?: boolean
+  readonly startCrashes?: number | undefined
 }
 
 export interface MishuServer {
@@ -56,6 +59,8 @@ export interface MishuServer {
 }
 
 const OK: OkResponse = { ok: true }
+
+export const SAFE_MODE_HINT = 'If Mishu keeps stopping while it starts, a plugin may be the cause. Start it with --safe-mode or MISHU_SAFE_MODE=1 to run only the core plugins.'
 
 const PLUGIN_ERROR_CODES: Readonly<Record<PluginOpErrorCode, ApiErrorCode>> = {
   'unknown-plugin': 'not-found',
@@ -107,6 +112,7 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   const env = options.env ?? process.env
   const epoch = newEpoch()
   const bootLog = await BootLog.open(options.dataDir)
+  if (bootLog.crashLoop !== undefined && options.safeMode !== true) console.error(SAFE_MODE_HINT)
   const pluginManager = await PluginManager.open({
     dataDir: options.dataDir,
     builtins: options.builtins ?? builtins({ dataDir: options.dataDir, env }),
@@ -124,6 +130,20 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     await pluginManager.dispose()
     throw new Error(`the acp-runtime plugin did not start: ${failed.join(', ')}`)
   }
+
+  const pluginsFrame = (): PluginsFrame => {
+    const list = pluginManager.list()
+    return {
+      ...list,
+      server: {
+        id: epoch,
+        restart: options.shell === true ? 'shell' : 'manual',
+        ...(list.safeMode && options.startCrashes !== undefined ? { startCrashes: options.startCrashes } : {}),
+      },
+    }
+  }
+  const skillReviewTopic = new SkillReviewTopic(pluginManager)
+  await skillReviewTopic.poke()
 
   const search = SearchIndex.open({ path: join(options.dataDir, 'search.db'), source: sessions })
   const router = new Router()
@@ -251,7 +271,9 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   })
   router.add('POST', '/api/skill-review/settings', async ({ req }, res) => {
     const patch = await readJson(req, ReviewSettingsPatch)
-    sendJson(res, 200, { settings: await skillReview().update(patch) })
+    const settings = await skillReview().update(patch)
+    void skillReviewTopic.poke()
+    sendJson(res, 200, { settings })
   })
   router.add('GET', '/api/skill-review/log', ({ url }, res) => {
     sendJson(res, 200, { entries: skillReview().log(url.searchParams.get('session') ?? undefined) })
@@ -264,22 +286,26 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   })
   router.add('POST', '/api/skill-review/skills/:name', async ({ req, params }, res) => {
     const { autoUpdate } = await readJson(req, AutoUpdateRequest)
-    sendJson(res, 200, { skill: await skillReview().setAutoUpdate(params['name'] ?? '', autoUpdate) })
+    const skill = await skillReview().setAutoUpdate(params['name'] ?? '', autoUpdate)
+    void skillReviewTopic.poke()
+    sendJson(res, 200, { skill })
   })
 
   router.add('GET', '/api/events', ({ req }, res) => {
     requireLoopback(req)
     const end = serveAppEvents(res, {
       heartbeatMs: options.heartbeatMs ?? 15_000,
-      topics: { plugins: { snapshot: () => pluginManager.list(), subscribe: (changed) => pluginManager.subscribe(changed) } },
+      topics: {
+        plugins: { snapshot: pluginsFrame, subscribe: (changed) => pluginManager.subscribe(changed) },
+        'skill-review': skillReviewTopic,
+      },
     })
     open.add(end)
     res.once('close', () => open.delete(end))
   })
   router.add('GET', '/api/plugins', ({ req }, res) => {
     requireLoopback(req)
-    const body: PluginsResponse = pluginManager.list()
-    sendJson(res, 200, body)
+    sendJson(res, 200, pluginsFrame())
   })
   router.add('POST', '/api/plugins', async ({ req }, res) => {
     requireLoopback(req)
@@ -298,8 +324,7 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     requireLoopback(req)
     const { on } = await readJson(req, SafeModeRequest)
     await pluginManager.setSafeMode(on)
-    const body: PluginsResponse = pluginManager.list()
-    sendJson(res, 200, body)
+    sendJson(res, 200, pluginsFrame())
   })
   router.add('DELETE', '/api/plugins/:name', async ({ req, url, params }, res) => {
     requireLoopback(req)
@@ -344,6 +369,8 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     pluginHost,
     pluginManager,
     async close() {
+      await bootLog.markClean()
+      skillReviewTopic.close()
       for (const end of [...open]) end()
       await terminalRoutes?.close()
       server.closeAllConnections()
@@ -351,7 +378,6 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
       await search.close()
       await sessions.close()
       await pluginManager.dispose()
-      await bootLog.markClean()
     },
   }
 }

@@ -3,7 +3,7 @@ import { networkInterfaces } from 'node:os'
 import { resolveConfig } from './config.ts'
 import { DataDirLockedError } from './data-dir-lock.ts'
 import { describeLoginEnv, resolveLoginEnv } from './login-env.ts'
-import { createMishuServer } from './server.ts'
+import { createMishuServer, SAFE_MODE_HINT } from './server.ts'
 
 function lanUrls(port: number): string[] {
   return Object.values(networkInterfaces())
@@ -22,7 +22,10 @@ if (loginEnv) {
   env = login.env
 }
 const server = await createMishuServer({ ...config, env }).catch((error: unknown) => {
-  if (!(error instanceof DataDirLockedError)) throw error
+  if (!(error instanceof DataDirLockedError)) {
+    if (!config.safeMode) console.error(SAFE_MODE_HINT)
+    throw error
+  }
   console.error(error.message)
   process.exit(EXIT_DATA_DIR_LOCKED)
 })

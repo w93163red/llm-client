@@ -1,39 +1,37 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Api } from '../../api/client.ts'
-import type { ReviewSettings, ReviewSettingsPatch } from '../../api/skill-review.ts'
+import type { ReviewSettings, ReviewSettingsPatch, SkillReviewFrame } from '../../api/skill-review.ts'
+import { useSkillReviewLive } from '../../state/useSkillReviewLive.ts'
 
 export interface SkillReviewSettingsState {
   readonly settings: ReviewSettings | null
+  readonly frame: SkillReviewFrame | undefined
   readonly error: string | null
+  readonly streamProblem: string | null
   readonly update: (patch: ReviewSettingsPatch) => void
 }
 
 const message = (failure: unknown) => (failure instanceof Error ? failure.message : 'The change could not be saved.')
 
 export function useSkillReviewSettings(api: Api): SkillReviewSettingsState {
+  const { frame, problem: streamProblem } = useSkillReviewLive(api)
   const [settings, setSettings] = useState<ReviewSettings | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const served = useRef<ReviewSettings | null>(null)
 
   useEffect(() => {
-    let live = true
-    api.skillReview.settings().then(
-      (loaded) => { if (live) setSettings(loaded) },
-      (failure: unknown) => { if (live) setError(message(failure)) },
-    )
-    return () => { live = false }
-  }, [api])
+    served.current = frame?.settings ?? null
+    setSettings(served.current)
+  }, [frame])
 
   const update = useCallback((patch: ReviewSettingsPatch) => {
     setSettings((current) => (current === null ? current : { ...current, ...patch }))
     setError(null)
-    api.skillReview.updateSettings(patch).then(
-      setSettings,
-      (failure: unknown) => {
-        setError(message(failure))
-        api.skillReview.settings().then(setSettings, () => undefined)
-      },
-    )
+    api.skillReview.updateSettings(patch).then(setSettings, (failure: unknown) => {
+      setError(message(failure))
+      setSettings(served.current)
+    })
   }, [api])
 
-  return { settings, error, update }
+  return { settings, frame, error, streamProblem, update }
 }

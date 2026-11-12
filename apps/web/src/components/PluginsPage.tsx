@@ -1,8 +1,8 @@
 import { Plus, Puzzle } from 'lucide-react'
-import { useCallback, useState } from 'react'
-import type { SyntheticEvent } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import type { ReactNode, SyntheticEvent } from 'react'
 import { messageOf } from '@mishu/protocol'
-import type { PluginView } from '@mishu/protocol'
+import type { PluginView, ServerInfo } from '@mishu/protocol'
 import { ApiRequestError } from '../api/client.ts'
 import { cx } from '../lib/cx.ts'
 import { useApi } from '../state/api-context.tsx'
@@ -27,6 +27,9 @@ const DISABLED_WHY: Readonly<Record<NonNullable<PluginView['disabledReason']>, s
 
 type Confirm = { readonly kind: 'disable' | 'remove' | 'enable' | 'retry'; readonly plugin: PluginView; readonly dependents: readonly string[] }
 
+const RESTART_GIVE_UP_MS = 60_000
+const MANUAL_RESTART = 'Mishu is not running inside the desktop app, so it cannot restart itself. Stop the server where it runs (Ctrl+C in its terminal) and start it again. Start it with MISHU_SAFE_MODE=1 to run in safe mode.'
+
 const HUNG_WHY = 'An earlier start of this plugin never finished. It may still hold ports or files, and a new start runs a second copy next to it.'
 
 function Names({ label, names }: { label: string; names: readonly string[] }) {
@@ -38,7 +41,12 @@ function Names({ label, names }: { label: string; names: readonly string[] }) {
   )
 }
 
-function Row({ plugin, busy, safeMode, onToggle, onRetry, onRemove }: { plugin: PluginView; busy: boolean; safeMode: boolean; onToggle: (on: boolean) => void; onRetry: () => void; onRemove: () => void }) {
+function RestartControl({ server, disabled, onAsk }: { server: ServerInfo; disabled: boolean; onAsk: () => void }) {
+  if (server.restart === 'manual') return <span className={styles['desc']} data-testid="restart-manual">{MANUAL_RESTART}</span>
+  return <button type="button" className={styles['btn']} data-testid="restart-server" disabled={disabled} onClick={onAsk}>Restart server</button>
+}
+
+function Row({ plugin, busy, safeMode, restart, onToggle, onRetry, onRemove }: { plugin: PluginView; busy: boolean; safeMode: boolean; restart: ReactNode; onToggle: (on: boolean) => void; onRetry: () => void; onRemove: () => void }) {
   const locked = plugin.essential || busy || safeMode || plugin.state === 'starting' || plugin.state === 'stopping' || plugin.disabledReason === 'config-unreadable'
   return (
     <li className={styles['row']} data-testid="plugin-row" data-plugin={plugin.name} data-state={plugin.state}>
@@ -62,7 +70,12 @@ function Row({ plugin, busy, safeMode, onToggle, onRetry, onRemove }: { plugin: 
             <code>{plugin.error.code}</code> {plugin.error.message}
           </div>
         )}
-        {plugin.hungAttempts > 0 && <div className={styles['error']} data-testid="plugin-hung">{HUNG_WHY}</div>}
+        {plugin.hungAttempts > 0 && (
+          <div className={styles['error']} data-testid="plugin-hung">
+            <div>{HUNG_WHY}</div>
+            {restart}
+          </div>
+        )}
         {plugin.state === 'disabled' && plugin.disabledReason !== undefined && <div className={styles['desc']}>{DISABLED_WHY[plugin.disabledReason]}</div>}
         {plugin.essential && <div className={styles['desc']}>Core plugin. Mishu cannot run without it, so it cannot be turned off.</div>}
       </div>
@@ -110,6 +123,22 @@ function ConfirmDialog({ confirm, busy, onCancel, onConfirm }: { confirm: Confir
   )
 }
 
+function RestartDialog({ safeMode, busy, onCancel, onConfirm }: { safeMode: boolean; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
+  return (
+    <div className={styles['mask']}>
+      <div className={styles['dialog']} role="dialog" aria-modal="true" aria-label="Restart the server?" data-testid="confirm-restart">
+        <h2 className={styles['dialogTitle']}>Restart the server?</h2>
+        <p className={styles['desc']}>Mishu stops the server and starts it again. Agent turns that are running stop, every plugin starts from scratch, and a plugin that held a port or a file lets go of it. Your sessions and saved choices stay.</p>
+        {safeMode && <p className={styles['desc']}>Mishu is in safe mode, so it restarts in safe mode.</p>}
+        <div className={styles['dialogActions']}>
+          <button type="button" className={styles['btn']} onClick={onCancel}>Cancel</button>
+          <button type="button" className={cx(styles['btn'], styles['primary'])} data-testid="confirm-ok" disabled={busy} onClick={onConfirm}>Restart server</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function AddForm({ onAdd, busy }: { onAdd: (path: string) => Promise<boolean>; busy: boolean }) {
   const [path, setPath] = useState('')
   const submit = (event: SyntheticEvent) => {
@@ -138,6 +167,23 @@ export function PluginsPage() {
   const [busy, setBusy] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<Confirm | null>(null)
   const [adding, setAdding] = useState(false)
+  const [askRestart, setAskRestart] = useState(false)
+  const [restarting, setRestarting] = useState<string | null>(null)
+  const [gaveUp, setGaveUp] = useState(false)
+
+  const serverId = value?.server.id
+  useEffect(() => {
+    if (restarting === null) return undefined
+    if (serverId !== undefined && serverId !== restarting) {
+      setRestarting(null)
+      return undefined
+    }
+    const timer = setTimeout(() => {
+      setRestarting(null)
+      setGaveUp(true)
+    }, RESTART_GIVE_UP_MS)
+    return () => { clearTimeout(timer) }
+  }, [restarting, serverId])
 
   const run = useCallback(async (name: string, task: () => Promise<unknown>, refusal?: (error: ApiRequestError) => boolean): Promise<boolean> => {
     setProblem(null)
@@ -185,6 +231,16 @@ export function PluginsPage() {
     if (ok) setConfirm(null)
   }
 
+  const restartServer = async () => {
+    if (value === null) return
+    const from = value.server.id
+    setGaveUp(false)
+    const ok = await run('restart', () => plugins.restartServer(value.safeMode))
+    setAskRestart(false)
+    if (ok) setRestarting(from)
+  }
+
+  const restartControl = (server: ServerInfo) => <RestartControl server={server} disabled={busy !== null || restarting !== null} onAsk={() => { setAskRestart(true) }} />
   const list = value?.plugins ?? []
   return (
     <div className={styles['page']} data-testid="plugins-page">
@@ -199,8 +255,14 @@ export function PluginsPage() {
         {adding && <AddForm busy={busy !== null} onAdd={(path) => run('add', () => plugins.add(path)).then((added) => { if (added) setAdding(false); return added })} />}
         {value?.safeMode === true && (
           <div className={styles['notice']} role="status" data-testid="safe-mode-banner">
-            <span>Safe mode. Only core plugins are running and your saved choices are unchanged.</span>
-            <button type="button" className={styles['btn']} data-testid="safe-mode-leave" disabled={busy !== null} onClick={() => { void run('safe-mode', () => plugins.setSafeMode(false)) }}>Restart normally</button>
+            <span>
+              Safe mode. Only core plugins are running and your saved choices are unchanged.
+              {value.server.startCrashes !== undefined && <span data-testid="start-crashes"> The server stopped {String(value.server.startCrashes)} times while it was starting, so the desktop app started it in safe mode.</span>}
+            </span>
+            <span className={styles['noticeActions']}>
+              {restartControl(value.server)}
+              <button type="button" className={styles['btn']} data-testid="safe-mode-leave" disabled={busy !== null} onClick={() => { void run('safe-mode', () => plugins.setSafeMode(false)) }}>Restart normally</button>
+            </span>
           </div>
         )}
         {value?.crashLoop !== undefined && (
@@ -215,8 +277,10 @@ export function PluginsPage() {
           </div>
         )}
         {value?.warnings.map((warning) => <div key={warning} className={styles['banner']}>{warning}</div>)}
+        {restarting !== null && <div className={styles['notice']} role="status" data-testid="restarting">Restarting the server. This page reconnects by itself.</div>}
+        {gaveUp && <div className={styles['banner']} role="alert" data-testid="restart-gave-up">The server has not come back after a minute. Look at server.log in the Mishu data folder, or quit Mishu and open it again.</div>}
         {problem !== null && <div className={styles['banner']} role="alert" data-testid="plugins-error">{problem}</div>}
-        {streamProblem !== null && <div className={styles['banner']} role="alert" data-testid="plugins-stream-problem">{streamProblem}</div>}
+        {streamProblem !== null && restarting === null && <div className={styles['banner']} role="alert" data-testid="plugins-stream-problem">{streamProblem}</div>}
         {value === null && streamProblem === null ? (
           <div className={styles['empty']}>Loading plugins</div>
         ) : (
@@ -227,6 +291,7 @@ export function PluginsPage() {
                 plugin={plugin}
                 busy={busy === plugin.name}
                 safeMode={value?.safeMode === true}
+                restart={value === null ? null : restartControl(value.server)}
                 onToggle={(on) => { toggle(plugin, on) }}
                 onRetry={() => { begin(plugin, 'retry') }}
                 onRemove={() => { setConfirm({ kind: 'remove', plugin, dependents: plugin.dependents }) }}
@@ -235,6 +300,7 @@ export function PluginsPage() {
           </ul>
         )}
       </div>
+      {askRestart && <RestartDialog safeMode={value?.safeMode === true} busy={busy !== null} onCancel={() => { setAskRestart(false) }} onConfirm={() => void restartServer()} />}
       {confirm !== null && <ConfirmDialog confirm={confirm} busy={busy !== null} onCancel={() => { setConfirm(null) }} onConfirm={() => void confirmed()} />}
     </div>
   )

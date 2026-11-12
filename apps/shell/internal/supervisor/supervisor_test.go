@@ -36,6 +36,19 @@ func runFakeServer() {
 		_, _ = io.Copy(io.Discard, os.NewFile(3, "life"))
 		os.Exit(0)
 	}()
+	if path := os.Getenv("SUP_ENV_LOG"); path != "" {
+		line := fmt.Sprintf("%d safe=%s crashes=%s\n", os.Getpid(), os.Getenv("MISHU_SAFE_MODE"), os.Getenv("MISHU_START_CRASHES"))
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+		if err == nil {
+			_, _ = f.WriteString(line)
+			_ = f.Close()
+		}
+	}
+	if flag := os.Getenv("SUP_CRASH_WHILE"); flag != "" {
+		if _, err := os.Stat(flag); err == nil {
+			os.Exit(1)
+		}
+	}
 	if flag := os.Getenv("SUP_LOCKED_WHILE"); flag != "" {
 		if _, err := os.Stat(flag); err == nil {
 			os.Exit(int(ExitDataDirLocked))
@@ -524,5 +537,128 @@ func TestExitDataDirLockedMatchesTheServer(t *testing.T) {
 	}
 	if got := string(match[1]); got != strconv.Itoa(int(ExitDataDirLocked)) {
 		t.Fatalf("server exits with %s when the data dir is locked, the supervisor waits on %d", got, ExitDataDirLocked)
+	}
+}
+
+func lines(path string) []string {
+	raw, err := os.ReadFile(path)
+	if err != nil || len(raw) == 0 {
+		return nil
+	}
+	return strings.Split(strings.TrimSpace(string(raw)), "\n")
+}
+
+func TestRestartReplacesTheServerAndIsNotACrash(t *testing.T) {
+	l := trackLeaks(t)
+	envLog := filepath.Join(t.TempDir(), "starts.log")
+	sup := start(t, fakeConfig([]string{"SUP_ENV_LOG=" + envLog}))
+	first := ready(t, l, sup)
+
+	sup.Restart(RestartRequest{SafeMode: true})
+	var second Instance
+	waitFor(t, "a new server", func() bool {
+		inst, ok := sup.Current()
+		second = inst
+		return ok && inst.Pid != first.Pid
+	})
+	l.track(second.Pid)
+	waitFor(t, "the old server to be gone", func() bool { return !alive(first.Pid) })
+	if sup.Restarts() != 0 || sup.StartFailures() != 0 {
+		t.Fatalf("a requested restart was counted: restarts %d, start failures %d", sup.Restarts(), sup.StartFailures())
+	}
+	got := lines(envLog)
+	if len(got) != 2 || !strings.HasSuffix(got[0], "safe= crashes=") || !strings.HasSuffix(got[1], "safe=1 crashes=") {
+		t.Fatalf("start lines = %q, want a plain start then one with MISHU_SAFE_MODE=1", got)
+	}
+
+	sup.Restart(RestartRequest{SafeMode: false})
+	waitFor(t, "the third start", func() bool { return len(lines(envLog)) == 3 })
+	if last := lines(envLog)[2]; !strings.HasSuffix(last, "safe=0 crashes=") {
+		t.Fatalf("restart normally started with %q, want MISHU_SAFE_MODE=0", last)
+	}
+	third := ready(t, l, sup)
+	if third.Pid == second.Pid {
+		t.Fatal("the safe-mode server was not replaced")
+	}
+}
+
+func TestRestartEndsAServerThatNeverAnswers(t *testing.T) {
+	trackLeaks(t)
+	envLog := filepath.Join(t.TempDir(), "starts.log")
+	cfg := fakeConfig([]string{"SUP_HANG=1", "SUP_ENV_LOG=" + envLog})
+	cfg.ReadyTimeout = time.Minute
+	sup := start(t, cfg)
+	waitFor(t, "the hung start", func() bool { return len(lines(envLog)) == 1 })
+	var hungPid int
+	_, _ = fmt.Sscan(lines(envLog)[0], &hungPid)
+	t.Cleanup(func() { _ = syscall.Kill(hungPid, syscall.SIGKILL) })
+
+	sup.Restart(RestartRequest{})
+	waitFor(t, "the hung server to be killed and a new one started", func() bool { return !alive(hungPid) && len(lines(envLog)) == 2 })
+	if sup.Restarts() != 0 || sup.StartFailures() != 0 {
+		t.Fatalf("a requested restart was counted: restarts %d, start failures %d", sup.Restarts(), sup.StartFailures())
+	}
+}
+
+func TestRepeatedStartCrashesLeadToASafeModeStartAndAGoodStartClearsThem(t *testing.T) {
+	l := trackLeaks(t)
+	dir := t.TempDir()
+	envLog := filepath.Join(dir, "starts.log")
+	crashFlag := filepath.Join(dir, "crash")
+	if err := os.WriteFile(crashFlag, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := fakeConfig([]string{"SUP_ENV_LOG=" + envLog, "SUP_CRASH_WHILE=" + crashFlag})
+	log := logged(&cfg)
+	sup := start(t, cfg)
+
+	waitFor(t, "the first safe-mode start", func() bool { return len(lines(envLog)) >= 4 })
+	if err := os.Remove(crashFlag); err != nil {
+		t.Fatal(err)
+	}
+	first := ready(t, l, sup)
+	got := lines(envLog)
+	for i, line := range got[:3] {
+		if !strings.HasSuffix(line, "safe= crashes=") {
+			t.Errorf("start %d = %q, want no safe mode before the limit", i+1, line)
+		}
+	}
+	if !strings.HasSuffix(got[3], "safe=1 crashes=3") {
+		t.Errorf("start 4 = %q, want MISHU_SAFE_MODE=1 and MISHU_START_CRASHES=3", got[3])
+	}
+	if !strings.Contains(log.String(), "starting in safe mode after repeated start crashes") {
+		t.Errorf("no safe-mode line in the log\n%s", log.String())
+	}
+	if sup.StartFailures() != 0 {
+		t.Fatalf("start failures = %d after a server became ready, want 0", sup.StartFailures())
+	}
+
+	if err := syscall.Kill(first.Pid, syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the restart after a crash that came after ready", func() bool { return len(lines(envLog)) > len(got) })
+	l.track(ready(t, l, sup).Pid)
+	if last := lines(envLog)[len(got)]; !strings.HasSuffix(last, "safe= crashes=") {
+		t.Fatalf("a crash after ready restarted with %q, want a normal start", last)
+	}
+}
+
+func TestAServerThatNeverAnswersCountsAsAStartCrashButALockWaitDoesNot(t *testing.T) {
+	trackLeaks(t)
+	hang := fakeConfig([]string{"SUP_HANG=1"})
+	hang.ReadyTimeout = 200 * time.Millisecond
+	sup := start(t, hang)
+	waitFor(t, "two start failures", func() bool { return sup.StartFailures() >= 2 })
+
+	flag := filepath.Join(t.TempDir(), "locked")
+	if err := os.WriteFile(flag, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	locked := fakeConfig([]string{"SUP_LOCKED_WHILE=" + flag})
+	locked.LockRetryMin = 20 * time.Millisecond
+	waiting := start(t, locked)
+	time.Sleep(400 * time.Millisecond)
+	if got := waiting.StartFailures(); got != 0 {
+		t.Fatalf("start failures = %d while the data dir was held, want 0", got)
 	}
 }

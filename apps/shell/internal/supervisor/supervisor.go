@@ -41,6 +41,8 @@ type Config struct {
 	LockRetryMin  time.Duration
 	LockRetryMax  time.Duration
 	LockWaitLimit time.Duration
+
+	StartCrashLimit int
 }
 
 func (c *Config) withDefaults() {
@@ -68,6 +70,9 @@ func (c *Config) withDefaults() {
 	if c.LockWaitLimit == 0 {
 		c.LockWaitLimit = time.Minute
 	}
+	if c.StartCrashLimit == 0 {
+		c.StartCrashLimit = 3
+	}
 	if c.Out == nil {
 		c.Out = io.Discard
 	}
@@ -81,13 +86,19 @@ type Instance struct {
 	Pid  int
 }
 
+type RestartRequest struct{ SafeMode bool }
+
 type Supervisor struct {
 	cfg Config
 
-	mu       sync.Mutex
-	current  *Instance
-	restarts int
-	onChange func(*Instance)
+	mu            sync.Mutex
+	current       *Instance
+	restarts      int
+	startFailures int
+	pending       *RestartRequest
+	cancelRun     context.CancelFunc
+	wake          chan struct{}
+	onChange      func(*Instance)
 
 	cancel context.CancelFunc
 	done   chan struct{}
@@ -98,7 +109,7 @@ type Supervisor struct {
 
 func New(cfg Config) *Supervisor {
 	cfg.withDefaults()
-	return &Supervisor{cfg: cfg, done: make(chan struct{}), gaveUp: make(chan struct{})}
+	return &Supervisor{cfg: cfg, done: make(chan struct{}), gaveUp: make(chan struct{}), wake: make(chan struct{}, 1)}
 }
 
 func (s *Supervisor) OnChange(fn func(*Instance)) { s.onChange = fn }
@@ -116,6 +127,51 @@ func (s *Supervisor) Restarts() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.restarts
+}
+
+func (s *Supervisor) StartFailures() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.startFailures
+}
+
+// Restart replaces the running server on purpose. It is not a crash: nothing is
+// counted and the back-off delay is skipped. It works while the server is hung
+// or still starting, because the supervisor ends the process from outside.
+func (s *Supervisor) Restart(req RestartRequest) {
+	s.mu.Lock()
+	s.pending = &req
+	cancel := s.cancelRun
+	s.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (s *Supervisor) plan(cancel context.CancelFunc) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cancelRun = cancel
+	request := s.pending
+	s.pending = nil
+	select {
+	case <-s.wake:
+	default:
+	}
+	switch {
+	case request != nil && request.SafeMode:
+		return []string{"MISHU_SAFE_MODE=1"}
+	case request != nil:
+		return []string{"MISHU_SAFE_MODE=0"}
+	case s.startFailures >= s.cfg.StartCrashLimit:
+		s.cfg.Log.Warn("starting in safe mode after repeated start crashes", "crashes", s.startFailures)
+		return []string{"MISHU_SAFE_MODE=1", "MISHU_START_CRASHES=" + strconv.Itoa(s.startFailures)}
+	}
+	return nil
 }
 
 func (s *Supervisor) Start(ctx context.Context) {
@@ -154,10 +210,18 @@ func (s *Supervisor) Err() error {
 func (s *Supervisor) loop(ctx context.Context) {
 	var wait refusalStreak
 	for ctx.Err() == nil {
-		err := s.runOnce(ctx)
+		runCtx, cancel := context.WithCancel(ctx)
+		reached, err := s.runOnce(runCtx, s.plan(cancel))
+		restarted := runCtx.Err() != nil
+		cancel()
 		s.set(nil)
 		if ctx.Err() != nil {
 			return
+		}
+		if restarted {
+			wait = refusalStreak{}
+			s.cfg.Log.Info("server restarted on request")
+			continue
 		}
 		delay := s.cfg.RestartDelay
 		if errors.Is(err, ErrDataDirLocked) {
@@ -178,12 +242,16 @@ func (s *Supervisor) loop(ctx context.Context) {
 			wait = refusalStreak{}
 			s.mu.Lock()
 			s.restarts++
+			if !reached {
+				s.startFailures++
+			}
 			s.mu.Unlock()
 			s.cfg.Log.Warn("server exited, restarting", "error", err)
 		}
 		select {
 		case <-ctx.Done():
 			return
+		case <-s.wake:
 		case <-time.After(delay):
 		}
 	}
@@ -218,20 +286,20 @@ func freePort() (int, error) {
 	return l.Addr().(*net.TCPAddr).Port, nil
 }
 
-func (s *Supervisor) runOnce(ctx context.Context) error {
+func (s *Supervisor) runOnce(ctx context.Context, extraEnv []string) (reachedReady bool, err error) {
 	port, err := freePort()
 	if err != nil {
-		return err
+		return false, err
 	}
 	parentLifeRead, parentLifeWrite, err := os.Pipe()
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer func() { _ = parentLifeWrite.Close() }()
 
 	cmd := exec.Command(s.cfg.Argv[0], s.cfg.Argv[1:]...)
 	cmd.Dir = s.cfg.Dir
-	cmd.Env = append(s.cfg.Env,
+	cmd.Env = append(append(s.cfg.Env, extraEnv...),
 		"MISHU_HOST=127.0.0.1",
 		"MISHU_PORT="+strconv.Itoa(port),
 		"MISHU_PARENT_PIPE_FD="+strconv.Itoa(firstExtraFD),
@@ -242,7 +310,7 @@ func (s *Supervisor) runOnce(ctx context.Context) error {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
 		_ = parentLifeRead.Close()
-		return fmt.Errorf("start %s: %w", s.cfg.Argv[0], err)
+		return false, fmt.Errorf("start %s: %w", s.cfg.Argv[0], err)
 	}
 	_ = parentLifeRead.Close()
 	pgid := cmd.Process.Pid
@@ -261,26 +329,29 @@ func (s *Supervisor) runOnce(ctx context.Context) error {
 	case <-exited:
 		killGroup(pgid, syscall.SIGKILL)
 		if exitCode(waitErr) == ExitDataDirLocked {
-			return ErrDataDirLocked
+			return false, ErrDataDirLocked
 		}
-		return fmt.Errorf("exited before ready: %w", exitError(waitErr))
+		return false, fmt.Errorf("exited before ready: %w", exitError(waitErr))
 	case err := <-ready:
 		if err != nil {
 			s.terminate(pgid, exited)
-			return err
+			return false, err
 		}
 	}
 
 	s.cfg.Log.Info("server ready", "port", port, "pid", pgid)
+	s.mu.Lock()
+	s.startFailures = 0
+	s.mu.Unlock()
 	s.set(&Instance{Port: port, Pid: pgid})
 
 	select {
 	case <-exited:
 		killGroup(pgid, syscall.SIGKILL)
-		return exitError(waitErr)
+		return true, exitError(waitErr)
 	case <-ctx.Done():
 		s.terminate(pgid, exited)
-		return ctx.Err()
+		return true, ctx.Err()
 	}
 }
 

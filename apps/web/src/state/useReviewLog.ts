@@ -1,11 +1,15 @@
-import { useCallback } from 'react'
+import { useMemo } from 'react'
 import type { Api } from '../api/client.ts'
 import type { ReviewLogEntry } from '../api/skill-review.ts'
-import { usePoll } from './usePoll.ts'
+import { useSkillReviewLive } from './useSkillReviewLive.ts'
 
 const NONE: readonly ReviewLogEntry[] = []
 
-export function useReviewLog(api: Api, sessionId: string | null, intervalMs = 2000): readonly ReviewLogEntry[] {
-  const load = useCallback(() => (sessionId === null ? Promise.resolve(NONE) : api.skillReview.log(sessionId)), [api, sessionId])
-  return usePoll(load, intervalMs).value ?? NONE
+export function useReviewLog(api: Api, sessionId: string | null): readonly ReviewLogEntry[] {
+  const { frame } = useSkillReviewLive(api)
+  return useMemo(() => {
+    if (sessionId === null || !frame) return NONE
+    const mine = frame.log.filter((entry) => entry.session === sessionId)
+    return mine.length === 0 ? NONE : mine
+  }, [frame, sessionId])
 }

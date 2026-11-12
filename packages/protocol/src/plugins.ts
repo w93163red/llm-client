@@ -38,6 +38,19 @@ export const PluginsResponse = z.object({
 })
 export type PluginsResponse = z.infer<typeof PluginsResponse>
 
+export const RestartSupport = z.enum(['shell', 'manual'])
+export type RestartSupport = z.infer<typeof RestartSupport>
+
+export const ServerInfo = z.object({
+  id: z.string().min(1),
+  restart: RestartSupport,
+  startCrashes: z.number().int().min(1).optional(),
+})
+export type ServerInfo = z.infer<typeof ServerInfo>
+
+export const PluginsFrame = PluginsResponse.extend({ server: ServerInfo })
+export type PluginsFrame = z.infer<typeof PluginsFrame>
+
 export const PluginToggleRequest = z.object({ cascade: z.boolean().optional(), confirmHung: z.boolean().optional() })
 export type PluginToggleRequest = z.infer<typeof PluginToggleRequest>
 
