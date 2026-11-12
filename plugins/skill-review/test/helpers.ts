@@ -45,10 +45,6 @@ export async function waitFor(check: () => boolean, what: string, timeoutMs = 80
   }
 }
 
-export async function pause(ms: number): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, ms))
-}
-
 export async function writeText(path: string, content: string): Promise<void> {
   await mkdir(dirname(path), { recursive: true })
   await writeFile(path, content)
