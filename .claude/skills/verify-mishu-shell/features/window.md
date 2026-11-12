@@ -32,6 +32,6 @@ The shell shows one WKWebView window titled Mishu. Closing it only hides it; the
 
 - Without the Accessibility and Screen Recording grants the window title and pixels are unreadable. Say so in the report instead of claiming the page rendered.
 - On macOS 26 a third-party status item is a layer-25 window owned by Control Center, not by the app. `tray` diffs the bar before and after launch instead of filtering by pid.
-- A program that re-fits windows through Accessibility (a taskbar that reserves a strip: TaskBar.app here, 39 points) moves a zoomed window off AppKit's standard frame about 250 ms after the zoom. AppKit's `isZoomed` is then false and `zoom:` goes to the standard frame again, in every app (a plain `NSWindow` with a native title bar does the same). The shell keeps the user's frame itself, so the zoom check is the same with or without such a program; the zoomed frame it reports (0 30 2786 1097 here) is the re-fitted one.
+- A program that re-fits windows through Accessibility moves a zoomed window off AppKit's standard frame, so `isZoomed` goes false. The shell keeps the user's frame itself, so the zoom check is the same with or without such a program.
 - `open -n` launches a new instance each time; cleanup kills only the recorded pid.
 - The web UI is not served by the server yet on every branch. A 404 JSON page in the window still proves the proxy path; the page content belongs to the web app's skill.

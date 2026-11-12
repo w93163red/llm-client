@@ -22,6 +22,8 @@ stop_app
 start_app busy --env MISHU_FAKE_AGENT_SLOW_CHUNK_MS=20000
 check "quit-dialog: busy: the main window is on screen" wait_until 20 main_window
 BASE=http://127.0.0.1:$(jq -r .proxyPort "$DATA/shell-state.json")
+server_up() { [ "$(jq -r .serverPort "$DATA/shell-state.json")" -gt 0 ]; }
+check "quit-dialog: busy: the shell's Node server is up before the session is made" wait_until 30 server_up
 JAR=$VERIFY_EVID/cookies.txt
 curl -s -c "$JAR" -o /dev/null "$(jq -r .launchUrl "$DATA/shell-state.json")"
 SID=$(curl -s -b "$JAR" -X POST -H 'content-type: application/json' -d "{\"agent\":\"fake\",\"cwd\":\"$SCRATCH\",\"title\":\"quit-dialog\"}" "$BASE/api/sessions" | jq -r .id)

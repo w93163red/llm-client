@@ -103,9 +103,9 @@ stop_app() {
   [ -z "${SCRATCH:-}" ] || rm -rf "$SCRATCH"
 }
 
-main_frame() { winlist "$APP_PID" | awk '$2 == 0 && $3 >= 480 && $4 >= 360 { print $3, $4; exit }'; }
-
 main_bounds() { winlist "$APP_PID" | awk '$2 == 0 && $3 >= 480 && $4 >= 360 { print $5, $6, $3, $4; exit }'; }
+
+main_frame() { main_bounds | awk '{ print $3, $4 }'; }
 
 main_window() { [ -n "$(main_frame)" ]; }
 
