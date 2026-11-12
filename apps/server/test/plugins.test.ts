@@ -47,8 +47,9 @@ describe('GET /api/plugins', () => {
       ['acp-runtime', 'builtin', 'active', true],
       ['agent-comms', 'builtin', 'active', false],
       ['skill-review', 'builtin', 'active', false],
+      ['terminal', 'builtin', 'active', false],
     ])
-    expect(plugins[0]).toMatchObject({ provides: ['agents', 'sessions', 'mcpServers'], injects: [], dependents: ['skill-review', 'agent-comms'] })
+    expect(plugins[0]).toMatchObject({ provides: ['agents', 'sessions', 'mcpServers', 'attachments'], injects: [], dependents: ['terminal', 'skill-review', 'agent-comms'] })
     expect(plugins[1]).toMatchObject({ provides: ['agentComms'], injects: ['sessions', 'agents', 'mcpServers'], dependents: [] })
   })
 })
