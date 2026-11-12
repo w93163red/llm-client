@@ -46,3 +46,5 @@ export {
   PluginToggleRequest,
   PluginView,
 } from './plugins.ts'
+export { MARK_CLOSE, MARK_OPEN, SearchGroup, SearchHit, SearchHitKind, SearchResponse, splitSnippet } from './search.ts'
+export type { SnippetPart } from './search.ts'

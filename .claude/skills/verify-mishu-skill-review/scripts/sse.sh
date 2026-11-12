@@ -1,1 +1,0 @@
-../../../../scripts/verify/sse.sh

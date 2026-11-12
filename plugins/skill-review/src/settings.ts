@@ -42,7 +42,6 @@ export function agentHomes(env: NodeJS.ProcessEnv): AgentHomes {
   return { home, claudeConfig: env['CLAUDE_CONFIG_DIR'] ?? join(home, '.claude') }
 }
 
-// Claude Code reads only <config>/skills. Codex and most other agents read ~/.agents/skills.
 export const publishFolders = ({ home, claudeConfig }: AgentHomes): string[] => [join(claudeConfig, 'skills'), join(home, '.agents', 'skills')]
 
 export function defaultSettings(dataDir: string, homes: AgentHomes): ReviewSettings {

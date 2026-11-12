@@ -1,4 +1,4 @@
-import { chmod, lstat, mkdir, readlink, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, lstat, mkdir, readlink, rm, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { occupiedFolders, publish, skillNames } from '../src/publish.ts'
@@ -124,11 +124,10 @@ describe('publish', () => {
   })
 
   it('picks the skill up again when the same skill returns to the library', async () => {
-    const { dir, library, claude } = await setup()
+    const { library, claude } = await setup()
     await skill(library, 'alpha')
     await publish(library, [claude])
     await rm(join(library, 'alpha'), { recursive: true })
-    await writeFile(join(dir, 'unrelated'), 'x')
     await skill(library, 'alpha')
 
     expect(await publish(library, [claude])).toEqual({ occupied: [], unwritable: [] })

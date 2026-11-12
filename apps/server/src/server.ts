@@ -1,6 +1,7 @@
 import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { join } from 'node:path'
 import { AgentsService, SessionError, SessionsService } from '@mishu/acp-runtime'
 import { AgentCommsService } from '@mishu/agent-comms'
 import { PluginManager, PluginOpError } from '@mishu/plugin-host'
@@ -16,12 +17,13 @@ import {
   SetConfigRequest,
 } from '@mishu/protocol'
 import { AutoUpdateRequest, ReviewSettingsPatch, SkillReviewError, SkillReviewKey } from '@mishu/skill-review'
-import type { AgentsResponse, ApiErrorCode, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, PluginsResponse, SessionsResponse, SlotResponse } from '@mishu/protocol'
+import type { AgentsResponse, ApiErrorCode, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, PluginsResponse, SearchResponse, SessionsResponse, SlotResponse } from '@mishu/protocol'
 import { builtins } from './builtins.ts'
 import { acquireDataDirLock } from './data-dir-lock.ts'
 import { HttpError, readJson, sendError, sendJson } from './http.ts'
 import { requireLoopback } from './loopback.ts'
 import { Router } from './router.ts'
+import { SearchIndex } from './search/search-index.ts'
 import { serveEvents } from './sse.ts'
 import { serveStatic } from './static.ts'
 
@@ -99,8 +101,15 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     throw new Error(`the acp-runtime plugin did not start: ${failed.join(', ')}`)
   }
 
+  const search = SearchIndex.open({ path: join(options.dataDir, 'search.db'), source: sessions })
   const router = new Router()
   const open = new Set<() => void>()
+
+  router.add('GET', '/api/search', ({ url }, res) => {
+    const limit = Number(url.searchParams.get('limit') ?? '')
+    const body: SearchResponse = search.search(url.searchParams.get('q') ?? '', Number.isInteger(limit) && limit > 0 ? limit : undefined)
+    sendJson(res, 200, body)
+  })
 
   router.add('GET', '/api/agents', async (_ctx, res) => {
     const body: AgentsResponse = { agents: await agents.list() }
@@ -243,6 +252,7 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
       server.listen(options.port, options.host, resolve)
     })
   } catch (error) {
+    await search.close()
     await sessions.close()
     await pluginManager.dispose()
     throw error
@@ -259,6 +269,7 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
       for (const end of [...open]) end()
       server.closeAllConnections()
       await new Promise<void>((resolve) => server.close(() => { resolve() }))
+      await search.close()
       await sessions.close()
       await pluginManager.dispose()
     },

@@ -19,10 +19,12 @@ import { MainHeader } from './MainHeader.tsx'
 import { NewSession } from './NewSession.tsx'
 import { PluginsPage } from './PluginsPage.tsx'
 import { Rail } from './Rail.tsx'
+import { SearchPalette } from './SearchPalette.tsx'
 import { SettingsDialog } from './settings/SettingsDialog.tsx'
 import { skillsPageId } from './settings/sections.ts'
 import { Sidebar } from './Sidebar.tsx'
 import { SidePanel } from './SidePanel.tsx'
+import type { TranscriptJump } from './Transcript.tsx'
 import { BUILTIN_PANEL_TABS, WidgetSlot } from './slots.tsx'
 import type { ChildLink } from './ToolRow.tsx'
 import styles from './App.module.css'
@@ -37,6 +39,8 @@ export function App({ api }: { api: Api }) {
   const { route, settings, select, startNew, openPlugins, openSettings, closeSettings } = useRoute()
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [panelOpen, setPanelOpen] = useState(true)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [jump, setJump] = useState<(TranscriptJump & { readonly sessionId: string }) | null>(null)
   const [panelTab, setPanelTab] = useState('core/shells')
   const panelTabs = useSlot(api, 'panel.tab', BUILTIN_PANEL_TABS)
   const childrenSlot = useSlot(api, 'sessions.children', NO_ENTRIES)
@@ -66,6 +70,23 @@ export function App({ api }: { api: Api }) {
   }, [refresh, select])
 
   const selectedId = selected?.id ?? null
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setSearchOpen((open) => !open)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => { window.removeEventListener('keydown', onKey) }
+  }, [])
+
+  const pickResult = useCallback((sessionId: string, anchor: string | null) => {
+    setSearchOpen(false)
+    setJump((previous) => (anchor === null ? null : { sessionId, anchor, nonce: (previous?.nonce ?? 0) + 1 }))
+    select(sessionId)
+  }, [select])
 
   const showTab = useCallback((key: string) => {
     setPanelTab(key)
@@ -106,7 +127,7 @@ export function App({ api }: { api: Api }) {
     <ApiProvider api={api}>
       <SkillsPageProvider page={skillsPageId(settingsSections)}>
         <div className={cx(styles['app'], !sidebarOpen && styles['noSidebar'], !(panelOpen && selected !== null && !pluginsOpen) && styles['noPanel'])}>
-          <Rail theme={theme} onCycleTheme={cycleTheme} settingsOpen={settings !== null} onOpenSettings={openSettings} pluginsOpen={pluginsOpen} onOpenPlugins={openPlugins} />
+          <Rail theme={theme} onCycleTheme={cycleTheme} settingsOpen={settings !== null} onOpenSettings={openSettings} searchOpen={searchOpen} onOpenSearch={() => { setSearchOpen(true) }} pluginsOpen={pluginsOpen} onOpenPlugins={openPlugins} />
           <Sidebar
             sessions={sessions}
             error={error}
@@ -148,6 +169,7 @@ export function App({ api }: { api: Api }) {
                 onSend={send}
                 onStop={stop}
                 onAnswer={answer}
+                jump={jump?.sessionId === selected.id ? jump : undefined}
               />
             )}
             </>}
@@ -164,6 +186,7 @@ export function App({ api }: { api: Api }) {
               onClose={() => { setPanelOpen(false) }}
             />
           )}
+          {searchOpen && <SearchPalette api={api} onClose={() => { setSearchOpen(false) }} onPick={pickResult} />}
           {settings !== null && <SettingsDialog entries={settingsSections} route={settings} onClose={closeSettings} />}
         </div>
       </SkillsPageProvider>

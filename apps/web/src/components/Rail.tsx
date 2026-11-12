@@ -19,6 +19,8 @@ export function Rail({
   onCycleTheme,
   settingsOpen,
   onOpenSettings,
+  searchOpen = false,
+  onOpenSearch,
   pluginsOpen = false,
   onOpenPlugins,
 }: {
@@ -26,6 +28,8 @@ export function Rail({
   onCycleTheme: () => void
   settingsOpen: boolean
   onOpenSettings: () => void
+  searchOpen?: boolean
+  onOpenSearch?: () => void
   pluginsOpen?: boolean
   onOpenPlugins?: () => void
 }) {
@@ -34,7 +38,7 @@ export function Rail({
     <nav className={styles['rail']} aria-label="App">
       <div className={cx('titlebar-drag', styles['dragStrip'])} data-testid="rail-drag" />
       <RailButton icon={MessageSquare} label="Chat" active={!settingsOpen && !pluginsOpen} />
-      <RailButton icon={Search} label="Search" />
+      <RailButton icon={Search} label="Search" active={searchOpen} testId="rail-search" {...(onOpenSearch === undefined ? {} : { onClick: onOpenSearch })} />
       <RailButton icon={Puzzle} label="Plugins" active={pluginsOpen} testId="rail-plugins" {...(onOpenPlugins === undefined ? {} : { onClick: onOpenPlugins })} />
       <div className={styles['sep']} />
       <RailButton icon={SquareTerminal} label="Terminal" />

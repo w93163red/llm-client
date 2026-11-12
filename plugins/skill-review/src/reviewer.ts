@@ -179,10 +179,14 @@ export class Reviewer implements SkillReviewService {
     return merged.data
   }
 
+  #occupied(): Promise<Occupied[]> {
+    return occupiedFolders(this.#settings.library, this.#settings.publishTo)
+  }
+
   async skills(): Promise<SkillRow[]> {
     const files = await snapshot(this.#settings.library)
     const names = new Set([...files.keys()].filter((f) => f.endsWith('/SKILL.md')).map(skillOf))
-    const occupied = await occupiedFolders(this.#settings.library, this.#settings.publishTo)
+    const occupied = await this.#occupied()
     const rows: SkillRow[] = []
     for (const name of [...names].sort()) rows.push(await this.#row(name, occupied))
     return rows
@@ -194,7 +198,7 @@ export class Reviewer implements SkillReviewService {
     const entry = this.#registry[name] ?? { createdBy: 'user' as const, autoUpdate: false }
     this.#registry = { ...this.#registry, [name]: { ...entry, autoUpdate } }
     await this.#persistRegistry()
-    return this.#row(name, await occupiedFolders(this.#settings.library, this.#settings.publishTo))
+    return this.#row(name, await this.#occupied())
   }
 
   log(session?: string): readonly ReviewLogEntry[] {

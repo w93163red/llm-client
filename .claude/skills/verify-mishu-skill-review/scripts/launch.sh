@@ -35,9 +35,7 @@ if [ "$real" = 0 ]; then
   jq -n --arg claude "$SCRATCH/agent-folders/claude-skills" --arg agents "$SCRATCH/agent-folders/agents-skills" '{publishTo: [$claude, $agents]}' >"$SCRATCH/data/skill-review/settings.json"
 fi
 
-codex_config=${CODEX_CONFIG:-}
-if [ "$real" = 1 ] && [ -z "$codex_config" ]; then codex_config='{"model":"gpt-6-luna","model_reasoning_effort":"low"}'; fi
-if [ -n "$codex_config" ]; then export CODEX_CONFIG="$codex_config"; fi
+if [ "$real" = 1 ]; then export CODEX_CONFIG=${CODEX_CONFIG:-'{"model":"gpt-6-luna","model_reasoning_effort":"low"}'}; fi
 
 start_server() {
   PORT=$(pick_ports 1)

@@ -1,5 +1,6 @@
 import { AgentInfo, Session, SessionId, TranscriptEvent } from '@mishu/protocol'
-import type { AgentId, CommsMessage, CreateSessionRequest, LiveStatus, PermissionAnswerRequest, SessionView, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
+import { MARK_CLOSE, MARK_OPEN } from '@mishu/protocol'
+import type { AgentId, CommsMessage, CreateSessionRequest, LiveStatus, PermissionAnswerRequest, SearchGroup, SearchHit, SessionView, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
 import type { Api, EventStreamHandlers } from './client.ts'
 import { MOCK_DELEGATIONS, MOCK_MESSAGES, seedScenario } from './mock-scenario.ts'
 import { createMockPlugins } from './mock-plugins.ts'
@@ -174,6 +175,33 @@ export function createMockApi(clock: MockClock = realClock): Api {
 
   for (const seed of seedScenario(clock.now())) add(seed)
 
+  function marked(text: string, query: string): string | null {
+    const at = text.toLowerCase().indexOf(query.toLowerCase())
+    if (at < 0) return null
+    return `${text.slice(0, at)}${MARK_OPEN}${text.slice(at, at + query.length)}${MARK_CLOSE}${text.slice(at + query.length)}`
+  }
+
+  function searchHit(event: TranscriptEvent, query: string): SearchHit | null {
+    const found = (kind: SearchHit['kind'], anchor: string, text: string): SearchHit | null => {
+      const snippet = marked(text, query)
+      return snippet === null ? null : { seq: event.seq, kind, ts: event.ts, anchor, snippet }
+    }
+    if (event.kind === 'user') return found('user', `user:${event.id}`, event.text)
+    if (event.kind === 'assistant') return found('assistant', `assistant:${event.messageId}`, event.text)
+    if (event.kind === 'tool.start') return found('tool', `tool:${event.toolCallId}`, event.title)
+    return null
+  }
+
+  function search(query: string): SearchGroup[] {
+    const needle = query.trim()
+    if (needle === '') return []
+    return [...sessions.values()].flatMap((m) => {
+      const hits = m.events.flatMap((event) => searchHit(event, needle) ?? [])
+      const titleSnippet = marked(m.title, needle)
+      return hits.length === 0 && titleSnippet === null ? [] : [{ sessionId: m.base.id, title: m.title, titleSnippet, hits: hits.slice(0, 3) }]
+    })
+  }
+
   function teams(): TeamNode[] {
     const views = [...sessions.values()].map(summarize)
     const node = (view: SessionView, depth: number): TeamNode => ({
@@ -251,6 +279,7 @@ export function createMockApi(clock: MockClock = realClock): Api {
     slot: (name) => Promise.resolve(SLOT_TABLE[name] ?? []),
     commsTeams: () => Promise.resolve(teams()),
     commsMessages: (id) => Promise.resolve(messagesOf(id)),
+    search: (query) => Promise.resolve({ indexing: false, groups: search(query) }),
     skillReview: createMockSkillReview(clock.now()),
     plugins: createMockPlugins(),
     openEvents(id, handlers) {

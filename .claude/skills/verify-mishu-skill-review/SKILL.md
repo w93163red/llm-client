@@ -84,4 +84,4 @@ Kills the recorded pid and its descendants (never by name), confirms the port is
 
 ## Helpers
 
-`launch.sh`, `doctor.sh`, `drive.sh`, `evidence.sh`, `cleanup.sh`, `call.sh`, `wait-status.sh`, `wait-log.sh`, `plan.sh`, `sse.sh`, `skill-folders.sh` and `skills-seen.ts`, `real-review.sh`; `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.
+`launch.sh`, `doctor.sh`, `drive.sh`, `evidence.sh`, `cleanup.sh`, `call.sh`, `wait-status.sh`, `wait-log.sh`, `plan.sh`, `skill-folders.sh` and `skills-seen.ts`, `real-review.sh`; `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.

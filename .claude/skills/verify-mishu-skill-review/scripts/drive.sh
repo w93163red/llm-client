@@ -90,11 +90,12 @@ feature_ownership() {
   expect "a new skill is saved" '.entries[-1] | .outcome.kind == "saved" and .line == "Skill review: saved fresh-one"' "$(log)"
   expect "the ownership table lists it as agent-owned with auto-update" '.skills | map(select(.name=="fresh-one"))[0] | .owner == "agent" and .autoUpdate' "$(call GET /api/skill-review/skills)"
   expect "the probe skill stays yours with auto-update on" '.skills | map(select(.name=="probe"))[0] | .owner == "user" and .autoUpdate' "$(call GET /api/skill-review/skills)"
-  local folder
-  for folder in $(curl -fsS "$MISHU_VERIFY_URL/api/skill-review/settings" | jq -r '.settings.publishTo[]'); do
+  local folder folders first
+  folders=$(curl -fsS "$MISHU_VERIFY_URL/api/skill-review/settings" | jq -r '.settings.publishTo[]')
+  first=${folders%%$'\n'*}
+  for folder in $folders; do
     [ "$(readlink "$folder/fresh-one")" = "$LIB/fresh-one" ] && ok "fresh-one is linked into $(basename "$folder")" || bad "fresh-one is not linked into $folder" "$(ls -l "$folder" 2>&1 | head -3)"
   done
-  local first; first=$(curl -fsS "$MISHU_VERIFY_URL/api/skill-review/settings" | jq -r '.settings.publishTo[0]')
   mkdir -p "$first/occupied-one" && echo mine >"$first/occupied-one/SKILL.md"
   "$S/plan.sh" occupied-one/SKILL.md $'---\nname: occupied-one\n---\nnew\n' >/dev/null
   trigger "$id"

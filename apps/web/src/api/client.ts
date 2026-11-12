@@ -1,4 +1,4 @@
-import { AgentsResponse, ApiError, CommsMessagesResponse, CommsTeamsResponse, SessionsResponse, SessionView, SlotResponse, TranscriptEvent } from '@mishu/protocol'
+import { AgentsResponse, ApiError, CommsMessagesResponse, CommsTeamsResponse, SearchResponse, SessionsResponse, SessionView, SlotResponse, TranscriptEvent } from '@mishu/protocol'
 import { createHttpPluginsApi } from './plugins.ts'
 import type { PluginsApi } from './plugins.ts'
 import { createHttpSkillReviewApi } from './skill-review.ts'
@@ -23,6 +23,7 @@ export interface Api {
   slot(name: SlotName): Promise<SlotEntryView[]>
   commsTeams(): Promise<TeamNode[]>
   commsMessages(sessionId: string): Promise<CommsMessage[]>
+  search(query: string, signal?: AbortSignal): Promise<SearchResponse>
   skillReview: SkillReviewApi
   plugins: PluginsApi
   openEvents(sessionId: string, handlers: EventStreamHandlers): () => void
@@ -52,9 +53,10 @@ function parseJson(text: string): unknown {
   }
 }
 
-async function send(path: string, method: 'GET' | 'POST' | 'DELETE', body?: unknown): Promise<unknown> {
+async function send(path: string, method: 'GET' | 'POST' | 'DELETE', body?: unknown, signal?: AbortSignal): Promise<unknown> {
   const response = await fetch(path, {
     method,
+    ...(signal === undefined ? {} : { signal }),
     ...(body === undefined ? {} : { headers: JSON_HEADERS, body: JSON.stringify(body) }),
   })
   const text = await response.text()
@@ -80,6 +82,7 @@ export function createHttpApi(): Api {
     slot: async (name) => SlotResponse.parse(await send(`/api/slots/${name}`, 'GET')).entries,
     commsTeams: async () => CommsTeamsResponse.parse(await send('/api/comms/teams', 'GET')).teams,
     commsMessages: async (id) => CommsMessagesResponse.parse(await send(`/api/comms/messages?session=${encodeURIComponent(id)}`, 'GET')).messages,
+    search: async (query, signal) => SearchResponse.parse(await send(`/api/search?q=${encodeURIComponent(query)}`, 'GET', undefined, signal)),
     skillReview: createHttpSkillReviewApi(send),
     plugins: createHttpPluginsApi(send),
     openEvents(id, handlers) {
