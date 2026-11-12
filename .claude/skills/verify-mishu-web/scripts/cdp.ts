@@ -152,6 +152,12 @@ export class Page {
     await this.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key })
   }
 
+  async pressChord(key: string, code: string, windowsVirtualKeyCode: number, modifiers: number): Promise<void> {
+    const event = { key, code, windowsVirtualKeyCode, modifiers }
+    await this.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...event })
+    await this.send('Input.dispatchKeyEvent', { type: 'keyUp', ...event })
+  }
+
   async screenshot(path: string): Promise<void> {
     const { data } = (await this.send('Page.captureScreenshot', { format: 'png' })) as { data: string }
     writeFileSync(path, Buffer.from(data, 'base64'))
