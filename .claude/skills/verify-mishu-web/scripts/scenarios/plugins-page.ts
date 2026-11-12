@@ -9,7 +9,7 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
   check('the rail Plugins button opens the page at #/plugins', (await page.eval<string>('location.hash')) === '#/plugins')
   check('the rail marks Plugins as the current page', (await page.eval<string | null>('document.querySelector("[data-testid=rail-plugins]").getAttribute("aria-current")')) === 'page')
   const names = await page.eval<string[]>('[...document.querySelectorAll("[data-testid=plugin-row]")].map((row) => row.dataset.plugin)')
-  check('the page lists the three built-in plugins', names.join() === 'acp-runtime,agent-comms,skill-review', names)
+  check('the page lists the four built-in plugins', names.join() === 'acp-runtime,agent-comms,skill-review,terminal', names)
   check('acp-runtime carries the Core tag', (await page.text(`${rowSelector('acp-runtime')} [data-testid="plugin-core"]`)) === 'Core')
   check('the core plugin switch cannot be used', await page.eval<boolean>(`document.querySelector(${JSON.stringify(switchOf('acp-runtime'))}).disabled`))
   check('agent-comms lists what it needs', ((await page.text(rowSelector('agent-comms'))) ?? '').includes('Needs sessionsagentsmcpServers'))

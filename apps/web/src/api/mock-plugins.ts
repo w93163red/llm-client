@@ -3,9 +3,10 @@ import { ApiRequestError } from './client.ts'
 import type { PluginsApi } from './plugins.ts'
 
 const SEED: readonly PluginView[] = [
-  { name: 'acp-runtime', source: 'builtin', essential: true, state: 'active', description: 'Runs coding agents over ACP and keeps the sessions. Mishu cannot work without it.', provides: ['agents', 'sessions', 'mcpServers'], injects: [], dependents: [] },
+  { name: 'acp-runtime', source: 'builtin', essential: true, state: 'active', description: 'Runs coding agents over ACP and keeps the sessions. Mishu cannot work without it.', provides: ['agents', 'sessions', 'mcpServers', 'attachments'], injects: [], dependents: [] },
   { name: 'agent-comms', source: 'builtin', essential: false, state: 'active', description: 'Lets agents hand work to each other and send messages, and adds the Tasks and Messages tabs.', provides: ['agentComms'], injects: ['sessions', 'agents', 'mcpServers'], dependents: [] },
   { name: 'skill-review', source: 'builtin', essential: false, state: 'active', description: 'Reviews finished sessions and saves what the agent learned as skills.', provides: ['skillReview'], injects: ['agents', 'sessions'], dependents: [] },
+  { name: 'terminal', source: 'builtin', essential: false, state: 'active', description: 'Gives each session a terminal panel with its own shell.', provides: ['terminals'], injects: ['sessions'], dependents: [] },
 ]
 
 function cleared(plugin: PluginView, ...drop: ('error' | 'disabledReason')[]): PluginView {

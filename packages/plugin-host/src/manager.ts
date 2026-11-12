@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { PluginsFile } from '@mishu/protocol'
-import type { Grants, PluginsFile as PluginsFileData, PluginView } from '@mishu/protocol'
+import type { Grants, PluginsFile as PluginsFileData, PluginsResponse, PluginView } from '@mishu/protocol'
 import { failingPlugin, localPlugin } from './folder.ts'
 import { PluginHost, PluginOpError } from './host.ts'
 import type { BootReport, BuiltinPlugin, BuiltinRegistry, StopOptions } from './host.ts'
@@ -10,15 +10,7 @@ import { readPluginManifest } from './manifest.ts'
 export interface PluginManagerOptions {
   readonly dataDir: string
   readonly builtins: BuiltinRegistry
-  readonly caps?: Grants
-  readonly safeMode?: boolean
   readonly applyTimeoutMs?: number
-}
-
-export interface PluginsList {
-  readonly plugins: PluginView[]
-  readonly configError?: string
-  readonly warnings: string[]
 }
 
 interface Local {
@@ -93,7 +85,7 @@ export class PluginManager {
 
   static async open(options: PluginManagerOptions): Promise<PluginManager> {
     const file = join(options.dataDir, 'plugins.json')
-    const caps = options.caps ?? {}
+    const caps: Grants = {}
     const stored = await readStored(file)
     const saved = stored.kind === 'ok' ? stored.file : { version: 1 as const, disabled: [], local: [] }
     const warnings: string[] = []
@@ -112,7 +104,6 @@ export class PluginManager {
       builtins: registry,
       disabled: saved.disabled,
       configUnreadable: stored.kind === 'unreadable',
-      ...(options.safeMode === undefined ? {} : { safeMode: options.safeMode }),
       ...(options.applyTimeoutMs === undefined ? {} : { applyTimeoutMs: options.applyTimeoutMs }),
     })
     return new PluginManager({
@@ -135,7 +126,7 @@ export class PluginManager {
     return this.host.dispose()
   }
 
-  list(): PluginsList {
+  list(): PluginsResponse {
     const plugins = this.host.list().map((info): PluginView => {
       const local = this.#locals.get(info.name)
       const { status } = info

@@ -57,7 +57,7 @@ describe('the Plugins page', () => {
     const core = await rowOf('acp-runtime')
     expect(within(core).getByTestId('plugin-state').textContent).toBe('Running')
     expect(within(core).getByTestId('plugin-core').textContent).toBe('Core')
-    expect(core.textContent).toContain('Provides agentssessionsmcpServers')
+    expect(core.textContent).toContain('Provides agentssessionsmcpServersattachments')
     const comms = await rowOf('agent-comms')
     expect(comms.textContent).toContain('Needs sessionsagentsmcpServers')
     expect(within(comms).queryByTestId('plugin-core')).toBeNull()

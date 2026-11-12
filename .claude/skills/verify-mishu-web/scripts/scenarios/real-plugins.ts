@@ -14,7 +14,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   await openPlugins(page)
   const apiState = async (name: string) => ((await apiStatus(page, 'GET', '/api/plugins')).body as PluginBody).plugins.find((p) => p.name === name)?.state
 
-  check('the page lists the real built-in plugins', (await page.texts('[data-testid="plugin-row"] [data-testid="plugin-state"]')).join() === 'Running,Running,Running')
+  check('the page lists the real built-in plugins', (await page.texts('[data-testid="plugin-row"] [data-testid="plugin-state"]')).join() === 'Running,Running,Running,Running')
   check('acp-runtime is marked Core and its switch is locked', (await page.text(`${rowSelector('acp-runtime')} [data-testid="plugin-core"]`)) === 'Core' && (await page.eval<boolean>(`document.querySelector(${JSON.stringify(switchOf('acp-runtime'))}).disabled`)))
   await shot('plugins-list')
 

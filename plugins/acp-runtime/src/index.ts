@@ -27,6 +27,7 @@ export interface AcpRuntimeOptions {
 export function acpRuntime({ dataDir, env = process.env }: AcpRuntimeOptions): BuiltinPlugin {
   return {
     essential: true,
+    description: 'Runs coding agents over ACP and keeps the sessions. Mishu cannot work without it.',
     provides: [AgentsService, SessionsService, McpServersService, AttachmentsService],
     async apply(ctx) {
       const agents = await AgentRegistry.open({ dataDir, env })

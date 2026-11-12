@@ -4,10 +4,8 @@ import type { RunInfo } from './scenario.ts'
 
 export const fixtureDir = (run: RunInfo, name: string): string => join(run.repo, 'packages/plugin-host/test/fixtures/plugins', name)
 
-const row = (name: string) => `[data-testid="plugin-row"][data-plugin="${name}"]`
-
-export const rowSelector = row
-export const switchOf = (name: string) => `${row(name)} [role="switch"]`
+export const rowSelector = (name: string) => `[data-testid="plugin-row"][data-plugin="${name}"]`
+export const switchOf = (name: string) => `${rowSelector(name)} [role="switch"]`
 
 export async function openPlugins(page: Page): Promise<void> {
   await page.click('[data-testid="rail-plugins"]')
@@ -16,14 +14,14 @@ export async function openPlugins(page: Page): Promise<void> {
 }
 
 export const stateOf = (page: Page, name: string): Promise<string | null> =>
-  page.eval<string | null>(`document.querySelector(${JSON.stringify(row(name))})?.dataset.state ?? null`)
+  page.eval<string | null>(`document.querySelector(${JSON.stringify(rowSelector(name))})?.dataset.state ?? null`)
 
 export const waitForState = (page: Page, name: string, state: string): Promise<void> =>
-  page.waitFor(`document.querySelector(${JSON.stringify(row(name))})?.dataset.state === ${JSON.stringify(state)}`, 15000)
+  page.waitFor(`document.querySelector(${JSON.stringify(rowSelector(name))})?.dataset.state === ${JSON.stringify(state)}`, 15000)
 
-export const waitForRow = (page: Page, name: string): Promise<void> => page.waitForSelector(row(name), 15000)
+export const waitForRow = (page: Page, name: string): Promise<void> => page.waitForSelector(rowSelector(name), 15000)
 
-export const waitForNoRow = (page: Page, name: string): Promise<void> => page.waitFor(`document.querySelector(${JSON.stringify(row(name))}) === null`, 15000)
+export const waitForNoRow = (page: Page, name: string): Promise<void> => page.waitFor(`document.querySelector(${JSON.stringify(rowSelector(name))}) === null`, 15000)
 
 export async function addFolder(page: Page, path: string): Promise<void> {
   if ((await page.count('[data-testid="add-plugin"]')) === 0) await page.click('[data-testid="add-plugin-toggle"]')

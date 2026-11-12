@@ -23,7 +23,7 @@ import type { AgentsResponse, ApiErrorCode, CommsMessagesResponse, CommsTeamsRes
 import { builtins } from './builtins.ts'
 import { acquireDataDirLock } from './data-dir-lock.ts'
 import { HttpError, readBytes, readJson, sendError, sendJson } from './http.ts'
-import { isLoopbackBind, requireLoopback } from './loopback.ts'
+import { isLoopbackBind, loopbackRejection } from './loopback.ts'
 import { Router } from './router.ts'
 import { SearchIndex } from './search/search-index.ts'
 import { serveEvents } from './sse.ts'
@@ -61,6 +61,10 @@ const PLUGIN_ERROR_CODES: Readonly<Record<PluginOpErrorCode, ApiErrorCode>> = {
   'not-removable': 'conflict',
   'invalid-folder': 'bad-request',
   disposed: 'internal',
+}
+
+function requireLoopback(req: IncomingMessage): void {
+  if (loopbackRejection(req) !== null) throw new HttpError('forbidden', 'the plugin manager only answers requests that come from this machine')
 }
 
 function toHttpError(error: unknown): HttpError {

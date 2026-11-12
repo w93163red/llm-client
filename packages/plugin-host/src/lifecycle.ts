@@ -1,4 +1,6 @@
-export type PluginState = 'installed' | 'starting' | 'active' | 'stopping' | 'failed' | 'disabled' | 'removed'
+import type { PluginState } from '@mishu/protocol'
+
+export type { PluginState }
 
 export const PLUGIN_TRANSITIONS = {
   installed: ['starting', 'failed', 'disabled', 'removed'],

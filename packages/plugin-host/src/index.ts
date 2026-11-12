@@ -5,7 +5,6 @@ export type {
   BootReport,
   BuiltinPlugin,
   BuiltinRegistry,
-  DisabledReason,
   PluginContext,
   PluginError,
   PluginErrorCode,
@@ -25,4 +24,4 @@ export { defineService } from './services.ts'
 export type { ServiceKey, ServiceRef } from './services.ts'
 export type { SlotContribution, SlotView } from './slots.ts'
 export { PluginManager } from './manager.ts'
-export type { PluginManagerOptions, PluginsList } from './manager.ts'
+export type { PluginManagerOptions } from './manager.ts'

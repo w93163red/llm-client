@@ -1,5 +1,4 @@
 import type { IncomingMessage } from 'node:http'
-import { HttpError } from './http.ts'
 
 const LOOPBACK_NAMES = new Set(['localhost', '127.0.0.1', '[::1]'])
 
@@ -27,8 +26,4 @@ export function loopbackRejection(req: IncomingMessage): string | null {
     return `Origin ${origin} is not a URL`
   }
   return LOOPBACK_NAMES.has(originHost) ? null : `Origin ${origin} is not a loopback origin`
-}
-
-export function requireLoopback(req: IncomingMessage): void {
-  if (loopbackRejection(req) !== null) throw new HttpError('forbidden', 'the plugin manager only answers requests that come from this machine')
 }

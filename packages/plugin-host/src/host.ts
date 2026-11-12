@@ -1,7 +1,7 @@
 import { Context } from '@deepseek-ai/cordis'
 import type { Fiber } from '@deepseek-ai/cordis'
 import { PluginName } from '@mishu/protocol'
-import type { HostApiVersion, SlotName, SlotPayload } from '@mishu/protocol'
+import type { HostApiVersion, PluginDisabledReason, SlotName, SlotPayload } from '@mishu/protocol'
 import { checkHostApi, HOST_API } from './host-api.ts'
 import { canTransition } from './lifecycle.ts'
 import { checkedService } from './services.ts'
@@ -43,12 +43,10 @@ export interface PluginError {
   readonly message: string
 }
 
-export type DisabledReason = 'safe-mode' | 'user' | 'config-unreadable'
-
 export type PluginStatus =
   | { readonly name: PluginName; readonly state: 'installed' | 'starting' | 'active' | 'stopping' | 'removed' }
   | { readonly name: PluginName; readonly state: 'failed'; readonly error: PluginError }
-  | { readonly name: PluginName; readonly state: 'disabled'; readonly reason: DisabledReason }
+  | { readonly name: PluginName; readonly state: 'disabled'; readonly reason: PluginDisabledReason }
 
 export interface PluginInfo {
   readonly name: PluginName
@@ -147,7 +145,6 @@ function providesNow(entry: Entry, service: string): boolean {
   return entry.status.state === 'active' && entry.attempt?.provided.has(service) === true
 }
 
-// The plugins that stop when `target` stops, `target` excluded: active plugins whose every active provider of an injected service is already in the set.
 function closureOfLostProviders(entries: readonly Entry[], startOrder: readonly Entry[], target: Entry): Set<Entry> {
   const gone = new Set<Entry>([target])
   const lost = (entry: Entry) =>
@@ -220,7 +217,6 @@ export class PluginHost {
     return this.#entries.map((entry) => this.#info(entry))
   }
 
-  // Counts attempts still allowed to act. One plugin never has two: a retry retires the old attempt first.
   liveFibers(name: string): number {
     const entry = this.#find(name)
     return entry?.attempt && !entry.attempt.superseded ? 1 : 0
@@ -369,8 +365,7 @@ export class PluginHost {
     return true
   }
 
-  // Essential plugins ignore safe mode, an unreadable config and the denylist.
-  #userHold(entry: Entry): DisabledReason | null {
+  #userHold(entry: Entry): PluginDisabledReason | null {
     if (entry.plugin.essential === true) return null
     if (this.#safeMode) return 'safe-mode'
     if (this.#configUnreadable) return 'config-unreadable'

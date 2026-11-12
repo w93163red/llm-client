@@ -1,7 +1,7 @@
 import fc from 'fast-check'
 import { defineService, PluginHost, PluginOpError } from '@mishu/plugin-host'
 import type { BuiltinPlugin, BuiltinRegistry, PluginContext, PluginOpErrorCode, ServiceKey } from '@mishu/plugin-host'
-import { APPLY_TIMEOUT_MS, pluginName, SERVICES } from './scenario.ts'
+import { APPLY_TIMEOUT_MS, isOwned, pluginName, SERVICES } from './scenario.ts'
 import type { Owned, Service } from './scenario.ts'
 
 export type Behavior = 'return' | 'throw' | 'hang'
@@ -71,8 +71,6 @@ export const opsScenario: fc.Arbitrary<OpsScenario> = fc.record({
   plugins: fc.array(spec, { minLength: 1, maxLength: MAX_PLUGINS }).map(chainedByFirstService),
   ops: fc.array(op, { minLength: 1, maxLength: 8 }),
 })
-
-const isOwned = (value: unknown): value is Owned => typeof value === 'object' && value !== null && 'owner' in value && typeof value.owner === 'string'
 
 const KEYS: Readonly<Record<Service, ServiceKey<Owned>>> = {
   alpha: defineService('alpha', isOwned),

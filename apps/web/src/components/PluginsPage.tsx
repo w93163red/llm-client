@@ -27,8 +27,6 @@ const DISABLED_WHY: Readonly<Record<NonNullable<PluginView['disabledReason']>, s
   'config-unreadable': 'plugins.json cannot be read, so this plugin stays off until it is fixed.',
 }
 
-const CORE_WHY = 'Core plugin. Mishu cannot run without it, so it cannot be turned off.'
-
 type Confirm = { readonly kind: 'disable' | 'remove'; readonly plugin: PluginView; readonly dependents: readonly string[] }
 
 function messageOf(error: unknown): string {
@@ -51,7 +49,7 @@ function Row({ plugin, busy, onToggle, onRetry, onRemove }: { plugin: PluginView
       <div className={styles['main']}>
         <div className={styles['line']}>
           <span className={styles['name']}>{plugin.name}</span>
-          {plugin.essential && <span className={cx(styles['tag'], styles['core'])} data-testid="plugin-core" title={CORE_WHY}>Core</span>}
+          {plugin.essential && <span className={cx(styles['tag'], styles['core'])} data-testid="plugin-core">Core</span>}
           <span className={styles['tag']}>{plugin.source === 'local' ? 'Local' : 'Built in'}</span>
           {plugin.version !== undefined && <span className={styles['version']}>v{plugin.version}</span>}
           <span className={cx(styles['state'], styles[plugin.state])} data-testid="plugin-state">{STATE_LABEL[plugin.state]}</span>
@@ -69,7 +67,7 @@ function Row({ plugin, busy, onToggle, onRetry, onRemove }: { plugin: PluginView
           </div>
         )}
         {plugin.state === 'disabled' && plugin.disabledReason !== undefined && <div className={styles['desc']}>{DISABLED_WHY[plugin.disabledReason]}</div>}
-        {plugin.essential && <div className={styles['desc']}>{CORE_WHY}</div>}
+        {plugin.essential && <div className={styles['desc']}>Core plugin. Mishu cannot run without it, so it cannot be turned off.</div>}
       </div>
       <div className={styles['actions']}>
         {plugin.state === 'failed' && (

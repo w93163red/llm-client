@@ -41,6 +41,7 @@ function sectionPayload(settings: ReviewSettings) {
 export function skillReview({ dataDir, env = process.env, idleFallbackMs }: SkillReviewOptions): BuiltinPlugin {
   const fallback = idleFallbackMs ?? (Number(env['MISHU_SKILL_REVIEW_IDLE_MS']) || THIRTY_MINUTES)
   return {
+    description: 'Reviews finished sessions and saves what the agent learned as skills.',
     provides: [SkillReviewKey],
     inject: [AgentsService, SessionsService],
     async apply(ctx) {

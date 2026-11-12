@@ -2,10 +2,10 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { defineService, PluginManager, PluginOpError } from '@mishu/plugin-host'
+import { defineService, PluginManager } from '@mishu/plugin-host'
 import type { BuiltinRegistry } from '@mishu/plugin-host'
+import { isBox, rejection } from './helpers.ts'
 
-const isBox = (value: unknown): value is { readonly n: number } => typeof value === 'object' && value !== null && 'n' in value
 const Alpha = defineService('alpha', isBox)
 
 const BUILTINS: BuiltinRegistry = {
@@ -54,12 +54,6 @@ async function folder(name: string, entry: string, mishu: object = {}): Promise<
 }
 
 const stored = async () => JSON.parse(await readFile(join(dataDir, 'plugins.json'), 'utf8')) as unknown
-
-const rejection = async (promise: Promise<unknown>): Promise<PluginOpError> => {
-  const error = await promise.then(() => null, (cause: unknown) => cause)
-  if (!(error instanceof PluginOpError)) throw new Error(`expected a PluginOpError, got ${String(error)}`)
-  return error
-}
 
 const viewOf = (manager: PluginManager, name: string) => manager.list().plugins.find((plugin) => plugin.name === name)
 

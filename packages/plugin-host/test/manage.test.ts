@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { defineService, PluginHost, PluginOpError } from '@mishu/plugin-host'
+import { defineService, PluginHost } from '@mishu/plugin-host'
 import type { BuiltinRegistry, PluginHostOptions, PluginStatus } from '@mishu/plugin-host'
+import { isBox, rejection } from './helpers.ts'
 
-const isBox = (value: unknown): value is { readonly n: number } => typeof value === 'object' && value !== null && 'n' in value
 const Alpha = defineService('alpha', isBox)
 const Beta = defineService('beta', isBox)
 
@@ -54,15 +54,6 @@ function chain(log: string[] = []): BuiltinRegistry {
       },
     },
   }
-}
-
-const rejection = async (promise: Promise<unknown>): Promise<PluginOpError> => {
-  const error = await promise.then(
-    () => null,
-    (cause: unknown) => cause,
-  )
-  if (!(error instanceof PluginOpError)) throw new Error(`expected a PluginOpError, got ${String(error)}`)
-  return error
 }
 
 describe('disable and enable', () => {

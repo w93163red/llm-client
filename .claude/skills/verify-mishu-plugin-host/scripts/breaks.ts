@@ -24,7 +24,7 @@ const BREAKS: readonly Break[] = [
   { name: 'retry imports the entry from the module cache', file: 'packages/plugin-host/src/folder.ts', from: '?v=${String(mtimeMs)}.${String(loads)}`', to: '?v=1`', scenario: 'manager-failing' },
   { name: 'a disable is not saved', file: MANAGER, from: '    this.#denied.add(name)\n', to: '', scenario: 'manager-restart' },
   { name: 'an unreadable plugins.json is read as empty', file: MANAGER, from: "configUnreadable: stored.kind === 'unreadable',", to: 'configUnreadable: false,', scenario: 'manager-restart' },
-  { name: 'only the Host is checked, not the Origin', file: LOOPBACK, from: 'if (!hostOk || !originOk) throw', to: 'if (!hostOk) throw', scenario: 'manager-guard' },
+  { name: 'only the Host is checked, not the Origin', file: LOOPBACK, from: 'return LOOPBACK_NAMES.has(originHost) ? null : `Origin ${origin} is not a loopback origin`', to: 'return null', scenario: 'manager-guard' },
 ]
 
 const root = resolve(import.meta.dirname, '../../../..')

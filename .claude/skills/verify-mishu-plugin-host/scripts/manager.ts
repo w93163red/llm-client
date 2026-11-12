@@ -171,8 +171,8 @@ const SCENARIOS: Record<string, () => Promise<number>> = {
   'manager-toggle': () =>
     withServer('manager-toggle', async (s, server) => {
       const listed = await s.plugins(server)
-      s.check('three built-in plugins are listed', listed.map((p) => `${p.name}:${p.source}:${p.state}`).join() === 'acp-runtime:builtin:active,agent-comms:builtin:active,skill-review:builtin:active', listed)
-      s.check('acp-runtime is essential and the others are not', listed.map((p) => String(p.essential)).join() === 'true,false,false', listed)
+      s.check('the four built-in plugins are listed', listed.map((p) => `${p.name}:${p.source}:${p.state}`).join() === 'acp-runtime:builtin:active,agent-comms:builtin:active,skill-review:builtin:active,terminal:builtin:active', listed)
+      s.check('acp-runtime is essential and the others are not', listed.map((p) => String(p.essential)).join() === 'true,false,false,false', listed)
 
       const core = await s.call(server, 'POST', '/api/plugins/acp-runtime/disable', {})
       s.check('disabling the essential plugin is 409 with a reason', core.status === 409 && field(core, 'error.message') === 'acp-runtime is essential and cannot be disabled', core)
@@ -297,7 +297,7 @@ const SCENARIOS: Record<string, () => Promise<number>> = {
       const unreadable = await s.call(server, 'GET', '/api/plugins')
       const states = (await s.plugins(server)).map((p) => `${p.name}:${p.state}:${p.disabledReason ?? ''}`).join()
       s.check('a corrupt plugins.json reports why', field(unreadable, 'configError') === 'not valid JSON', unreadable)
-      s.check('only the essential plugin runs', states === 'acp-runtime:active:,agent-comms:disabled:config-unreadable,skill-review:disabled:config-unreadable', states)
+      s.check('only the essential plugin runs', states === 'acp-runtime:active:,agent-comms:disabled:config-unreadable,skill-review:disabled:config-unreadable,terminal:disabled:config-unreadable', states)
       const refused = await s.call(server, 'POST', '/api/plugins/skill-review/enable', {})
       s.check('changes are refused with 409 and the file is untouched', refused.status === 409 && readFileSync(file, 'utf8') === corrupt, refused)
     } catch (error) {
