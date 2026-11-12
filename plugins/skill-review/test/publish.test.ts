@@ -159,6 +159,23 @@ describe('occupiedFolders', () => {
     expect(String(result.unreadable[0]?.error)).toContain('EACCES')
   })
 
+  it('reports a library skill whose SKILL.md it cannot stat instead of dropping the skill', async () => {
+    const { library, claude } = await setup()
+    await skill(library, 'alpha')
+    await skill(library, 'beta')
+    await chmod(join(library, 'beta'), 0o000)
+    try {
+      const publication = await publish(library, [claude])
+
+      expect(publication.unreadable.map((f) => f.folder)).toEqual([library])
+      expect(String(publication.unreadable[0]?.error)).toContain('EACCES')
+      expect(publication.occupied).toEqual([])
+      await expect(lstat(join(claude, 'alpha'))).rejects.toThrow('ENOENT')
+    } finally {
+      await chmod(join(library, 'beta'), 0o755)
+    }
+  })
+
   it('reports an unreadable library from both functions instead of throwing', async () => {
     const { dir, claude } = await setup()
     const library = join(dir, 'library-file')
@@ -172,4 +189,3 @@ describe('occupiedFolders', () => {
     expect(publication.unreadable.map((f) => f.folder)).toEqual([library])
   })
 })
-

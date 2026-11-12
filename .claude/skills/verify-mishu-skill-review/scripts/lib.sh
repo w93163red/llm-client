@@ -11,7 +11,7 @@ failed=0
 
 ok() { echo "PASS  $1" | tee -a "${SUMMARY:-/dev/null}"; pass=$((pass + 1)); }
 bad() { echo "FAIL  $1${2:+ ($2)}" | tee -a "${SUMMARY:-/dev/null}"; failed=$((failed + 1)); }
-check() { local what=$1; shift; if "$@" >/dev/null 2>&1; then ok "$what"; else bad "$what"; fi; }
+check() { local what=$1; shift; if "$@" >/dev/null; then ok "$what"; else bad "$what"; fi; }
 expect() {
   local label=$1; shift
   local n=$# json filter

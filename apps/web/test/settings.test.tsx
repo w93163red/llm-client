@@ -149,6 +149,16 @@ describe('Skills page', () => {
     expect(within(blocked[0]?.closest('[data-testid="skill-row"]') as HTMLElement).getByText('vitest-fake-timers')).toBeTruthy()
   })
 
+  it('says which folder could not be read, apart from the folders blocked by a skill of yours', async () => {
+    const base = createMockApi()
+    const skills = async () => (await base.skillReview.skills()).map((skill) => (skill.name === 'dotfiles' ? { ...skill, unreadableIn: ['/Users/demo/.agents/skills'] } : skill))
+    open({ ...base, skillReview: { ...base.skillReview, skills } })
+    const unreadable = await screen.findAllByTestId('skill-unreadable')
+    expect(unreadable.map((note) => note.textContent)).toEqual(['Could not read /Users/demo/.agents/skills: it may or may not load this skill.'])
+    expect(within(unreadable[0]?.closest('[data-testid="skill-row"]') as HTMLElement).getByText('dotfiles')).toBeTruthy()
+    expect(screen.getAllByTestId('skill-blocked')).toHaveLength(1)
+  })
+
   it('keeps the skill list and says so quietly when a refresh fails', async () => {
     const base = createMockApi()
     let calls = 0

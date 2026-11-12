@@ -178,14 +178,22 @@ export class Reviewer implements SkillReviewService {
     return merged.data
   }
 
-  async #occupancy(): Promise<Occupancy> {
-    const occupancy = await occupiedFolders(this.#settings.library, this.#settings.publishTo)
-    this.#report('read', occupancy.unreadable)
-    return occupancy
+  #occupancy(): Promise<Occupancy> {
+    return occupiedFolders(this.#settings.library, this.#settings.publishTo)
   }
 
-  #report(verb: 'read' | 'link skills into', failures: readonly Failure[]): void {
-    for (const { folder, error } of failures) this.#onProblem(`skill-review: could not ${verb} ${folder}: ${errorText(error)}`)
+  #cannotRead(failures: readonly Failure[]): void {
+    for (const { folder, error } of failures) this.#onProblem(`skill-review: could not read ${folder}: ${errorText(error)}`)
+  }
+
+  #cannotWrite(name: string): (error: unknown) => void {
+    return (error) => {
+      this.#onProblem(`skill-review: could not write ${name}: ${errorText(error)}`)
+    }
+  }
+
+  #cannotLink(failures: readonly Failure[]): void {
+    for (const { folder, error } of failures) this.#onProblem(`skill-review: could not link skills into ${folder}: ${errorText(error)}`)
   }
 
   async skills(): Promise<SkillRow[]> {
@@ -239,31 +247,26 @@ export class Reviewer implements SkillReviewService {
   }
 
   #persist(name: string, value: unknown): Promise<void> {
-    return this.#serial(() =>
-      writeJson(this.#path(name), value).catch((error: unknown) => {
-        this.#onProblem(`skill-review: could not write ${name}: ${errorText(error)}`)
-        throw error
-      }),
-    )
+    return this.#serial(() => writeJson(this.#path(name), value))
   }
 
   #persistRegistry(): Promise<void> {
-    return saveRegistry(this.#path('provenance.json'), this.#registry)
+    return this.#serial(() => saveRegistry(this.#path('provenance.json'), this.#registry))
   }
 
   async #row(name: string, { occupied, unreadable }: Occupancy): Promise<SkillRow> {
     const entry = this.#registry[name]
     const lastChange = entry?.lastChange ?? (await this.#fileTime(name))
-    const blockedIn = [...occupied.filter((o) => o.skill === name).map((o) => o.folder), ...unreadable.map((u) => u.folder)]
-    return { name, owner: entry?.createdBy ?? 'user', autoUpdate: entry?.autoUpdate ?? false, lastChange, blockedIn }
+    const blockedIn = occupied.filter((o) => o.skill === name).map((o) => o.folder)
+    return { name, owner: entry?.createdBy ?? 'user', autoUpdate: entry?.autoUpdate ?? false, lastChange, blockedIn, unreadableIn: unreadable.map((u) => u.folder) }
   }
 
   #publish(): Promise<void> {
     return this.#serial(async () => {
       const { library, publishTo } = this.#settings
       const { unreadable, unwritable } = await publish(library, publishTo)
-      this.#report('read', unreadable)
-      this.#report('link skills into', unwritable)
+      this.#cannotRead(unreadable)
+      this.#cannotLink(unwritable)
     })
   }
 
@@ -449,7 +452,7 @@ export class Reviewer implements SkillReviewService {
         [skill]: { ...(previous ?? { createdBy: 'agent' as const, autoUpdate: true }), lastChange: { at, summary: view.title, session: job.session } },
       }
     }
-    if (applied.length > 0) await this.#persistRegistry()
+    if (applied.length > 0) await this.#persistRegistry().catch(this.#cannotWrite('provenance.json'))
     await this.#publish()
     const outcome = failure !== null ? { kind: 'failed' as const, skills: [] } : interruption !== null ? { kind: 'cancelled' as const, skills: [] } : outcomeOf(judgement)
     const entry: ReviewLogEntry = {
@@ -466,7 +469,7 @@ export class Reviewer implements SkillReviewService {
       ...(keptFiles.length > 0 ? { proposals } : {}),
     }
     this.#log = [...this.#log, entry].slice(-LOG_LIMIT)
-    await this.#persist('log.json', this.#log)
+    await this.#persist('log.json', this.#log).catch(this.#cannotWrite('log.json'))
     for (const listener of this.#listeners) listener(entry)
   }
 }
