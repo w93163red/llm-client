@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { PermissionOptionKind, SessionView, SlotEntryView } from '@mishu/protocol'
+import type { ConfigChoice, PermissionOptionKind, SessionView, SlotEntryView } from '@mishu/protocol'
 import type { Api } from '../api/client.ts'
 import { cx } from '../lib/cx.ts'
 import { defaultSession } from '../sessions/active.ts'
@@ -94,6 +94,11 @@ export function App({ api }: { api: Api }) {
   const stop = useCallback(() => {
     if (selectedId !== null) void api.cancel(selectedId).then(refresh)
   }, [api, refresh, selectedId])
+  const setConfig = useCallback(async (configId: string, value: ConfigChoice) => {
+    if (selectedId === null) return
+    await api.setConfig(selectedId, configId, value)
+    await refresh()
+  }, [api, refresh, selectedId])
   const answer = useCallback(async (requestId: string, kind: PermissionOptionKind) => {
     if (selectedId === null) return
     await api.answerPermission(selectedId, { requestId, kind })
@@ -144,6 +149,7 @@ export function App({ api }: { api: Api }) {
                 onOpenShells={() => { showTab('core/shells') }}
                 onSend={send}
                 onStop={stop}
+                onConfig={setConfig}
                 onAnswer={answer}
               />
             )}

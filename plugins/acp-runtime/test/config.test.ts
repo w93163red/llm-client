@@ -151,7 +151,7 @@ describe('settle', () => {
 
         const final = Object.fromEntries(settled.options.map((o) => [o.id, o.currentValue]))
         if (wantedModel in MODELS) expect(final['model']).toBe(wantedModel)
-        const offered = (MODELS[(final['model'] as keyof typeof MODELS | undefined) ?? 'fast'] ?? []).includes(wantedEffort)
+        const offered = (MODELS as Record<string, string[]>)[String(final['model'])]?.includes(wantedEffort) === true
         if (wantedModel in MODELS && offered) expect(final['effort']).toBe(wantedEffort)
         expect(new Set(agent.log).size).toBe(agent.log.length)
       }),

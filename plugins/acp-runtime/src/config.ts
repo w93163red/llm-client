@@ -30,8 +30,9 @@ export function fromAgent(raw: readonly SessionConfigOption[] | null | undefined
       ...(option.category ? { category: option.category } : {}),
       source: 'config-option' as const,
     }
-    if (option.type === 'select') out.push({ ...base, type: 'select', currentValue: option.currentValue, options: selectEntries(option.options) })
-    else if (option.type === 'boolean') out.push({ ...base, type: 'boolean', currentValue: option.currentValue })
+    const type: string = option.type
+    if (type === 'select' && option.type === 'select') out.push({ ...base, type: 'select', currentValue: option.currentValue, options: selectEntries(option.options) })
+    else if (type === 'boolean' && option.type === 'boolean') out.push({ ...base, type: 'boolean', currentValue: option.currentValue })
   }
   return out
 }

@@ -1,10 +1,10 @@
-import { ArrowUp, Plus, ShieldCheck } from 'lucide-react'
+import { ArrowUp, Plus } from 'lucide-react'
 import { useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import type { SessionView } from '@mishu/protocol'
-import { cx } from '../lib/cx.ts'
+import type { ConfigChoice, SessionView } from '@mishu/protocol'
 import { AGENT_NAMES } from '../sessions/agents.ts'
 import { AgentTile } from './AgentTile.tsx'
+import { ConfigChips } from './ConfigChips.tsx'
 import styles from './Composer.module.css'
 
 const RING = 2 * Math.PI * 5.25
@@ -35,14 +35,13 @@ export interface ComposerProps {
   running: boolean
   onSend: (text: string) => Promise<void>
   onStop: () => void
+  onConfig?: (configId: string, value: ConfigChoice) => Promise<void>
 }
 
-export function Composer({ session, usage, running, onSend, onStop }: ComposerProps) {
+export function Composer({ session, usage, running, onSend, onStop, onConfig }: ComposerProps) {
   const [text, setText] = useState('')
   const [failure, setFailure] = useState<string | null>(null)
   const meter = usage ?? session.usage ?? null
-  const model = session.config['model']
-  const effort = session.config['effort']
   const canSend = text.trim() !== ''
   const stopping = running && !canSend
 
@@ -86,18 +85,9 @@ export function Composer({ session, usage, running, onSend, onStop }: ComposerPr
           <AgentTile agent={session.agent} />
           {AGENT_NAMES[session.agent]}
         </span>
-        <span className={styles['chip']} title="Permission mode" data-testid="composer-mode">
-          <ShieldCheck />
-          {session.agentMode ?? 'Default permissions'}
-        </span>
         <span className={styles['spacer']} />
         {meter !== null && <ContextMeter used={meter.used} size={meter.size} />}
-        {model !== undefined && (
-          <span className={cx(styles['chip'], styles['model'])} title="Model and effort" data-testid="composer-model">
-            {model}
-            {effort !== undefined && <span className={styles['effort']}>{effort}</span>}
-          </span>
-        )}
+        <ConfigChips options={session.configOptions ?? []} onChange={onConfig} onFailure={setFailure} />
         <button
           type="button"
           className={styles['send']}
