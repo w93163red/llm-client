@@ -37,6 +37,7 @@ export interface SkillRow {
   readonly autoUpdate: boolean
   readonly lastChange: { readonly at: string; readonly summary: string; readonly session?: string } | null
   readonly blockedIn: readonly string[]
+  readonly unreadableIn: readonly string[]
 }
 
 export interface ReviewState {

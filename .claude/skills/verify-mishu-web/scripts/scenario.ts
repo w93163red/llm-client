@@ -20,6 +20,16 @@ export interface ScenarioContext {
 
 export type Scenario = (context: ScenarioContext) => Promise<void>
 
+export class StepFailed extends Error {}
+
+export const STEP_WAIT_MS = 4000
+
+export async function gate({ page, check }: Pick<ScenarioContext, 'page' | 'check'>, label: string, expression: string, timeoutMs = STEP_WAIT_MS): Promise<void> {
+  const ok = await page.waitFor(expression, timeoutMs).then(() => true, () => false)
+  check(label, ok, ok ? undefined : expression)
+  if (!ok) throw new StepFailed(label)
+}
+
 export const mockUrl = (base: string, query = '', hash = '') => `${base}?mock=1${query}${hash}`
 
 export const readRunInfo = (runDir: string): RunInfo => JSON.parse(readFileSync(join(runDir, 'run.json'), 'utf8')) as RunInfo

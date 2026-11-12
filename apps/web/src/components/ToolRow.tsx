@@ -1,6 +1,6 @@
 import { Brain, FilePenLine, FileText, Globe, PanelRight, Repeat, Search, Send, SquareTerminal, Trash2, Wrench, FolderInput } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import type { AgentId, ToolKind } from '@mishu/protocol'
 import { diffsOf, isBackgroundShell, isRunning, summarizeTool } from '../conversation/derive.ts'
 import type { ToolBlock } from '../conversation/reducer.ts'
@@ -10,10 +10,11 @@ import { delegationOf } from '../sessions/comms.ts'
 import { describeExit } from '../terminal/exit.ts'
 import { AgentTile } from './AgentTile.tsx'
 import { Disclosure } from './Disclosure.tsx'
-import { ToolTerminal } from './ToolTerminal.tsx'
 import { DiffCard } from './DiffCard.tsx'
 import { IconButton } from './IconButton.tsx'
 import styles from './ToolRow.module.css'
+
+const ToolTerminal = lazy(() => import('./ToolTerminal.tsx').then((loaded) => ({ default: loaded.ToolTerminal })))
 
 const ICONS: Record<ToolKind, LucideIcon> = {
   read: FileText,
@@ -110,7 +111,11 @@ export function ToolRow({ tool, child, waitingForApproval, now, onOpenShells }: 
       {diffs.map((diff) => (
         <DiffCard key={diff.path} diff={diff} />
       ))}
-      {hasTerminal && <ToolTerminal data={terminal.data} />}
+      {hasTerminal && (
+        <Suspense fallback={null}>
+          <ToolTerminal data={terminal.data} />
+        </Suspense>
+      )}
       {!hasTerminal && tool.output !== '' && !shortOutput && <pre className={styles['output']}>{tool.output}</pre>}
     </Disclosure>
   )
