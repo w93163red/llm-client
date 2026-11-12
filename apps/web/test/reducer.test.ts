@@ -87,6 +87,7 @@ describe('tool rows', () => {
       rawInput: { file_path: 'a.ts' },
       content: [],
       output: '84 lines',
+      terminal: null,
       durationMs: 31,
       startedAt: '2026-11-10T11:58:48.000Z',
     })

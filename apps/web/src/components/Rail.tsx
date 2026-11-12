@@ -14,7 +14,7 @@ function RailButton({ icon: Icon, label, active = false, testId, onClick }: { ic
   )
 }
 
-export function Rail({ theme, onCycleTheme, settingsOpen, onOpenSettings }: { theme: ThemePreference; onCycleTheme: () => void; settingsOpen: boolean; onOpenSettings: () => void }) {
+export function Rail({ theme, onCycleTheme, settingsOpen, onOpenSettings, terminalOpen, onToggleTerminal }: { theme: ThemePreference; onCycleTheme: () => void; settingsOpen: boolean; onOpenSettings: () => void; terminalOpen: boolean; onToggleTerminal: () => void }) {
   const ThemeIcon = THEME_ICONS[theme]
   return (
     <nav className={styles['rail']} aria-label="App">
@@ -22,7 +22,7 @@ export function Rail({ theme, onCycleTheme, settingsOpen, onOpenSettings }: { th
       <RailButton icon={Search} label="Search" />
       <RailButton icon={Puzzle} label="Plugins" />
       <div className={styles['sep']} />
-      <RailButton icon={SquareTerminal} label="Terminal" />
+      <RailButton icon={SquareTerminal} label="Terminal" active={terminalOpen} testId="rail-terminal" onClick={onToggleTerminal} />
       <div className={styles['spacer']} />
       <button
         type="button"
