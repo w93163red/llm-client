@@ -15,7 +15,7 @@ Next to the folder field of the New session screen, Browse lets the user choose 
 
 ## Driving it with drive.ts
 
-- Mock run: `node scripts/drive.ts "$RUN" folder-picker`. The mock server has no shell, so Browse opens the in-page browser on a fixed tree under `/Users/demo`. It checks light and dark, the hidden toggle, subfolders, up, home, choose, Cancel, Escape, focus return, recent chips and typing. Screenshots: `folder-picker/{light,dark}-welcome.png`, `-browser.png`, `dark-subfolder.png`, `typed.png`.
+- Mock run: `node scripts/drive.ts "$RUN" folder-picker`. The mock server has no shell, so Browse opens the in-page browser on a fixed tree under a demo home folder. It checks light and dark, the hidden toggle, subfolders, up, home, choose, Cancel, Escape, focus return, recent chips and typing. Screenshots: `folder-picker/{light,dark}-welcome.png`, `-browser.png`, `dark-subfolder.png`, `typed.png`.
 - Real run: `npm -w apps/web run build`, launch with `MISHU_VERIFY_MODE=real`, then `node scripts/drive.ts "$RUN" real-folder-picker`. It starts the real server behind the shell stand-in with a fixture HOME (`Documents`, `Projects/app`, `Projects/.git`, `.ssh`, `notes.txt`). With the stand-in answering the route it checks a chosen path, the typed start passed to the shell, a cancel, and a session started in the chosen folder. With the stand-in answering 501, and with the route unanswered, it checks that the in-page browser lists the real home with folders only, then hidden folders, subfolders, up, an empty folder, choose and Cancel, and that a file path is refused with no content in the answer.
 - The native panel itself is checked in the shell skill: `$S/drive.sh folder-dialog`.
 

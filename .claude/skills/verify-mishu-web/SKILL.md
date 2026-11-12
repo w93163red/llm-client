@@ -86,6 +86,14 @@ RUN_MOCK=<mock run dir> RUN_REAL=<real run dir> node .claude/skills/verify-mishu
 
 It applies one hand break at a time to the page, the rail or the server's manager, runs the scenario that guards it, restores the file in `finally`, and prints `RED`, `GREEN` or `MISSING`. It holds `.scratch/breaks.lock` (shared with the plugin-host and formal break scripts) and refuses to start on a dirty diff of the files it breaks. Expect every break caught; run `git status` afterwards. A break in the web source that an own-server scenario guards rebuilds `apps/web/dist` before the scenario and once more at the end. The run is long, so launch both runs first and expect the tool timeout to move it to the background.
 
+## Break each folder picker check once
+
+```bash
+RUN_MOCK=<mock run dir> RUN_REAL=<real run dir> node .claude/skills/verify-mishu-web/scripts/breaks-folders.ts [word...]
+```
+
+Same runner as the Plugins breaks. Each break names the test that guards it: the server listing test, the web unit test, a Go test of the shell route, or a scenario (`folder-picker` on the mock run, `real-folder-picker` on the real run). Web breaks that a real scenario guards rebuild `apps/web/dist` first, and a break that stops the web build is reported as not tested. A word that equals a guard (`apps/web/test/folder-picker.test.tsx`, `real-folder-picker`) selects every break for it.
+
 ## Cleanup
 
 ```bash

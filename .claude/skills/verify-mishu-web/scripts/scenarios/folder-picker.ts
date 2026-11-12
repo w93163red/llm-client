@@ -11,16 +11,21 @@ const entryNamed = (name: string) => `[...document.querySelectorAll("[data-testi
 
 export const run: Scenario = async ({ page, base, shot, check }) => {
   const step = { page, check }
+  let home = ''
+  let code = ''
   for (const theme of ['light', 'dark'] as const) {
     await page.goto(mockUrl(base, `&theme=${theme}`, '#/new'))
     await page.waitForSelector('[data-testid="new-session"]')
     await gate(step, `${theme}: the folder row has a Browse button next to the field`, 'document.querySelector("[data-testid=folder-browse]")?.textContent === "Browse"')
-    await gate(step, `${theme}: recent folders list the other folders of existing sessions, newest first`, '[...document.querySelectorAll("[data-testid=recent-folder]")].map((e) => e.getAttribute("title")).join() === "/Users/demo/code/docs-site,/Users/demo/code/infra"')
+    const current = await page.eval<string>(value(FOLDER))
+    code = current.slice(0, current.lastIndexOf('/'))
+    await gate(step, `${theme}: recent folders list the other folders of existing sessions, newest first`, `[...document.querySelectorAll("[data-testid=recent-folder]")].map((e) => e.getAttribute("title")).join() === ${JSON.stringify(`${code}/docs-site,${code}/infra`)}`)
     await shot(`${theme}-welcome`)
 
     await page.click('[data-testid="folder-browse"]')
     await page.waitForSelector(BROWSER)
-    await gate(step, `${theme}: with no shell the in-page browser opens at the home folder`, pathIs('/Users/demo'))
+    home = (await page.text(PATH)) ?? ''
+    check(`${theme}: with no shell the in-page browser opens at the home folder, which holds the code folder of the sessions`, home !== '' && code === `${home}/code`, { home, code })
     await gate(step, `${theme}: hidden folders are hidden by default`, `${ENTRIES}.join() === "code,Desktop,Documents,Downloads"`)
     await shot(`${theme}-browser`)
 
@@ -30,20 +35,20 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
     await gate(step, `${theme}: switching it off hides them again`, `${ENTRIES}.join() === "code,Desktop,Documents,Downloads"`)
 
     await page.eval(`${entryNamed('code')}.click()`)
-    await gate(step, `${theme}: a click opens a subfolder`, pathIs('/Users/demo/code'))
+    await gate(step, `${theme}: a click opens a subfolder`, pathIs(code))
     await page.eval(`${entryNamed('relay-sdk')}.click()`)
-    await gate(step, `${theme}: and a second subfolder`, pathIs('/Users/demo/code/relay-sdk'))
+    await gate(step, `${theme}: and a second subfolder`, pathIs(`${code}/relay-sdk`))
     await page.click('[data-testid="folder-up"]')
-    await gate(step, `${theme}: Up goes back to the parent`, pathIs('/Users/demo/code'))
+    await gate(step, `${theme}: Up goes back to the parent`, pathIs(code))
     await page.click('[data-testid="folder-home"]')
-    await gate(step, `${theme}: Home returns to the home folder`, pathIs('/Users/demo'))
+    await gate(step, `${theme}: Home returns to the home folder`, pathIs(home))
   }
 
   await page.eval(`${entryNamed('Documents')}.click()`)
   await gate(step, 'dark: a folder with its own subfolders lists them', `${ENTRIES}.join() === "Invoices,Taxes 2025"`)
   await shot('dark-subfolder')
   await page.click('[data-testid="folder-choose"]')
-  await gate(step, 'dark: Choose this folder closes the browser and puts the path in the field', `document.querySelector(${JSON.stringify(BROWSER)}) === null && ${value(FOLDER)} === "/Users/demo/Documents"`)
+  await gate(step, 'dark: Choose this folder closes the browser and puts the path in the field', `document.querySelector(${JSON.stringify(BROWSER)}) === null && ${value(FOLDER)} === ${JSON.stringify(`${home}/Documents`)}`)
 
   await page.replaceText(FOLDER, '/typed/by/hand')
   await page.click('[data-testid="folder-browse"]')
@@ -56,8 +61,8 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
   await gate(step, 'Escape closes the browser and leaves the field as it was', `document.querySelector(${JSON.stringify(BROWSER)}) === null && ${value(FOLDER)} === "/typed/by/hand"`)
   await gate(step, 'the focus returns to the Browse button', 'document.activeElement?.getAttribute("data-testid") === "folder-browse"')
 
-  await page.eval('[...document.querySelectorAll("[data-testid=recent-folder]")].find((e) => e.getAttribute("title") === "/Users/demo/code/docs-site").click()')
-  await gate(step, 'a recent folder fills the field on one click', `${value(FOLDER)} === "/Users/demo/code/docs-site"`)
+  await page.eval(`[...document.querySelectorAll("[data-testid=recent-folder]")].find((e) => e.getAttribute("title") === ${JSON.stringify(`${code}/docs-site`)}).click()`)
+  await gate(step, 'a recent folder fills the field on one click', `${value(FOLDER)} === ${JSON.stringify(`${code}/docs-site`)}`)
   await page.replaceText(FOLDER, '/another/typed/path')
   await gate(step, 'typing replaces the picked folder', `${value(FOLDER)} === "/another/typed/path"`)
   await shot('typed')
