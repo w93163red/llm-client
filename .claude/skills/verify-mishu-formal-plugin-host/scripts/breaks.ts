@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 interface Break {
@@ -112,6 +112,76 @@ const BREAKS: readonly Break[] = [
     property: 'gate',
   },
   {
+    name: 'a provider stops before its dependents',
+    file: HOST,
+    from: '    for (const dependent of dependents) await this.#stop(dependent)\n',
+    to: '',
+    property: 'dependency',
+  },
+  {
+    name: 'dependents count only plugins that use the provider directly',
+    file: HOST,
+    from: 'return providers.length > 0 && providers.every((provider) => gone.has(provider))',
+    to: 'return providers.length > 0 && providers.every((provider) => provider === target)',
+    property: 'outcome',
+  },
+  {
+    name: 'an essential plugin can be disabled',
+    file: HOST,
+    from: "if (entry.plugin.essential === true) throw new PluginOpError('essential'",
+    to: "if (entry.plugin.essential === undefined) throw new PluginOpError('essential'",
+    property: 'outcome',
+  },
+  {
+    name: 'a refused disable stops the dependents first',
+    file: HOST,
+    from: '    const dependents = this.#dependentsOf(entry)\n    if (dependents.length > 0 && options.cascade !== true) {',
+    to: '    const dependents = this.#dependentsOf(entry)\n    if (dependents.length > 0 && options.cascade !== true) {\n      for (const dependent of dependents) await this.#stop(dependent)',
+    property: 'outcome',
+  },
+  {
+    name: 'a failed attempt is never retired, so its fiber keeps acting',
+    file: HOST,
+    from: "    const fiber = this.#retire(entry)\n    // Cordis settles the dispose of a hung apply only when the apply itself ends.",
+    to: "    const fiber = entry.attempt?.fiber ?? null\n    // Cordis settles the dispose of a hung apply only when the apply itself ends.",
+    property: 'fibers',
+  },
+  {
+    name: 'one retired flag for the plugin, so a late call from an old attempt passes after a retry',
+    file: HOST,
+    from: '      if (attempt.retired) throw new Error(`plugin ${name} is no longer running`)',
+    to: '      if (entry.attempt === null) throw new Error(`plugin ${name} is no longer running`)',
+    property: 'fibers',
+  },
+  {
+    name: 'enable leaves the plugin starting',
+    file: HOST,
+    from: '    await this.#start(entry)\n    if (options.cascade === true && entry.status.state',
+    to: "    this.#set(entry, { name: entry.name, state: 'starting' })\n    if (options.cascade === true && entry.status.state",
+    property: 'settle',
+  },
+  {
+    name: 'a disable that cascades leaves the dependents active',
+    file: HOST,
+    from: "      this.#fail(dependent, { code: 'missing-service'",
+    to: "      if (dependent.name === '') this.#fail(dependent, { code: 'missing-service'",
+    property: 'settle',
+  },
+  {
+    name: 'a disable takes every active plugin down with it',
+    file: HOST,
+    from: '    const dependents = this.#dependentsOf(entry)\n    if (dependents.length > 0 && options.cascade',
+    to: "    const dependents = this.#started.filter((other) => other !== entry && other.status.state === 'active').reverse()\n    if (dependents.length > 0 && options.cascade",
+    property: 'quarantine',
+  },
+  {
+    name: 'the start of an apply is not bounded by the timeout',
+    file: HOST,
+    from: 'const outcome = await settle(fiber, this.#applyTimeoutMs)',
+    to: "const outcome: Settled = await Promise.resolve(fiber).then(() => ({ kind: 'ok' as const }), (error: unknown) => ({ kind: 'threw' as const, error }))",
+    property: 'drain',
+  },
+  {
     name: 'a write grant with a looser gate than its cap passes',
     file: 'packages/plugin-host/src/grants.ts',
     from: 'GATE_STRICTNESS[write.gate] >= GATE_STRICTNESS[cap.gate]',
@@ -137,30 +207,69 @@ const BREAKS: readonly Break[] = [
 const root = resolve(import.meta.dirname, '../../../..')
 const config = join(root, 'packages/plugin-host/test/formal/vitest.config.ts')
 const only = process.argv.slice(2)
-let caught = 0
 const selected = BREAKS.filter((b) => only.length === 0 || only.some((word) => b.name.includes(word) || b.property === word))
+const touched = [...new Set(BREAKS.map((b) => b.file))]
 
-for (const b of selected) {
-  const path = join(root, b.file)
-  const original = readFileSync(path, 'utf8')
-  if (original.split(b.from).length !== 2) {
-    process.stdout.write(`MISSING  ${b.name}: the text to break is not in ${b.file} exactly once\n`)
-    continue
-  }
-  let verdict: string
-  try {
-    writeFileSync(path, original.replace(b.from, b.to))
-    const run = spawnSync('npx', ['vitest', 'run', '--config', config, '-t', `^[^:]*${b.property}:`], { cwd: root, encoding: 'utf8' })
-    const output = `${run.stdout}${run.stderr}`
-    const red = run.status !== 0 && output.includes('Property failed')
-    const firstViolation = /Caused by: (?:Error|AssertionError): (.*)/.exec(output)?.[1] ?? ''
-    verdict = red ? `RED      ${b.name} -> ${b.property}: ${firstViolation}` : `GREEN    ${b.name} -> ${b.property} did not catch it`
-    if (red) caught += 1
-  } finally {
-    writeFileSync(path, original)
-  }
-  process.stdout.write(`${verdict}\n`)
+const lock = join(root, '.scratch/breaks.lock')
+const dirty = () => spawnSync('git', ['diff', '--quiet', '--', ...touched], { cwd: root }).status !== 0
+
+// Each break swaps a real source file, so two runs in one checkout would save each other's break as the original.
+mkdirSync(join(root, '.scratch'), { recursive: true })
+try {
+  mkdirSync(lock)
+} catch {
+  process.stderr.write(`another breaks run holds ${lock}; if none is running, remove that directory\n`)
+  process.exit(2)
 }
 
-process.stdout.write(`${String(caught)} of ${String(selected.length)} breaks caught\n`)
-process.exitCode = caught === selected.length ? 0 : 1
+let caught = 0
+let current: { path: string; original: string } | null = null
+const restore = () => {
+  if (current) writeFileSync(current.path, current.original)
+  current = null
+}
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.on(signal, () => {
+    restore()
+    rmSync(lock, { recursive: true, force: true })
+    process.exit(130)
+  })
+}
+
+try {
+  if (dirty()) {
+    process.stderr.write(`git diff shows uncommitted changes in ${touched.join(', ')}; commit or restore them first\n`)
+    process.exitCode = 2
+  } else {
+    for (const b of selected) {
+      const path = join(root, b.file)
+      const original = readFileSync(path, 'utf8')
+      if (original.split(b.from).length !== 2) {
+        process.stdout.write(`MISSING  ${b.name}: the text to break is not in ${b.file} exactly once\n`)
+        continue
+      }
+      let verdict: string
+      current = { path, original }
+      try {
+        writeFileSync(path, original.replace(b.from, b.to))
+        const run = spawnSync('npx', ['vitest', 'run', '--config', config, '-t', `^[^:]*${b.property}:`], { cwd: root, encoding: 'utf8' })
+        const output = `${run.stdout}${run.stderr}`
+        const red = run.status !== 0 && output.includes('Property failed')
+        const firstViolation = /Caused by: (?:Error|AssertionError): (.*)/.exec(output)?.[1] ?? ''
+        verdict = red ? `RED      ${b.name} -> ${b.property}: ${firstViolation}` : `GREEN    ${b.name} -> ${b.property} did not catch it`
+        if (red) caught += 1
+      } finally {
+        restore()
+      }
+      process.stdout.write(`${verdict}\n`)
+    }
+    process.stdout.write(`${String(caught)} of ${String(selected.length)} breaks caught\n`)
+    process.exitCode = caught === selected.length ? 0 : 1
+    if (dirty()) {
+      process.stdout.write(`a break was left behind: git diff -- ${touched.join(' ')}\n`)
+      process.exitCode = 1
+    }
+  }
+} finally {
+  rmSync(lock, { recursive: true, force: true })
+}
