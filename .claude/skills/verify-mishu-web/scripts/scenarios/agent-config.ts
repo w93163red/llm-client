@@ -18,6 +18,31 @@ async function ask(page: Page, text: string): Promise<string> {
   return (await page.texts('[data-testid="assistant-text"]')).at(-1) ?? ''
 }
 
+const isOn = (page: Page, id: string) => page.eval<boolean>(`document.querySelector(${JSON.stringify(chip(id))}).getAttribute('aria-checked') === 'true'`)
+
+// The server keeps the last confirmed choices of each agent for the whole launch, so a second run would
+// start from the first run's choices. Setting the baseline through the chips makes the run repeatable.
+// Choosing the value a chip already shows saves nothing, so each effort is set to Low first.
+async function resetDefaults(page: Page, base: string, workspace: string): Promise<void> {
+  const open = async (agent: string) => {
+    await page.goto(`${base}?theme=light#/new`)
+    await startSessionFromWelcome({ page, message: 'settings', folder: workspace, agent })
+    await page.waitFor('document.querySelector("[data-testid=assistant-text]")?.textContent.startsWith("settings:")', 15000)
+  }
+  await open('fake')
+  await choose(page, 'model', 'fake-smart', 'fake-smart')
+  if (await isOn(page, 'fast')) {
+    await page.click(chip('fast'))
+    await page.waitFor(`document.querySelector(${JSON.stringify(chip('fast'))}).getAttribute('aria-checked') === 'false'`, 10000)
+  }
+  await choose(page, 'model', 'fake-fast', 'fake-fast')
+  await choose(page, 'thinking_level', 'low', 'Low')
+  await choose(page, 'thinking_level', 'medium', 'Medium')
+  await open('codex')
+  await choose(page, 'reasoning_effort', 'low', 'Low')
+  await choose(page, 'reasoning_effort', 'medium', 'Medium')
+}
+
 const chipLabels = (page: Page, ids: string[]) => page.eval<string[]>(`${JSON.stringify(ids)}.map((id) => document.querySelector('[data-testid="config-chip-' + id + '"]')?.textContent.trim() ?? null)`)
 
 export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
@@ -26,6 +51,9 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   const codexIsFake = await page.eval<boolean>('fetch("/api/agents").then((r) => r.json()).then((b) => b.agents.find((a) => a.id === "codex")?.env?.MISHU_FAKE_PROFILE === "codex")')
   if (!codexIsFake) throw new Error('agent-config needs the fake Codex profile: launch with MISHU_DEV_FAKE_CODEX=1')
 
+  await resetDefaults(page, base, info.workspace)
+
+  await page.goto(`${base}?theme=light#/new`)
   await startSessionFromWelcome({ page, message: 'settings', folder: info.workspace, agent: 'fake' })
   await page.waitFor('document.querySelector("[data-testid=assistant-text]")?.textContent.startsWith("settings:")', 15000)
   await page.waitFor('document.querySelector("[data-testid=working-row]") === null')
