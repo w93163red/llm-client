@@ -197,6 +197,9 @@ function SkillTable({ skills, focus, toggle, now }: { skills: readonly SkillRow[
             <div key={skill.name} role="row" className={styles['rowGroup']} data-testid="skill-row" data-skill={skill.name} data-focused={skill.name === focus}>
               <div role="cell" ref={skill.name === focus ? focused : undefined} className={styles['td']}>
                 <span className={styles['mono']}>{skill.name}</span>
+                {skill.blockedIn.map((folder) => (
+                  <div key={folder} className={cx(styles['when'], styles['path'])} data-testid="skill-blocked">Not loaded from {folder}: a skill of yours has this name.</div>
+                ))}
               </div>
               <div role="cell" className={styles['td']}>
                 <span className={cx(styles['tag'], skill.owner === 'agent' ? styles['tagNeutral'] : styles['tagOutline'])}>{skill.owner === 'agent' ? 'Agent' : 'You'}</span>
@@ -293,6 +296,13 @@ export function SkillsSettings({ entry, focusSkill }: SectionProps) {
             </Row>
             <Row stack title="Skill library" hint="Reviews write only to this folder.">
               <div className={styles['path']} data-testid="library-path">{settings.library}</div>
+            </Row>
+            <Row stack title="Loaded by agents from" hint="Each library skill is linked into these folders, which Claude Code and Codex read when a session starts. A skill of yours with the same name stays where it is.">
+              {settings.publishTo.length === 0 ? (
+                <div className={styles['muted']}>No folders. Agents do not see the library.</div>
+              ) : (
+                settings.publishTo.map((folder) => <div key={folder} className={styles['path']} data-testid="publish-path">{folder}</div>)
+              )}
             </Row>
             <div className={cx(styles['row'], styles['stack'])}>
               <PromptRow prompt={settings.prompt} save={(prompt) => { update({ prompt }) }} />
