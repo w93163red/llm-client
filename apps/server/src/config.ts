@@ -6,9 +6,10 @@ export interface ServerConfig {
   readonly host: string
   readonly port: number
   readonly webDir: string | undefined
+  readonly safeMode: boolean
 }
 
-export function resolveConfig(env: NodeJS.ProcessEnv, home: string = homedir()): ServerConfig {
+export function resolveConfig(env: NodeJS.ProcessEnv, home: string = homedir(), argv: readonly string[] = []): ServerConfig {
   const rawPort = env['MISHU_PORT']
   const port = rawPort === undefined || rawPort === '' ? 4317 : Number(rawPort)
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error(`MISHU_PORT must be an integer from 0 to 65535, got "${rawPort ?? ''}"`)
@@ -17,5 +18,6 @@ export function resolveConfig(env: NodeJS.ProcessEnv, home: string = homedir()):
     host: env['MISHU_HOST'] || '127.0.0.1',
     port,
     webDir: env['MISHU_WEB_DIR'] || undefined,
+    safeMode: env['MISHU_SAFE_MODE'] === '1' || argv.includes('--safe-mode'),
   }
 }

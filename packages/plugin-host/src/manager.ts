@@ -1,17 +1,21 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { PluginsFile } from '@mishu/protocol'
-import type { Grants, PluginsFile as PluginsFileData, PluginsResponse, PluginView } from '@mishu/protocol'
+import { messageOf, PluginsFile } from '@mishu/protocol'
+import type { CrashLoop, Grants, PluginsFile as PluginsFileData, PluginsResponse, PluginView } from '@mishu/protocol'
 import { failingPlugin, localPlugin } from './folder.ts'
 import { PluginHost, PluginOpError } from './host.ts'
-import type { BootReport, BuiltinPlugin, BuiltinRegistry, StopOptions } from './host.ts'
+import type { BootReport, BuiltinPlugin, BuiltinRegistry, StartOptions, StopOptions } from './host.ts'
 import { readPluginManifest } from './manifest.ts'
 
 export interface PluginManagerOptions {
   readonly dataDir: string
   readonly builtins: BuiltinRegistry
   readonly applyTimeoutMs?: number
+  readonly safeMode?: boolean
+  readonly crashLoop?: CrashLoop
 }
+
+type Confirmations = Pick<StartOptions, 'cascade' | 'confirmHung'>
 
 interface Local {
   readonly name: string
@@ -30,7 +34,7 @@ async function readStored(path: string): Promise<Stored> {
     text = await readFile(path, 'utf8')
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return { kind: 'ok', file: { version: 1, disabled: [], local: [] } }
-    return { kind: 'unreadable', message: error instanceof Error ? error.message : String(error) }
+    return { kind: 'unreadable', message: messageOf(error) }
   }
   let json: unknown
   try {
@@ -62,6 +66,8 @@ export class PluginManager {
   readonly #warnings: string[]
   readonly #builtinNames: ReadonlySet<string>
   readonly #configError: string | undefined
+  readonly #crashLoop: CrashLoop | undefined
+  readonly #listeners = new Set<() => void>()
 
   private constructor(args: {
     file: string
@@ -72,6 +78,7 @@ export class PluginManager {
     warnings: string[]
     builtinNames: ReadonlySet<string>
     configError: string | undefined
+    crashLoop: CrashLoop | undefined
   }) {
     this.host = args.host
     this.#file = args.file
@@ -80,7 +87,9 @@ export class PluginManager {
     this.#warnings = args.warnings
     this.#builtinNames = args.builtinNames
     this.#configError = args.configError
+    this.#crashLoop = args.crashLoop
     for (const local of args.locals) this.#locals.set(local.name, local)
+    this.host.subscribe(() => { this.#notify() })
   }
 
   static async open(options: PluginManagerOptions): Promise<PluginManager> {
@@ -104,6 +113,7 @@ export class PluginManager {
       builtins: registry,
       disabled: saved.disabled,
       configUnreadable: stored.kind === 'unreadable',
+      ...(options.safeMode === undefined ? {} : { safeMode: options.safeMode }),
       ...(options.applyTimeoutMs === undefined ? {} : { applyTimeoutMs: options.applyTimeoutMs }),
     })
     return new PluginManager({
@@ -115,6 +125,7 @@ export class PluginManager {
       warnings,
       builtinNames: new Set(Object.keys(options.builtins)),
       configError: stored.kind === 'unreadable' ? stored.message : undefined,
+      crashLoop: options.crashLoop,
     })
   }
 
@@ -124,6 +135,19 @@ export class PluginManager {
 
   dispose(): Promise<void> {
     return this.host.dispose()
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.#listeners.add(listener)
+    return () => {
+      this.#listeners.delete(listener)
+    }
+  }
+
+  setSafeMode(on: boolean): Promise<void> {
+    return this.#changing(async () => {
+      await (on ? this.host.enterSafeMode() : this.host.leaveSafeMode())
+    })
   }
 
   list(): PluginsResponse {
@@ -143,60 +167,94 @@ export class PluginManager {
         provides: [...info.provides],
         injects: [...info.injects],
         dependents: [...info.dependents],
+        hungAttempts: info.hungAttempts,
         ...(local?.grants ? { grants: local.grants } : {}),
       }
     })
-    return { plugins, ...(this.#configError === undefined ? {} : { configError: this.#configError }), warnings: [...this.#warnings] }
-  }
-
-  async enable(name: string, options: StopOptions = {}): Promise<PluginView> {
-    this.#writable()
-    await this.host.enable(name, { ...options, ...(await this.#rereadLocal(name)) })
-    this.#denied.delete(name)
-    await this.#save()
-    return this.#view(name)
-  }
-
-  async disable(name: string, options: StopOptions = {}): Promise<PluginView> {
-    this.#writable()
-    await this.host.disable(name, options)
-    this.#denied.add(name)
-    await this.#save()
-    return this.#view(name)
-  }
-
-  async retry(name: string, options: StopOptions = {}): Promise<PluginView> {
-    this.#writable()
-    await this.host.retry(name, { ...options, ...(await this.#rereadLocal(name)) })
-    return this.#view(name)
-  }
-
-  async add(path: string): Promise<PluginView> {
-    this.#writable()
-    const dir = resolve(path)
-    const read = await readFolderManifest(dir, this.#caps)
-    if (read.kind === 'bad') throw new PluginOpError('invalid-folder', read.message)
-    const taken = this.#locals.get(read.name)
-    if (taken || this.#builtinNames.has(read.name)) {
-      throw new PluginOpError('duplicate-name', taken ? `${read.name} is already added from ${taken.path}` : `${read.name} is the name of a built-in plugin`)
+    return {
+      plugins,
+      safeMode: this.host.safeMode,
+      ...(this.#crashLoop === undefined || this.host.safeMode ? {} : { crashLoop: this.#crashLoop }),
+      ...(this.#configError === undefined ? {} : { configError: this.#configError }),
+      warnings: [...this.#warnings],
     }
-    await this.host.add(read.name, read.plugin)
-    this.#locals.set(read.name, { name: read.name, path: dir, addedAt: new Date().toISOString(), ...(read.grants ? { grants: read.grants } : {}) })
-    this.#denied.delete(read.name)
-    await this.#save()
-    return this.#view(read.name)
   }
 
-  async remove(name: string, options: StopOptions = {}): Promise<void> {
-    this.#writable()
-    if (!this.#locals.has(name)) {
-      if (this.host.status(name) === undefined) throw new PluginOpError('unknown-plugin', `no plugin named ${name}`)
-      throw new PluginOpError('not-removable', `${name} is built in and cannot be removed; disable it instead`)
+  enable(name: string, options: Confirmations = {}): Promise<PluginView> {
+    return this.#changing(async () => {
+      this.#writable()
+      await this.host.enable(name, { ...options, ...(await this.#rereadLocal(name)) })
+      this.#denied.delete(name)
+      await this.#save()
+      return this.#view(name)
+    })
+  }
+
+  disable(name: string, options: StopOptions = {}): Promise<PluginView> {
+    return this.#changing(async () => {
+      this.#writable()
+      await this.host.disable(name, options)
+      this.#denied.add(name)
+      await this.#save()
+      return this.#view(name)
+    })
+  }
+
+  retry(name: string, options: Confirmations = {}): Promise<PluginView> {
+    return this.#changing(async () => {
+      this.#writable()
+      await this.host.retry(name, { ...options, ...(await this.#rereadLocal(name)) })
+      return this.#view(name)
+    })
+  }
+
+  add(path: string): Promise<PluginView> {
+    return this.#changing(async () => {
+      this.#writable()
+      const dir = resolve(path)
+      const read = await readFolderManifest(dir, this.#caps)
+      if (read.kind === 'bad') throw new PluginOpError('invalid-folder', read.message)
+      const taken = this.#locals.get(read.name)
+      if (taken || this.#builtinNames.has(read.name)) {
+        throw new PluginOpError('duplicate-name', taken ? `${read.name} is already added from ${taken.path}` : `${read.name} is the name of a built-in plugin`)
+      }
+      this.#locals.set(read.name, { name: read.name, path: dir, addedAt: new Date().toISOString(), ...(read.grants ? { grants: read.grants } : {}) })
+      try {
+        await this.host.add(read.name, read.plugin)
+      } catch (error) {
+        this.#locals.delete(read.name)
+        throw error
+      }
+      this.#denied.delete(read.name)
+      await this.#save()
+      return this.#view(read.name)
+    })
+  }
+
+  remove(name: string, options: StopOptions = {}): Promise<void> {
+    return this.#changing(async () => {
+      this.#writable()
+      if (!this.#locals.has(name)) {
+        if (this.host.status(name) === undefined) throw new PluginOpError('unknown-plugin', `no plugin named ${name}`)
+        throw new PluginOpError('not-removable', `${name} is built in and cannot be removed; disable it instead`)
+      }
+      await this.host.remove(name, options)
+      this.#locals.delete(name)
+      this.#denied.delete(name)
+      await this.#save()
+    })
+  }
+
+  async #changing<T>(task: () => Promise<T>): Promise<T> {
+    try {
+      return await task()
+    } finally {
+      this.#notify()
     }
-    await this.host.remove(name, options)
-    this.#locals.delete(name)
-    this.#denied.delete(name)
-    await this.#save()
+  }
+
+  #notify(): void {
+    for (const listener of this.#listeners) listener()
   }
 
   #writable(): void {

@@ -8,5 +8,10 @@ export function mockRequested(search: string, env: string | undefined): boolean 
 
 export function selectApi(): Api {
   const mock = mockRequested(window.location.search, import.meta.env['VITE_MOCK'] as string | undefined)
-  return mock ? createMockApi() : createHttpApi()
+  if (!mock) return createHttpApi()
+  const query = new URLSearchParams(window.location.search)
+  return createMockApi(undefined, {
+    safeMode: query.get('safeMode') === '1',
+    ...(query.get('crashLoop') === '1' ? { crashLoop: { count: 3, windowSeconds: 300 } } : {}),
+  })
 }

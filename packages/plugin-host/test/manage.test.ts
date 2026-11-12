@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineService, PluginHost } from '@mishu/plugin-host'
 import type { BuiltinRegistry, PluginHostOptions, PluginStatus } from '@mishu/plugin-host'
-import { isBox, rejection } from './helpers.ts'
+import { counted, isBox, rejection } from './helpers.ts'
 
 const Alpha = defineService('alpha', isBox)
 const Beta = defineService('beta', isBox)
@@ -58,13 +58,14 @@ function chain(log: string[] = []): BuiltinRegistry {
 
 describe('disable and enable', () => {
   it('disable takes a plugin out of the slots and services, and enable brings it back', async () => {
-    const host = hostWith({ ...chain(), tail: { apply(ctx) { ctx.contribute('panel.tab', { id: 'tail', payload: { label: 'Tail' } }) } } })
+    const tail = counted({ apply(ctx) { ctx.contribute('panel.tab', { id: 'tail', payload: { label: 'Tail' } }) } })
+    const host = hostWith({ ...chain(), tail: tail.plugin })
     await host.boot()
     expect(await host.disable('tail')).toEqual({ name: 'tail', state: 'disabled', reason: 'user' })
     expect(host.slots.list('panel.tab').map((tab) => tab.id)).toEqual(['leaf'])
     expect(await host.enable('tail')).toEqual({ name: 'tail', state: 'active' })
     expect(host.slots.list('panel.tab').map((tab) => tab.id)).toEqual(['leaf', 'tail'])
-    expect(host.liveFibers('tail')).toBe(1)
+    expect(tail.live()).toBe(1)
   })
 
   it('refuses to disable an essential plugin', async () => {
@@ -93,7 +94,7 @@ describe('dependents', () => {
     const error = await rejection(host.disable('base'))
     expect([error.code, error.dependents, error.message]).toEqual(['has-dependents', ['leaf', 'mid'], 'base is needed by leaf, mid'])
     expect(states(host)).toEqual({ base: 'active', mid: 'active', leaf: 'active' })
-    expect(host.describe('base')?.dependents).toEqual(['leaf', 'mid'])
+    expect(host.list().find((info) => info.name === 'base')?.dependents).toEqual(['leaf', 'mid'])
   })
 
   it('a cascade stops the dependents first and leaves them failed with the reason', async () => {
@@ -156,8 +157,9 @@ describe('dependents', () => {
       user: { inject: [Alpha], apply: (ctx) => { ctx.use(Alpha) } },
     })
     await host.boot()
-    expect(host.describe('idle')?.dependents).toEqual([])
-    expect(host.describe('real')?.dependents).toEqual(['user'])
+    const dependents = (name: string) => host.list().find((info) => info.name === name)?.dependents
+    expect(dependents('idle')).toEqual([])
+    expect(dependents('real')).toEqual(['user'])
     expect(await host.disable('idle')).toEqual({ name: 'idle', state: 'disabled', reason: 'user' })
   })
 })
@@ -167,10 +169,11 @@ describe('retry', () => {
     const host = hostWith({ flaky: { apply() { throw new Error('first try fails') } } })
     await host.boot()
     expect(host.status('flaky')).toEqual({ name: 'flaky', state: 'failed', error: { code: 'apply-failed', message: 'first try fails' } })
-    const fixed = await host.retry('flaky', { plugin: { apply(ctx) { ctx.contribute('panel.tab', { id: 'ok', payload: { label: 'Ok' } }) } } })
+    const fix = counted({ apply(ctx) { ctx.contribute('panel.tab', { id: 'ok', payload: { label: 'Ok' } }) } })
+    const fixed = await host.retry('flaky', { plugin: fix.plugin })
     expect(fixed).toEqual({ name: 'flaky', state: 'active' })
     expect(host.slots.list('panel.tab').map((tab) => tab.id)).toEqual(['ok'])
-    expect(host.liveFibers('flaky')).toBe(1)
+    expect(fix.live()).toBe(1)
   })
 
   it('a late provide from the hung first attempt is refused after the retry', async () => {
@@ -178,8 +181,7 @@ describe('retry', () => {
     const hung = new Promise<void>((resolve) => { release = resolve })
     let attempts = 0
     let late = 'not run'
-    const host = hostWith({
-      slow: {
+    const slow = counted({
         provides: [Alpha],
         async apply(ctx) {
           attempts += 1
@@ -195,17 +197,17 @@ describe('retry', () => {
           }
           ctx.provide(Alpha, { n: 2 })
         },
-      },
     })
+    const host = hostWith({ slow: slow.plugin })
     await host.boot()
     expect(host.status('slow')).toEqual({ name: 'slow', state: 'failed', error: { code: 'apply-timeout', message: 'apply did not finish within 40 ms' } })
-    expect(host.liveFibers('slow')).toBe(0)
-    expect(await host.retry('slow')).toEqual({ name: 'slow', state: 'active' })
+    expect(slow.live()).toBe(0)
+    expect(await host.retry('slow', { confirmHung: true })).toEqual({ name: 'slow', state: 'active' })
     release()
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(late).toBe('plugin slow is no longer running')
     expect(host.service(Alpha)?.n).toBe(2)
-    expect(host.liveFibers('slow')).toBe(1)
+    expect(slow.live()).toBe(1)
   })
 
   it('a hung retry does not block a later operation on another plugin', async () => {
@@ -288,5 +290,124 @@ describe('boot choices', () => {
     await host.disable('one')
     await host.enable('one')
     expect(seen).toEqual(['one:starting', 'one:active', 'one:stopping', 'one:disabled', 'one:starting', 'one:active'])
+  })
+})
+
+describe('a retry while the earlier start still hangs', () => {
+  const hangingOnce = () => {
+    let starts = 0
+    let release: () => void = () => {}
+    const hung = new Promise<void>((resolve) => { release = resolve })
+    return {
+      starts: () => starts,
+      release: () => { release() },
+      plugin: {
+        async apply() {
+          starts += 1
+          if (starts === 1) await hung
+        },
+      },
+    }
+  }
+  const hungHost = (hangs: ReturnType<typeof hangingOnce>) => hostWith({ stuck: hangs.plugin })
+
+  it('reports the unfinished start and refuses a retry that is not confirmed', async () => {
+    const hangs = hangingOnce()
+    const host = hungHost(hangs)
+    await host.boot()
+    expect(host.list()[0]?.hungAttempts).toBe(1)
+    const refused = await rejection(host.retry('stuck'))
+    expect(refused.code).toBe('hung-attempt')
+    expect(refused.message).toBe('an earlier start of stuck never finished and may still hold ports or files; starting it again runs a second copy next to it')
+    expect(hangs.starts()).toBe(1)
+    expect(host.status('stuck')?.state).toBe('failed')
+  })
+
+  it('starts a second copy once confirmed, and stops counting the first when it ends', async () => {
+    const hangs = hangingOnce()
+    const host = hungHost(hangs)
+    await host.boot()
+    expect(await host.retry('stuck', { confirmHung: true })).toEqual({ name: 'stuck', state: 'active' })
+    expect(hangs.starts()).toBe(2)
+    expect(host.list()[0]?.hungAttempts).toBe(1)
+    hangs.release()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(host.list()[0]?.hungAttempts).toBe(0)
+  })
+
+  it('asks again on enable after a disable, and a settled start needs no confirmation', async () => {
+    const hangs = hangingOnce()
+    const host = hungHost(hangs)
+    await host.boot()
+    await host.disable('stuck')
+    expect((await rejection(host.enable('stuck'))).code).toBe('hung-attempt')
+    hangs.release()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(await host.enable('stuck')).toEqual({ name: 'stuck', state: 'active' })
+  })
+
+  it('does not restart a dependent whose own earlier start still hangs when its provider comes back', async () => {
+    let starts = 0
+    const host = hostWith({
+      base: { provides: [Alpha], apply(ctx) { ctx.provide(Alpha, { n: 1 }) } },
+      user: { inject: [Alpha], async apply() { starts += 1; if (starts === 1) await new Promise<void>(() => {}) } },
+    })
+    await host.boot()
+    await host.disable('base')
+    expect((await host.retry('user', { confirmHung: true })).state).toBe('failed')
+    expect(host.status('user')).toMatchObject({ error: { code: 'missing-service' } })
+    await host.enable('base', { cascade: true })
+    expect(starts).toBe(1)
+    expect(host.status('user')).toMatchObject({ state: 'failed', error: { code: 'missing-service' } })
+  })
+})
+
+describe('safe mode at run time', () => {
+  it('stops every non-core plugin, latest first, without failing any of them, and refuses enable', async () => {
+    const log: string[] = []
+    const host = hostWith({ core: { essential: true, apply() {} }, ...chain(log) })
+    await host.boot()
+    log.length = 0
+    await host.enterSafeMode()
+    expect(host.safeMode).toBe(true)
+    expect(log).toEqual(['leaf down', 'mid down', 'base down'])
+    expect(states(host)).toEqual({ core: 'active', base: 'disabled', mid: 'disabled', leaf: 'disabled' })
+    expect(host.status('mid')).toEqual({ name: 'mid', state: 'disabled', reason: 'safe-mode' })
+    expect((await rejection(host.enable('base'))).code).toBe('safe-mode')
+    expect(host.slots.list('panel.tab')).toEqual([])
+  })
+
+  it('leaving starts what safe mode stopped, in dependency order, and leaves what the user turned off', async () => {
+    const log: string[] = []
+    const host = hostWith({ ...chain(log), off: { apply() {} } })
+    await host.boot()
+    await host.disable('off')
+    await host.enterSafeMode()
+    log.length = 0
+    await host.leaveSafeMode()
+    expect(host.safeMode).toBe(false)
+    expect(log).toEqual(['base up', 'mid up', 'leaf up'])
+    expect(states(host)).toEqual({ base: 'active', mid: 'active', leaf: 'active', off: 'disabled' })
+    expect(host.status('off')).toEqual({ name: 'off', state: 'disabled', reason: 'user' })
+  })
+
+  it('a plugin that had failed is disabled by safe mode and tried again when it ends', async () => {
+    let fails = true
+    const host = hostWith({ flaky: { apply() { if (fails) throw new Error('boom') } } })
+    await host.boot()
+    await host.enterSafeMode()
+    expect(host.status('flaky')).toEqual({ name: 'flaky', state: 'disabled', reason: 'safe-mode' })
+    fails = false
+    await host.leaveSafeMode()
+    expect(host.status('flaky')).toEqual({ name: 'flaky', state: 'active' })
+  })
+
+  it('a host that booted in safe mode can leave it, and a user-disabled plugin keeps its own reason', async () => {
+    const host = hostWith({ one: { apply() {} }, two: { apply() {} } }, { safeMode: true, disabled: ['two'] })
+    await host.boot()
+    expect(host.status('one')).toEqual({ name: 'one', state: 'disabled', reason: 'safe-mode' })
+    expect(host.status('two')).toEqual({ name: 'two', state: 'disabled', reason: 'user' })
+    await host.leaveSafeMode()
+    expect(states(host)).toEqual({ one: 'active', two: 'disabled' })
   })
 })

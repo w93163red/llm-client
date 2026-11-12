@@ -1,9 +1,7 @@
-import { spawn } from 'node:child_process'
-import type { ChildProcess } from 'node:child_process'
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { join, resolve } from 'node:path'
-import { reserveFreePort } from '../../../../scripts/verify/ports.ts'
+import { VerifyServer } from '../../../../scripts/verify/server.ts'
 
 const [runDir, ...wanted] = process.argv.slice(2)
 if (runDir === undefined || wanted.length === 0) {
@@ -39,61 +37,6 @@ interface Plugin {
   readonly dependents: readonly string[]
 }
 
-class Server {
-  #child: ChildProcess | null = null
-  #port = 0
-
-  readonly dataDir: string
-  readonly log: string
-
-  constructor(dataDir: string, log: string) {
-    this.dataDir = dataDir
-    this.log = log
-    mkdirSync(join(log, '..'), { recursive: true })
-  }
-
-  async start(): Promise<void> {
-    this.#port = await reserveFreePort()
-    const child = spawn('node', ['apps/server/src/main.ts'], {
-      cwd: repo,
-      env: { ...process.env, MISHU_DEV_FAKE_AGENT: '1', MISHU_DATA_DIR: this.dataDir, MISHU_PORT: String(this.#port) },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    })
-    this.#child = child
-    child.stdout.on('data', (chunk: Buffer) => { appendFileSync(this.log, chunk) })
-    child.stderr.on('data', (chunk: Buffer) => { appendFileSync(this.log, chunk) })
-    writeFileSync(join(root, `manager-server-${String(child.pid)}.pid`), `${String(child.pid)}\n`)
-    for (let attempt = 0; attempt < 100; attempt++) {
-      if (child.exitCode !== null) throw new Error(`the server exited with ${String(child.exitCode)}; see ${this.log}`)
-      try {
-        if ((await fetch(`${this.url}/api/agents`)).ok) return
-      } catch {
-        await new Promise((done) => setTimeout(done, 100))
-      }
-    }
-    throw new Error(`the server did not answer; see ${this.log}`)
-  }
-
-  get url(): string {
-    return `http://127.0.0.1:${String(this.#port)}`
-  }
-
-  get port(): number {
-    return this.#port
-  }
-
-  async stop(): Promise<void> {
-    const child = this.#child
-    this.#child = null
-    if (child === null || child.exitCode !== null) return
-    const exited = new Promise<void>((done) => child.once('exit', () => { done() }))
-    child.kill('SIGTERM')
-    const timer = setTimeout(() => child.kill('SIGKILL'), 10_000)
-    await exited
-    clearTimeout(timer)
-  }
-}
-
 class Scenario {
   failed = 0
   readonly #dir: string
@@ -115,7 +58,7 @@ class Scenario {
     if (!ok) this.failed += 1
   }
 
-  async call(server: Server, method: string, path: string, body?: unknown): Promise<Reply> {
+  async call(server: VerifyServer, method: string, path: string, body?: unknown): Promise<Reply> {
     this.#requests += 1
     const stem = join(this.#dir, `${String(this.#requests).padStart(2, '0')}-${method}-${path.replace(/[^A-Za-z0-9]+/g, '-')}`)
     writeFileSync(`${stem}.request.txt`, `${method} ${server.url}${path}\n${body === undefined ? '' : JSON.stringify(body)}\n`)
@@ -129,16 +72,16 @@ class Scenario {
     return { status: response.status, body: text === '' ? null : (JSON.parse(text) as Json) }
   }
 
-  async plugins(server: Server): Promise<Plugin[]> {
+  async plugins(server: VerifyServer): Promise<Plugin[]> {
     const reply = await this.call(server, 'GET', '/api/plugins')
     return field(reply, 'plugins') as unknown as Plugin[]
   }
 
-  async plugin(server: Server, name: string): Promise<Plugin | undefined> {
+  async plugin(server: VerifyServer, name: string): Promise<Plugin | undefined> {
     return (await this.plugins(server)).find((p) => p.name === name)
   }
 
-  async tabs(server: Server): Promise<string[]> {
+  async tabs(server: VerifyServer): Promise<string[]> {
     const reply = await this.call(server, 'GET', '/api/slots/panel.tab')
     return (field(reply, 'entries') as unknown as { plugin: string; id: string }[]).map((e) => `${e.plugin}/${e.id}`)
   }
@@ -151,9 +94,9 @@ const dataDir = (name: string, suffix = '') => {
   return dir
 }
 
-async function withServer(name: string, body: (s: Scenario, server: Server) => Promise<void>): Promise<number> {
+async function withServer(name: string, body: (s: Scenario, server: VerifyServer) => Promise<void>): Promise<number> {
   const s = new Scenario(name)
-  const server = new Server(dataDir(name), join(root, name, 'server.log'))
+  const server = new VerifyServer({ repo, dataDir: dataDir(name), log: join(root, name, 'server.log'), pidFile: join(root, `manager-server-${name}.pid`) })
   try {
     await server.start()
     await body(s, server)
@@ -165,7 +108,7 @@ async function withServer(name: string, body: (s: Scenario, server: Server) => P
   return s.failed
 }
 
-const savedLocals = (server: Server) => (JSON.parse(readFileSync(join(server.dataDir, 'plugins.json'), 'utf8')) as { local: { name: string; path: string }[] }).local
+const savedLocals = (server: VerifyServer) => (JSON.parse(readFileSync(join(server.dataDir, 'plugins.json'), 'utf8')) as { local: { name: string; path: string }[] }).local
 
 const SCENARIOS: Record<string, () => Promise<number>> = {
   'manager-toggle': () =>
@@ -268,13 +211,9 @@ const SCENARIOS: Record<string, () => Promise<number>> = {
       s.check('retry on a running plugin is 409', (await s.call(server, 'POST', '/api/plugins/needs-fix/retry', {})).status === 409)
     }),
 
-  'manager-restart': async () => {
-    const s = new Scenario('manager-restart')
-    const dir = dataDir('manager-restart')
-    const server = new Server(dir, join(root, 'manager-restart', 'server.log'))
-    const greeter = join(fixtures, 'greeter')
-    try {
-      await server.start()
+  'manager-restart': () =>
+    withServer('manager-restart', async (s, server) => {
+      const greeter = join(fixtures, 'greeter')
       await s.call(server, 'POST', '/api/plugins/skill-review/disable')
       await s.call(server, 'POST', '/api/plugins', { path: greeter })
       await s.call(server, 'POST', '/api/plugins/agent-comms/disable')
@@ -290,7 +229,7 @@ const SCENARIOS: Record<string, () => Promise<number>> = {
       s.check('the skill-review route is still off', (await s.call(server, 'GET', '/api/skill-review/settings')).status === 404)
       await server.stop()
 
-      const file = join(dir, 'plugins.json')
+      const file = join(server.dataDir, 'plugins.json')
       const corrupt = '{ "version": 1, "disabled": '
       writeFileSync(file, corrupt)
       await server.start()
@@ -300,13 +239,7 @@ const SCENARIOS: Record<string, () => Promise<number>> = {
       s.check('only the essential plugin runs', states === 'acp-runtime:active:,agent-comms:disabled:config-unreadable,skill-review:disabled:config-unreadable,terminal:disabled:config-unreadable', states)
       const refused = await s.call(server, 'POST', '/api/plugins/skill-review/enable', {})
       s.check('changes are refused with 409 and the file is untouched', refused.status === 409 && readFileSync(file, 'utf8') === corrupt, refused)
-    } catch (error) {
-      s.check(`the scenario ran to the end: ${error instanceof Error ? error.message : String(error)}`, false)
-    } finally {
-      await server.stop()
-    }
-    return s.failed
-  },
+    }),
 
   'manager-guard': () =>
     withServer('manager-guard', async (s, server) => {

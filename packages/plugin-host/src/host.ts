@@ -1,6 +1,6 @@
 import { Context } from '@deepseek-ai/cordis'
 import type { Fiber } from '@deepseek-ai/cordis'
-import { PluginName } from '@mishu/protocol'
+import { messageOf, PluginName } from '@mishu/protocol'
 import type { HostApiVersion, PluginDisabledReason, SlotName, SlotPayload } from '@mishu/protocol'
 import { checkHostApi, HOST_API } from './host-api.ts'
 import { canTransition } from './lifecycle.ts'
@@ -43,10 +43,12 @@ export interface PluginError {
   readonly message: string
 }
 
-export type PluginStatus =
-  | { readonly name: PluginName; readonly state: 'installed' | 'starting' | 'active' | 'stopping' | 'removed' }
+export type LivePluginStatus =
+  | { readonly name: PluginName; readonly state: 'installed' | 'starting' | 'active' | 'stopping' }
   | { readonly name: PluginName; readonly state: 'failed'; readonly error: PluginError }
   | { readonly name: PluginName; readonly state: 'disabled'; readonly reason: PluginDisabledReason }
+
+export type PluginStatus = LivePluginStatus | { readonly name: PluginName; readonly state: 'removed' }
 
 export interface PluginInfo {
   readonly name: PluginName
@@ -56,7 +58,8 @@ export interface PluginInfo {
   readonly provides: readonly string[]
   readonly injects: readonly string[]
   readonly dependents: readonly PluginName[]
-  readonly status: PluginStatus
+  readonly hungAttempts: number
+  readonly status: LivePluginStatus
 }
 
 export type PluginOpErrorCode =
@@ -69,6 +72,7 @@ export type PluginOpErrorCode =
   | 'duplicate-name'
   | 'invalid-folder'
   | 'not-removable'
+  | 'hung-attempt'
   | 'disposed'
 
 export class PluginOpError extends Error {
@@ -85,6 +89,7 @@ export class PluginOpError extends Error {
 
 export interface StartOptions {
   readonly cascade?: boolean
+  readonly confirmHung?: boolean
   readonly plugin?: BuiltinPlugin
 }
 
@@ -108,6 +113,7 @@ export interface PluginHostOptions {
 interface StartAttempt {
   fiber: Fiber | null
   superseded: boolean
+  applying: boolean
   readonly teardowns: Set<() => unknown>
   readonly provided: Set<string>
 }
@@ -115,8 +121,9 @@ interface StartAttempt {
 interface Entry {
   readonly name: PluginName
   plugin: BuiltinPlugin
-  status: PluginStatus
+  status: LivePluginStatus
   attempt: StartAttempt | null
+  abandoned: readonly StartAttempt[]
 }
 
 type Settled = { readonly kind: 'ok' } | { readonly kind: 'threw'; readonly error: unknown } | { readonly kind: 'timeout' }
@@ -165,8 +172,8 @@ function closureOfLostProviders(entries: readonly Entry[], startOrder: readonly 
   return gone
 }
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+function hungCount(entry: Entry): number {
+  return entry.abandoned.filter((attempt) => attempt.applying).length
 }
 
 export class PluginHost {
@@ -176,10 +183,10 @@ export class PluginHost {
   readonly #entries: Entry[]
   readonly #started: Entry[] = []
   readonly #listeners = new Set<(status: PluginStatus) => void>()
-  readonly #safeMode: boolean
   readonly #applyTimeoutMs: number
   readonly #denied: ReadonlySet<string>
   readonly #configUnreadable: boolean
+  #safeMode: boolean
   #boot: Promise<BootReport> | null = null
   #tail: Promise<unknown> = Promise.resolve()
   #disposed = false
@@ -200,26 +207,20 @@ export class PluginHost {
     return checkedService(key, this.#root.get(key.name))
   }
 
-  status(name: string): PluginStatus | undefined {
+  get safeMode(): boolean {
+    return this.#safeMode
+  }
+
+  status(name: string): LivePluginStatus | undefined {
     return this.#find(name)?.status
   }
 
-  statuses(): readonly PluginStatus[] {
+  statuses(): readonly LivePluginStatus[] {
     return this.#entries.map((entry) => entry.status)
-  }
-
-  describe(name: string): PluginInfo | undefined {
-    const entry = this.#find(name)
-    return entry && this.#info(entry)
   }
 
   list(): readonly PluginInfo[] {
     return this.#entries.map((entry) => this.#info(entry))
-  }
-
-  liveFibers(name: string): number {
-    const entry = this.#find(name)
-    return entry?.attempt && !entry.attempt.superseded ? 1 : 0
   }
 
   subscribe(listener: (status: PluginStatus) => void): () => void {
@@ -234,7 +235,7 @@ export class PluginHost {
     return this.#boot
   }
 
-  add(name: string, plugin: BuiltinPlugin): Promise<PluginStatus> {
+  add(name: string, plugin: BuiltinPlugin): Promise<LivePluginStatus> {
     return this.#operate(async () => {
       if (this.#find(name)) throw new PluginOpError('duplicate-name', `a plugin named ${name} already exists`)
       const entry = this.#newEntry(name, plugin)
@@ -244,17 +245,17 @@ export class PluginHost {
     })
   }
 
-  enable(name: string, options: StartOptions = {}): Promise<PluginStatus> {
+  enable(name: string, options: StartOptions = {}): Promise<LivePluginStatus> {
     return this.#operate(async () => {
       const entry = this.#need(name)
       if (entry.status.state !== 'disabled') throw this.#illegal(entry, 'enable')
-      if (entry.status.reason === 'safe-mode') throw new PluginOpError('safe-mode', `${name} stays disabled while Mishu runs in safe mode`)
+      if (this.#safeMode && entry.plugin.essential !== true) throw new PluginOpError('safe-mode', `${name} stays disabled while Mishu runs in safe mode`)
       if (entry.status.reason === 'config-unreadable') throw new PluginOpError('config-unreadable', `${name} stays disabled while plugins.json is unreadable`)
       return this.#restart(entry, options)
     })
   }
 
-  retry(name: string, options: StartOptions = {}): Promise<PluginStatus> {
+  retry(name: string, options: StartOptions = {}): Promise<LivePluginStatus> {
     return this.#operate(async () => {
       const entry = this.#need(name)
       if (entry.status.state !== 'failed') throw this.#illegal(entry, 'retry')
@@ -262,11 +263,11 @@ export class PluginHost {
     })
   }
 
-  disable(name: string, options: StopOptions = {}): Promise<PluginStatus> {
+  disable(name: string, options: StopOptions = {}): Promise<LivePluginStatus> {
     return this.#operate(async () => {
       const entry = this.#need(name)
       if (entry.status.state !== 'active' && entry.status.state !== 'failed') throw this.#illegal(entry, 'disable')
-      await this.#takeDown(entry, options, { name: entry.name, state: 'disabled', reason: 'user' })
+      await this.#takeDown(entry, options, 'disable')
       return entry.status
     })
   }
@@ -274,7 +275,30 @@ export class PluginHost {
   remove(name: string, options: StopOptions = {}): Promise<void> {
     return this.#operate(async () => {
       const entry = this.#need(name)
-      await this.#takeDown(entry, options, { name: entry.name, state: 'removed' })
+      await this.#takeDown(entry, options, 'remove')
+    })
+  }
+
+  enterSafeMode(): Promise<void> {
+    return this.#operate(async () => {
+      if (this.#safeMode) return
+      this.#safeMode = true
+      for (const entry of [...this.#started].reverse()) {
+        if (entry.plugin.essential === true || entry.status.state !== 'active') continue
+        await this.#stop(entry)
+        this.#set(entry, { name: entry.name, state: 'disabled', reason: 'safe-mode' })
+      }
+      for (const entry of this.#entries) {
+        if (entry.plugin.essential !== true && entry.status.state === 'failed') this.#set(entry, { name: entry.name, state: 'disabled', reason: 'safe-mode' })
+      }
+    })
+  }
+
+  leaveSafeMode(): Promise<void> {
+    return this.#operate(async () => {
+      if (!this.#safeMode) return
+      this.#safeMode = false
+      await this.#startInOrder(this.#entries.filter((entry) => entry.status.state === 'disabled' && entry.status.reason === 'safe-mode'))
     })
   }
 
@@ -292,7 +316,7 @@ export class PluginHost {
   #newEntry(raw: string, plugin: BuiltinPlugin): Entry {
     const parsed = PluginName.safeParse(raw)
     if (!parsed.success) throw new TypeError(`built-in plugin name "${raw}" is invalid: ${parsed.error.issues[0]?.message ?? ''}`)
-    return { name: parsed.data, plugin, status: { name: parsed.data, state: 'installed' }, attempt: null }
+    return { name: parsed.data, plugin, status: { name: parsed.data, state: 'installed' }, attempt: null, abandoned: [] }
   }
 
   #find(name: string): Entry | undefined {
@@ -332,6 +356,7 @@ export class PluginHost {
       provides: (plugin.provides ?? []).map((key) => key.name),
       injects: (plugin.inject ?? []).map((key) => key.name),
       dependents: this.#dependentsOf(entry).map((dependent) => dependent.name),
+      hungAttempts: hungCount(entry),
       status: entry.status,
     }
   }
@@ -343,33 +368,31 @@ export class PluginHost {
       if (this.#safeMode && entry.plugin.essential !== true) skipped.push(entry.name)
       if (this.#admit(entry)) startable.push(entry)
     }
-    while (startable.length > 0) {
-      const next = this.#nextToStart(startable)
-      startable.splice(startable.indexOf(next), 1)
+    await this.#startInOrder(startable)
+    return { safeMode: this.#safeMode, skipped }
+  }
+
+  async #startInOrder(waiting: Entry[]): Promise<void> {
+    const rest = [...waiting]
+    while (rest.length > 0) {
+      const next = this.#nextToStart(rest)
+      rest.splice(rest.indexOf(next), 1)
       await this.#start(next)
     }
-    return { safeMode: this.#safeMode, skipped }
   }
 
   #admit(entry: Entry): boolean {
     const reason = this.#userHold(entry)
-    if (reason !== null) {
-      this.#set(entry, { name: entry.name, state: 'disabled', reason })
-      return false
-    }
-    const error = this.#hostApiError(entry)
-    if (error) {
-      this.#fail(entry, error)
-      return false
-    }
-    return true
+    if (reason === null) return true
+    this.#set(entry, { name: entry.name, state: 'disabled', reason })
+    return false
   }
 
   #userHold(entry: Entry): PluginDisabledReason | null {
     if (entry.plugin.essential === true) return null
-    if (this.#safeMode) return 'safe-mode'
     if (this.#configUnreadable) return 'config-unreadable'
-    return this.#denied.has(entry.name) ? 'user' : null
+    if (this.#denied.has(entry.name)) return 'user'
+    return this.#safeMode ? 'safe-mode' : null
   }
 
   #hostApiError(entry: Entry): PluginError | null {
@@ -388,7 +411,11 @@ export class PluginHost {
     return next
   }
 
-  async #restart(entry: Entry, options: StartOptions): Promise<PluginStatus> {
+  async #restart(entry: Entry, options: StartOptions): Promise<LivePluginStatus> {
+    const hung = hungCount(entry)
+    if (hung > 0 && options.confirmHung !== true) {
+      throw new PluginOpError('hung-attempt', `an earlier start of ${entry.name} never finished and may still hold ports or files; starting it again runs a second copy next to it`)
+    }
     if (options.plugin) entry.plugin = options.plugin
     await this.#start(entry)
     if (options.cascade === true && entry.status.state === 'active') await this.#retryMissingServiceFailures()
@@ -400,7 +427,7 @@ export class PluginHost {
       progressed = false
       for (const entry of [...this.#entries]) {
         const { status, plugin } = entry
-        const ready = status.state === 'failed' && status.error.code === 'missing-service' && (plugin.inject ?? []).every((key) => this.#root.get(key.name) !== undefined)
+        const ready = status.state === 'failed' && status.error.code === 'missing-service' && hungCount(entry) === 0 && (plugin.inject ?? []).every((key) => this.#root.get(key.name) !== undefined)
         if (!ready) continue
         await this.#start(entry)
         progressed = progressed || entry.status.state === 'active'
@@ -414,22 +441,27 @@ export class PluginHost {
     return this.#started.filter((entry) => gone.has(entry)).reverse()
   }
 
-  async #takeDown(entry: Entry, options: StopOptions, final: PluginStatus): Promise<void> {
-    if (entry.plugin.essential === true) throw new PluginOpError('essential', `${entry.name} is essential and cannot be ${final.state === 'removed' ? 'removed' : 'disabled'}`)
+  async #takeDown(entry: Entry, options: StopOptions, verb: 'disable' | 'remove'): Promise<void> {
+    if (entry.plugin.essential === true) throw new PluginOpError('essential', `${entry.name} is essential and cannot be ${verb === 'remove' ? 'removed' : 'disabled'}`)
     const dependents = this.#dependentsOf(entry)
     if (dependents.length > 0 && options.cascade !== true) {
       const names = dependents.map((dependent) => dependent.name)
       throw new PluginOpError('has-dependents', `${entry.name} is needed by ${names.join(', ')}`, names)
     }
     for (const dependent of dependents) await this.#stop(dependent)
-    await this.#settleTarget(entry, final)
+    await this.#settleTarget(entry, verb)
     this.#failDependents(dependents)
   }
 
-  async #settleTarget(entry: Entry, final: PluginStatus): Promise<void> {
+  async #settleTarget(entry: Entry, verb: 'disable' | 'remove'): Promise<void> {
     if (entry.status.state === 'active') await this.#stop(entry)
-    this.#set(entry, final)
-    if (final.state === 'removed') this.#entries.splice(this.#entries.indexOf(entry), 1)
+    if (verb === 'disable') {
+      this.#set(entry, { name: entry.name, state: 'disabled', reason: 'user' })
+      return
+    }
+    this.#requireTransition(entry, 'removed')
+    this.#entries.splice(this.#entries.indexOf(entry), 1)
+    this.#announce({ name: entry.name, state: 'removed' })
   }
 
   #failDependents(dependents: readonly Entry[]): void {
@@ -464,11 +496,17 @@ export class PluginHost {
     this.#set(entry, { name: entry.name, state: 'starting' })
     // No cordis `inject`: it makes a provider's unload wait for every dependent's apply, so one hung consumer would hang dispose().
     // A fresh fiber for every start, because cordis cannot restart a disposed one.
-    const attempt: StartAttempt = { fiber: null, superseded: false, teardowns: new Set(), provided: new Set() }
+    const attempt: StartAttempt = { fiber: null, superseded: false, applying: true, teardowns: new Set(), provided: new Set() }
     entry.attempt = attempt
     const fiber = this.#root.plugin({
       name: entry.name,
-      apply: (ctx: Context) => entry.plugin.apply(this.#contextFor(entry, attempt, ctx)),
+      apply: async (ctx: Context) => {
+        try {
+          await entry.plugin.apply(this.#contextFor(entry, attempt, ctx))
+        } finally {
+          attempt.applying = false
+        }
+      },
     })
     attempt.fiber = fiber
     this.#started.push(entry)
@@ -539,8 +577,7 @@ export class PluginHost {
         case 'starting':
           return `${provider.name} has not started (dependency cycle)`
         case 'stopping':
-        case 'removed':
-          return `${provider.name} is ${provider.status.state}`
+          return `${provider.name} is stopping`
       }
     })
     return `needs service "${service}"; its provider${providers.length === 1 ? '' : 's'} ${clauses.join('; ')}`
@@ -557,6 +594,7 @@ export class PluginHost {
     const attempt = entry.attempt
     entry.attempt = null
     this.#leaveStartOrder(entry)
+    if (attempt?.applying === true) entry.abandoned = [...entry.abandoned.filter((earlier) => earlier.applying), attempt]
     return attempt ? this.#supersede(attempt) : null
   }
 
@@ -578,11 +616,19 @@ export class PluginHost {
     return attempt.fiber
   }
 
-  #set(entry: Entry, next: PluginStatus): void {
-    if (!canTransition(entry.status.state, next.state)) {
-      throw new Error(`plugin ${entry.name}: illegal transition ${entry.status.state} -> ${next.state}`)
+  #requireTransition(entry: Entry, to: PluginStatus['state']): void {
+    if (!canTransition(entry.status.state, to)) {
+      throw new Error(`plugin ${entry.name}: illegal transition ${entry.status.state} -> ${to}`)
     }
+  }
+
+  #set(entry: Entry, next: LivePluginStatus): void {
+    this.#requireTransition(entry, next.state)
     entry.status = next
+    this.#announce(next)
+  }
+
+  #announce(next: PluginStatus): void {
     for (const listener of this.#listeners) {
       try {
         listener(next)

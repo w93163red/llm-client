@@ -13,7 +13,7 @@ function lanUrls(port: number): string[] {
 
 const EXIT_DATA_DIR_LOCKED = 3
 
-const config = resolveConfig(process.env)
+const config = resolveConfig(process.env, undefined, process.argv.slice(2))
 const server = await createMishuServer(config).catch((error: unknown) => {
   if (!(error instanceof DataDirLockedError)) throw error
   console.error(error.message)

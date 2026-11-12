@@ -1,5 +1,6 @@
 import { Plus, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
+import { messageOf } from '@mishu/protocol'
 import type { TerminalExit, TerminalInfo } from '@mishu/protocol'
 import { cx } from '../lib/cx.ts'
 import { useApi } from '../state/api-context.tsx'
@@ -8,8 +9,6 @@ import { TerminalView } from './TerminalView.tsx'
 import styles from './TerminalPanel.module.css'
 
 const DEFAULT_SIZE = { cols: 80, rows: 24 }
-
-const messageOf = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure))
 
 export function TerminalPanel({ sessionId, onHide }: { sessionId: string; onHide: () => void }) {
   const api = useApi()

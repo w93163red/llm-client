@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { Grants } from './manifest.ts'
 import { AbsolutePath, IsoTime } from './session.ts'
 
-export const PluginState = z.enum(['installed', 'starting', 'active', 'stopping', 'failed', 'disabled', 'removed'])
+export const PluginState = z.enum(['installed', 'starting', 'active', 'stopping', 'failed', 'disabled'])
 export type PluginState = z.infer<typeof PluginState>
 
 export const PluginDisabledReason = z.enum(['safe-mode', 'user', 'config-unreadable'])
@@ -21,19 +21,28 @@ export const PluginView = z.object({
   provides: z.array(z.string()),
   injects: z.array(z.string()),
   dependents: z.array(z.string()),
+  hungAttempts: z.number().int().min(0),
   grants: Grants.optional(),
 })
 export type PluginView = z.infer<typeof PluginView>
 
+export const CrashLoop = z.object({ count: z.number().int().min(1), windowSeconds: z.number().int().min(1) })
+export type CrashLoop = z.infer<typeof CrashLoop>
+
 export const PluginsResponse = z.object({
   plugins: z.array(PluginView),
+  safeMode: z.boolean(),
+  crashLoop: CrashLoop.optional(),
   configError: z.string().optional(),
   warnings: z.array(z.string()),
 })
 export type PluginsResponse = z.infer<typeof PluginsResponse>
 
-export const PluginToggleRequest = z.object({ cascade: z.boolean().optional() })
+export const PluginToggleRequest = z.object({ cascade: z.boolean().optional(), confirmHung: z.boolean().optional() })
 export type PluginToggleRequest = z.infer<typeof PluginToggleRequest>
+
+export const SafeModeRequest = z.object({ on: z.boolean() })
+export type SafeModeRequest = z.infer<typeof SafeModeRequest>
 
 export const AddPluginRequest = z.object({ path: AbsolutePath })
 export type AddPluginRequest = z.infer<typeof AddPluginRequest>

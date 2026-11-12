@@ -67,15 +67,17 @@ const fibers: Check = (run) => [
 ]
 
 function allowed(step: Step): boolean {
+  if (step.op.kind === 'safeOn' || step.op.kind === 'safeOff') return true
   const state = byName(step.before, step.name)
   if (!state) return false
   const dependents = oracleDependents(step.before, step.name)
   const free = dependents.size === 0 || step.op.cascade || step.op.kind === 'cycle'
+  const confirmed = state.hangsStarted === 0 || step.op.confirmHung
   switch (step.op.kind) {
     case 'enable':
-      return state.state === 'disabled' && state.reason === 'user'
+      return state.state === 'disabled' && state.reason === 'user' && !step.safe && confirmed
     case 'retry':
-      return state.state === 'failed'
+      return state.state === 'failed' && confirmed
     case 'disable':
     case 'cycle':
       return (state.state === 'active' || state.state === 'failed') && !state.essential && free
@@ -113,8 +115,9 @@ const settle: Check = (run) =>
       if (step.op.kind === 'disable' && mine?.state !== 'disabled') out.push(`${label} ended ${mine?.state ?? 'removed'}, expected disabled`)
       if (step.op.kind === 'cycle') {
         if (byName(step.middle, step.name)?.state !== 'disabled') out.push(`${label}: after the disable it was ${byName(step.middle, step.name)?.state ?? 'removed'}`)
-        if (step.second?.accepted !== true) out.push(`${label}: enable after disable was refused`)
-        if (mine?.state !== 'active' && mine?.state !== 'failed') out.push(`${label} ended ${mine?.state ?? 'removed'}, neither running nor failed`)
+        const unconfirmed = (byName(step.middle, step.name)?.hangsStarted ?? 0) > 0 && !step.op.confirmHung
+        if (step.second?.accepted !== true && !unconfirmed) out.push(`${label}: enable after disable was refused`)
+        if (unconfirmed ? mine?.state !== 'disabled' : mine?.state !== 'active' && mine?.state !== 'failed') out.push(`${label} ended ${mine?.state ?? 'removed'}, neither running nor failed`)
       }
       if (step.op.kind === 'disable' || step.op.kind === 'cycle' || step.op.kind === 'remove') {
         for (const dependent of oracleDependents(step.before, step.name)) {
@@ -127,12 +130,40 @@ const settle: Check = (run) =>
   })
 
 const isolation: Check = (run) =>
-  run.steps.flatMap((step, i) => {
+  run.steps.filter((step) => step.op.kind !== 'safeOn').flatMap((step, i) => {
     const touched = new Set([step.name, ...oracleDependents(step.before, step.name)])
     return step.before
       .filter((p) => p.state === 'active' && !touched.has(p.name))
       .filter((p) => byName(step.after, p.name)?.state !== 'active')
       .map((p) => `step ${String(i)} (${step.op.kind} ${step.name}): ${p.name} was active and unrelated, now ${byName(step.after, p.name)?.state ?? 'removed'}`)
+  })
+
+const hung: Check = (run) =>
+  run.steps.flatMap((step, i) =>
+    step.after.filter((p) => p.hung !== p.hangsStarted).map((p) => `after step ${String(i)} (${step.op.kind} ${step.name}): ${p.name} reports ${String(p.hung)} unfinished starts, but ${String(p.hangsStarted)} began and none ended`),
+  )
+
+const safe: Check = (run) =>
+  run.steps.flatMap((step, i) => {
+    const label = `step ${String(i)} (${step.op.kind})`
+    if (step.op.kind === 'safeOn') {
+      return step.after.flatMap((p) => {
+        const was = byName(step.before, p.name)
+        if (p.essential) return was?.state === p.state ? [] : [`${label}: core plugin ${p.name} went from ${was?.state ?? 'removed'} to ${p.state}`]
+        if (p.state !== 'disabled') return [`${label}: ${p.name} is ${p.state} in safe mode`]
+        const expected = was?.state === 'disabled' ? was.reason : 'safe-mode'
+        return p.reason === expected ? [] : [`${label}: ${p.name} is disabled for ${p.reason ?? 'no reason'}, expected ${expected ?? 'a reason'}`]
+      })
+    }
+    if (step.op.kind === 'safeOff') {
+      return step.after.flatMap((p) => {
+        const was = byName(step.before, p.name)
+        const held = was?.state === 'disabled' && was.reason === 'safe-mode'
+        if (held) return p.state === 'active' || p.state === 'failed' ? [] : [`${label}: ${p.name} was held by safe mode and is now ${p.state}`]
+        return p.state === was?.state ? [] : [`${label}: ${p.name} was ${was?.state ?? 'removed'} and is now ${p.state}, though safe mode did not hold it`]
+      })
+    }
+    return []
   })
 
 const drain: Check = (run) => [
@@ -141,7 +172,7 @@ const drain: Check = (run) => [
   ...(run.disposeReturned ? [] : ['host.dispose() did not return after the operations']),
 ]
 
-const op = (kind: Op['kind'], plugin: number, cascade = false): Op => ({ kind, plugin, cascade })
+const op = (kind: Op['kind'], plugin: number, cascade = false, confirmHung = false): Op => ({ kind, plugin, cascade, confirmHung })
 
 const member = (overrides: Partial<OpSpec>): OpSpec => ({ essential: false, provides: [], inject: [], attempts: ['return'], follows: false, ...overrides })
 
@@ -173,11 +204,27 @@ const UNRELATED_PAIR: OpsScenario = {
   ops: [op('disable', 0, true)],
 }
 
+const SAFE_MODE_OVER_A_CHAIN: OpsScenario = {
+  safeMode: false,
+  denied: [],
+  plugins: [member({ provides: ['alpha'] }), member({ provides: ['beta'], inject: ['alpha'] }), member({ inject: ['beta'] }), member({ essential: true, provides: ['gamma'] })],
+  ops: [op('safeOn', 0), op('enable', 0), op('safeOff', 0), op('safeOn', 0), op('remove', 1)],
+}
+
+const HUNG_RETRY: OpsScenario = {
+  safeMode: false,
+  denied: [],
+  plugins: [member({ provides: ['alpha'], attempts: ['hang', 'return'] })],
+  ops: [op('retry', 0), op('retry', 0, false, true), op('cycle', 0)],
+}
+
 describe('PluginHost operations over every generated plugin set and operation sequence', { timeout: 600_000 }, () => {
   it('dependency: no plugin is active while a service it needs has no active provider', holds(dependency, THREE_DEEP_CHAIN, UNRELATED_PAIR))
   it('fibers: a plugin has at most one live fiber, and an attempt that was retired cannot call the host', holds(fibers, LATE_CALL_AFTER_RETRY, THREE_DEEP_CHAIN))
   it('outcome: an operation is accepted exactly when its state allows it, and a refusal changes nothing', holds(outcome, THREE_DEEP_CHAIN, ESSENTIAL_DISABLED, UNRELATED_PAIR))
   it('settle: disable then enable ends running or failed, and no plugin is left starting or stopping', holds(settle, THREE_DEEP_CHAIN, LATE_CALL_AFTER_RETRY))
   it('quarantine: an operation changes only its plugin and the dependents it stops', holds(isolation, UNRELATED_PAIR, THREE_DEEP_CHAIN))
+  it('hung: a plugin reports exactly the starts that began and never ended, and a retry or enable that would run a second copy is refused unless confirmed', holds(hung, HUNG_RETRY))
+  it('safe: safe mode stops every non-core plugin and keeps each reason, leaving it starts only what it held', holds(safe, SAFE_MODE_OVER_A_CHAIN))
   it('drain: boot and every operation return, and the host shuts down after them', holds(drain, LATE_CALL_AFTER_RETRY))
 })

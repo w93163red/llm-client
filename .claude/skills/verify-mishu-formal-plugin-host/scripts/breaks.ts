@@ -1,12 +1,9 @@
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { runBreaks } from '../../../../scripts/verify/breaks.ts'
+import type { Break as BaseBreak } from '../../../../scripts/verify/breaks.ts'
 
-interface Break {
-  readonly name: string
-  readonly file: string
-  readonly from: string
-  readonly to: string
+interface Break extends BaseBreak {
   readonly property: string
 }
 
@@ -206,69 +203,18 @@ const BREAKS: readonly Break[] = [
 
 const root = resolve(import.meta.dirname, '../../../..')
 const config = join(root, 'packages/plugin-host/test/formal/vitest.config.ts')
-const only = process.argv.slice(2)
-const selected = BREAKS.filter((b) => only.length === 0 || only.some((word) => b.name.includes(word) || b.property === word))
-const touched = [...new Set(BREAKS.map((b) => b.file))]
 
-const lock = join(root, '.scratch/breaks.lock')
-const dirty = () => spawnSync('git', ['diff', '--quiet', '--', ...touched], { cwd: root }).status !== 0
-
-mkdirSync(join(root, '.scratch'), { recursive: true })
-try {
-  mkdirSync(lock)
-} catch {
-  process.stderr.write(`another breaks run holds ${lock}; if none is running, remove that directory\n`)
-  process.exit(2)
-}
-
-let caught = 0
-let current: { path: string; original: string } | null = null
-const restore = () => {
-  if (current) writeFileSync(current.path, current.original)
-  current = null
-}
-for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-  process.on(signal, () => {
-    restore()
-    rmSync(lock, { recursive: true, force: true })
-    process.exit(130)
-  })
-}
-
-try {
-  if (dirty()) {
-    process.stderr.write(`git diff shows uncommitted changes in ${touched.join(', ')}; commit or restore them first\n`)
-    process.exitCode = 2
-  } else {
-    for (const b of selected) {
-      const path = join(root, b.file)
-      const original = readFileSync(path, 'utf8')
-      if (original.split(b.from).length !== 2) {
-        process.stdout.write(`MISSING  ${b.name}: the text to break is not in ${b.file} exactly once\n`)
-        continue
-      }
-      let verdict: string
-      current = { path, original }
-      try {
-        writeFileSync(path, original.replace(b.from, b.to))
-        const run = spawnSync('npx', ['vitest', 'run', '--config', config, '-t', `^[^:]*${b.property}:`], { cwd: root, encoding: 'utf8' })
-        const output = `${run.stdout}${run.stderr}`
-        const red = run.status !== 0 && output.includes('Property failed')
-        const firstViolation = /Caused by: (?:Error|AssertionError): (.*)/.exec(output)?.[1] ?? ''
-        verdict = red ? `RED      ${b.name} -> ${b.property}: ${firstViolation}` : `GREEN    ${b.name} -> ${b.property} did not catch it`
-        if (red) caught += 1
-      } finally {
-        restore()
-      }
-      process.stdout.write(`${verdict}\n`)
+process.exitCode = await runBreaks({
+  repo: root,
+  breaks: BREAKS,
+  filter: process.argv.slice(2),
+  key: (b) => b.property,
+  test: (b) => {
+    const run = spawnSync('npx', ['vitest', 'run', '--config', config, '-t', `^[^:]*${b.property}:`], { cwd: root, encoding: 'utf8' })
+    const output = `${run.stdout}${run.stderr}`
+    return {
+      red: run.status !== 0 && output.includes('Property failed'),
+      line: /Caused by: (?:Error|AssertionError): (.*)/.exec(output)?.[1] ?? '',
     }
-    process.stdout.write(`${String(caught)} of ${String(selected.length)} breaks caught\n`)
-    process.exitCode = caught === selected.length ? 0 : 1
-    if (dirty()) {
-      process.stdout.write(`a break was left behind: git diff -- ${touched.join(' ')}\n`)
-      process.exitCode = 1
-    }
-  }
-} finally {
-  rmSync(lock, { recursive: true, force: true })
-}
+  },
+})

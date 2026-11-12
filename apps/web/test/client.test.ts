@@ -137,6 +137,38 @@ describe('event stream', () => {
   })
 })
 
+describe('plugin state stream', () => {
+  function watch() {
+    vi.stubGlobal('EventSource', FakeEventSource)
+    const seen: string[] = []
+    const stop = createHttpApi().plugins.watch({
+      onState: (state) => seen.push(`state:${state.plugins.map((p) => p.name).join()}:${String(state.safeMode)}`),
+      onProblem: (message) => seen.push(`problem:${message}`),
+    })
+    const source = FakeEventSource.last
+    if (source === null) throw new Error('no stream was opened')
+    return { seen, stop, source }
+  }
+  const state = { plugins: [{ name: 'a', source: 'builtin', essential: false, state: 'active', provides: [], injects: [], dependents: [], hungAttempts: 0 }], safeMode: false, warnings: [] }
+
+  it('opens the one app stream and delivers each plugins frame, including the one after a reconnect', () => {
+    const { seen, source } = watch()
+    expect(source.url).toBe('/api/events')
+    source.emit('plugins', JSON.stringify(state))
+    source.emit('error')
+    source.emit('plugins', JSON.stringify({ ...state, safeMode: true }))
+    expect(seen).toEqual(['state:a:false', 'problem:Mishu could not reach the server. Showing the last list.', 'state:a:true'])
+  })
+
+  it('reports a frame it cannot parse and closes the stream when stopped', () => {
+    const { seen, stop, source } = watch()
+    source.emit('plugins', JSON.stringify({ plugins: 'no' }))
+    stop()
+    expect(seen).toEqual(['problem:The server sent a plugin list this client does not understand.'])
+    expect(source.closed).toBe(true)
+  })
+})
+
 describe('mockRequested', () => {
   it('is on for ?mock=1 or VITE_MOCK=1 and off otherwise', () => {
     expect([mockRequested('?mock=1', undefined), mockRequested('', '1'), mockRequested('?mock=0', undefined), mockRequested('', undefined)]).toEqual([
