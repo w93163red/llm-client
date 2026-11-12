@@ -35,7 +35,7 @@ Each feature file starts with an H1 and one paragraph. It then uses exactly four
 - [Streaming chat](./streaming-chat.md) covers streamed markdown, tool rows, the working row and sending a message.
 - [Approval card](./approval-card.md) covers the permission card replacing the composer and answering it.
 - [New session](./new-session.md) covers the welcome screen: folder, agent picker with not-installed agents disabled, first message.
-- [Real server end to end](./real-server.md) covers pong, edit with approval, background shells and reload replay against `apps/server`.
+- [Real server end to end](./real-server.md) covers pong, edit with approval, background shells and reload replay against `apps/server`. `real-bfcache` is built mode only and is skipped in a `real` (Vite) run.
 - [Real Codex in the web UI](./real-codex.md) covers Codex chosen on the welcome screen: pong, the `Ask before edits` toggle, the approval card with Allow once and Reject. Gated by `MISHU_REAL_CODEX=1`.
 - [Agent config chips](./agent-config.md) covers one chip per advertised config option in the composer (model, effort found by category, switch for a boolean), the value the agent confirmed, restore in the agent's order after the agent restarts, inheritance by a new session and the effort carrying between agents. Real model change on Codex and Claude is gated by `MISHU_REAL_CODEX=1` and `MISHU_REAL_CLAUDE=1`.
 - [Right panel tabs](./panel-tabs.md) covers slot-fed tabs, the conditional Tasks and Messages tabs and closing the panel.

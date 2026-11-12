@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { launchChrome } from './cdp.ts'
 import type { ChromeOptions } from './cdp.ts'
 import { readRunInfo, StepFailed } from './scenario.ts'
-import type { Scenario } from './scenario.ts'
+import type { RunInfo, Scenario } from './scenario.ts'
 
 const [runDir, ...names] = process.argv.slice(2)
 if (runDir === undefined || names.length === 0) {
@@ -16,19 +16,25 @@ const { port } = JSON.parse(readFileSync(join(runDir, 'run.json'), 'utf8')) as {
 const here = dirname(fileURLToPath(import.meta.url))
 const base = `http://127.0.0.1:${String(port)}/`
 const run = readRunInfo(runDir)
-const results: { scenario: string; checks: { label: string; ok: boolean; detail: unknown }[] }[] = []
+const results: { scenario: string; checks: { label: string; ok: boolean; detail: unknown }[]; skipped?: string }[] = []
 const browser = await launchChrome({ pidFile: join(runDir, 'chrome.pid') })
 
 try {
   for (const name of names) {
     const dir = join(runDir, name)
     mkdirSync(dir, { recursive: true })
+    const { run: scenario, chrome, skip } = (await import(join(here, 'scenarios', `${name}.ts`))) as { run: Scenario; chrome?: ChromeOptions; skip?: (info: RunInfo) => string | undefined }
+    const skipped = skip?.(run)
+    if (skipped !== undefined) {
+      console.log(`SKIP  ${name}: ${skipped}`)
+      results.push({ scenario: name, checks: [], skipped })
+      continue
+    }
     const checks: { label: string; ok: boolean; detail: unknown }[] = []
     const check = (label: string, ok: boolean, detail?: unknown) => {
       checks.push({ label, ok, detail })
       console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}: ${label}${ok ? '' : ` (${JSON.stringify(detail)})`}`)
     }
-    const { run: scenario, chrome } = (await import(join(here, 'scenarios', `${name}.ts`))) as { run: Scenario; chrome?: ChromeOptions }
     const own = chrome && (await launchChrome({ ...chrome, pidFile: join(runDir, `chrome-${name}.pid`) }))
     const { page } = own ?? browser
     try {

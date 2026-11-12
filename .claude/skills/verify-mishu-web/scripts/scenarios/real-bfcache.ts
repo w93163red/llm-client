@@ -1,7 +1,10 @@
 import { startSessionFromWelcome } from '../scenario.ts'
-import type { Scenario } from '../scenario.ts'
+import type { RunInfo, Scenario } from '../scenario.ts'
 
 export const chrome = { backForwardCache: true }
+
+// StrictMode mounts the hub twice under Vite, so the one-app-stream count can never hold there.
+export const skip = (info: RunInfo): string | undefined => (info.mode === 'real' ? 'real-bfcache counts event streams and needs the built app: StrictMode opens a second app stream in the dev server. Launch with MISHU_VERIFY_MODE=built.' : undefined)
 
 const TRACK_PAGE = `(() => {
   const Native = window.EventSource
@@ -22,7 +25,7 @@ const OPEN_STREAMS = open(SESSION_STREAMS)
 const PONG = 'document.querySelector("[data-testid=assistant-text]")?.textContent === "pong"'
 
 export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
-  if (info.mode === 'mock') throw new Error('real-bfcache needs a real-server run: launch with MISHU_VERIFY_MODE=real or built')
+  if (info.mode === 'mock') throw new Error('real-bfcache needs a built run: launch with MISHU_VERIFY_MODE=built')
   await page.send('Page.addScriptToEvaluateOnNewDocument', { source: TRACK_PAGE })
   await page.goto(`${base}?theme=light#/new`)
   await startSessionFromWelcome({ page, message: 'pong', folder: info.workspace, agent: 'fake' })
