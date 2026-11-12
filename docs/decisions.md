@@ -1034,3 +1034,30 @@ Branch `tray`, cut from main at 9afcc55. It gives Mishu a real menu-bar icon and
 | 20:30 | Comment Sicko | 18 comment lines deleted in 8 files. `watchLocalTriggers` renamed `watchVerifySignals` so its name carries what its doc said. Two kept as platform facts: the `installTray` doc (template tinting) and the `statusbar` helper note (Control Center owns status items on macOS 26) |
 | 20:40 | Final, after `git merge main` (already up to date) and the Sicko edits | Typecheck, lint, `npm test` 510 passed, web build, `go test -race ./...` pass. `drive.sh all` 33 PASS, `orphan` 6, `dialog` 9, `tray` 8, `quit-dialog` 9, `hide-on-close` 15, all 0 FAIL. `verify:formal:shell` passes. |
 | | Not verified | The glyph's template tinting on a dark menu bar (alpha-only is asserted by a Go test; macOS tinting is not observed), and a real mouse click on the tray or the dialog buttons (their actions are Go tests with fakes) |
+
+## Flaky-review-timeout workstream
+
+Branch `flaky-review-timeout`, cut from main at 7ae9ea6. `npm test` exited 1 under load because tests in `plugins/skill-review/test/review.test.ts` hit vitest's 5 s limit. The fix is in the tests only. No product code changed.
+
+### Decisions
+| # | Decision | Why | Alternative |
+|---|---|---|---|
+| FR1 | Root cause: the tests built their timing windows out of wall-clock work and sleeps. `fillLibrary` wrote 1500 files one by one (mkdir plus write each) so the reviewer's library snapshot would be slow. `reviewDelayMs` (400 to 1200 ms) kept a review "running". `pause(150..1500)` waited for something not to happen. The `slow` agent turn (10 chunks of 200 ms) kept a session busy. Each of these costs real time that grows with load, and together they used the 5 s budget. | Measured on the failing test below. | Raising `testTimeout`: refused. The test needs no seconds of real work; it needs an ordering. |
+| FR2 | Windows are now made by gates and events. `holdReviewTurn` and `holdSideTurns` wrap `r.sessions.prompt` and `r.sessions.sideTurn` (the public service the reviewer calls) and hold the review until the test opens a gate. `permissionRequest` waits for the agent's permission request, and a pending permission keeps a session busy instead of `slow`. `settled` waits until the reviewer has nothing running or queued, in place of a `pause` for a review that must not happen. | An absence check needs no clock: the pump runs synchronously at the turn's idle event, so "nothing running and nothing queued" is observable at once. | Fake timers: the reviewer, the fake agent child and the fs are real, so they would not cover the child's own clock. |
+| FR3 | `hangFirstReviewUntilCancelled` rewrites the first review's prompt to the fake agent's `ask after-stop wait`, which holds until cancelled, and waits for its first `assistant.delta` before the test sends the user message. | A cancel test needs the agent mid-turn, not a 1200 ms sleep it may outlive. | Large `reviewDelayMs`: the second review would sleep it too. |
+| FR4 | "closing the reviewer before a fork review starts its turn" holds `sideTurn` until the host is disposed and the session status is `closed`, with `reviewDelayMs` 600000. | `fillLibrary` only made the side turn start after the agent had exited and the session had reopened. Without it the side turn failed with "ACP connection closed". The delay is aborted by the cancel, so it costs nothing when the code is right. | |
+| FR5 | "cancels a fork review ..." waits for both log entries, not for exactly one. | Under load the second review finished before the 10 ms poll saw one entry, so `length === 1` never held. A found race, not load slowness. | |
+| FR6 | `test/verify-skills-hygiene.test.ts` runs shellcheck in batches of 5 scripts in parallel, not one process over 49 scripts. | The work is 5.4 s of CPU. As one process it took 29.4 s wall at load 140 (measured) and failed once in the first 5 full runs at 64 s, past the 60 s limit another owner set. Ten processes took 4.9 s at the same load. A break (a warning added to a script) still turns it red. | Raise 60 s again: refused. |
+| FR7 | Not changed: the `slow`-turn tests in `plugins/agent-comms/test/comms.test.ts` (up to 4.0 s under load 140) and `plugins/acp-runtime/test/sessions.test.ts`. They never failed in 10 full runs. | They need a fake agent hold, which is shared code the open branches use. Listed here as the next candidates. | |
+
+### Log
+| Time | Unit | Result |
+|---|---|---|
+| 20:36 | Reproduce on main code, load 44 to 60 (other agents) | `review.test.ts` 2 of 34 failed at 5.07 s and 5.18 s: "waits for the turn to end" and "cancels the review instead of running its turn" |
+| 20:37 | 20 `yes > /dev/null` added | Same file 3 failed (5.1, 5.3, 5.0 s: those two and "closing the reviewer"), then 1 failed. The last also timed out when run alone |
+| 20:38 | Breakdown of the first test (timestamps, load 80 to 110) | `fillLibrary` 525 to 1153 ms, first `newSession` 405 to 925 ms. Fixed waits 500 + 500 (two reviews' agent delay) + 1500 (`pause`) = 2.5 s. Setup 2.2 s before the first assertion. Total over 5 s |
+| 21:12 | After the fix, `review.test.ts` 20 runs in a row, load 140 to 194 | 20 of 20 pass, 34 of 34 each. Script `.work/loop.sh` |
+| 21:14 | Break by hand, each restored | Turn-end wait removed from `#pump`: "waits for the turn" red (`[3, 3]` not `[4]`). Interruption check before the inline prompt removed: "cancels the review instead of running its turn" red. Late side turn no longer cancelled: "closing the reviewer" red. User message no longer cancels: "cancels a fork review" red. `waitUntilIdle` ignored: "holds a fork review" red |
+| 21:15 | Full `npm test` x5 under load, before the shellcheck change | Run 1: only "every skill and root verify script is clean under shellcheck" failed (60 s limit). Runs 2 to 5 pass, 510 passed 1 skipped |
+| 21:22 | Hygiene file x10 after FR6 | 10 of 10 pass |
+| 21:26 | Full `npm test` x5 under load (113 to 190) after FR6 | 5 of 5 pass, 510 passed 1 skipped each. No test outside skill-review and the shellcheck test failed in 10 full runs, so none belongs to an open branch |
