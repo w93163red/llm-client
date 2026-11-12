@@ -134,7 +134,6 @@ restart_api() {
   check "restart-api: a body that is not JSON is refused (400)" test "$(post_restart '{"safeMode":')" = 400
   check "restart-api: none of those restarted the server" bash -c "[ \"\$(jq -r .serverPid '$VERIFY_DATA/shell-state.json')\" = $before_pid ]"
 
-  # A server that cannot answer: SIGSTOP freezes it and keeps SIGTERM pending, as a plugin that blocks the event loop would.
   kill -STOP "$before_pid"
   check "restart-api: a frozen server does not answer" bash -c "! curl -fs --max-time 2 -b '$JAR' '$BASE/api/agents' -o /dev/null"
   check "restart-api: Restart answers 202 although the server is frozen, because the shell answers it" test "$(post_restart '{"safeMode":false}' restart-frozen.json)" = 202
@@ -148,7 +147,6 @@ restart_api() {
   check "restart-api: the shell is the same process" test "$(shell_state pid)" = "$VERIFY_PID"
   check "restart-api: shell.log says the restart was on request and counted no crash" bash -c "grep -q 'restart requested' '$VERIFY_DATA/shell.log' && grep -q 'server restarted on request' '$VERIFY_DATA/shell.log' && [ \$(grep -c 'server exited, restarting' '$VERIFY_DATA/shell.log') = $crashes_before ]"
 
-  # The stream the page holds across a restart: it ends with the old server and the next connection shows the new id.
   curl -sN -m 3 -b "$JAR" "$BASE/api/events" >events-before.txt
   second_id=$(server_id)
   check "restart-api: /api/events through the proxy opens with the plugins frame of the running server" grep -q "\"id\":\"$second_id\"" events-before.txt

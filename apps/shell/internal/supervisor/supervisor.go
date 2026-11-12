@@ -135,9 +135,6 @@ func (s *Supervisor) StartFailures() int {
 	return s.startFailures
 }
 
-// Restart replaces the running server on purpose. It is not a crash: nothing is
-// counted and the back-off delay is skipped. It works while the server is hung
-// or still starting, because the supervisor ends the process from outside.
 func (s *Supervisor) Restart(req RestartRequest) {
 	s.mu.Lock()
 	s.pending = &req

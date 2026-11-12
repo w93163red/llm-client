@@ -11,7 +11,6 @@ STARTS=$SCRATCH/starts.log
 mkdir -p "$DATA"
 : >"$STARTS"
 
-# The shell is headless and runs the wrapper as its Node: the first three starts exit at once (a server that crashes while it starts).
 MISHU_SHELL_HEADLESS=1 MISHU_DEV_FAKE_AGENT=1 MISHU_DATA_DIR="$DATA" MISHU_NODE="$SKILL_DIR/scripts/crash-node.sh" \
   MISHU_VERIFY_REAL_NODE="$(command -v node)" MISHU_VERIFY_STARTS="$STARTS" MISHU_VERIFY_CRASHES=3 \
   "$BIN" >"$VERIFY_EVID/shell.stdout" 2>"$VERIFY_EVID/shell.stderr" &
@@ -47,7 +46,6 @@ api /api/plugins >"$VERIFY_EVID/plugins-safe.json"
 check "start-crash: the page's plugin list says safe mode, why, and that the shell can restart it" jq -e '.safeMode == true and .server.startCrashes == 3 and .server.restart == "shell"' "$VERIFY_EVID/plugins-safe.json"
 check "start-crash: every non-core plugin is held by safe mode" jq -e '[.plugins[] | select(.essential | not) | .disabledReason] | all(. == "safe-mode")' "$VERIFY_EVID/plugins-safe.json"
 
-# A restart on request goes back to normal mode and the next crash after ready is not a start crash.
 curl -s -b "$JAR" -X POST -d '{"safeMode":false}' -H 'content-type: application/json' -o /dev/null -w '%{http_code}\n' "$BASE/__mishu/restart" >"$VERIFY_EVID/restart-status.txt"
 check "start-crash: Restart normally answers 202" grep -qx 202 "$VERIFY_EVID/restart-status.txt"
 normal() { api /api/plugins | jq -e '.safeMode == false and (.plugins | all(.state == "active"))' >/dev/null; }

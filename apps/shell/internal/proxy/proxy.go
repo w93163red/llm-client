@@ -17,8 +17,6 @@ import (
 const (
 	CookieName = "mishu_shell"
 	EnterPath  = "/__mishu/enter"
-	// RestartPath answers in the shell and never reaches the server, so it
-	// still works when the server is hung.
 	RestartPath = "/__mishu/restart"
 
 	restartBodyLimit = 1 << 10

@@ -13,12 +13,6 @@ export interface StandInOptions {
   readonly holdMs: number
 }
 
-/**
- * Plays the part of the desktop shell for the page: one address in front of the
- * real server, a restart route that answers 202 and replaces the server, and a
- * 503 while no server runs, as the shell's proxy does. The Go supervisor and
- * proxy are proved by verify-mishu-shell; this proves the page and the server.
- */
 export class ShellStandIn {
   readonly restartRequests: { safeMode: boolean }[] = []
   #current: VerifyServer

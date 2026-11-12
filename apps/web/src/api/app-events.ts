@@ -23,17 +23,6 @@ export const RECONNECT_MS = 1000
 
 const UNREACHABLE = 'Mishu could not reach the server. Showing the last data.'
 
-/**
- * One EventSource for every topic of `/api/events`. The server sends each topic
- * once when a connection opens, so the hub listens for all `topics` from the
- * start and keeps the last frame of each for watchers that arrive later. A
- * page that goes into the back/forward cache closes the stream on `pagehide`
- * and reopens it when it comes back, because an open stream keeps the page out
- * of the cache. A source that fails while
- * connecting (the shell answers 503 during a server restart) is closed for good
- * by the browser, so the hub opens a new one itself. The server sends every
- * topic again on each connection, so a late subscriber needs only the cache.
- */
 export function createAppEvents(topics: readonly string[], open: () => EventSource = () => new EventSource('/api/events')): AppEvents {
   const subscribers = new Set<Subscriber>()
   const latest = new Map<string, unknown>()
@@ -55,6 +44,7 @@ export function createAppEvents(topics: readonly string[], open: () => EventSour
     for (const topic of topics) attach(current, topic)
     current.addEventListener('error', () => {
       for (const subscriber of subscribers) subscriber.problem(UNREACHABLE)
+      // A failed connect (a 503 from the shell) closes an EventSource for good; the browser does not retry it.
       if (current.readyState !== current.CLOSED) return
       current.close()
       if (source === current) source = null
@@ -69,6 +59,7 @@ export function createAppEvents(topics: readonly string[], open: () => EventSour
     source = null
   }
 
+  // An open EventSource keeps the page out of the back/forward cache.
   const leavePage = () => { close() }
   const returnToPage = (event: PageTransitionEvent) => {
     if (event.persisted && source === null && timer === undefined && subscribers.size > 0) connect()
