@@ -76,7 +76,7 @@ async function read(path: string, method: string, response: Response): Promise<u
 const sessionPath = (id: string, tail: string) => `/api/sessions/${encodeURIComponent(id)}/${tail}`
 
 export function createHttpApi(): Api {
-  const events = createAppEvents()
+  const events = createAppEvents(['plugins', 'skill-review'])
   return {
     listAgents: async () => AgentsResponse.parse(await send('/api/agents', 'GET')).agents,
     installAgent: async (id) => AgentsResponse.parse(await send(`/api/agents/${encodeURIComponent(id)}/install`, 'POST', {})).agents,

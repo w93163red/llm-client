@@ -149,6 +149,7 @@ describe('event stream', () => {
 describe('plugin state stream', () => {
   function watch() {
     vi.stubGlobal('EventSource', FakeEventSource)
+    vi.stubGlobal('window', new EventTarget())
     const seen: string[] = []
     const stop = createHttpApi().plugins.watch({
       onState: (state) => seen.push(`state:${state.plugins.map((p) => p.name).join()}:${String(state.safeMode)}`),
@@ -181,6 +182,7 @@ describe('plugin state stream', () => {
 describe('plugin and skill-review state share one stream', () => {
   it('opens /api/events once for both topics and keeps it open until the last watcher stops', () => {
     vi.stubGlobal('EventSource', FakeEventSource)
+    vi.stubGlobal('window', new EventTarget())
     const api = createHttpApi()
     const plugins: string[] = []
     const reviews: string[] = []

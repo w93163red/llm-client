@@ -9,6 +9,7 @@ case "${1:-}" in
   hide-on-close) exec "$(dirname "$0")/hide-on-close.sh" ;;
   bridge) exec "$(dirname "$0")/bridge.sh" ;;
   zoom) exec "$(dirname "$0")/zoom.sh" ;;
+  start-crash) exec "$(dirname "$0")/start-crash.sh" ;;
 esac
 need curl jq lsof ps perl
 load_state
@@ -108,6 +109,63 @@ restart() {
   check "restart: the shell is the same process" test "$(shell_state pid)" = "$VERIFY_PID"
 }
 
+post_restart() {
+  curl -s -b "$JAR" -X POST -H 'content-type: application/json' -d "$1" -o "${2:-/dev/null}" -w '%{http_code}' "$BASE/__mishu/restart"
+}
+
+server_id() { curl -fs -b "$JAR" "$BASE/api/plugins" | jq -r .server.id; }
+
+restart_api() {
+  echo "== restart-api"
+  enter
+  local url secret before_pid before_port before_id crashes_before
+  crashes_before=$(grep -c 'server exited, restarting' "$VERIFY_DATA/shell.log")
+  url=$(shell_state launchUrl)
+  secret=${url##*s=}
+  before_pid=$(shell_state serverPid)
+  before_port=$(shell_state serverPort)
+  before_id=$(server_id)
+  check "restart-api: the server says the page can restart it (shell-supervised)" bash -c "curl -fs -b '$JAR' '$BASE/api/plugins' | jq -e '.server.restart == \"shell\"'"
+
+  check "restart-api: no cookie is refused (403)" test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -d '{}' "$BASE/__mishu/restart")" = 403
+  check "restart-api: a non-loopback Host is refused (403)" test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Host: evil.example' -H "Cookie: mishu_shell=$secret" -d '{}' "$BASE/__mishu/restart")" = 403
+  check "restart-api: a foreign Origin is refused (403)" test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://evil.example' -H "Cookie: mishu_shell=$secret" -d '{}' "$BASE/__mishu/restart")" = 403
+  check "restart-api: GET is refused (405)" test "$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" "$BASE/__mishu/restart")" = 405
+  check "restart-api: a body that is not JSON is refused (400)" test "$(post_restart '{"safeMode":')" = 400
+  check "restart-api: none of those restarted the server" bash -c "[ \"\$(jq -r .serverPid '$VERIFY_DATA/shell-state.json')\" = $before_pid ]"
+
+  # A server that cannot answer: SIGSTOP freezes it and keeps SIGTERM pending, as a plugin that blocks the event loop would.
+  kill -STOP "$before_pid"
+  check "restart-api: a frozen server does not answer" bash -c "! curl -fs --max-time 2 -b '$JAR' '$BASE/api/agents' -o /dev/null"
+  check "restart-api: Restart answers 202 although the server is frozen, because the shell answers it" test "$(post_restart '{"safeMode":false}' restart-frozen.json)" = 202
+  check "restart-api: the answer is {ok:true}" jq -e '.ok == true' restart-frozen.json
+  replaced() { [ "$(shell_state serverPid)" != "$before_pid" ] && [ "$(shell_state serverPort)" != 0 ] && [ "$(shell_state serverPid)" != null ]; }
+  check "restart-api: the state file shows a new server within 20 s" wait_until 20 replaced
+  new_pid=$(shell_state serverPid)
+  check "restart-api: the frozen server was killed and its process group is empty" bash -c "! kill -0 $before_pid 2>/dev/null && [ -z \"\$(ps -axo pid=,pgid= | awk '\$2 == $before_pid { print \$1 }')\" ]"
+  check "restart-api: the new server is on a new port and answers through the same proxy and cookie" bash -c "[ \"\$(jq -r .serverPort '$VERIFY_DATA/shell-state.json')\" != $before_port ] && curl -fs -b '$JAR' '$BASE/api/agents' -o /dev/null"
+  check "restart-api: it is a different server: the page's server id changed" test "$(server_id)" != "$before_id"
+  check "restart-api: the shell is the same process" test "$(shell_state pid)" = "$VERIFY_PID"
+  check "restart-api: shell.log says the restart was on request and counted no crash" bash -c "grep -q 'restart requested' '$VERIFY_DATA/shell.log' && grep -q 'server restarted on request' '$VERIFY_DATA/shell.log' && [ \$(grep -c 'server exited, restarting' '$VERIFY_DATA/shell.log') = $crashes_before ]"
+
+  # The stream the page holds across a restart: it ends with the old server and the next connection shows the new id.
+  curl -sN -m 3 -b "$JAR" "$BASE/api/events" >events-before.txt
+  second_id=$(server_id)
+  check "restart-api: /api/events through the proxy opens with the plugins frame of the running server" grep -q "\"id\":\"$second_id\"" events-before.txt
+  curl -sN -b "$JAR" "$BASE/api/events" >events-across.txt &
+  stream=$!
+  sleep 1
+  check "restart-api: Restart in safe mode answers 202" test "$(post_restart '{"safeMode":true}')" = 202
+  wait "$stream"
+  check "restart-api: the open stream ended when the server went away" bash -c "! kill -0 $stream 2>/dev/null"
+  safe() { curl -fs -b "$JAR" "$BASE/api/plugins" | jq -e '.safeMode == true and .server.id != "'"$second_id"'"' >/dev/null; }
+  check "restart-api: the next connection shows safe mode and another server id" wait_until 20 safe
+  check "restart-api: non-core plugins are held by safe mode" bash -c "curl -fs -b '$JAR' '$BASE/api/plugins' | jq -e '[.plugins[] | select(.essential | not) | .disabledReason] | all(. == \"safe-mode\")'"
+  check "restart-api: Restart in normal mode brings every plugin back" bash -c "[ \"\$(curl -s -b '$JAR' -X POST -H 'content-type: application/json' -d '{\"safeMode\":false}' -o /dev/null -w '%{http_code}' '$BASE/__mishu/restart')\" = 202 ]"
+  normal() { curl -fs -b "$JAR" "$BASE/api/plugins" | jq -e '.safeMode == false and (.plugins | all(.state == "active"))' >/dev/null; }
+  check "restart-api: all plugins are running in normal mode" wait_until 20 normal
+}
+
 nothing_left() {
   local spid=$1 sport=$2
   check "$3: shell pid $VERIFY_PID is gone" bash -c "! kill -0 $VERIFY_PID"
@@ -157,10 +215,11 @@ case "${1:-all}" in
   sse) sse ;;
   lock) lock ;;
   restart) restart ;;
+  restart-api) restart_api ;;
   quit) quit ;;
   orphan) orphan ;;
   window) window ;;
-  all) gate; sse; lock; restart; quit ;;
+  all) gate; sse; lock; restart; restart_api; quit ;;
   *) echo "unknown scenario $1" >&2; exit 2 ;;
 esac
 

@@ -13,6 +13,8 @@ export function selectApi(): Api {
   return createMockApi(undefined, {
     safeMode: query.get('safeMode') === '1',
     hangs: query.getAll('hangs'),
+    restart: query.get('restart') === 'manual' ? 'manual' : 'shell',
+    ...(query.get('startCrashes') === null ? {} : { startCrashes: Number(query.get('startCrashes')) }),
     ...(query.get('crashLoop') === '1' ? { crashLoop: { count: 3, windowSeconds: 300 } } : {}),
   })
 }

@@ -15,6 +15,8 @@ const BOOT_LOG = 'apps/server/src/boot-log.ts'
 const APP_EVENTS = 'apps/server/src/app-events.ts'
 const CONFIG = 'apps/server/src/config.ts'
 const HTTP = 'apps/server/src/http.ts'
+const MAIN = 'apps/server/src/main.ts'
+const SKILL_TOPIC = 'apps/server/src/skill-review-topic.ts'
 
 const BREAKS: readonly Break[] = [
   { name: 'an essential plugin can be disabled', file: HOST, from: "if (entry.plugin.essential === true) throw new PluginOpError('essential'", to: "if (entry.plugin.essential === undefined) throw new PluginOpError('essential'", scenario: 'manager-toggle' },
@@ -42,6 +44,17 @@ const BREAKS: readonly Break[] = [
   { name: 'the stream does not open with the current state', file: APP_EVENTS, from: '    push(name, topic)\n    return topic.subscribe', to: '    return topic.subscribe', scenario: 'manager-events' },
   { name: 'changes are not pushed', file: SERVER, from: 'subscribe: (changed) => pluginManager.subscribe(changed) }', to: 'subscribe: () => () => undefined }', scenario: 'manager-events' },
   { name: 'the event stream skips the loopback guard', file: SERVER, from: "    requireLoopback(req)\n    const end = serveAppEvents(", to: '    const end = serveAppEvents(', scenario: 'manager-guard' },
+  { name: 'the shell flag is ignored, so the page offers a button that cannot work', file: CONFIG, from: "shell: env['MISHU_SHELL'] === '1',", to: 'shell: false,', scenario: 'manager-restart-info' },
+  { name: 'every start reports the same server id', file: SERVER, from: '        id: epoch,', to: "        id: 'fixed',", scenario: 'manager-restart-info' },
+  { name: 'the start crashes the shell counted are never reported', file: SERVER, from: 'list.safeMode && options.startCrashes !== undefined', to: 'list.safeMode && false', scenario: 'manager-restart-info' },
+  { name: 'a start after repeated crashes prints no hint', file: SERVER, from: 'if (bootLog.crashLoop !== undefined && options.safeMode !== true) console.error(SAFE_MODE_HINT)', to: '', scenario: 'manager-crash-loop' },
+  { name: 'a start that throws prints no hint', file: MAIN, from: '    if (!config.safeMode) console.error(SAFE_MODE_HINT)\n', to: '', scenario: 'manager-start-crash' },
+  { name: 'the hint is printed in safe mode too', file: MAIN, from: 'if (!config.safeMode) console.error(SAFE_MODE_HINT)', to: 'console.error(SAFE_MODE_HINT)', scenario: 'manager-start-crash' },
+  { name: 'the skill-review topic is not on the app stream', file: SERVER, from: "        'skill-review': skillReviewTopic,\n", to: '', scenario: 'manager-skill-frames' },
+  { name: 'a settings change does not refresh the skill-review frame', file: SERVER, from: "    const settings = await skillReview().update(patch)\n    void skillReviewTopic.poke()", to: '    const settings = await skillReview().update(patch)', scenario: 'manager-skill-frames' },
+  { name: 'the skill library is not watched', file: SKILL_TOPIC, from: 'this.#watcher = watch(library, { recursive: true }, () => {', to: 'this.#watcher = watch(library, { recursive: true }, () => {\n        return', scenario: 'manager-skill-frames' },
+  { name: 'turning the plugin off or on does not refresh the frame', file: SKILL_TOPIC, from: 'manager.subscribe(() => { void this.poke() })', to: 'manager.subscribe(() => undefined)', scenario: 'manager-skill-frames' },
+  { name: 'an auto-update change does not refresh the frame', file: SERVER, from: "autoUpdate)\n    void skillReviewTopic.poke()", to: 'autoUpdate)', scenario: 'manager-skill-frames' },
 ]
 
 const root = resolve(import.meta.dirname, '../../../..')

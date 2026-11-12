@@ -15,7 +15,10 @@ const TRACK_PAGE = `(() => {
   }
   window.addEventListener('pageshow', (event) => window.__pageshows.push(event.persisted))
 })()`
-const OPEN_STREAMS = 'window.__streams.filter((s) => s.readyState !== 2).length'
+const SESSION_STREAMS = 'window.__streams.filter((s) => s.url.includes("/api/sessions/"))'
+const APP_STREAMS = 'window.__streams.filter((s) => s.url.endsWith("/api/events"))'
+const open = (list: string) => `${list}.filter((s) => s.readyState !== 2).length`
+const OPEN_STREAMS = open(SESSION_STREAMS)
 const PONG = 'document.querySelector("[data-testid=assistant-text]")?.textContent === "pong"'
 
 export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
@@ -24,7 +27,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   await page.goto(`${base}?theme=light#/new`)
   await startSessionFromWelcome({ page, message: 'pong', folder: info.workspace, agent: 'fake' })
   await page.waitFor(PONG, 15000)
-  check('an open session holds one event stream', (await page.eval<number>(OPEN_STREAMS)) === 1)
+  check('an open session holds one event stream, and the page one app stream next to it', (await page.eval<number>(OPEN_STREAMS)) === 1 && (await page.eval<number>(open(APP_STREAMS))) === 1)
   await page.eval('window.__sameDocument = true')
 
   await page.goto(`${base}api/agents`)
@@ -37,7 +40,9 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   const pageshows = await page.eval<boolean[]>('window.__pageshows')
   check('the restore is a persisted pageshow', pageshows.length === 2 && pageshows[0] === false && pageshows[1] === true, pageshows)
   await page.waitFor(`${OPEN_STREAMS} === 1 && ${PONG}`, 15000)
-  check('leaving closed the first stream and the restore opened a second', (await page.eval<number>('window.__streams.length')) === 2 && (await page.eval<number>('window.__streams[0].readyState')) === 2)
+  check('leaving closed the first stream and the restore opened a second', (await page.eval<number>(`${SESSION_STREAMS}.length`)) === 2 && (await page.eval<number>(`${SESSION_STREAMS}[0].readyState`)) === 2)
+  await page.waitFor(`${open(APP_STREAMS)} === 1`, 15000)
+  check('the app stream did the same: the first one closed on leaving, one open again after the restore', (await page.eval<number>(`${APP_STREAMS}.length`)) === 2 && (await page.eval<number>(`${APP_STREAMS}[0].readyState`)) === 2)
   check('the replay after the reopen shows the transcript once', (await page.count('[data-testid="user-bubble"]')) === 1 && (await page.count('[data-testid="assistant-text"]')) === 1)
   await shot('after-restore')
 }

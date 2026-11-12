@@ -243,7 +243,7 @@ export function PluginsPage() {
   const restartControl = (server: ServerInfo) => <RestartControl server={server} disabled={busy !== null || restarting !== null} onAsk={() => { setAskRestart(true) }} />
   const list = value?.plugins ?? []
   return (
-    <div className={styles['page']} data-testid="plugins-page">
+    <div className={styles['page']} data-testid="plugins-page" data-server={value?.server.id}>
       <div className={cx(styles['body'], 'scroll')}>
         <div className={styles['head']}>
           <h1 className={styles['title']}><Puzzle aria-hidden /> Plugins</h1>

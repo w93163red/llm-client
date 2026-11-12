@@ -24,22 +24,24 @@ export const RECONNECT_MS = 1000
 const UNREACHABLE = 'Mishu could not reach the server. Showing the last data.'
 
 /**
- * One EventSource for every topic of `/api/events`. A source that fails while
+ * One EventSource for every topic of `/api/events`. The server sends each topic
+ * once when a connection opens, so the hub listens for all `topics` from the
+ * start and keeps the last frame of each for watchers that arrive later. A
+ * page that goes into the back/forward cache closes the stream on `pagehide`
+ * and reopens it when it comes back, because an open stream keeps the page out
+ * of the cache. A source that fails while
  * connecting (the shell answers 503 during a server restart) is closed for good
  * by the browser, so the hub opens a new one itself. The server sends every
  * topic again on each connection, so a late subscriber needs only the cache.
  */
-export function createAppEvents(open: () => EventSource = () => new EventSource('/api/events')): AppEvents {
+export function createAppEvents(topics: readonly string[], open: () => EventSource = () => new EventSource('/api/events')): AppEvents {
   const subscribers = new Set<Subscriber>()
   const latest = new Map<string, unknown>()
-  const attached = new Set<string>()
   let source: EventSource | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
 
-  const attach = (topic: string) => {
-    if (source === null || attached.has(topic)) return
-    attached.add(topic)
-    source.addEventListener(topic, (message: MessageEvent<string>) => {
+  const attach = (current: EventSource, topic: string) => {
+    current.addEventListener(topic, (message: MessageEvent<string>) => {
       const value = parseJson(message.data)
       latest.set(topic, value)
       for (const subscriber of subscribers) if (subscriber.topic === topic) subscriber.deliver(value)
@@ -48,10 +50,9 @@ export function createAppEvents(open: () => EventSource = () => new EventSource(
 
   const connect = () => {
     timer = undefined
-    attached.clear()
     const current = open()
     source = current
-    for (const subscriber of subscribers) attach(subscriber.topic)
+    for (const topic of topics) attach(current, topic)
     current.addEventListener('error', () => {
       for (const subscriber of subscribers) subscriber.problem(UNREACHABLE)
       if (current.readyState !== current.CLOSED) return
@@ -61,13 +62,23 @@ export function createAppEvents(open: () => EventSource = () => new EventSource(
     })
   }
 
-  const disconnect = () => {
+  const close = () => {
     clearTimeout(timer)
     timer = undefined
     source?.close()
     source = null
-    attached.clear()
+  }
+
+  const leavePage = () => { close() }
+  const returnToPage = (event: PageTransitionEvent) => {
+    if (event.persisted && source === null && timer === undefined && subscribers.size > 0) connect()
+  }
+
+  const disconnect = () => {
+    close()
     latest.clear()
+    window.removeEventListener('pagehide', leavePage)
+    window.removeEventListener('pageshow', returnToPage)
   }
 
   return {
@@ -82,8 +93,11 @@ export function createAppEvents(open: () => EventSource = () => new EventSource(
         problem: (message) => { handlers.onProblem(message) },
       }
       subscribers.add(subscriber)
+      if (subscribers.size === 1) {
+        window.addEventListener('pagehide', leavePage)
+        window.addEventListener('pageshow', returnToPage)
+      }
       if (source === null && timer === undefined) connect()
-      else attach(topic)
       if (latest.has(topic)) {
         const cached = latest.get(topic)
         queueMicrotask(() => { if (subscribers.has(subscriber)) subscriber.deliver(cached) })
