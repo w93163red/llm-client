@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchChrome } from './cdp.ts'
 import type { ChromeOptions } from './cdp.ts'
-import { readRunInfo } from './scenario.ts'
+import { readRunInfo, StepFailed } from './scenario.ts'
 import type { Scenario } from './scenario.ts'
 
 const [runDir, ...names] = process.argv.slice(2)
@@ -34,7 +34,7 @@ try {
     try {
       await scenario({ page, base, run, shot: (label) => page.screenshot(join(dir, `${label}.png`)), check })
     } catch (error) {
-      check(`scenario ran to the end: ${error instanceof Error ? error.message : String(error)}`, false)
+      if (!(error instanceof StepFailed)) check(`scenario ran to the end: ${error instanceof Error ? error.message : String(error)}`, false)
       await page.screenshot(join(dir, 'failure.png'))
     } finally {
       own?.stop()

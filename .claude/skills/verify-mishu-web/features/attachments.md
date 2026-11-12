@@ -11,11 +11,12 @@ The composer's attach control takes images by paste, drag and drop, or a file pi
 - `resize` shrinks a 3136 x 2000 image to 1568 x 1000 before upload.
 - `reload` still shows the thumbnails, and the event log holds no `data:` URL.
 - `rejection` keeps the draft text and the images, with a composer error holding the agent's reason, when the agent refuses the image.
+- `welcome` is the same control on the welcome screen: gated by the picked agent, tray, remove, viewer, and the images go with the first prompt (an image alone is enough to start).
 - `delete` removes the session and the files only it used.
 
 ## How to get to it (user POV)
 
-- Open a session, press the plus button or paste an image into the message box, or drop an image file on the composer.
+- On the welcome screen or in a session, press the plus button or paste an image into the message box, or drop an image file on the composer.
 
 ## Driving it with drive.ts
 
@@ -23,10 +24,12 @@ Preconditions: a `real` or `built` run for `attachments`; a mock run for `attach
 
 - **Run.** `node scripts/drive.ts "$RUN" attachments` in a real run, `node scripts/drive.ts "$RUN" attach-gating` in a mock run.
 - **attachments.** Paste uses `Browser.grantPermissions`, `navigator.clipboard.write` and a Cmd+V key event with the `paste` command. Drop uses `Input.dispatchDragEvent` with a file path. The scenario sends two images, reads the stored files from `$RUN/data/attachments`, compares them with the agent's `saw 2 images: ...` line, reloads, sends a large image, triggers a rejection with the text `rejectimages please`, and finally calls `DELETE /api/sessions/:id` and looks at the data dir. Screenshots `tray.png`, `sent.png`, `rejected.png`.
-- **attach-gating.** Opens `s-review` (Codex) and `s-fix-flaky` (Claude) in the mock. Screenshots `disabled.png`, `enabled.png`.
+- **attach-gating.** Opens `s-review` (Codex) and `s-fix-flaky` (Claude) in the mock, then the welcome screen with Claude and with Codex picked. Screenshots `disabled.png`, `enabled.png`, `welcome-disabled.png`.
+- **welcome-attach.** Real run. Picks the fake agent on `#/new`, pastes, removes, pastes again, drops a file, opens the viewer, sends with text, compares the agent's `saw 2 images` line with the files in `$RUN/data/attachments`, reloads, then starts a second session from an image alone. Screenshots `welcome-tray.png`, `welcome-sent.png`.
 
 ## Gotchas
 
+- Each step asserts its own outcome with `gate` (4 s), so a broken step fails the check named for it, not the scenario timeout.
 - Fixtures use a random tint per run so a content hash never collides with an earlier run in the same data dir.
 - The page needs `Emulation.setFocusEmulationEnabled`, which `launchChrome` sets, or clipboard writes fail with "Document is not focused".
 - An image-only message has no text bubble. Wait for `[data-testid="user-images"]`, not `user-bubble`.
