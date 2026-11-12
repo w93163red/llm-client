@@ -275,7 +275,7 @@ const goMutants: readonly GoMutant[] = [
     codeBreak: 'ServeHTTP matches every path that starts with PickPath',
     caughtBy: 'FuzzGate seed',
     run: '^FuzzGate$',
-    expected: 'ran the folder dialog',
+    expected: 'a request for "/__mishu/pick-folder/" ran the folder dialog',
     from: '\tif r.URL.Path == PickPath {',
     to: '\tif strings.HasPrefix(r.URL.Path, PickPath) {',
   },
@@ -304,6 +304,7 @@ const repo = resolve(skill, '../../..')
 const spec = readFileSync(join(skill, 'model/ShellSupervisor.tla'), 'utf8')
 const proxyDir = join(repo, 'apps/shell/internal/proxy')
 const proxySource = readFileSync(join(proxyDir, 'proxy.go'), 'utf8')
+const goDirective = readFileSync(join(repo, 'apps/shell/go.mod'), 'utf8').match(/^go \S+$/m)?.[0] ?? 'go 1.24'
 const only = process.argv[2]
 const pickedModel = only === undefined ? mutants : mutants.filter((m) => m.name === only)
 const pickedGo = only === undefined ? goMutants : goMutants.filter((m) => m.name === only)
@@ -377,7 +378,7 @@ for (const mutant of pickedGo) {
     if (file.endsWith('.go')) copyFileSync(join(proxyDir, file), join(dir, file))
   }
   writeFileSync(join(dir, 'proxy.go'), proxySource.replace(mutant.from, mutant.to))
-  writeFileSync(join(dir, 'go.mod'), 'module mutant\n\ngo 1.27\n')
+  writeFileSync(join(dir, 'go.mod'), `module mutant\n\n${goDirective}\n`)
   const run = spawnSync('go', ['test', '-count=1', '-run', mutant.run, '.'], { cwd: dir, encoding: 'utf8' })
   const output = run.stdout + run.stderr
   writeFileSync(join(dir, 'go-test.out'), output)

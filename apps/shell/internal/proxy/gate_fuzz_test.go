@@ -34,19 +34,15 @@ func (a *shellActions) pick(string) (string, bool, error) {
 
 func (a *shellActions) restart(bool) { a.restarts.Add(1) }
 
-// Looser than loopbackOrigin on purpose: a request this rejects must never run a
-// dialog, and a request this accepts may still be refused for another reason.
 func loopbackOriginHeader(origin string) bool {
 	if origin == "" {
 		return true
 	}
-	_, rest, found := strings.Cut(origin, "//")
-	if !found {
+	u, err := url.Parse(origin)
+	if err != nil {
 		return false
 	}
-	host, _, _ := strings.Cut(rest, "/")
-	name, _, _ := strings.Cut(host, ":")
-	return name == "127.0.0.1" || name == "localhost"
+	return u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost"
 }
 
 func (n *nodeStandIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -222,6 +218,7 @@ func FuzzGate(f *testing.F) {
 		"POST " + PickPath + " HTTP/1.1\r\nHost: 127.0.0.1\r\nCookie: mishu_shell=" + fuzzSecret + "\r\nContent-Length: 2\r\n\r\n{}",
 		"POST " + PickPath + " HTTP/1.1\r\nHost: 127.0.0.1\r\nCookie: mishu_shell=" + fuzzSecret + "\r\nOrigin: http://127.0.0.1:5173\r\nContent-Length: 16\r\n\r\n{\"start\":\"/tmp\"}",
 		"POST " + PickPath + " HTTP/1.1\r\nHost: 127.0.0.1\r\nCookie: mishu_shell=" + fuzzSecret + "\r\nOrigin: http://evil.example\r\nContent-Length: 2\r\n\r\n{}",
+		"POST " + PickPath + " HTTP/1.1\r\nHost: 127.0.0.1\r\nCookie: mishu_shell=" + fuzzSecret + "\r\nOrigin: http://u@127.0.0.1\r\nContent-Length: 2\r\n\r\n{}",
 		"POST " + PickPath + " HTTP/1.1\r\nHost: evil.example\r\nCookie: mishu_shell=" + fuzzSecret + "\r\nContent-Length: 2\r\n\r\n{}",
 		"GET " + PickPath + " HTTP/1.1\r\nHost: 127.0.0.1\r\nCookie: mishu_shell=" + fuzzSecret + "\r\n\r\n",
 		"POST " + PickPath + "/ HTTP/1.1\r\nHost: 127.0.0.1\r\nCookie: mishu_shell=" + fuzzSecret + "\r\nContent-Length: 2\r\n\r\n{}",

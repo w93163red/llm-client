@@ -8,17 +8,16 @@ BASE=${MISHU_SKILL_FOLDERS_BASE:-$REPO/.scratch/skill-folders}
 PROJECT=$BASE/project
 LINKED=$BASE/linked
 LOGIN_HOME=${HOME:?}
+PROBE_ENV=()
 
 if [ "${MISHU_VERIFY_REAL_FOLDERS:-}" = 1 ]; then
   HOME_DIR=$LOGIN_HOME
   CLAUDE_HOME=${CLAUDE_CONFIG_DIR:-$HOME_DIR/.claude}
   CODEX_HOME_DIR=${CODEX_HOME:-$HOME_DIR/.codex}
-  PROBE_ENV=()
 else
   HOME_DIR=$BASE/home
   CLAUDE_HOME=$HOME_DIR/.claude
   CODEX_HOME_DIR=$HOME_DIR/.codex
-  PROBE_ENV=()
   while IFS= read -r pair; do PROBE_ENV+=("$pair"); done < <(isolation_cli env "$BASE")
 fi
 
