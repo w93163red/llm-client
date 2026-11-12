@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -12,15 +13,29 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"strings"
+	"sync"
 )
 
 const (
 	CookieName  = "mishu_shell"
 	EnterPath   = "/__mishu/enter"
 	RestartPath = "/__mishu/restart"
+	PickPath    = "/__mishu/pick-folder"
 
 	restartBodyLimit = 1 << 10
 )
+
+// ErrNoPicker means the shell has no native folder chooser, as when it runs without a window.
+var ErrNoPicker = errors.New("this shell has no native folder chooser")
+
+// A FolderPicker returns the chosen folder, or "" when the user cancelled.
+type FolderPicker func(start string) (string, error)
+
+type Option func(*gate)
+
+func WithFolderPicker(pick FolderPicker) Option {
+	return func(g *gate) { g.pick = pick }
+}
 
 func NewSecret() (string, error) {
 	raw := make([]byte, 32)
@@ -39,11 +54,16 @@ type gate struct {
 	target  Target
 	log     *slog.Logger
 	restart func(safeMode bool)
+	pick    FolderPicker
+	picking sync.Mutex
 	forward *httputil.ReverseProxy
 }
 
-func New(secret string, target Target, restart func(safeMode bool), log *slog.Logger) http.Handler {
+func New(secret string, target Target, restart func(safeMode bool), log *slog.Logger, options ...Option) http.Handler {
 	g := &gate{secret: secret, target: target, restart: restart, log: log}
+	for _, option := range options {
+		option(g)
+	}
 	g.forward = &httputil.ReverseProxy{
 		Rewrite:       g.rewrite,
 		FlushInterval: -1,
@@ -118,6 +138,10 @@ func (g *gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.requestRestart(w, r)
 		return
 	}
+	if r.URL.Path == PickPath {
+		g.requestPick(w, r)
+		return
+	}
 	if _, ok := g.target(); !ok {
 		startingResponse(w, http.StatusServiceUnavailable)
 		return
@@ -151,6 +175,59 @@ func (g *gate) requestRestart(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusAccepted)
 	_, _ = w.Write([]byte(`{"ok":true}`))
+}
+
+func writeJSON(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+func (g *gate) requestPick(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !loopbackOrigin(r.Header.Get("Origin")) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	var body struct {
+		Start string `json:"start"`
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, restartBodyLimit))
+	if err == nil && len(raw) > 0 {
+		err = json.Unmarshal(raw, &body)
+	}
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	if g.pick == nil {
+		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": ErrNoPicker.Error()})
+		return
+	}
+	if !g.picking.TryLock() {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "a folder chooser is already open"})
+		return
+	}
+	defer g.picking.Unlock()
+	path, err := g.pick(body.Start)
+	if errors.Is(err, ErrNoPicker) {
+		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": err.Error()})
+		return
+	}
+	if err != nil {
+		g.log.Warn("folder chooser failed", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "the folder chooser failed"})
+		return
+	}
+	if path == "" {
+		writeJSON(w, http.StatusOK, map[string]any{"path": nil})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"path": path})
 }
 
 func (g *gate) enter(w http.ResponseWriter, r *http.Request) {
