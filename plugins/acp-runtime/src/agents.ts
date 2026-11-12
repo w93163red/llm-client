@@ -62,6 +62,15 @@ export function builtinEntries(env: NodeJS.ProcessEnv, dataDir: string): AgentRe
   return entries
 }
 
+export function childEnv(entry: AgentRegistryEntry, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const kept: NodeJS.ProcessEnv = {}
+  for (const [name, value] of Object.entries(env)) {
+    const dropped = entry.envDropPatterns.some((pattern) => (pattern.endsWith('*') ? name.startsWith(pattern.slice(0, -1)) : name === pattern))
+    if (!dropped) kept[name] = value
+  }
+  return { ...kept, ...entry.env }
+}
+
 const CapabilityCache = z.partialRecord(AgentId, AgentCapabilities)
 
 export interface AgentRegistryOptions {
@@ -160,12 +169,7 @@ export class AgentRegistry {
   }
 
   childEnv(entry: AgentRegistryEntry): NodeJS.ProcessEnv {
-    const kept: NodeJS.ProcessEnv = {}
-    for (const [name, value] of Object.entries(this.#env)) {
-      const dropped = entry.envDropPatterns.some((pattern) => (pattern.endsWith('*') ? name.startsWith(pattern.slice(0, -1)) : name === pattern))
-      if (!dropped) kept[name] = value
-    }
-    return { ...kept, ...entry.env }
+    return childEnv(entry, this.#env)
   }
 }
 

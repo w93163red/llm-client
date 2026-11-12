@@ -1,6 +1,6 @@
 ---
 name: verify-mishu-package
-description: Use to prove the packaged Mishu.app and its DMG work on a Mac that has no repo, no Node, no npm and no claude or codex on PATH. Builds the DMG with `npm run package`, mounts it, copies the app to a scratch folder, launches it through LaunchServices with a scratch HOME, and proves the bundled server and web UI answer, data lands in the scratch Application Support, a fake ACP agent completes a turn, the app survives a move, signing verifies (and Gatekeeper rejects ad hoc as expected), no file in the bundle names the checkout, and the first-use codex-acp install works against the real npm registry (the adapter answers initialize; a login is out of scope). Reach for it after any change under scripts/package, apps/shell config or build code, the server's agent install code (plugins/acp-runtime installer.ts, agents.ts), or when someone asks whether a DMG is shippable.
+description: Use to prove the packaged Mishu.app and its DMG work on a Mac that has no repo, no Node, no npm and no claude or codex on PATH. Builds the DMG with `npm run package`, mounts it, copies the app to a scratch folder, launches it through LaunchServices with a scratch HOME, and proves the bundled server and web UI answer, data lands in the scratch Application Support, a fake ACP agent completes a turn, the app survives a move, signing verifies (and Gatekeeper rejects ad hoc as expected), no file in the bundle names the checkout, and the terminal works inside the app (the pty files are executable and signed, a login shell starts and echoes a marker, its child dies with the session), the user's login-shell PATH reaches an agent's tool, and the first-use codex-acp install works against the real npm registry (the adapter answers initialize; a login is out of scope). Reach for it after any change under scripts/package, apps/shell config or build code, the server's agent install code (plugins/acp-runtime installer.ts, agents.ts), apps/server/src/login-env.ts, plugins/terminal, or when someone asks whether a DMG is shippable.
 ---
 
 # Verify the Mishu package
@@ -15,7 +15,7 @@ S=.claude/skills/verify-mishu-package/scripts
 
 ## Isolation
 
-Each run has a scratch folder outside any git checkout, `~/Library/Caches/mishu-verify-package/<timestamp>` (override with `MISHU_VERIFY_SCRATCH_ROOT`). It holds the mounted DMG, the app copy, the scratch HOME (`home/`) and the fake agent bundle. The app is launched with `HOME` set to that scratch HOME and `PATH=/usr/bin:/bin:/usr/sbin:/sbin`. `launch.sh` refuses to run if that PATH finds `node`, `npm`, `npx`, `claude` or `codex`. Your real `~/Library/Application Support` and `~/.mishu` are never touched. The run record is `.scratch/verify-package/current.env`; scripts drive only the app recorded there.
+Each run has a scratch folder outside any git checkout, `~/Library/Caches/mishu-verify-package/<timestamp>` (override with `MISHU_VERIFY_SCRATCH_ROOT`). It holds the mounted DMG, the app copy, the scratch HOME (`home/`) and the fake agent bundle. The app is launched with `HOME` set to that scratch HOME and `PATH=/usr/bin:/bin:/usr/sbin:/sbin`. `launch.sh` first writes a fake `mishu-fake-tool` and `opencode` into `home/fakebin` and `.zprofile`, `.zshrc` (and the bash twins) that put it on PATH and export a variable, which the `login-env` and `terminal` scenarios read. `launch.sh` refuses to run if that PATH finds `node`, `npm`, `npx`, `claude` or `codex`. Your real `~/Library/Application Support` and `~/.mishu` are never touched. The run record is `.scratch/verify-package/current.env`; scripts drive only the app recorded there.
 
 ## One command
 
@@ -24,7 +24,7 @@ $S/package.sh all                                   # build, install, launch, do
 SKIP_BUILD=1 $S/package.sh all                      # reuse the dmg in dist/
 MISHU_PACKAGE_REAL_INSTALL=1 $S/package.sh all      # also run the real npm install of codex-acp (about 150 MB)
 ARCH=x64 $S/package.sh all                          # needs Rosetta to launch an x64 app on Apple silicon
-$S/package.sh break relocate|datadir|repo-path      # one check with a deliberate fault; it must go red
+$S/package.sh break relocate|datadir|repo-path|native-exec|native-sign|login-env|terminal-login|terminal-kill   # one check with a deliberate fault; it must go red
 ```
 
 Exit 0 means every check passed. `package.sh break <name>` exits 0 only when the check went red.
@@ -38,6 +38,9 @@ The steps `package.sh` runs, each usable alone: `$S/build.sh [arch]` (runs `npm 
 | `serve` | the bundled server and web UI answer; the window loaded |
 | `data` | all data is under the scratch HOME's `Library/Application Support/app.mishu.shell` |
 | `agent` | the fake ACP agent finishes a turn (`pong`) on the bundled node |
+| `native` | `pty.node` and `spawn-helper` are in the bundle, are Mach-O files of the app's arch, `spawn-helper` is executable, both pass `codesign --verify --strict` |
+| `login-env` | the server logged one `login shell environment` line with its time; an agent's shell tool (the fake agent's `run-shell`) finds a command from the scratch HOME's `.zprofile` PATH, reads a `.zshrc` variable, and still has the scratch HOME and `MISHU_DATA_DIR`; the registry lists a fake `opencode` from that folder as installed |
+| `terminal` | a terminal created through the front door starts the login shell (it ran `.zprofile`) as a child of the bundled server, echoes a marker from the session folder, and after `DELETE /api/sessions/<id>` the shell and a command started in it are gone |
 | `signing` | `codesign --verify --deep --strict` passes, the signature is ad hoc, `spctl -a -vv` rejects (expected), every Mach-O verifies |
 | `repo-paths` | no file in the bundle contains the worktree or main checkout path; the copy is outside any git checkout |
 | `adapter` | first-use install of codex-acp 2.6.0 from the real npm registry, then a codex session starts. Needs `MISHU_PACKAGE_REAL_INSTALL=1`; otherwise prints `SKIP` |

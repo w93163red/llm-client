@@ -149,8 +149,26 @@ func TestPackagedBundleHonoursMishuDataDirButDevBuildKeepsDotMishu(t *testing.T)
 
 func TestServerEnvLetsTheShellsValuesWinButKeepsAnInheritedWebDirOverride(t *testing.T) {
 	got := serverEnv(config{webDir: "/bundle/web", serverEnv: []string{"MISHU_DATA_DIR=/d"}}, []string{"MISHU_WEB_DIR=/dev/dist", "MISHU_DATA_DIR=/stale", "HOME=/h"})
-	want := []string{"MISHU_WEB_DIR=/bundle/web", "MISHU_WEB_DIR=/dev/dist", "MISHU_DATA_DIR=/stale", "HOME=/h", "MISHU_DATA_DIR=/d"}
+	want := []string{"MISHU_WEB_DIR=/bundle/web", "MISHU_LOGIN_ENV=1", "MISHU_WEB_DIR=/dev/dist", "MISHU_DATA_DIR=/stale", "HOME=/h", "MISHU_DATA_DIR=/d"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+func TestServerEnvAsksForTheLoginShellEnvironmentUnlessTheLauncherSaidOtherwise(t *testing.T) {
+	last := func(env []string) string {
+		value := ""
+		for _, entry := range env {
+			if strings.HasPrefix(entry, "MISHU_LOGIN_ENV=") {
+				value = entry
+			}
+		}
+		return value
+	}
+	if got := last(serverEnv(config{}, []string{"HOME=/h"})); got != "MISHU_LOGIN_ENV=1" {
+		t.Fatalf("default: %q", got)
+	}
+	if got := last(serverEnv(config{}, []string{"MISHU_LOGIN_ENV=0"})); got != "MISHU_LOGIN_ENV=0" {
+		t.Fatalf("launcher opt-out: %q", got)
 	}
 }

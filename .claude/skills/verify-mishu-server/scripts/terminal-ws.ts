@@ -32,7 +32,8 @@ const options = parse(process.argv.slice(2))
 const evidence = process.env['MISHU_VERIFY_EVID']
 if (evidence === undefined) throw new Error('MISHU_VERIFY_EVID is not set; source .scratch/verify-server/current.env')
 
-const socket = new WebSocket(options.url)
+const cookie = process.env['MISHU_VERIFY_COOKIE']
+const socket = cookie === undefined ? new WebSocket(options.url) : new WebSocket(options.url, { headers: { cookie } })
 socket.binaryType = 'arraybuffer'
 const decoder = new TextDecoder()
 let output = ''

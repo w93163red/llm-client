@@ -1,5 +1,5 @@
 import { Adapter } from '../../../../plugins/acp-runtime/src/adapter.ts'
-import { builtinEntries } from '../../../../plugins/acp-runtime/src/agents.ts'
+import { builtinEntries, childEnv } from '../../../../plugins/acp-runtime/src/agents.ts'
 import { methods } from '@agentclientprotocol/sdk'
 
 const [agentId, cwd, prefix] = process.argv.slice(2)
@@ -16,8 +16,7 @@ if (entry === undefined) {
 
 const COMMANDS_WAIT_MS = 15_000
 
-const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !entry.envDropPatterns.some((p) => (p.endsWith('*') ? name.startsWith(p.slice(0, -1)) : name === p))))
-const adapter = await Adapter.start(entry, env)
+const adapter = await Adapter.start(entry, childEnv(entry, process.env))
 const listed: { names: string[] | null } = { names: null }
 const created = await adapter.agent.request(methods.agent.session.new, { cwd, mcpServers: [] })
 adapter.register(created.sessionId, {

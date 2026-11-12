@@ -217,7 +217,7 @@ describe('GET /api/slots/:slot', () => {
 
 describe('resolveConfig', () => {
   it('defaults to 127.0.0.1:4317 and ~/.mishu', () => {
-    expect(resolveConfig({}, '/home/ling')).toEqual({ dataDir: '/home/ling/.mishu', host: '127.0.0.1', port: 4317, safeMode: false })
+    expect(resolveConfig({}, '/home/ling')).toEqual({ dataDir: '/home/ling/.mishu', host: '127.0.0.1', port: 4317, safeMode: false, loginEnv: false })
   })
 
   it('takes MISHU_HOST, MISHU_PORT and MISHU_DATA_DIR', () => {
@@ -226,12 +226,19 @@ describe('resolveConfig', () => {
       host: '0.0.0.0',
       port: 5000,
       safeMode: false,
+      loginEnv: false,
     })
   })
 
   it('takes MISHU_WEB_DIR as the folder of the built web app', () => {
     expect(resolveConfig({ MISHU_WEB_DIR: '/app/web/dist' }, '/home/ling').webDir).toBe('/app/web/dist')
     expect(resolveConfig({}, '/home/ling').webDir).toBeUndefined()
+  })
+
+  it('turns the login shell environment on only when MISHU_LOGIN_ENV is 1', () => {
+    expect(resolveConfig({ MISHU_LOGIN_ENV: '1' }, '/home/ling').loginEnv).toBe(true)
+    expect(resolveConfig({ MISHU_LOGIN_ENV: '0' }, '/home/ling').loginEnv).toBe(false)
+    expect(resolveConfig({}, '/home/ling').loginEnv).toBe(false)
   })
 
   it('rejects a port that is not an integer from 0 to 65535', () => {
@@ -267,7 +274,7 @@ describe('image attachments', () => {
     expect((await upload(justUnder)).status).toBe(201)
     expect(await api(server, 'POST', '/api/sessions/nope/prompt', { text: 'x'.repeat(1024 * 1024 + 1) })).toEqual({
       status: 400,
-      json: { error: { code: 'bad-request', message: 'request body is larger than 1 MiB' } },
+      json: { error: { code: 'bad-request', message: 'request body is larger than 1048576 bytes' } },
     })
   })
 

@@ -23,6 +23,7 @@ bad() { echo "FAIL $*" | tee -a "$OUT"; FAILS=$((FAILS + 1)); }
 check() { local what=$1; shift; if "$@"; then ok "$what"; else bad "$what"; fi; }
 api() { "$S/call.sh" "$@" 2>/dev/null; }
 events() { "$S/sse.sh" "$1" "$2" 3 >/dev/null; grep '^data: {"seq"' "$MISHU_VERIFY_EVID/sse-$2.txt" | sed 's/^data: //'; }
+load_session() { api POST "/api/sessions/$1/config" '{"configId":"mode","value":"default"}' >/dev/null; "$S/wait-status.sh" "$1" idle "$WAIT" >/dev/null; }
 sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
 
 mkdir -p "$FIX" "$WORK"
@@ -54,11 +55,10 @@ check "the user event holds a reference and no data: URL" test "$(jq -c 'select(
 BEFORE=$(wc -c <"$MISHU_VERIFY_DATA/sessions/$ID.events.jsonl" | tr -d ' ')
 "$S/restart.sh" >/dev/null
 load_state
-api POST "/api/sessions/$ID/prompt" '{"text":"Reply with the single word ok."}' >/dev/null
-"$S/wait-status.sh" "$ID" idle "$WAIT" >/dev/null
+load_session "$ID"
 events "$ID" "real-$AGENT-reload" >"$MISHU_VERIFY_EVID/real-$AGENT-reload.jsonl"
 AFTER=$(wc -c <"$MISHU_VERIFY_DATA/sessions/$ID.events.jsonl" | tr -d ' ')
-echo "event log: $BEFORE bytes before the reload, $AFTER after (the image is $SIZE bytes, $((SIZE * 4 / 3)) as base64; the growth is the adapter's command lists and the new turn)" | tee -a "$OUT"
+echo "event log: $BEFORE bytes before the reload, $AFTER after (the image is $SIZE bytes, $((SIZE * 4 / 3)) as base64; the growth is what the load added, mostly the adapter's command lists)" | tee -a "$OUT"
 check "after session/load the event log holds no data: URL" test "$(grep -c 'data:image' "$MISHU_VERIFY_DATA/sessions/$ID.events.jsonl")" = 0
 PIXELS=$(base64 <"$FIX/red.png" | tr -d '\n' | cut -c200-260)
 check "after session/load the log holds none of the image's base64" test "$(grep -c -F "$PIXELS" "$MISHU_VERIFY_DATA/sessions/$ID.events.jsonl")" = 0
@@ -71,8 +71,7 @@ jq -c 'select(.kind != "user")' "$LOG" >"$LOG.stripped" && mv "$LOG.stripped" "$
 rm -f "$MISHU_VERIFY_DATA/attachments/$SHA".*
 "$S/restart.sh" >/dev/null
 load_state
-api POST "/api/sessions/$ID/prompt" '{"text":"Reply with the single word again."}' >/dev/null
-"$S/wait-status.sh" "$ID" idle "$WAIT" >/dev/null
+load_session "$ID"
 events "$ID" "real-$AGENT-mapped" >"$MISHU_VERIFY_EVID/real-$AGENT-mapped.jsonl"
 check "replay: the image came back from the agent's history as a stored image with its original sha256" test "$(jq -r 'select(.kind=="user") | .images[]? | .id' "$MISHU_VERIFY_EVID/real-$AGENT-mapped.jsonl" | head -1)" = "$SHA"
 check "replay: the file was written back under its hash" test -f "$MISHU_VERIFY_DATA/attachments/$SHA.png"

@@ -52,15 +52,7 @@ export async function readBytes(req: IncomingMessage, limit: number): Promise<Bu
 }
 
 export async function readJson<S extends z.ZodType>(req: IncomingMessage, schema: S, options: { readonly allowEmpty?: boolean } = {}): Promise<z.infer<S>> {
-  const chunks: Buffer[] = []
-  let size = 0
-  for await (const chunk of req) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk))
-    size += buffer.length
-    if (size > MAX_BODY_BYTES) throw new HttpError('bad-request', 'request body is larger than 1 MiB')
-    chunks.push(buffer)
-  }
-  const text = Buffer.concat(chunks).toString('utf8')
+  const text = (await readBytes(req, MAX_BODY_BYTES)).toString('utf8')
   let json: unknown
   try {
     json = text === '' && options.allowEmpty === true ? {} : JSON.parse(text)

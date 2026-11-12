@@ -4,12 +4,6 @@ set -uo pipefail
 need curl jq lsof ps
 load_state
 
-fail=0
-check() {
-  local label=$1; shift
-  if "$@" >/dev/null 2>&1; then echo "ok    $label"; else echo "FAIL  $label"; fail=1; fi
-}
-
 check "recorded pid $MISHU_VERIFY_PID is alive" kill -0 "$MISHU_VERIFY_PID"
 
 owner=$(lsof -nP -iTCP:"$MISHU_VERIFY_PORT" -sTCP:LISTEN -t 2>/dev/null | head -1)
@@ -36,4 +30,4 @@ check "server log names our data dir" grep -qF "$MISHU_VERIFY_DATA" "$MISHU_VERI
 echo "url:      $MISHU_VERIFY_URL"
 echo "evidence: $MISHU_VERIFY_EVID"
 echo "fork support in the fake agent: $MISHU_VERIFY_FORK"
-exit $fail
+[ "$failed" = 0 ]

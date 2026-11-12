@@ -7,6 +7,7 @@ export interface ServerConfig {
   readonly port: number
   readonly webDir: string | undefined
   readonly safeMode: boolean
+  readonly loginEnv: boolean
 }
 
 export function resolveConfig(env: NodeJS.ProcessEnv, home: string = homedir(), argv: readonly string[] = []): ServerConfig {
@@ -19,5 +20,6 @@ export function resolveConfig(env: NodeJS.ProcessEnv, home: string = homedir(), 
     port,
     webDir: env['MISHU_WEB_DIR'] || undefined,
     safeMode: env['MISHU_SAFE_MODE'] === '1' || argv.includes('--safe-mode'),
+    loginEnv: env['MISHU_LOGIN_ENV'] === '1',
   }
 }

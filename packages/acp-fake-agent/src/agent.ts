@@ -1,6 +1,8 @@
+import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { promisify } from 'node:util'
 import { agent, methods, RequestError } from '@agentclientprotocol/sdk'
 import type { AgentApp, AgentContext, ContentBlock, McpServer, PermissionOption, RequestPermissionOutcome, SessionCapabilities, SessionConfigOption, SessionUpdate, StopReason } from '@agentclientprotocol/sdk'
 import { z } from 'zod'
@@ -20,6 +22,9 @@ export interface FakeAgentOptions {
   readonly images?: boolean
   readonly rejectImages?: boolean
 }
+
+const execFileAsync = promisify(execFile)
+const SHELL_PROMPT = /^[ \t]*run-shell[ \t]+(.+)$/im
 
 const ForkParams = z.object({ sessionId: z.string().min(1), cwd: z.string().min(1) })
 
@@ -326,6 +331,23 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', content: [{ type: 'terminal', terminalId: toolCallId }], _meta: { terminal_exit: { terminal_id: toolCallId, exit_code: 0, signal: null } } }, true)
   }
 
+  async function shellFlow(client: AgentContext, sessionId: string, command: string, signal: AbortSignal): Promise<StopReason> {
+    const toolCallId = `t-${randomUUID()}`
+    await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId, title: command, kind: 'execute', status: 'in_progress', rawInput: { command } }, true)
+    const result = await execFileAsync('/bin/sh', ['-c', command], { signal }).then(
+      ({ stdout }) => ({ code: 0, stdout }),
+      (error: unknown) => {
+        const { code, stdout } = error as { code?: unknown; stdout?: unknown }
+        return { code: typeof code === 'number' ? code : 1, stdout: typeof stdout === 'string' ? stdout : '' }
+      },
+    )
+    if (signal.aborted) return 'cancelled'
+    const output = result.stdout.trim()
+    await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: result.code === 0 ? 'completed' : 'failed', rawOutput: output }, true)
+    await say(client, sessionId, `shell exit ${String(result.code)}: ${output}`)
+    return 'end_turn'
+  }
+
   async function toolFlow(client: AgentContext, sessionId: string, tool: string, args: Record<string, unknown>, signal: AbortSignal): Promise<StopReason> {
     const url = find(sessionId).mcpUrl
     if (url === undefined) {
@@ -351,6 +373,8 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     if (ask) return askFlow(client, sessionId, ask[1] === 'now' ? 'now' : 'after-stop', ask[2] === 'wait', signal)
     const directive = parseToolDirective(text)
     if (directive) return toolFlow(client, sessionId, directive.tool, directive.args, signal)
+    const shellCommand = SHELL_PROMPT.exec(text)?.[1]
+    if (shellCommand !== undefined) return shellFlow(client, sessionId, shellCommand, signal)
     const lower = text.toLowerCase()
     const session = find(sessionId)
     if (lower.includes('crash')) process.exit(3)

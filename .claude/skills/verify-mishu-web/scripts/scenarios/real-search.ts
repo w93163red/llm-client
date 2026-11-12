@@ -1,4 +1,4 @@
-import { sendInComposer, startFakeSession } from '../scenario.ts'
+import { sendInComposer, sessionIdOf, startFakeSession } from '../scenario.ts'
 import type { Page } from '../cdp.ts'
 import type { Scenario } from '../scenario.ts'
 
@@ -58,7 +58,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
     await sendInComposer(page, `${FILLER}${String(i)}`)
     await page.waitFor('document.querySelector("[data-testid=working-row]") === null && document.querySelector("[data-testid=stop-button]") === null', 15000)
   }
-  check('the Chinese session is the open one', second.id !== first.id && (await page.eval<string>('decodeURIComponent(location.hash.slice("#/sessions/".length))')) === second.id)
+  check('the Chinese session is the open one', second.id !== first.id && (await sessionIdOf(page)) === second.id)
 
   await page.click('[data-testid="rail-search"]')
   await page.waitForSelector(PALETTE)

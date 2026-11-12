@@ -16,6 +16,7 @@ func mainWindowOptions(launchURL string) application.WebviewWindowOptions {
 		MinWidth:  480,
 		MinHeight: 360,
 		URL:       launchURL,
+		Hidden:    true,
 		Mac: application.MacWindow{
 			TitleBar: application.MacTitleBarHiddenInsetUnified,
 		},

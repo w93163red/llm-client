@@ -17,7 +17,7 @@ check "titlebar: the Go test reads the configured Wails options (transparent bar
 start_app titlebar
 check "titlebar: the app is up in window mode (a Foreground app)" bash -c "lsappinfo info -only applicationtype \"\$(lsappinfo find pid=$APP_PID)\" | grep -q Foreground"
 check "titlebar: the main window is on screen" wait_until 20 main_window
-sleep 2
+check "titlebar: the window frame has settled" wait_until 15 frame_settled
 winlist "$APP_PID" >"$VERIFY_EVID/windows.txt"
 read -r NUMBER WIDTH HEIGHT < <(awk '$2 == 0 && $3 >= 480 && $4 >= 360 { print $1, $3, $4; exit }' "$VERIFY_EVID/windows.txt")
 echo "main window $NUMBER: ${WIDTH} x ${HEIGHT} points, configured ${WIN_W} x ${WIN_H}" | tee -a "$VERIFY_EVID/drive.log"
