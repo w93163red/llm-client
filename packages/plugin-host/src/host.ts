@@ -69,6 +69,8 @@ export type PluginOpErrorCode =
   | 'safe-mode'
   | 'config-unreadable'
   | 'duplicate-name'
+  | 'invalid-folder'
+  | 'not-removable'
   | 'disposed'
 
 export class PluginOpError extends Error {

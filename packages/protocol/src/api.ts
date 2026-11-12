@@ -52,7 +52,7 @@ export type SlotResponse = z.infer<typeof SlotResponse>
 export const ApiErrorCode = z.enum(['bad-request', 'not-found', 'conflict', 'agent-unavailable', 'internal'])
 export type ApiErrorCode = z.infer<typeof ApiErrorCode>
 
-export const ApiError = z.object({ error: z.object({ code: ApiErrorCode, message: z.string() }) })
+export const ApiError = z.object({ error: z.object({ code: ApiErrorCode, message: z.string(), dependents: z.array(z.string()).optional() }) })
 export type ApiError = z.infer<typeof ApiError>
 
 export const ResetFrame = z.object({ reason: z.enum(['stale-epoch', 'malformed', 'out-of-range']) })
