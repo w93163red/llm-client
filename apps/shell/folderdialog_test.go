@@ -12,21 +12,22 @@ import (
 type fakeFolderDialog struct {
 	got    []folderRequest
 	answer string
+	chosen bool
 	err    error
 }
 
-func (d *fakeFolderDialog) ChooseFolder(r folderRequest) (string, error) {
+func (d *fakeFolderDialog) ChooseFolder(r folderRequest) (string, bool, error) {
 	d.got = append(d.got, r)
-	return d.answer, d.err
+	return d.answer, d.chosen, d.err
 }
 
 func TestFolderPickerAsksForADirectoryPanelWithTheExactTextAndReturnsTheChoice(t *testing.T) {
 	dir := t.TempDir()
-	dialog := &fakeFolderDialog{answer: "/Users/someone/project"}
+	dialog := &fakeFolderDialog{answer: "/Users/someone/project", chosen: true}
 
-	got, err := folderPicker(dialog)(dir)
-	if err != nil || got != "/Users/someone/project" {
-		t.Fatalf("got %q, %v", got, err)
+	got, chosen, err := folderPicker(dialog)(dir)
+	if err != nil || !chosen || got != "/Users/someone/project" {
+		t.Fatalf("got %q, %v, %v", got, chosen, err)
 	}
 	want := folderRequest{Title: "Choose a folder", Message: "Mishu runs the agent in this folder.", Button: "Choose", Start: dir}
 	if len(dialog.got) != 1 || dialog.got[0] != want {
@@ -51,7 +52,7 @@ func TestFolderPickerOpensWhereMacOSLeftOffUnlessTheStartIsAnExistingAbsoluteFol
 		"a file":   file,
 	} {
 		dialog := &fakeFolderDialog{}
-		if _, err := folderPicker(dialog)(start); err != nil {
+		if _, _, err := folderPicker(dialog)(start); err != nil {
 			t.Fatal(err)
 		}
 		if dialog.got[0].Start != "" {
@@ -62,22 +63,22 @@ func TestFolderPickerOpensWhereMacOSLeftOffUnlessTheStartIsAnExistingAbsoluteFol
 
 func TestFolderPickerPassesACancelAndAFailureThrough(t *testing.T) {
 	cancelled := &fakeFolderDialog{}
-	if got, err := folderPicker(cancelled)(""); got != "" || err != nil {
-		t.Errorf("cancel: %q, %v", got, err)
+	if got, chosen, err := folderPicker(cancelled)(""); got != "" || chosen || err != nil {
+		t.Errorf("cancel: %q, %v, %v", got, chosen, err)
 	}
 	broken := &fakeFolderDialog{err: errors.New("no window")}
-	if _, err := folderPicker(broken)(""); err == nil || err.Error() != "no window" {
+	if _, _, err := folderPicker(broken)(""); err == nil || err.Error() != "no window" {
 		t.Errorf("failure: %v", err)
 	}
 }
 
 func TestLateFolderPickerSaysNoChooserUntilTheWindowSetsOne(t *testing.T) {
 	var late lateFolderPicker
-	if _, err := late.pick("/x"); !errors.Is(err, proxy.ErrNoPicker) {
+	if _, _, err := late.pick("/x"); !errors.Is(err, proxy.ErrNoPicker) {
 		t.Fatalf("before set: %v", err)
 	}
-	late.set(func(start string) (string, error) { return start + "/chosen", nil })
-	if got, err := late.pick("/x"); got != "/x/chosen" || err != nil {
-		t.Fatalf("after set: %q, %v", got, err)
+	late.set(func(start string) (string, bool, error) { return start + "/chosen", true, nil })
+	if got, chosen, err := late.pick("/x"); got != "/x/chosen" || !chosen || err != nil {
+		t.Fatalf("after set: %q, %v, %v", got, chosen, err)
 	}
 }

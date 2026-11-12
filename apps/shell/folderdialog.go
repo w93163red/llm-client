@@ -18,12 +18,11 @@ type folderRequest struct {
 	Title   string
 	Message string
 	Button  string
-	// Start is empty when the panel should open where macOS last left it.
-	Start string
+	Start   string
 }
 
 type folderDialog interface {
-	ChooseFolder(r folderRequest) (string, error)
+	ChooseFolder(r folderRequest) (path string, chosen bool, err error)
 }
 
 func startFolder(start string) string {
@@ -37,22 +36,21 @@ func startFolder(start string) string {
 }
 
 func folderPicker(d folderDialog) proxy.FolderPicker {
-	return func(start string) (string, error) {
+	return func(start string) (string, bool, error) {
 		return d.ChooseFolder(folderRequest{Title: folderTitle, Message: folderMessage, Button: folderButton, Start: startFolder(start)})
 	}
 }
 
-// The front door exists before the window and its dialog do, and a headless shell never gets one.
 type lateFolderPicker struct {
 	picker atomic.Pointer[proxy.FolderPicker]
 }
 
 func (l *lateFolderPicker) set(pick proxy.FolderPicker) { l.picker.Store(&pick) }
 
-func (l *lateFolderPicker) pick(start string) (string, error) {
+func (l *lateFolderPicker) pick(start string) (string, bool, error) {
 	pick := l.picker.Load()
 	if pick == nil {
-		return "", proxy.ErrNoPicker
+		return "", false, proxy.ErrNoPicker
 	}
 	return (*pick)(start)
 }

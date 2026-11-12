@@ -368,10 +368,10 @@ type pickProbe struct {
 
 func newPickProbe(pick FolderPicker) *pickProbe {
 	p := &pickProbe{}
-	record := func(start string) (string, error) {
+	record := func(start string) (string, bool, error) {
 		p.starts = append(p.starts, start)
 		if pick == nil {
-			return "", nil
+			return "", false, nil
 		}
 		return pick(start)
 	}
@@ -398,7 +398,7 @@ func (p *pickProbe) post(headers map[string]string, host, body string, cookie bo
 }
 
 func TestPickRouteAnswersTheChosenFolderEvenWithNoServerAndPassesTheStartFolder(t *testing.T) {
-	probe := newPickProbe(func(string) (string, error) { return "/Users/someone/project", nil })
+	probe := newPickProbe(func(string) (string, bool, error) { return "/Users/someone/project", true, nil })
 
 	rec := probe.post(map[string]string{"Origin": "http://127.0.0.1:5173"}, "127.0.0.1:9", `{"start":"/Users/someone"}`, true)
 	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"path":"/Users/someone/project"}` {
@@ -414,7 +414,7 @@ func TestPickRouteAnswersTheChosenFolderEvenWithNoServerAndPassesTheStartFolder(
 }
 
 func TestPickRouteAnswersNullPathWhenTheUserCancels(t *testing.T) {
-	probe := newPickProbe(func(string) (string, error) { return "", nil })
+	probe := newPickProbe(func(string) (string, bool, error) { return "", false, nil })
 
 	rec := probe.post(nil, "127.0.0.1:9", `{}`, true)
 	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"path":null}` {
@@ -425,7 +425,7 @@ func TestPickRouteAnswersNullPathWhenTheUserCancels(t *testing.T) {
 func TestPickRouteSaysNotImplementedWithoutAChooser(t *testing.T) {
 	for name, probe := range map[string]*pickProbe{
 		"no option":        newPickProbe(nil),
-		"headless chooser": newPickProbe(func(string) (string, error) { return "", ErrNoPicker }),
+		"headless chooser": newPickProbe(func(string) (string, bool, error) { return "", false, ErrNoPicker }),
 	} {
 		rec := probe.post(nil, "127.0.0.1:9", `{}`, true)
 		if rec.Code != http.StatusNotImplemented || strings.TrimSpace(rec.Body.String()) != `{"error":"this shell has no native folder chooser"}` {
@@ -435,7 +435,7 @@ func TestPickRouteSaysNotImplementedWithoutAChooser(t *testing.T) {
 }
 
 func TestPickRouteReportsAChooserFailureWithoutItsDetail(t *testing.T) {
-	probe := newPickProbe(func(string) (string, error) { return "", fmt.Errorf("panel exploded at /Users/someone") })
+	probe := newPickProbe(func(string) (string, bool, error) { return "", false, fmt.Errorf("panel exploded at /Users/someone") })
 
 	rec := probe.post(nil, "127.0.0.1:9", `{}`, true)
 	if rec.Code != http.StatusInternalServerError || strings.TrimSpace(rec.Body.String()) != `{"error":"the folder chooser failed"}` {
@@ -446,10 +446,10 @@ func TestPickRouteReportsAChooserFailureWithoutItsDetail(t *testing.T) {
 func TestPickRouteOpensOnlyOneChooserAtATime(t *testing.T) {
 	release := make(chan struct{})
 	entered := make(chan struct{})
-	probe := newPickProbe(func(string) (string, error) {
+	probe := newPickProbe(func(string) (string, bool, error) {
 		close(entered)
 		<-release
-		return "/first", nil
+		return "/first", true, nil
 	})
 
 	first := make(chan *httptest.ResponseRecorder)
@@ -466,7 +466,7 @@ func TestPickRouteOpensOnlyOneChooserAtATime(t *testing.T) {
 }
 
 func TestPickRouteIsRefusedWithoutTheCookieOnAForeignHostOrOriginOrWithAnotherMethod(t *testing.T) {
-	probe := newPickProbe(func(string) (string, error) { return "/never", nil })
+	probe := newPickProbe(func(string) (string, bool, error) { return "/never", true, nil })
 
 	for name, rec := range map[string]*httptest.ResponseRecorder{
 		"no cookie":      probe.post(nil, "127.0.0.1:9", `{}`, false),

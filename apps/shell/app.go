@@ -122,7 +122,7 @@ type wailsDialog struct {
 	log    *slog.Logger
 }
 
-func (d wailsDialog) ChooseFolder(r folderRequest) (string, error) {
+func (d wailsDialog) ChooseFolder(r folderRequest) (string, bool, error) {
 	dialog := d.app.Dialog.OpenFile().
 		CanChooseDirectories(true).
 		CanChooseFiles(false).
@@ -137,7 +137,7 @@ func (d wailsDialog) ChooseFolder(r folderRequest) (string, error) {
 	d.log.Info("folder chooser opened", "hasStart", r.Start != "")
 	path, err := dialog.PromptForSingleSelection()
 	d.log.Info("folder chooser closed", "chosen", path != "", "failed", err != nil)
-	return path, err
+	return path, path != "", err
 }
 
 func (d wailsDialog) Show(title, message string, quit func()) {

@@ -25,11 +25,9 @@ const (
 	restartBodyLimit = 1 << 10
 )
 
-// ErrNoPicker means the shell has no native folder chooser, as when it runs without a window.
 var ErrNoPicker = errors.New("this shell has no native folder chooser")
 
-// A FolderPicker returns the chosen folder, or "" when the user cancelled.
-type FolderPicker func(start string) (string, error)
+type FolderPicker func(start string) (path string, chosen bool, err error)
 
 type Option func(*gate)
 
@@ -213,7 +211,7 @@ func (g *gate) requestPick(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer g.picking.Unlock()
-	path, err := g.pick(body.Start)
+	path, chosen, err := g.pick(body.Start)
 	if errors.Is(err, ErrNoPicker) {
 		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": err.Error()})
 		return
@@ -223,7 +221,7 @@ func (g *gate) requestPick(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "the folder chooser failed"})
 		return
 	}
-	if path == "" {
+	if !chosen {
 		writeJSON(w, http.StatusOK, map[string]any{"path": nil})
 		return
 	}
