@@ -1,0 +1,25 @@
+.mask { position: fixed; inset: 0; z-index: 70; background: var(--bg-mask); display: flex; justify-content: center; align-items: flex-start; padding: 12vh 24px 24px; }
+.dialog { width: min(480px, 100%); max-height: 76vh; padding: 16px; border-radius: var(--r-xl); background: var(--bg-layer-2); box-shadow: var(--elev-prominent); display: flex; flex-direction: column; gap: 10px; outline: 0; }
+.title { margin: 0; font-size: 16px; line-height: 22px; font-weight: 600; color: var(--label-primary); }
+.where { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.nav { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: var(--r-sm); color: var(--label-secondary); }
+.nav:hover:not(:disabled) { background: var(--hover); color: var(--label-primary); }
+.nav:disabled { opacity: .4; cursor: default; }
+.nav svg { width: 15px; height: 15px; }
+.path { flex: 1; min-width: 0; padding: 0 6px; font: 12px/18px var(--font-mono); color: var(--label-secondary); overflow-wrap: anywhere; }
+.failure { padding: 8px 10px; border-radius: var(--r-md); font-size: 12px; line-height: 17px; color: var(--error); background: var(--error-tertiary); overflow-wrap: anywhere; }
+.panel { flex: 1; min-height: 160px; max-height: 340px; border-radius: var(--r-md); background: var(--bg-module); padding: 4px; }
+.list { margin: 0; padding: 0; list-style: none; }
+.row { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 8px; border-radius: var(--r-sm); text-align: left; color: var(--label-primary); }
+.row:hover { background: var(--hover); }
+.row svg { width: 14px; height: 14px; color: var(--label-secondary); }
+.name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.row .go { width: 12px; height: 12px; color: var(--label-caption); }
+.empty { margin: 0; padding: 10px 8px; font-size: 12px; line-height: 17px; color: var(--label-tertiary); }
+.actions { display: flex; align-items: center; gap: 8px; }
+.hidden { flex: 1; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--label-secondary); cursor: pointer; }
+.cancel, .choose { height: 32px; padding: 0 14px; border-radius: var(--r-md); font-size: 13px; font-weight: 500; }
+.cancel { background: var(--bg-module); color: var(--label-primary); }
+.choose { background: var(--info); color: #fff; }
+.choose:hover:not(:disabled) { background: var(--info-hover); }
+.choose:disabled { opacity: .55; cursor: not-allowed; }

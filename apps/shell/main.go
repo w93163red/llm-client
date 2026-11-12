@@ -42,6 +42,7 @@ type front struct {
 	httpSrv   *http.Server
 	launchURL string
 	stateFile string
+	folders   lateFolderPicker
 	once      sync.Once
 }
 
@@ -164,7 +165,7 @@ func startFront(cfg config) (*front, error) {
 			return nil, false
 		}
 		return inst.ServerURL(), true
-	}, func(safeMode bool) { f.sup.Restart(supervisor.RestartRequest{SafeMode: safeMode}) }, f.log)
+	}, func(safeMode bool) { f.sup.Restart(supervisor.RestartRequest{SafeMode: safeMode}) }, f.log, proxy.WithFolderPicker(f.folders.pick))
 	f.httpSrv = &http.Server{Handler: front}
 	go func() {
 		if err := f.httpSrv.Serve(listener); !errors.Is(err, http.ErrServerClosed) {

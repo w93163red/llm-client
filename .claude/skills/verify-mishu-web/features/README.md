@@ -35,6 +35,7 @@ Each feature file starts with an H1 and one paragraph. It then uses exactly four
 - [Streaming chat](./streaming-chat.md) covers streamed markdown, tool rows, the working row and sending a message.
 - [Approval card](./approval-card.md) covers the permission card replacing the composer and answering it.
 - [New session](./new-session.md) covers the welcome screen: folder, agent picker with not-installed agents disabled, first message.
+- [Folder picker](./folder-picker.md) covers Browse next to the folder field: the native macOS chooser behind the shell, the in-page folder browser without it (home start, up, subfolders, hidden folders off by default, Cancel), recent folders from existing sessions, and typing a path by hand.
 - [Real server end to end](./real-server.md) covers pong, edit with approval, background shells and reload replay against `apps/server`. `real-bfcache` is built mode only and is skipped in a `real` (Vite) run.
 - [Real Codex in the web UI](./real-codex.md) covers Codex chosen on the welcome screen: pong, the `Ask before edits` toggle, the approval card with Allow once and Reject. Gated by `MISHU_REAL_CODEX=1`.
 - [Composer settings](./composer-settings.md) covers the one settings control in the composer and in the new-session bar: its summary, the popover, keyboard use and Escape, in light and dark.

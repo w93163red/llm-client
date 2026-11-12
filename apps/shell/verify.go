@@ -36,6 +36,10 @@ const (
 
 	verifyReloadScript = `location.reload()`
 
+	verifyBrowseScript = `(function () {
+  document.querySelector('[data-testid="folder-browse"]').click();
+})()`
+
 	verifyDragScript = `(function () {
   var bar = document.querySelector('.titlebar-drag');
   bar.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, detail: 1, buttons: 1, view: window }));

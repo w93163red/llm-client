@@ -360,3 +360,135 @@ func TestRestartRequestIsRefusedWithoutTheCookieOnAForeignHostOrOriginOrWithAnot
 		t.Fatalf("a refused request restarted the server: %v", probe.calls)
 	}
 }
+
+type pickProbe struct {
+	starts []string
+	gate   http.Handler
+}
+
+func newPickProbe(pick FolderPicker) *pickProbe {
+	p := &pickProbe{}
+	record := func(start string) (string, bool, error) {
+		p.starts = append(p.starts, start)
+		if pick == nil {
+			return "", false, nil
+		}
+		return pick(start)
+	}
+	var options []Option
+	if pick != nil {
+		options = append(options, WithFolderPicker(record))
+	}
+	p.gate = New(secret, func() (*url.URL, bool) { return nil, false }, noRestart, slog.New(slog.NewTextHandler(io.Discard, nil)), options...)
+	return p
+}
+
+func (p *pickProbe) post(headers map[string]string, host, body string, cookie bool) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, PickPath, strings.NewReader(body))
+	req.Host = host
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	if cookie {
+		req.AddCookie(&http.Cookie{Name: CookieName, Value: secret})
+	}
+	rec := httptest.NewRecorder()
+	p.gate.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestPickRouteAnswersTheChosenFolderEvenWithNoServerAndPassesTheStartFolder(t *testing.T) {
+	probe := newPickProbe(func(string) (string, bool, error) { return "/Users/someone/project", true, nil })
+
+	rec := probe.post(map[string]string{"Origin": "http://127.0.0.1:5173"}, "127.0.0.1:9", `{"start":"/Users/someone"}`, true)
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"path":"/Users/someone/project"}` {
+		t.Fatalf("got %d %q", rec.Code, rec.Body.String())
+	}
+	if got := fmt.Sprintf("%q", probe.starts); got != `["/Users/someone"]` {
+		t.Fatalf("start folders = %s", got)
+	}
+	probe.post(nil, "localhost:9", "", true)
+	if got := fmt.Sprintf("%q", probe.starts); got != `["/Users/someone" ""]` {
+		t.Fatalf("start folders = %s", got)
+	}
+}
+
+func TestPickRouteAnswersNullPathWhenTheUserCancels(t *testing.T) {
+	probe := newPickProbe(func(string) (string, bool, error) { return "", false, nil })
+
+	rec := probe.post(nil, "127.0.0.1:9", `{}`, true)
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"path":null}` {
+		t.Fatalf("got %d %q", rec.Code, rec.Body.String())
+	}
+}
+
+func TestPickRouteSaysNotImplementedWithoutAChooser(t *testing.T) {
+	for name, probe := range map[string]*pickProbe{
+		"no option":        newPickProbe(nil),
+		"headless chooser": newPickProbe(func(string) (string, bool, error) { return "", false, ErrNoPicker }),
+	} {
+		rec := probe.post(nil, "127.0.0.1:9", `{}`, true)
+		if rec.Code != http.StatusNotImplemented || strings.TrimSpace(rec.Body.String()) != `{"error":"this shell has no native folder chooser"}` {
+			t.Errorf("%s: got %d %q", name, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestPickRouteReportsAChooserFailureWithoutItsDetail(t *testing.T) {
+	probe := newPickProbe(func(string) (string, bool, error) { return "", false, fmt.Errorf("panel exploded at /Users/someone") })
+
+	rec := probe.post(nil, "127.0.0.1:9", `{}`, true)
+	if rec.Code != http.StatusInternalServerError || strings.TrimSpace(rec.Body.String()) != `{"error":"the folder chooser failed"}` {
+		t.Fatalf("got %d %q", rec.Code, rec.Body.String())
+	}
+}
+
+func TestPickRouteOpensOnlyOneChooserAtATime(t *testing.T) {
+	release := make(chan struct{})
+	entered := make(chan struct{})
+	probe := newPickProbe(func(string) (string, bool, error) {
+		close(entered)
+		<-release
+		return "/first", true, nil
+	})
+
+	first := make(chan *httptest.ResponseRecorder)
+	go func() { first <- probe.post(nil, "127.0.0.1:9", `{}`, true) }()
+	<-entered
+	second := probe.post(nil, "127.0.0.1:9", `{}`, true)
+	if second.Code != http.StatusConflict {
+		t.Errorf("second request while one is open: status %d, want 409", second.Code)
+	}
+	close(release)
+	if rec := <-first; rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"path":"/first"}` {
+		t.Errorf("first request: %d %q", rec.Code, rec.Body.String())
+	}
+}
+
+func TestPickRouteIsRefusedWithoutTheCookieOnAForeignHostOrOriginOrWithAnotherMethod(t *testing.T) {
+	probe := newPickProbe(func(string) (string, bool, error) { return "/never", true, nil })
+
+	for name, rec := range map[string]*httptest.ResponseRecorder{
+		"no cookie":      probe.post(nil, "127.0.0.1:9", `{}`, false),
+		"foreign host":   probe.post(nil, "192.168.1.5:4317", `{}`, true),
+		"foreign origin": probe.post(map[string]string{"Origin": "https://evil.example"}, "127.0.0.1:9", `{}`, true),
+	} {
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("%s: status %d, want 403", name, rec.Code)
+		}
+	}
+	get := httptest.NewRequest(http.MethodGet, PickPath, nil)
+	get.Host = "127.0.0.1:9"
+	get.AddCookie(&http.Cookie{Name: CookieName, Value: secret})
+	rec := httptest.NewRecorder()
+	probe.gate.ServeHTTP(rec, get)
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Errorf("GET: status %d, want 405", rec.Code)
+	}
+	if rec := probe.post(nil, "127.0.0.1:9", `{"start":`, true); rec.Code != http.StatusBadRequest {
+		t.Errorf("bad body: status %d, want 400", rec.Code)
+	}
+	if len(probe.starts) != 0 {
+		t.Fatalf("a refused request opened the chooser: %q", probe.starts)
+	}
+}

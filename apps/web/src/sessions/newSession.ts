@@ -43,3 +43,14 @@ export function cwdProblem(cwd: string): string | null {
   if (!trimmed.startsWith('/')) return 'The folder must be an absolute path, starting with /.'
   return null
 }
+
+export const RECENT_FOLDER_LIMIT = 5
+
+export function recentFolders(sessions: readonly SessionView[], limit = RECENT_FOLDER_LIMIT): string[] {
+  const newest = new Map<string, string>()
+  for (const session of sessions) {
+    const seen = newest.get(session.cwd)
+    if (seen === undefined || session.updatedAt > seen) newest.set(session.cwd, session.updatedAt)
+  }
+  return [...newest.entries()].sort((a, b) => b[1].localeCompare(a[1]) || a[0].localeCompare(b[0])).slice(0, limit).map(([cwd]) => cwd)
+}
