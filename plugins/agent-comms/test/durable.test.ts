@@ -258,6 +258,76 @@ describe('agent comms disabled and enabled again inside one running server', () 
     expect(again.teams()[0]?.children[0]?.endedAt).toBeDefined()
   })
 
+  const commsInstance = (runtime: Runtime): Comms => {
+    const comms = commsOf(runtime)
+    if (!(comms instanceof Comms)) throw new Error('agent comms is not a Comms')
+    return comms
+  }
+  const reopen = (runtime: Runtime, previous: Comms) =>
+    Comms.open({ sessions: runtime.sessions, agents: runtime.agents, dataDir: dir, onProblem: () => undefined, previous })
+  const ops = async () => (await logLines()).map((line) => (JSON.parse(line) as { op: string }).op)
+
+  it('hands a delivery in flight to the re-applied instance, which shows it delivered while the receiver still works on it', async () => {
+    const runtime = await start()
+    const root = await newRoot(runtime)
+    await say(runtime.sessions, root.id, directive('handoff', { agent: 'fake', prompt: 'pong' }))
+    const child = childrenOf(runtime.sessions, root.id)[0]?.id ?? ''
+    const first = commsInstance(runtime)
+
+    await first.sendMessage(child, { to: root.id, message: 'slow hello' })
+    void first.dispose()
+    const second = await reopen(runtime, first)
+    try {
+      await waitFor(() => second.messages()[0]?.state === 'delivered', 'the re-applied instance to show the delivery', 1500)
+      expect(runtime.sessions.get(root.id)?.status).toBe('running')
+    } finally {
+      await second.dispose()
+    }
+    expect(await ops()).toEqual(['sent', 'delivered'])
+  })
+
+  it('sends the real result of an assign child that its predecessor created after the re-applied instance opened', async () => {
+    const runtime = await start()
+    const root = await newRoot(runtime)
+    const first = commsInstance(runtime)
+    const create = runtime.sessions.create.bind(runtime.sessions)
+    runtime.sessions.create = async (...args) => {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      return create(...args)
+    }
+
+    const assigned = first.assign(root.id, { agent: 'fake', prompt: 'pong' })
+    void first.dispose()
+    const second = await reopen(runtime, first)
+    try {
+      expect(childrenOf(runtime.sessions, root.id)).toEqual([])
+      expect((await assigned).ok).toBe(true)
+      const child = childrenOf(runtime.sessions, root.id)[0]?.id ?? ''
+      await waitFor(() => second.messages().some((m) => m.state === 'delivered'), 'the result to be delivered', 3000)
+      expect(second.messages()).toMatchObject([{ from: child, to: root.id, kind: 'result', text: lastAssistant(runtime.sessions, child) }])
+      expect(lastAssistant(runtime.sessions, child)).not.toBe('')
+    } finally {
+      await second.dispose()
+    }
+  })
+
+  it('sends the real result of an assign child that finished and closed while agent comms was disabled, not the restart text', async () => {
+    const runtime = await start()
+    const root = await newRoot(runtime)
+    await say(runtime.sessions, root.id, directive('assign', { agent: 'fake', prompt: 'slow' }))
+    const child = childrenOf(runtime.sessions, root.id)[0]?.id ?? ''
+    await runtime.host.disable('agent-comms')
+    await waitFor(() => runtime.sessions.get(child)?.status === 'idle', 'the child to finish while comms is off', 4000)
+    await (await runtime.sessions.prompt(root.id, 'crash')).done
+    await waitFor(() => runtime.sessions.get(child)?.status === 'closed', 'the child to close with its agent')
+
+    await runtime.host.enable('agent-comms')
+    const comms = commsOf(runtime)
+
+    await waitFor(() => comms.messages().some((m) => m.state === 'delivered'), 'the result to be delivered', 3000)
+    expect(comms.messages()).toMatchObject([{ from: child, to: root.id, kind: 'result', text: lastAssistant(runtime.sessions, child) }])
+  })
+
   it('sends the result of an assign child that is still running across the disable and enable, once it finishes', async () => {
     const runtime = await start()
     const root = await newRoot(runtime)

@@ -50,7 +50,8 @@ interface Stack {
   readonly disposing: Promise<void>[]
 }
 
-const openComms = (dir: string, sessions: SessionService, agents: AgentRegistry) => Comms.open({ sessions, agents, dataDir: dir, onProblem: () => undefined })
+const openComms = (dir: string, sessions: SessionService, agents: AgentRegistry, previous?: Comms) =>
+  Comms.open({ sessions, agents, dataDir: dir, onProblem: () => undefined, ...(previous ? { previous } : {}) })
 
 async function open(dir: string): Promise<Stack> {
   const agents = await AgentRegistry.open({ dataDir: dir, env: ENV })
@@ -62,7 +63,7 @@ async function open(dir: string): Promise<Stack> {
 async function reapply(dir: string, stack: Stack, awaitDispose: boolean): Promise<Stack> {
   const disposing = stack.comms.dispose()
   if (awaitDispose) await disposing
-  return { ...stack, comms: await openComms(dir, stack.sessions, stack.agents), disposing: [...stack.disposing, disposing] }
+  return { ...stack, comms: await openComms(dir, stack.sessions, stack.agents, stack.comms), disposing: [...stack.disposing, disposing] }
 }
 
 async function crash({ sessions, comms, disposing }: Stack): Promise<void> {

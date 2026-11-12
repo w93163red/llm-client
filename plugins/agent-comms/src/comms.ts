@@ -4,7 +4,6 @@ import type { AgentRegistry, SessionService, Turn, TurnResult } from '@mishu/acp
 import { AgentId, SessionId } from '@mishu/protocol'
 import type { AgentInfo, CommsMessage, SessionView, TeamNode, TranscriptEvent } from '@mishu/protocol'
 import { MessageQueue } from './queue.ts'
-import type { NewMessage } from './queue.ts'
 import { buildTeams, callerAndChildren, depthOf, isDeliverable, MAX_DEPTH } from './team.ts'
 import type { AllowPolicy } from './team.ts'
 
@@ -28,6 +27,7 @@ export interface CommsOptions {
   readonly allow?: AllowPolicy
   readonly clock?: () => number
   readonly onProblem?: (message: string) => void
+  readonly previous?: Comms
 }
 
 export interface DelegationRequest {
@@ -72,7 +72,15 @@ function frameTask(caller: SessionView, task: string, delivery: 'handoff' | 'ass
   ].join('\n')
 }
 
-function delegatedTurn(events: readonly TranscriptEvent[]): { readonly outcome: TurnResult; readonly baseline: number } | undefined {
+interface DelegatedTurn {
+  readonly outcome: TurnResult
+  readonly baseline: number
+}
+
+const INTERRUPTED_BY_RESTART = Symbol('interrupted by a restart')
+const CLOSED_BEFORE_ANSWER = Symbol('closed before it answered')
+
+function delegatedTurn(events: readonly TranscriptEvent[]): DelegatedTurn | undefined {
   const task = events.find((e) => e.kind === 'user')
   if (task === undefined) return undefined
   const end = events.find((e) => e.seq > task.seq && e.kind === 'status' && e.status.state === 'idle')
@@ -103,11 +111,12 @@ export class Comms {
   readonly #agents: AgentRegistry
   readonly #allow: AllowPolicy
   readonly #queue: MessageQueue
-  readonly #delivering = new Set<string>()
   readonly #inFlight = new Set<Promise<unknown>>()
   readonly #watchedChildren = new Map<string, () => void>()
   readonly #onProblem: (message: string) => void
   #stopStatus: () => void = () => undefined
+  #stopReady: () => void = () => undefined
+  #successor: Comms | undefined
   #disposed = false
 
   private constructor(options: CommsOptions, queue: MessageQueue, onProblem: (message: string) => void) {
@@ -119,11 +128,13 @@ export class Comms {
   }
 
   static async open(options: CommsOptions): Promise<Comms> {
+    const { previous } = options
     const clock = options.clock ?? Date.now
     const onProblem = options.onProblem ?? ((message: string) => { console.error(message) })
-    const queue = await MessageQueue.open(join(options.dataDir, 'comms', 'messages.jsonl'), { clock: () => new Date(clock()).toISOString(), onProblem })
+    const queue = previous ? previous.#handOver() : await MessageQueue.open(join(options.dataDir, 'comms', 'messages.jsonl'), { clock: () => new Date(clock()).toISOString(), onProblem })
     const comms = new Comms(options, queue, onProblem)
-    await comms.#settleAgainstTranscripts()
+    if (previous) previous.#successor = comms
+    await comms.#settleAgainstTranscripts(previous ? 'reapplied' : 'restarted')
     comms.#startPumping()
     return comms
   }
@@ -131,10 +142,16 @@ export class Comms {
   async dispose(): Promise<void> {
     this.#disposed = true
     this.#stopStatus()
+    this.#stopReady()
     for (const unsubscribe of this.#watchedChildren.values()) unsubscribe()
     this.#watchedChildren.clear()
     await Promise.allSettled(this.#inFlight)
-    await this.#queue.stopWriting()
+    await this.#queue.written()
+  }
+
+  #handOver(): MessageQueue {
+    if (!this.#disposed) throw new Error('agent comms hands its queue over only after dispose() has started')
+    return this.#queue
   }
 
   messages(session?: string): CommsMessage[] {
@@ -183,7 +200,7 @@ export class Comms {
       .then(async (outcome) => {
         if (this.#disposed) return
         const result = this.#resultOf(child.id, outcome, baseline)
-        await this.#enqueue({ from: child.id, to: SessionId.parse(callerId), kind: 'result', text: result.text, key: resultKey(child.id) })
+        await this.#queue.enqueue({ from: child.id, to: SessionId.parse(callerId), kind: 'result', text: result.text, key: resultKey(child.id) }, this.#sessions.get(callerId)?.status)
         this.#sessions.endDelegation(child.id)
       })
       .catch((error: unknown) => {
@@ -203,7 +220,7 @@ export class Comms {
     if (!this.#allow(caller, target)) {
       return refused(`not allowed: session ${caller.id} may message only its caller and its own children (see list_agents)`)
     }
-    const queued = await this.#enqueue({ from: SessionId.parse(caller.id), to: SessionId.parse(target.id), kind: 'message', text: request.message })
+    const queued = await this.#queue.enqueue({ from: SessionId.parse(caller.id), to: SessionId.parse(target.id), kind: 'message', text: request.message }, target.status)
     if (!queued) return refused('the message was not queued')
     return ok(`Message ${queued.id} is ${queued.state} for session ${target.id}. It is delivered, oldest first, when that session is idle.`)
   }
@@ -231,23 +248,33 @@ export class Comms {
     if (depth >= MAX_DEPTH) return refused(`refused: this session is at depth ${String(depth)} and the cap is ${String(MAX_DEPTH)}, so it cannot start another session`)
     const agent = AgentId.safeParse(request.agent)
     if (!agent.success) return refused(`unknown agent "${request.agent}"; valid ids are ${AgentId.options.join(', ')}`)
+    let child: SessionView | undefined
+    let spawned: { child: SessionView; turn: Turn; baseline: number }
     try {
-      const child = await this.#sessions.create(
+      child = await this.#sessions.create(
         { agent: agent.data, cwd: request.cwd ?? caller.cwd, title: `${mode === 'handoff' ? 'Handoff' : 'Assignment'}: ${oneLine(request.prompt, 48)}` },
         { parent: SessionId.parse(callerId), delegation: { via: mode, prompt: request.prompt } },
       )
-      const baseline = this.#sessions.lastSeq(child.id)
-      const turn = await this.#sessions.prompt(child.id, frameTask(caller, request.prompt, mode))
+      const childId = child.id
+      const baseline = this.#sessions.lastSeq(childId)
+      const turn = await this.#sessions.prompt(childId, frameTask(caller, request.prompt, mode))
       const done = turn.done.then(
         (outcome) => outcome,
         (error: unknown): TurnResult => ({ kind: 'failed', message: error instanceof Error ? error.message : String(error) }),
       )
-      if (mode === 'handoff') void done.then(() => { this.#sessions.endDelegation(child.id) })
-      return { child, turn: { done }, baseline }
+      if (mode === 'handoff') void done.then(() => { this.#sessions.endDelegation(childId) })
+      spawned = { child, turn: { done }, baseline }
     } catch (error) {
+      if (child) this.#sessions.endDelegation(child.id)
       if (error instanceof SessionError) return refused(`could not start ${agent.data}: ${error.message}`)
       throw error
     }
+    if (this.#disposed) {
+      this.#adopt(spawned.child.id).catch((error: unknown) => {
+        this.#onProblem(`session ${spawned.child.id} was not handed over: ${error instanceof Error ? error.message : String(error)}`)
+      })
+    }
+    return spawned
   }
 
   #resultOf(childId: string, outcome: TurnResult, baseline: number): ToolOutcome {
@@ -260,24 +287,20 @@ export class Comms {
     return ok(text === '' ? `(session ${childId} ended its turn without text)` : text)
   }
 
-  async #enqueue(message: NewMessage): Promise<CommsMessage | undefined> {
-    const queued = await this.#queue.enqueue(message, this.#sessions.get(message.to)?.status)
-    void this.#pump(message.to)
-    return queued
-  }
-
-  async #settleAgainstTranscripts(): Promise<void> {
-    await this.#queue.compact((key) => {
-      const child = this.#sessions.get(childOfKey(key))
-      return child?.delegation !== undefined && child.delegation.endedAt === undefined
-    })
+  async #settleAgainstTranscripts(start: 'restarted' | 'reapplied'): Promise<void> {
+    if (start === 'restarted') {
+      await this.#queue.compact((key) => {
+        const child = this.#sessions.get(childOfKey(key))
+        return child?.delegation !== undefined && child.delegation.endedAt === undefined
+      })
+    }
     for (const child of this.#sessions.list()) {
       if (child.delegation === undefined || child.delegation.endedAt !== undefined) continue
-      const turn = child.status === 'closed' ? undefined : delegatedTurn(this.#sessions.events(child.id))
-      if (turn === undefined && child.status !== 'closed') this.#watchChild(child.id)
-      else await this.#settleDelegation(child, turn)
+      if (start === 'restarted' && child.status === 'closed') await this.#settleDelegation(child, INTERRUPTED_BY_RESTART)
+      else if (start === 'restarted' || this.#sessions.events(child.id).some((e) => e.kind === 'user')) await this.#adopt(child.id)
     }
     for (const message of this.#queue.waiting()) {
+      if (this.#queue.isClaimed(message.to)) continue
       if (!this.#sessions.get(message.to)) {
         void this.#queue.markFailedDurably(message.id, RECEIVER_GONE)
         continue
@@ -288,6 +311,20 @@ export class Comms {
     for (const to of new Set(this.#queue.waiting().map((m) => m.to))) this.#queue.refresh(to, this.#sessions.get(to)?.status)
   }
 
+  async #adopt(childId: string): Promise<void> {
+    if (this.#disposed) {
+      const successor = this.#successor
+      if (successor) await successor.#adopt(childId)
+      return
+    }
+    const child = this.#sessions.get(childId)
+    if (child?.delegation === undefined || child.delegation.endedAt !== undefined || this.#watchedChildren.has(childId)) return
+    const turn = delegatedTurn(this.#sessions.events(childId))
+    if (turn) await this.#settleDelegation(child, turn)
+    else if (child.status === 'closed') await this.#settleDelegation(child, CLOSED_BEFORE_ANSWER)
+    else this.#watchChild(childId)
+  }
+
   #watchChild(childId: string): void {
     const unsubscribe = this.#sessions.subscribe(childId, () => {
       const child = this.#sessions.get(childId)
@@ -295,18 +332,21 @@ export class Comms {
       if (child === undefined || turn === undefined) return
       unsubscribe()
       this.#watchedChildren.delete(childId)
-      this.#settleDelegation(child, turn)
-        .then(() => (child.parent === undefined ? undefined : this.#pump(child.parent)))
-        .catch((error: unknown) => {
+      this.#settleDelegation(child, turn).catch((error: unknown) => {
         this.#onProblem(`the result of session ${childId} was not queued: ${error instanceof Error ? error.message : String(error)}`)
       })
     })
     this.#watchedChildren.set(childId, unsubscribe)
   }
 
-  async #settleDelegation(child: SessionView, turn: { readonly outcome: TurnResult; readonly baseline: number } | undefined): Promise<void> {
+  async #settleDelegation(child: SessionView, turn: DelegatedTurn | typeof INTERRUPTED_BY_RESTART | typeof CLOSED_BEFORE_ANSWER): Promise<void> {
     if (child.delegation?.via === 'assign' && child.parent !== undefined) {
-      const text = turn ? this.#resultOf(child.id, turn.outcome, turn.baseline).text : `session ${child.id} (${child.agent}) was interrupted by a server restart before it answered.`
+      const text =
+        turn === INTERRUPTED_BY_RESTART
+          ? `session ${child.id} (${child.agent}) was interrupted by a server restart before it answered.`
+          : turn === CLOSED_BEFORE_ANSWER
+            ? `session ${child.id} (${child.agent}) closed before it answered.`
+            : this.#resultOf(child.id, turn.outcome, turn.baseline).text
       await this.#queue.enqueue({ from: child.id, to: child.parent, kind: 'result', text, key: resultKey(child.id) }, this.#sessions.get(child.parent)?.status)
     }
     this.#sessions.endDelegation(child.id)
@@ -317,6 +357,7 @@ export class Comms {
       this.#queue.refresh(id, status)
       void this.#pump(id)
     })
+    this.#stopReady = this.#queue.onReady((to) => void this.#pump(to))
     const receivers = [...new Set(this.#queue.waiting().map((m) => m.to))]
     const lane = async () => {
       for (let to = receivers.shift(); to !== undefined; to = receivers.shift()) await this.#pump(to)
@@ -336,12 +377,11 @@ export class Comms {
   }
 
   async #deliverOldest(to: string): Promise<void> {
-    if (this.#disposed || this.#delivering.has(to)) return
+    if (this.#disposed) return
     const status = this.#sessions.get(to)?.status
     if (!isDeliverable(status)) return
     const message = this.#queue.oldestWaiting(to)
-    if (!message) return
-    this.#delivering.add(to)
+    if (!message || !this.#queue.claim(to)) return
     try {
       const offer = await this.#sessions.promptIfIdle(to, frameMessage(message, this.#sessions.get(message.from)), message.id)
       if (offer.kind === 'started') this.#queue.markDelivered(message.id)
@@ -349,8 +389,7 @@ export class Comms {
     } catch (error) {
       await this.#queue.markFailedDurably(message.id, error instanceof Error ? error.message : String(error))
     } finally {
-      this.#delivering.delete(to)
+      this.#queue.release(to)
     }
-    if (this.#queue.oldestWaiting(to)) void this.#pump(to)
   }
 }
