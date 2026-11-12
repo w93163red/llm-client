@@ -269,7 +269,7 @@ export class SessionService {
     await this.#ensureLive(id)
   }
 
-  onRemoved(listener: (id: string) => void): () => void {
+  onSessionRemoved(listener: (id: string) => void): () => void {
     this.#removedListeners.add(listener)
     return () => {
       this.#removedListeners.delete(listener)

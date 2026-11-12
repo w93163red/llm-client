@@ -25,7 +25,7 @@ export function terminals({ env = process.env }: TerminalPluginOptions = {}): Bu
         env,
       })
       ctx.provide(TerminalsService, service)
-      ctx.effect(() => sessions.onRemoved((id) => void service.killSession(id)))
+      ctx.effect(() => sessions.onSessionRemoved((id) => void service.killSession(id)))
       ctx.effect(() => () => void service.dispose())
     },
   }

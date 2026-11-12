@@ -189,6 +189,24 @@ describe('TerminalService', () => {
     expect(() => service.create('s1', { cols: 80, rows: 24 })).toThrow(/at most 8/)
   })
 
+  it('kills a foreground command that ignores SIGHUP together with its shell, and reports no error', async () => {
+    const info = service.create('s1', { cols: 80, rows: 24 })
+    type(info.id, 'trap "" HUP; sleep 5152')
+    await until(() => spawnSync('pgrep', ['-f', 'sleep 5152']).status === 0, 'the sleep')
+
+    await expect(service.kill(info.id)).resolves.toBe(true)
+
+    await until(() => spawnSync('pgrep', ['-f', 'sleep 5152']).status === 1, 'the sleep to die')
+    expect(alive(info.pid)).toBe(false)
+  })
+
+  it('closes many terminals in a row without an error from the group signals, whether the group is already empty or not', async () => {
+    const pids = Array.from({ length: 8 }, () => service.create('s1', { cols: 80, rows: 24 }).pid)
+    await Promise.all(service.list('s1').map((t) => service.kill(t.id)))
+    expect(pids.some(alive)).toBe(false)
+    expect(service.list('s1')).toEqual([])
+  })
+
   it('dispose leaves no shell alive', async () => {
     const pids = [service.create('s1', { cols: 80, rows: 24 }).pid, service.create('s1', { cols: 80, rows: 24 }).pid]
 

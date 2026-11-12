@@ -48,7 +48,7 @@ describe('removing a session', () => {
   it('deletes an idle session, tells the removal listeners, and refuses a running one', async () => {
     const runtime = await start()
     const removed: string[] = []
-    runtime.sessions.onRemoved((id) => removed.push(id))
+    runtime.sessions.onSessionRemoved((id) => removed.push(id))
     const idle = await newFake(runtime, 'idle')
     const busy = await newFake(runtime, 'busy')
     await runtime.sessions.prompt(busy.id, 'slow')

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { constants } from 'node:os'
@@ -60,12 +61,38 @@ function childEnvironment(env: NodeJS.ProcessEnv): Record<string, string> {
   return { ...out, TERM: 'xterm-256color', COLORTERM: 'truecolor' }
 }
 
-function signalGroup(pid: number, signal: NodeJS.Signals): void {
+function tolerant(send: () => void): void {
   try {
-    process.kill(-pid, signal)
+    send()
   } catch (error) {
-    if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH')) throw error
+    if (!(error instanceof Error && 'code' in error && (error.code === 'ESRCH' || error.code === 'EPERM'))) throw error
   }
+}
+
+function signalGroup(pid: number, signal: NodeJS.Signals): void {
+  tolerant(() => process.kill(-pid, signal))
+}
+
+function descendantsOf(root: number): number[] {
+  let table: string
+  try {
+    table = execFileSync('ps', ['-axo', 'pid=,ppid='], { encoding: 'utf8' })
+  } catch {
+    return []
+  }
+  const children = new Map<number, number[]>()
+  for (const line of table.split('\n')) {
+    const [pid, parent] = line.trim().split(/\s+/).map(Number)
+    if (pid === undefined || parent === undefined || Number.isNaN(pid) || Number.isNaN(parent)) continue
+    children.set(parent, [...(children.get(parent) ?? []), pid])
+  }
+  const found: number[] = []
+  for (let queue = [root]; queue.length > 0; ) {
+    const next = queue.flatMap((pid) => children.get(pid) ?? [])
+    found.push(...next)
+    queue = next
+  }
+  return found
 }
 
 export class TerminalService {
@@ -222,14 +249,20 @@ export class TerminalService {
 async function stop(entry: Entry): Promise<void> {
   const { pid } = entry.info
   if (entry.exit === undefined) {
-    signalGroup(pid, 'SIGHUP')
+    const known = new Set(descendantsOf(pid))
+    const signalAll = (signal: NodeJS.Signals) => {
+      signalGroup(pid, signal)
+      for (const child of known) tolerant(() => process.kill(child, signal))
+    }
+    signalAll('SIGHUP')
     entry.process.kill('SIGHUP')
     const timer = setTimeout(() => {
-      signalGroup(pid, 'SIGKILL')
+      for (const child of descendantsOf(pid)) known.add(child)
+      signalAll('SIGKILL')
     }, KILL_GRACE_MS)
     await entry.exited
     clearTimeout(timer)
-    signalGroup(pid, 'SIGKILL')
+    signalAll('SIGKILL')
   }
   for (const listener of entry.listeners) listener.onClosed()
   entry.listeners.clear()
