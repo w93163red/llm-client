@@ -5,7 +5,7 @@ const BEFORE = 36
 const AFTER = 90
 
 export function usesFts(query: string): boolean {
-  return [...query].length >= TRIGRAM_MIN
+  return Array.from(query).length >= TRIGRAM_MIN
 }
 
 export function ftsPhrase(query: string): string {
@@ -23,9 +23,9 @@ function matcher(query: string): RegExp {
 export function markedWindow(text: string, query: string): string | null {
   const found = matcher(query).exec(text)
   if (found === null) return null
-  const chars = [...text.slice(0, found.index)]
+  const chars = Array.from(text.slice(0, found.index))
   const hit = found[0]
-  const tail = [...text.slice(found.index + hit.length)]
+  const tail = Array.from(text.slice(found.index + hit.length))
   const head = chars.slice(-BEFORE).join('')
   const rest = tail.slice(0, AFTER).join('')
   return `${chars.length > BEFORE ? '…' : ''}${head}${MARK_OPEN}${hit}${MARK_CLOSE}${rest}${tail.length > AFTER ? '…' : ''}`
