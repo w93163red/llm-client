@@ -177,7 +177,7 @@ const BREAKS: readonly Break[] = [
   {
     name: 'the start of an apply is not bounded by the timeout',
     file: HOST,
-    from: 'const outcome = await settle(fiber, this.#applyTimeoutMs)',
+    from: 'const outcome = await this.#bounded(fiber)',
     to: "const outcome: Settled = await Promise.resolve(fiber).then(() => ({ kind: 'ok' as const }), (error: unknown) => ({ kind: 'threw' as const, error }))",
     property: 'drain',
   },
