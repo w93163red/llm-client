@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { defineService, PluginManager } from '@mishu/plugin-host'
-import type { BuiltinRegistry } from '@mishu/plugin-host'
+import type { BuiltinRegistry, PluginManagerOptions } from '@mishu/plugin-host'
 import { isBox, rejection } from './helpers.ts'
 
 const Alpha = defineService('alpha', isBox)
@@ -28,8 +28,8 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true })
 })
 
-async function open(builtins: BuiltinRegistry = BUILTINS): Promise<PluginManager> {
-  const manager = await PluginManager.open({ dataDir, builtins, applyTimeoutMs: 5000 })
+async function open(builtins: BuiltinRegistry = BUILTINS, extra: Partial<PluginManagerOptions> = {}): Promise<PluginManager> {
+  const manager = await PluginManager.open({ dataDir, builtins, applyTimeoutMs: 5000, ...extra })
   managers.push(manager)
   await manager.boot()
   return manager
@@ -188,5 +188,60 @@ describe('dependents through the manager', () => {
     await manager.disable('core', { cascade: true })
     expect(viewOf(manager, 'extra')).toMatchObject({ state: 'failed', error: { code: 'missing-service' } })
     expect(await stored()).toEqual({ version: 1, disabled: ['core'], local: [] })
+  })
+})
+
+describe('safe mode through the manager', () => {
+  it('stops every non-core plugin and starts them again without writing plugins.json', async () => {
+    const manager = await open()
+    await manager.disable('extra')
+    const before = await readFile(join(dataDir, 'plugins.json'), 'utf8')
+    await manager.setSafeMode(true)
+    expect(manager.list()).toMatchObject({ safeMode: true, plugins: [{ name: 'core', state: 'active' }, { name: 'extra', state: 'disabled', disabledReason: 'user' }] })
+    expect(await readFile(join(dataDir, 'plugins.json'), 'utf8')).toBe(before)
+    await manager.setSafeMode(false)
+    expect(manager.list().safeMode).toBe(false)
+    expect(viewOf(manager, 'extra')).toMatchObject({ state: 'disabled', disabledReason: 'user' })
+    expect(await readFile(join(dataDir, 'plugins.json'), 'utf8')).toBe(before)
+  })
+
+  it('a manager opened in safe mode runs only core, and leaving it starts the rest', async () => {
+    const manager = await open(BUILTINS, { safeMode: true })
+    expect(manager.list().plugins.map((plugin) => `${plugin.name}:${plugin.state}:${plugin.disabledReason ?? ''}`)).toEqual(['core:active:', 'extra:disabled:safe-mode'])
+    await manager.setSafeMode(false)
+    expect(viewOf(manager, 'extra')?.state).toBe('active')
+  })
+
+  it('reports a crash loop only while not in safe mode', async () => {
+    const crashLoop = { count: 3, windowSeconds: 300 }
+    const manager = await open(BUILTINS, { crashLoop })
+    expect(manager.list().crashLoop).toEqual(crashLoop)
+    await manager.setSafeMode(true)
+    expect(manager.list().crashLoop).toBeUndefined()
+  })
+})
+
+describe('change notifications', () => {
+  it('tells a subscriber after each change finishes, so a new local plugin is already listed as local', async () => {
+    const manager = await open()
+    const seen: string[] = []
+    manager.subscribe(() => {
+      const view = viewOf(manager, 'greeter')
+      if (view) seen.push(`${view.source}:${view.state}`)
+    })
+    await manager.add(await folder('greeter', 'export default { apply() {} }'))
+    expect(seen.at(0)).toBe('local:starting')
+    expect(seen.at(-1)).toBe('local:active')
+  })
+
+  it('stops telling a subscriber that unsubscribed', async () => {
+    const manager = await open()
+    let calls = 0
+    const stop = manager.subscribe(() => { calls += 1 })
+    await manager.disable('extra')
+    const after = calls
+    stop()
+    await manager.enable('extra')
+    expect([after > 0, calls]).toEqual([true, after])
   })
 })

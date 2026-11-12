@@ -1,5 +1,6 @@
 import { Plus, X } from 'lucide-react'
 import { Suspense, useCallback, useEffect, useState } from 'react'
+import { messageOf } from '@mishu/protocol'
 import type { TerminalExit, TerminalInfo } from '@mishu/protocol'
 import { cx } from '../lib/cx.ts'
 import { lazyNamed } from '../lib/lazyNamed.ts'
@@ -10,8 +11,6 @@ import styles from './TerminalPanel.module.css'
 const TerminalView = lazyNamed(() => import('./TerminalView.tsx'), 'TerminalView')
 
 const DEFAULT_SIZE = { cols: 80, rows: 24 }
-
-const messageOf = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure))
 
 export function TerminalPanel({ sessionId, onHide }: { sessionId: string; onHide: () => void }) {
   const api = useApi()

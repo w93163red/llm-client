@@ -4,7 +4,7 @@ import { SLOTS } from '@mishu/protocol'
 import type { Grants, SlotName } from '@mishu/protocol'
 import { isEntry } from './folder.ts'
 import { PluginHost } from './host.ts'
-import type { BuiltinPlugin, PluginContext, PluginStatus } from './host.ts'
+import type { BuiltinPlugin, LivePluginStatus, PluginContext } from './host.ts'
 import type { PluginState } from './lifecycle.ts'
 import { readPluginManifest } from './manifest.ts'
 
@@ -78,7 +78,7 @@ async function loadFolder(dir: string, caps: Grants, startOrder: string[]): Prom
   return { dir, name, plugin }
 }
 
-function report(dir: string, status: PluginStatus): InspectedPlugin {
+function report(dir: string, status: LivePluginStatus): InspectedPlugin {
   switch (status.state) {
     case 'failed':
       return { dir, name: status.name, state: 'failed', error: status.error }

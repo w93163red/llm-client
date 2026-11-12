@@ -5,6 +5,7 @@ export type {
   BootReport,
   BuiltinPlugin,
   BuiltinRegistry,
+  LivePluginStatus,
   PluginContext,
   PluginError,
   PluginErrorCode,

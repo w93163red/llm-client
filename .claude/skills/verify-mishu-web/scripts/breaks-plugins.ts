@@ -1,12 +1,9 @@
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { runBreaks } from '../../../../scripts/verify/breaks.ts'
+import type { Break as BaseBreak } from '../../../../scripts/verify/breaks.ts'
 
-interface Break {
-  readonly name: string
-  readonly file: string
-  readonly from: string
-  readonly to: string
+interface Break extends BaseBreak {
   readonly mode: 'mock' | 'real'
   readonly scenario: string
 }
@@ -19,10 +16,20 @@ const BREAKS: readonly Break[] = [
   { name: 'the switch does not toggle', file: PAGE, from: 'onChange={onToggle} />', to: 'onChange={() => undefined} />', mode: 'mock', scenario: 'plugins-page' },
   { name: 'a failed plugin hides its error', file: PAGE, from: "{plugin.state === 'failed' && plugin.error !== undefined && (", to: '{false && (', mode: 'mock', scenario: 'plugins-page' },
   { name: 'uninstall does not say the folder stays', file: PAGE, from: 'The folder itself is not deleted.', to: 'Gone.', mode: 'mock', scenario: 'plugins-page' },
-  { name: 'confirming the dialog does not cascade', file: PAGE, from: "const ok = kind === 'disable' ? await disable(plugin, true)", to: "const ok = kind === 'disable' ? await disable(plugin, false)", mode: 'real', scenario: 'real-plugins' },
+  { name: 'confirming the dialog does not cascade', file: PAGE, from: "kind === 'disable' ? await disable(plugin, true)", to: "kind === 'disable' ? await disable(plugin, false)", mode: 'real', scenario: 'real-plugins' },
   { name: 'the dialog does not list the dependents', file: PAGE, from: '{dependents.map((name) => <li key={name} data-testid="dependent">{name}</li>)}', to: '', mode: 'real', scenario: 'real-plugins' },
-  { name: 'Retry does not call the server', file: PAGE, from: 'onRetry={() => { void run(plugin.name, () => plugins.retry(plugin.name)) }}', to: 'onRetry={() => undefined}', mode: 'real', scenario: 'real-plugins' },
+  { name: 'Retry does not call the server', file: PAGE, from: "onRetry={() => { begin(plugin, 'retry') }}", to: 'onRetry={() => undefined}', mode: 'real', scenario: 'real-plugins' },
   { name: 'the server forgets a disable', file: 'packages/plugin-host/src/manager.ts', from: '    this.#denied.add(name)\n', to: '', mode: 'real', scenario: 'real-plugins-restart' },
+  { name: 'the page keeps only the first pushed state', file: 'apps/web/src/state/usePluginsLive.ts', from: 'setValue(state)', to: 'setValue((current) => current ?? state)', mode: 'real', scenario: 'real-plugins-live' },
+  { name: 'a dropped stream shows no notice', file: 'apps/web/src/api/plugins.ts', from: "() => { handlers.onProblem('Mishu could not reach the server. Showing the last list.') }", to: '() => undefined', mode: 'real', scenario: 'real-plugins-live' },
+  { name: 'the page polls instead of listening', file: 'apps/web/src/api/plugins.ts', from: "const source = new EventSource('/api/events')", to: "void send(BASE, 'GET')\n      const source = new EventSource('/api/events')", mode: 'real', scenario: 'real-plugins-live' },
+  { name: 'switches stay usable in safe mode', file: PAGE, from: 'const locked = plugin.essential || busy || safeMode ||', to: 'const locked = plugin.essential || busy ||', mode: 'mock', scenario: 'plugins-safe-mode' },
+  { name: 'Restart normally asks for safe mode again', file: PAGE, from: 'plugins.setSafeMode(false)', to: 'plugins.setSafeMode(true)', mode: 'mock', scenario: 'plugins-safe-mode' },
+  { name: 'the crash-loop offer is never shown', file: PAGE, from: '{value?.crashLoop !== undefined && (', to: '{false && (', mode: 'mock', scenario: 'plugins-safe-mode' },
+  { name: 'Start in safe mode does nothing', file: PAGE, from: "onClick={() => { void run('safe-mode', () => plugins.setSafeMode(true)) }}", to: 'onClick={() => undefined}', mode: 'real', scenario: 'real-plugins-safe-mode' },
+  { name: 'Start anyway sends no confirmation', file: PAGE, from: 'plugins[verb](plugin.name, confirmHung)', to: 'plugins[verb](plugin.name, false)', mode: 'real', scenario: 'real-plugins-hung' },
+  { name: 'a failed row hides the unfinished-start warning', file: PAGE, from: '{plugin.hungAttempts > 0 && <div', to: '{false && <div', mode: 'real', scenario: 'real-plugins-hung' },
+  { name: 'the dialog does not say a second copy would run', file: PAGE, from: 'and a new start runs a second copy next to it.', to: 'and a new start is fine.', mode: 'mock', scenario: 'plugins-safe-mode' },
 ]
 
 const root = resolve(import.meta.dirname, '../../../..')
@@ -31,69 +38,21 @@ if (runs.mock === undefined || runs.real === undefined) {
   console.error('set RUN_MOCK and RUN_REAL to the directories printed by launch.sh in mock and real mode')
   process.exit(2)
 }
-const only = process.argv.slice(2)
-const selected = BREAKS.filter((b) => only.length === 0 || only.some((word) => b.name.includes(word) || b.scenario === word))
-const touched = [...new Set(BREAKS.map((b) => b.file))]
 const driver = join(root, '.claude/skills/verify-mishu-web/scripts/drive.ts')
 
-const lock = join(root, '.scratch/web-breaks.lock')
-const dirty = () => spawnSync('git', ['diff', '--quiet', '--', ...touched], { cwd: root }).status !== 0
+const OWN_SERVER = new Set(['real-plugins-restart', 'real-plugins-live', 'real-plugins-safe-mode', 'real-plugins-hung'])
+const rebuild = () => spawnSync('npm', ['-w', 'apps/web', 'run', 'build'], { cwd: root, encoding: 'utf8' })
 
-mkdirSync(join(root, '.scratch'), { recursive: true })
-try {
-  mkdirSync(lock)
-} catch {
-  console.error(`another breaks run holds ${lock}; if none is running, remove that directory`)
-  process.exit(2)
-}
-
-let current: { path: string; original: string } | null = null
-const restore = () => {
-  if (current) writeFileSync(current.path, current.original)
-  current = null
-}
-for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-  process.on(signal, () => {
-    restore()
-    rmSync(lock, { recursive: true, force: true })
-    process.exit(130)
-  })
-}
-
-let caught = 0
-try {
-  if (dirty()) {
-    console.error(`git diff shows uncommitted changes in ${touched.join(', ')}; commit or restore them first`)
-    process.exitCode = 2
-  } else {
-    for (const b of selected) {
-      const path = join(root, b.file)
-      const original = readFileSync(path, 'utf8')
-      if (original.split(b.from).length !== 2) {
-        console.log(`MISSING  ${b.name}: the text to break is not in ${b.file} exactly once`)
-        continue
-      }
-      current = { path, original }
-      let verdict: string
-      try {
-        writeFileSync(path, original.replace(b.from, b.to))
-        const run = spawnSync('node', [driver, runs[b.mode] ?? '', b.scenario], { cwd: root, encoding: 'utf8' })
-        const firstFail = /^FAIL .*$/m.exec(run.stdout)?.[0] ?? ''
-        const red = run.status === 1 && firstFail !== ''
-        verdict = red ? `RED      ${b.name} -> ${b.scenario}: ${firstFail.slice(0, 200)}` : `GREEN    ${b.name} -> ${b.scenario} did not catch it`
-        if (red) caught += 1
-      } finally {
-        restore()
-      }
-      console.log(verdict)
-    }
-    console.log(`${String(caught)} of ${String(selected.length)} breaks caught`)
-    process.exitCode = caught === selected.length ? 0 : 1
-    if (dirty()) {
-      console.log(`a break was left behind: git diff -- ${touched.join(' ')}`)
-      process.exitCode = 1
-    }
-  }
-} finally {
-  rmSync(lock, { recursive: true, force: true })
-}
+process.exitCode = await runBreaks({
+  repo: root,
+  breaks: BREAKS,
+  filter: process.argv.slice(2),
+  key: (b) => b.scenario,
+  test: (b) => {
+    if (OWN_SERVER.has(b.scenario) && b.file.startsWith('apps/web/')) rebuild()
+    const run = spawnSync('node', [driver, runs[b.mode] ?? '', b.scenario], { cwd: root, encoding: 'utf8' })
+    const firstFail = /^FAIL .*$/m.exec(run.stdout)?.[0] ?? ''
+    return { red: run.status === 1 && firstFail !== '', line: firstFail.slice(0, 200) }
+  },
+})
+rebuild()

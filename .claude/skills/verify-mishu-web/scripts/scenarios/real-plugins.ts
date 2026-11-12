@@ -1,6 +1,6 @@
 import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { addFolder, apiStatus, fixtureDir, openPlugins, rowSelector, stateOf, switchOf, waitForNoRow, waitForRow, waitForState } from '../plugins.ts'
+import { addFolder, apiStatus, becomes, fixtureDir, openPlugins, rowSelector, switchOf, waitForNoRow, waitForRow, waitForState } from '../plugins.ts'
 import type { Scenario } from '../scenario.ts'
 
 interface PluginBody {
@@ -49,8 +49,8 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   await page.click(switchOf('greeter'))
   await page.waitForSelector('[data-testid="confirm-disable"]')
   await page.click('[data-testid="confirm-ok"]')
-  await waitForState(page, 'greeter', 'disabled')
-  await waitForState(page, 'consumer', 'failed')
+  check('confirming disables the provider', await becomes(page, 'greeter', 'disabled'))
+  check('and stops the dependent', await becomes(page, 'consumer', 'failed'))
   const reason = (await page.text(`${rowSelector('consumer')} [data-testid="plugin-error"]`)) ?? ''
   check('confirming disables the provider and fails the dependent with the reason', reason.includes('its provider greeter is disabled (user)'), reason)
   await shot('after-cascade')
@@ -70,8 +70,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   await shot('failed-at-start')
   cpSync(join(folder, 'host.fixed.js'), join(folder, 'host.js'))
   await page.click(`${rowSelector('needs-fix')} [data-testid="plugin-retry"]`)
-  await waitForState(page, 'needs-fix', 'active')
-  check('after the file is fixed, Retry starts it', (await stateOf(page, 'needs-fix')) === 'active' && (await apiState('needs-fix')) === 'active')
+  check('after the file is fixed, Retry starts it', (await becomes(page, 'needs-fix', 'active')) && (await apiState('needs-fix')) === 'active')
 
   for (const name of ['needs-fix', 'consumer', 'greeter']) {
     await page.click(`${rowSelector(name)} [data-testid="plugin-uninstall"]`)

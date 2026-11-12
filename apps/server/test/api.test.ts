@@ -217,7 +217,7 @@ describe('GET /api/slots/:slot', () => {
 
 describe('resolveConfig', () => {
   it('defaults to 127.0.0.1:4317 and ~/.mishu', () => {
-    expect(resolveConfig({}, '/home/ling')).toEqual({ dataDir: '/home/ling/.mishu', host: '127.0.0.1', port: 4317, loginEnv: false })
+    expect(resolveConfig({}, '/home/ling')).toEqual({ dataDir: '/home/ling/.mishu', host: '127.0.0.1', port: 4317, safeMode: false, loginEnv: false })
   })
 
   it('takes MISHU_HOST, MISHU_PORT and MISHU_DATA_DIR', () => {
@@ -225,6 +225,7 @@ describe('resolveConfig', () => {
       dataDir: '/data',
       host: '0.0.0.0',
       port: 5000,
+      safeMode: false,
       loginEnv: false,
     })
   })

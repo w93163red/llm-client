@@ -16,11 +16,14 @@ import {
   PermissionAnswerRequest,
   PluginToggleRequest,
   PromptRequest,
+  SafeModeRequest,
   SetConfigRequest,
 } from '@mishu/protocol'
 import { AutoUpdateRequest, ReviewSettingsPatch, SkillReviewError, SkillReviewKey } from '@mishu/skill-review'
 import { TerminalsService } from '@mishu/terminal'
 import type { AgentsResponse, ApiErrorCode, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, PluginsResponse, SearchResponse, SessionsResponse, SlotResponse } from '@mishu/protocol'
+import { serveAppEvents } from './app-events.ts'
+import { BootLog } from './boot-log.ts'
 import { builtins } from './builtins.ts'
 import { acquireDataDirLock } from './data-dir-lock.ts'
 import { HttpError, readBytes, readJson, sendError, sendJson } from './http.ts'
@@ -39,6 +42,8 @@ export interface MishuServerOptions {
   readonly heartbeatMs?: number
   readonly builtins?: BuiltinRegistry
   readonly webDir?: string | undefined
+  readonly safeMode?: boolean
+  readonly applyTimeoutMs?: number
 }
 
 export interface MishuServer {
@@ -60,6 +65,7 @@ const PLUGIN_ERROR_CODES: Readonly<Record<PluginOpErrorCode, ApiErrorCode>> = {
   'config-unreadable': 'conflict',
   'duplicate-name': 'conflict',
   'not-removable': 'conflict',
+  'hung-attempt': 'hung-attempt',
   'invalid-folder': 'bad-request',
   disposed: 'internal',
 }
@@ -99,7 +105,14 @@ export async function createMishuServer(options: MishuServerOptions): Promise<Mi
 async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   const env = options.env ?? process.env
   const epoch = newEpoch()
-  const pluginManager = await PluginManager.open({ dataDir: options.dataDir, builtins: options.builtins ?? builtins({ dataDir: options.dataDir, env }) })
+  const bootLog = await BootLog.open(options.dataDir)
+  const pluginManager = await PluginManager.open({
+    dataDir: options.dataDir,
+    builtins: options.builtins ?? builtins({ dataDir: options.dataDir, env }),
+    ...(options.safeMode === undefined ? {} : { safeMode: options.safeMode }),
+    ...(options.applyTimeoutMs === undefined ? {} : { applyTimeoutMs: options.applyTimeoutMs }),
+    ...(bootLog.crashLoop === undefined ? {} : { crashLoop: bootLog.crashLoop }),
+  })
   const pluginHost = pluginManager.host
   await pluginManager.boot()
   const agents = pluginHost.service(AgentsService)
@@ -253,6 +266,15 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     sendJson(res, 200, { skill: await skillReview().setAutoUpdate(params['name'] ?? '', autoUpdate) })
   })
 
+  router.add('GET', '/api/events', ({ req }, res) => {
+    requireLoopback(req)
+    const end = serveAppEvents(res, {
+      heartbeatMs: options.heartbeatMs ?? 15_000,
+      topics: { plugins: { snapshot: () => pluginManager.list(), subscribe: (changed) => pluginManager.subscribe(changed) } },
+    })
+    open.add(end)
+    res.once('close', () => open.delete(end))
+  })
   router.add('GET', '/api/plugins', ({ req }, res) => {
     requireLoopback(req)
     const body: PluginsResponse = pluginManager.list()
@@ -266,10 +288,18 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   for (const verb of ['enable', 'disable', 'retry'] as const) {
     router.add('POST', `/api/plugins/:name/${verb}`, async ({ req, params }, res) => {
       requireLoopback(req)
-      const { cascade } = await readJson(req, PluginToggleRequest, { allowEmpty: true })
-      sendJson(res, 200, await pluginManager[verb](params['name'] ?? '', cascade === undefined ? {} : { cascade }))
+      const { cascade, confirmHung } = await readJson(req, PluginToggleRequest, { allowEmpty: true })
+      const confirmations = { ...(cascade === undefined ? {} : { cascade }), ...(confirmHung === undefined ? {} : { confirmHung }) }
+      sendJson(res, 200, await pluginManager[verb](params['name'] ?? '', confirmations))
     })
   }
+  router.add('POST', '/api/plugins/safe-mode', async ({ req }, res) => {
+    requireLoopback(req)
+    const { on } = await readJson(req, SafeModeRequest)
+    await pluginManager.setSafeMode(on)
+    const body: PluginsResponse = pluginManager.list()
+    sendJson(res, 200, body)
+  })
   router.add('DELETE', '/api/plugins/:name', async ({ req, url, params }, res) => {
     requireLoopback(req)
     await pluginManager.remove(params['name'] ?? '', url.searchParams.get('cascade') === '1' ? { cascade: true } : {})
@@ -320,6 +350,7 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
       await search.close()
       await sessions.close()
       await pluginManager.dispose()
+      await bootLog.markClean()
     },
   }
 }

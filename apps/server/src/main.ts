@@ -14,7 +14,7 @@ function lanUrls(port: number): string[] {
 
 const EXIT_DATA_DIR_LOCKED = 3
 
-const { loginEnv, ...config } = resolveConfig(process.env)
+const { loginEnv, ...config } = resolveConfig(process.env, undefined, process.argv.slice(2))
 let env = process.env
 if (loginEnv) {
   const login = await resolveLoginEnv(process.env)
