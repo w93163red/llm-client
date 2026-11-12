@@ -98,7 +98,7 @@ describe('MessageQueue', () => {
 
     expect(queue.oldestWaiting('b')?.id).toBe(first?.id)
     queue.markDelivered(first?.id ?? '')
-    queue.markFailed(second?.id ?? '', 'gone')
+    await queue.markFailed(second?.id ?? '', 'gone')
     expect(queue.oldestWaiting('b')?.id).toBe(third?.id)
     expect(queue.list().map((m) => [m.state, m.reason, m.deliveredAt])).toEqual([
       ['delivered', undefined, '2026-01-01T00:00:00.000Z'],

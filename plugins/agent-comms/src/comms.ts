@@ -267,7 +267,7 @@ export class Comms {
     for (const child of interrupted) this.#sessions.endDelegation(child.id)
     for (const message of this.#queue.waiting()) {
       if (!this.#sessions.get(message.to)) {
-        this.#queue.markFailed(message.id, RECEIVER_GONE)
+        void this.#queue.markFailed(message.id, RECEIVER_GONE)
         continue
       }
       const event = this.#sessions.events(message.to).find((e) => e.kind === 'user' && e.commsId === message.id)
@@ -291,7 +291,9 @@ export class Comms {
       const offer = await this.#sessions.promptIfIdle(to, frameMessage(message, this.#sessions.get(message.from)), message.id)
       if (offer.kind === 'started') this.#queue.markDelivered(message.id)
     } catch (error) {
-      this.#queue.markFailed(message.id, error instanceof Error ? error.message : String(error))
+      // The next message waits for this record: a crash that kept a later delivery but lost the failure would
+      // otherwise bring this message back after the later one.
+      await this.#queue.markFailed(message.id, error instanceof Error ? error.message : String(error))
     } finally {
       this.#delivering.delete(to)
     }

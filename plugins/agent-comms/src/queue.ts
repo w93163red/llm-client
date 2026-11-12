@@ -154,8 +154,9 @@ export class MessageQueue {
     if (this.#settle(id, { state: 'delivered', deliveredAt: at })) void this.#append({ op: 'delivered', id, at })
   }
 
-  markFailed(id: string, reason: string): void {
+  markFailed(id: string, reason: string): Promise<void> {
     if (this.#settle(id, { state: 'failed', reason })) void this.#append({ op: 'failed', id, at: this.#clock(), reason })
+    return this.#writes
   }
 
   flush(): Promise<void> {
