@@ -30,6 +30,12 @@ describe('AgentRegistry', () => {
     expect(fake).toMatchObject({ command: process.execPath, installed: true, env: { MISHU_FAKE_AGENT_STATE_DIR: join(dir, 'fake-agent') } })
   })
 
+  it('launches the fake agent from MISHU_FAKE_AGENT_ENTRY when it is set, for the fake and the fake Codex slot', async () => {
+    const registry = await AgentRegistry.open({ dataDir: dir, env: { MISHU_DEV_FAKE_AGENT: '1', MISHU_DEV_FAKE_CODEX: '1', MISHU_FAKE_AGENT_ENTRY: '/elsewhere/fake-agent.mjs' } })
+    expect(registry.get('fake')).toMatchObject({ command: process.execPath, args: ['/elsewhere/fake-agent.mjs'] })
+    expect(registry.get('codex')).toMatchObject({ command: process.execPath, args: ['/elsewhere/fake-agent.mjs'] })
+  })
+
   it('reports not-installed when the binary is missing from PATH and installed when it is there', async () => {
     const bin = join(dir, 'bin')
     await mkdir(bin)

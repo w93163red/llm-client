@@ -233,6 +233,7 @@ export function createMockApi(clock: MockClock = realClock): Api {
 
   return {
     listAgents: () => Promise.resolve(AGENTS),
+    installAgent: () => Promise.reject(new Error('The demo server has nothing to install.')),
     listSessions: () => Promise.resolve([...sessions.values()].map(summarize)),
     createSession(request: CreateSessionRequest) {
       const now = iso(clock.now())

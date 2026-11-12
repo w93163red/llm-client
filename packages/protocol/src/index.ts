@@ -1,5 +1,6 @@
 export {
   AgentInfo,
+  AgentInstall,
   AgentsResponse,
   ApiError,
   ApiErrorCode,

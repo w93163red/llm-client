@@ -2,12 +2,13 @@ import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
-import { AgentsService, AttachmentError, AttachmentsService, SessionError, SessionsService } from '@mishu/acp-runtime'
+import { AgentNotManagedError, AgentsService, AttachmentError, AttachmentsService, SessionError, SessionsService } from '@mishu/acp-runtime'
 import { AgentCommsService } from '@mishu/agent-comms'
 import { PluginManager, PluginOpError } from '@mishu/plugin-host'
 import type { BuiltinRegistry, PluginHost, PluginOpErrorCode } from '@mishu/plugin-host'
 import {
   AddPluginRequest,
+  AgentId,
   CreateSessionRequest,
   IMAGE_LIMITS,
   isSlotName,
@@ -71,6 +72,7 @@ function toHttpError(error: unknown): HttpError {
   if (error instanceof HttpError) return error
   if (error instanceof PluginOpError) return new HttpError(PLUGIN_ERROR_CODES[error.code], error.message, error.dependents.length > 0 ? error.dependents : undefined)
   if (error instanceof SessionError || error instanceof SkillReviewError || error instanceof AttachmentError) return new HttpError(error.code, error.message)
+  if (error instanceof AgentNotManagedError) return new HttpError(error.known ? 'conflict' : 'not-found', error.message)
   return new HttpError('internal', error instanceof Error ? error.message : String(error))
 }
 
@@ -122,6 +124,13 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   router.add('GET', '/api/agents', async (_ctx, res) => {
     const body: AgentsResponse = { agents: await agents.list() }
     sendJson(res, 200, body)
+  })
+  router.add('POST', '/api/agents/:id/install', async ({ params }, res) => {
+    const id = AgentId.safeParse(params['id'])
+    if (!id.success) throw new HttpError('not-found', `unknown agent ${params['id'] ?? ''}`)
+    agents.install(id.data)
+    const body: AgentsResponse = { agents: await agents.list() }
+    sendJson(res, 202, body)
   })
   router.add('GET', '/api/sessions', (_ctx, res) => {
     const body: SessionsResponse = { sessions: sessions.list() }

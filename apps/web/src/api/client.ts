@@ -6,7 +6,7 @@ import { createHttpTerminalApi } from './terminal.ts'
 import type { TerminalApi } from './terminal.ts'
 import { parseJson } from './transport.ts'
 import type { SkillReviewApi } from './skill-review.ts'
-import type { AgentInfo, ApiErrorCode, CommsMessage, CreateSessionRequest, PermissionAnswerRequest, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
+import type { AgentId, AgentInfo, ApiErrorCode, CommsMessage, CreateSessionRequest, PermissionAnswerRequest, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
 
 export interface EventStreamHandlers {
   onEvent(event: TranscriptEvent): void
@@ -17,6 +17,7 @@ export interface EventStreamHandlers {
 
 export interface Api {
   listAgents(): Promise<AgentInfo[]>
+  installAgent(id: AgentId): Promise<AgentInfo[]>
   listSessions(): Promise<SessionView[]>
   createSession(request: CreateSessionRequest): Promise<SessionView>
   prompt(sessionId: string, text: string, images?: readonly string[]): Promise<void>
@@ -74,6 +75,7 @@ const sessionPath = (id: string, tail: string) => `/api/sessions/${encodeURIComp
 export function createHttpApi(): Api {
   return {
     listAgents: async () => AgentsResponse.parse(await send('/api/agents', 'GET')).agents,
+    installAgent: async (id) => AgentsResponse.parse(await send(`/api/agents/${encodeURIComponent(id)}/install`, 'POST', {})).agents,
     listSessions: async () => SessionsResponse.parse(await send('/api/sessions', 'GET')).sessions,
     createSession: async (request) => SessionView.parse(await send('/api/sessions', 'POST', request)),
     prompt: async (id, text, images = []) => { await send(sessionPath(id, 'prompt'), 'POST', { text, ...(images.length > 0 ? { images } : {}) }) },
