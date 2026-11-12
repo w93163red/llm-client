@@ -28,7 +28,7 @@ const BREAKS: readonly Break[] = [
   { name: 'only the Host is checked, not the Origin', file: LOOPBACK, from: 'return LOOPBACK_NAMES.has(originHost) ? null : `Origin ${origin} is not a loopback origin`', to: 'return null', scenario: 'manager-guard' },
   { name: 'safe mode lets a plugin be enabled', file: HOST, from: 'if (this.#safeMode && entry.plugin.essential !== true) throw', to: 'if (false) throw', scenario: 'manager-safe-mode' },
   { name: 'safe mode saves a stop as a user choice', file: MANAGER, from: 'await (on ? this.host.enterSafeMode() : this.host.leaveSafeMode())', to: "await (on ? this.host.enterSafeMode() : this.host.leaveSafeMode())\n      this.#denied.add('agent-comms')\n      await this.#save()", scenario: 'manager-safe-mode' },
-  { name: 'leaving safe mode also starts what the user turned off', file: HOST, from: "entry.status.state === 'disabled' && entry.status.reason === 'safe-mode'))", to: "entry.status.state === 'disabled'))", scenario: 'manager-safe-mode' },
+  { name: 'leaving safe mode also starts what the user turned off', file: HOST, from: "entry.status.state === 'disabled' && entry.status.reason === 'safe-mode')\n", to: "entry.status.state === 'disabled')\n", scenario: 'manager-safe-mode' },
   { name: 'MISHU_SAFE_MODE does nothing', file: CONFIG, from: "safeMode: env['MISHU_SAFE_MODE'] === '1' ||", to: 'safeMode: false ||', scenario: 'manager-safe-mode' },
   { name: '--safe-mode does nothing', file: CONFIG, from: "|| argv.includes('--safe-mode')", to: '|| false', scenario: 'manager-safe-mode' },
   { name: 'two crashes already count as a loop', file: BOOT_LOG, from: 'const CRASH_LIMIT = 3', to: 'const CRASH_LIMIT = 2', scenario: 'manager-crash-loop' },
