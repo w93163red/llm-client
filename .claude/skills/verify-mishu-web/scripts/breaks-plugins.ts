@@ -19,7 +19,7 @@ const BREAKS: readonly Break[] = [
   { name: 'the switch does not toggle', file: PAGE, from: 'onChange={onToggle} />', to: 'onChange={() => undefined} />', mode: 'mock', scenario: 'plugins-page' },
   { name: 'a failed plugin hides its error', file: PAGE, from: "{plugin.state === 'failed' && plugin.error !== undefined && (", to: '{false && (', mode: 'mock', scenario: 'plugins-page' },
   { name: 'uninstall does not say the folder stays', file: PAGE, from: 'The folder itself is not deleted.', to: 'Gone.', mode: 'mock', scenario: 'plugins-page' },
-  { name: 'disabling a provider does not ask first', file: PAGE, from: 'else if (plugin.dependents.length > 0) setConfirm', to: 'else if (plugin.dependents.length > 99) setConfirm', mode: 'real', scenario: 'real-plugins' },
+  { name: 'confirming the dialog does not cascade', file: PAGE, from: "const ok = kind === 'disable' ? await disable(plugin, true)", to: "const ok = kind === 'disable' ? await disable(plugin, false)", mode: 'real', scenario: 'real-plugins' },
   { name: 'the dialog does not list the dependents', file: PAGE, from: '{dependents.map((name) => <li key={name} data-testid="dependent">{name}</li>)}', to: '', mode: 'real', scenario: 'real-plugins' },
   { name: 'Retry does not call the server', file: PAGE, from: 'onRetry={() => { void run(plugin.name, () => plugins.retry(plugin.name)) }}', to: 'onRetry={() => undefined}', mode: 'real', scenario: 'real-plugins' },
   { name: 'the server forgets a disable', file: 'packages/plugin-host/src/manager.ts', from: '    this.#denied.add(name)\n', to: '', mode: 'real', scenario: 'real-plugins-restart' },
