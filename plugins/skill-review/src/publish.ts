@@ -19,7 +19,7 @@ export interface Publication extends Occupancy {
 
 type LinkState = 'linked' | 'missing' | 'occupied'
 
-const isMissing = (error: unknown): boolean => error instanceof Error && 'code' in error && error.code === 'ENOENT'
+const hasCode = (error: unknown, ...codes: readonly string[]): boolean => error instanceof Error && 'code' in error && typeof error.code === 'string' && codes.includes(error.code)
 
 async function linkState(link: string, target: string): Promise<LinkState> {
   try {
@@ -27,7 +27,7 @@ async function linkState(link: string, target: string): Promise<LinkState> {
     if (!info.isSymbolicLink()) return 'occupied'
     return resolve(dirname(link), await readlink(link)) === target ? 'linked' : 'occupied'
   } catch (error) {
-    if (isMissing(error)) return 'missing'
+    if (hasCode(error, 'ENOENT')) return 'missing'
     throw error
   }
 }
@@ -36,7 +36,7 @@ async function entries(dir: string): Promise<string[]> {
   try {
     return (await readdir(dir)).filter((name) => !name.startsWith('.'))
   } catch (error) {
-    if (isMissing(error)) return []
+    if (hasCode(error, 'ENOENT')) return []
     throw error
   }
 }
@@ -45,7 +45,7 @@ async function isSkillFile(path: string): Promise<boolean> {
   try {
     return (await stat(path)).isFile()
   } catch (error) {
-    if (isMissing(error) || (error instanceof Error && 'code' in error && error.code === 'ENOTDIR')) return false
+    if (hasCode(error, 'ENOENT', 'ENOTDIR')) return false
     throw error
   }
 }
@@ -56,14 +56,6 @@ export async function skillNames(library: string): Promise<string[]> {
     if (await isSkillFile(join(library, name, 'SKILL.md'))) names.push(name)
   }
   return names.sort()
-}
-
-async function readNames(library: string): Promise<{ names: string[] } | { failure: Failure }> {
-  try {
-    return { names: await skillNames(library) }
-  } catch (error) {
-    return { failure: { folder: library, error } }
-  }
 }
 
 async function occupiedIn(library: string, folder: string, names: readonly string[]): Promise<Occupied[]> {
@@ -78,28 +70,31 @@ const targets = (library: string, folders: readonly string[]): string[] => [...n
 
 interface Sweep {
   readonly occupied: Occupied[]
-  readonly unreadable: Failure[]
   readonly failures: Failure[]
 }
 
 async function sweep(library: string, folders: readonly string[], work: (folder: string, names: readonly string[]) => Promise<Occupied[]>): Promise<Sweep> {
-  const read = await readNames(library)
-  if ('failure' in read) return { occupied: [], unreadable: [read.failure], failures: [] }
+  let names: string[]
+  try {
+    names = await skillNames(library)
+  } catch (error) {
+    return { occupied: [], failures: [{ folder: library, error }] }
+  }
   const occupied: Occupied[] = []
   const failures: Failure[] = []
   for (const folder of targets(library, folders)) {
     try {
-      occupied.push(...(await work(folder, read.names)))
+      occupied.push(...(await work(folder, names)))
     } catch (error) {
       failures.push({ folder, error })
     }
   }
-  return { occupied, unreadable: [], failures }
+  return { occupied, failures }
 }
 
 export async function occupiedFolders(library: string, folders: readonly string[]): Promise<Occupancy> {
-  const { occupied, unreadable, failures } = await sweep(library, folders, (folder, names) => occupiedIn(library, folder, names))
-  return { occupied, unreadable: [...unreadable, ...failures] }
+  const { occupied, failures } = await sweep(library, folders, (folder, names) => occupiedIn(library, folder, names))
+  return { occupied, unreadable: failures }
 }
 
 async function linkInto(library: string, folder: string, names: readonly string[]): Promise<Occupied[]> {
@@ -122,6 +117,6 @@ async function linkInto(library: string, folder: string, names: readonly string[
 }
 
 export async function publish(library: string, folders: readonly string[]): Promise<Publication> {
-  const { occupied, unreadable, failures } = await sweep(library, folders, (folder, names) => linkInto(library, folder, names))
-  return { occupied, unreadable, unwritable: failures }
+  const { occupied, failures } = await sweep(library, folders, (folder, names) => linkInto(library, folder, names))
+  return { occupied, unreadable: failures.filter((f) => f.folder === library), unwritable: failures.filter((f) => f.folder !== library) }
 }

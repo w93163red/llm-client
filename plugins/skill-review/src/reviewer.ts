@@ -182,18 +182,14 @@ export class Reviewer implements SkillReviewService {
     return occupiedFolders(this.#settings.library, this.#settings.publishTo)
   }
 
-  #cannotRead(failures: readonly Failure[]): void {
-    for (const { folder, error } of failures) this.#onProblem(`skill-review: could not read ${folder}: ${errorText(error)}`)
+  #report(action: string, failures: readonly Failure[]): void {
+    for (const { folder, error } of failures) this.#onProblem(`skill-review: could not ${action} ${folder}: ${errorText(error)}`)
   }
 
   #cannotWrite(name: string): (error: unknown) => void {
     return (error) => {
       this.#onProblem(`skill-review: could not write ${name}: ${errorText(error)}`)
     }
-  }
-
-  #cannotLink(failures: readonly Failure[]): void {
-    for (const { folder, error } of failures) this.#onProblem(`skill-review: could not link skills into ${folder}: ${errorText(error)}`)
   }
 
   async skills(): Promise<SkillRow[]> {
@@ -265,8 +261,8 @@ export class Reviewer implements SkillReviewService {
     return this.#serial(async () => {
       const { library, publishTo } = this.#settings
       const { unreadable, unwritable } = await publish(library, publishTo)
-      this.#cannotRead(unreadable)
-      this.#cannotLink(unwritable)
+      this.#report('read', unreadable)
+      this.#report('link skills into', unwritable)
     })
   }
 

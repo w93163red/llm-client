@@ -19,21 +19,22 @@ afterEach(async () => {
   }
 })
 
-async function setup(publishTo: (rig: Rig) => string[]) {
+async function setup(publishTo: (rig: Rig) => string[], seed: (lib: string) => Promise<void> = seedSkills) {
   const rig = await startRig()
   rigs.push(rig)
   const lib = join(rig.dir, 'own-library')
-  await writeText(join(lib, 'alpha', 'SKILL.md'), '---\nname: alpha\n---\nbody\n')
-  await writeText(join(lib, 'beta', 'SKILL.md'), '---\nname: beta\n---\nbody\n')
+  await seed(lib)
   return reviewerFor(rig, lib, publishTo(rig))
 }
 
-async function setupWithFileLibrary(publishTo: (rig: Rig) => string[]) {
-  const rig = await startRig()
-  rigs.push(rig)
-  const lib = join(rig.dir, 'own-library')
-  await writeText(lib, 'a file')
-  return reviewerFor(rig, lib, publishTo(rig))
+async function seedSkills(lib: string) {
+  await writeText(join(lib, 'alpha', 'SKILL.md'), '---\nname: alpha\n---\nbody\n')
+  await writeText(join(lib, 'beta', 'SKILL.md'), '---\nname: beta\n---\nbody\n')
+}
+
+async function breakReviewerDir(rig: Rig) {
+  await rm(join(rig.dir, 'own-reviewer'), { recursive: true, force: true })
+  await writeText(join(rig.dir, 'own-reviewer'), 'a file')
 }
 
 function reviewerFor(rig: Rig, lib: string, publishTo: string[]) {
@@ -85,8 +86,7 @@ describe('Reviewer publishing', () => {
   it('hands a failed settings write to the caller only, and keeps serving later publishes', async () => {
     const { rig, reviewer, problems } = await setup((r) => [join(r.dir, 'open')])
     await reviewer.start()
-    await rm(join(rig.dir, 'own-reviewer'), { recursive: true, force: true })
-    await writeText(join(rig.dir, 'own-reviewer'), 'a file')
+    await breakReviewerDir(rig)
 
     await expect(reviewer.update({ threshold: 4 })).rejects.toThrow()
 
@@ -102,8 +102,7 @@ describe('Reviewer publishing', () => {
   it('hands a failed provenance write to the caller and keeps serving the next one', async () => {
     const { rig, reviewer, problems } = await setup((r) => [join(r.dir, 'open')])
     await reviewer.start()
-    await rm(join(rig.dir, 'own-reviewer'), { recursive: true, force: true })
-    await writeText(join(rig.dir, 'own-reviewer'), 'a file')
+    await breakReviewerDir(rig)
 
     await expect(reviewer.setAutoUpdate('alpha', true)).rejects.toThrow()
     await rm(join(rig.dir, 'own-reviewer'))
@@ -137,7 +136,7 @@ describe('Reviewer publishing', () => {
   })
 
   it('reports a library it cannot read through the problem hook instead of failing start', async () => {
-    const { reviewer, problems } = await setupWithFileLibrary((r) => [join(r.dir, 'open')])
+    const { reviewer, problems } = await setup((r) => [join(r.dir, 'open')], (lib) => writeText(lib, 'a file'))
 
     await reviewer.start()
 
