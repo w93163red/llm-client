@@ -86,7 +86,12 @@ C_JSON=$(new_terminal "$SID")
 C_PID=$(jq -r .pid <<<"$C_JSON")
 C_ID=$(jq -r .id <<<"$C_JSON")
 node "$S/terminal-ws.ts" "$WS_URL/api/terminals/$C_ID/connect?ticket=$(ticket "$C_ID")" holdout --send 'trap "" HUP; sleep 5151' --seconds 2 >/dev/null 2>&1
-HOLD_PID=$(pgrep -f 'sleep 5151' | head -1)
+HOLD_PID=
+for _ in $(seq 1 50); do
+  HOLD_PID=$(pgrep -f 'sleep 5151' | head -1)
+  [ -n "$HOLD_PID" ] && break
+  sleep 0.1
+done
 check "a command that ignores SIGHUP is running in a shell for the shutdown check" test -n "$HOLD_PID"
 D_PID=$(jq -r .pid < <(new_terminal "$TOOL_SID"))
 SERVER_PID=$(lsof -nP -iTCP:"$MISHU_VERIFY_PORT" -sTCP:LISTEN -t | head -1)
