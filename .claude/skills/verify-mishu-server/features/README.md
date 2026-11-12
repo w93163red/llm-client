@@ -36,3 +36,4 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Agents registry](./agents-registry.md) covers the agent list, install status and cached capabilities.
 - [Data-dir lock](./data-dir-lock.md) covers the refusal of a second server on one data dir and the release of the lock on stop and on SIGKILL.
 - [Real Codex](./real-codex.md) covers Codex through the real adapter: pong, strict mode with Allow once and Reject, the model across a restart, and Codex as the child of a handoff. It is gated by `MISHU_REAL_CODEX=1`; `MISHU_CODEX_TARGET=fake` rehearses it offline.
+- [Agent config options](./agent-config.md) covers the advertised options on the session, `POST /config` returning the agent's options, the confirmed value, restore in the agent's order after a restart, defaults for a new session, the effort carrying between agents and the mode.
