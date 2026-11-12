@@ -58,7 +58,7 @@ load_state
 load_session "$ID"
 events "$ID" "real-$AGENT-reload" >"$MISHU_VERIFY_EVID/real-$AGENT-reload.jsonl"
 AFTER=$(wc -c <"$MISHU_VERIFY_DATA/sessions/$ID.events.jsonl" | tr -d ' ')
-echo "event log: $BEFORE bytes before the reload, $AFTER after (the image is $SIZE bytes, $((SIZE * 4 / 3)) as base64; the growth is the adapter's command lists and the new turn)" | tee -a "$OUT"
+echo "event log: $BEFORE bytes before the reload, $AFTER after (the image is $SIZE bytes, $((SIZE * 4 / 3)) as base64; the growth is what the load added, mostly the adapter's command lists)" | tee -a "$OUT"
 check "after session/load the event log holds no data: URL" test "$(grep -c 'data:image' "$MISHU_VERIFY_DATA/sessions/$ID.events.jsonl")" = 0
 PIXELS=$(base64 <"$FIX/red.png" | tr -d '\n' | cut -c200-260)
 check "after session/load the log holds none of the image's base64" test "$(grep -c -F "$PIXELS" "$MISHU_VERIFY_DATA/sessions/$ID.events.jsonl")" = 0
