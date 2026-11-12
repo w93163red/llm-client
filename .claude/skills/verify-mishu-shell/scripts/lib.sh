@@ -43,9 +43,17 @@ check() {
 
 winlist() { perl -e 'alarm 15; exec @ARGV' osascript -l JavaScript "$SKILL_DIR/scripts/winlist.jxa" "$1"; }
 
-# Third-party status items are owned by Control Center on macOS 26 and by the app on older systems,
-# so the bar is listed for every owner and a launch is proved by the windows it adds.
+# Third-party status items are owned by Control Center on macOS 26 and by the app on older systems.
 statusbar() { perl -e 'alarm 15; exec @ARGV' osascript -l JavaScript "$SKILL_DIR/scripts/statusbar.jxa"; }
+
+# Lists the bar items that are not in the "before" snapshot, are as high as the bar and are at most 1.5 times as wide as high.
+new_status_items() {
+  statusbar >"$VERIFY_EVID/statusbar-after.txt"
+  awk -v bar="$VERIFY_EVID/statusbar-before.txt" '
+    BEGIN { while ((getline line < bar) > 0) { split(line, f, " "); seen[f[1]] = 1; height = f[4] } }
+    !($1 in seen) && $4 == height && $3 >= height && $3 <= height * 1.5 { print; found = 1 }
+    END { exit !found }' "$VERIFY_EVID/statusbar-after.txt"
+}
 
 gone() { ! alive "$1"; }
 

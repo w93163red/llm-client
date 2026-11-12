@@ -12,13 +12,7 @@ start_app tray
 check "tray: the app is up in window mode (a Foreground app)" bash -c "lsappinfo info -only applicationtype \"\$(lsappinfo find pid=$APP_PID)\" | grep -q Foreground"
 check "tray: the main window is on screen" wait_until 20 main_window
 
-new_item() {
-  statusbar >"$VERIFY_EVID/statusbar-after.txt"
-  awk -v bar="$VERIFY_EVID/statusbar-before.txt" '
-    BEGIN { while ((getline line < bar) > 0) { split(line, f, " "); seen[f[1]] = 1; height = f[4] } }
-    !($1 in seen) && $4 == height && $3 >= height && $3 <= height * 1.5 { print; found = 1 }
-    END { exit !found }' "$VERIFY_EVID/statusbar-after.txt" >"$VERIFY_EVID/statusbar-new.txt"
-}
+new_item() { new_status_items >"$VERIFY_EVID/statusbar-new.txt"; }
 check "tray: a new status-bar item (layer 25, bar height, icon-sized width) appears after launch" wait_until 20 new_item
 echo "new status item (number layer width height): $(tr '\n' ' ' <"$VERIFY_EVID/statusbar-new.txt")" >>"$VERIFY_EVID/drive.log"
 ITEM=$(awk 'NR == 1 { print $1 }' "$VERIFY_EVID/statusbar-new.txt")

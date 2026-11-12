@@ -36,7 +36,8 @@ func runWindow(f *front, signals <-chan os.Signal) error {
 		ShouldQuit:                  gate.ShouldQuit,
 		OnShutdown:                  f.shutdown,
 	})
-	gate.dialog = wailsDialog{app}
+	dialog := wailsDialog{app}
+	gate.dialog = dialog
 	app.Menu.SetApplicationMenu(application.DefaultApplicationMenu())
 
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
@@ -60,13 +61,12 @@ func runWindow(f *front, signals <-chan os.Signal) error {
 
 	installTray(wailsTray{app, app.SystemTray.New()}, trayIcon, trayActions{show: show, quit: app.Quit})
 
-	forceQuit := gate.Force
 	go func() {
 		<-signals
-		forceQuit()
+		gate.Force()
 	}()
 	go watchVerifySignals(app.Quit, window.Close)
-	go announceStartFailure(f, wailsDialog{app}, forceQuit)
+	go announceStartFailure(f, dialog, gate.Force)
 	return app.Run()
 }
 

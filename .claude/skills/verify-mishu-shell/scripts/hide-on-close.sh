@@ -9,11 +9,14 @@ trap stop_app EXIT
 
 mishu_pids() { pgrep -f 'Mishu.app/Contents/MacOS/Mishu' | sort; }
 PIDS_BEFORE=$(mishu_pids)
+statusbar >"$VERIFY_EVID/statusbar-before.txt"
 start_app hide
 check "hide-on-close: the main window is on screen" wait_until 20 main_window
 winlist "$APP_PID" >"$VERIFY_EVID/windows-before.txt"
 MAIN_NUMBER=$(awk '$2 == 0 && $3 >= 480 && $4 >= 360 { print $1; exit }' "$VERIFY_EVID/windows-before.txt")
-statusbar >"$VERIFY_EVID/statusbar-before.txt"
+new_item() { new_status_items >"$VERIFY_EVID/statusbar-new.txt"; }
+check "hide-on-close: the tray item is in the bar before the close" wait_until 20 new_item
+ITEM=$(awk 'NR == 1 { print $1 }' "$VERIFY_EVID/statusbar-new.txt")
 SERVER_PID=$(jq -r .serverPid "$DATA/shell-state.json")
 SERVER_PORT=$(jq -r .serverPort "$DATA/shell-state.json")
 check "hide-on-close: Node is up before the close" curl -fs "http://127.0.0.1:$SERVER_PORT/api/agents" -o /dev/null
@@ -29,14 +32,14 @@ check "hide-on-close: Node is still the same process" bash -c "[ \"\$(jq -r .ser
 check "hide-on-close: Node still answers on its port" curl -fs "http://127.0.0.1:$SERVER_PORT/api/agents" -o /dev/null
 check "hide-on-close: the shell still holds shell.lock" bash -c "lsof -t '$DATA/shell.lock' | grep -qx $APP_PID"
 statusbar >"$VERIFY_EVID/statusbar-after.txt"
-check "hide-on-close: the tray item is still in the bar" diff -q "$VERIFY_EVID/statusbar-before.txt" "$VERIFY_EVID/statusbar-after.txt"
+check "hide-on-close: the tray item is still in the bar" awk -v n="$ITEM" '$1 == n { found = 1 } END { exit !found }' "$VERIFY_EVID/statusbar-after.txt"
 
 # Opening the bundle again sends the running app a reopen event, as a Dock click does.
 open "$APP"
 check "hide-on-close: reopening the app brings the main window back" wait_until 10 main_window
 winlist "$APP_PID" >"$VERIFY_EVID/windows-reopened.txt"
 check "hide-on-close: it is the same window (number $MAIN_NUMBER), shown again, not a new one" awk -v n="$MAIN_NUMBER" '$1 == n && $2 == 0 { found = 1 } END { exit !found }' "$VERIFY_EVID/windows-reopened.txt"
-check "hide-on-close: reopening started no second Mishu process" bash -c "[ \"\$(printf '%s\n%s\n' '$PIDS_BEFORE' $APP_PID | grep . | sort)\" = \"\$(pgrep -f 'Mishu.app/Contents/MacOS/Mishu' | sort)\" ]"
+check "hide-on-close: reopening started no second Mishu process" bash -c "[ -z \"\$(pgrep -f 'Mishu.app/Contents/MacOS/Mishu' | grep -vx -e $APP_PID $(printf -- '-e %s ' $PIDS_BEFORE))\" ]"
 
 quit_app
 check "hide-on-close: SIGTERM still quits the hidden app" gone "$APP_PID"
