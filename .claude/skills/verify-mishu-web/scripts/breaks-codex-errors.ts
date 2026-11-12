@@ -13,7 +13,7 @@ const root = resolve(import.meta.dirname, '../../../..')
 const FAILURE = 'plugins/acp-runtime/src/failure.ts'
 const MAPPER = 'plugins/acp-runtime/src/mapper.ts'
 const REDUCER = 'apps/web/src/conversation/reducer.ts'
-const CHIPS = 'apps/web/src/components/ConfigChips.tsx'
+const POPOVER = 'apps/web/src/components/SettingsPopover.tsx'
 const TRANSCRIPT = 'apps/web/src/components/Transcript.tsx'
 const FAILURE_TEST = 'plugins/acp-runtime/test/failure.test.ts'
 const MAPPER_TEST = 'plugins/acp-runtime/test/mapper.test.ts'
@@ -72,9 +72,9 @@ const BREAKS: readonly Break[] = [
     guard: { test: WEB_TEST, name: 'its own notice' },
   },
   {
-    name: 'the model picker ignores the request',
-    file: CHIPS,
-    from: "useModelPickerRequest(option.category === 'model' && !busy, () => {",
+    name: 'the settings popover ignores the request',
+    file: POPOVER,
+    from: 'useModelPickerRequest(modelPage !== undefined && !disabled, () => {',
     to: 'useModelPickerRequest(false, () => {',
     guard: { test: WEB_TEST, name: 'opens the model picker from the error' },
   },

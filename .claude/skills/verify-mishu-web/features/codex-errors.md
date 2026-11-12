@@ -6,7 +6,7 @@ When Codex cannot run a turn because the request is over the account's tokens-pe
 
 - `error-once` is exactly one `error-row`, the limit text (`Requested 18451`) once in the whole transcript, and no `assistant-text` row for the same words.
 - `notice` is the `Falling back from WebSockets to HTTPS transport.` line as its own `notice-row`, outside the error text.
-- `pick-model` is the `error-pick-model` button. It opens the model menu of the composer (`config-menu-model`) and Escape closes it. It is absent when the session has no model option.
+- `pick-model` is the `error-pick-model` button. It opens the composer's settings popover on the model list (`config-menu-model`). The first Escape goes back to the option list and the second closes the popover. It is absent when the session has no model option.
 - `replay` is the same single error row and notice after `Page.reload`.
 
 ## How to get to it (user POV)
@@ -24,5 +24,5 @@ Preconditions: a real run with the fake Codex profile, `MISHU_DEV_FAKE_CODEX=1 M
 ## Gotchas
 
 - Run it once per launch. It creates a session in the run's workspace.
-- The picker check reads `config-menu-model`. When the composer's model control changes its handles, update `MODEL_MENU` in the scenario.
+- The picker check reads `config-menu-model` and `config-popover`. If the settings control changes those handles, update the scenario.
 - A session recorded before this change keeps its old events, so it still shows the repeated text.

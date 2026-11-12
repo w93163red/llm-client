@@ -7,7 +7,7 @@ import { useAttachments } from '../attachments/useAttachments.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
 import { AgentTile } from './AgentTile.tsx'
 import { AttachButton, AttachDropZone, AttachmentTray } from './Attachments.tsx'
-import { ConfigChips } from './ConfigChips.tsx'
+import { ConfigSettings } from './ConfigSettings.tsx'
 import styles from './Composer.module.css'
 
 const RING = 2 * Math.PI * 5.25
@@ -98,7 +98,7 @@ export function Composer({ session, usage, running, onSend, onStop, onConfig, ou
         </span>
         <span className={styles['spacer']} />
         {meter !== null && <ContextMeter used={meter.used} size={meter.size} />}
-        <ConfigChips options={session.configOptions ?? []} onChange={onConfig} onFailure={setFailure} />
+        <ConfigSettings options={session.configOptions ?? []} onChange={onConfig} onFailure={setFailure} />
         <button
           type="button"
           className={styles['send']}

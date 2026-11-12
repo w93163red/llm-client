@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { sendInComposer, startSessionFromWelcome } from '../scenario.ts'
+import { chooseConfig, closeSettings, openConfigSettings, sendInComposer, startSessionFromWelcome } from '../scenario.ts'
 import type { Page } from '../cdp.ts'
 import type { Scenario } from '../scenario.ts'
 
@@ -26,9 +26,9 @@ const sessionNow = (page: Page) =>
   page.eval<SessionConfig>('fetch("/api/sessions").then((r) => r.json()).then((b) => b.sessions.find((s) => location.hash.endsWith(s.id)))')
 
 async function pick(page: Page, option: Option, value: string): Promise<void> {
-  await page.click(`[data-testid="config-chip-${option.id}"]`)
-  await page.click(`[data-testid="config-value-${value}"]`)
-  await page.waitFor(`document.querySelector('[data-testid="config-chip-${option.id}"]').disabled === false`, 30000)
+  await chooseConfig(page, option.id, value)
+  await page.waitFor(`document.querySelector('[data-testid="config-row-${option.id}"]').disabled === false`, 30000)
+  await closeSettings(page)
 }
 
 function lastModelOf(agent: 'codex' | 'claude', agentSessionId: string): string | null {
@@ -97,7 +97,9 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
     const before = await sessionNow(page)
     const model = before.configOptions.find((o) => o.category === 'model')
     const effort = before.configOptions.find((o) => o.category === 'thought_level')
-    check(`${agent}: the composer shows a model chip found by category`, model !== undefined && (await page.count(`[data-testid="config-chip-${model.id}"]`)) === 1, before.configOptions.map((o) => [o.id, o.category]))
+    if (model !== undefined) await openConfigSettings(page)
+    check(`${agent}: the settings popover has a model row found by category`, model !== undefined && (await page.count(`[data-testid="config-row-${model.id}"][data-category="model"]`)) === 1, before.configOptions.map((o) => [o.id, o.category]))
+    await closeSettings(page)
     if (model === undefined) continue
     console.log(`${agent}: options ${JSON.stringify(before.configOptions.map((o) => [o.id, o.category, o.currentValue]))}`)
     await shot(`${agent}-before`)
@@ -110,7 +112,10 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
     if (effort !== undefined && lowEffort !== undefined) await pick(page, (await sessionNow(page)).configOptions.find((o) => o.id === effort.id) ?? effort, lowEffort.value)
     const after = await sessionNow(page)
     check(`${agent}: the agent confirmed the model ${target.value}`, after.configOptions.find((o) => o.id === model.id)?.currentValue === target.value && after.config[model.id] === target.value, after.config)
-    check(`${agent}: the model chip shows it`, (await page.text(`[data-testid="config-chip-${model.id}"]`))?.trim() === target.name, await page.text(`[data-testid="config-chip-${model.id}"]`))
+    await openConfigSettings(page)
+    check(`${agent}: the model row shows it, and the control names it`, (await page.text(`[data-testid="config-current-${model.id}"]`))?.trim() === target.name && ((await page.text('[data-testid="config-settings"]')) ?? '').includes(target.name), await page.text('[data-testid="config-settings"]'))
+    await shot(`${agent}-popover`)
+    await closeSettings(page)
     await shot(`${agent}-changed`)
 
     const before2 = (await answers()).length

@@ -32,8 +32,8 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   await gate({ page, check }, 'Choose another model opens the model picker', `document.querySelector(${JSON.stringify(MODEL_MENU)}) !== null`)
   await shot('model-picker-open')
   await page.pressChord('Escape', 'Escape', 27, 0)
-  await page.waitFor(`document.querySelector(${JSON.stringify(MODEL_MENU)}) === null`, 4000)
-  check('Escape closes the picker', true)
+  await page.pressChord('Escape', 'Escape', 27, 0)
+  await gate({ page, check }, 'Escape closes the picker', 'document.querySelector("[data-testid=config-popover]") === null')
 
   const id = await sessionIdOf(page)
   await page.reload()

@@ -1,5 +1,5 @@
 import { png, solid } from '../../../../../scripts/verify/png.ts'
-import { gate, MESSAGE, mockUrl, pickWelcomeAgent, READY_COUNT } from '../scenario.ts'
+import { closeSettings, gate, MESSAGE, mockUrl, pickAgentInSettings, pickWelcomeAgent, READY_COUNT } from '../scenario.ts'
 import type { Scenario } from '../scenario.ts'
 
 const ATTACH = '[data-testid="attach-button"]'
@@ -27,8 +27,8 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
   await page.goto(mockUrl(base, '&theme=light', '#/new'))
   await pickWelcomeAgent(page, { agent: 'claude' })
   await gate(step, 'the welcome screen enables attach for an agent that reports image prompts', `${attach}?.disabled === false`)
-  await page.click('[data-testid="agent-picker"]')
-  await page.click('[data-testid="agent-option-codex"]')
+  await pickAgentInSettings(page, 'codex')
+  await closeSettings(page)
   await gate(step, 'the welcome screen disables attach with the reason once an agent without image support is picked', `${attach}?.disabled === true && ${attach}.dataset.reason === ${JSON.stringify(codexReason)}`)
   await page.pasteImage(MESSAGE, { type: 'image/png', base64: BLUE() })
   await gate(step, 'a paste on the welcome screen says why and attaches nothing', `document.querySelector('[data-testid="attachment-notice"]')?.textContent === ${JSON.stringify(codexReason)} && document.querySelectorAll('[data-testid="attachment"]').length === 0`)
