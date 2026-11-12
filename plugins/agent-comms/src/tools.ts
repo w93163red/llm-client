@@ -54,7 +54,7 @@ export function createCommsServer(comms: Comms, callerId: string): McpServer {
         'Send a message to another Mishu session. It is delivered as a prompt when the receiver is idle, oldest first. You may message the session that started you and sessions you started.',
       inputSchema: SendInput,
     },
-    ({ message, to }) => result(comms.sendMessage(callerId, { message, to })),
+    async ({ message, to }) => result(await comms.sendMessage(callerId, { message, to })),
   )
   server.registerTool(
     'list_agents',

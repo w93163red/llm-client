@@ -4,10 +4,12 @@ import { AgentRegistry } from './agents.ts'
 import { AttachmentStore } from './attachments.ts'
 import { McpServerRegistry } from './mcp.ts'
 import { SessionService } from './sessions.ts'
+import type { SessionServiceOptions } from './sessions.ts'
 import { SessionStore } from './store.ts'
 
 export { AgentNotManagedError, AgentRegistry } from './agents.ts'
 export { AttachmentError, AttachmentStore } from './attachments.ts'
+export { readJsonlCuttingTornTail } from './jsonl.ts'
 export { McpServerRegistry } from './mcp.ts'
 export type { McpServerSource, McpSessionInfo } from './mcp.ts'
 export { SessionError, SessionService } from './sessions.ts'
@@ -24,6 +26,15 @@ export interface AcpRuntimeOptions {
   readonly env?: NodeJS.ProcessEnv
 }
 
+function devKillBeforeCommsPrompt(env: NodeJS.ProcessEnv): Pick<SessionServiceOptions, 'beforeCommsPrompt'> {
+  if (env['MISHU_DEV_FAILPOINT'] !== 'comms-before-prompt') return {}
+  return {
+    beforeCommsPrompt: () => {
+      process.kill(process.pid, 'SIGKILL')
+    },
+  }
+}
+
 export function acpRuntime({ dataDir, env = process.env }: AcpRuntimeOptions): BuiltinPlugin {
   return {
     essential: true,
@@ -34,7 +45,7 @@ export function acpRuntime({ dataDir, env = process.env }: AcpRuntimeOptions): B
       const store = await SessionStore.open({ dir: dataDir })
       const mcp = new McpServerRegistry()
       const attachments = new AttachmentStore(dataDir)
-      const sessions = new SessionService({ store, agents, mcp, attachments })
+      const sessions = new SessionService({ store, agents, mcp, attachments, ...devKillBeforeCommsPrompt(env) })
       sessions.sweepAttachments()
       ctx.provide(AgentsService, agents)
       ctx.provide(AttachmentsService, attachments)

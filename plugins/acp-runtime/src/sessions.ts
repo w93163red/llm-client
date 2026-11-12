@@ -49,6 +49,14 @@ export interface Turn {
   readonly done: Promise<TurnResult>
 }
 
+interface TurnRequest {
+  readonly text: string
+  readonly display: string
+  readonly origin?: UserOrigin | undefined
+  readonly imageIds: readonly string[]
+  readonly commsId?: string | undefined
+}
+
 export type TurnOffer = { readonly kind: 'started'; readonly turn: Turn } | { readonly kind: 'deferred' }
 
 interface PendingPermission {
@@ -75,6 +83,7 @@ export interface SessionServiceOptions {
   readonly mcp?: McpServerRegistry
   readonly attachments?: AttachmentStore
   readonly clock?: () => number
+  readonly beforeCommsPrompt?: (id: string, commsId: string) => void
 }
 
 export interface CreateOptions {
@@ -94,6 +103,7 @@ export class SessionService {
   readonly #mcp: McpServerRegistry | undefined
   readonly #attachments: AttachmentStore | undefined
   readonly #clock: () => number
+  readonly #beforeCommsPrompt: ((id: string, commsId: string) => void) | undefined
   readonly #live = new Map<string, Live>()
   readonly #adapters = new Map<AgentId, Promise<Adapter>>()
   readonly #turns = new Set<Promise<TurnResult>>()
@@ -106,6 +116,7 @@ export class SessionService {
     this.#mcp = options.mcp
     this.#attachments = options.attachments
     this.#clock = options.clock ?? Date.now
+    this.#beforeCommsPrompt = options.beforeCommsPrompt
     for (const session of this.#store.list()) this.#live.set(session.id, this.#freshLive(session.id))
   }
 
@@ -193,18 +204,18 @@ export class SessionService {
     live.promptsWaiting += 1
     try {
       await this.#ensureLive(id)
-      return this.#startTurn(id, live, text, display, origin, imageIds)
+      return await this.#startTurn(id, live, { text, display, origin, imageIds })
     } finally {
       live.promptsWaiting -= 1
     }
   }
 
-  async promptIfIdle(id: string, text: string): Promise<TurnOffer> {
+  async promptIfIdle(id: string, text: string, commsId?: string): Promise<TurnOffer> {
     const { live } = this.#find(id)
     await this.#ensureLive(id)
     const startable = live.adapter !== null && (live.status === 'idle' || live.status === 'failed')
     if (!startable || live.promptsWaiting > 0) return { kind: 'deferred' }
-    return { kind: 'started', turn: this.#startTurn(id, live, text, text) }
+    return { kind: 'started', turn: await this.#startTurn(id, live, { text, display: text, imageIds: [], commsId }) }
   }
 
   #promptBlocks(text: string, imageIds: readonly string[]): { blocks: ContentBlock[]; images: ImageAttachment[] } {
@@ -219,7 +230,7 @@ export class SessionService {
     return { blocks, images }
   }
 
-  #startTurn(id: string, live: Live, text: string, display: string, origin?: UserOrigin, imageIds: readonly string[] = []): Turn {
+  async #startTurn(id: string, live: Live, { text, display, origin, imageIds, commsId }: TurnRequest): Promise<Turn> {
     const { session } = this.#find(id)
     const adapter = live.adapter
     if (adapter === null || session.agentSessionId === undefined) throw new SessionError('conflict', 'session has no live agent')
@@ -228,10 +239,14 @@ export class SessionService {
     live.runningSince = this.#iso()
     const retitle = !session.titleLocked && !session.started && titleFromPrompt(text) !== ''
     this.#update(id, { started: true, ...(retitle ? { title: titleFromPrompt(text) } : {}) })
-    this.#append(id, [{ kind: 'user', id: randomUUID(), text: display, images, ...(origin ? { origin } : {}) }, { kind: 'status', status: { state: 'running' } }])
+    this.#append(id, [
+      { kind: 'user', id: randomUUID(), text: display, images, ...(origin ? { origin } : {}), ...(commsId ? { commsId } : {}) },
+      { kind: 'status', status: { state: 'running' } },
+    ])
     const agentSessionId = session.agentSessionId
-    const done = adapter.agent
-      .request(methods.agent.session.prompt, { sessionId: agentSessionId, prompt: blocks })
+    const send = () => adapter.agent.request(methods.agent.session.prompt, { sessionId: agentSessionId, prompt: blocks })
+    const written = commsId === undefined ? null : this.#commsEventWritten(id, commsId)
+    const done = (written ? written.then(send) : send())
       .then(
         (response): TurnResult => this.#finishTurn(id, live, response.stopReason),
         async (error: unknown): Promise<TurnResult> => {
@@ -241,7 +256,13 @@ export class SessionService {
       )
     this.#turns.add(done)
     void done.finally(() => this.#turns.delete(done))
+    await written
     return { done }
+  }
+
+  async #commsEventWritten(id: string, commsId: string): Promise<void> {
+    await this.#store.flush()
+    this.#beforeCommsPrompt?.(id, commsId)
   }
 
   onSessionRemoved(listener: (id: string) => void): () => void {

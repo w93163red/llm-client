@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { boot, childrenOf, directive, lastAssistant, newRoot, removeDir, say, tempDir, userTexts, waitFor } from './helpers.ts'
@@ -12,7 +13,7 @@ beforeEach(async () => {
   dir = await tempDir()
 })
 afterEach(async () => {
-  for (const comms of disposables.splice(0)) comms.dispose()
+  for (const comms of disposables.splice(0)) await comms.dispose()
   for (const runtime of running.splice(0)) {
     await runtime.sessions.close()
     await runtime.host.dispose()
@@ -36,7 +37,7 @@ async function closedPair(): Promise<{ runtime: Runtime; comms: Comms; receiver:
   await first.host.dispose()
   const runtime = await start()
   expect(runtime.sessions.get(receiver.id)?.status).toBe('closed')
-  const comms = new Comms({ sessions: runtime.sessions, agents: runtime.agents })
+  const comms = await Comms.open({ sessions: runtime.sessions, agents: runtime.agents, dataDir: join(dir, 'second-comms') })
   disposables.push(comms)
   return { runtime, comms, receiver: receiver.id, sender: sender.id }
 }
@@ -234,7 +235,7 @@ describe('send_message', () => {
   it('keeps a message queued while the receiver is opening for the user, and delivers it after the user turn', async () => {
     const { runtime, comms, receiver, sender } = await closedPair()
     const user = runtime.sessions.prompt(receiver, 'user text')
-    const sent = comms.sendMessage(sender, { to: receiver, message: 'hello from the child' })
+    const sent = await comms.sendMessage(sender, { to: receiver, message: 'hello from the child' })
 
     const userTurn = await user
     expect(comms.messages()).toMatchObject([{ state: 'queued' }])
@@ -251,7 +252,7 @@ describe('send_message', () => {
 
   it('lets the user prompt take the turn when the message called prompt first on an opening receiver', async () => {
     const { runtime, comms, receiver, sender } = await closedPair()
-    comms.sendMessage(sender, { to: receiver, message: 'hello from the child' })
+    await comms.sendMessage(sender, { to: receiver, message: 'hello from the child' })
     const user = runtime.sessions.prompt(receiver, 'user text')
 
     await expect(user.then((turn) => turn.done)).resolves.toEqual({ kind: 'stopped', stopReason: 'end_turn' })
