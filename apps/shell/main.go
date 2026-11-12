@@ -151,7 +151,7 @@ func startFront(cfg config) (*front, error) {
 	f.sup = supervisor.New(supervisor.Config{
 		Argv: cfg.argv,
 		Dir:  cfg.serverCwd,
-		Env:  append([]string{"MISHU_WEB_DIR=" + cfg.webDir}, os.Environ()...),
+		Env:  serverEnv(cfg, os.Environ()),
 		Out:  serverLog,
 		Log:  f.log,
 	})
@@ -173,6 +173,12 @@ func startFront(cfg config) (*front, error) {
 	}()
 	f.sup.Start(context.Background())
 	return f, nil
+}
+
+// The shell's own values come last so they win over inherited variables; MISHU_WEB_DIR comes first so a developer can still point it elsewhere.
+func serverEnv(cfg config, inherited []string) []string {
+	env := append([]string{"MISHU_WEB_DIR=" + cfg.webDir}, inherited...)
+	return append(env, cfg.serverEnv...)
 }
 
 func (f *front) writeState() {
