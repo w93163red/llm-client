@@ -50,7 +50,8 @@ cleanup() {
 }
 
 probe() {
-  local out=$EVIDENCE_ROOT/folders-$(date +%Y%m%d-%H%M%S)
+  local out
+  out=$EVIDENCE_ROOT/folders-$(date +%Y%m%d-%H%M%S)
   mkdir -p "$out"
   for agent in claude codex; do
     (cd "$REPO" && node .claude/skills/verify-mishu-skill-review/scripts/skills-seen.ts "$agent" "$PROJECT" "$PREFIX") | tee -a "$out/seen.jsonl"
