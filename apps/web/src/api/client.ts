@@ -1,4 +1,4 @@
-import { AgentsResponse, ApiError, CommsMessagesResponse, CommsTeamsResponse, ImageAttachment, SearchResponse, SessionsResponse, SessionView, SetConfigResponse, SlotResponse, TranscriptEvent } from '@mishu/protocol'
+import { AgentsResponse, ApiError, CommsMessagesResponse, CommsTeamsResponse, FolderListing, FolderPickResponse, ImageAttachment, SearchResponse, SessionsResponse, SessionView, SetConfigResponse, SlotResponse, TranscriptEvent } from '@mishu/protocol'
 import { createAppEvents } from './app-events.ts'
 import { ATTACHMENTS_PATH, attachmentUrl } from './attachment-url.ts'
 import { createHttpPluginsApi } from './plugins.ts'
@@ -17,6 +17,11 @@ export interface EventStreamHandlers {
   onProblem(message: string): void
 }
 
+export type NativeFolderChoice =
+  | { readonly kind: 'unavailable' }
+  | { readonly kind: 'cancelled' }
+  | { readonly kind: 'chosen'; readonly path: string }
+
 export interface Api {
   listAgents(): Promise<AgentInfo[]>
   installAgent(id: AgentId): Promise<AgentInfo[]>
@@ -34,6 +39,8 @@ export interface Api {
   commsTeams(): Promise<TeamNode[]>
   commsMessages(sessionId: string): Promise<CommsMessage[]>
   search(query: string, signal?: AbortSignal): Promise<SearchResponse>
+  listFolders(path?: string, showHidden?: boolean): Promise<FolderListing>
+  pickFolder(start?: string): Promise<NativeFolderChoice>
   skillReview: SkillReviewApi
   terminals: TerminalApi
   plugins: PluginsApi
@@ -74,6 +81,19 @@ async function read(path: string, method: string, response: Response): Promise<u
   return text === '' ? null : parseJson(text)
 }
 
+const PICK_FOLDER_PATH = '/__mishu/pick-folder'
+
+async function pickNativeFolder(start: string | undefined): Promise<NativeFolderChoice> {
+  try {
+    const response = await fetch(PICK_FOLDER_PATH, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(start === undefined ? {} : { start }) })
+    const picked = response.ok ? FolderPickResponse.safeParse(parseJson(await response.text())) : null
+    if (picked?.success !== true) return { kind: 'unavailable' }
+    return picked.data.path === null ? { kind: 'cancelled' } : { kind: 'chosen', path: picked.data.path }
+  } catch {
+    return { kind: 'unavailable' }
+  }
+}
+
 const sessionPath = (id: string, tail: string) => `/api/sessions/${encodeURIComponent(id)}/${tail}`
 
 export function createHttpApi(): Api {
@@ -96,6 +116,9 @@ export function createHttpApi(): Api {
     commsTeams: async () => CommsTeamsResponse.parse(await send('/api/comms/teams', 'GET')).teams,
     commsMessages: async (id) => CommsMessagesResponse.parse(await send(`/api/comms/messages?session=${encodeURIComponent(id)}`, 'GET')).messages,
     search: async (query, signal) => SearchResponse.parse(await send(`/api/search?q=${encodeURIComponent(query)}`, 'GET', undefined, signal)),
+    listFolders: async (path, showHidden = false) =>
+      FolderListing.parse(await send(`/api/folders?${new URLSearchParams({ ...(path === undefined ? {} : { path }), ...(showHidden ? { hidden: '1' } : {}) }).toString()}`, 'GET')),
+    pickFolder: pickNativeFolder,
     skillReview: createHttpSkillReviewApi(send, events),
     terminals: createHttpTerminalApi(send),
     plugins: createHttpPluginsApi(send, events),

@@ -45,11 +45,13 @@ func runWindow(f *front, signals <-chan os.Signal) error {
 	}
 	options.RawMessageHandler = routeRawMessages(func() { go bar.DoubleClick() }, reportPage)
 	app = application.New(options)
-	dialog := wailsDialog{app}
+	dialog := wailsDialog{app: app, log: f.log}
 	gate.dialog = dialog
 	app.Menu.SetApplicationMenu(application.DefaultApplicationMenu())
 
 	window := app.Window.NewWithOptions(mainWindowOptions(f.launchURL))
+	dialog.window = window
+	f.folders.set(folderPicker(dialog))
 	bar.attach(wailsFrameWindow{window})
 	windowVisibility := &visibility{
 		hide:  func() { window.Hide() },
@@ -83,6 +85,7 @@ func runWindow(f *front, signals <-chan os.Signal) error {
 			"report":     func() { window.ExecJS(verifyReportScript) },
 			"gesture":    func() { window.ExecJS(gestureScript(window.IsFullscreen())) },
 			"reload":     func() { window.ExecJS(verifyReloadScript) },
+			"browse":     func() { window.ExecJS(verifyBrowseScript) },
 		})
 	}
 	go watchVerifySignals(app.Quit, window.Close, poke)
@@ -113,7 +116,29 @@ func (t wailsTray) SetMenu(build func(menuBuilder)) {
 
 func (t wailsTray) OnClick(handler func()) { t.tray.OnClick(handler) }
 
-type wailsDialog struct{ app *application.App }
+type wailsDialog struct {
+	app    *application.App
+	window application.Window
+	log    *slog.Logger
+}
+
+func (d wailsDialog) ChooseFolder(r folderRequest) (string, bool, error) {
+	dialog := d.app.Dialog.OpenFile().
+		CanChooseDirectories(true).
+		CanChooseFiles(false).
+		CanCreateDirectories(true).
+		SetTitle(r.Title).
+		SetMessage(r.Message).
+		SetButtonText(r.Button).
+		AttachToWindow(d.window)
+	if r.Start != "" {
+		dialog.SetDirectory(r.Start)
+	}
+	d.log.Info("folder chooser opened", "hasStart", r.Start != "")
+	path, err := dialog.PromptForSingleSelection()
+	d.log.Info("folder chooser closed", "chosen", path != "", "failed", err != nil)
+	return path, path != "", err
+}
 
 func (d wailsDialog) Show(title, message string, quit func()) {
 	dialog := d.app.Dialog.Error().SetTitle(title).SetMessage(message)

@@ -11,10 +11,16 @@ export interface StandInOptions {
   readonly webDir: string
   readonly logDir: string
   readonly holdMs: number
+  readonly env?: Readonly<Record<string, string>>
 }
+
+export type PickAnswer = { readonly path: string | null } | 'unsupported'
+
 
 export class ShellStandIn {
   readonly restartRequests: { safeMode: boolean }[] = []
+  readonly pickRequests: { start: string | undefined }[] = []
+  pick: ((start: string | undefined) => PickAnswer) | undefined
   #current: VerifyServer
   #restarting = false
   #generation = 0
@@ -40,6 +46,7 @@ export class ShellStandIn {
     this.#port = await reserveFreePort()
     const front = createServer((req, res) => {
       if (req.method === 'POST' && req.url === '/__mishu/restart') void this.#restartRequested(req, res)
+      else if (req.method === 'POST' && req.url === '/__mishu/pick-folder' && this.pick !== undefined) void this.#pickRequested(req, res, this.pick)
       else this.#forward(req, res)
     })
     this.#front = front
@@ -63,8 +70,23 @@ export class ShellStandIn {
       dataDir: this.#options.dataDir,
       log: join(this.#options.logDir, `standin-server-${String(this.#generation)}.log`),
       pidFile: this.#pidFile(this.#generation),
-      env: { MISHU_WEB_DIR: this.#options.webDir, MISHU_SHELL: '1', MISHU_SAFE_MODE: safeMode ? '1' : '0' },
+      env: { MISHU_WEB_DIR: this.#options.webDir, MISHU_SHELL: '1', MISHU_SAFE_MODE: safeMode ? '1' : '0', ...this.#options.env },
     })
+  }
+
+  async #pickRequested(req: IncomingMessage, res: ServerResponse, answer: (start: string | undefined) => PickAnswer): Promise<void> {
+    const chunks: Buffer[] = []
+    for await (const chunk of req) chunks.push(chunk as Buffer)
+    const { start } = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { start?: string }
+    this.pickRequests.push({ start })
+    const reply = answer(start)
+    if (reply === 'unsupported') {
+      res.writeHead(501, { 'content-type': 'application/json' })
+      res.end('{"error":"this shell has no native folder chooser"}')
+      return
+    }
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end(JSON.stringify(reply))
   }
 
   async #restartRequested(req: IncomingMessage, res: ServerResponse): Promise<void> {

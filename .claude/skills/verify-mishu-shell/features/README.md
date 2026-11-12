@@ -31,3 +31,4 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Supervisor](./supervisor.md) covers readiness, restart on a new port after kill -9, process groups, and the server dying with the shell.
 - [Lifecycle](./lifecycle.md) covers the single-instance lock and quit leaving nothing behind.
 - [Window](./window.md) covers the WKWebView window, hide on close, tray and the quit confirmation.
+- [Folder chooser](./folder-chooser.md) covers the page's Browse button reaching the native macOS open panel through the front door, its refusals, a shell without a window, and the folder listing behind the cookie.

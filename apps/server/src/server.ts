@@ -1,6 +1,7 @@
 import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { AgentNotManagedError, AgentsService, AttachmentError, AttachmentsService, SessionError, SessionsService } from '@mishu/acp-runtime'
 import { AgentCommsService } from '@mishu/agent-comms'
@@ -27,6 +28,7 @@ import { serveAppEvents } from './app-events.ts'
 import { BootLog } from './boot-log.ts'
 import { builtins } from './builtins.ts'
 import { acquireDataDirLock } from './data-dir-lock.ts'
+import { registerFolderRoutes } from './folders.ts'
 import { HttpError, readBytes, readJson, sendError, sendJson } from './http.ts'
 import { isLoopbackBind, loopbackRejection } from './loopback.ts'
 import { Router } from './router.ts'
@@ -174,6 +176,7 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     const request = await readJson(req, CreateSessionRequest)
     sendJson(res, 201, await sessions.create(request))
   })
+  registerFolderRoutes(router, env['HOME'] ?? homedir())
   const terminalService = pluginHost.service(TerminalsService)
   const terminalRoutes = terminalService
     ? registerTerminalRoutes(router, { terminals: terminalService, sessions, enabled: isLoopbackBind(options.host) })

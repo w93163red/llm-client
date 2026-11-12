@@ -8,6 +8,7 @@ case "${1:-}" in
   quit-dialog) exec "$(dirname "$0")/quit-dialog.sh" ;;
   hide-on-close) exec "$(dirname "$0")/hide-on-close.sh" ;;
   bridge) exec "$(dirname "$0")/bridge.sh" ;;
+  folder-dialog) exec "$(dirname "$0")/folder-dialog.sh" ;;
   zoom) exec "$(dirname "$0")/zoom.sh" ;;
   start-crash) exec "$(dirname "$0")/start-crash.sh" ;;
 esac
@@ -164,6 +165,28 @@ restart_api() {
   check "restart-api: all plugins are running in normal mode" wait_until 20 normal
 }
 
+post_pick() {
+  curl -s -o "${2:-/dev/null}" -w '%{http_code}' -b "$JAR" -X POST -H 'content-type: application/json' -d "$1" "$BASE/__mishu/pick-folder"
+}
+
+pick_api() {
+  echo "== pick-api"
+  enter
+  local url secret
+  url=$(shell_state launchUrl)
+  secret=${url##*s=}
+  check "pick-api: no cookie is refused (403)" test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -d '{}' "$BASE/__mishu/pick-folder")" = 403
+  check "pick-api: a non-loopback Host is refused (403)" test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Host: evil.example' -H "Cookie: mishu_shell=$secret" -d '{}' "$BASE/__mishu/pick-folder")" = 403
+  check "pick-api: a foreign Origin is refused (403)" test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://evil.example' -H "Cookie: mishu_shell=$secret" -d '{}' "$BASE/__mishu/pick-folder")" = 403
+  check "pick-api: GET is refused (405)" test "$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" "$BASE/__mishu/pick-folder")" = 405
+  check "pick-api: a body that is not JSON is refused (400)" test "$(post_pick '{"start":')" = 400
+  check "pick-api: a shell without a window has no chooser: 501 with the reason" test "$(post_pick '{}' pick-headless.json)" = 501
+  check "pick-api: the 501 body names no path" jq -e '.error == "this shell has no native folder chooser"' pick-headless.json
+  check "pick-api: none of those opened a chooser" bash -c "! grep -q 'folder chooser opened' '$VERIFY_DATA/shell.log'"
+  check "pick-api: the folder listing the in-page browser uses answers through the proxy, directories only" bash -c "curl -fs -b '$JAR' '$BASE/api/folders?path=/' | jq -e '.path == \"/\" and .parent == null and (.folders | type == \"array\") and (.folders | index(\"usr\"))'"
+  check "pick-api: the listing is refused for a non-loopback Host even with the cookie" test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' -H "Cookie: mishu_shell=$secret" "$BASE/api/folders")" = 403
+}
+
 nothing_left() {
   local spid=$1 sport=$2
   check "$3: shell pid $VERIFY_PID is gone" bash -c "! kill -0 $VERIFY_PID"
@@ -214,10 +237,11 @@ case "${1:-all}" in
   lock) lock ;;
   restart) restart ;;
   restart-api) restart_api ;;
+  pick-api) pick_api ;;
   quit) quit ;;
   orphan) orphan ;;
   window) window ;;
-  all) gate; sse; lock; restart; restart_api; quit ;;
+  all) gate; sse; lock; restart; restart_api; pick_api; quit ;;
   *) echo "unknown scenario $1" >&2; exit 2 ;;
 esac
 

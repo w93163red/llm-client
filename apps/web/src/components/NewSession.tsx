@@ -1,4 +1,4 @@
-import { ArrowUp, Bot, Check, ChevronDown, Folder, ShieldCheck } from 'lucide-react'
+import { ArrowUp, Bot, Check, ChevronDown, ShieldCheck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import type { AgentId, AgentInfo, SessionView } from '@mishu/protocol'
@@ -6,9 +6,10 @@ import type { Api } from '../api/client.ts'
 import { useAttachments } from '../attachments/useAttachments.ts'
 import { cx } from '../lib/cx.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
-import { agentDetail, canInstall, cwdProblem, installTag, isInstalling, newSessionDefaults } from '../sessions/newSession.ts'
+import { agentDetail, canInstall, cwdProblem, installTag, isInstalling, newSessionDefaults, recentFolders } from '../sessions/newSession.ts'
 import { AgentTile } from './AgentTile.tsx'
 import { AttachButton, AttachDropZone, AttachmentTray } from './Attachments.tsx'
+import { FolderField } from './FolderField.tsx'
 import { SettingsPopover } from './SettingsPopover.tsx'
 import { SettingsBack, SettingsRow, SettingsSwitchRow } from './SettingsRows.tsx'
 import styles from './NewSession.module.css'
@@ -72,6 +73,7 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
   const defaults = agents === null ? null : newSessionDefaults(sessions, agents)
   const agent = pickedAgent ?? defaults?.agent ?? null
   const cwd = typedCwd ?? defaults?.cwd ?? ''
+  const recents = recentFolders(sessions)
   const chosen = agents?.find((entry) => entry.id === agent)
   const strictModeId = chosen?.strictMode.via === 'session-mode' ? chosen.strictMode.modeId : null
   const folderProblem = cwdProblem(cwd)
@@ -120,18 +122,7 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
           <span className={styles['cap']}>alpha</span>
         </div>
 
-        <label className={styles['ws']}>
-          <Folder />
-          <input
-            className={styles['cwd']}
-            aria-label="Folder"
-            placeholder="/absolute/path/to/your/project"
-            spellCheck={false}
-            value={cwd}
-            disabled={created.current !== null}
-            onChange={(event) => { setTypedCwd(event.target.value) }}
-          />
-        </label>
+        <FolderField api={api} cwd={cwd} recents={recents} disabled={created.current !== null} onChange={setTypedCwd} />
 
         <AttachDropZone attachments={attachments} className={styles['composer']} data-testid="new-composer">
           <AttachmentTray attachments={attachments} />
