@@ -1,8 +1,8 @@
 import { z } from 'zod'
 import { IsoTime } from './session.ts'
 
-export const MARK_OPEN = ''
-export const MARK_CLOSE = ''
+export const MARK_OPEN = '\uE000'
+export const MARK_CLOSE = '\uE001'
 
 export const SearchHitKind = z.enum(['user', 'assistant', 'tool'])
 export type SearchHitKind = z.infer<typeof SearchHitKind>

@@ -1,10 +1,14 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MARK_CLOSE, MARK_OPEN } from '@mishu/protocol'
+import { MARK_CLOSE, MARK_OPEN, TranscriptEvent } from '@mishu/protocol'
 import type { SearchResponse } from '@mishu/protocol'
 import type { Api } from '../src/api/client.ts'
 import { createMockApi } from '../src/api/mock.ts'
 import { App } from '../src/components/App.tsx'
+import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
+import type { ConversationState } from '../src/conversation/reducer.ts'
+import { Transcript } from '../src/components/Transcript.tsx'
+import { SEARCH_DEBOUNCE_MS } from '../src/state/useSearch.ts'
 import { Rail } from '../src/components/Rail.tsx'
 import { SearchPalette } from '../src/components/SearchPalette.tsx'
 
@@ -46,18 +50,21 @@ afterEach(() => {
 })
 
 describe('SearchPalette', () => {
-  it('debounces typing into one request and renders results grouped by session', async () => {
+  it('waits for a pause in typing, then sends one request and renders results grouped by session', async () => {
+    vi.useFakeTimers()
     const search = vi.fn<Api['search']>(() => Promise.resolve(response(`fix the ${MARK_OPEN}login${MARK_CLOSE} page`)))
     render(<SearchPalette api={apiReturning(search)} onClose={() => undefined} onPick={() => undefined} />)
 
     type('lo')
-    type('log')
+    await act(() => vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS - 50))
     type('login')
+    await act(() => vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS - 50))
     expect(search).not.toHaveBeenCalled()
+    await act(() => vi.advanceTimersByTimeAsync(50))
 
-    const results = await screen.findAllByTestId('search-result')
     expect(search).toHaveBeenCalledTimes(1)
     expect(search.mock.calls[0]?.[0]).toBe('login')
+    const results = screen.getAllByTestId('search-result')
     expect(screen.getAllByTestId('search-group').map((group) => group.textContent)).toEqual(['First session', 'Second session'])
     expect(results.map((row) => [row.getAttribute('data-session-id'), row.getAttribute('data-anchor'), row.textContent])).toEqual([
       ['s1', 'user:u0', 'Youfix the login page'],
@@ -145,6 +152,41 @@ describe('SearchPalette', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Search failed: boom')
     type('abcd')
     expect(await screen.findByText('No matches')).toBeTruthy()
+  })
+})
+
+function conversationOf(...bodies: Record<string, unknown>[]): ConversationState {
+  const synced = bodies.reduce<ConversationState>((state, body, seq) => conversationReducer(state, { type: 'event', event: TranscriptEvent.parse({ seq, ts: TS, ...body }) }), initialConversation)
+  return conversationReducer(synced, { type: 'synced' })
+}
+
+describe('Transcript jump', () => {
+  const user = (id: string) => ({ kind: 'user', id, text: `message ${id}`, images: [] })
+  const first = conversationOf(user('a1'))
+  const second = conversationOf(user('b1'), user('b2'))
+  const props = { agent: 'claude', now: 0, onOpenShells: () => undefined } as const
+
+  it('scrolls to the anchored event once the new session has loaded, ignoring the previous session still on screen', () => {
+    const { rerender } = render(<Transcript {...props} state={first} sessionId="a" />)
+
+    rerender(<Transcript {...props} state={first} sessionId="b" jump={{ anchor: 'user:b2', nonce: 1 }} />)
+    expect(scrolled).toEqual([])
+
+    rerender(<Transcript {...props} state={initialConversation} sessionId="b" jump={{ anchor: 'user:b2', nonce: 1 }} />)
+    expect(scrolled).toEqual([])
+
+    rerender(<Transcript {...props} state={second} sessionId="b" jump={{ anchor: 'user:b2', nonce: 1 }} />)
+    expect(scrolled.map((element) => element.getAttribute('data-anchor'))).toEqual(['user:b2'])
+  })
+
+  it('scrolls at once when the session is already open, and again for a new request', () => {
+    const { rerender } = render(<Transcript {...props} state={second} sessionId="b" />)
+
+    rerender(<Transcript {...props} state={second} sessionId="b" jump={{ anchor: 'user:b1', nonce: 1 }} />)
+    rerender(<Transcript {...props} state={second} sessionId="b" jump={{ anchor: 'user:b2', nonce: 2 }} />)
+    rerender(<Transcript {...props} state={second} sessionId="b" jump={{ anchor: 'user:b2', nonce: 2 }} />)
+
+    expect(scrolled.map((element) => element.getAttribute('data-anchor'))).toEqual(['user:b1', 'user:b2'])
   })
 })
 

@@ -13,7 +13,7 @@ const MAX_TEXT = 32_000
 
 // The web renders snippets by splitting on these two characters, so none may reach the index from a transcript.
 function withoutMarks(text: string): string {
-  return text.replaceAll(MARK_OPEN, '�').replaceAll(MARK_CLOSE, '�').slice(0, MAX_TEXT)
+  return text.replaceAll(MARK_OPEN, '\uFFFD').replaceAll(MARK_CLOSE, '\uFFFD').slice(0, MAX_TEXT)
 }
 
 export function docOf(event: TranscriptEvent): DocDraft | null {

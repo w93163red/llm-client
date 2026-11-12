@@ -136,7 +136,7 @@ describe('SearchIndex', () => {
     const index = await open(source)
 
     const snippet = index.search('target').groups[0]?.hits[0]?.snippet
-    expect(snippet).toBe('before �fake� \uE000target\uE001 after')
+    expect(snippet).toBe('before \uFFFDfake\uFFFD \uE000target\uE001 after')
     await index.close()
   })
 
@@ -191,6 +191,35 @@ describe('SearchIndex', () => {
     const reopened = await open(source)
     expect(reopened.search('shared').groups).toEqual([])
     await reopened.close()
+  })
+
+  it('purges a deleted session from the file, so a session reusing its id starts empty', async () => {
+    const source = new FakeSource()
+    source.add('a', 'A', [user('secret words')])
+    const index = await open(source)
+    source.titles.delete('a')
+    expect(index.search('secret').groups).toEqual([])
+
+    source.titles.set('a', 'A again')
+    source.log.set('a', [])
+
+    expect(index.search('secret').groups).toEqual([])
+    await index.close()
+  })
+
+  it('ignores an event delivered twice', async () => {
+    const source = new FakeSource()
+    source.add('a', 'A', [user('first')])
+    const index = await open(source)
+    const repeated = [event(user('once only'), 2)]
+
+    for (const observer of source.observers) {
+      observer('a', repeated)
+      observer('a', repeated)
+    }
+
+    expect(index.search('once only').groups[0]?.hits.map((hit) => hit.seq)).toEqual([2])
+    await index.close()
   })
 
   it('rebuilds from the event log when search.db is missing', async () => {

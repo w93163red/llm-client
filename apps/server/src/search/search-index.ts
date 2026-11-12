@@ -9,7 +9,7 @@ import { ftsPhrase, likePattern, markedWindow, usesFts } from './query.ts'
 export const SCHEMA_VERSION = '1'
 
 const FLUSH_MS = 150
-const CATCH_UP_CHUNK = 500
+const CATCH_UP_CHUNK = 100
 const RAW_ROWS = 200
 const MAX_GROUPS = 20
 const MAX_HITS_PER_GROUP = 3

@@ -57,10 +57,10 @@ describe('GET /api/search', () => {
 
     expect(en.groups.map((group) => group.sessionId)).toEqual([english])
     expect(en.groups[0]?.hits.map((hit) => hit.kind).sort()).toEqual(['assistant', 'user'])
-    expect(en.groups[0]?.hits.map((hit) => hit.snippet)).toContain('remember the zebra-7431 deploy')
+    expect(en.groups[0]?.hits.map((hit) => hit.snippet)).toContain('remember the \uE000zebra-7431\uE001 deploy')
     expect(three.groups.map((group) => group.sessionId)).toEqual([chinese])
     expect(two.groups.map((group) => group.sessionId)).toEqual([chinese])
-    expect(two.groups[0]?.hits.map((hit) => hit.snippet)).toContain('修复登录页面的崩溃问题')
+    expect(two.groups[0]?.hits.map((hit) => hit.snippet)).toContain('修复\uE000登录\uE001页面的崩溃问题')
   })
 
   it('matches a session title', async () => {
@@ -68,7 +68,7 @@ describe('GET /api/search', () => {
 
     const found = await search('roadmap')
 
-    expect(found.groups).toMatchObject([{ sessionId: id, title: 'Quarterly roadmap', titleSnippet: 'Quarterly roadmap', hits: [] }])
+    expect(found.groups).toMatchObject([{ sessionId: id, title: 'Quarterly roadmap', titleSnippet: 'Quarterly \uE000roadmap\uE001', hits: [] }])
   })
 
   it('returns nothing for a blank query', async () => {

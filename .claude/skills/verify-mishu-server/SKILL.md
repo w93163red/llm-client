@@ -1,6 +1,6 @@
 ---
 name: verify-mishu-server
-description: Use to prove the Mishu server works by driving its real HTTP and SSE API with curl against the fake ACP agent. Launches `npm run dev:server` on a free port with a throwaway data dir, runs a doctor check, drives sessions, prompt streaming, permissions, SSE resume and the agents registry, saves evidence, and cleans up only what it started. Reach for it after any change under apps/server, plugins/acp-runtime, packages/acp-fake-agent or the protocol API types.
+description: Use to prove the Mishu server works by driving its real HTTP and SSE API with curl against the fake ACP agent. Launches `npm run dev:server` on a free port with a throwaway data dir, runs a doctor check, drives sessions, prompt streaming, permissions, SSE resume and the agents registry and global search, saves evidence, and cleans up only what it started. Reach for it after any change under apps/server, plugins/acp-runtime, packages/acp-fake-agent or the protocol API types.
 ---
 
 # Verify the Mishu server
@@ -56,7 +56,9 @@ $S/wait-status.sh $ID idle
 $S/sse.sh $ID pong 2
 ```
 
-The features cover: sessions, prompt streaming, permissions, SSE resume, agents registry, the data-dir lock, and real Codex.
+The features cover: sessions, prompt streaming, permissions, SSE resume, agents registry, search, the data-dir lock, and real Codex.
+
+`$S/search.sh` runs the whole search feature as checks: English and Chinese hits (3 and 2 characters), a title hit, a restart, a deleted `search.db` rebuilt from the event files, and a removed session. `MISHU_VERIFY_RM="<paths relative to the data dir>" $S/restart.sh` removes files while the server is stopped; that is the only way these scripts touch the data dir.
 
 ## Real Codex
 
@@ -72,7 +74,7 @@ Evidence goes to `<main checkout>/.work/verify-evidence/server/<timestamp>/` (ov
 
 Proof standards:
 
-- Use the public routes only. Do not write into the data dir, call the runtime from a script, or use a test-only endpoint.
+- Use the public routes only. Do not write into the data dir (the one exception is `MISHU_VERIFY_RM` on `restart.sh`, below), call the runtime from a script, or use a test-only endpoint.
 - Capture the action and the resulting state. A prompt is proven by the SSE transcript showing the events, not by the 202 alone.
 - Check the stored side effect with a second view: after a turn, `GET /api/sessions` for the status and `unseen`, and the files under `$MISHU_VERIFY_DATA/sessions/` (one `<id>.json` and one `<id>.events.jsonl`).
 - The fake agent stands in for the real adapters. Everything else (HTTP, SSE, persistence, ACP over stdio) is the production path. A real-agent check is a different command: `MISHU_REAL_AGENT=claude npx vitest run plugins/acp-runtime/test/real-agent`.
@@ -88,4 +90,4 @@ It kills the recorded pid and the processes below it, never anything matched by 
 
 ## Helpers
 
-Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `restart.sh`, `cleanup.sh`. `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh`, `sse.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.
+Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `restart.sh`, `search.sh`, `cleanup.sh`. `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh`, `sse.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.

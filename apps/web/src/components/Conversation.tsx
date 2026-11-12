@@ -26,7 +26,7 @@ export function Conversation({ session, state, now, childOf, reviews, onOpenShel
   const tool = permission?.toolCallId == null ? undefined : state.blocks.find((block) => block.type === 'tool' && block.toolCallId === permission.toolCallId)
   return (
     <>
-      <Transcript state={state} agent={session.agent} now={now} childOf={childOf} reviews={reviews} onOpenShells={onOpenShells} jump={jump} />
+      <Transcript state={state} sessionId={session.id} agent={session.agent} now={now} childOf={childOf} reviews={reviews} onOpenShells={onOpenShells} jump={jump} />
       <div className={styles['foot']}>
         <div className={styles['fade']} />
         <div className={styles['inner']}>
