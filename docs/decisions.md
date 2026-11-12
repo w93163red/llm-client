@@ -1785,3 +1785,16 @@ Leftover Comment Sicko findings from the search and skill-review merges, all fix
 | Gates | `npm test` 932 passed, 2 skipped (after the merge of main and the Sicko commit); typecheck, lint and the web build pass. |
 | Scripts | verify-mishu-server `search.sh` all pass; verify-mishu-web real `real-search` 11 of 11 and the mock set (91 PASS, 0 FAIL); verify-mishu-skill-review `basic` 26 of 26. |
 | Formal | `verify:formal:server`, `verify:formal:web` and `verify:formal:skill-review` pass. |
+
+### Overlapping settings updates (flaky `keeps one settings.section entry when updates overlap`)
+
+| # | Decision | Why |
+|---|---|---|
+| SS8 | `Reviewer.update` runs its whole read, merge, validate, write and publish inside its own `serialQueue()` (`#settingsUpdates`). `serialQueue()` in plugin-host is unchanged. | The helper was sound. `update` merged `{ ...this.#settings, ...patch }` before its first `await`, so three overlapped calls (7, 9, 11) all merged against the same base (threshold 15). Each then awaited `mkdir`, and the three `mkdir` calls finished in thread-pool order. `#settings = ...`, the `settings.json` write and the `onSettings` hand-off to `serialQueue()` all followed that order, so the last to finish won. Trace of a failing run: merged 7, 9, 11; `mkdir` done 7, 11, 9; `onSettings` 7, 11, 9; the slot held 9. It also lost fields: `update({ threshold: 7 })` and `update({ style: 'fork' })` in flight together left only one of the two applied. A separate queue is needed because `update` awaits `#persist` and `#publish`, which queue on `#writes`. |
+
+| Unit | Result |
+|---|---|
+| Reproduce | 437dfa8 alone: the overlap case failed 5 of 20 runs (3 of 20 in a second loop, 1 of 12 with the trace). |
+| Break by hand | Replacing the queue with a pass-through: the old overlap case RED 3 of 20, the new case `applies every field of overlapping updates, in call order, to memory and disk` RED 20 of 20. Restored. |
+| After the fix | `settings.test.ts` (whole file) 20 of 20 green with 20 busy loops running. `npm test` 933 passed, 2 skipped; typecheck and lint pass. |
+| Break scripts | formal plugin-host `breaks.ts` 35 of 35 RED, verify-mishu-plugin-host `breaks.ts` 25 of 25 RED. |

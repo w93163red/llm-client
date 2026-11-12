@@ -123,7 +123,8 @@ export class Reviewer implements SkillReviewService {
   #timer: NodeJS.Timeout | undefined
   #stopObserving: (() => void) | null = null
   #closed = false
-  readonly #serial = serialQueue()
+  readonly #writes = serialQueue()
+  readonly #settingsUpdates = serialQueue()
 
   constructor(options: ReviewerOptions) {
     this.#sessions = options.sessions
@@ -167,16 +168,18 @@ export class Reviewer implements SkillReviewService {
     return this.#settings
   }
 
-  async update(patch: ReviewSettingsPatch): Promise<ReviewSettings> {
-    const merged = ReviewSettings.safeParse({ ...this.#settings, ...patch })
-    if (!merged.success) throw new SkillReviewError('bad-request', merged.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '))
-    await mkdir(merged.data.library, { recursive: true })
-    this.#settings = merged.data
-    await this.#persist('settings.json', merged.data)
-    await this.#publish()
-    await this.#onSettings(merged.data)
-    this.#pump()
-    return merged.data
+  update(patch: ReviewSettingsPatch): Promise<ReviewSettings> {
+    return this.#settingsUpdates(async () => {
+      const merged = ReviewSettings.safeParse({ ...this.#settings, ...patch })
+      if (!merged.success) throw new SkillReviewError('bad-request', merged.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '))
+      await mkdir(merged.data.library, { recursive: true })
+      this.#settings = merged.data
+      await this.#persist('settings.json', merged.data)
+      await this.#publish()
+      await this.#onSettings(merged.data)
+      this.#pump()
+      return merged.data
+    })
   }
 
   #occupancy(): Promise<Occupancy> {
@@ -238,11 +241,11 @@ export class Reviewer implements SkillReviewService {
   }
 
   #persist(name: string, value: unknown): Promise<void> {
-    return this.#serial(() => writeJson(this.#path(name), value))
+    return this.#writes(() => writeJson(this.#path(name), value))
   }
 
   #persistRegistry(): Promise<void> {
-    return this.#serial(() => saveRegistry(this.#path('provenance.json'), this.#registry))
+    return this.#writes(() => saveRegistry(this.#path('provenance.json'), this.#registry))
   }
 
   async #row(name: string, { occupied, unreadable }: Occupancy): Promise<SkillRow> {
@@ -253,7 +256,7 @@ export class Reviewer implements SkillReviewService {
   }
 
   #publish(): Promise<void> {
-    return this.#serial(async () => {
+    return this.#writes(async () => {
       const { library, publishTo } = this.#settings
       const { unreadable, unwritable } = await publish(library, publishTo)
       this.#report('read', unreadable)
