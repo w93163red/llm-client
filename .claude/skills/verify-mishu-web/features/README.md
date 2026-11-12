@@ -41,3 +41,4 @@ Each feature file starts with an H1 and one paragraph. It then uses exactly four
 - [Agent comms](./agent-comms.md) covers delegated sessions: the Active list "from" line, the child chip, tool row and header links, the Tasks and Messages tabs, and live updates, against the real server.
 - [Skills settings and skill review rows](./skills-settings.md) covers the Settings dialog, the Skills page, saving the threshold across a reload, the review log, ownership and the transcript row.
 - [Theme](./theme.md) covers light, dark, system and persistence.
+- [Titlebar](./titlebar.md) covers the shell flag, the drag regions, the traffic light padding, drag and zoom messages, and that a plain browser is unchanged.

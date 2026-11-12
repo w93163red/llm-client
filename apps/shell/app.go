@@ -40,15 +40,7 @@ func runWindow(f *front, signals <-chan os.Signal) error {
 	})
 	app.Menu.SetApplicationMenu(application.DefaultApplicationMenu())
 
-	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name:      "main",
-		Title:     "Mishu",
-		Width:     1280,
-		Height:    820,
-		MinWidth:  480,
-		MinHeight: 360,
-		URL:       f.launchURL,
-	})
+	window := app.Window.NewWithOptions(mainWindowOptions(f.launchURL))
 	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		e.Cancel()
 		window.Hide()

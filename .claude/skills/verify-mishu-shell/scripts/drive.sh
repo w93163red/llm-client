@@ -2,6 +2,7 @@
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 [ "${1:-}" = dialog ] && exec "$(dirname "$0")/dialog.sh"
+[ "${1:-}" = titlebar ] && exec "$(dirname "$0")/titlebar.sh"
 need curl jq lsof ps perl
 load_state
 cd "$VERIFY_EVID" || exit 2

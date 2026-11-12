@@ -48,9 +48,12 @@ $S/drive.sh all       # gate, sse, lock, restart, quit
 $S/drive.sh orphan    # SIGKILL the shell: the server must still die (needs its own run)
 $S/drive.sh window    # app mode only: Foreground app, WKWebView loaded the page, an on-screen window
 $S/drive.sh dialog    # the "Mishu could not start" dialog (same as $S/dialog.sh); needs no launch.sh run
+$S/drive.sh titlebar  # no title bar strip: the window frame is as tall as the configured content (same as $S/titlebar.sh); needs no launch.sh run
 ```
 
 `dialog` runs alone and cleans up after itself. It holds a scratch data dir with `scripts/hold-data-dir.ts` (the server's own `acquireDataDirLock`), opens the real `Mishu.app` on it with a scratch `HOME`, and lists the app's windows with `scripts/winlist.jxa` (JXA, CoreGraphics) before and after the shell's 60 s lock-wait bound. A new window of 200 to 700 points each way for the shell pid must appear, after `gave up waiting for the data dir` in `shell.log`. Then it sends SIGTERM (SIGKILL if the app stays up) and checks that nothing holds the locks. It takes about 70 s with the dialog and up to 100 s when the dialog is missing (red). Its evidence is `dialog-<timestamp>/` next to the other runs: `windows-before.txt`, `windows-after.txt`, `windows-new.txt` (window number, layer, width, height), `shell-log-lines.txt`, `drive.log`.
+
+`titlebar` runs alone too. It runs the Go test that reads the configured Wails options (`TestMainWindowHasNoTitleBarStrip`), opens the real `Mishu.app` on a scratch data dir and lists its windows with `scripts/winlist.jxa`. A native title bar makes the frame 28 to 31 points taller than the configured content (1279 x 851 for 1280 x 820, measured on main); with the hidden full-size title bar it is within 2 points of 1280 x 820 (1279 x 819). It also writes the window number to `window-number.txt` for `screencapture -x -l <number> out.png`, which needs Screen Recording; without that grant it prints `could not create image from window`. About 15 s.
 
 `quit` and `orphan` end the run, so they come last and each needs a fresh `launch.sh`. Each check prints `PASS <what>` or `FAIL <what>` and is appended to `drive.log` in the evidence dir. The script exits 1 when any check fails.
 
@@ -80,4 +83,4 @@ It sends SIGTERM to the recorded shell pid (only if that pid is still a Mishu bi
 
 ## Helpers
 
-Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `drive.sh`, `evidence.sh`, `cleanup.sh`. `lib.sh` is sourced by the others. `dialog.sh` is the `dialog` command. `windows.swift` is compiled by `drive.sh window`. `winlist.jxa` and `hold-data-dir.ts` serve `dialog.sh`.
+Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `drive.sh`, `evidence.sh`, `cleanup.sh`. `lib.sh` is sourced by the others. `dialog.sh` is the `dialog` command and `titlebar.sh` is the `titlebar` command. `windows.swift` is compiled by `drive.sh window`. `winlist.jxa` serves `dialog.sh` and `titlebar.sh`; `hold-data-dir.ts` serves `dialog.sh`.
