@@ -1,6 +1,7 @@
 import { defineService } from '@mishu/plugin-host'
 import type { BuiltinPlugin } from '@mishu/plugin-host'
 import { AgentRegistry } from './agents.ts'
+import { AgentDefaults } from './defaults.ts'
 import { McpServerRegistry } from './mcp.ts'
 import { SessionService } from './sessions.ts'
 import { SessionStore } from './store.ts'
@@ -29,7 +30,8 @@ export function acpRuntime({ dataDir, env = process.env }: AcpRuntimeOptions): B
       const agents = await AgentRegistry.open({ dataDir, env })
       const store = await SessionStore.open({ dir: dataDir })
       const mcp = new McpServerRegistry()
-      const sessions = new SessionService({ store, agents, mcp })
+      const defaults = await AgentDefaults.open(dataDir)
+      const sessions = new SessionService({ store, agents, mcp, defaults })
       ctx.provide(AgentsService, agents)
       ctx.provide(SessionsService, sessions)
       ctx.provide(McpServersService, mcp)

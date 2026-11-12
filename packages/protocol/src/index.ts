@@ -12,10 +12,12 @@ export {
   SessionsResponse,
   SessionView,
   SetConfigRequest,
+  SetConfigResponse,
   SlotEntryView,
   SlotResponse,
   SyncedFrame,
 } from './api.ts'
+export { ConfigChoice, ConfigGroup, ConfigOption, ConfigSource, ConfigValue, defaultKey, offers, optionOfCategory, selectValues, valueLabel } from './config.ts'
 export { AgentCapabilities, AgentId, AgentRegistryEntry, StrictMode, supportsFork } from './agents.ts'
 export { Epoch, formatCursor, newEpoch, parseCursor, resolveCursor } from './cursor.ts'
 export type { Cursor, CursorResolution } from './cursor.ts'

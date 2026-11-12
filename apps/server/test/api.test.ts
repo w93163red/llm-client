@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { AgentsResponse, SessionsResponse, SessionView, SlotResponse } from '@mishu/protocol'
+import { AgentsResponse, SessionsResponse, SessionView, SetConfigResponse, SlotResponse } from '@mishu/protocol'
 import type { PermissionOptionKind } from '@mishu/protocol'
 import { builtins } from '../src/builtins.ts'
 import { resolveConfig } from '../src/index.ts'
@@ -92,9 +92,30 @@ describe('sessions', () => {
 
   it('sets a config option', async () => {
     const id = await createSession()
-    expect(await api(server, 'POST', `/api/sessions/${id}/config`, { configId: 'model', value: 'fake-smart' })).toEqual({ status: 200, json: { ok: true } })
+    const reply = SetConfigResponse.parse((await api(server, 'POST', `/api/sessions/${id}/config`, { configId: 'model', value: 'fake-smart' })).json)
+    expect(reply.options.map((o) => [o.id, o.category, o.currentValue])).toEqual([
+      ['model', 'model', 'fake-smart'],
+      ['thinking_level', 'thought_level', 'medium'],
+      ['fast', 'model_config', false],
+    ])
     const sessions = SessionsResponse.parse((await api(server, 'GET', '/api/sessions')).json).sessions
     expect(sessions[0]?.config).toEqual({ model: 'fake-smart' })
+    expect(sessions[0]?.configOptions).toEqual(reply.options)
+  })
+
+  it('sets a boolean option and answers 400 for a setting the agent does not have', async () => {
+    const id = await createSession()
+    await api(server, 'POST', `/api/sessions/${id}/config`, { configId: 'model', value: 'fake-smart' })
+    const reply = SetConfigResponse.parse((await api(server, 'POST', `/api/sessions/${id}/config`, { configId: 'fast', value: true })).json)
+    expect(reply.options.find((o) => o.id === 'fast')?.currentValue).toBe(true)
+    expect(await api(server, 'POST', `/api/sessions/${id}/config`, { configId: 'nope', value: 'x' })).toEqual({
+      status: 400,
+      json: { error: { code: 'bad-request', message: 'the agent has no setting nope' } },
+    })
+    expect(await api(server, 'POST', `/api/sessions/${id}/config`, { configId: 'thinking_level', value: 'extreme' })).toEqual({
+      status: 400,
+      json: { error: { code: 'bad-request', message: 'Effort does not offer extreme' } },
+    })
   })
 })
 
