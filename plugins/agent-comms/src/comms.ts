@@ -284,7 +284,6 @@ export class Comms {
       }
       const write = this.#sessions.commsWrite(message.to, message.id)
       if (write.kind === 'written') this.#queue.markDelivered(message.id, write.at)
-      if (write.kind === 'failed') void this.#queue.markFailedDurably(message.id, write.error.message)
     }
     for (const to of new Set(this.#queue.waiting().map((m) => m.to))) this.#queue.refresh(to, this.#sessions.get(to)?.status)
   }
