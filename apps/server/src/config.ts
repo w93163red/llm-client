@@ -6,6 +6,7 @@ export interface ServerConfig {
   readonly host: string
   readonly port: number
   readonly webDir: string | undefined
+  readonly loginEnv: boolean
 }
 
 export function resolveConfig(env: NodeJS.ProcessEnv, home: string = homedir()): ServerConfig {
@@ -17,5 +18,6 @@ export function resolveConfig(env: NodeJS.ProcessEnv, home: string = homedir()):
     host: env['MISHU_HOST'] || '127.0.0.1',
     port,
     webDir: env['MISHU_WEB_DIR'] || undefined,
+    loginEnv: env['MISHU_LOGIN_ENV'] === '1',
   }
 }

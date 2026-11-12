@@ -334,7 +334,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
   async function shellFlow(client: AgentContext, sessionId: string, command: string, signal: AbortSignal): Promise<StopReason> {
     const toolCallId = `t-${randomUUID()}`
     await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId, title: command, kind: 'execute', status: 'in_progress', rawInput: { command } }, true)
-    const result = await execFileAsync('/bin/sh', ['-c', command], { env: process.env, signal }).then(
+    const result = await execFileAsync('/bin/sh', ['-c', command], { signal }).then(
       ({ stdout }) => ({ code: 0, stdout }),
       (error: unknown) => {
         const { code, stdout } = error as { code?: unknown; stdout?: unknown }

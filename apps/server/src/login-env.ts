@@ -3,21 +3,19 @@ import { randomUUID } from 'node:crypto'
 import { userInfo } from 'node:os'
 import { basename, delimiter } from 'node:path'
 
-export const LOGIN_ENV_TIMEOUT_MS = 10_000
+const LOGIN_ENV_TIMEOUT_MS = 10_000
 const FALLBACK_SHELLS: readonly string[] = ['/bin/zsh', '/bin/bash']
 const MAX_OUTPUT = 4 * 1024 * 1024
 
-// The last three stop oh-my-zsh from updating itself or starting tmux while the probe waits on it
-// (sindresorhus/shell-env).
-const PROBE_ENV: Readonly<Record<string, string>> = {
-  MISHU_RESOLVING_ENVIRONMENT: '1',
+const OH_MY_ZSH_QUIET: Readonly<Record<string, string>> = {
   DISABLE_AUTO_UPDATE: 'true',
   ZSH_TMUX_AUTOSTARTED: 'true',
   ZSH_TMUX_AUTOSTART: 'false',
 }
+const PROBE_ENV: Readonly<Record<string, string>> = { ...OH_MY_ZSH_QUIET, MISHU_RESOLVING_ENVIRONMENT: '1' }
 const SHELL_ARTIFACTS = ['PWD', 'OLDPWD', 'SHLVL', '_']
 
-export type LoginEnvFailure = 'timeout' | 'no-environment'
+type LoginEnvFailure = 'timeout' | 'no-environment'
 
 export interface LoginEnvResult {
   readonly env: NodeJS.ProcessEnv
@@ -26,7 +24,7 @@ export interface LoginEnvResult {
   readonly failure?: LoginEnvFailure
 }
 
-export interface LoginEnvOptions {
+interface LoginEnvOptions {
   readonly shell?: string
   readonly node?: string
   readonly timeoutMs?: number
@@ -63,7 +61,7 @@ export function parseProbeOutput(raw: string, mark: string): Record<string, stri
 }
 
 export function mergeLoginEnv(inherited: NodeJS.ProcessEnv, login: Readonly<Record<string, string>>, shell: string): NodeJS.ProcessEnv {
-  const launcherOwns = (key: string): boolean => key === 'HOME' || key.startsWith('MISHU_') || key in PROBE_ENV || SHELL_ARTIFACTS.includes(key)
+  const launcherOwns = (key: string): boolean => key === 'HOME' || key.startsWith('MISHU_') || key in OH_MY_ZSH_QUIET || SHELL_ARTIFACTS.includes(key)
   const merged: NodeJS.ProcessEnv = {}
   for (const [key, value] of Object.entries({ ...inherited, ...login })) {
     if (!launcherOwns(key)) merged[key] = value
@@ -112,12 +110,11 @@ function probe(shell: string, node: string, inherited: NodeJS.ProcessEnv, timeou
       if (env !== undefined) settle({ kind: 'found', env })
     })
     child.stderr.resume()
-    child.once('error', () => {
-      settle({ kind: 'none' })
-    })
-    child.once('close', () => {
-      settle({ kind: 'none' })
-    })
+    for (const event of ['error', 'close'] as const) {
+      child.once(event, () => {
+        settle({ kind: 'none' })
+      })
+    }
   })
 }
 

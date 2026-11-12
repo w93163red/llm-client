@@ -14,9 +14,9 @@ function lanUrls(port: number): string[] {
 
 const EXIT_DATA_DIR_LOCKED = 3
 
-const config = resolveConfig(process.env)
+const { loginEnv, ...config } = resolveConfig(process.env)
 let env = process.env
-if (process.env['MISHU_LOGIN_ENV'] === '1') {
+if (loginEnv) {
   const login = await resolveLoginEnv(process.env)
   console.log(describeLoginEnv(login))
   env = login.env
