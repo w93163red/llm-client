@@ -15,7 +15,7 @@ A user chooses Codex on the welcome screen, optionally switches on `Ask before e
 
 ## Driving it with drive.ts
 
-Preconditions: a real run (`MISHU_VERIFY_MODE=real`), Codex installed and logged in, and `MISHU_REAL_CODEX=1`. If the account's tokens-per-minute limit rejects Codex's default model, also export `CODEX_CONFIG='{"model":"gpt-6-luna","model_reasoning_effort":"low"}'` before launch.
+Preconditions: a real run launched with `MISHU_VERIFY_REAL_AGENTS=1 MISHU_VERIFY_MODE=real` (otherwise the run has a scratch `HOME` and Codex has no login), Codex installed and logged in, and `MISHU_REAL_CODEX=1`. If the account's tokens-per-minute limit rejects Codex's default model, also export `CODEX_CONFIG='{"model":"gpt-6-luna","model_reasoning_effort":"low"}'` before launch.
 
 - **Offline rehearsal.** `MISHU_DEV_FAKE_CODEX=1 MISHU_CODEX_TARGET=fake MISHU_VERIFY_MODE=real launch.sh`, then `MISHU_CODEX_TARGET=fake node scripts/drive.ts "$RUN" real-codex`.
 - **Real run.** `MISHU_REAL_CODEX=1 node scripts/drive.ts "$RUN" real-codex`.

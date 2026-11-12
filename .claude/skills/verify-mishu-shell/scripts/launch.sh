@@ -16,11 +16,12 @@ mkdir -p "$EVID" "$SCRATCH/data"
 case "$MODE" in
   headless)
     MISHU_SHELL_HEADLESS=1 MISHU_DEV_FAKE_AGENT=1 MISHU_DATA_DIR="$SCRATCH/data" \
-      "$BIN" >"$EVID/shell.stdout" 2>"$EVID/shell.stderr" &
+      isolated_run "$SCRATCH" "$BIN" >"$EVID/shell.stdout" 2>"$EVID/shell.stderr" &
     PID=$!
     ;;
   app)
-    open -n "$APP" --env MISHU_DEV_FAKE_AGENT=1 --env MISHU_DATA_DIR="$SCRATCH/data" \
+    isolated_open_args "$SCRATCH" "$SCRATCH/data"
+    open -n "$APP" "${ISOLATED_OPEN_ARGS[@]}" --env MISHU_DEV_FAKE_AGENT=1 --env MISHU_DATA_DIR="$SCRATCH/data" \
       --stdout "$EVID/shell.stdout" --stderr "$EVID/shell.stderr"
     PID=0
     ;;

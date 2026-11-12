@@ -16,11 +16,11 @@ The skill review runs against the real Claude Code and Codex adapters. It proves
 ## Driving it with curl helpers
 
 - Rehearsal: `$S/launch.sh --fork && $S/real-review.sh fake && $S/cleanup.sh`. Expect `0 failed`.
-- Real: `export MISHU_REAL_REVIEW=1; $S/launch.sh --real --fork`, then `$S/real-review.sh claude` and, after `$S/cleanup.sh`, a fresh launch and `$S/real-review.sh codex`. One agent is four turns: work, inline review, use, fork review. `launch.sh --real` sets `CODEX_CONFIG` to `gpt-6-luna` with low effort unless it is already set. `MISHU_REVIEW_TURN_SECONDS` bounds one wait (300).
+- Real: `export MISHU_REAL_REVIEW=1; $S/launch.sh --real --fork` (add `--real-folders` with `MISHU_VERIFY_REAL_FOLDERS=1` to let the agents see the skills), then `$S/real-review.sh claude` and, after `$S/cleanup.sh`, a fresh launch and `$S/real-review.sh codex`. One agent is four turns: work, inline review, use, fork review. `launch.sh --real` sets `CODEX_CONFIG` to `gpt-6-luna` with low effort unless it is already set. `MISHU_REVIEW_TURN_SECONDS` bounds one wait (300).
 - Evidence: `real-review-<agent>-summary.txt` (PASS and FAIL lines), `-log-1.json` and `-log-2.json`, the two session transcripts, the library copy, `-seen.jsonl` and `-folders.txt`.
 
 ## Gotchas
 
-- A real run links the skills into the user's real agent folders on purpose. `real-review.sh` removes its links when it ends, before `cleanup.sh` deletes the scratch library. After a killed run, remove `mishu-rr-*` links from `~/.claude/skills` and `~/.agents/skills` by hand.
+- A real run publishes into scratch folders, so a real agent cannot list the written skills, and `real-review.sh` skips the checks that need it. `MISHU_VERIFY_REAL_FOLDERS=1 launch.sh --real --real-folders` links the skills into the user's real agent folders on purpose. `real-review.sh` removes its links when it ends, before `cleanup.sh` deletes the scratch library. After a killed run, remove `mishu-rr-*` links from `~/.claude/skills` and `~/.agents/skills` by hand.
 - The run replaces the review prompt with one that names the skill and its content, because a default review may rightly decide nothing is worth saving. The path from threshold to the written, linked and loaded skill is the real one.
 - Permission requests of the work turns and of the inline review are answered Allow once by the script. The fork review is decided by the plugin (library writes only).

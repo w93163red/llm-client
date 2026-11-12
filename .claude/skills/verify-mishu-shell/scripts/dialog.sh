@@ -35,7 +35,8 @@ node --no-warnings "$SKILL_DIR/scripts/hold-data-dir.ts" "$DATA" >"$SCRATCH/hold
 HOLDER=$!
 check "dialog: a helper holds the data dir (server.lock)" wait_until 10 grep -q '^held$' "$SCRATCH/holder.out"
 
-open -n "$APP" --env HOME="$SCRATCH/home" --env MISHU_DEV_FAKE_AGENT=1 --env MISHU_DATA_DIR="$DATA" \
+isolated_open_args "$SCRATCH" "$DATA"
+open -n "$APP" "${ISOLATED_OPEN_ARGS[@]}" --env MISHU_DEV_FAKE_AGENT=1 --env MISHU_DATA_DIR="$DATA" \
   --stdout "$VERIFY_EVID/shell.stdout" --stderr "$VERIFY_EVID/shell.stderr"
 wait_until 20 test -s "$DATA/shell-state.json"
 APP_PID=$(jq -r .pid "$DATA/shell-state.json" 2>/dev/null || echo 0)

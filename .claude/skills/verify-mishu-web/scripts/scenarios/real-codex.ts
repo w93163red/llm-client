@@ -11,6 +11,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   if (!fake && process.env['MISHU_REAL_CODEX'] !== '1') {
     throw new Error('real-codex spends the user\'s Codex quota: set MISHU_REAL_CODEX=1, or MISHU_CODEX_TARGET=fake with MISHU_DEV_FAKE_CODEX=1 at launch')
   }
+  if (!fake && !info.realAgents) throw new Error('this run has a scratch HOME, so Codex has no login: relaunch with MISHU_VERIFY_REAL_AGENTS=1')
   const turnMs = fake ? 20000 : 240000
   const folder = (name: string) => {
     const dir = join(info.workspace, name)

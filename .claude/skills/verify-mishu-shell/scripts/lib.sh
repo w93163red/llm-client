@@ -94,9 +94,10 @@ start_app() {
   APP_LABEL=$label
   SCRATCH=$STATE_DIR/$label-$RUN_TS
   DATA=$SCRATCH/data
-  mkdir -p "$DATA" "$SCRATCH/home"
+  mkdir -p "$DATA"
+  isolated_open_args "$SCRATCH" "$DATA"
   # APP_ARGS reaches the app as its command line, which NSUserDefaults reads as per-process overrides (-AppleActionOnDoubleClick Minimize).
-  open -n "$APP" --env HOME="$SCRATCH/home" --env MISHU_DEV_FAKE_AGENT=1 --env MISHU_DATA_DIR="$DATA" "$@" \
+  open -n "$APP" "${ISOLATED_OPEN_ARGS[@]}" --env MISHU_DEV_FAKE_AGENT=1 --env MISHU_DATA_DIR="$DATA" "$@" \
     --stdout "$VERIFY_EVID/$label.stdout" --stderr "$VERIFY_EVID/$label.stderr" ${APP_ARGS[@]+--args "${APP_ARGS[@]}"}
   wait_until 20 test -s "$DATA/shell-state.json"
   APP_PID=$(jq -r .pid "$DATA/shell-state.json" 2>/dev/null || echo 0)

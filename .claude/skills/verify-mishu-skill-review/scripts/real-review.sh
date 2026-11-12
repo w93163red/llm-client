@@ -13,6 +13,7 @@ if [ "$AGENT" != fake ]; then
   fi
   [ "$MISHU_VERIFY_REAL" = 1 ] || { echo "the server was not started with launch.sh --real" >&2; exit 2; }
 fi
+sees_folders() { [ "$MISHU_VERIFY_REAL_FOLDERS" = 1 ]; }
 TURN_WAIT=${MISHU_REVIEW_TURN_SECONDS:-300}
 
 TOKEN=$(date +%H%M%S)$RANDOM
@@ -86,6 +87,7 @@ seen_by_new_session() {
   (cd "$REPO" && node .claude/skills/verify-mishu-skill-review/scripts/skills-seen.ts "$AGENT" "$cwd" "$1") | tee -a "$MISHU_VERIFY_EVID/real-review-$AGENT-seen.jsonl" | jq -e --arg s "$1" '.seen | any(endswith($s))' >/dev/null
 }
 
+[ "$AGENT" = fake ] || sees_folders || echo "note: the agent folders are scratch folders, so the real agent cannot list the written skills; those checks need launch.sh --real --real-folders"
 echo "== agent $AGENT, skills $SKILL1 and $SKILL2, agent folders: ${FOLDERS[*]}"
 echo "$TOKEN ${FOLDERS[*]}" >"$MISHU_VERIFY_EVID/real-review-$AGENT-folders.txt"
 
@@ -108,7 +110,7 @@ check "inline: the log says an inline review saved $SKILL1" jq -e --arg s "$SKIL
 check "inline: the library file holds the codeword" grep -q "$CODE1" "$LIB/$SKILL1/SKILL.md"
 check "inline: the review is a row of the same session" test "$(review_rows "$A")" = 1
 check "inline: the skill is linked into every agent folder" linked_in_every_folder "$SKILL1"
-if [ "$AGENT" != fake ]; then
+if [ "$AGENT" != fake ] && sees_folders; then
   check "inline: a new session lists $SKILL1" seen_by_new_session "$SKILL1"
 fi
 
@@ -128,7 +130,7 @@ check "fork: the log says a fork review saved $SKILL2" jq -e --arg s "$SKILL2" '
 check "fork: the library file holds the codeword" grep -q "$CODE2" "$LIB/$SKILL2/SKILL.md"
 check "fork: the review stayed out of the session transcript" test "$(review_rows "$B")" = 0
 check "fork: the skill is linked into every agent folder" linked_in_every_folder "$SKILL2"
-if [ "$AGENT" != fake ]; then
+if [ "$AGENT" != fake ] && sees_folders; then
   check "new session: the agent answered with the codeword from the skill the inline review wrote" grep -q "$CODE1" < <(assistant_text "$B")
   check "new session: a later session lists $SKILL2" seen_by_new_session "$SKILL2"
 fi

@@ -47,8 +47,9 @@ else
 fi
 
 TAG=${1:-first}
+isolated_open_args "$VERIFY_SCRATCH" "$VERIFY_DATA"
 open -n "$VERIFY_APP" \
-  --env "HOME=$VERIFY_HOME" --env "PATH=$CLEAN_PATH" \
+  "${ISOLATED_OPEN_ARGS[@]}" --env "PATH=$CLEAN_PATH" \
   --env MISHU_DEV_FAKE_AGENT=1 --env "MISHU_FAKE_AGENT_ENTRY=$VERIFY_SCRATCH/fake-agent.mjs" \
   --env MISHU_EXTRA_PATH_DIRS=/nonexistent \
   ${EXTRA_ENV[@]+"${EXTRA_ENV[@]}"} \

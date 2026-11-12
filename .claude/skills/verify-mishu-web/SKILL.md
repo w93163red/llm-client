@@ -15,6 +15,10 @@ Real runs use an empty data directory under the run directory and a `workspace` 
 
 All commands run from the repo root (or worktree root). Evidence goes to `<main checkout>/.work/verify-evidence/web/<timestamp>/`; override the root with `MISHU_VERIFY_EVIDENCE_ROOT`.
 
+## Isolation
+
+A run never writes into the user's home. Every launch starts its server or app through the shared helper in `scripts/verify/common.sh` (`isolated_run`, `isolated_open_args`) or, in TypeScript, `scripts/verify/isolation.ts` (`isolationEnv`, `VerifyServer`). The helper points `HOME`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `ZDOTDIR` and the `XDG_*` folders at `<scratch>/home`, and writes `library` and `publishTo` for skill review into `<data>/skill-review/settings.json`, so the agent skill folders (`~/.claude/skills`, `~/.agents/skills`) are `<scratch>/home/...`. `doctor.sh` fails when the data dir, the skill library or a publish folder of a real or built run is outside the run folder (`scratch` in `run.json`). `real-skill-review` asserts the links land in the run's `home/`, and `real-codex` and `real-config` refuse a run that was not launched with `MISHU_VERIFY_REAL_AGENTS=1`. A repo test (`test/verify-isolation.test.ts`) fails when a verify launch starts a server without the helper. A run that drives real Claude or Codex needs their login, so it keeps the real `HOME` (`MISHU_VERIFY_REAL_AGENTS=1` at launch); the server still publishes into the scratch folders, and only the agents' own session stores (`~/.claude/projects`, `~/.codex/sessions`) are written.
+
 ## Launch
 
 ```bash
@@ -44,6 +48,7 @@ node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" failed-turn stop-du
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" attach-gating
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" welcome-attach delete-session
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-terminal
+# real Codex needs the real HOME: launch with MISHU_VERIFY_REAL_AGENTS=1 MISHU_VERIFY_MODE=real
 MISHU_REAL_CODEX=1 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-codex
 MISHU_DEV_FAKE_CODEX=1 MISHU_VERIFY_MODE=real .claude/skills/verify-mishu-web/scripts/launch.sh   # then: drive.ts "$RUN" agent-config composer-settings
 MISHU_REAL_CODEX=1 MISHU_REAL_CLAUDE=1 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-config

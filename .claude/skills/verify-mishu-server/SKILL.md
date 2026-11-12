@@ -19,6 +19,8 @@ S=.claude/skills/verify-mishu-server/scripts
 
 Each run gets its own port (a free one, picked at launch) and its own data dir under `.scratch/verify-server/<timestamp>/data` (gitignored). Two runs cannot share state. `launch.sh` refuses to start while a run is recorded as alive, and every other script drives only the instance recorded in `.scratch/verify-server/current.env`. Never point these scripts at a server you did not start with `launch.sh`.
 
+A run never writes into the user's home. Every launch starts its server or app through the shared helper in `scripts/verify/common.sh` (`isolated_run`, `isolated_open_args`) or, in TypeScript, `scripts/verify/isolation.ts` (`isolationEnv`, `VerifyServer`). The helper points `HOME`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `ZDOTDIR` and the `XDG_*` folders at `<scratch>/home`, and writes `library` and `publishTo` for skill review into `<data>/skill-review/settings.json`, so the agent skill folders (`~/.claude/skills`, `~/.agents/skills`) are `<scratch>/home/...`. `doctor.sh` fails when the data dir, the skill library or a publish folder is outside `$MISHU_VERIFY_SCRATCH`. `real-codex.sh` and `real-images.sh` refuse a server that was not launched with `MISHU_VERIFY_REAL_AGENTS=1`. A repo test (`test/verify-isolation.test.ts`) fails when a verify launch starts a server without the helper. A run that drives real Claude or Codex needs their login, so it keeps the real `HOME` (`MISHU_VERIFY_REAL_AGENTS=1` at launch); the server still publishes into the scratch folders, and only the agents' own session stores (`~/.claude/projects`, `~/.codex/sessions`) are written.
+
 ## Launch
 
 ```bash
@@ -66,11 +68,11 @@ The features cover: sessions, prompt streaming, permissions, SSE resume, agents 
 
 ## Real Codex
 
-`$S/real-codex.sh` drives the real Codex adapter through the API: pong, strict mode with Allow once and Reject, a model that survives a restart, and Codex as the child of a handoff. It spends the user's Codex quota (about five turns), so it refuses to start unless `MISHU_REAL_CODEX=1` is set, and nothing else in this skill, the release gate or CI sets it. `MISHU_DEV_FAKE_CODEX=1` at launch plus `MISHU_CODEX_TARGET=fake` runs the same checks against the codex profile of the fake agent. Read `features/real-codex.md` first.
+`$S/real-codex.sh` drives the real Codex adapter through the API: pong, strict mode with Allow once and Reject, a model that survives a restart, and Codex as the child of a handoff. It spends the user's Codex quota (about five turns), so it refuses to start unless `MISHU_REAL_CODEX=1` is set and the server was launched with `MISHU_VERIFY_REAL_AGENTS=1`, and nothing else in this skill, the release gate or CI sets it. `MISHU_DEV_FAKE_CODEX=1` at launch plus `MISHU_CODEX_TARGET=fake` runs the same checks against the codex profile of the fake agent. Read `features/real-codex.md` first.
 
 ## Real images
 
-`$S/real-images.sh codex|claude` sends one small image to the real adapter and records what it said it saw. It refuses to run unless `MISHU_REAL_CODEX=1` or `MISHU_REAL_CLAUDE=1` is set. Read `features/attachments.md` first.
+`$S/real-images.sh codex|claude` sends one small image to the real adapter and records what it said it saw. It refuses to run unless `MISHU_REAL_CODEX=1` or `MISHU_REAL_CLAUDE=1` is set and the server was launched with `MISHU_VERIFY_REAL_AGENTS=1`. Read `features/attachments.md` first.
 
 ## Evidence
 

@@ -2,6 +2,7 @@ import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, wr
 import { spawnSync } from 'node:child_process'
 import { request } from 'node:http'
 import { join, resolve } from 'node:path'
+import { isolationEnv } from '../../../../scripts/verify/isolation.ts'
 import { VerifyServer } from '../../../../scripts/verify/server.ts'
 
 const [runDir, ...wanted] = process.argv.slice(2)
@@ -495,7 +496,7 @@ const SCENARIOS: Record<string, () => Promise<number>> = {
     const notADir = join(dataDir('manager-start-crash'), 'file')
     writeFileSync(notADir, 'not a directory')
     const run = (args: string[]) =>
-      spawnSync('node', ['apps/server/src/main.ts', ...args], { cwd: repo, encoding: 'utf8', timeout: 20_000, env: { ...process.env, MISHU_DEV_FAKE_AGENT: '1', MISHU_DATA_DIR: join(notADir, 'data'), MISHU_PORT: '0' } })
+      spawnSync('node', ['apps/server/src/main.ts', ...args], { cwd: repo, encoding: 'utf8', timeout: 20_000, env: { ...process.env, ...isolationEnv(scratch), MISHU_DEV_FAKE_AGENT: '1', MISHU_DATA_DIR: join(notADir, 'data'), MISHU_PORT: '0' } })
     const crashed = run([])
     writeFileSync(join(root, 'manager-start-crash', 'crash.stderr.txt'), crashed.stderr)
     s.check('a server that cannot start exits non-zero', crashed.status !== null && crashed.status !== 0 && crashed.status !== 3, crashed.status)

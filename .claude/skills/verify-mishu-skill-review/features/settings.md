@@ -27,4 +27,4 @@ Launch: `$S/launch.sh`, then `$S/doctor.sh`.
 
 - The slot payload is replaced on every update. Never expect two entries.
 - Settings persist in `<data>/skill-review/settings.json`.
-- `publishTo` defaults to `<CLAUDE_CONFIG_DIR or ~/.claude>/skills` and `~/.agents/skills`. `launch.sh` writes scratch folders into the settings file of every run except `--real`, so a fake run never links into the user's home.
+- `publishTo` defaults to `<CLAUDE_CONFIG_DIR or ~/.claude>/skills` and `~/.agents/skills`. `launch.sh` seeds scratch folders into the settings file of every run (and runs the server with a scratch `HOME`), so no run links into the user's home. The one exception is `launch.sh --real --real-folders` with `MISHU_VERIFY_REAL_FOLDERS=1`.

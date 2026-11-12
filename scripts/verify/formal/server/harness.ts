@@ -1,5 +1,5 @@
 import { mkdir, rm, stat, truncate } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import fc from 'fast-check'
 import { AgentRegistry, AgentsService, SessionService, SessionsService } from '@mishu/acp-runtime'
 import { Session } from '@mishu/protocol'
@@ -7,6 +7,7 @@ import type { EventDraft } from '@mishu/protocol'
 import { createMishuServer } from '../../../../apps/server/src/index.ts'
 import type { MishuServer } from '../../../../apps/server/src/index.ts'
 import { SessionStore } from '../../../../plugins/acp-runtime/src/store.ts'
+import { isolationEnv } from '../../isolation.ts'
 
 export const SESSION_ID = 'formal'
 const TS = '2026-11-11T00:00:00.000Z'
@@ -115,6 +116,7 @@ export async function startLifetime(dataDir: string): Promise<Lifetime> {
   const store = await SessionStore.open({ dir: dataDir, onProblem: () => undefined })
   const server = await createMishuServer({
     dataDir,
+    env: { ...process.env, ...isolationEnv(dirname(dataDir)) },
     host: '127.0.0.1',
     port: 0,
     heartbeatMs: 3_600_000,

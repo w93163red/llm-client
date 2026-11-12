@@ -8,6 +8,8 @@ export interface RunInfo {
   workspace: string
   data: string
   plan: string
+  scratch: string
+  realAgents: boolean
 }
 
 export interface ScenarioContext {

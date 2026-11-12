@@ -12,6 +12,8 @@ case "$AGENT" in
   *) echo "usage: real-images.sh codex|claude" >&2; exit 2 ;;
 esac
 
+[ "$TARGET" = fake ] || [ "$MISHU_VERIFY_REAL_AGENTS" = 1 ] || { echo "this server has a scratch HOME, so the agents have no login: run cleanup.sh and launch again with MISHU_VERIFY_REAL_AGENTS=1" >&2; exit 2; }
+
 S=$SKILL_DIR/scripts
 WAIT=${MISHU_REAL_TURN_SECONDS:-240}
 OUT=$MISHU_VERIFY_EVID/real-images-$AGENT.txt

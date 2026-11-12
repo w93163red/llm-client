@@ -1908,3 +1908,32 @@ Branch `flat-sidebar`, cut from main at 1124903. The user asked why the sidebar 
 | | Before | `flat-sidebar` run against the old CSS: 8 checks red (inset ring on the search field and on the bridge card, the white layer fill on the bridge card, and in each theme the ring check on focus). Shots in `.work/verify-evidence/flat-sidebar/before/`. |
 | | After | 14 of 14 checks pass in light and dark. Shots in `.work/verify-evidence/flat-sidebar/after/`. |
 | | Break by hand | Focus shadow set to `none`: the two focus checks go red. Fill set to `transparent`: the two fill checks go red. An inset ring and a layer fill put back on the bridge row: the background and shadow checks go red in both themes. Each file was restored after its break. |
+
+## Verify-isolation workstream
+
+Branch `verify-isolation`, cut from main at 075cd21. The web run `20261111-211521-built-46777` left a symlink `probe-skill` in `~/.claude/skills` and in `~/.agents/skills`, each pointing into that run's `data/skills`. Main removed both links.
+
+### Prior art (source read this session)
+
+- git `t/test-lib.sh` at 9354c5f0 (`https://github.com/git/git`, read through `gh api`): the suite saves the caller's home in `USER_HOME`, sets `HOME="$TRASH_DIRECTORY"`, unsets `XDG_CONFIG_HOME` and points `GNUPGHOME` into that home, so no test touches the real one. Borrowed: one scratch folder per run that also holds a `home/`, and every HOME-derived variable moved into it by one shared piece of code.
+- Searched for a second source that does this for agent CLIs and found none; the agents document `CLAUDE_CONFIG_DIR` and `CODEX_HOME`, which the helper sets.
+
+### Cause (reproduced)
+
+Skill review's default `publishTo` is `<CLAUDE_CONFIG_DIR or $HOME/.claude>/skills` and `$HOME/.agents/skills` (`plugins/skill-review/src/settings.ts`). Only `verify-mishu-skill-review/launch.sh` seeded `publishTo` with scratch folders. `verify-mishu-web/launch.sh` (real and built), the server, agent-comms, shell and package launches left it to `HOME`. Reproduction, with a scratch folder standing in for the real home: `HOME=<scratch> MISHU_VERIFY_MODE=real launch.sh` showed `publishTo` at `<scratch>/.claude/skills` and `<scratch>/.agents/skills`, and after `drive.ts real-skill-review` both folders held `probe-skill -> <run>/data/skills/probe-skill`. The scenario also unlinked `by-hand` links in `homedir()`, so it assumed the leak.
+
+### Decisions
+
+| ID | Decision | Why | Rejected |
+|---|---|---|---|
+| VI1 | One helper, `scripts/verify/isolation.ts`, with a bash face in `scripts/verify/common.sh` (`isolated_run`, `isolated_open_args`). It sets `HOME`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `ZDOTDIR`, the four `XDG_*` folders under `<scratch>/home`, and seeds `library` and `publishTo` in `<data>/skill-review/settings.json`. Every launch (web real and built, server, agent-comms, skill-review, shell headless and app, package, `VerifyServer`, the formal-server harness, the shell seed script) goes through it. | A scratch `HOME` catches HOME writes nobody listed (shell history, XDG caches, npm logs). The seeded settings make the skill folders explicit and also cover a seeded data dir copied from an earlier run, whose stored `publishTo` points at that run. The skill-review settings file is an existing hook, so the server and the plugin are unchanged. | A new `MISHU_SKILL_PUBLISH_TO` variable in the plugin: a shared-code edit for something the settings file already carries. A per-skill copy of the seed: the leak came from one launch being different from its siblings. |
+| VI2 | `MISHU_VERIFY_REAL_AGENTS=1` at launch keeps the real `HOME` (the agents need their login) but still seeds scratch skill folders. Real-agent scripts (`real-codex.sh`, `real-images.sh`, the web `real-codex` and `real-config`) refuse a run launched without it, with the reason. | Claude and Codex read their credentials from the real home. Without the flag they would fail with a login error that hides the cause. The agents' own stores (`~/.claude/projects`, `~/.codex/sessions`) are still written, and nothing here can stop that. | Copying credentials into the scratch home: copies a secret. |
+| VI3 | `launch.sh --real` for skill review no longer publishes into the real folders. The checks that a real agent lists and loads the written skills need `MISHU_VERIFY_REAL_FOLDERS=1 launch.sh --real --real-folders`, which publishes into the real folders on purpose; `real-review.sh` skips those checks otherwise. Doctor accepts exactly the real default folders in that mode only. | Those two checks are the only proof that a real agent sees a published skill, and they need the folders the agent reads. Keeping them behind a second, named opt-in leaves the default safe. | Dropping the checks: loses the proof. Always publishing into the real folders: the bug. |
+| VI4 | Every doctor (web, server, agent-comms, skill-review, shell, package) runs `isolation.ts check <server> <scratch> <data>`, which reads `/api/skill-review/settings` and fails when the data dir, the library or a `publishTo` folder is outside the scratch folder, lexically or through a link. `VerifyServer.start` runs the same check and throws. | The doctor reads what the server really uses, so it also catches a launch that seeded correctly but was overridden later. | Checking only the seeded file: misses an override. |
+| VI5 | `test/verify-isolation.test.ts` scans every file under `.claude/skills/verify-mishu-*` and `scripts/verify`. A bash line that runs `npm run dev`, `dev:server`, `start`, `open -n` or the headless shell must name the helper. A TypeScript file that spawns `apps/server/src/main.ts` or calls `createMishuServer` must pass `isolationEnv` within the call. It also runs the helper for real and checks the containment rules. | Encodes the lesson as a check, so the next launch script cannot go back. | A review checklist: it is what let the web launch through. |
+
+### Not covered
+
+- The real agents write their own session stores in the real home when `MISHU_VERIFY_REAL_AGENTS=1`.
+- The shell and package apps write Foundation's folders (`~/Library/Caches/app.mishu.shell`, `~/Library/WebKit/app.mishu.shell`, `~/Library/Preferences/app.mishu.shell.plist`) whatever `HOME` is, because Foundation resolves them through the account, not `HOME`.
+- `verify-mishu-skill-review/scripts/skill-folders.sh` plants `mishu-probe-*` skills in the real agent folders for the length of one probe and removes them. It starts no Mishu server and is unchanged.
