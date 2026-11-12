@@ -1,4 +1,6 @@
-import { Session, SessionView, TranscriptEvent } from '@mishu/protocol'
+import { fireEvent, screen } from '@testing-library/react'
+import { vi } from 'vitest'
+import { ImageAttachment, Session, SessionView, TranscriptEvent } from '@mishu/protocol'
 import type { LiveStatus } from '@mishu/protocol'
 
 export function eventStream(start = 0) {
@@ -34,4 +36,33 @@ export function summary(id: string, title: string, status: LiveStatus, over: { a
     status,
     ...(over.runningAgo === undefined ? {} : { runningSince: iso(over.runningAgo) }),
   })
+}
+
+export function memoryStorage(): Storage {
+  const data = new Map<string, string>()
+  return {
+    get length() { return data.size },
+    clear: () => { data.clear() },
+    getItem: (key) => data.get(key) ?? null,
+    key: (index) => [...data.keys()][index] ?? null,
+    removeItem: (key) => { data.delete(key) },
+    setItem: (key, value) => { data.set(key, value) },
+  }
+}
+
+export const ref = (seed: string): ImageAttachment => ImageAttachment.parse({ id: seed.repeat(64).slice(0, 64), mimeType: 'image/png', bytes: 7 })
+
+export const png = (name = 'shot.png') => new File([new Uint8Array([1, 2, 3])], name, { type: 'image/png' })
+
+export const paste = (files: File[]) =>
+  fireEvent.paste(screen.getByLabelText('Message'), { clipboardData: { items: files.map((file) => ({ kind: 'file', type: file.type, getAsFile: () => file })) } })
+
+export const withPassThroughNormalize = <Original extends object>(original: Original) => ({
+  ...original,
+  normalizeImage: (file: Blob) => Promise.resolve(file),
+})
+
+export function stubObjectUrls(): void {
+  let n = 0
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => `blob:fake/${String(++n)}`, revokeObjectURL: () => undefined }))
 }

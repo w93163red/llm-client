@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
-need curl jq lsof ps codesign spctl grep
+need curl jq lsof ps codesign spctl grep node file pgrep perl
 load_state
 cd "$VERIFY_EVID" || exit 2
 SCRIPTS=$(cd "$(dirname "$0")" && pwd)
@@ -67,6 +67,83 @@ agent() {
     bash -c "grep -q '\"kind\":\"user\"' agent-events.txt && grep -q '\"kind\":\"assistant' agent-events.txt && grep -q 'pong' agent-events.txt"
   check "agent: the fake agent ran on the bundled node, not a node from PATH" \
     bash -c "ps -axo command= | grep -F '$RESOURCES/runtime/node/bin/node $VERIFY_SCRATCH/fake-agent.mjs' | grep -qv grep"
+}
+
+cookie_header() {
+  sed 's/^#HttpOnly_//' "$VERIFY_EVID/cookies.txt" | awk -F'\t' '!/^#/ && NF >= 7 { printf "%s%s=%s", sep, $6, $7; sep = "; " }'
+}
+
+run_session() {
+  local base=$1 cwd=$2 title=$3
+  mkdir -p "$cwd"
+  api -X POST -d "$(jq -nc --arg cwd "$cwd" --arg title "$title" '{agent:"fake",cwd:$cwd,title:$title}')" "$base/api/sessions" | jq -r .id
+}
+
+native() {
+  echo "== terminal native files"
+  local dir pty helper arch
+  arch=$([ "$VERIFY_ARCH" = arm64 ] && echo arm64 || echo x86_64)
+  dir=$(find "$RESOURCES/server/node_modules/@lydell" -type d -path '*/prebuilds/darwin-*' | head -1)
+  pty=$dir/pty.node
+  helper=$dir/spawn-helper
+  [ "${BREAK:-}" = native-exec ] && chmod a-x "$helper"
+  [ "${BREAK:-}" = native-sign ] && codesign --remove-signature "$helper" 2>/dev/null
+  { ls -l "$pty" "$helper"; file "$pty" "$helper"; codesign -dv "$pty" "$helper" 2>&1; } >native-files.txt 2>&1
+  check "native: pty.node is in the bundle and is a Mach-O $arch bundle" bash -c "file '$pty' | grep -q 'Mach-O 64-bit bundle $arch'"
+  check "native: spawn-helper is in the bundle and is a Mach-O $arch executable" bash -c "file '$helper' | grep -q 'Mach-O 64-bit executable $arch'"
+  check "native: spawn-helper is executable (node-pty 1.1.0 shipped it without the bit)" test -x "$helper"
+  check "native: pty.node passes codesign --verify --strict" codesign --verify --strict "$pty"
+  check "native: spawn-helper passes codesign --verify --strict" codesign --verify --strict "$helper"
+}
+
+login_env() {
+  echo "== login shell environment"
+  enter
+  local base id
+  base=$(proxy_base)
+  grep -E '^login shell environment: ' "$VERIFY_DATA/server.log" >login-env-line.txt
+  check "login env: the server logged which login shell answered and how long it took" grep -Eq '^login shell environment: /[^ ]+ in [0-9]+ ms \(' login-env-line.txt
+  id=$(run_session "$base" "$VERIFY_SCRATCH/work" login-env)
+  api -X POST -d "$(jq -nc '{text: "run-shell printf \"[%s]<%s><%s><%s>\" \"$(command -v mishu-fake-tool)\" \"$PROBE_FROM_ZSHRC\" \"$HOME\" \"$MISHU_DATA_DIR\""}')" -o /dev/null "$base/api/sessions/$id/prompt"
+  idle() { api "$base/api/sessions" | jq -e --arg id "$id" '.sessions[] | select(.id == $id and .status == "idle")'; }
+  wait_until 30 idle
+  api -N --max-time 4 "$base/api/sessions/$id/events" >login-env-events.txt 2>/dev/null
+  check "login env: an agent's shell tool finds a command that only the scratch HOME's .zprofile put on PATH" \
+    grep -qF "[$VERIFY_HOME/fakebin/mishu-fake-tool]" login-env-events.txt
+  check "login env: the tool sees a variable that only the scratch HOME's .zshrc exports" grep -qF '<zshrc-value>' login-env-events.txt
+  check "login env: the tool still has the scratch HOME and the app's own MISHU_DATA_DIR" \
+    grep -qF "<$VERIFY_HOME><$VERIFY_DATA>" login-env-events.txt
+  check "login env: the agent registry finds an agent command (opencode) that only the login PATH holds" \
+    bash -c "api '$base/api/agents' | jq -e '.agents[] | select(.id == \"opencode\") | .installed'"
+}
+
+terminal() {
+  echo "== terminal in the packaged app"
+  enter
+  local base work sid created tid shpid spid ticket
+  base=$(proxy_base)
+  spid=$(shell_state serverPid)
+  work=$VERIFY_SCRATCH/work/terminal
+  mkdir -p "$work"
+  work=$(cd "$work" && pwd -P)
+  sid=$(run_session "$base" "$work" terminal)
+  created=$(api -X POST -d '{"cols":90,"rows":20}' "$base/api/sessions/$sid/terminals")
+  echo "$created" >terminal-created.json
+  tid=$(jq -r .id <<<"$created")
+  shpid=$(jq -r .pid <<<"$created")
+  check "terminal: the packaged server started a shell (pid $shpid) that is its child (server pid $spid)" \
+    bash -c "kill -0 $shpid && [ \"\$(ps -o ppid= -p $shpid | tr -d ' ')\" = $spid ]"
+  ticket=$(api -X POST "$base/api/terminals/$tid/ticket" | jq -r .ticket)
+  MISHU_VERIFY_EVID=$VERIFY_EVID MISHU_VERIFY_COOKIE=$(cookie_header) node "$SCRIPTS/../../verify-mishu-server/scripts/terminal-ws.ts" \
+    "ws://127.0.0.1:$(shell_state proxyPort)/api/terminals/$tid/connect?ticket=$ticket" terminal-marker \
+    --send 'sleep 47473 &' --send 'echo "MARK-$((20+22)) ran=$ZPROFILE_RAN cwd=$PWD"' --expect "MARK-42 ran=yes cwd=$work" >terminal-ws-summary.json 2>terminal-ws.err
+  check "terminal: a marker typed over the socket is echoed from the session folder" jq -e '.matched == true' terminal-ws-summary.json
+  check "terminal: the shell is a login shell (it ran the scratch HOME's .zprofile, which sets a variable it does not export)" grep -qF 'ran=yes' ws-terminal-marker.txt
+  check "terminal: the command started in it is running" pgrep -f 'sleep 47473'
+  api -X DELETE -o terminal-delete.json "$base/api/sessions/$sid"
+  check "terminal: deleting the session answers ok" jq -e '.ok == true' terminal-delete.json
+  check "terminal: after the session is deleted the shell (pid $shpid) is gone" wait_until 10 bash -c "! kill -0 $shpid"
+  check "terminal: after the session is deleted the command it started is gone too" wait_until 10 bash -c "! pgrep -f 'sleep 47473'"
 }
 
 signing() {
@@ -180,11 +257,14 @@ case "${1:-all}" in
   serve) serve first ;;
   data) data_dir ;;
   agent) agent ;;
+  native) native ;;
+  login-env) login_env ;;
+  terminal) terminal ;;
   signing) signing ;;
   repo-paths) repo_paths ;;
   relocate) relocate ;;
   adapter) adapter ;;
-  all) serve first; data_dir; agent; signing; repo_paths; adapter; relocate ;;
+  all) serve first; data_dir; agent; native; login_env; terminal; signing; repo_paths; adapter; relocate ;;
   *) echo "unknown scenario $1" >&2; exit 2 ;;
 esac
 

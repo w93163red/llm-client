@@ -4,6 +4,7 @@ import { formatCompact, secondsBetween } from '../lib/format.ts'
 import { cx } from '../lib/cx.ts'
 import { dotKind } from '../sessions/dots.ts'
 import { AgentTile } from './AgentTile.tsx'
+import { DeleteSessionButton } from './DeleteSessionButton.tsx'
 import { StateDot } from './StateDot.tsx'
 import styles from './Sidebar.module.css'
 
@@ -22,9 +23,10 @@ export interface SessionRowProps {
   now: number
   onSelect: (id: string) => void
   onOpenChildren: (parent: SessionView) => void
+  onDelete: (session: SessionView) => void
 }
 
-export function SessionRow({ session, selected, subagents, now, onSelect, onOpenChildren }: SessionRowProps) {
+export function SessionRow({ session, selected, subagents, now, onSelect, onOpenChildren, onDelete }: SessionRowProps) {
   return (
     <div className={cx(styles['row'], selected && styles['selected'])} data-testid="session-row" data-session-id={session.id}>
       <button
@@ -51,6 +53,7 @@ export function SessionRow({ session, selected, subagents, now, onSelect, onOpen
         </button>
       )}
       <span className={styles['time']}>{formatCompact(secondsBetween(session.updatedAt, now))}</span>
+      <DeleteSessionButton session={session} onDelete={onDelete} className={styles['delete']} />
     </div>
   )
 }

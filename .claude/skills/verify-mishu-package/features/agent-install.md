@@ -22,5 +22,5 @@ A packaged app has no npx. The first time the user picks Claude Code or Codex, M
 ## Gotchas
 
 - The adapter install is the only check that needs the network, and it spends no model quota. The adapter reports the missing login itself, so a refusal with "Authentication required" proves the installed adapter ran and spoke ACP.
-- `MISHU_EXTRA_PATH_DIRS=/nonexistent` keeps the run from picking up a codex or claude from `/opt/homebrew/bin` or `~/.local/bin` on this Mac.
+- `MISHU_EXTRA_PATH_DIRS=/nonexistent` keeps the run from picking up a codex or claude from `/opt/homebrew/bin` or `~/.local/bin` through the server's own extra folders. The login shell's PATH (see login-env.md) still adds whatever `/etc/paths` and `/etc/paths.d` name, such as `/opt/homebrew/bin`; the scratch HOME's rc files add nothing else.
 - The picker's install UI is covered by web unit tests; this skill drives the HTTP route, not the clicks.

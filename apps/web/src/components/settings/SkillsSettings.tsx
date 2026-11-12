@@ -200,6 +200,9 @@ function SkillTable({ skills, focus, toggle, now }: { skills: readonly SkillRow[
                 {skill.blockedIn.map((folder) => (
                   <div key={folder} className={cx(styles['when'], styles['path'])} data-testid="skill-blocked">Not loaded from {folder}: a skill of yours has this name.</div>
                 ))}
+                {skill.unreadableIn.map((folder) => (
+                  <div key={folder} className={cx(styles['when'], styles['path'])} data-testid="skill-unreadable">Could not read {folder}: it may or may not load this skill.</div>
+                ))}
               </div>
               <div role="cell" className={styles['td']}>
                 <span className={cx(styles['tag'], skill.owner === 'agent' ? styles['tagNeutral'] : styles['tagOutline'])}>{skill.owner === 'agent' ? 'Agent' : 'You'}</span>

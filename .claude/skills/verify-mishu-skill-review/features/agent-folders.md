@@ -7,12 +7,13 @@ A review writes into the app's skill library. Claude Code and Codex do not read 
 - `folders-read` is the list of folders each real adapter loads skills from, measured with `skill-folders.sh`: Claude reads `~/.claude/skills` and `<cwd>/.claude/skills`; Codex reads `~/.agents/skills`, `$CODEX_HOME/skills`, `<cwd>/.agents/skills` and `<cwd>/.codex/skills`. Both follow a symlinked skill folder. Claude does not read `.agents` or `.codex`.
 - `publish-link` makes `<folder>/<skill>` a symlink to `<library>/<skill>` for every library skill and every `publishTo` folder, after a review, on start and on a settings update.
 - `publish-occupied` leaves a real folder, or a link to somewhere else, under the same name alone. `GET /api/skill-review/skills` then lists the folder in the row's `blockedIn`.
+- `publish-unreadable` lists a folder that cannot be read in `unreadableIn` of every row, apart from `blockedIn`, and logs it.
 - `publish-stale` removes a link of ours whose skill left the library, and never a link or folder it does not own.
 
 ## How to get to it (user POV)
 
 - Settings > Skills shows "Loaded by agents from" and a note under a skill that is blocked in one folder.
-- `GET` and `POST /api/skill-review/settings` (`publishTo`); `GET /api/skill-review/skills` (`blockedIn`).
+- `GET` and `POST /api/skill-review/settings` (`publishTo`); `GET /api/skill-review/skills` (`blockedIn`, `unreadableIn`).
 
 ## Driving it with curl helpers
 

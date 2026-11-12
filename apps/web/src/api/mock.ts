@@ -1,6 +1,8 @@
 import { AgentInfo, ImageAttachment, Session, SessionId, TranscriptEvent } from '@mishu/protocol'
 import { MARK_CLOSE, MARK_OPEN } from '@mishu/protocol'
 import type { AgentId, CommsMessage, CreateSessionRequest, LiveStatus, PermissionAnswerRequest, SearchGroup, SearchHit, SessionView, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
+import { attachmentUrl } from './attachment-url.ts'
+import { ApiRequestError } from './client.ts'
 import type { Api, EventStreamHandlers } from './client.ts'
 import { MOCK_DELEGATIONS, MOCK_MESSAGES, seedScenario } from './mock-scenario.ts'
 import { createMockPlugins } from './mock-plugins.ts'
@@ -242,6 +244,12 @@ export function createMockApi(clock: MockClock = realClock): Api {
       const m = add({ session: base, history: [], unseen: false })
       return Promise.resolve(summarize(m))
     },
+    deleteSession(id) {
+      const m = get(id)
+      if (m.running || m.pending.size > 0) return Promise.reject(new ApiRequestError('stop the session before deleting it', 409, 'conflict'))
+      sessions.delete(id)
+      return Promise.resolve()
+    },
     async uploadImage(image) {
       const digest = await crypto.subtle.digest('SHA-256', await image.arrayBuffer())
       const imageId = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
@@ -249,7 +257,7 @@ export function createMockApi(clock: MockClock = realClock): Api {
       images.set(imageId, { ref, url: URL.createObjectURL(image) })
       return ref
     },
-    imageUrl: (imageId) => images.get(imageId)?.url ?? `/api/attachments/${imageId}`,
+    imageUrl: (imageId) => images.get(imageId)?.url ?? attachmentUrl(imageId),
     prompt(id, text, imageIds = []) {
       const m = get(id)
       const refs = imageIds.flatMap((imageId) => images.get(imageId)?.ref ?? [])

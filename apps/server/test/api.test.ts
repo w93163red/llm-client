@@ -266,7 +266,7 @@ describe('image attachments', () => {
     expect((await upload(justUnder)).status).toBe(201)
     expect(await api(server, 'POST', '/api/sessions/nope/prompt', { text: 'x'.repeat(1024 * 1024 + 1) })).toEqual({
       status: 400,
-      json: { error: { code: 'bad-request', message: 'request body is larger than 1 MiB' } },
+      json: { error: { code: 'bad-request', message: 'request body is larger than 1048576 bytes' } },
     })
   })
 

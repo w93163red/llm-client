@@ -38,9 +38,9 @@ export interface Attachments {
 }
 
 interface AttachmentsOptions {
-  readonly agent: AgentId
-  readonly outcome: PromptOutcome | undefined
-  readonly onRejected: (text: string, reason: string) => void
+  readonly agent: AgentId | null
+  readonly outcome?: PromptOutcome | undefined
+  readonly onRejected?: (text: string, reason: string) => void
 }
 
 const release = (items: readonly TrayItem[]) => {
@@ -71,7 +71,7 @@ export function useAttachments({ agent, outcome, onRejected }: AttachmentsOption
 
   useEffect(() => {
     setReported(null)
-    if (api === null) return undefined
+    if (api === null || agent === null) return undefined
     let current = true
     api.listAgents().then(
       (agents) => { if (current) setReported(agents.find((entry) => entry.id === agent)?.capabilities?.promptCapabilities?.image) },
@@ -80,9 +80,10 @@ export function useAttachments({ agent, outcome, onRejected }: AttachmentsOption
     return () => { current = false }
   }, [api, agent])
 
-  const name = AGENT_NAMES[agent]
+  const name = agent === null ? '' : AGENT_NAMES[agent]
   const support: Support =
     api === null ? { ok: false, reason: 'Image attachments are not available here' }
+    : agent === null ? { ok: false, reason: 'Choose an agent to attach images' }
     : reported === null ? { ok: false, reason: `Checking whether ${name} accepts images` }
     : reported === true ? { ok: true }
     : reported === false ? { ok: false, reason: `${name} does not accept image attachments` }
@@ -151,7 +152,7 @@ export function useAttachments({ agent, outcome, onRejected }: AttachmentsOption
     if (outcome.rejection !== null) {
       pending.current = null
       setItems(watched.items)
-      onRejected(watched.text, outcome.rejection)
+      onRejected?.(watched.text, outcome.rejection)
     } else if (outcome.idle) {
       pending.current = null
       release(watched.items)

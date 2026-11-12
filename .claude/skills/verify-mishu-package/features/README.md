@@ -22,3 +22,5 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Bundle](./bundle.md) covers the self-contained app: Node, server and web inside, data in Application Support, relocation, no repo path.
 - [Signing](./signing.md) covers ad-hoc signing inside out, the expected Gatekeeper rejection and the opt-in notarize path.
 - [Agent install](./agent-install.md) covers first-use adapter install, progress and errors in the picker, and the fake agent for tests.
+- [Terminal](./terminal.md) covers the native pty files, the login shell inside the packaged app and the kill on session delete.
+- [Login environment](./login-env.md) covers the user's login-shell PATH and variables reaching agents, terminals and the registry.

@@ -25,11 +25,7 @@ CODE2=zq$RANDOM$RANDOM
 LIB=$MISHU_VERIFY_DATA/skills
 WORK=$MISHU_VERIFY_SCRATCH/work
 SUMMARY=$MISHU_VERIFY_EVID/real-review-$AGENT-summary.txt
-FAILS=0
 
-ok() { echo "PASS $*" | tee -a "$SUMMARY"; }
-bad() { echo "FAIL $*" | tee -a "$SUMMARY"; FAILS=$((FAILS + 1)); }
-check() { local what=$1; shift; if "$@" >/dev/null; then ok "$what"; else bad "$what"; fi; }
 api() { "$S/call.sh" "$@" 2>/dev/null; }
 log_len() { curl -fsS "$MISHU_VERIFY_URL/api/skill-review/log" | jq '.entries | length'; }
 status_of() { curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq -r --arg id "$1" '.sessions[] | select(.id==$id) | .status'; }
@@ -141,6 +137,6 @@ cp "$(events_file "$A")" "$MISHU_VERIFY_EVID/real-review-$AGENT-inline-session.e
 cp "$(events_file "$B")" "$MISHU_VERIFY_EVID/real-review-$AGENT-fork-session.events.jsonl"
 mkdir -p "$MISHU_VERIFY_EVID/real-review-$AGENT-library"
 cp -R "$LIB/$SKILL1" "$LIB/$SKILL2" "$MISHU_VERIFY_EVID/real-review-$AGENT-library/"
-echo "== result: $FAILS failed"
+echo "== result: $failed failed"
 echo "evidence: $MISHU_VERIFY_EVID"
-[ "$FAILS" = 0 ]
+[ "$failed" = 0 ]
