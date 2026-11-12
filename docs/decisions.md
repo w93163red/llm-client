@@ -2056,3 +2056,18 @@ Parts of the first row: tool declarations 5936 (Codex's own), skills list 5172 (
 - A session recorded before this change keeps its old events and still shows the repeated text.
 - The real TPM error could not be reproduced against the account (see E7).
 - The new-session screen has no transcript, so the event has no sender there.
+
+## Verify follow-ups workstream
+
+| ID | Decision | Why | Rejected |
+|---|---|---|---|
+| VF1 | The formal shell check models the folder chooser as two actions (`ShellPicks`, `UserAnswersDialog`) with one open dialog per shell, and checks `OneDialogPerShell` and `QuitFinishes` under `ShellSupervisorPick.cfg` (59k states, 12 s). The cookie, method, `Host` and `Origin` rules of the route are checked by `FuzzGate`, which now counts how often a request ran the chooser or the restart. | The slot (`g.picking.TryLock()`) and the quit are an interleaving question, which TLC answers. The headers are a per-request question, which the fuzzer answers on the real handler. A dialog that never reaches Node needs a counting action in the harness, because the old "never reached Node" check cannot see a route that the shell answers itself. | Putting the cookie gate into the TLA+ model: it would copy a pure function by hand. |
+| VF2 | `skill-folders.sh` runs under a scratch HOME. It links `Library/Keychains` and `.codex/auth.json` into it, and never reads either file. Both adapters list their commands from it (Claude 51, Codex 21, with the three Claude and five Codex probes seen), with no model turn. The real folders are written only with `MISHU_VERIFY_REAL_FOLDERS=1`. | The listing needs the login but not a turn, so no quota is used and the real skill folders are never touched. The same flag already opts `launch.sh` into the real folders. | Keeping the real-HOME mode as the default: it wrote into the user's real folders on every run. Copying the login files: copies a secret. |
+
+### Log
+
+| Unit | Result |
+|---|---|
+| Formal shell | Three TLC configs, the seed corpus and a 60 s fuzz pass (2.2 million execs). 25 mutants caught: 16 old, 2 new model mutants, 7 new gate mutants. |
+| Probe | Before and after listings of `~/.claude/skills`, `~/.agents/skills` and `~/.codex/skills` (118 lines with `ls -lAT` and each directory's mtime) are identical across a run. |
+| Test | The new `skill-folders.sh` tests in `test/verify-isolation.test.ts` failed on the old script (probes written into a stand-in home) and on a script that ignores the opt-in. A first version of the script deleted the real `auth.json` on cleanup in opt-in mode, because its login link path was the real file itself. The test found it in a stand-in home, and the link list is now empty in opt-in mode. |

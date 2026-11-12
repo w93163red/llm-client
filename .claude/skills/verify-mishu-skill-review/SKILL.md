@@ -56,7 +56,7 @@ Helpers for hand driving: `call.sh METHOD PATH [JSON]` (saves request, status, b
 Gated by `MISHU_REAL_REVIEW=1`, so CI and `npm test` never run it. Without it `launch.sh --real` and `real-review.sh claude|codex` exit 2.
 
 ```bash
-$S/skill-folders.sh all                       # no quota: which folders do Claude and Codex list skills from
+$S/skill-folders.sh all                       # no quota, scratch HOME: which folders do Claude and Codex list skills from
 $S/launch.sh --fork && $S/real-review.sh fake && $S/cleanup.sh        # rehearsal, no quota
 export MISHU_REAL_REVIEW=1
 $S/launch.sh --real --fork && $S/real-review.sh claude && $S/evidence.sh && $S/cleanup.sh   # 4 Claude turns

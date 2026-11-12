@@ -17,11 +17,11 @@ A review writes into the app's skill library. Claude Code and Codex do not read 
 
 ## Driving it with curl helpers
 
-- `$S/skill-folders.sh all` plants uniquely named probe skills in every candidate folder under the user's real home and in a scratch git project, asks both real adapters which skills a new session lists (`available_commands_update`, no model turn, no quota), prints one JSON line per agent and removes the probes. Evidence: `folders-<timestamp>/seen.jsonl`.
+- `$S/skill-folders.sh all` plants uniquely named probe skills in every candidate folder under a scratch HOME (`<repo>/.scratch/skill-folders/home`) and in a scratch git project, asks both real adapters which skills a new session lists (`available_commands_update`, no model turn, no quota), prints one JSON line per agent and removes the probes. The adapters start with that scratch HOME, `CLAUDE_CONFIG_DIR` and `CODEX_HOME`, and the script links only the login into it: `Library/Keychains` (where Claude keeps its login) and `.codex/auth.json`. It never reads or prints either file. Both adapters list their commands from the scratch HOME with no model turn, so the run uses no quota. Evidence: `folders-<timestamp>/seen.jsonl`.
 - `$S/launch.sh --fork && $S/drive.sh basic`: the ownership block checks the links of a saved skill in the scratch folders.
 
 ## Gotchas
 
-- The probes run in the user's real `~/.claude/skills`, `~/.agents/skills` and `~/.codex/skills` for a few seconds. `skill-folders.sh cleanup` removes them if the run was killed.
+- The probes stay inside `<repo>/.scratch/skill-folders`; `skill-folders.sh cleanup` removes the folder and the two login links (the real keychain folder and `auth.json` stay). `MISHU_VERIFY_REAL_FOLDERS=1 skill-folders.sh all` is the explicit opt-in that plants into the real `~/.claude/skills`, `~/.agents/skills` and `~/.codex/skills` instead; use it only to confirm that the scratch HOME does not change what the adapters list. `test/verify-isolation.test.ts` fails when the script writes into the real folders without the opt-in.
 - Codex prints a listed skill as `$name`.
 - A skill that is not a directory with a `SKILL.md` is neither linked nor listed.

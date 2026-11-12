@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -200,5 +200,67 @@ describe('the isolation helper', () => {
         expect(await isolationProblems(url, scratch, data, { HOME: '/real/home' })).toHaveLength(2)
       })
     })
+  })
+})
+
+describe('skill-folders.sh plants its probe skills', () => {
+  const script = join(skillsDir, 'verify-mishu-skill-review', 'scripts', 'skill-folders.sh')
+  let sandbox: string
+  let realHome: string
+  let base: string
+
+  beforeEach(() => {
+    sandbox = mkdtempSync(join(tmpdir(), 'mishu-skill-folders-'))
+    realHome = join(sandbox, 'real-home')
+    base = join(sandbox, 'base')
+    mkdirSync(join(realHome, 'Library', 'Keychains'), { recursive: true })
+    mkdirSync(join(realHome, '.codex'), { recursive: true })
+    writeFileSync(join(realHome, '.codex', 'auth.json'), 'not a real login')
+  })
+
+  afterEach(() => {
+    rmSync(sandbox, { recursive: true, force: true })
+  })
+
+  const run = (command: string, env: Record<string, string>) =>
+    spawnSync('bash', [script, command], {
+      encoding: 'utf8',
+      env: { ...process.env, HOME: realHome, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', MISHU_VERIFY_REAL_FOLDERS: '', MISHU_SKILL_FOLDERS_BASE: base, MISHU_VERIFY_EVIDENCE_ROOT: join(sandbox, 'evidence'), ...env },
+    })
+
+  const probesUnder = (dir: string): string[] => (existsSync(dir) ? filesUnder(dir).filter((file) => file.includes('mishu-probe')) : [])
+
+  it('puts every probe in a scratch HOME and leaves the real home without one', () => {
+    const result = run('setup', {})
+    expect(result.status).toBe(0)
+    expect(probesUnder(realHome)).toEqual([])
+    expect(readdirSync(join(base, 'home', '.claude', 'skills')).sort()).toEqual(['mishu-probe-link-claude', 'mishu-probe-user-claude'])
+    expect(readdirSync(join(base, 'home', '.agents', 'skills')).sort()).toEqual(['mishu-probe-link-agents', 'mishu-probe-user-agents'])
+    expect(readdirSync(join(base, 'home', '.codex', 'skills'))).toEqual(['mishu-probe-user-codexhome'])
+  })
+
+  it('links only the login files into the scratch HOME, and cleanup leaves the real ones', () => {
+    run('setup', {})
+    expect(readlinkSync(join(base, 'home', '.codex', 'auth.json'))).toBe(join(realHome, '.codex', 'auth.json'))
+    expect(readlinkSync(join(base, 'home', 'Library', 'Keychains'))).toBe(join(realHome, 'Library', 'Keychains'))
+    expect(readdirSync(join(base, 'home')).sort()).toEqual(['.agents', '.claude', '.codex', 'Library'])
+
+    expect(run('cleanup', {}).status).toBe(0)
+    expect(existsSync(base)).toBe(false)
+    expect(readFileSync(join(realHome, '.codex', 'auth.json'), 'utf8')).toBe('not a real login')
+    expect(existsSync(join(realHome, 'Library', 'Keychains'))).toBe(true)
+  })
+
+  it('writes into the real skill folders only when the run asks for them by name, and removes them again', () => {
+    run('setup', { MISHU_VERIFY_REAL_FOLDERS: '1' })
+    expect(readdirSync(join(realHome, '.claude', 'skills')).sort()).toEqual(['mishu-probe-link-claude', 'mishu-probe-user-claude'])
+    expect(readdirSync(join(realHome, '.agents', 'skills')).sort()).toEqual(['mishu-probe-link-agents', 'mishu-probe-user-agents'])
+    expect(readdirSync(join(realHome, '.codex', 'skills'))).toEqual(['mishu-probe-user-codexhome'])
+    expect(existsSync(join(realHome, '.codex', 'auth.json'))).toBe(true)
+    expect(existsSync(join(base, 'home'))).toBe(false)
+
+    run('cleanup', { MISHU_VERIFY_REAL_FOLDERS: '1' })
+    expect(probesUnder(realHome)).toEqual([])
+    expect(readFileSync(join(realHome, '.codex', 'auth.json'), 'utf8')).toBe('not a real login')
   })
 })
