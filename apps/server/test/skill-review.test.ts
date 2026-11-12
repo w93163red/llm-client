@@ -82,9 +82,15 @@ describe('the skill-review topic of /api/events', () => {
   it('pushes a settings change and an auto-update change made through the routes', async () => {
     await mkdir(join(dir, 'skills', 'release-checklist'), { recursive: true })
     await writeFile(join(dir, 'skills', 'release-checklist', 'SKILL.md'), '---\nname: release-checklist\n---\nsteps\n')
-    const watching = frames((all) => reviewFrames(all).some((f) => f?.settings.threshold === 4 && f.skills[0]?.autoUpdate === true))
+    const switchedAfterSettings = (all: readonly { event?: string; data?: string }[]) => {
+      const seen = reviewFrames(all)
+      const settled = seen.findIndex((f) => f?.settings.threshold === 4 && f.skills[0]?.autoUpdate === false)
+      return settled !== -1 && seen.slice(settled).some((f) => f?.skills[0]?.autoUpdate === true)
+    }
+    const watching = frames(switchedAfterSettings)
     await new Promise((resolve) => setTimeout(resolve, 150))
     await api(server, 'POST', '/api/skill-review/settings', { threshold: 4 })
+    await new Promise((resolve) => setTimeout(resolve, 600))
     await api(server, 'POST', '/api/skill-review/skills/release-checklist', { autoUpdate: true })
     expect(reviewFrames(await watching).at(-1)).toMatchObject({ settings: { threshold: 4 }, skills: [{ name: 'release-checklist', autoUpdate: true }] })
   })
