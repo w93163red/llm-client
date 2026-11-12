@@ -474,9 +474,10 @@ func TestOtherExitCodesStillCountAsCrashesAndRestart(t *testing.T) {
 	log := logged(&cfg)
 	sup := start(t, cfg)
 
-	waitFor(t, "two restarts", func() bool { return sup.Restarts() >= 2 })
-	if got := strings.Count(log.String(), "server exited, restarting"); got < 2 {
-		t.Errorf("restart logged %d times, want at least 2\n%s", got, log.String())
+	restartLines := func() int { return strings.Count(log.String(), "server exited, restarting") }
+	waitFor(t, "two restart lines in the log", func() bool { return restartLines() >= 2 })
+	if got := sup.Restarts(); got < 2 {
+		t.Errorf("Restarts = %d with two restart lines logged, want at least 2", got)
 	}
 	if strings.Contains(log.String(), "waiting for the previous server") {
 		t.Errorf("a crash was logged as waiting for the data dir\n%s", log.String())

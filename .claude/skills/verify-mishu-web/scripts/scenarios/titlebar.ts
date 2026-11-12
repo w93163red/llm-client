@@ -74,7 +74,7 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
       await mouse(page, 'mousePressed', title, { clickCount, buttons: 1 })
       await mouse(page, 'mouseReleased', title, { clickCount })
     }
-    check('shell: a double click on the header asks the shell to zoom the window', JSON.stringify(await page.eval('window.__posts')) === '["wails:drag:doubleclick"]', await page.eval('window.__posts'))
+    check('shell: a double click on the header asks the shell to zoom the window', JSON.stringify(await page.eval('window.__posts')) === '["mishu:titlebar:doubleclick"]', await page.eval('window.__posts'))
     await shot('shell-open')
 
     await page.eval('window.dispatchEvent(new CustomEvent("mishu:window", { detail: { fullscreen: true } }))')

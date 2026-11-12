@@ -3,6 +3,7 @@ import { appendFile, copyFile, mkdir, readdir, readFile, rename, rm, truncate, w
 import { basename, join } from 'node:path'
 import { Session, TranscriptEvent } from '@mishu/protocol'
 import type { EventDraft } from '@mishu/protocol'
+import { hasCode, readJsonlBytes } from './jsonl.ts'
 
 const SAFE_ID = /^[A-Za-z0-9_-]+$/
 
@@ -52,10 +53,6 @@ function damagedLineMarker(seq: number, ts: string, line: number, backup: string
   })
 }
 
-function hasCode(error: unknown, code: string): boolean {
-  return error instanceof Error && 'code' in error && error.code === code
-}
-
 async function saveCopy(path: string): Promise<string> {
   const stamp = new Date().toISOString().replace(/[-:.]/g, '')
   for (let attempt = 1; ; attempt++) {
@@ -70,13 +67,7 @@ async function saveCopy(path: string): Promise<string> {
 }
 
 async function recoverEvents(path: string, createdAt: string): Promise<Recovered> {
-  let bytes: Buffer
-  try {
-    bytes = await readFile(path)
-  } catch (error) {
-    if (hasCode(error, 'ENOENT')) return { events: [] }
-    throw error
-  }
+  const bytes = await readJsonlBytes(path)
   const end = bytes.lastIndexOf('\n') + 1
   const rows = bytes
     .toString('utf8', 0, end)

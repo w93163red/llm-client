@@ -8,6 +8,7 @@ case "${1:-}" in
   quit-dialog) exec "$(dirname "$0")/quit-dialog.sh" ;;
   hide-on-close) exec "$(dirname "$0")/hide-on-close.sh" ;;
   bridge) exec "$(dirname "$0")/bridge.sh" ;;
+  zoom) exec "$(dirname "$0")/zoom.sh" ;;
 esac
 need curl jq lsof ps perl
 load_state

@@ -184,8 +184,8 @@ message_waiting_for_busy_root() {
 }
 
 flow_restart_queued() {
-  local root child id
-  read -r root child < <(message_waiting_for_busy_root restart-queued "waited through a kill")
+  local root id
+  read -r root _ < <(message_waiting_for_busy_root restart-queued "waited through a kill")
   check "restart-queued: the message waits while the receiver runs" "$(messages_of "$root" | jq -r '[.messages[] | .state] | join(",")')" queued
   id=$(messages_of "$root" | jq -r '.messages[0].id')
   restart_server
@@ -197,8 +197,8 @@ flow_restart_queued() {
 }
 
 flow_restart_commit() {
-  local root child id
-  read -r root child < <(message_waiting_for_busy_root restart-commit "written but never prompted")
+  local root id
+  read -r root _ < <(message_waiting_for_busy_root restart-commit "written but never prompted")
   id=$(messages_of "$root" | jq -r '.messages[0].id')
   "$S/crash.sh" >/dev/null
   if "$S/relaunch.sh" --expect-exit MISHU_DEV_FAILPOINT=comms-before-prompt >/dev/null; then

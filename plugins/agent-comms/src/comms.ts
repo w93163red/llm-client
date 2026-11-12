@@ -72,6 +72,7 @@ function frameTask(caller: SessionView, task: string, delivery: 'handoff' | 'ass
 }
 
 const resultKey = (childId: string): string => `result:${childId}`
+const childOfKey = (key: string): string => key.slice('result:'.length)
 
 function frameMessage(message: CommsMessage, sender: SessionView | undefined): string {
   const who = `agent session ${message.from}${sender ? ` (${sender.agent})` : ''}`
@@ -95,11 +96,11 @@ export class Comms {
   #stopStatus: () => void = () => undefined
   #disposed = false
 
-  private constructor(options: CommsOptions, queue: MessageQueue) {
+  private constructor(options: CommsOptions, queue: MessageQueue, onProblem: (message: string) => void) {
     this.#sessions = options.sessions
     this.#agents = options.agents
     this.#allow = options.allow ?? callerAndChildren
-    this.#onProblem = options.onProblem ?? ((message) => { console.error(message) })
+    this.#onProblem = onProblem
     this.#queue = queue
   }
 
@@ -107,7 +108,7 @@ export class Comms {
     const clock = options.clock ?? Date.now
     const onProblem = options.onProblem ?? ((message: string) => { console.error(message) })
     const queue = await MessageQueue.open(join(options.dataDir, 'comms', 'messages.jsonl'), { clock: () => new Date(clock()).toISOString(), onProblem })
-    const comms = new Comms(options, queue)
+    const comms = new Comms(options, queue, onProblem)
     await comms.#settleAgainstTranscripts()
     comms.#startPumping()
     return comms
@@ -117,10 +118,6 @@ export class Comms {
     this.#disposed = true
     this.#stopStatus()
     return this.#queue.stopWriting()
-  }
-
-  flush(): Promise<void> {
-    return this.#queue.flush()
   }
 
   messages(session?: string): CommsMessage[] {
@@ -254,7 +251,7 @@ export class Comms {
 
   async #settleAgainstTranscripts(): Promise<void> {
     await this.#queue.compact((key) => {
-      const child = this.#sessions.get(key.slice('result:'.length))
+      const child = this.#sessions.get(childOfKey(key))
       return child?.delegation !== undefined && child.delegation.endedAt === undefined
     })
     const interrupted = this.#sessions.list().filter((s) => s.status === 'closed' && s.delegation !== undefined && s.delegation.endedAt === undefined)

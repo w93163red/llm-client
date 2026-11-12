@@ -13,7 +13,7 @@ export type { AllowPolicy } from './team.ts'
 export interface CommsState {
   messages(session?: string): CommsMessage[]
   teams(): TeamNode[]
-  flush(): Promise<void>
+  dispose(): Promise<void>
 }
 
 export const AgentCommsService = defineService('agentComms', (value): value is CommsState => value instanceof Comms)

@@ -8,7 +8,7 @@ Inside the Mishu macOS shell the window has no title bar strip: the app's top ro
 - `drag-region` is `--wails-draggable: drag` on the main header, the sidebar header, the side panel strip and a 52px strip at the top of the rail; `no-drag` on every button, link and input inside them.
 - `lights-padding` is `calc(var(--lights-w) - var(--rail-w))` = 22px left padding on the sidebar header, and on the main header when the sidebar is collapsed. Nothing else is padded.
 - `fullscreen` is `data-fullscreen` on `<html>`, set when the shell sends the `mishu:window` event with `fullscreen: true`; the lights padding is then not applied. The page posts `wails:runtime:ready` once so Wails delivers the shell's scripts.
-- `drag-and-zoom` is `wails:drag` on press-and-move and `wails:drag:doubleclick` on a double click, posted to the bridge.
+- `drag-and-zoom` is `wails:drag` on press-and-move and `mishu:titlebar:doubleclick` on a double click (the shell zooms or restores the window itself), posted to the bridge.
 
 ## How to get to it (user POV)
 
@@ -22,7 +22,7 @@ Preconditions: a mock run. Headless Chrome has no Wails bridge, so the scenario 
 - **Without the bridge.** No `data-shell`, no drag regions, default paddings.
 - **With the bridge.** `data-shell=macos`, drag and no-drag regions, 22px lights padding.
 - **Full screen.** The scenario dispatches `mishu:window` itself and checks the paddings go 22px to 10px and back, and 22px to 16px on the collapsed header.
-- **Messages.** Real `Input.dispatchMouseEvent` presses record `wails:drag` on the breadcrumb, nothing on a button, and `wails:drag:doubleclick` on a double click.
+- **Messages.** Real `Input.dispatchMouseEvent` presses record `wails:drag` on the breadcrumb, nothing on a button, and `mishu:titlebar:doubleclick` on a double click.
 - **Proof.** `titlebar/shell-open.png`, `titlebar/shell-collapsed.png`, `titlebar/browser-collapsed.png`.
 
 ## Gotchas
