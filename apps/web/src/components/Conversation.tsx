@@ -1,5 +1,6 @@
 import type { PermissionOptionKind, SessionView } from '@mishu/protocol'
 import type { ReviewLogEntry } from '../api/skill-review.ts'
+import { promptOutcome } from '../attachments/outcome.ts'
 import type { ConversationState } from '../conversation/reducer.ts'
 import { ApprovalCard } from './ApprovalCard.tsx'
 import { Composer } from './Composer.tsx'
@@ -14,7 +15,7 @@ export interface ConversationProps {
   childOf: (toolCallId: string) => ChildLink | undefined
   reviews?: readonly ReviewLogEntry[] | undefined
   onOpenShells: () => void
-  onSend: (text: string) => Promise<void>
+  onSend: (text: string, images?: readonly string[]) => Promise<void>
   onStop: () => void
   onAnswer: (requestId: string, kind: PermissionOptionKind) => Promise<void>
 }
@@ -36,6 +37,7 @@ export function Conversation({ session, state, now, childOf, reviews, onOpenShel
               running={state.run.state === 'running'}
               onSend={onSend}
               onStop={onStop}
+              outcome={promptOutcome(state)}
             />
           ) : (
             <ApprovalCard

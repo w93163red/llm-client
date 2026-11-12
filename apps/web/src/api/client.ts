@@ -1,4 +1,4 @@
-import { AgentsResponse, ApiError, CommsMessagesResponse, CommsTeamsResponse, SessionsResponse, SessionView, SlotResponse, TranscriptEvent } from '@mishu/protocol'
+import { AgentsResponse, ApiError, CommsMessagesResponse, ImageAttachment, CommsTeamsResponse, SessionsResponse, SessionView, SlotResponse, TranscriptEvent } from '@mishu/protocol'
 import { createHttpSkillReviewApi } from './skill-review.ts'
 import type { SkillReviewApi } from './skill-review.ts'
 import type { AgentInfo, ApiErrorCode, CommsMessage, CreateSessionRequest, PermissionAnswerRequest, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
@@ -14,7 +14,9 @@ export interface Api {
   listAgents(): Promise<AgentInfo[]>
   listSessions(): Promise<SessionView[]>
   createSession(request: CreateSessionRequest): Promise<SessionView>
-  prompt(sessionId: string, text: string): Promise<void>
+  prompt(sessionId: string, text: string, images?: readonly string[]): Promise<void>
+  uploadImage(image: Blob): Promise<ImageAttachment>
+  imageUrl(imageId: string): string
   cancel(sessionId: string): Promise<void>
   answerPermission(sessionId: string, answer: PermissionAnswerRequest): Promise<void>
   markSeen(sessionId: string): Promise<void>
@@ -48,10 +50,13 @@ function parseJson(text: string): unknown {
 }
 
 async function send(path: string, method: 'GET' | 'POST', body?: unknown): Promise<unknown> {
-  const response = await fetch(path, {
+  return read(path, method, await fetch(path, {
     method,
     ...(body === undefined ? {} : { headers: JSON_HEADERS, body: JSON.stringify(body) }),
-  })
+  }))
+}
+
+async function read(path: string, method: string, response: Response): Promise<unknown> {
   const text = await response.text()
   if (!response.ok) {
     const failure = ApiError.safeParse(parseJson(text))
@@ -68,7 +73,10 @@ export function createHttpApi(): Api {
     listAgents: async () => AgentsResponse.parse(await send('/api/agents', 'GET')).agents,
     listSessions: async () => SessionsResponse.parse(await send('/api/sessions', 'GET')).sessions,
     createSession: async (request) => SessionView.parse(await send('/api/sessions', 'POST', request)),
-    prompt: async (id, text) => { await send(sessionPath(id, 'prompt'), 'POST', { text }) },
+    prompt: async (id, text, images = []) => { await send(sessionPath(id, 'prompt'), 'POST', { text, ...(images.length > 0 ? { images } : {}) }) },
+    uploadImage: async (image) =>
+      ImageAttachment.parse(await read('/api/attachments', 'POST', await fetch('/api/attachments', { method: 'POST', headers: { 'content-type': image.type }, body: image }))),
+    imageUrl: (id) => `/api/attachments/${encodeURIComponent(id)}`,
     cancel: async (id) => { await send(sessionPath(id, 'cancel'), 'POST', {}) },
     answerPermission: async (id, answer) => { await send(sessionPath(id, 'permission'), 'POST', answer) },
     markSeen: async (id) => { await send(sessionPath(id, 'seen'), 'POST', {}) },

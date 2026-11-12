@@ -1,4 +1,4 @@
-import { AgentInfo, Session, SessionId, TranscriptEvent } from '@mishu/protocol'
+import { AgentInfo, ImageAttachment, Session, SessionId, TranscriptEvent } from '@mishu/protocol'
 import type { AgentId, CommsMessage, CreateSessionRequest, LiveStatus, PermissionAnswerRequest, SessionView, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
 import type { Api, EventStreamHandlers } from './client.ts'
 import { MOCK_DELEGATIONS, MOCK_MESSAGES, seedScenario } from './mock-scenario.ts'
@@ -34,7 +34,7 @@ const AGENTS: AgentInfo[] = (['claude', 'codex', 'opencode', 'dsh'] as const).ma
     envDropPatterns: [],
     strictMode: { via: 'session-mode', modeId: 'default' },
     installed: id !== 'dsh',
-    ...(id === 'claude' ? { capabilities: { sessionCapabilities: { fork: {} } } } : {}),
+    ...(id === 'claude' ? { capabilities: { sessionCapabilities: { fork: {} }, promptCapabilities: { image: true } } } : {}),
   }),
 )
 
@@ -57,6 +57,7 @@ export const realClock: MockClock = {
 
 export function createMockApi(clock: MockClock = realClock): Api {
   const sessions = new Map<string, MockSession>()
+  const images = new Map<string, { ref: ImageAttachment; url: string }>()
   let nextId = 1
 
   const iso = (ms: number) => new Date(ms).toISOString()
@@ -210,12 +211,21 @@ export function createMockApi(clock: MockClock = realClock): Api {
       const m = add({ session: base, history: [], unseen: false })
       return Promise.resolve(summarize(m))
     },
-    prompt(id, text) {
+    async uploadImage(image) {
+      const digest = await crypto.subtle.digest('SHA-256', await image.arrayBuffer())
+      const imageId = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+      const ref = ImageAttachment.parse({ id: imageId, mimeType: image.type, bytes: image.size })
+      images.set(imageId, { ref, url: URL.createObjectURL(image) })
+      return ref
+    },
+    imageUrl: (imageId) => images.get(imageId)?.url ?? `/api/attachments/${imageId}`,
+    prompt(id, text, imageIds = []) {
       const m = get(id)
-      push(m, { kind: 'user', id: `u-${String(m.events.length)}`, text, images: [] })
+      const refs = imageIds.flatMap((imageId) => images.get(imageId)?.ref ?? [])
+      push(m, { kind: 'user', id: `u-${String(m.events.length)}`, text, images: refs })
       if (!m.events.some((event) => event.kind === 'title')) push(m, { kind: 'title', text: text.slice(0, 48) })
       if (m.running) return Promise.resolve()
-      if (/\bfail\b/i.test(text)) fail(m)
+      if (/\bfail\b/i.test(text) || (refs.length > 0 && /rejectimages/i.test(text))) fail(m)
       else reply(m, text)
       return Promise.resolve()
     },
