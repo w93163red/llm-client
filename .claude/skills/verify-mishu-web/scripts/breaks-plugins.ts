@@ -13,7 +13,7 @@ const PAGE = 'apps/web/src/components/PluginsPage.tsx'
 const HUB = 'apps/web/src/api/app-events.ts'
 
 const BREAKS: readonly Break[] = [
-  { name: 'the rail Plugins button does nothing', file: 'apps/web/src/components/Rail.tsx', from: "{...(onOpenPlugins === undefined ? {} : { onClick: onOpenPlugins })}", to: '', mode: 'mock', scenario: 'plugins-page' },
+  { name: 'the rail Plugins button does nothing', file: 'apps/web/src/components/Rail.tsx', from: " onClick={onOpenPlugins}", to: '', mode: 'mock', scenario: 'plugins-page' },
   { name: 'the core switch is not locked', file: PAGE, from: 'const locked = plugin.essential || busy', to: 'const locked = busy', mode: 'mock', scenario: 'plugins-page' },
   { name: 'the switch does not toggle', file: PAGE, from: 'onChange={onToggle} />', to: 'onChange={() => undefined} />', mode: 'mock', scenario: 'plugins-page' },
   { name: 'a failed plugin hides its error', file: PAGE, from: "{plugin.state === 'failed' && plugin.error !== undefined && (", to: '{false && (', mode: 'mock', scenario: 'plugins-page' },
