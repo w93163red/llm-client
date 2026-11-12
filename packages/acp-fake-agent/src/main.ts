@@ -4,11 +4,12 @@ import { createFakeAgent } from './agent.ts'
 
 const stateDir = process.env['MISHU_FAKE_AGENT_STATE_DIR']
 const slowChunkMs = Number(process.env['MISHU_FAKE_AGENT_SLOW_CHUNK_MS'])
+const profile = process.env['MISHU_FAKE_PROFILE']
 const reviewPlanFile = process.env['MISHU_FAKE_REVIEW_PLAN']
 const app = createFakeAgent({
   ...(stateDir ? { stateDir } : {}),
   fork: process.env['MISHU_FAKE_FORK'] === '1',
-  ...(process.env['MISHU_FAKE_PROFILE'] === 'codex' || process.env['MISHU_FAKE_PROFILE'] === 'modes' ? { profile: process.env['MISHU_FAKE_PROFILE'] } : {}),
+  ...(profile === 'codex' || profile === 'modes' ? { profile } : {}),
   ...(reviewPlanFile ? { reviewPlanFile } : {}),
   reviewDelayMs: Number(process.env['MISHU_FAKE_REVIEW_DELAY_MS'] ?? 0),
   ...(Number.isFinite(slowChunkMs) && slowChunkMs > 0 ? { slowChunkMs } : {}),

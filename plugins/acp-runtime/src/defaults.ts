@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { ConfigChoice } from '@mishu/protocol'
+import { ConfigChoice, messageOf } from '@mishu/protocol'
 import type { AgentId } from '@mishu/protocol'
 import { z } from 'zod'
 
@@ -47,7 +47,7 @@ export class AgentDefaults {
     }
     const snapshot = JSON.stringify(this.#stored)
     this.#queue = this.#queue.then(() => writeFile(this.#path, snapshot)).catch((error: unknown) => {
-      console.error(`could not save the agent defaults: ${error instanceof Error ? error.message : String(error)}`)
+      console.error(`could not save the agent defaults: ${messageOf(error)}`)
     })
     return this.#queue
   }

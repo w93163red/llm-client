@@ -18,7 +18,7 @@ export interface ConversationProps {
   onOpenShells: () => void
   onSend: (text: string, images?: readonly string[]) => Promise<void>
   onStop: () => void
-  onConfig?: (configId: string, value: ConfigChoice) => Promise<void>
+  onConfig?: ((configId: string, value: ConfigChoice) => Promise<void>) | undefined
   onAnswer: (requestId: string, kind: PermissionOptionKind) => Promise<void>
   jump?: TranscriptJump | undefined
 }
@@ -40,7 +40,7 @@ export function Conversation({ session, state, now, childOf, reviews, onOpenShel
               running={state.run.state === 'running'}
               onSend={onSend}
               onStop={onStop}
-              {...(onConfig === undefined ? {} : { onConfig })}
+              onConfig={onConfig}
               outcome={promptOutcome(state)}
             />
           ) : (

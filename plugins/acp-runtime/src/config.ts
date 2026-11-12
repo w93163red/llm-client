@@ -18,7 +18,6 @@ function selectEntries(raw: readonly RawValue[]): ConfigValue[] | ConfigGroup[] 
   return raw.filter((entry): entry is RawPlain => !isGroup(entry)).map(value)
 }
 
-// The ACP spec asks a client to skip an option type it does not know.
 export function fromAgent(raw: readonly SessionConfigOption[] | null | undefined): ConfigOption[] {
   const out: ConfigOption[] = []
   for (const option of raw ?? []) {
@@ -29,9 +28,17 @@ export function fromAgent(raw: readonly SessionConfigOption[] | null | undefined
       ...(option.category ? { category: option.category } : {}),
       source: 'config-option' as const,
     }
-    const type: string = option.type
-    if (type === 'select' && option.type === 'select') out.push({ ...base, type: 'select', currentValue: option.currentValue, options: selectEntries(option.options) })
-    else if (type === 'boolean' && option.type === 'boolean') out.push({ ...base, type: 'boolean', currentValue: option.currentValue })
+    switch (option.type) {
+      case 'select':
+        out.push({ ...base, type: 'select', currentValue: option.currentValue, options: selectEntries(option.options) })
+        break
+      case 'boolean':
+        out.push({ ...base, type: 'boolean', currentValue: option.currentValue })
+        break
+      default:
+        // The ACP spec asks a client to skip an option type it does not know.
+        break
+    }
   }
   return out
 }
@@ -61,10 +68,9 @@ function modeOption(modes: SessionModeState): ConfigOption {
   }
 }
 
-// ACP config options supersede session modes.
 export function view(state: Reported): ConfigOption[] {
-  const hasMode = state.options.some((option) => option.category === 'mode' || option.id === MODE_OPTION_ID)
-  return state.modes !== null && !hasMode ? [modeOption(state.modes), ...state.options] : [...state.options]
+  const agentSendsModeOption = state.options.some((option) => option.category === 'mode' || option.id === MODE_OPTION_ID)
+  return state.modes !== null && !agentSendsModeOption ? [modeOption(state.modes), ...state.options] : [...state.options]
 }
 
 export function withOptions(state: Reported, options: readonly ConfigOption[]): Reported {
@@ -142,5 +148,3 @@ export function unmet(options: readonly ConfigOption[], wants: Wants, keyOf: (op
   }
   return out
 }
-
-export const idOf = (option: ConfigOption): string => option.id

@@ -1,8 +1,8 @@
 import { Check, ChevronDown, Cpu, Gauge, ShieldCheck, SlidersHorizontal, Zap } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { ComponentType } from 'react'
-import { selectValues, valueLabel } from '@mishu/protocol'
-import type { ConfigChoice, ConfigGroup, ConfigOption, ConfigValue } from '@mishu/protocol'
+import { selectSections, selectValues, valueLabel } from '@mishu/protocol'
+import type { ConfigChoice, ConfigOption, ConfigValue } from '@mishu/protocol'
 import { cx } from '../lib/cx.ts'
 import styles from './ConfigChips.module.css'
 
@@ -23,19 +23,21 @@ export interface ConfigChipsProps {
 
 type Select = Extract<ConfigOption, { type: 'select' }>
 
+const iconFor = (option: ConfigOption) => ICONS[option.category ?? ''] ?? SlidersHorizontal
+
 function sectionsOf(option: Select, query: string): { heading: string | null; values: ConfigValue[] }[] {
   const needle = query.trim().toLowerCase()
   const keep = (value: ConfigValue) => needle === '' || value.name.toLowerCase().includes(needle) || value.value.toLowerCase().includes(needle)
-  const groups = option.options.filter((entry): entry is ConfigGroup => 'group' in entry)
-  const sections = groups.length > 0 ? groups.map((group) => ({ heading: group.name, values: group.options.filter(keep) })) : [{ heading: null, values: selectValues(option).filter(keep) }]
-  return sections.filter((section) => section.values.length > 0)
+  return selectSections(option)
+    .map((section) => ({ heading: section.group?.name ?? null, values: section.values.filter(keep) }))
+    .filter((section) => section.values.length > 0)
 }
 
 function SelectChip({ option, busy, onPick }: { option: Select; busy: boolean; onPick: (value: string) => void }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const root = useRef<HTMLDivElement>(null)
-  const Icon = ICONS[option.category ?? ''] ?? SlidersHorizontal
+  const Icon = iconFor(option)
   const searchable = selectValues(option).length >= SEARCH_FROM
 
   useEffect(() => {
@@ -138,7 +140,7 @@ export function ConfigChips({ options, onChange, onFailure }: ConfigChipsProps) 
       {options.map((option) => {
         const busy = onChange === undefined || pending === option.id
         if (option.type === 'select') return <SelectChip key={option.id} option={option} busy={busy} onPick={(value) => { change(option, value) }} />
-        const Icon = ICONS[option.category ?? ''] ?? SlidersHorizontal
+        const Icon = iconFor(option)
         return (
           <button
             key={option.id}

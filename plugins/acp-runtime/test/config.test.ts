@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { SessionConfigOption } from '@agentclientprotocol/sdk'
 import type { ConfigChoice, ConfigOption } from '@mishu/protocol'
 import { defaultKey } from '@mishu/protocol'
-import { fromAgent, idOf, settle, unmet, view, withMode } from '../src/config.ts'
+import { fromAgent, settle, unmet, view, withMode } from '../src/config.ts'
 
 const select = (id: string, category: string | undefined, current: string, values: string[]): ConfigOption => ({
   id,
@@ -97,7 +97,7 @@ describe('settle', () => {
     const agent = agentWithDependentEffort(MODELS, effortFirst)
     const wants = new Map<string, ConfigChoice[]>([['effort', ['max']], ['model', ['smart']]])
 
-    const settled = await settle(agent.options(), wants, idOf, agent.apply)
+    const settled = await settle(agent.options(), wants, (o) => o.id, agent.apply)
 
     expect(agent.log).toEqual(['model=smart', 'effort=max'])
     expect(settled.options.map((o) => o.currentValue).sort()).toEqual(['max', 'smart'])
@@ -107,12 +107,12 @@ describe('settle', () => {
   it('takes the first candidate the agent offers and leaves a value that cannot be carried alone', async () => {
     const agent = agentWithDependentEffort(MODELS, false)
 
-    const carried = await settle(agent.options(), new Map([['effort', ['max', 'low']]]), idOf, agent.apply)
-    const untouched = await settle(agent.options(), new Map([['effort', ['max']]]), idOf, agent.apply)
+    const carried = await settle(agent.options(), new Map([['effort', ['max', 'low']]]), (o) => o.id, agent.apply)
+    const untouched = await settle(agent.options(), new Map([['effort', ['max']]]), (o) => o.id, agent.apply)
 
     expect(agent.log).toEqual(['effort=low'])
     expect(carried.options.find((o) => o.id === 'effort')?.currentValue).toBe('low')
-    expect(unmet(untouched.options, new Map([['effort', ['max']]]), idOf, untouched.failures)).toEqual([{ key: 'effort', value: 'max', reason: 'not-offered' }])
+    expect(unmet(untouched.options, new Map([['effort', ['max']]]), (o) => o.id, untouched.failures)).toEqual([{ key: 'effort', value: 'max', reason: 'not-offered' }])
   })
 
   it('keeps going after a rejected value and reports it', async () => {
@@ -120,7 +120,7 @@ describe('settle', () => {
     const wants = new Map<string, ConfigChoice[]>([['model', ['smart']], ['effort', ['high']]])
     const rejectingModel = (option: ConfigOption, value: ConfigChoice) => (option.id === 'model' ? Promise.reject(new Error('no')) : agent.apply(option, value))
 
-    const settled = await settle(agent.options(), wants, idOf, rejectingModel)
+    const settled = await settle(agent.options(), wants, (o) => o.id, rejectingModel)
 
     expect(settled.failures.map((f) => [f.option.id, f.value])).toEqual([['model', 'smart']])
     expect(agent.log).toEqual([])
@@ -133,7 +133,7 @@ describe('settle', () => {
       return Promise.resolve([select('effort', 'thought_level', 'low', ['low', 'high'])])
     }
 
-    await settle([select('effort', 'thought_level', 'low', ['low', 'high'])], new Map([['effort', ['high']]]), idOf, stubborn)
+    await settle([select('effort', 'thought_level', 'low', ['low', 'high'])], new Map([['effort', ['high']]]), (o) => o.id, stubborn)
 
     expect(calls).toBe(1)
   })
@@ -146,7 +146,7 @@ describe('settle', () => {
         const agent = agentWithDependentEffort(MODELS, effortFirst)
         const wants = new Map<string, ConfigChoice[]>([['effort', [wantedEffort]], ['model', [wantedModel]]])
 
-        const settled = await settle(agent.options(), wants, idOf, agent.apply)
+        const settled = await settle(agent.options(), wants, (o) => o.id, agent.apply)
 
         const final = Object.fromEntries(settled.options.map((o) => [o.id, o.currentValue]))
         if (wantedModel in MODELS) expect(final['model']).toBe(wantedModel)

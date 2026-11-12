@@ -38,7 +38,7 @@ export interface ComposerProps {
   running: boolean
   onSend: (text: string, images?: readonly string[]) => Promise<void>
   onStop: () => void
-  onConfig?: (configId: string, value: ConfigChoice) => Promise<void>
+  onConfig?: ((configId: string, value: ConfigChoice) => Promise<void>) | undefined
   outcome?: PromptOutcome
 }
 

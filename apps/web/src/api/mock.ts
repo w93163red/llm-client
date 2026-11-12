@@ -307,7 +307,12 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
       const m = get(id)
       const option = m.options.find((o) => o.id === configId)
       if (option === undefined) return Promise.reject(new Error(`the agent has no setting ${configId}`))
-      m.options = m.options.map((o) => (o.id === configId ? { ...o, currentValue: value } as ConfigOption : o))
+      m.options = m.options.map((o) => {
+        if (o.id !== configId) return o
+        if (o.type === 'select' && typeof value === 'string') return { ...o, currentValue: value }
+        if (o.type === 'boolean' && typeof value === 'boolean') return { ...o, currentValue: value }
+        return o
+      })
       m.config = { ...m.config, [configId]: value }
       return Promise.resolve(m.options)
     },

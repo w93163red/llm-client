@@ -26,10 +26,17 @@ export type ConfigOption = z.infer<typeof ConfigOption>
 export const ConfigChoice = z.union([z.string(), z.boolean()])
 export type ConfigChoice = z.infer<typeof ConfigChoice>
 
-const isGroups = (options: readonly ConfigValue[] | readonly ConfigGroup[]): options is readonly ConfigGroup[] => options.some((entry) => 'group' in entry)
+const isGroup = (entry: ConfigValue | ConfigGroup): entry is ConfigGroup => 'group' in entry
+
+export function selectSections(option: Extract<ConfigOption, { type: 'select' }>): { group: ConfigGroup | null; values: ConfigValue[] }[] {
+  const entries: readonly (ConfigValue | ConfigGroup)[] = option.options
+  const groups = entries.filter(isGroup)
+  if (groups.length > 0) return groups.map((group) => ({ group, values: group.options }))
+  return [{ group: null, values: entries.filter((entry): entry is ConfigValue => !isGroup(entry)) }]
+}
 
 export function selectValues(option: Extract<ConfigOption, { type: 'select' }>): ConfigValue[] {
-  return isGroups(option.options) ? option.options.flatMap((group) => group.options) : [...option.options]
+  return selectSections(option).flatMap((section) => section.values)
 }
 
 export function offers(option: ConfigOption, value: ConfigChoice): boolean {
@@ -46,11 +53,8 @@ export function optionOfCategory(options: readonly ConfigOption[], category: str
   return options.find((option) => option.category === category)
 }
 
-const SINGLE_CATEGORIES: ReadonlySet<string> = new Set(['mode', 'model', 'thought_level'])
+const CATEGORY_KEYED: ReadonlySet<string> = new Set(['mode', 'model', 'thought_level'])
 
-// Defaults are keyed by category for the three single-selector categories so that agents which name
-// the same thing differently (effort, reasoning_effort) share a key. The other categories can hold
-// several options at once (claude has two model_config options).
 export function defaultKey(option: ConfigOption): string {
-  return option.category !== undefined && SINGLE_CATEGORIES.has(option.category) ? option.category : option.id
+  return option.category !== undefined && CATEGORY_KEYED.has(option.category) ? option.category : option.id
 }
