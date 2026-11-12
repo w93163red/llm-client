@@ -26,3 +26,4 @@ Preconditions: a real run with the fake Codex profile: `MISHU_DEV_FAKE_CODEX=1 M
 
 - Rows and values exist only while the popover is open. Use `openConfigSettings`, `chooseConfig`, `configValues`, `pickAgentInSettings` and `closeSettings` from `scripts/scenario.ts`.
 - `Page.pressChord` sends the key without text, so it cannot activate a focused button. Use `Page.pressEnter` for Enter.
+- The new-session screen defaults to the agent of the last session. Run `real-welcome` on a fresh launch, or before `composer-settings`, which leaves a Codex session behind.
