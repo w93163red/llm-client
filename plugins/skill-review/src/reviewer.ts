@@ -124,6 +124,8 @@ export class Reviewer implements SkillReviewService {
   #stopObserving: (() => void) | null = null
   #closed = false
   readonly #serial = serialQueue()
+  // Separate from #serial: update() awaits #persist and #publish, which queue on #serial.
+  readonly #updates = serialQueue()
 
   constructor(options: ReviewerOptions) {
     this.#sessions = options.sessions
@@ -167,16 +169,18 @@ export class Reviewer implements SkillReviewService {
     return this.#settings
   }
 
-  async update(patch: ReviewSettingsPatch): Promise<ReviewSettings> {
-    const merged = ReviewSettings.safeParse({ ...this.#settings, ...patch })
-    if (!merged.success) throw new SkillReviewError('bad-request', merged.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '))
-    await mkdir(merged.data.library, { recursive: true })
-    this.#settings = merged.data
-    await this.#persist('settings.json', merged.data)
-    await this.#publish()
-    await this.#onSettings(merged.data)
-    this.#pump()
-    return merged.data
+  update(patch: ReviewSettingsPatch): Promise<ReviewSettings> {
+    return this.#updates(async () => {
+      const merged = ReviewSettings.safeParse({ ...this.#settings, ...patch })
+      if (!merged.success) throw new SkillReviewError('bad-request', merged.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '))
+      await mkdir(merged.data.library, { recursive: true })
+      this.#settings = merged.data
+      await this.#persist('settings.json', merged.data)
+      await this.#publish()
+      await this.#onSettings(merged.data)
+      this.#pump()
+      return merged.data
+    })
   }
 
   #occupancy(): Promise<Occupancy> {

@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { TranscriptEvent } from '@mishu/protocol'
 import { afterEach, describe, expect, it } from 'vitest'
 import { SkillReviewError } from '../src/index.ts'
@@ -60,6 +62,16 @@ describe('settings', () => {
     const entries = r.host.slots.list('settings.section')
     expect(entries).toHaveLength(1)
     expect(entries[0]).toMatchObject({ payload: { settings: { threshold: 11 } } })
+  })
+
+  it('applies every field of overlapping updates, in call order, to memory and disk', async () => {
+    const r = await rig()
+    const results = await Promise.all([r.review.update({ threshold: 7 }), r.review.update({ style: 'fork' }), r.review.update({ threshold: 11 })])
+
+    expect(results.map((s) => [s.threshold, s.style])).toEqual([[7, 'inline'], [7, 'fork'], [11, 'fork']])
+    expect(r.review.settings()).toMatchObject({ threshold: 11, style: 'fork' })
+    const stored: unknown = JSON.parse(await readFile(join(r.dir, 'skill-review', 'settings.json'), 'utf8'))
+    expect(stored).toMatchObject({ threshold: 11, style: 'fork' })
   })
 
   it('keeps updated values across a restart', async () => {
