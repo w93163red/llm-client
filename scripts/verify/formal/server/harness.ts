@@ -20,6 +20,7 @@ export type Command =
   | { readonly op: 'flush' }
   | { readonly op: 'restart' }
   | { readonly op: 'crash'; readonly keepPermille: number }
+  | { readonly op: 'corrupt'; readonly atPermille: number }
   | { readonly op: 'open' }
   | { readonly op: 'receive'; readonly frames: number }
   | { readonly op: 'cut' }
@@ -32,6 +33,7 @@ export const storeCommands: Weighted[] = [
   { arbitrary: fc.constant({ op: 'flush' as const }), weight: 1 },
   { arbitrary: fc.constant({ op: 'restart' as const }), weight: 1 },
   { arbitrary: fc.record({ op: fc.constant('crash' as const), keepPermille: fc.integer({ min: 0, max: 1000 }) }), weight: 1 },
+  { arbitrary: fc.record({ op: fc.constant('corrupt' as const), atPermille: fc.integer({ min: 0, max: 999 }) }), weight: 1 },
 ]
 
 export const clientCommands: Weighted[] = [

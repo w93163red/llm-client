@@ -49,6 +49,20 @@ $S/launch.sh --fork --idle-ms 1000 && $S/drive.sh fallback && $S/evidence.sh && 
 
 Helpers for hand driving: `call.sh METHOD PATH [JSON]` (saves request, status, body), `wait-status.sh ID STATUS [SECONDS]`, `wait-log.sh N [SECONDS]` (waits for N review log entries), `plan.sh REL CONTENT` (the fake agent writes `<library>/REL` in its next review; `plan.sh clear` makes it save nothing).
 
+## Real mode
+
+Gated by `MISHU_REAL_REVIEW=1`, so CI and `npm test` never run it. Without it `launch.sh --real` and `real-review.sh claude|codex` exit 2.
+
+```bash
+$S/skill-folders.sh all                       # no quota: which folders do Claude and Codex list skills from
+$S/launch.sh --fork && $S/real-review.sh fake && $S/cleanup.sh        # rehearsal, no quota
+export MISHU_REAL_REVIEW=1
+$S/launch.sh --real --fork && $S/real-review.sh claude && $S/evidence.sh && $S/cleanup.sh   # 4 Claude turns
+$S/launch.sh --real --fork && $S/real-review.sh codex && $S/evidence.sh && $S/cleanup.sh    # 4 Codex turns
+```
+
+See `features/agent-folders.md` and `features/real-agents.md`.
+
 ## Evidence
 
 Evidence goes to `<main checkout>/.work/verify-evidence/skill-review/<timestamp>/` (override the root with `MISHU_VERIFY_EVIDENCE_ROOT`): every `call.sh` request, status and response, `drive-<mode>.txt`, and from `evidence.sh` the final settings, log, skill table, slot payload, a copy of the library and the provenance file, `SUMMARY.md` and `checksums.txt`.
@@ -57,7 +71,7 @@ Proof standards:
 
 - Use the public routes. The only inputs are HTTP calls, the library's files and the fake agent's plan file.
 - Prove an action by its stored side effect as well: the library file contents, the provenance file, the session's `events.jsonl` (the review row present for inline, absent for fork).
-- A real agent changes the means, not the contract: it must be asked to review through the same prompt. The fake agent stands in for it. Whether each real agent reads the app library through its own skills folder is not covered here.
+- A real agent changes the means, not the contract: it must be asked to review through the same prompt. The fake agent stands in for it. The real adapters are covered by `skill-folders.sh` (which folders they read) and `real-review.sh` (see Real mode).
 - Report what you could not reach with the command you tried.
 
 ## Cleanup
@@ -70,4 +84,4 @@ Kills the recorded pid and its descendants (never by name), confirms the port is
 
 ## Helpers
 
-`launch.sh`, `doctor.sh`, `drive.sh`, `evidence.sh`, `cleanup.sh`, `call.sh`, `wait-status.sh`, `wait-log.sh`, `plan.sh`; `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.
+`launch.sh`, `doctor.sh`, `drive.sh`, `evidence.sh`, `cleanup.sh`, `call.sh`, `wait-status.sh`, `wait-log.sh`, `plan.sh`, `sse.sh`, `skill-folders.sh` and `skills-seen.ts`, `real-review.sh`; `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.

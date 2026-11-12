@@ -38,7 +38,7 @@ Read-only. Checks that the launcher process is alive, that the listener on the p
 ## Drive
 
 ```bash
-node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" shell-layout active-list streaming-chat approval-card panel-tabs theme settings-skills failed-turn
+node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" shell-layout active-list streaming-chat approval-card panel-tabs theme settings-skills failed-turn titlebar
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-welcome real-pong real-edit real-shells real-reload real-bfcache real-skill-review
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" failed-turn stop-during-permission attachments
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" attach-gating
@@ -46,7 +46,7 @@ MISHU_REAL_CODEX=1 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" 
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-handoff real-assign real-queue real-blocked
 ```
 
-The first line is for a mock run. `failed-turn` runs in a mock, real or built run. `stop-during-permission` and `attachments` need a real or built run; `attach-gating` runs in a mock run. The `real-*` scenarios need a real or built run and throw at once in a mock run. The mock scenarios still work in a real run because `?mock=1` selects the mock, but they prove nothing about the server.
+The first line is for a mock run. `titlebar` runs in a mock run and registers its own stand-in for the shell bridge. `failed-turn` runs in a mock, real or built run. `stop-during-permission` and `attachments` need a real or built run; `attach-gating` runs in a mock run. The `real-*` scenarios need a real or built run and throw at once in a mock run. The mock scenarios still work in a real run because `?mock=1` selects the mock, but they prove nothing about the server.
 
 `drive.ts` starts its own headless Chrome (`--remote-debugging-port` on a free port, a throwaway profile), talks Chrome DevTools Protocol over Node's built-in `WebSocket`, and runs each named scenario from `scripts/scenarios/`. No Playwright. Real mouse events (`Input.dispatchMouseEvent`) and real text input are used for clicks and typing. Each scenario prints `PASS` or `FAIL` lines, saves screenshots under `$RUN/<scenario>/`, and `$RUN/result.json` holds every check. Exit 1 when any check failed.
 

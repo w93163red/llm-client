@@ -1,7 +1,7 @@
-import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { appendFile, chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Session } from '@mishu/protocol'
 import { SessionStore } from '../src/store.ts'
 
@@ -98,22 +98,147 @@ describe('SessionStore', () => {
     )
   })
 
-  it('ignores a cut-off last line but reports a corrupt line in the middle', async () => {
-    const problems: string[] = []
-    const store = await SessionStore.open({ dir, onProblem: (m) => problems.push(m) })
-    store.save(session('a'))
-    store.save(session('b'))
-    store.append('a', [{ kind: 'title', text: 'T' }], '2026-11-10T22:42:00.000Z')
-    store.append('b', [{ kind: 'title', text: 'T' }], '2026-11-10T22:42:00.000Z')
-    await store.flush()
-    await appendFile(join(dir, 'sessions', 'a.events.jsonl'), '{"kind":"title","te')
-    await writeFile(join(dir, 'sessions', 'b.events.jsonl'), 'garbage\n{"kind":"title","text":"T","seq":2,"ts":"2026-11-10T22:42:00.000Z"}\n')
+  describe('a damaged event line', () => {
+    const eventsPath = () => join(dir, 'sessions', 'a.events.jsonl')
+    const TS = ['2026-11-10T22:42:00.000Z', '2026-11-10T22:42:01.000Z', '2026-11-10T22:42:02.000Z'] as const
 
-    const reopened = await SessionStore.open({ dir, onProblem: (m) => problems.push(m) })
+    async function writeThree(): Promise<[string, string, string]> {
+      const store = await SessionStore.open({ dir })
+      store.save(session('a'))
+      store.append('a', [{ kind: 'title', text: 'one' }], TS[0])
+      store.append('a', [{ kind: 'title', text: 'two' }], TS[1])
+      store.append('a', [{ kind: 'title', text: 'three' }], TS[2])
+      await store.flush()
+      const [first = '', second = '', third = ''] = (await readFile(eventsPath(), 'utf8')).split('\n')
+      return [first, second, third]
+    }
 
-    expect(reopened.events('a').length).toBe(1)
-    expect(reopened.get('b')).toBeUndefined()
-    expect(problems).toEqual([`skipped ${join(dir, 'sessions', 'b.json')}: ${join(dir, 'sessions', 'b.events.jsonl')}:1 is not valid JSON`])
+    const shape = (store: SessionStore) =>
+      store.events('a').map((event) => (event.kind === 'title' ? `${String(event.seq)}:${event.text}` : `${String(event.seq)}:${event.kind}@${event.ts}`))
+
+    async function backups(): Promise<string[]> {
+      return (await readdir(join(dir, 'sessions'))).filter((name) => name.includes('.corrupt-'))
+    }
+
+    it('keeps the session and every other event when the first line is damaged', async () => {
+      const lines = await writeThree()
+      await writeFile(eventsPath(), `{"seq":1,"ts":\n${lines[1]}\n${lines[2]}\n`)
+      const problems: string[] = []
+
+      const store = await SessionStore.open({ dir, onProblem: (m) => problems.push(m) })
+
+      expect(shape(store)).toEqual(['1:error@2026-11-10T22:41:00.000Z', '2:two', '3:three'])
+      expect(store.lastSeq('a')).toBe(3)
+      const marker = store.events('a')[0]
+      expect(marker?.kind === 'error' && marker.source).toBe('app')
+      expect(marker?.kind === 'error' && marker.message).toMatch(/^Line 1 of this conversation's saved log was damaged/)
+      const [backup = ''] = await backups()
+      expect(await backups()).toHaveLength(1)
+      expect(await readFile(join(dir, 'sessions', backup), 'utf8')).toBe(`{"seq":1,"ts":\n${lines[1]}\n${lines[2]}\n`)
+      expect(problems).toEqual([
+        `repaired ${eventsPath()}: line 1 could not be read and was replaced by a marker; the original is saved as ${join(dir, 'sessions', backup)}`,
+      ])
+    })
+
+    it('keeps the session, the seq numbers and the neighbours when a middle line is damaged, and reports it once', async () => {
+      const lines = await writeThree()
+      const original = `${lines[0]}\n\u0000\u0000garbage\n${lines[2]}\n`
+      await writeFile(eventsPath(), original)
+      const problems: string[] = []
+
+      const store = await SessionStore.open({ dir, onProblem: (m) => problems.push(m) })
+
+      expect(shape(store)).toEqual(['1:one', '2:error@2026-11-10T22:42:00.000Z', '3:three'])
+      expect(store.list().map((s) => s.id)).toEqual(['a'])
+      const [backup = ''] = await backups()
+      expect(await readFile(join(dir, 'sessions', backup), 'utf8')).toBe(original)
+      expect(problems).toHaveLength(1)
+
+      const quiet: string[] = []
+      const again = await SessionStore.open({ dir, onProblem: (m) => quiet.push(m) })
+      again.append('a', [{ kind: 'title', text: 'four' }], '2026-11-10T22:43:00.000Z')
+      await again.flush()
+      const third = await SessionStore.open({ dir, onProblem: (m) => quiet.push(m) })
+
+      expect(quiet).toEqual([])
+      expect(await backups()).toHaveLength(1)
+      expect(shape(third)).toEqual(['1:one', '2:error@2026-11-10T22:42:00.000Z', '3:three', '4:four'])
+    })
+
+    it('replaces a line that is valid JSON but not an event', async () => {
+      const lines = await writeThree()
+      await writeFile(eventsPath(), `${lines[0]}\n{"seq":2,"kind":"nope"}\n${lines[2]}\n`)
+
+      const store = await SessionStore.open({ dir, onProblem: () => undefined })
+
+      expect(shape(store)).toEqual(['1:one', '2:error@2026-11-10T22:42:00.000Z', '3:three'])
+    })
+
+    it('replaces a damaged last whole line and keeps the earlier events', async () => {
+      const lines = await writeThree()
+      await writeFile(eventsPath(), `${lines[0]}\n${lines[1]}\n{"seq":3,"ts"\n`)
+
+      const store = await SessionStore.open({ dir, onProblem: () => undefined })
+
+      expect(shape(store)).toEqual(['1:one', '2:two', '3:error@2026-11-10T22:42:01.000Z'])
+      store.append('a', [{ kind: 'title', text: 'four' }], '2026-11-10T22:43:00.000Z')
+      expect(store.lastSeq('a')).toBe(4)
+    })
+
+    it('replaces a damaged line and cuts a torn tail after it', async () => {
+      const lines = await writeThree()
+      await writeFile(eventsPath(), `${lines[0]}\n${lines[1]}\n\u0001bad\n{"seq":4,"ts":"2026-11-10T22:42:03.000Z","kind":"ti`)
+      const problems: string[] = []
+
+      const store = await SessionStore.open({ dir, onProblem: (m) => problems.push(m) })
+      store.append('a', [{ kind: 'title', text: 'four' }], '2026-11-10T22:43:00.000Z')
+      await store.flush()
+
+      expect(shape(store)).toEqual(['1:one', '2:two', '3:error@2026-11-10T22:42:01.000Z', '4:four'])
+      expect(problems).toHaveLength(1)
+      expect(problems[0]).toContain('line 3 could not be read')
+      const [backup = ''] = await backups()
+      expect(await readFile(join(dir, 'sessions', backup), 'utf8')).toMatch(/\{"seq":4,"ts":"2026-11-10T22:42:03.000Z","kind":"ti$/)
+      const reopened = await SessionStore.open({ dir, onProblem: () => undefined })
+      expect(shape(reopened)).toEqual(shape(store))
+    })
+
+    it('leaves the file alone and reports the session as skipped when the backup cannot be made', async () => {
+      const lines = await writeThree()
+      const damaged = `${lines[0]}\nbad\n${lines[2]}\n`
+      await writeFile(eventsPath(), damaged)
+      const problems: string[] = []
+      await chmod(join(dir, 'sessions'), 0o555)
+      try {
+        const store = await SessionStore.open({ dir, onProblem: (m) => problems.push(m) })
+        expect(store.get('a')).toBeUndefined()
+      } finally {
+        await chmod(join(dir, 'sessions'), 0o755)
+      }
+
+      expect(await readFile(eventsPath(), 'utf8')).toBe(damaged)
+      expect(problems).toHaveLength(1)
+      expect(problems[0]).toMatch(/^skipped .*a\.json: EACCES/)
+    })
+
+    it('keeps both originals when two repairs happen in the same millisecond', async () => {
+      const lines = await writeThree()
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-11T00:00:00.000Z') })
+      try {
+        await writeFile(eventsPath(), `${lines[0]}\nfirst bad\n${lines[2]}\n`)
+        await SessionStore.open({ dir, onProblem: () => undefined })
+        await writeFile(eventsPath(), `${lines[0]}\nsecond bad\n${lines[2]}\n`)
+        const store = await SessionStore.open({ dir, onProblem: () => undefined })
+        expect(shape(store)).toEqual(['1:one', '2:error@2026-11-10T22:42:00.000Z', '3:three'])
+      } finally {
+        vi.useRealTimers()
+      }
+
+      const names = await backups()
+      const [, secondBackup = ''] = names
+      expect(names).toEqual(['a.events.jsonl.corrupt-20261111T000000000Z', 'a.events.jsonl.corrupt-20261111T000000000Z-2'])
+      expect(await readFile(join(dir, 'sessions', secondBackup), 'utf8')).toContain('second bad')
+    })
   })
 
   it('keeps the session when an event is appended after a crash tore the last line', async () => {
@@ -195,6 +320,23 @@ describe('SessionStore', () => {
     expect(problems).toEqual([
       `skipped ${path}: not a current session file: started: Invalid input: expected boolean, received undefined; unseen: Invalid input: expected boolean, received undefined; file: Unrecognized keys: "firstMessageSent", "seenAt"`,
     ])
+  })
+
+  it('deletes a session with its event file and the copies saved when lines were damaged', async () => {
+    const sessionsDir = join(dir, 'sessions')
+    const store = await SessionStore.open({ dir })
+    store.save(session('a'))
+    store.save(session('b'))
+    store.append('a', [{ kind: 'title', text: 'one' }], '2026-11-10T22:42:00.000Z')
+    await store.flush()
+    await writeFile(join(sessionsDir, 'a.events.jsonl.corrupt-20261111T000000000Z'), 'x')
+    await writeFile(join(sessionsDir, 'ab.events.jsonl.corrupt-20261111T000000000Z'), 'x')
+
+    store.delete('a')
+    await store.flush()
+
+    expect(store.get('a')).toBeUndefined()
+    expect((await readdir(sessionsDir)).sort()).toEqual(['ab.events.jsonl.corrupt-20261111T000000000Z', 'b.json'])
   })
 
   it('delivers new events to subscribers until they unsubscribe', async () => {

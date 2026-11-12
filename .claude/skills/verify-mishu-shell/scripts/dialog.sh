@@ -15,18 +15,6 @@ mkdir -p "$VERIFY_EVID" "$DATA" "$SCRATCH/home"
 HOLDER=0
 APP_PID=0
 
-winlist() { perl -e 'alarm 15; exec @ARGV' osascript -l JavaScript "$SKILL_DIR/scripts/winlist.jxa" "$1"; }
-
-gone() { ! alive "$1"; }
-
-quit_app() {
-  alive "$APP_PID" || return 0
-  kill -TERM "$APP_PID"
-  wait_until 10 gone "$APP_PID" && return 0
-  kill -9 "$APP_PID"
-  return 1
-}
-
 release_holder() {
   [ "$HOLDER" != 0 ] || return 0
   kill "$HOLDER" 2>/dev/null
@@ -53,7 +41,6 @@ wait_until 20 test -s "$DATA/shell-state.json"
 APP_PID=$(jq -r .pid "$DATA/shell-state.json" 2>/dev/null || echo 0)
 check "dialog: the app is up in window mode (a Foreground app)" bash -c "lsappinfo info -only applicationtype \"\$(lsappinfo find pid=$APP_PID)\" | grep -q Foreground"
 
-main_window() { winlist "$APP_PID" | awk '$2 == 0 && $3 >= 480 && $4 >= 360 { found = 1 } END { exit !found }'; }
 check "dialog: the main window is on screen before the bound" wait_until 20 main_window
 winlist "$APP_PID" >"$VERIFY_EVID/windows-before.txt"
 check "dialog: the shell is waiting for the data dir, not running a server" bash -c "grep -q 'waiting for the previous server to release the data dir' '$DATA/shell.log' && [ \"\$(jq -r .serverPort '$DATA/shell-state.json')\" = 0 ]"
