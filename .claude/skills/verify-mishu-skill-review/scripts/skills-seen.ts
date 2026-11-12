@@ -18,20 +18,20 @@ const COMMANDS_WAIT_MS = 15_000
 
 const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !entry.envDropPatterns.some((p) => (p.endsWith('*') ? name.startsWith(p.slice(0, -1)) : name === p))))
 const adapter = await Adapter.start(entry, env)
-let names: string[] | null = null
+const listed: { names: string[] | null } = { names: null }
 const created = await adapter.agent.request(methods.agent.session.new, { cwd, mcpServers: [] })
 adapter.register(created.sessionId, {
   onUpdate(update) {
-    if (update.sessionUpdate === 'available_commands_update') names = update.availableCommands.map((command) => command.name)
+    if (update.sessionUpdate === 'available_commands_update') listed.names = update.availableCommands.map((command) => command.name)
   },
   onPermission: () => Promise.resolve({ outcome: { outcome: 'cancelled' } }),
 })
 const deadline = Date.now() + COMMANDS_WAIT_MS
-while (names === null && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 200))
+while (listed.names === null && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 200))
 await adapter.close()
-if (names === null) {
+if (listed.names === null) {
   console.error(`${agentId} sent no available_commands_update within ${String(COMMANDS_WAIT_MS)} ms`)
   process.exit(1)
 }
-const seen: string[] = names
+const seen = listed.names
 console.log(JSON.stringify({ agent: agentId, cwd, total: seen.length, seen: seen.filter((name) => name.includes(prefix)).sort() }))

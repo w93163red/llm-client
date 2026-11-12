@@ -1002,3 +1002,47 @@ Branch `web-failed-turn`, cut from main at 7170924. It checks in a real browser 
 | 08:15 | Break it by hand | The reducer made to ignore `failed`: `failed-turn` FAILs in real (`Internal error: scripted failure` has no label) and in mock. `onStop` on the card made a no-op: `stop-during-permission` FAILs (the card never goes). Both restored |
 | 08:16 | Gates | `npm test` 510 passed, 1 skipped. Typecheck, lint, web build pass. `verify:formal:web` 10 of 10 |
 | 08:17 | Comment Sicko | No findings, 0 comment lines deleted |
+
+## Review-real workstream
+
+Branch `review-real`, cut from main at 9afcc55. Skill review had only run against the fake agent, and the library path was passed to the agent in the prompt. Nobody had checked that Claude Code or Codex ever loads a skill from that folder. They do not.
+
+### Which skills folders each agent reads
+Measured with `verify-mishu-skill-review/scripts/skill-folders.sh`. It plants probe skills in every candidate folder, starts the real adapter through Mishu's own `Adapter` class, makes `session/new` and reads the `available_commands_update` the adapter sends. That costs no model turn. Evidence: `.work/verify-evidence/skill-review/folders-20261111-200547/seen.jsonl`.
+
+| Folder | Claude Code (claude-agent-acp 0.106.0) | Codex (codex-acp 2.6.0, Codex 0.166) |
+|---|---|---|
+| `~/.claude/skills` (user, or `$CLAUDE_CONFIG_DIR/skills`) | read | not read |
+| `<cwd>/.claude/skills` (project) | read | not read |
+| `~/.agents/skills` (user) | not read | read |
+| `$CODEX_HOME/skills` (user, `~/.codex/skills`) | not read | read (the source calls it deprecated) |
+| `<cwd>/.agents/skills` (project) | not read | read |
+| `<cwd>/.codex/skills` (project) | not read | read |
+| a symlink to a skill folder in the user folder | read (`~/.claude/skills`) | read (`~/.agents/skills`) |
+
+Sources read this session. Claude Code docs, https://code.claude.com/docs/en/skills: personal `~/.claude/skills/`, project `.claude/skills/`, nested, `--add-dir`, plugin. claude-agent-acp 0.106.0 `dist/v1/acp-agent.js` passes `settingSources: ["user", "project", "local"]` to the SDK and `dist/paths.js` takes `CLAUDE_CONFIG_DIR` before `~/.claude`. Codex docs, https://developers.openai.com/codex/skills (redirects to https://learn.chatgpt.com/docs/build-skills): `.agents/skills` from the cwd up to the repo root, `$HOME/.agents/skills`, `/etc/codex/skills`, symlinked skill folders are followed. Codex source, `codex-rs/ext/skills/src/host_roots.rs` in https://github.com/openai/codex: the user layer adds `$CODEX_HOME/skills` ("deprecated user skills location") and `$HOME/.agents/skills`, the project layer adds `<project>/.codex/skills`, and `repo_agents_skill_roots` adds `.agents/skills` for each directory between the project root and the cwd. The experiment agrees with all of it. The two agents share no folder.
+
+### Decisions
+| # | Decision | Why | Alternative |
+|---|---|---|---|
+| RR1 | The library stays one folder (`<data>/skills`). Each library skill is linked into `settings.publishTo`, by default `<CLAUDE_CONFIG_DIR or ~/.claude>/skills` and `~/.agents/skills`, with one symlink per skill. | A skill a review writes for one agent must be one that agent loads in its next session, and no folder is read by both. One library keeps one Skills page, one provenance file, and a skill Claude's review writes also reaches Codex. | A library per agent: the tracker, the judge, the Skills page and the provenance file would all need an agent key. A copy into each folder: the copies drift when a review patches the library. |
+| RR2 | Prior art, read this session: https://github.com/AtAFork/skills-sync keeps `~/.agents/skills` as the source and puts one symlink per skill in `~/.claude/skills`. Its README says a real directory with the same name is reported as a conflict and never overwritten. Mishu borrows both: one link per skill, and an occupied name is left alone. Also searched: agentsync (https://github.com/x0c/agentsync, its README names no conflict or stale-link rule), capsync (https://github.com/pixincreate/capsync) and the symlink-both-folders recipe at https://nibzard.com/unified-skills. | The user's own skills live in the same folders. A directory-level link would hide them or be hidden by them. | Symlinking `~/.claude/skills` itself: replaces the user's folder. |
+| RR3 | `publish` (`plugins/skill-review/src/publish.ts`) is idempotent. A missing link is made. A link to our library skill stays. A real folder, or a link elsewhere, under the same name is left alone and listed as `occupied`. A link of ours whose skill left the library is removed, and nothing else is. A folder that cannot be written is reported through `onProblem` and the other folders are still served. It runs on start, on a settings update and after every review. | Converging to the same state after any crash or repeat. | Run only after a review: a changed `publishTo` would never take effect. |
+| RR4 | `SkillRow.blockedIn` lists the folders where a skill of the user blocks the link. The Skills table prints "Not loaded from <folder>: a skill of yours has this name." and Settings lists the folders under "Loaded by agents from". | Without it a skill the agent never loads looks saved. | Log only. |
+| RR5 | `publishTo` defaults come from `HOME` and `CLAUDE_CONFIG_DIR` of the server env (`agentHomes`). Test rigs and every verify run except `--real` set them to scratch folders. The stored `settings.json` wins over the default, so an older file without the field gets the defaults. | A test or a fake run must never link into the user's real home. | A `MISHU_SKILL_REVIEW_*` knob. |
+| RR6 | The real run (`real-review.sh claude|codex`) replaces the review prompt with one that names the skill, its text and a random codeword. Everything else is the real path: the tool-call threshold, `sessions.prompt` for inline, `session/fork` for the background run, the library judge and the links. | A default review may rightly decide nothing is worth saving, so a run with the default prompt cannot prove the write. The default prompt is covered by the fake agent. | Several attempts with the default prompt: spends quota with no guarantee. |
+| RR7 | The real run is four turns per agent: a work turn, the inline review, a new session that must answer with the codeword stored in the inline skill, and the fork review of that session. The pickup of the fork skill is shown with `available_commands_update` of a new session, which costs no turn. | Fits the limit of 4 Claude and 4 Codex turns and still shows both review styles and a new session loading a written skill. | Five turns. |
+| RR8 | `MISHU_REAL_REVIEW=1` gates it. `launch.sh --real` and `real-review.sh claude|codex` exit 2 without it. Only `fake` runs without it, as a rehearsal. `launch.sh --real` sets `CODEX_CONFIG` to `gpt-6-luna` at low effort unless it is set. | CI and `npm test` never spend quota, the same as `MISHU_REAL_CODEX=1`. | An env var read by vitest. |
+| RR9 | A real run links into the user's real `~/.claude/skills` and `~/.agents/skills`, and `real-review.sh` removes its own links on exit (a trap) before `cleanup.sh` deletes the scratch library. | Links to a deleted library would dangle in the user's folders. | A scratch HOME: it hides the agents' login. |
+
+### Log
+| Time | Unit | Result |
+|---|---|---|
+| 20:05 | `skill-folders.sh all` | Claude lists user, project and symlinked user skills. Codex lists `~/.agents`, `$CODEX_HOME`, project `.agents`, project `.codex` and the symlink. Probes removed afterwards |
+| 20:08 | Tests | `publish.test.ts` 8 tests, 2 review tests for the links and the occupied name, 1 web test. Hand breaks: stale removal off (red), occupied entry replaced (red, 2 tests), no publish after a review (red, 2 tests), `blockedIn` ignored (red). All restored |
+| 20:11 | Rehearsal | `real-review.sh fake` 10 PASS, 0 FAIL |
+| 20:12 | Real Claude, 4 turns | 13 PASS, 0 FAIL. Inline review saved `mishu-rr-claude-inline-*`, the review row is in the same session. A new session answered `zq2006214278`, the codeword only the skill file holds, after a `Load skill` tool call. The fork review saved the second skill and left no row in the session. A third session listed it. Evidence `.work/verify-evidence/skill-review/20261111-201141/` |
+| 20:16 | Real Codex, 4 turns | 13 PASS, 0 FAIL, same checks. Evidence `.work/verify-evidence/skill-review/20261111-201222/`. While it ran, this agent's own Claude Code session listed `mishu-rr-codex-inline-*` in its skill list: a link made in `~/.claude/skills` is live in an open Claude Code session |
+| 20:17 | After both runs | no `mishu-rr-*` entry left in `~/.claude/skills`, `~/.agents/skills` or `~/.codex/skills` |
+| 20:20 | verify-mishu-skill-review | `basic` 26 PASS, `fork` 9 PASS, `fallback` 2 PASS. The doctor checks `publishTo`, `basic` checks the links and the blocked name |
+| | Not verified | The default review prompt with a real agent (RR6). A skill whose folder name already exists as the user's own in `~/.agents/skills` with a real Codex. Opencode and the DeepSeek harness: their skills folders were not measured, they fall back to the library only |
