@@ -17,6 +17,7 @@ import { useSlot } from '../state/useSlot.ts'
 import { Conversation } from './Conversation.tsx'
 import { MainHeader } from './MainHeader.tsx'
 import { NewSession } from './NewSession.tsx'
+import { PluginsPage } from './PluginsPage.tsx'
 import { Rail } from './Rail.tsx'
 import { SearchPalette } from './SearchPalette.tsx'
 import { SettingsDialog } from './settings/SettingsDialog.tsx'
@@ -24,6 +25,7 @@ import { skillsPageId } from './settings/sections.ts'
 import { Sidebar } from './Sidebar.tsx'
 import { SidePanel } from './SidePanel.tsx'
 import type { TranscriptJump } from './Transcript.tsx'
+import { TerminalPanel } from './TerminalPanel.tsx'
 import { BUILTIN_PANEL_TABS, WidgetSlot } from './slots.tsx'
 import type { ChildLink } from './ToolRow.tsx'
 import styles from './App.module.css'
@@ -35,17 +37,19 @@ export function App({ api }: { api: Api }) {
   const { sessions, loaded, error, refresh } = useSessions(api)
   const now = useNow(1000)
   const widgets = useSlot(api, 'sessions.widget', NO_ENTRIES)
-  const { route, settings, select, startNew, openSettings, closeSettings } = useRoute()
+  const { route, settings, select, startNew, openPlugins, openSettings, closeSettings } = useRoute()
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [panelOpen, setPanelOpen] = useState(true)
   const [searchOpen, setSearchOpen] = useState(false)
   const [jump, setJump] = useState<(TranscriptJump & { readonly sessionId: string }) | null>(null)
+  const [terminalOpen, setTerminalOpen] = useState(false)
   const [panelTab, setPanelTab] = useState('core/shells')
   const panelTabs = useSlot(api, 'panel.tab', BUILTIN_PANEL_TABS)
   const childrenSlot = useSlot(api, 'sessions.children', NO_ENTRIES)
   const opensOnChip = childrenSlot[0]?.payload['opens']
   const settingsSections = useSlot(api, 'settings.section', NO_ENTRIES)
 
+  const pluginsOpen = route.kind === 'plugins'
   const creating = route.kind === 'new' || (route.kind === 'none' && loaded && sessions.length === 0)
   const selected: SessionView | null = creating
     ? null
@@ -107,9 +111,9 @@ export function App({ api }: { api: Api }) {
     return child === undefined ? undefined : { id: child.id, title: child.title, agent: child.agent }
   }, [links, sessions])
 
-  const send = useCallback(async (text: string) => {
+  const send = useCallback(async (text: string, images?: readonly string[]) => {
     if (selectedId === null) return
-    await api.prompt(selectedId, text)
+    await api.prompt(selectedId, text, images)
     await refresh()
   }, [api, refresh, selectedId])
   const stop = useCallback(() => {
@@ -124,8 +128,8 @@ export function App({ api }: { api: Api }) {
   return (
     <ApiProvider api={api}>
       <SkillsPageProvider page={skillsPageId(settingsSections)}>
-        <div className={cx(styles['app'], !sidebarOpen && styles['noSidebar'], !(panelOpen && selected !== null) && styles['noPanel'])}>
-          <Rail theme={theme} onCycleTheme={cycleTheme} settingsOpen={settings !== null} onOpenSettings={openSettings} searchOpen={searchOpen} onOpenSearch={() => { setSearchOpen(true) }} />
+        <div className={cx(styles['app'], !sidebarOpen && styles['noSidebar'], !(panelOpen && selected !== null && !pluginsOpen) && styles['noPanel'])}>
+          <Rail theme={theme} onCycleTheme={cycleTheme} settingsOpen={settings !== null} onOpenSettings={openSettings} searchOpen={searchOpen} onOpenSearch={() => { setSearchOpen(true) }} pluginsOpen={pluginsOpen} onOpenPlugins={openPlugins} terminalOpen={terminalOpen} onToggleTerminal={() => { setTerminalOpen(!terminalOpen) }} />
           <Sidebar
             sessions={sessions}
             error={error}
@@ -139,6 +143,7 @@ export function App({ api }: { api: Api }) {
             onCollapse={() => { setSidebarOpen(false) }}
           />
           <main className={styles['main']}>
+            {pluginsOpen ? <PluginsPage /> : <>
             <MainHeader
               session={selected}
               parent={selected === null ? null : parentOf(selected, sessions)}
@@ -169,8 +174,10 @@ export function App({ api }: { api: Api }) {
                 jump={jump?.sessionId === selected.id ? jump : undefined}
               />
             )}
+            {terminalOpen && selected !== null && <TerminalPanel sessionId={selected.id} onHide={() => { setTerminalOpen(false) }} />}
+            </>}
           </main>
-          {panelOpen && selected !== null && (
+          {panelOpen && selected !== null && !pluginsOpen && (
             <SidePanel
               tabs={panelTabs}
               activeTab={panelTab}

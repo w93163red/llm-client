@@ -1,0 +1,15 @@
+{
+  "name": "@mishu/terminal",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@lydell/node-pty": "1.2.0-beta.18",
+    "@mishu/acp-runtime": "*",
+    "@mishu/plugin-host": "*",
+    "@mishu/protocol": "*"
+  }
+}

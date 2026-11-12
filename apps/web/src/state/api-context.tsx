@@ -13,3 +13,7 @@ export function useApi(): Api {
   if (api === null) throw new Error('useApi needs an ApiProvider above it')
   return api
 }
+
+export function useMaybeApi(): Api | null {
+  return useContext(ApiContext)
+}

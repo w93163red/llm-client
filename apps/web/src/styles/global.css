@@ -1,3 +1,4 @@
+@import '@xterm/xterm/css/xterm.css';
 *, *::before, *::after { box-sizing: border-box; }
 
 @supports (corner-shape: superellipse(1.5)) {

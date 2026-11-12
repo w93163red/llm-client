@@ -1,7 +1,12 @@
-import { AgentsResponse, ApiError, CommsMessagesResponse, CommsTeamsResponse, SearchResponse, SessionsResponse, SessionView, SlotResponse, TranscriptEvent } from '@mishu/protocol'
+import { AgentsResponse, ApiError, CommsMessagesResponse, CommsTeamsResponse, ImageAttachment, SearchResponse, SessionsResponse, SessionView, SlotResponse, TranscriptEvent } from '@mishu/protocol'
+import { createHttpPluginsApi } from './plugins.ts'
+import type { PluginsApi } from './plugins.ts'
 import { createHttpSkillReviewApi } from './skill-review.ts'
+import { createHttpTerminalApi } from './terminal.ts'
+import type { TerminalApi } from './terminal.ts'
+import { parseJson } from './transport.ts'
 import type { SkillReviewApi } from './skill-review.ts'
-import type { AgentInfo, ApiErrorCode, CommsMessage, CreateSessionRequest, PermissionAnswerRequest, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
+import type { AgentId, AgentInfo, ApiErrorCode, CommsMessage, CreateSessionRequest, PermissionAnswerRequest, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
 
 export interface EventStreamHandlers {
   onEvent(event: TranscriptEvent): void
@@ -12,9 +17,12 @@ export interface EventStreamHandlers {
 
 export interface Api {
   listAgents(): Promise<AgentInfo[]>
+  installAgent(id: AgentId): Promise<AgentInfo[]>
   listSessions(): Promise<SessionView[]>
   createSession(request: CreateSessionRequest): Promise<SessionView>
-  prompt(sessionId: string, text: string): Promise<void>
+  prompt(sessionId: string, text: string, images?: readonly string[]): Promise<void>
+  uploadImage(image: Blob): Promise<ImageAttachment>
+  imageUrl(imageId: string): string
   cancel(sessionId: string): Promise<void>
   answerPermission(sessionId: string, answer: PermissionAnswerRequest): Promise<void>
   markSeen(sessionId: string): Promise<void>
@@ -23,41 +31,40 @@ export interface Api {
   commsMessages(sessionId: string): Promise<CommsMessage[]>
   search(query: string, signal?: AbortSignal): Promise<SearchResponse>
   skillReview: SkillReviewApi
+  terminals: TerminalApi
+  plugins: PluginsApi
   openEvents(sessionId: string, handlers: EventStreamHandlers): () => void
 }
 
 export class ApiRequestError extends Error {
   readonly status: number
   readonly code: ApiErrorCode | null
+  readonly dependents: readonly string[]
 
-  constructor(message: string, status: number, code: ApiErrorCode | null) {
+  constructor(message: string, status: number, code: ApiErrorCode | null, dependents: readonly string[] = []) {
     super(message)
     this.name = 'ApiRequestError'
     this.status = status
     this.code = code
+    this.dependents = dependents
   }
 }
 
 const JSON_HEADERS = { 'content-type': 'application/json' }
 
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return null
-  }
-}
-
-async function send(path: string, method: 'GET' | 'POST', body?: unknown, signal?: AbortSignal): Promise<unknown> {
-  const response = await fetch(path, {
+async function send(path: string, method: 'GET' | 'POST' | 'DELETE', body?: unknown, signal?: AbortSignal): Promise<unknown> {
+  return read(path, method, await fetch(path, {
     method,
     ...(signal === undefined ? {} : { signal }),
     ...(body === undefined ? {} : { headers: JSON_HEADERS, body: JSON.stringify(body) }),
-  })
+  }))
+}
+
+async function read(path: string, method: string, response: Response): Promise<unknown> {
   const text = await response.text()
   if (!response.ok) {
     const failure = ApiError.safeParse(parseJson(text))
-    if (failure.success) throw new ApiRequestError(failure.data.error.message, response.status, failure.data.error.code)
+    if (failure.success) throw new ApiRequestError(failure.data.error.message, response.status, failure.data.error.code, failure.data.error.dependents)
     throw new ApiRequestError(`${method} ${path} failed with ${String(response.status)}`, response.status, null)
   }
   return text === '' ? null : parseJson(text)
@@ -68,9 +75,13 @@ const sessionPath = (id: string, tail: string) => `/api/sessions/${encodeURIComp
 export function createHttpApi(): Api {
   return {
     listAgents: async () => AgentsResponse.parse(await send('/api/agents', 'GET')).agents,
+    installAgent: async (id) => AgentsResponse.parse(await send(`/api/agents/${encodeURIComponent(id)}/install`, 'POST', {})).agents,
     listSessions: async () => SessionsResponse.parse(await send('/api/sessions', 'GET')).sessions,
     createSession: async (request) => SessionView.parse(await send('/api/sessions', 'POST', request)),
-    prompt: async (id, text) => { await send(sessionPath(id, 'prompt'), 'POST', { text }) },
+    prompt: async (id, text, images = []) => { await send(sessionPath(id, 'prompt'), 'POST', { text, ...(images.length > 0 ? { images } : {}) }) },
+    uploadImage: async (image) =>
+      ImageAttachment.parse(await read('/api/attachments', 'POST', await fetch('/api/attachments', { method: 'POST', headers: { 'content-type': image.type }, body: image }))),
+    imageUrl: (id) => `/api/attachments/${encodeURIComponent(id)}`,
     cancel: async (id) => { await send(sessionPath(id, 'cancel'), 'POST', {}) },
     answerPermission: async (id, answer) => { await send(sessionPath(id, 'permission'), 'POST', answer) },
     markSeen: async (id) => { await send(sessionPath(id, 'seen'), 'POST', {}) },
@@ -79,6 +90,8 @@ export function createHttpApi(): Api {
     commsMessages: async (id) => CommsMessagesResponse.parse(await send(`/api/comms/messages?session=${encodeURIComponent(id)}`, 'GET')).messages,
     search: async (query, signal) => SearchResponse.parse(await send(`/api/search?q=${encodeURIComponent(query)}`, 'GET', undefined, signal)),
     skillReview: createHttpSkillReviewApi(send),
+    terminals: createHttpTerminalApi(send),
+    plugins: createHttpPluginsApi(send),
     openEvents(id, handlers) {
       const source = new EventSource(sessionPath(id, 'events'))
       source.addEventListener('message', (message: MessageEvent<string>) => {

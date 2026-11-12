@@ -194,10 +194,10 @@ export class Comms {
     return ok(`Message ${queued.id} is ${queued.state} for session ${target.id}. It is delivered, oldest first, when that session is idle.`)
   }
 
-  async listAgents(callerId: string): Promise<ToolOutcome> {
+  listAgents(callerId: string): ToolOutcome {
     const caller = this.#sessions.get(callerId)
     if (!caller) return refused(`unknown calling session ${callerId}`)
-    const agents = (await this.#agents.list()).map(({ id, installed }: AgentInfo) => ({ id, installed }))
+    const agents = this.#agents.list().map(({ id, installed }: AgentInfo) => ({ id, installed }))
     const addressable = this.#sessions
       .list()
       .filter((s) => this.#allow(caller, s) && s.id !== caller.id)

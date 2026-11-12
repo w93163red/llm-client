@@ -1,5 +1,5 @@
 import { constants } from 'node:fs'
-import { appendFile, copyFile, mkdir, readdir, readFile, rename, truncate, writeFile } from 'node:fs/promises'
+import { appendFile, copyFile, mkdir, readdir, readFile, rename, rm, truncate, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { Session, TranscriptEvent } from '@mishu/protocol'
 import type { EventDraft } from '@mishu/protocol'
@@ -149,6 +149,16 @@ export class SessionStore {
     this.#enqueue(async () => {
       await writeFile(`${path}.tmp`, JSON.stringify(session, null, 2))
       await rename(`${path}.tmp`, path)
+    })
+  }
+
+  delete(id: string): void {
+    if (!this.#entries.delete(id)) return
+    this.#enqueue(async () => {
+      await rm(join(this.#dir, `${id}.json`), { force: true })
+      await rm(this.#eventsPath(id), { force: true })
+      const backups = (await readdir(this.#dir)).filter((name) => name.startsWith(`${id}.events.jsonl.corrupt-`))
+      await Promise.all(backups.map((name) => rm(join(this.#dir, name), { force: true })))
     })
   }
 

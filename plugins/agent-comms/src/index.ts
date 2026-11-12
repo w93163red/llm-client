@@ -25,6 +25,7 @@ export interface AgentCommsOptions {
 
 export function agentComms(options: AgentCommsOptions): BuiltinPlugin {
   return {
+    description: 'Lets agents hand work to each other and send messages, and adds the Tasks and Messages tabs.',
     inject: [SessionsService, AgentsService, McpServersService],
     provides: [AgentCommsService],
     async apply(ctx) {

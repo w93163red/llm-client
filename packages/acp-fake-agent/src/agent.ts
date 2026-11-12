@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { agent, methods, RequestError } from '@agentclientprotocol/sdk'
@@ -17,6 +17,8 @@ export interface FakeAgentOptions {
   readonly reviewSteps?: number
   readonly reviewRefuses?: boolean
   readonly profile?: 'codex'
+  readonly images?: boolean
+  readonly rejectImages?: boolean
 }
 
 const ForkParams = z.object({ sessionId: z.string().min(1), cwd: z.string().min(1) })
@@ -104,6 +106,15 @@ function promptText(blocks: readonly ContentBlock[]): string {
   return blocks.map((block) => (block.type === 'text' ? block.text : '')).join('')
 }
 
+type ImageBlock = Extract<ContentBlock, { type: 'image' }>
+
+const promptImages = (blocks: readonly ContentBlock[]): ImageBlock[] => blocks.filter((block): block is ImageBlock => block.type === 'image')
+
+function describeImage(block: ImageBlock): string {
+  const bytes = Buffer.from(block.data, 'base64')
+  return `${block.mimeType} ${String(bytes.length)} bytes sha256 ${createHash('sha256').update(bytes).digest('hex')}`
+}
+
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     if (signal.aborted) {
@@ -123,7 +134,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
-  const { stateDir, slowChunks = 10, slowChunkMs = 200, fork = false, reviewPlanFile, reviewDelayMs = 0, reviewSteps = 0, reviewRefuses = false, profile } = options
+  const { stateDir, slowChunks = 10, slowChunkMs = 200, fork = false, reviewPlanFile, reviewDelayMs = 0, reviewSteps = 0, reviewRefuses = false, profile, images = true, rejectImages = false } = options
   const codex = profile === 'codex'
   const defaultMode = codex ? CODEX_DEFAULT_MODE : 'default'
 
@@ -134,6 +145,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
   function modeState(session: Stored) {
     return codex ? { modes: { currentModeId: session.mode, availableModes: CODEX_MODES.map((mode) => ({ ...mode })) } } : {}
   }
+  let terminalOutput = false
   const sessions = new Map<string, Live>()
   if (stateDir) mkdirSync(stateDir, { recursive: true })
 
@@ -300,6 +312,20 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     return true
   }
 
+  async function terminalFlow(client: AgentContext, sessionId: string): Promise<void> {
+    const toolCallId = `t-${randomUUID()}`
+    const rawInput = { command: 'ls --color' }
+    const meta = terminalOutput ? { _meta: { terminal_info: { terminal_id: toolCallId } } } : {}
+    await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId, title: 'Run ls', kind: 'execute', status: 'in_progress', rawInput, ...meta }, true)
+    if (!terminalOutput) {
+      await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', rawOutput: 'TERMINAL-MARKER plain' }, true)
+      return
+    }
+    await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, _meta: { terminal_output: { terminal_id: toolCallId, data: '\u001b[32mTERMINAL-MARKER\u001b[0m first\r\n' } } }, true)
+    await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, _meta: { terminal_output: { terminal_id: toolCallId, data: '\u001b[31mred line\u001b[0m\r\n' } } }, true)
+    await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', content: [{ type: 'terminal', terminalId: toolCallId }], _meta: { terminal_exit: { terminal_id: toolCallId, exit_code: 0, signal: null } } }, true)
+  }
+
   async function toolFlow(client: AgentContext, sessionId: string, tool: string, args: Record<string, unknown>, signal: AbortSignal): Promise<StopReason> {
     const url = find(sessionId).mcpUrl
     if (url === undefined) {
@@ -312,6 +338,11 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: result.isError ? 'failed' : 'completed', rawOutput: result.text }, true)
     if (signal.aborted) return 'cancelled'
     await say(client, sessionId, `tool ${tool} ${result.isError ? 'failed' : 'returned'}: ${result.text}`)
+    return 'end_turn'
+  }
+
+  async function echoImages(client: AgentContext, sessionId: string, sent: readonly ImageBlock[]): Promise<StopReason> {
+    await say(client, sessionId, `saw ${String(sent.length)} image${sent.length === 1 ? '' : 's'}: ${sent.map(describeImage).join('; ')}`)
     return 'end_turn'
   }
 
@@ -340,6 +371,11 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
         if (signal.aborted) return 'cancelled'
         await emit(client, sessionId, { sessionUpdate: 'agent_message_chunk', messageId, content: { type: 'text', text: `part ${String(i)} ` } }, true)
       }
+      return 'end_turn'
+    }
+    if (lower.includes('termout')) {
+      await terminalFlow(client, sessionId)
+      await say(client, sessionId, 'terminal done')
       return 'end_turn'
     }
     if (lower.includes('edit')) return editFlow(client, sessionId, signal)
@@ -384,16 +420,19 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
   }
 
   return agent({ name: 'mishu-fake-agent' })
-    .onRequest(methods.agent.initialize, () => ({
-      protocolVersion: 1,
-      agentInfo: { name: 'mishu-fake-agent', version: '0.0.0' },
-      agentCapabilities: {
-        loadSession: true,
-        promptCapabilities: { image: false, audio: false, embeddedContext: false },
-        mcpCapabilities: { http: true, sse: false },
-        ...(fork ? { sessionCapabilities: FORK_CAPABILITY } : {}),
-      },
-    }))
+    .onRequest(methods.agent.initialize, ({ params }) => {
+      terminalOutput = params.clientCapabilities?._meta?.['terminal_output'] === true
+      return {
+        protocolVersion: 1,
+        agentInfo: { name: 'mishu-fake-agent', version: '0.0.0' },
+        agentCapabilities: {
+          loadSession: true,
+          promptCapabilities: { image: images, audio: false, embeddedContext: false },
+          mcpCapabilities: { http: true, sse: false },
+          ...(fork ? { sessionCapabilities: FORK_CAPABILITY } : {}),
+        },
+      }
+    })
     .onRequest(methods.agent.session.new, ({ params }) => {
       const sessionId = `fake-${randomUUID()}`
       const mcpUrl = firstHttpServer(params.mcpServers)
@@ -446,13 +485,18 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     .onRequest(methods.agent.session.prompt, async ({ params, client }) => {
       const session = find(params.sessionId)
       const text = promptText(params.prompt)
+      const sent = promptImages(params.prompt)
+      if (sent.length > 0 && (rejectImages || /\brejectimages?\b/i.test(text))) {
+        throw RequestError.invalidRequest(undefined, 'The current model does not support image input')
+      }
       const turn = new AbortController()
       session.turn = turn
       try {
         const userId = `u-${randomUUID()}`
-        session.updates.push({ sessionUpdate: 'user_message_chunk', messageId: userId, content: { type: 'text', text } })
+        if (text !== '') session.updates.push({ sessionUpdate: 'user_message_chunk', messageId: userId, content: { type: 'text', text } })
+        for (const image of sent) session.updates.push({ sessionUpdate: 'user_message_chunk', messageId: userId, content: codex ? { type: 'text', text: `[@image](data:${image.mimeType};base64,${image.data})` } : image })
         persist(params.sessionId, session)
-        const stopReason = await runPrompt(client, params.sessionId, text, turn.signal)
+        const stopReason = sent.length > 0 ? await echoImages(client, params.sessionId, sent) : await runPrompt(client, params.sessionId, text, turn.signal)
         await emit(client, params.sessionId, { sessionUpdate: 'usage_update', used: 120, size: 200000 }, false)
         return { stopReason }
       } finally {

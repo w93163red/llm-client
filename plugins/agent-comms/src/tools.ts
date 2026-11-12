@@ -62,7 +62,7 @@ export function createCommsServer(comms: Comms, callerId: string): McpServer {
       description: 'List the agents that can be started and the live sessions this session may message.',
       inputSchema: ListInput,
     },
-    async () => result(await comms.listAgents(callerId)),
+    () => result(comms.listAgents(callerId)),
   )
   return server
 }

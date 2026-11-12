@@ -59,6 +59,21 @@ describe('SessionStore', () => {
     expect(second.lastSeq('a')).toBe(4)
   })
 
+  it('forgets a removed session, its events and its files across a restart', async () => {
+    const first = await SessionStore.open({ dir })
+    first.save(session('a'))
+    first.save(session('b'))
+    first.append('a', [{ kind: 'user', id: 'u1', text: 'hi', images: [] }], '2026-11-10T22:42:00.000Z')
+
+    first.delete('a')
+    await first.flush()
+
+    expect(first.get('a')).toBeUndefined()
+    expect(first.events('a')).toEqual([])
+    expect((await SessionStore.open({ dir })).list().map((s) => s.id)).toEqual(['b'])
+    expect((await readdir(join(dir, 'sessions'))).sort()).toEqual(['b.json'])
+  })
+
   it('reloads a tool.start whose rawInput was undefined when it was written', async () => {
     const problems: string[] = []
     const first = await SessionStore.open({ dir })
@@ -320,6 +335,23 @@ describe('SessionStore', () => {
     expect(problems).toEqual([
       `skipped ${path}: not a current session file: started: Invalid input: expected boolean, received undefined; unseen: Invalid input: expected boolean, received undefined; file: Unrecognized keys: "firstMessageSent", "seenAt"`,
     ])
+  })
+
+  it('deletes a session with its event file and the copies saved when lines were damaged', async () => {
+    const sessionsDir = join(dir, 'sessions')
+    const store = await SessionStore.open({ dir })
+    store.save(session('a'))
+    store.save(session('b'))
+    store.append('a', [{ kind: 'title', text: 'one' }], '2026-11-10T22:42:00.000Z')
+    await store.flush()
+    await writeFile(join(sessionsDir, 'a.events.jsonl.corrupt-20261111T000000000Z'), 'x')
+    await writeFile(join(sessionsDir, 'ab.events.jsonl.corrupt-20261111T000000000Z'), 'x')
+
+    store.delete('a')
+    await store.flush()
+
+    expect(store.get('a')).toBeUndefined()
+    expect((await readdir(sessionsDir)).sort()).toEqual(['ab.events.jsonl.corrupt-20261111T000000000Z', 'b.json'])
   })
 
   it('delivers new events to subscribers until they unsubscribe', async () => {

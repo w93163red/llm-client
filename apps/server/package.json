@@ -11,6 +11,11 @@
     "@mishu/agent-comms": "*",
     "@mishu/plugin-host": "*",
     "@mishu/protocol": "*",
-    "@mishu/skill-review": "*"
+    "@mishu/skill-review": "*",
+    "@mishu/terminal": "*",
+    "ws": "8.22.2"
+  },
+  "devDependencies": {
+    "@types/ws": "8.18.2"
   }
 }

@@ -1,4 +1,4 @@
-import type { PermissionOptionKind, ToolContent, ToolKind, ToolStatus, TranscriptEvent, TurnOutcome, UserOrigin } from '@mishu/protocol'
+import type { ImageAttachment, PermissionOptionKind, TerminalExit, ToolContent, ToolKind, ToolStatus, ToolTerminal, TranscriptEvent, TurnOutcome, UserOrigin } from '@mishu/protocol'
 
 export interface UserBlock {
   readonly type: 'user'
@@ -6,6 +6,7 @@ export interface UserBlock {
   readonly text: string
   readonly at: string
   readonly origin?: UserOrigin
+  readonly images?: readonly ImageAttachment[]
 }
 
 export interface AssistantBlock {
@@ -22,6 +23,13 @@ export interface ReasoningBlock {
   readonly streaming: boolean
 }
 
+const MAX_TERMINAL_CHARS = 1_000_000
+
+export interface TerminalOutput {
+  readonly data: string
+  readonly exit: TerminalExit | null
+}
+
 export interface ToolBlock {
   readonly type: 'tool'
   readonly toolCallId: string
@@ -31,6 +39,7 @@ export interface ToolBlock {
   readonly rawInput: unknown
   readonly content: readonly ToolContent[]
   readonly output: string
+  readonly terminal: TerminalOutput | null
   readonly durationMs: number | null
   readonly startedAt: string
 }
@@ -129,6 +138,11 @@ function markFailedTurn(blocks: readonly Block[], outcome: TurnOutcome): readonl
   return [...blocks.slice(0, -1), { ...last, endedTurn: true }]
 }
 
+function withTerminal(previous: TerminalOutput | null, update: ToolTerminal): TerminalOutput {
+  const data = `${previous?.data ?? ''}${update.data ?? ''}`
+  return { data: data.length > MAX_TERMINAL_CHARS ? data.slice(data.length - MAX_TERMINAL_CHARS) : data, exit: update.exit ?? previous?.exit ?? null }
+}
+
 function emptyTool(toolCallId: string, startedAt: string): ToolBlock {
   return {
     type: 'tool',
@@ -139,6 +153,7 @@ function emptyTool(toolCallId: string, startedAt: string): ToolBlock {
     rawInput: null,
     content: [],
     output: '',
+    terminal: null,
     durationMs: null,
     startedAt,
   }
@@ -155,7 +170,7 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
   const { blocks } = state
   switch (event.kind) {
     case 'user':
-      return { ...state, blocks: [...blocks, { type: 'user', id: event.id, text: event.text, at: event.ts, ...(event.origin ? { origin: event.origin } : {}) }] }
+      return { ...state, blocks: [...blocks, { type: 'user', id: event.id, text: event.text, at: event.ts, ...(event.origin ? { origin: event.origin } : {}), ...(event.images.length > 0 ? { images: event.images } : {}) }] }
     case 'assistant.delta':
       return { ...state, blocks: appendDelta(blocks, 'assistant', event.messageId, event.text) }
     case 'reasoning.delta':
@@ -184,6 +199,7 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
           status: event.status,
           content: event.content.length > 0 ? event.content : tool.content,
           output: event.output ?? tool.output,
+          terminal: event.terminal === undefined ? tool.terminal : withTerminal(tool.terminal, event.terminal),
         })),
       }
     case 'tool.end':

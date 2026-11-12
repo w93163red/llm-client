@@ -35,18 +35,18 @@ TLC comes from `scripts/verify/formal/tlc.sh` (tla2tools 1.7.4 pinned by sha256,
 
 ## Coverage record
 
-Sync commit: `754a38e`. The model and the fuzz harness were checked against the code at this commit. Run `git diff <sync>..HEAD -- apps/shell/main.go apps/shell/app.go apps/shell/internal apps/server/src/main.ts apps/server/src/server.ts apps/server/src/data-dir-lock.ts`. If it shows changes to the functions below, recheck each changed function against its actions, update the model, rerun, and only then move the sync commit forward. For drift built up across many commits, use the pstack `/maintain-formal-verification-skill` skill.
+Sync commit: `57b2234`. The model and the fuzz harness were checked against the code at this commit. Run `git diff <sync>..HEAD -- apps/shell/main.go apps/shell/app.go apps/shell/shellui.go apps/shell/startfailure.go apps/shell/internal apps/server/src/main.ts apps/server/src/server.ts apps/server/src/data-dir-lock.ts`. If it shows changes to the functions below, recheck each changed function against its actions, update the model, rerun, and only then move the sync commit forward. For drift built up across many commits, use the pstack `/maintain-formal-verification-skill` skill.
 
 | Model action | Code |
 |---|---|
 | `ShellAcquiresLock`, `ShellRefused` | `main.go` `startFront` (`lock.Acquire` then `f.sup.Start`), `run` (exit 3 on `lock.ErrHeld`); `internal/lock/lock.go` `Acquire` |
-| `ShellQuits` | `main.go` `run` signal wait, `app.go` `runWindow` quit paths, `main.go` `shutdown` up to `f.sup.Stop()` calling `s.cancel()` |
+| `ShellQuits` | `main.go` `run` signal wait (headless); in window mode `app.go` `runWindow` hands the signal to `quitGate.Force` and `OnShutdown` to `f.shutdown`, and `shellui.go` `quitGate.ShouldQuit` lets a quit through when forced, when `f.serverURL()` has no server (`errNoServer`) or when no session is busy; then `main.go` `shutdown` up to `f.sup.Stop()` calling `s.cancel()` |
 | `ShellReleasesLock` | `main.go` `shutdown`: `<-s.done` returned, `os.Remove(stateFile)`, `f.lock.Release()`; `lock.go` `Release` |
 | `ShellKilled` | SIGKILL of the shell: kernel drops the flock and closes the `parentLifeWrite` pipe ends |
 | `LoopChecksCtx`, `AfterRunChecksCtx`, `RestartDelayOver`, `DelayCancelled`, `UnsetCurrent` | `internal/supervisor/supervisor.go` `loop` |
 | `CrashCounted` | `loop`, the `else` branch: `s.restarts++` and the `server exited, restarting` log, reset of the `refusalStreak` run |
 | `RefusalWaits`, `BackoffOver`, `BackoffCancelled` | `loop`, the `errors.Is(err, ErrDataDirLocked)` branch: `refusalStreak.next` returns the backoff or the give-up error, the first refusal logs `waiting for the previous server to release the data dir`, then the `select` on `time.After(delay)` |
-| `ShellSeesFailure` | `main.go` `run` (headless `select` on `f.sup.GaveUp()`) and `finish`, `app.go` `runWindow` (the `Mishu could not start` dialog): the shell shuts down and exits 1 |
+| `ShellSeesFailure` | `main.go` `run` (headless `select` on `f.sup.GaveUp()`) and `finish`; in window mode `startfailure.go` `announceStartFailure` waits on `f.sup.GaveUp()` and shows the `Mishu could not start` dialog, whose Quit button calls `quitGate.Force` (`shellui.go`), started by `go announceStartFailure(...)` in `app.go` `runWindow`: the shell shuts down and exits 1 |
 | `StartNode` | `runOnce`: `freePort`, `os.Pipe`, `cmd.Start` with `Setpgid` and `ExtraFiles`, the `cmd.Wait` and `waitReady` goroutines |
 | `ExitedBeforeReady`, `SawReady`, `NotReadyTerminates` | `runOnce` first `select`; `ExitedBeforeReady` returns `ErrDataDirLocked` when `exitCode(waitErr) == ExitDataDirLocked`, which is what `NodeRefused` leaves behind |
 | `SetCurrent` | `runOnce` `s.set(&Instance{...})`, read by the proxy `Target` in `main.go` `startFront` |
@@ -78,7 +78,7 @@ The lock is held by a node in state `locked`, `ready` or `closing`, so it is rel
 | `no-restart` | `loop` returns after the first crash | `RestartAfterDeath` |
 | `locked-exit-counted-as-crash` | `runOnce` returns the generic exit error for exit code 3, so `loop` counts a restart and logs a crash | `RefusalsAreNotCrashes` |
 | `wait-unbounded` | `refusalStreak.next` never returns the give-up error | `WaitIsBounded` |
-| `give-up-silent` | `run` and `runWindow` ignore `sup.GaveUp()` | `GiveUpIsSurfaced` |
+| `give-up-silent` | `run` ignores `sup.GaveUp()` and `runWindow` does not start `announceStartFailure` | `GiveUpIsSurfaced` |
 | `backoff-never-ends` | `loop` waits on a backoff timer that never fires | `RetryAfterRefusal` |
 | `done-never-closed` | `Start` drops `defer close(s.done)` | `QuitFinishes` |
 
@@ -90,7 +90,7 @@ When you change a covered function on purpose, change the matching action, then 
 - A1: after `killGroup(pgid, SIGKILL)` returns, the Node group is dead. The code waits `TermGrace` (3 s) and then returns whether or not `exited` closed; the model does not cover a process that survives SIGKILL for 3 s (a hung disk read).
 - Weak fairness on every code step and on Node startup and close. Crashes, readiness timeouts, quits and kills are never forced.
 - Ports are not modeled: `freePort` closes its listener before Node binds, and `waitReady` does not check that the answer came from its own child.
-- Not covered: ACP agent processes that Node starts in their own process groups, the Wails window and tray, `sessions.Busy` and the quit dialog, `writeState`.
+- Not covered: ACP agent processes that Node starts in their own process groups, the Wails window, its visibility and full screen state (`mainwindow.go`, `verify.go`), the tray, `sessions.Busy` and the quit dialog text, `writeState`. The `quitGate` and `announceStartFailure` paths that the table names are covered only as far as they reach `f.shutdown` and `f.sup.Stop()`.
 
 ## Data-dir proof on the real binary
 

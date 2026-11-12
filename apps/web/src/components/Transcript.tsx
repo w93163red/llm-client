@@ -7,6 +7,7 @@ import type { TimelineBlock } from '../conversation/reviews.ts'
 import type { ReviewLogEntry } from '../api/skill-review.ts'
 import { formatClock } from '../lib/format.ts'
 import { cx } from '../lib/cx.ts'
+import { ImageStrip } from './ImageStrip.tsx'
 import { Markdown } from './Markdown.tsx'
 import { PlanRow } from './PlanRow.tsx'
 import { ReasoningRow } from './ReasoningRow.tsx'
@@ -122,7 +123,8 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, o
           if (block.type === 'user') {
             return (
               <div key={block.id} className={styles['turn']} data-anchor={`user:${block.id}`}>
-                <div className={styles['bubble']} data-testid="user-bubble">{block.text}</div>
+                {block.images !== undefined && <ImageStrip images={block.images} />}
+                {(block.text !== '' || block.images === undefined) && <div className={styles['bubble']} data-testid="user-bubble">{block.text}</div>}
                 <div className={styles['meta']}>{formatClock(block.at)}</div>
               </div>
             )

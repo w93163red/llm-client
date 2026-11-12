@@ -1,0 +1,23 @@
+.wrap { display: inline-flex; }
+.over { outline: 2px dashed var(--info); outline-offset: -4px; }
+.overlay {
+  position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: var(--r-panel);
+  background: var(--bg-mask); color: var(--label-primary); font-size: 13px; pointer-events: none;
+}
+.overlay svg { width: 18px; height: 18px; }
+.tray { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 18px; }
+.item { position: relative; display: inline-flex; }
+.failed img { opacity: .35; }
+.failed button:first-child { border-color: var(--error); }
+.busy {
+  position: absolute; inset: 0; display: grid; place-items: center; border-radius: var(--r-lg); background: var(--bg-mask); pointer-events: none;
+}
+.busy::after { content: ''; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--label-dimmed); border-top-color: var(--info); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.remove {
+  position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--elevated-fill); color: var(--label-secondary); border: 1px solid var(--border-l3); box-shadow: var(--elev-soft);
+}
+.remove svg { width: 12px; height: 12px; }
+.remove:hover { color: var(--label-primary); }
+.notice { margin: 0 18px; font-size: 12px; color: var(--error); }

@@ -1,0 +1,24 @@
+# Mishu package verification map
+
+The maintained source for what a recipient of the DMG gets. Read this index, then the feature file for the change.
+
+## Baseline preconditions
+
+- `npm run package` builds on this Mac (Go, Xcode tools, network for the Node download on the first build).
+- A run started with `$S/package.sh all`, or `build.sh`, `install.sh` and `launch.sh` by hand, then `doctor.sh` all `ok`.
+
+## Driving conventions
+
+- `S=.claude/skills/verify-mishu-package/scripts`. Run state is `.scratch/verify-package/current.env`.
+- Scratch lives in `~/Library/Caches/mishu-verify-package/<timestamp>`, outside any checkout.
+- The app is always launched with a scratch HOME and a PATH without node, npm, claude or codex.
+
+## Feature entry contract
+
+Each feature file starts with an H1 title and one paragraph describing the user-visible behavior. It then uses exactly four H2 sections in this order: `Sub-features`, `How to get to it (user POV)`, `Driving it with the scripts`, `Gotchas`.
+
+## Features
+
+- [Bundle](./bundle.md) covers the self-contained app: Node, server and web inside, data in Application Support, relocation, no repo path.
+- [Signing](./signing.md) covers ad-hoc signing inside out, the expected Gatekeeper rejection and the opt-in notarize path.
+- [Agent install](./agent-install.md) covers first-use adapter install, progress and errors in the picker, and the fake agent for tests.

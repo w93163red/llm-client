@@ -3,12 +3,13 @@ import type { ChildProcess } from 'node:child_process'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import { Readable, Writable } from 'node:stream'
 import { afterEach, describe, expect, it } from 'vitest'
 import { client, methods, ndJsonStream } from '@agentclientprotocol/sdk'
-import type { ClientConnection, McpServer as AcpMcpServer, PermissionOptionKind, SessionUpdate, StopReason } from '@agentclientprotocol/sdk'
+import type { ClientCapabilities, ClientConnection, McpServer as AcpMcpServer, PermissionOptionKind, SessionUpdate, StopReason } from '@agentclientprotocol/sdk'
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server'
 import { FAKE_AGENT_ENTRY } from '@mishu/acp-fake-agent'
 import { z } from 'zod'
@@ -19,7 +20,7 @@ interface Harness {
   readonly offered: string[]
   answer: PermissionOptionKind
   prompt(sessionId: string, text: string): Promise<StopReason>
-  newSession(mcpUrl?: string): Promise<string>
+  newSession(mcpUrl?: string, clientCapabilities?: ClientCapabilities): Promise<string>
 }
 
 const children: ChildProcess[] = []
@@ -60,8 +61,8 @@ function start(dir?: string, extraEnv: NodeJS.ProcessEnv = {}): Harness {
       })
       return response.stopReason
     },
-    async newSession(mcpUrl) {
-      await harness.connection.agent.request(methods.agent.initialize, { protocolVersion: 1 })
+    async newSession(mcpUrl, clientCapabilities) {
+      await harness.connection.agent.request(methods.agent.initialize, { protocolVersion: 1, ...(clientCapabilities ? { clientCapabilities } : {}) })
       const mcpServers: AcpMcpServer[] = mcpUrl === undefined ? [] : [{ type: 'http', name: 'tools', url: mcpUrl, headers: [] }]
       const created = await harness.connection.agent.request(methods.agent.session.new, { cwd: '/work', mcpServers })
       return created.sessionId
@@ -116,6 +117,32 @@ describe('fake agent', () => {
 
     expect(h.updates.filter((u) => u.sessionUpdate === 'tool_call_update').map((u) => u.status)).toEqual(['failed'])
     expect(stop).toBe('end_turn')
+  })
+
+  it('streams a display terminal inside a tool call when the client advertised _meta.terminal_output', async () => {
+    const h = start()
+    const id = await h.newSession(undefined, { _meta: { terminal_output: true } })
+
+    await h.prompt(id, 'termout')
+
+    const tools = h.updates.filter((u) => u.sessionUpdate === 'tool_call' || u.sessionUpdate === 'tool_call_update')
+    const call = tools[0]
+    expect(call).toMatchObject({ sessionUpdate: 'tool_call', kind: 'execute', _meta: { terminal_info: { terminal_id: call?.toolCallId } } })
+    expect(tools.flatMap((u) => (u._meta?.['terminal_output'] as { data: string } | undefined)?.data ?? [])).toEqual([
+      '\u001b[32mTERMINAL-MARKER\u001b[0m first\r\n',
+      '\u001b[31mred line\u001b[0m\r\n',
+    ])
+    expect(tools.at(-1)).toMatchObject({ status: 'completed', _meta: { terminal_exit: { exit_code: 0, signal: null } } })
+  })
+
+  it('falls back to plain tool output when the client did not advertise _meta.terminal_output', async () => {
+    const h = start()
+    const id = await h.newSession()
+
+    await h.prompt(id, 'termout')
+
+    expect(h.updates.filter((u) => u.sessionUpdate === 'tool_call_update').at(-1)).toMatchObject({ status: 'completed', rawOutput: 'TERMINAL-MARKER plain' })
+    expect(h.updates.some((u) => u._meta?.['terminal_info'] !== undefined)).toBe(false)
   })
 
   it('starts a background shell as an execute tool call with run_in_background set', async () => {
@@ -313,5 +340,50 @@ describe('fake agent', () => {
 
       expect(textOf(h.updates, 'agent_message_chunk')).toBe('no MCP server was injected, cannot call shout')
     })
+  })
+})
+
+describe('fake agent images', () => {
+  const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
+  const block = { type: 'image' as const, mimeType: 'image/png', data: png.toString('base64') }
+  const send = (h: Harness, sessionId: string, text: string) =>
+    h.connection.agent.request(methods.agent.session.prompt, { sessionId, prompt: [{ type: 'text', text }, block] })
+
+  it('advertises the image prompt capability, unless told not to', async () => {
+    for (const [env, image] of [[{}, true], [{ MISHU_FAKE_NO_IMAGES: '1' }, false]] as const) {
+      const h = start(undefined, env)
+      const init = await h.connection.agent.request(methods.agent.initialize, { protocolVersion: 1 })
+      expect(init.agentCapabilities?.promptCapabilities?.image).toBe(image)
+    }
+  })
+
+  it('says the mime type, byte count and sha256 of each image it received', async () => {
+    const h = start()
+    const id = await h.newSession()
+    await send(h, id, 'what is this')
+    const sha = createHash('sha256').update(png).digest('hex')
+    expect(textOf(h.updates, 'agent_message_chunk')).toBe(`saw 1 image: image/png 16 bytes sha256 ${sha}`)
+  })
+
+  it('rejects a prompt with an image when the text asks for it or the agent is set to', async () => {
+    const asked = start()
+    await expect(send(asked, await asked.newSession(), 'rejectimages')).rejects.toThrow('The current model does not support image input')
+    const set = start(undefined, { MISHU_FAKE_REJECT_IMAGES: '1' })
+    await expect(send(set, await set.newSession(), 'hello')).rejects.toThrow('The current model does not support image input')
+  })
+
+  it('replays a sent image as an image block, and in the codex profile as a text link with the data URL', async () => {
+    for (const [env, expected] of [[{}, 'image'], [{ MISHU_FAKE_PROFILE: 'codex' }, 'text']] as const) {
+      const dir = await stateDir()
+      const first = start(dir, env)
+      const id = await first.newSession()
+      await send(first, id, 'look')
+      const second = start(dir, env)
+      await second.connection.agent.request(methods.agent.initialize, { protocolVersion: 1 })
+      await second.connection.agent.request(methods.agent.session.load, { sessionId: id, cwd: '/work', mcpServers: [] })
+      const users = second.updates.flatMap((u) => (u.sessionUpdate === 'user_message_chunk' ? [u.content] : []))
+      expect(users.map((c) => c.type)).toEqual(['text', expected])
+      expect(users[1]).toMatchObject(expected === 'image' ? block : { text: `[@image](data:image/png;base64,${block.data})` })
+    }
   })
 })

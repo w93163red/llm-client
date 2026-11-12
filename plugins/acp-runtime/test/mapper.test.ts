@@ -206,6 +206,47 @@ describe('tools', () => {
   })
 })
 
+describe('display terminals in tool calls', () => {
+  const start: SessionUpdate = {
+    sessionUpdate: 'tool_call',
+    toolCallId: 't1',
+    title: 'ls',
+    kind: 'execute',
+    status: 'in_progress',
+    _meta: { terminal_info: { terminal_id: 't1' } },
+  }
+
+  it('turns terminal_info, terminal_output chunks and terminal_exit into terminal fields on tool.update', () => {
+    const mapper = new UpdateMapper(clock(0, 40))
+    const drafts = run(mapper, [
+      start,
+      { sessionUpdate: 'tool_call_update', toolCallId: 't1', _meta: { terminal_output: { terminal_id: 't1', data: '\u001b[32mok\u001b[0m\r\n' } } },
+      { sessionUpdate: 'tool_call_update', toolCallId: 't1', _meta: { terminal_output: { terminal_id: 't1', data: 'more' } } },
+      {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 't1',
+        status: 'completed',
+        content: [{ type: 'terminal', terminalId: 't1' }],
+        _meta: { terminal_exit: { terminal_id: 't1', exit_code: 2, signal: null } },
+      },
+    ])
+
+    expect(drafts.filter((d) => d.kind === 'tool.update').map((d) => d.terminal)).toEqual([
+      { id: 't1' },
+      { id: 't1', data: '\u001b[32mok\u001b[0m\r\n' },
+      { id: 't1', data: 'more' },
+      { id: 't1', exit: { code: 2, signal: null } },
+    ])
+    expect(drafts.at(-1)).toEqual({ kind: 'tool.end', toolCallId: 't1', ok: true, output: 'ok\r\nmore', fullOutputLength: 17, durationMs: 40 })
+  })
+
+  it('leaves tool updates without terminal meta unchanged', () => {
+    const mapper = new UpdateMapper()
+    const drafts = run(mapper, [{ sessionUpdate: 'tool_call', toolCallId: 't2', title: 'ls', kind: 'execute', status: 'in_progress' }])
+    expect(drafts.map((d) => d.kind)).toEqual(['tool.start'])
+  })
+})
+
 describe('other updates', () => {
   it('maps usage, title, plan and commands', () => {
     const mapper = new UpdateMapper()
@@ -356,5 +397,51 @@ describe('replay of a loaded session', () => {
   it('does not drop anything outside a replay', () => {
     const mapper = new UpdateMapper()
     expect(mapper.map(chunk('m1', 'x'))).toEqual([{ kind: 'assistant.delta', messageId: 'm1', text: 'x' }])
+  })
+})
+
+describe('replay of a user message with images', () => {
+  const none = { messageIds: new Set<string>(), thoughtIds: new Set<string>(), toolCallIds: new Set<string>(), userMessages: 0 }
+  const stored: string[] = []
+  const intake = {
+    store(mimeType: string, base64: string) {
+      stored.push(`${mimeType}:${base64}`)
+      return { id: 'f'.repeat(64), mimeType: 'image/png' as const, bytes: 3 }
+    },
+  }
+  const text = (messageId: string, body: string): SessionUpdate => ({ sessionUpdate: 'user_message_chunk', messageId, content: { type: 'text', text: body } })
+
+  it('turns the text link Codex replays into a reference and keeps the data out of the text', () => {
+    stored.length = 0
+    const mapper = new UpdateMapper(Date.now, intake)
+    mapper.startReplay(none)
+    const drafts = [...run(mapper, [text('u1', 'what is this'), text('u1', '[@image](data:image/png;base64,AAEC)')]), ...mapper.endReplay()]
+    expect(drafts).toEqual([{ kind: 'user', id: 'u1', text: 'what is this', images: [{ id: 'f'.repeat(64), mimeType: 'image/png', bytes: 3 }] }])
+    expect(stored).toEqual(['image/png:AAEC'])
+  })
+
+  it('reads the image block Claude replays', () => {
+    stored.length = 0
+    const mapper = new UpdateMapper(Date.now, intake)
+    mapper.startReplay(none)
+    const image: SessionUpdate = { sessionUpdate: 'user_message_chunk', messageId: 'u1', content: { type: 'image', mimeType: 'image/png', data: 'AAEC' } }
+    const drafts = [...run(mapper, [image]), ...mapper.endReplay()]
+    expect(drafts).toEqual([{ kind: 'user', id: 'u1', text: '', images: [{ id: 'f'.repeat(64), mimeType: 'image/png', bytes: 3 }] }])
+  })
+
+  it('does not decode an image of a message the transcript already holds', () => {
+    stored.length = 0
+    const mapper = new UpdateMapper(Date.now, intake)
+    mapper.startReplay({ ...none, userMessages: 1 })
+    const drafts = [...run(mapper, [text('u1', 'what is this'), text('u1', '[@image](data:image/png;base64,AAEC)')]), ...mapper.endReplay()]
+    expect(drafts).toEqual([])
+    expect(stored).toEqual([])
+  })
+
+  it('leaves an ordinary link in the text', () => {
+    const mapper = new UpdateMapper(Date.now, intake)
+    mapper.startReplay(none)
+    const drafts = [...run(mapper, [text('u1', 'see [@image](https://example.com/a.png)')]), ...mapper.endReplay()]
+    expect(drafts).toEqual([{ kind: 'user', id: 'u1', text: 'see [@image](https://example.com/a.png)', images: [] }])
   })
 })

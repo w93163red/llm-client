@@ -2,8 +2,10 @@ package proxy
 
 import (
 	"bufio"
+	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -187,5 +189,106 @@ func TestPageLoadsAreLoggedWithTheirEngine(t *testing.T) {
 		"level=INFO msg=\"page request\" path=/ webkit=false\n"
 	if logged.String() != want {
 		t.Fatalf("log = %q, want %q", logged.String(), want)
+	}
+}
+
+func upgradeServer(t *testing.T, seen chan<- http.Header) http.Handler {
+	t.Helper()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen <- r.Header.Clone()
+		conn, rw, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer conn.Close()
+		_, _ = rw.WriteString("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n")
+		_ = rw.Flush()
+		buf := make([]byte, 64)
+		n, _ := rw.Read(buf)
+		_, _ = rw.Write(append([]byte("echo:"), buf[:n]...))
+		_ = rw.Flush()
+	})
+}
+
+func upgradeRequest(t *testing.T, frontURL, cookie, origin string) (*bufio.Reader, net.Conn, string) {
+	t.Helper()
+	u, err := url.Parse(frontURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := net.DialTimeout("tcp", u.Host, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	req := fmt.Sprintf("GET /api/terminals/t1/connect?ticket=x HTTP/1.1\r\nHost: %s\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nCookie: %s=%s\r\n", u.Host, CookieName, cookie)
+	if origin != "" {
+		req += "Origin: " + origin + "\r\n"
+	}
+	if _, err := conn.Write([]byte(req + "\r\n")); err != nil {
+		t.Fatal(err)
+	}
+	reader := bufio.NewReader(conn)
+	status, err := reader.ReadString('\n')
+	if err != nil {
+		t.Fatal(err)
+	}
+	return reader, conn, strings.TrimSpace(status)
+}
+
+func TestWebSocketUpgradeIsTunnelledToTheServer(t *testing.T) {
+	seen := make(chan http.Header, 1)
+	front, _ := front(t, upgradeServer(t, seen))
+
+	reader, conn, status := upgradeRequest(t, front.URL, secret, "")
+	if status != "HTTP/1.1 101 Switching Protocols" {
+		t.Fatalf("status = %q, want 101", status)
+	}
+	for {
+		line, err := reader.ReadString('\n')
+		if err != nil {
+			t.Fatal(err)
+		}
+		if line == "\r\n" {
+			break
+		}
+	}
+	if _, err := conn.Write([]byte("ping")); err != nil {
+		t.Fatal(err)
+	}
+	got := make([]byte, len("echo:ping"))
+	if _, err := io.ReadFull(reader, got); err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "echo:ping" {
+		t.Fatalf("tunnelled bytes = %q, want echo:ping", got)
+	}
+	header := <-seen
+	if header.Get("Upgrade") != "websocket" || header.Get("Sec-WebSocket-Key") == "" {
+		t.Errorf("server saw upgrade headers %v", header)
+	}
+	if header.Get("Cookie") != "" {
+		t.Errorf("the shell cookie reached the server: %q", header.Get("Cookie"))
+	}
+}
+
+func TestWebSocketUpgradeWithAForeignOriginIsRefused(t *testing.T) {
+	seen := make(chan http.Header, 1)
+	front, _ := front(t, upgradeServer(t, seen))
+
+	_, _, status := upgradeRequest(t, front.URL, secret, "https://evil.example")
+	if status != "HTTP/1.1 403 Forbidden" {
+		t.Fatalf("status = %q, want 403", status)
+	}
+	select {
+	case <-seen:
+		t.Fatal("a refused upgrade reached the server")
+	default:
+	}
+	_, _, status = upgradeRequest(t, front.URL, secret, "http://127.0.0.1:4317")
+	if status != "HTTP/1.1 101 Switching Protocols" {
+		t.Fatalf("loopback origin status = %q, want 101", status)
 	}
 }

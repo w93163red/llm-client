@@ -3,9 +3,18 @@ import { dirname, join, resolve } from 'node:path'
 
 export type Occupied = { readonly folder: string; readonly skill: string }
 
-export interface Publication {
+export interface Failure {
+  readonly folder: string
+  readonly error: unknown
+}
+
+export interface Occupancy {
   readonly occupied: readonly Occupied[]
-  readonly unwritable: readonly { readonly folder: string; readonly error: unknown }[]
+  readonly unreadable: readonly Failure[]
+}
+
+export interface Publication extends Occupancy {
+  readonly unwritable: readonly Failure[]
 }
 
 type LinkState = 'linked' | 'missing' | 'occupied'
@@ -32,13 +41,29 @@ async function entries(dir: string): Promise<string[]> {
   }
 }
 
+async function isSkillFile(path: string): Promise<boolean> {
+  try {
+    return (await stat(path)).isFile()
+  } catch (error) {
+    if (isMissing(error) || (error instanceof Error && 'code' in error && error.code === 'ENOTDIR')) return false
+    throw error
+  }
+}
+
 export async function skillNames(library: string): Promise<string[]> {
   const names: string[] = []
   for (const name of await entries(library)) {
-    const info = await stat(join(library, name, 'SKILL.md')).catch(() => null)
-    if (info?.isFile()) names.push(name)
+    if (await isSkillFile(join(library, name, 'SKILL.md'))) names.push(name)
   }
   return names.sort()
+}
+
+async function readNames(library: string): Promise<{ names: string[] } | { failure: Failure }> {
+  try {
+    return { names: await skillNames(library) }
+  } catch (error) {
+    return { failure: { folder: library, error } }
+  }
 }
 
 async function occupiedIn(library: string, folder: string, names: readonly string[]): Promise<Occupied[]> {
@@ -51,13 +76,30 @@ async function occupiedIn(library: string, folder: string, names: readonly strin
 
 const targets = (library: string, folders: readonly string[]): string[] => [...new Set(folders)].filter((folder) => folder !== library)
 
-export async function occupiedFolders(library: string, folders: readonly string[]): Promise<Occupied[]> {
-  const names = await skillNames(library)
+interface Sweep {
+  readonly occupied: Occupied[]
+  readonly unreadable: Failure[]
+  readonly failures: Failure[]
+}
+
+async function sweep(library: string, folders: readonly string[], work: (folder: string, names: readonly string[]) => Promise<Occupied[]>): Promise<Sweep> {
+  const read = await readNames(library)
+  if ('failure' in read) return { occupied: [], unreadable: [read.failure], failures: [] }
   const occupied: Occupied[] = []
+  const failures: Failure[] = []
   for (const folder of targets(library, folders)) {
-    occupied.push(...(await occupiedIn(library, folder, names).catch(() => [])))
+    try {
+      occupied.push(...(await work(folder, read.names)))
+    } catch (error) {
+      failures.push({ folder, error })
+    }
   }
-  return occupied
+  return { occupied, unreadable: [], failures }
+}
+
+export async function occupiedFolders(library: string, folders: readonly string[]): Promise<Occupancy> {
+  const { occupied, unreadable, failures } = await sweep(library, folders, (folder, names) => occupiedIn(library, folder, names))
+  return { occupied, unreadable: [...unreadable, ...failures] }
 }
 
 async function linkInto(library: string, folder: string, names: readonly string[]): Promise<Occupied[]> {
@@ -80,15 +122,6 @@ async function linkInto(library: string, folder: string, names: readonly string[
 }
 
 export async function publish(library: string, folders: readonly string[]): Promise<Publication> {
-  const names = await skillNames(library)
-  const occupied: Occupied[] = []
-  const unwritable: { folder: string; error: unknown }[] = []
-  for (const folder of targets(library, folders)) {
-    try {
-      occupied.push(...(await linkInto(library, folder, names)))
-    } catch (error) {
-      unwritable.push({ folder, error })
-    }
-  }
-  return { occupied, unwritable }
+  const { occupied, unreadable, failures } = await sweep(library, folders, (folder, names) => linkInto(library, folder, names))
+  return { occupied, unreadable, unwritable: failures }
 }

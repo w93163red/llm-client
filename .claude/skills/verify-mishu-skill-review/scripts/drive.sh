@@ -5,19 +5,7 @@ need curl jq
 load_state
 S=$SKILL_DIR/scripts
 LIB=$MISHU_VERIFY_DATA/skills
-pass=0
-failed=0
 
-ok() { echo "PASS  $1"; pass=$((pass + 1)); }
-bad() { echo "FAIL  $1 ($2)"; failed=$((failed + 1)); }
-expect() {
-  local label=$1; shift
-  local n=$# json filter
-  json=${!n}
-  filter=${*:n-1:1}
-  local args=("${@:1:n-2}")
-  if echo "$json" | jq -e ${args[@]+"${args[@]}"} "$filter" >/dev/null 2>&1; then ok "$label"; else bad "$label" "$(echo "$json" | head -c 300)"; fi
-}
 call() { "$S/call.sh" "$@" 2>/dev/null; }
 new_session() { call POST /api/sessions '{"agent":"fake","cwd":"/tmp","title":"review probe"}' | jq -r .id; }
 say() { call POST "/api/sessions/$1/prompt" "$(jq -n --arg t "$2" '{text: $t}')" >/dev/null; }

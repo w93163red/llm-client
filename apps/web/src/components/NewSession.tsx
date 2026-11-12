@@ -5,7 +5,7 @@ import type { AgentId, AgentInfo, SessionView } from '@mishu/protocol'
 import type { Api } from '../api/client.ts'
 import { cx } from '../lib/cx.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
-import { agentDetail, cwdProblem, newSessionDefaults } from '../sessions/newSession.ts'
+import { agentDetail, canInstall, cwdProblem, installTag, isInstalling, newSessionDefaults } from '../sessions/newSession.ts'
 import { AgentTile } from './AgentTile.tsx'
 import styles from './NewSession.module.css'
 
@@ -14,6 +14,8 @@ export interface NewSessionProps {
   sessions: readonly SessionView[]
   onCreated: (session: SessionView) => void
 }
+
+const INSTALL_POLL_MS = 1000
 
 export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
   const [agents, setAgents] = useState<readonly AgentInfo[] | null>(null)
@@ -25,6 +27,7 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
   const [askFirst, setAskFirst] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
+  const [installError, setInstallError] = useState<string | null>(null)
   const created = useRef<SessionView | null>(null)
 
   useEffect(() => {
@@ -35,6 +38,33 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
     )
     return () => { current = false }
   }, [api])
+
+  const installing = isInstalling(agents)
+  useEffect(() => {
+    if (!installing) return
+    let current = true
+    const timer = setInterval(() => {
+      api.listAgents().then(
+        (loaded) => { if (current) setAgents(loaded) },
+        () => undefined,
+      )
+    }, INSTALL_POLL_MS)
+    return () => {
+      current = false
+      clearInterval(timer)
+    }
+  }, [api, installing])
+
+  const install = (id: AgentId) => {
+    setInstallError(null)
+    api.installAgent(id).then(
+      (loaded) => {
+        setAgents(loaded)
+        setPickedAgent(id)
+      },
+      (error: unknown) => { setInstallError(error instanceof Error ? error.message : 'Could not start the install.') },
+    )
+  }
 
   const defaults = agents === null ? null : newSessionDefaults(sessions, agents)
   const agent = pickedAgent ?? defaults?.agent ?? null
@@ -147,32 +177,40 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
           {menuOpen && agents !== null && (
             <div className={styles['menu']} role="menu" aria-label="Agent">
               <div className={styles['menuLabel']}>Run this session with</div>
-              {agents.map((entry) => (
-                <button
-                  key={entry.id}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={entry.id === agent}
-                  aria-disabled={!entry.installed}
-                  className={cx(styles['item'], !entry.installed && styles['missing'])}
-                  data-testid={`agent-option-${entry.id}`}
-                  onClick={() => {
-                    if (!entry.installed) return
-                    setPickedAgent(entry.id)
-                    setMenuOpen(false)
-                  }}
-                >
-                  <AgentTile agent={entry.id} />
-                  <span className={styles['who']}>
-                    <span className={styles['nm']}>
-                      {AGENT_NAMES[entry.id]}
-                      {!entry.installed && <span className={styles['tag']}>Not installed</span>}
+              {installError !== null && <div className={styles['failure']} role="alert">{installError}</div>}
+              {agents.map((entry) => {
+                const failed = entry.install?.state === 'failed'
+                const selectable = entry.installed || canInstall(entry)
+                return (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={entry.id === agent}
+                    aria-disabled={!selectable}
+                    className={cx(styles['item'], !selectable && styles['missing'])}
+                    data-testid={`agent-option-${entry.id}`}
+                    onClick={() => {
+                      if (!entry.installed) {
+                        if (canInstall(entry)) install(entry.id)
+                        return
+                      }
+                      setPickedAgent(entry.id)
+                      setMenuOpen(false)
+                    }}
+                  >
+                    <AgentTile agent={entry.id} />
+                    <span className={styles['who']}>
+                      <span className={styles['nm']}>
+                        {AGENT_NAMES[entry.id]}
+                        {!entry.installed && <span className={styles['tag']}>{installTag(entry)}</span>}
+                      </span>
+                      <span className={cx(styles['sub'], failed && styles['error'])} role={failed ? 'alert' : undefined}>{agentDetail(entry)}</span>
                     </span>
-                    <span className={styles['sub']}>{agentDetail(entry)}</span>
-                  </span>
-                  {entry.id === agent && <Check className={styles['check']} />}
-                </button>
-              ))}
+                    {entry.id === agent && <Check className={styles['check']} />}
+                  </button>
+                )
+              })}
             </div>
           )}
         </div>

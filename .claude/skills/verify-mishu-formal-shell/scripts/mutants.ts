@@ -121,7 +121,7 @@ const mutants: readonly Mutant[] = [
   },
   {
     name: 'give-up-silent',
-    codeBreak: 'run and runWindow ignore sup.GaveUp(), so a supervisor that gave up leaves a shell with no server and no message',
+    codeBreak: 'run ignores sup.GaveUp() and runWindow does not start announceStartFailure, so a supervisor that gave up leaves a shell with no server and no message',
     property: 'GiveUpIsSurfaced',
     temporal: true,
     from: String.raw`    /\ shell[s] = "running"
