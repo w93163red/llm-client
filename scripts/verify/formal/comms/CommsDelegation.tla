@@ -1,18 +1,20 @@
 --------------------------- MODULE CommsDelegation ---------------------------
 EXTENDS Naturals, FiniteSets
 
-CONSTANTS K, MaxDepth, MaxRestarts
+CONSTANTS K, MaxDepth, MaxRestarts, MaxReapplies
 
 Ids == 1..K
 Root == 1
 NoCall == [mode |-> "none", pc |-> "idle", child |-> 0]
 Busy == {"running", "needs_permission"}
 
-VARIABLES live, parent, st, call, results, resultMsgs, msgs, permLog, ended, writing, endedDisk, restarts
+VARIABLES live, parent, st, call, results, resultMsgs, msgs, permLog, ended, writing, endedDisk, restarts,
+          enabled, reapplies
 
-vars == <<live, parent, st, call, results, resultMsgs, msgs, permLog, ended, writing, endedDisk, restarts>>
+vars == <<live, parent, st, call, results, resultMsgs, msgs, permLog, ended, writing, endedDisk, restarts,
+          enabled, reapplies>>
 
-durable == <<endedDisk, restarts>>
+durable == <<endedDisk, restarts, enabled, reapplies>>
 
 RECURSIVE Depth(_)
 Depth(s) == IF parent[s] = 0 THEN 0 ELSE 1 + Depth(parent[s])
@@ -34,8 +36,11 @@ Init ==
   /\ writing = {}
   /\ endedDisk = [s \in Ids |-> FALSE]
   /\ restarts = 0
+  /\ enabled = TRUE
+  /\ reapplies = 0
 
 StartDelegation(s, mode) ==
+  /\ enabled
   /\ s \in live
   /\ call[s].pc = "idle"
   /\ IF Depth(s) >= MaxDepth
@@ -74,7 +79,7 @@ Settle(c) ==
   THEN /\ call' = [call EXCEPT ![s].pc = "returned"]
        /\ results' = [results EXCEPT ![s] = @ + 1]
        /\ UNCHANGED <<resultMsgs, writing>>
-  ELSE IF call[s].pc = "assigned"
+  ELSE IF call[s].pc = "assigned" /\ enabled
   THEN /\ writing' = writing \cup {s}
        /\ UNCHANGED <<call, results, resultMsgs>>
   ELSE UNCHANGED <<call, results, resultMsgs, writing>>
@@ -135,6 +140,7 @@ CancelSent(s) ==
   /\ UNCHANGED <<writing, durable>>
 
 SendMessage(a, b) ==
+  /\ enabled
   /\ a \in live
   /\ b \in live
   /\ a /= b
@@ -150,7 +156,7 @@ ResultWritten(s) ==
   /\ s \in writing
   /\ writing' = writing \ {s}
   /\ resultMsgs' = [resultMsgs EXCEPT ![s] = @ + 1]
-  /\ UNCHANGED <<live, parent, st, call, results, msgs, permLog, ended, endedDisk, restarts>>
+  /\ UNCHANGED <<live, parent, st, call, results, msgs, permLog, ended, endedDisk, restarts, enabled, reapplies>>
 
 EndStamped(c) ==
   /\ ended[c]
@@ -160,7 +166,7 @@ EndStamped(c) ==
   /\ call[CallerOf(c)].child = c
   /\ resultMsgs[CallerOf(c)] >= 1
   /\ endedDisk' = [endedDisk EXCEPT ![c] = TRUE]
-  /\ UNCHANGED <<live, parent, st, call, results, resultMsgs, msgs, permLog, ended, writing, restarts>>
+  /\ UNCHANGED <<live, parent, st, call, results, resultMsgs, msgs, permLog, ended, writing, restarts, enabled, reapplies>>
 
 ServerRestarts ==
   /\ restarts < MaxRestarts
@@ -175,9 +181,30 @@ ServerRestarts ==
   /\ ended' = [c \in Ids |-> st[c] /= "none"]
   /\ permLog' = permLog \cup {[by |-> "turn", outcome |-> "cancelled"] : c \in {d \in Ids : st[d] = "needs_permission"}}
   /\ writing' = {}
-  /\ UNCHANGED <<live, parent, results, msgs, endedDisk>>
+  /\ enabled' = TRUE
+  /\ UNCHANGED <<live, parent, results, msgs, endedDisk, reapplies>>
+
+Cut(pc) == pc \in {"racing", "cancelling", "draining"}
+
+Disable ==
+  /\ enabled
+  /\ reapplies < MaxReapplies
+  /\ \A s \in Ids : call[s].pc /= "creating"
+  /\ enabled' = FALSE
+  /\ reapplies' = reapplies + 1
+  /\ resultMsgs' = [s \in Ids |-> IF s \in writing THEN resultMsgs[s] + 1 ELSE resultMsgs[s]]
+  /\ writing' = {}
+  /\ call' = [s \in Ids |-> IF Cut(call[s].pc) THEN [call[s] EXCEPT !.pc = "lost"] ELSE call[s]]
+  /\ UNCHANGED <<live, parent, st, results, msgs, permLog, ended, endedDisk, restarts>>
+
+Enable ==
+  /\ ~enabled
+  /\ enabled' = TRUE
+  /\ writing' = {s \in Ids : Assigned(s) /\ ended[call[s].child] /\ ~endedDisk[call[s].child] /\ resultMsgs[s] = 0}
+  /\ UNCHANGED <<live, parent, st, call, results, resultMsgs, msgs, permLog, ended, endedDisk, restarts, reapplies>>
 
 Settled ==
+  /\ enabled
   /\ writing = {}
   /\ \A s \in Ids : call[s].pc \in {"idle", "returned", "refused", "lost"} \/ (Assigned(s) /\ resultMsgs[s] = 1)
   /\ UNCHANGED vars
@@ -190,11 +217,13 @@ Next ==
   \/ \E s \in Ids : ResultWritten(s)
   \/ \E c \in Ids : EndStamped(c)
   \/ ServerRestarts
+  \/ Disable \/ Enable
   \/ Settled
 
 Fairness ==
   /\ \A s \in Ids : WF_vars(ChildCreated(s) \/ ChildCreateFails(s)) /\ WF_vars(CancelSent(s)) /\ WF_vars(ResultWritten(s))
   /\ \A c \in Ids : SF_vars(ChildTurnEnds(c) \/ ChildTurnFails(c)) /\ WF_vars(UserAnswersChild(c))
+  /\ WF_vars(Enable)
 
 Spec == Init /\ [][Next]_vars /\ Fairness
 

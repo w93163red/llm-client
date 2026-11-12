@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import fc from 'fast-check'
 import { expect, it } from 'vitest'
@@ -19,6 +19,8 @@ type Command =
   | { readonly op: 'busy'; readonly who: Who }
   | { readonly op: 'wait'; readonly ms: number }
   | { readonly op: 'restart'; readonly lostSettles: number; readonly torn: boolean; readonly remove: Who | null }
+  | { readonly op: 'reapply'; readonly awaitDispose: boolean }
+  | { readonly op: 'breakDisk'; readonly who: Who }
 
 const who = fc.constantFrom<Who>(0, 1, 2)
 const commands: fc.Arbitrary<Command[]> = fc.array(
@@ -35,27 +37,52 @@ const commands: fc.Arbitrary<Command[]> = fc.array(
       }),
       weight: 2,
     },
+    { arbitrary: fc.record({ op: fc.constant('reapply' as const), awaitDispose: fc.boolean() }), weight: 2 },
+    { arbitrary: fc.record({ op: fc.constant('breakDisk' as const), who }), weight: 1 },
   ),
   { minLength: 3, maxLength: 14 },
 )
 
 interface Stack {
+  readonly agents: AgentRegistry
   readonly sessions: SessionService
   readonly comms: Comms
+  readonly disposing: Promise<void>[]
 }
+
+const openComms = (dir: string, sessions: SessionService, agents: AgentRegistry) => Comms.open({ sessions, agents, dataDir: dir, onProblem: () => undefined })
 
 async function open(dir: string): Promise<Stack> {
   const agents = await AgentRegistry.open({ dataDir: dir, env: ENV })
   const store = await SessionStore.open({ dir, onProblem: () => undefined })
   const sessions = new SessionService({ store, agents })
-  const comms = await Comms.open({ sessions, agents, dataDir: dir, onProblem: () => undefined })
-  return { sessions, comms }
+  return { agents, sessions, comms: await openComms(dir, sessions, agents), disposing: [] }
 }
 
-async function crash({ sessions, comms }: Stack): Promise<void> {
-  await comms.dispose()
+async function reapply(dir: string, stack: Stack, awaitDispose: boolean): Promise<Stack> {
+  const disposing = stack.comms.dispose()
+  if (awaitDispose) await disposing
+  return { ...stack, comms: await openComms(dir, stack.sessions, stack.agents), disposing: [...stack.disposing, disposing] }
+}
+
+async function crash({ sessions, comms, disposing }: Stack): Promise<void> {
+  await Promise.all([...disposing, comms.dispose()])
   await sessions.close()
 }
+
+const eventsPath = (dir: string, id: string) => join(dir, 'sessions', `${id}.events.jsonl`)
+
+async function breakDisk(dir: string, id: string): Promise<void> {
+  await rename(eventsPath(dir, id), `${eventsPath(dir, id)}.aside`).catch(() => undefined)
+  await mkdir(eventsPath(dir, id), { recursive: true })
+}
+
+async function repairDisk(dir: string, id: string): Promise<void> {
+  await rm(eventsPath(dir, id), { recursive: true, force: true })
+  await rename(`${eventsPath(dir, id)}.aside`, eventsPath(dir, id)).catch(() => undefined)
+}
+
+const WRITE_FAILED = /^the transcript write failed: /
 
 async function loseSettleRecords(dir: string, count: number, torn: boolean): Promise<void> {
   const path = join(dir, 'comms', 'messages.jsonl')
@@ -73,7 +100,7 @@ const messageText = /\n\n(m\d+)$/
 async function agentReceipts(dir: string): Promise<string[]> {
   const stateDir = join(dir, 'fake-agent')
   const texts: string[] = []
-  for (const name of await readdir(stateDir).catch(() => [])) {
+  for (const name of (await readdir(stateDir).catch(() => [])).filter((entry) => entry.endsWith('.json'))) {
     const stored = JSON.parse(await readFile(join(stateDir, name), 'utf8')) as { updates: { sessionUpdate: string; content?: { text?: string } }[] }
     for (const update of stored.updates) {
       const match = update.sessionUpdate === 'user_message_chunk' ? messageText.exec(update.content?.text ?? '') : null
@@ -85,7 +112,7 @@ async function agentReceipts(dir: string): Promise<string[]> {
 
 const userEvents = (events: readonly TranscriptEvent[]) => events.flatMap((e) => (e.kind === 'user' ? [e] : []))
 
-async function checkPromises(dir: string, { sessions, comms }: Stack, removed: ReadonlySet<string>, final: boolean): Promise<void> {
+async function checkPromises(dir: string, { sessions, comms }: Stack, removed: ReadonlySet<string>, broken: ReadonlySet<string>, final: boolean): Promise<void> {
   const messages = comms.messages()
   const byId = new Map(messages.map((m) => [m.id, m]))
   const receipts = await agentReceipts(dir)
@@ -95,14 +122,20 @@ async function checkPromises(dir: string, { sessions, comms }: Stack, removed: R
     const texts = users.flatMap((e) => messageText.exec(e.text)?.[1] ?? [])
     expect(texts.length, `NeverDuplicated: session ${session.id} holds each message once (${texts.join(',')})`).toBe(new Set(texts).size)
     const ids = users.flatMap((e) => (e.commsId === undefined ? [] : [e.commsId]))
-    for (const id of ids) expect(byId.get(id)?.state, `a message in ${session.id}'s transcript is delivered`).toBe('delivered')
+    for (const id of ids) {
+      const message = byId.get(id)
+      const failedWrite = message?.state === 'failed' && WRITE_FAILED.test(message.reason ?? '') && broken.has(session.id)
+      const stillWriting = message?.state === 'queued' && sessions.commsWrite(session.id, id).kind === 'pending'
+      expect(failedWrite || stillWriting || message?.state === 'delivered', `a message in ${session.id}'s transcript is delivered, still being written, or failed because its write failed (${message?.state ?? 'unknown'})`).toBe(true)
+    }
     const sentHere = messages.filter((m) => m.to === session.id && ids.includes(m.id)).map((m) => m.id)
     expect(ids, `OldestFirst: ${session.id} received its messages in send order`).toEqual(sentHere)
   }
   for (const message of messages) {
     if (message.state === 'failed') {
-      expect(message.reason, `NeverLost: message ${message.id} failed only because its receiver is gone`).toBe(RECEIVER_GONE)
-      expect(removed.has(message.to)).toBe(true)
+      const gone = message.reason === RECEIVER_GONE && removed.has(message.to)
+      const writeFailed = WRITE_FAILED.test(message.reason ?? '') && broken.has(message.to)
+      expect(gone || writeFailed, `NeverLost: message ${message.id} failed only because its receiver is gone or its transcript write failed (${message.reason ?? ''})`).toBe(true)
     }
     if (message.state === 'delivered' && !removed.has(message.to)) {
       expect(userEvents(sessions.events(message.to)).filter((e) => e.commsId === message.id), `delivered message ${message.id} is in the transcript once`).toHaveLength(1)
@@ -121,13 +154,15 @@ async function settle(stack: Stack): Promise<void> {
   await stack.comms.dispose()
 }
 
-it('NeverDuplicated, NeverDeliveredTwice, OldestFirst, NeverLost and EveryMessageSettles hold on the real queue across crashes, restarts and deleted receivers', async () => {
+it('NeverDuplicated, NeverDeliveredTwice, OldestFirst, NeverLost and EveryMessageSettles hold on the real queue across crashes, restarts, re-applies, failed transcript writes and deleted receivers', async () => {
   await mkdir(RUNS_DIR, { recursive: true })
   await fc.assert(
     fc.asyncProperty(commands, async (script) => {
       const dir = join(RUNS_DIR, randomUUID())
       let stack = await open(dir)
       const removed = new Set<string>()
+      const broken = new Set<string>()
+      const breaking = new Set<string>()
       try {
         const root = await stack.sessions.create({ agent: 'fake', cwd: '/work', title: 'root' })
         const a = await stack.sessions.create({ agent: 'fake', cwd: '/work', title: 'a' }, { parent: root.id })
@@ -150,8 +185,19 @@ it('NeverDuplicated, NeverDeliveredTwice, OldestFirst, NeverLost and EveryMessag
             )
           }
           if (command.op === 'wait') await new Promise((resolve) => setTimeout(resolve, command.ms))
+          if (command.op === 'breakDisk' && !removed.has(ids[command.who])) {
+            broken.add(ids[command.who])
+            breaking.add(ids[command.who])
+            await breakDisk(dir, ids[command.who])
+          }
+          if (command.op === 'reapply') {
+            stack = await reapply(dir, stack, command.awaitDispose)
+            await checkPromises(dir, stack, removed, broken, false)
+          }
           if (command.op !== 'restart') continue
           await crash(stack)
+          for (const id of breaking) await repairDisk(dir, id)
+          breaking.clear()
           await loseSettleRecords(dir, command.lostSettles, command.torn)
           if (command.remove !== null) {
             const id = ids[command.remove]
@@ -159,13 +205,14 @@ it('NeverDuplicated, NeverDeliveredTwice, OldestFirst, NeverLost and EveryMessag
             await rm(join(dir, 'sessions', `${id}.json`), { force: true })
           }
           stack = await open(dir)
-          await checkPromises(dir, stack, removed, false)
+          await checkPromises(dir, stack, removed, broken, false)
         }
         await crash(stack)
+        for (const id of breaking) await repairDisk(dir, id)
         stack = await open(dir)
-        await checkPromises(dir, stack, removed, false)
+        await checkPromises(dir, stack, removed, broken, false)
         await settle(stack)
-        await checkPromises(dir, stack, removed, true)
+        await checkPromises(dir, stack, removed, broken, true)
       } finally {
         await crash(stack)
         await rm(dir, { recursive: true, force: true })

@@ -248,13 +248,64 @@ flow_restart_gone() {
     "$(messages_of "$child" | jq -r '[.messages[] | "\(.to == "'"$root"'") \(.state) \(.reason)"] | join(",")')" "true failed receiver-gone"
 }
 
+plugin_state() { curl -fsS "$MISHU_VERIFY_URL/api/plugins" | jq -r '.plugins[] | select(.name=="agent-comms") | .state'; }
+
+toggle_comms() {
+  check "$1: POST /api/plugins/agent-comms/$2 answers $3" "$(api POST "/api/plugins/agent-comms/$2" '{}' | jq -r .state)" "$3"
+}
+
+reapply_comms() {
+  toggle_comms "$1" disable disabled
+  toggle_comms "$1" enable active
+}
+
+answered_after() { transcript "$1" "$2" | jq -r --arg id "$3" '(map(.kind=="user" and .commsId==$id) | index(true)) as $at | if $at == null then "absent" else ([.[$at:][] | select(.kind=="assistant")] | length) end'; }
+
+flow_reapply_queued() {
+  local root id
+  read -r root _ < <(message_waiting_for_busy_root reapply-queued "waited through a disable")
+  id=$(messages_of "$root" | jq -r '.messages[0].id')
+  toggle_comms reapply-queued disable disabled
+  "$S/wait-status.sh" "$root" idle 20 >/dev/null
+  check "reapply-queued: the receiver finished its turn while comms was off and got nothing" "$(user_count "$root" reapply-queued-root "waited through a disable")" 0
+  toggle_comms reapply-queued enable active
+  until_true "the waiting message to be delivered after the enable" 30 is_true_delivered "$root" 1
+  "$S/wait-status.sh" "$root" idle 20 >/dev/null
+  reapply_comms reapply-queued
+  sleep 1
+  check "reapply-queued: after the enable and one more disable and enable the message is delivered" "$(messages_of "$root" | jq -r '[.messages[] | "\(.id == "'"$id"'") \(.state)"] | join(",")')" "true delivered"
+  check "reapply-queued: the receiver's transcript holds the message exactly once" "$(user_count "$root" reapply-queued-root2 "waited through a disable")" 1
+  check "reapply-queued: the agent answered it once" "$(answered_after "$root" reapply-queued-root3 "$id")" 1
+}
+
+flow_reapply_assign() {
+  local root child want
+  root=$(new_session reapply-assign-root)
+  prompt "$root" "$(directive assign "$(agent_args slow)")"
+  "$S/wait-status.sh" "$root" idle 20 >/dev/null
+  child=$(children_of "$root")
+  check "reapply-assign: the child runs when agent comms is disabled" "$(status_of "$child")" running
+  reapply_comms reapply-assign
+  check "reapply-assign: the child keeps running across the disable and enable" "$(status_of "$child")" running
+  until_true "the child's result to be delivered" 30 is_true_delivered "$root" 1
+  "$S/wait-status.sh" "$root" idle 20 >/dev/null
+  want=$(last_assistant "$child" reapply-assign-child)
+  reapply_comms reapply-assign
+  check "reapply-assign: one result message carries the child's real final answer" \
+    "$(messages_of "$root" | jq -r '[.messages[] | select(.kind=="result") | "\(.from == "'"$child"'") \(.state) \(.text)"] | join(",")')" "true delivered $want"
+  check "reapply-assign: the caller's transcript holds the result once" "$(user_count "$root" reapply-assign-root "$want")" 1
+  check "reapply-assign: the child's delegation is ended" "$(api GET /api/comms/teams | jq -r --arg r "$root" '.teams[] | select(.id==$r) | .children[0].endedAt != null')" true
+  check "reapply-assign: agent comms is active at the end" "$(plugin_state)" active
+}
+
 which=${1:-all}
 case $which in
   handoff|assign|queue|depth|allow|permissions|origin) "flow_$which" ;;
-  restart-queued|restart-commit|restart-assign|restart-gone) "flow_${which//-/_}" ;;
+  restart-queued|restart-commit|restart-assign|restart-gone|reapply-queued|reapply-assign) "flow_${which//-/_}" ;;
+  reapply) for f in reapply_queued reapply_assign; do "flow_$f"; done ;;
   restart) for f in restart_queued restart_commit restart_assign restart_gone; do "flow_$f"; done ;;
-  all) for f in handoff assign queue depth allow permissions origin restart_queued restart_commit restart_assign restart_gone; do "flow_$f"; done ;;
-  *) echo "usage: drive.sh [handoff|assign|queue|depth|allow|permissions|origin|restart|restart-queued|restart-commit|restart-assign|restart-gone|all]" >&2; exit 2 ;;
+  all) for f in handoff assign queue depth allow permissions origin reapply_queued reapply_assign restart_queued restart_commit restart_assign restart_gone; do "flow_$f"; done ;;
+  *) echo "usage: drive.sh [handoff|assign|queue|depth|allow|permissions|origin|reapply|reapply-queued|reapply-assign|restart|restart-queued|restart-commit|restart-assign|restart-gone|all]" >&2; exit 2 ;;
 esac
 
 echo "pass $pass, fail $failed"

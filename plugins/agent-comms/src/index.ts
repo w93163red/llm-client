@@ -42,10 +42,7 @@ export function agentComms(options: AgentCommsOptions): BuiltinPlugin {
           { type: 'http', name: 'mishu-agent-comms', url: loopback.urlFor(session.id), headers: [] },
         ]),
       )
-      ctx.effect(() => () => {
-        void comms.dispose()
-        void loopback.close()
-      })
+      ctx.effect(() => () => Promise.all([comms.dispose(), loopback.close()]))
       ctx.contribute('sessions.widget', { id: 'bridge', payload: {} })
       ctx.contribute('panel.tab', { id: 'tasks', order: 10, payload: { label: 'Tasks' } })
       ctx.contribute('panel.tab', { id: 'messages', order: 11, payload: { label: 'Messages' } })

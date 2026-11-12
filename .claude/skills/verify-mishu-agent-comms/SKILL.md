@@ -1,6 +1,6 @@
 ---
 name: verify-mishu-agent-comms
-description: Use to prove that agents talk to each other through Mishu. Launches the real dev server with the fake ACP agent, then drives handoff, assign, send_message, the depth cap, the allow-list, the permission rule, the loopback Host and Origin guard, and the durable queue across SIGKILL restarts through the public HTTP API, using two fake agents. Reach for it after any change under plugins/agent-comms, the MCP hook in plugins/acp-runtime, the fake agent's tool directive, or the /api/comms routes.
+description: Use to prove that agents talk to each other through Mishu. Launches the real dev server with the fake ACP agent, then drives handoff, assign, send_message, the depth cap, the allow-list, the permission rule, the loopback Host and Origin guard, the durable queue across SIGKILL restarts, and agent comms disabled and enabled again through /api/plugins through the public HTTP API, using two fake agents. Reach for it after any change under plugins/agent-comms, the MCP hook in plugins/acp-runtime, the fake agent's tool directive, or the /api/comms routes.
 ---
 
 # Verify Mishu agent-to-agent communication
@@ -34,7 +34,7 @@ Read-only. Checks the recorded pid, that the fake agent is installed, that `sess
 ## Drive
 
 ```bash
-$S/drive.sh all          # or: handoff assign queue depth allow permissions origin restart
+$S/drive.sh all          # or: handoff assign queue depth allow permissions origin reapply restart
 ```
 
 Each flow creates its own sessions through `POST /api/sessions`, prompts them through `POST /api/sessions/:id/prompt`, and asserts on `GET /api/sessions`, `GET /api/comms/teams`, `GET /api/comms/messages` and the SSE transcript. It prints `PASS` or `FAIL` per check and exits non-zero on any failure. Read `features/README.md` and the matching feature file for what each flow proves and for manual commands. Helpers for manual driving:
@@ -46,7 +46,7 @@ Each flow creates its own sessions through `POST /api/sessions`, prompts them th
 - `$S/crash.sh` sends SIGKILL to our node server and every process below it, and waits until the port is free.
 - `$S/relaunch.sh [--expect-exit] [NAME=value ...]` starts the server again on the same data dir and port. With `--expect-exit` it waits for the server to die, for a run with a failpoint.
 
-The `restart` flows (`restart-queued`, `restart-commit`, `restart-assign`, `restart-gone`) kill and relaunch the server, so `all` runs them last. See `features/restart.md`.
+The `reapply` flows (`reapply-queued`, `reapply-assign`) disable and enable agent comms through `/api/plugins` without stopping the server. See `features/reapply.md`. The `restart` flows (`restart-queued`, `restart-commit`, `restart-assign`, `restart-gone`) kill and relaunch the server, so `all` runs them last. See `features/restart.md`.
 
 ## Evidence
 
