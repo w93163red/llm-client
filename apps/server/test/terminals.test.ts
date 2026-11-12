@@ -82,6 +82,11 @@ function connect(id: string, ticket: string, cursor?: number, headers: Record<st
 const syncedIn = (client: Client) => client.controls.some((c) => c.type === 'synced')
 const typeLine = (client: Client, line: string) => { client.ws.send(Buffer.from(`${line}\r`)) }
 
+async function ignoreHup(client: Client): Promise<void> {
+  typeLine(client, 'trap "" HUP; echo trapped-$((1+1))')
+  await until(() => client.output().includes('trapped-2'), 'the trap')
+}
+
 describe('terminal routes', () => {
   it('creates a terminal in the session folder, lists it, and echoes typed input over the socket', async () => {
     const sessionId = await createSession()
@@ -181,9 +186,10 @@ describe('terminal routes', () => {
 
   it('is off when the server listens beyond loopback', async () => {
     const lan = await startServer(await tempDir(), { host: '0.0.0.0', env: { PATH: process.env['PATH'], MISHU_DEV_FAKE_AGENT: '1' } })
+    const viaLoopback = { ...lan, url: `http://127.0.0.1:${new URL(lan.url).port}` }
     try {
-      const { json } = await api(lan, 'POST', '/api/sessions', { agent: 'fake', cwd })
-      const { status, json: body } = await api(lan, 'POST', `/api/sessions/${SessionView.parse(json).id}/terminals`, { cols: 80, rows: 24 })
+      const { json } = await api(viaLoopback, 'POST', '/api/sessions', { agent: 'fake', cwd })
+      const { status, json: body } = await api(viaLoopback, 'POST', `/api/sessions/${SessionView.parse(json).id}/terminals`, { cols: 80, rows: 24 })
       expect(status).toBe(403)
       expect(body).toMatchObject({ error: { code: 'forbidden' } })
     } finally {
@@ -209,7 +215,9 @@ describe('terminal routes', () => {
   it('kills the terminals of a session when the session is deleted', async () => {
     const sessionId = await createSession()
     const info = await createTerminal(sessionId)
-    expect(alive(info.pid)).toBe(true)
+    const client = await connect(info.id, await ticketFor(info.id))
+    await until(() => syncedIn(client), 'synced')
+    await ignoreHup(client)
 
     expect((await api(server, 'DELETE', `/api/sessions/${sessionId}`)).status).toBe(200)
 
@@ -219,7 +227,9 @@ describe('terminal routes', () => {
 
   it('kills every terminal when the server stops', async () => {
     const info = await createTerminal(await createSession())
-    expect(alive(info.pid)).toBe(true)
+    const client = await connect(info.id, await ticketFor(info.id))
+    await until(() => syncedIn(client), 'synced')
+    await ignoreHup(client)
 
     await server.close()
 

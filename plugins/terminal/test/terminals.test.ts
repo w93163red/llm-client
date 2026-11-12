@@ -133,6 +133,29 @@ describe('TerminalService', () => {
     expect(service.list('s1')).toEqual([])
   })
 
+  it('escalates to SIGKILL when the shell ignores SIGHUP', async () => {
+    const info = service.create('s1', { cols: 80, rows: 24 })
+    const seen = collect(info.id)
+    type(info.id, 'trap "" HUP; echo trapped-$((1+1))')
+    await until(() => seen.text().includes('trapped-2'), 'the trap')
+
+    await service.kill(info.id)
+
+    expect(alive(info.pid)).toBe(false)
+  })
+
+  it('kills a command that stayed in the shell group and ignores SIGHUP after the shell is gone', async () => {
+    const info = service.create('s1', { cols: 80, rows: 24 })
+    const seen = collect(info.id)
+    type(info.id, 'set +m; (trap "" HUP; exec sleep 4949) & echo started-$((2+2))')
+    await until(() => seen.text().includes('started-4'), 'the background command')
+    await until(() => spawnSync('pgrep', ['-f', 'sleep 4949']).status === 0, 'the sleep')
+
+    await service.kill(info.id)
+
+    await until(() => spawnSync('pgrep', ['-f', 'sleep 4949']).status === 1, 'the straggler to die')
+  })
+
   it('keeps an exited terminal listed with its exit status and replayable output', async () => {
     const info = service.create('s1', { cols: 80, rows: 24 })
     const seen = collect(info.id)
@@ -140,6 +163,8 @@ describe('TerminalService', () => {
 
     await until(() => seen.exits.length > 0, 'the exit')
     expect(seen.exits).toEqual([{ code: 3, signal: null }])
+    expect(service.get(info.id)).toMatchObject({ exit: { code: 3, signal: null } })
+    expect(collect(info.id).attached.exit).toEqual({ code: 3, signal: null })
     expect(service.get(info.id)).toMatchObject({ exit: { code: 3, signal: null } })
     expect(collect(info.id).text()).toContain('bye')
   })

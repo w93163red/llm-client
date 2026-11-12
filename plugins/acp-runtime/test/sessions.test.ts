@@ -82,6 +82,19 @@ describe('prompting a fake agent session', () => {
     expect(sessions.get(id)).toMatchObject({ status: 'idle', agent: 'fake', started: true, usage: { used: 120, size: 200000 } })
   })
 
+  it('advertises _meta.terminal_output, so the agent sends its command output as a display terminal on the tool call', async () => {
+    const runtime = await start()
+    const { id } = await newFake(runtime)
+
+    await (await runtime.sessions.prompt(id, 'termout')).done
+
+    const events = runtime.sessions.events(id)
+    const terminals = events.flatMap((e) => (e.kind === 'tool.update' && e.terminal ? [e.terminal] : []))
+    expect(terminals.map((t) => t.data ?? null)).toEqual([null, '\u001b[32mTERMINAL-MARKER\u001b[0m first\r\n', '\u001b[31mred line\u001b[0m\r\n', null])
+    expect(terminals.at(-1)?.exit).toEqual({ code: 0, signal: null })
+    expect(events.find((e) => e.kind === 'tool.end')).toMatchObject({ ok: true, output: 'TERMINAL-MARKER first\r\nred line\r\n' })
+  })
+
   it('refuses a second prompt while one runs', async () => {
     const runtime = await start()
     const { id } = await newFake(runtime)
