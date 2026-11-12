@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, utimesSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, utimesSync, writeFileSync as writeFileSyncNow } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -678,5 +678,16 @@ describe('image attachments', () => {
     expect(runtime.sessions.sweepAttachments()).toBe(1)
     expect(runtime.sessions.sweepAttachments()).toBe(0)
     expect(imageFiles()).toEqual([`${used.id}.png`])
+  })
+
+  it('runs the sweep when the runtime starts', async () => {
+    const orphan = '1'.repeat(64)
+    const attachmentsDir = join(dir, 'attachments')
+    mkdirSync(attachmentsDir, { recursive: true })
+    writeFileSyncNow(join(attachmentsDir, `${orphan}.png`), tinyPng(20))
+    const old = new Date(Date.now() - 2 * 3_600_000)
+    utimesSync(join(attachmentsDir, `${orphan}.png`), old, old)
+    await start()
+    expect(imageFiles()).toEqual([])
   })
 })
