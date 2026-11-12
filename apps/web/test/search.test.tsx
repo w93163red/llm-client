@@ -9,6 +9,7 @@ import { Rail } from '../src/components/Rail.tsx'
 import { SearchPalette } from '../src/components/SearchPalette.tsx'
 
 const TS = '2026-11-11T10:00:00.000Z'
+const scrolled: Element[] = []
 
 function apiReturning(search: Api['search']): Api {
   return { ...createMockApi(), search }
@@ -35,7 +36,10 @@ function type(text: string) {
 
 beforeEach(() => {
   window.location.hash = ''
-  Element.prototype.scrollIntoView = vi.fn()
+  scrolled.length = 0
+  Element.prototype.scrollIntoView = function (this: Element) {
+    scrolled.push(this)
+  }
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -169,8 +173,7 @@ describe('search in the app, against the mock backend', () => {
 
     await waitFor(() => { expect(window.location.hash).toBe('#/sessions/s-fix-flaky') })
     await waitFor(() => {
-      const scrolled = vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)
-      expect((scrolled as HTMLElement | undefined)?.getAttribute('data-anchor')).toBe('user:u2')
+      expect(scrolled.at(-1)?.getAttribute('data-anchor')).toBe('user:u2')
     })
     expect(screen.queryByTestId('search-palette')).toBeNull()
   })
