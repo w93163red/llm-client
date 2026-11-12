@@ -37,3 +37,4 @@ export {
 } from './transcript.ts'
 export type { EventDraft, TranscriptEventKind, TranscriptEventOf } from './transcript.ts'
 export { CommsMessage, CommsMessageState, CommsMessagesResponse, CommsTeamsResponse, TeamNode } from './comms.ts'
+export { MARK_CLOSE, MARK_OPEN, SearchGroup, SearchHit, SearchHitKind, SearchResponse, splitSnippet } from './search.ts'
