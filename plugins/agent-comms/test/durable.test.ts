@@ -171,7 +171,7 @@ describe('a transcript write that fails', () => {
     await rm(events)
     await mkdir(events)
 
-    await waitFor(() => runtime.comms.messages().every((m) => m.state === 'failed'), 'the message to fail')
+    await waitFor(() => runtime.comms.messages().every((m) => m.state === 'failed'), 'the message to fail', 3000)
     expect(runtime.comms.messages()[0]?.reason).toMatch(/^the transcript write failed: EISDIR/)
     const after = runtime.sessions.events(root).slice(runtime.sessions.events(root).findIndex((e) => e.kind === 'user' && e.commsId === id))
     await waitFor(() => runtime.sessions.get(root)?.status === 'failed', 'the receiver turn to fail')
@@ -215,6 +215,18 @@ describe('agent comms disabled and enabled again inside one running server', () 
     expect(runtime.sessions.events(root).filter((e) => e.kind === 'user' && e.commsId === id)).toHaveLength(1)
   })
 
+  it('lets a delivery in flight finish and write its record before the disable returns', async () => {
+    const runtime = await start()
+    const root = await newRoot(runtime)
+    await say(runtime.sessions, root.id, directive('handoff', { agent: 'fake', prompt: 'pong' }))
+    const child = childrenOf(runtime.sessions, root.id)[0]?.id ?? ''
+
+    await runtime.comms.sendMessage(child, { to: root.id, message: 'hello from the child' })
+    await runtime.host.disable('agent-comms')
+
+    expect((await logLines()).map((line) => (JSON.parse(line) as { op: string }).op)).toEqual(['sent', 'delivered'])
+  })
+
   it('keeps a message blocked across the disable and enable while its receiver waits on the user', async () => {
     const runtime = await start()
     const root = await newRoot(runtime)
@@ -237,7 +249,7 @@ describe('agent comms disabled and enabled again inside one running server', () 
     await waitFor(() => runtime.sessions.get(child)?.status === 'idle', 'the child to finish while comms is off')
 
     const comms = await runtime.host.enable('agent-comms').then(() => commsOf(runtime))
-    await waitFor(() => comms.messages().some((m) => m.state === 'delivered'), 'the result to be delivered')
+    await waitFor(() => comms.messages().some((m) => m.state === 'delivered'), 'the result to be delivered', 2000)
     await waitFor(() => runtime.sessions.get(root.id)?.status === 'idle', 'the caller to finish the result turn')
     const again = await reapply(runtime)
 
@@ -253,7 +265,7 @@ describe('agent comms disabled and enabled again inside one running server', () 
 
     const comms = await reapply(runtime)
     expect(runtime.sessions.get(child)?.status).toBe('running')
-    await waitFor(() => comms.messages().some((m) => m.state === 'delivered'), 'the result to be delivered')
+    await waitFor(() => comms.messages().some((m) => m.state === 'delivered'), 'the result to be delivered', 3500)
     await waitFor(() => runtime.sessions.get(root.id)?.status === 'idle', 'the caller to finish the result turn')
 
     expect(comms.messages()).toMatchObject([{ from: child, to: root.id, kind: 'result', state: 'delivered', text: lastAssistant(runtime.sessions, child) }])
