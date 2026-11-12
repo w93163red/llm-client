@@ -1,11 +1,12 @@
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
 import { request } from 'node:http'
 import { join, resolve } from 'node:path'
 import { VerifyServer } from '../../../../scripts/verify/server.ts'
 
 const [runDir, ...wanted] = process.argv.slice(2)
 if (runDir === undefined || wanted.length === 0) {
-  console.error('usage: manager.ts <run-dir> <manager-toggle|manager-dependents|manager-local|manager-failing|manager-restart|manager-guard|manager-safe-mode|manager-crash-loop|manager-hung|manager-events|all>...')
+  console.error('usage: manager.ts <run-dir> <manager-toggle|manager-dependents|manager-local|manager-failing|manager-restart|manager-guard|manager-safe-mode|manager-crash-loop|manager-hung|manager-events|manager-restart-info|manager-start-crash|manager-skill-frames|all>...')
   process.exit(2)
 }
 
@@ -143,11 +144,23 @@ class Stream {
     return false
   }
 
+  async frameOf(event: string, match: (data: unknown) => boolean, timeoutMs = 3000): Promise<boolean> {
+    const until = Date.now() + timeoutMs
+    while (Date.now() < until) {
+      if (this.frames.some((frame) => frame.event === event && match(JSON.parse(frame.data) as unknown))) return true
+      await new Promise((done) => setTimeout(done, 25))
+    }
+    return false
+  }
+
   async close(): Promise<void> {
     this.#controller.abort()
     await this.#done
   }
 }
+
+const HINT = 'with --safe-mode or MISHU_SAFE_MODE=1 to run only the core plugins'
+const hintsIn = (log: string): number => readFileSync(log, 'utf8').split(HINT).length - 1
 
 const stateIs = (name: string, state: string) => (list: { name: string; state: string }[]) => list.find((p) => p.name === name)?.state === state
 
@@ -361,14 +374,18 @@ const SCENARIOS: Record<string, () => Promise<number>> = {
 
   'manager-crash-loop': () =>
     withServer('manager-crash-loop', async (s, server) => {
+      const log = join(root, 'manager-crash-loop', 'server.log')
       s.check('a first healthy start shows no crash loop', field(await s.call(server, 'GET', '/api/plugins'), 'crashLoop') === null)
+      s.check('and prints no safe-mode hint', hintsIn(log) === 0)
       await server.crash()
       await server.start()
       await server.crash()
       await server.start()
       s.check('two boots that never ended cleanly are not yet a loop', field(await s.call(server, 'GET', '/api/plugins'), 'crashLoop') === null)
+      s.check('and still no hint', hintsIn(log) === 0)
       await server.crash()
       await server.start()
+      s.check('the start after the third crash prints one line naming --safe-mode and MISHU_SAFE_MODE=1', hintsIn(log) === 1, readFileSync(log, 'utf8').split('\n').filter((line) => line.includes('safe')))
       const loop = await s.call(server, 'GET', '/api/plugins')
       s.check('the boot after the third one that was killed reports 3 within 300 seconds', same(field(loop, 'crashLoop'), { count: 3, windowSeconds: 300 }), loop)
       s.check('it only offers: every plugin still started', (await s.plugins(server)).every((p) => p.state === 'active'))
@@ -379,6 +396,7 @@ const SCENARIOS: Record<string, () => Promise<number>> = {
       await server.stop()
       await server.start()
       s.check('a clean shutdown ends the loop: the next start shows no offer', field(await s.call(server, 'GET', '/api/plugins'), 'crashLoop') === null)
+      s.check('and prints no second hint', hintsIn(log) === 1)
       const after = JSON.parse(readFileSync(join(server.dataDir, 'boots.json'), 'utf8')) as { endedAt?: number }[]
       s.check('the clean boot recorded its end', after.filter((b) => b.endedAt !== undefined).length === 1, after)
     }),
@@ -443,6 +461,81 @@ const SCENARIOS: Record<string, () => Promise<number>> = {
       await second.close()
       await third.close()
     }),
+
+  'manager-restart-info': async () => {
+    const plain = await withServer('manager-restart-info', async (s, server) => {
+      const route = await s.call(server, 'GET', '/api/plugins')
+      s.check('a server started by hand says it must be restarted by hand', field(route, 'server.restart') === 'manual', route)
+      const stream = new Stream(server.url, join(root, 'manager-restart-info'), 'stream')
+      s.check('the stream frame carries the same server id as the route', await stream.frameOf('plugins', (data) => (data as { server: { id: string } }).server.id === field(route, 'server.id')))
+      await stream.close()
+      const first = field(route, 'server.id')
+      await server.stop()
+      await server.start()
+      const second = field(await s.call(server, 'GET', '/api/plugins'), 'server.id')
+      s.check('a restarted server has a different id, which is how the page knows the new one answered', typeof second === 'string' && second !== first, { first, second })
+      s.check('start crashes are not reported outside safe mode', field(await s.call(server, 'GET', '/api/plugins'), 'server.startCrashes') === null)
+    })
+    const shell = await withServer(
+      'manager-restart-info-shell',
+      async (s, server) => {
+        const route = await s.call(server, 'GET', '/api/plugins')
+        s.check('a server started by the desktop shell (MISHU_SHELL=1) says the page can restart it', field(route, 'server.restart') === 'shell', route)
+        s.check('and reports the start crashes the shell counted while it is in safe mode', field(route, 'safeMode') === true && field(route, 'server.startCrashes') === 3, route)
+        const off = await s.call(server, 'POST', '/api/plugins/safe-mode', { on: false })
+        s.check('leaving safe mode drops that reason', field(off, 'safeMode') === false && field(off, 'server.startCrashes') === null, off)
+      },
+      { env: { MISHU_SHELL: '1', MISHU_START_CRASHES: '3', MISHU_SAFE_MODE: '1' } },
+    )
+    return plain + shell
+  },
+
+  'manager-start-crash': () => {
+    const s = new Scenario('manager-start-crash')
+    const notADir = join(dataDir('manager-start-crash'), 'file')
+    writeFileSync(notADir, 'not a directory')
+    const run = (args: string[]) =>
+      spawnSync('node', ['apps/server/src/main.ts', ...args], { cwd: repo, encoding: 'utf8', timeout: 20_000, env: { ...process.env, MISHU_DEV_FAKE_AGENT: '1', MISHU_DATA_DIR: join(notADir, 'data'), MISHU_PORT: '0' } })
+    const crashed = run([])
+    writeFileSync(join(root, 'manager-start-crash', 'crash.stderr.txt'), crashed.stderr)
+    s.check('a server that cannot start exits non-zero', crashed.status !== null && crashed.status !== 0 && crashed.status !== 3, crashed.status)
+    s.check('and its stderr hints at --safe-mode and MISHU_SAFE_MODE=1', crashed.stderr.includes(HINT), crashed.stderr.slice(-300))
+    const safe = run(['--safe-mode'])
+    s.check('the hint is not printed when safe mode is already on', !safe.stderr.includes(HINT), safe.stderr.slice(-300))
+    return Promise.resolve(s.failed)
+  },
+
+  'manager-skill-frames': () => {
+    const home = dataDir('manager-skill-frames', '-home')
+    return withServer(
+      'manager-skill-frames',
+      async (s, server) => {
+        const dir = join(root, 'manager-skill-frames')
+        const library = join(server.dataDir, 'skills')
+        const stream = new Stream(server.url, dir, 'stream')
+        const review = (match: (frame: { settings: { threshold: number }; skills: { name: string; autoUpdate: boolean }[] } | null) => boolean) =>
+          stream.frameOf('skill-review', (data) => match(data as never))
+        s.check('the stream opens with a skill-review frame: the default threshold, an empty log', await review((f) => f?.settings.threshold === 15 && (f as unknown as { log: unknown[] }).log.length === 0))
+        await s.call(server, 'POST', '/api/skill-review/settings', { threshold: 4 })
+        s.check('a settings change arrives on the stream without a read', await review((f) => f?.settings.threshold === 4))
+        mkdirSync(join(library, 'from-disk'), { recursive: true })
+        writeFileSync(join(library, 'from-disk', 'SKILL.md'), '---\nname: from-disk\n---\nsteps\n')
+        s.check('a skill written into the library folder arrives on the stream', await review((f) => f?.skills.some((k) => k.name === 'from-disk' && !k.autoUpdate) === true), readFileSync(join(dir, 'stream.sse.txt'), 'utf8').slice(-400))
+        await s.call(server, 'POST', '/api/skill-review/skills/from-disk', { autoUpdate: true })
+        s.check('an auto-update switch arrives on the stream', await review((f) => f?.skills.some((k) => k.name === 'from-disk' && k.autoUpdate) === true))
+        await s.call(server, 'POST', '/api/plugins/skill-review/disable', {})
+        s.check('turning the plugin off sends a null frame', await stream.frameOf('skill-review', (data) => data === null))
+        await s.call(server, 'POST', '/api/plugins/skill-review/enable', {})
+        const count = stream.frames.filter((f) => f.event === 'skill-review').length
+        s.check('turning it on sends the frame again', await review((f) => f?.settings.threshold === 4 && stream.frames.filter((x) => x.event === 'skill-review').length > count))
+        await stream.close()
+        const second = new Stream(server.url, dir, 'stream-2')
+        s.check('a new connection gets the current frame first, no request needed', await second.frameOf('skill-review', (data) => (data as { settings: { threshold: number } } | null)?.settings.threshold === 4))
+        await second.close()
+      },
+      { env: { HOME: home, CLAUDE_CONFIG_DIR: join(home, '.claude') } },
+    )
+  },
 
   'manager-guard': () =>
     withServer('manager-guard', async (s, server) => {

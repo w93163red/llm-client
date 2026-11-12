@@ -13,12 +13,15 @@ The plugin manager (`packages/plugin-host/src/manager.ts`, routes in `apps/serve
 - `manager-crash-loop` kills the server with SIGKILL three times. After two kills `crashLoop` is absent. The start after the third has `crashLoop {count:3, windowSeconds:300}`, every plugin still runs (it only offers), and `boots.json` has four records with no end. Safe mode removes `crashLoop`. A clean stop and start shows no offer, and the clean boot has `endedAt`.
 - `manager-hung` copies `hangs-apply` (its `host.js` appends a line to `starts.log` and never finishes) and adds it. After the 5 s apply timeout it is `failed` `apply-timeout` with `hungAttempts` 1 and one line in `starts.log`. Retry is 409 `hung-attempt` and starts nothing. Retry with `{"confirmHung":true}` starts a second copy: two lines, `hungAttempts` 2. Enable after a disable asks the same, and uninstall needs no confirmation. This scenario takes about 10 s.
 - `manager-events` reads `GET /api/events`. The first frame is `event: plugins` with the whole list, a disable made by a request arrives as a new frame, a reconnect gets the change made while it was away in its first frame, and a restarted server's new stream shows the saved choices and keeps pushing.
+- `manager-restart-info` reads what the page needs to offer Restart server. A server started by hand reports `server.restart` `manual`, the plugins frame on `/api/events` carries the same `server.id` as `GET /api/plugins`, a restarted server has another id, and `server.startCrashes` is absent. A second server started with `MISHU_SHELL=1 MISHU_START_CRASHES=3 MISHU_SAFE_MODE=1` reports `shell`, `safeMode` true and `startCrashes` 3, and leaving safe mode drops the reason.
+- `manager-start-crash` starts the server on a data directory that cannot be created. It exits non-zero and its stderr names `--safe-mode` and `MISHU_SAFE_MODE=1`. With `--safe-mode` the hint is not printed. (`manager-crash-loop` also checks that the hint appears once, on the start after the third unclean boot, and not after a clean one.)
+- `manager-skill-frames` reads the `skill-review` topic of `GET /api/events` on a server with its own HOME. The first frame has the default threshold and an empty log, a settings change, a skill file written into the library folder and an auto-update switch each arrive on the open stream without a read, turning the plugin off sends a `null` frame, turning it on sends the frame again, and a new connection starts with the current frame.
 - `manager-guard` sends requests with a foreign `Host`, a foreign `Origin` and a LAN `Host` to the read, disable and delete routes, and a foreign `Host` to `/api/events`. Each is 403 and nothing changes. A loopback `Host` and a `localhost` Origin are 200.
 
 ## How to get to it (user POV)
 
 - Click the puzzle icon on the left rail. The Plugins page lists each plugin with its state, services and error, and has the on and off switch, Retry, Uninstall and Add local folder. `verify-mishu-web` drives that page.
-- The routes are `GET /api/plugins`, `POST /api/plugins/:name/{enable,disable,retry}` with an optional `{"cascade":true}`, `POST /api/plugins` with `{"path":"/abs/folder"}`, `DELETE /api/plugins/:name[?cascade=1]`, `POST /api/plugins/safe-mode` with `{"on":true}` and the stream `GET /api/events`. Enable and retry also take `{"confirmHung":true}`.
+- The routes are `GET /api/plugins`, `POST /api/plugins/:name/{enable,disable,retry}` with an optional `{"cascade":true}`, `POST /api/plugins` with `{"path":"/abs/folder"}`, `DELETE /api/plugins/:name[?cascade=1]`, `POST /api/plugins/safe-mode` with `{"on":true}` and the stream `GET /api/events` (topics `plugins` and `skill-review`). The plugins frame carries `server {id, restart, startCrashes?}`. Restart server itself is a route of the desktop shell, `POST /__mishu/restart`, proved by `verify-mishu-shell`. Enable and retry also take `{"confirmHung":true}`.
 
 ## Driving it with the inspect command
 
@@ -29,7 +32,7 @@ Preconditions:
 - `bin/doctor.sh` exits 0 and `RUN_DIR` is set from `bin/launch.sh`.
 - Port picking is automatic. Nothing else is needed: the helper starts and stops its own servers.
 
-- **Run.** `bin/drive.sh manager-toggle` (or `manager-dependents`, `manager-local`, `manager-failing`, `manager-restart`, `manager-guard`, `manager-safe-mode`, `manager-crash-loop`, `manager-hung`, `manager-events`, or `all`). Each prints `PASS` or `FAIL` per assertion.
+- **Run.** `bin/drive.sh manager-toggle` (or `manager-dependents`, `manager-local`, `manager-failing`, `manager-restart`, `manager-guard`, `manager-safe-mode`, `manager-crash-loop`, `manager-hung`, `manager-events`, `manager-restart-info`, `manager-start-crash`, `manager-skill-frames`, or `all`). Each prints `PASS` or `FAIL` per assertion.
 - **Evidence.** `$RUN_DIR/manager-<feature>/` holds `assertions.txt`, `server.log`, and for every call `NN-METHOD-path.request.txt`, `.response.json` and `.status.txt`.
 - **Break.** `node scripts/breaks.ts` proves each feature fails when the code it guards is broken.
 

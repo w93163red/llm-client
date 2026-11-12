@@ -4,6 +4,8 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
+	"encoding/json"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -13,8 +15,11 @@ import (
 )
 
 const (
-	CookieName = "mishu_shell"
-	EnterPath  = "/__mishu/enter"
+	CookieName  = "mishu_shell"
+	EnterPath   = "/__mishu/enter"
+	RestartPath = "/__mishu/restart"
+
+	restartBodyLimit = 1 << 10
 )
 
 func NewSecret() (string, error) {
@@ -33,11 +38,12 @@ type gate struct {
 	secret  string
 	target  Target
 	log     *slog.Logger
+	restart func(safeMode bool)
 	forward *httputil.ReverseProxy
 }
 
-func New(secret string, target Target, log *slog.Logger) http.Handler {
-	g := &gate{secret: secret, target: target, log: log}
+func New(secret string, target Target, restart func(safeMode bool), log *slog.Logger) http.Handler {
+	g := &gate{secret: secret, target: target, restart: restart, log: log}
 	g.forward = &httputil.ReverseProxy{
 		Rewrite:       g.rewrite,
 		FlushInterval: -1,
@@ -108,11 +114,43 @@ func (g *gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
+	if r.URL.Path == RestartPath {
+		g.requestRestart(w, r)
+		return
+	}
 	if _, ok := g.target(); !ok {
 		startingResponse(w, http.StatusServiceUnavailable)
 		return
 	}
 	g.forward.ServeHTTP(w, r)
+}
+
+func (g *gate) requestRestart(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !loopbackOrigin(r.Header.Get("Origin")) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	var body struct {
+		SafeMode bool `json:"safeMode"`
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, restartBodyLimit))
+	if err == nil && len(raw) > 0 {
+		err = json.Unmarshal(raw, &body)
+	}
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	g.log.Info("restart requested", "safeMode", body.SafeMode)
+	g.restart(body.SafeMode)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusAccepted)
+	_, _ = w.Write([]byte(`{"ok":true}`))
 }
 
 func (g *gate) enter(w http.ResponseWriter, r *http.Request) {

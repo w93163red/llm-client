@@ -149,7 +149,7 @@ func TestPackagedBundleHonoursMishuDataDirButDevBuildKeepsDotMishu(t *testing.T)
 
 func TestServerEnvLetsTheShellsValuesWinButKeepsAnInheritedWebDirOverride(t *testing.T) {
 	got := serverEnv(config{webDir: "/bundle/web", serverEnv: []string{"MISHU_DATA_DIR=/d"}}, []string{"MISHU_WEB_DIR=/dev/dist", "MISHU_DATA_DIR=/stale", "HOME=/h"})
-	want := []string{"MISHU_WEB_DIR=/bundle/web", "MISHU_LOGIN_ENV=1", "MISHU_WEB_DIR=/dev/dist", "MISHU_DATA_DIR=/stale", "HOME=/h", "MISHU_DATA_DIR=/d"}
+	want := []string{"MISHU_WEB_DIR=/bundle/web", "MISHU_LOGIN_ENV=1", "MISHU_SHELL=1", "MISHU_WEB_DIR=/dev/dist", "MISHU_DATA_DIR=/stale", "HOME=/h", "MISHU_DATA_DIR=/d"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("got %v, want %v", got, want)
 	}

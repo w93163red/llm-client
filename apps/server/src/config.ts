@@ -8,6 +8,13 @@ export interface ServerConfig {
   readonly webDir: string | undefined
   readonly safeMode: boolean
   readonly loginEnv: boolean
+  readonly shell: boolean
+  readonly startCrashes: number | undefined
+}
+
+function positiveInt(raw: string | undefined): number | undefined {
+  const value = Number(raw)
+  return Number.isInteger(value) && value > 0 ? value : undefined
 }
 
 export function resolveConfig(env: NodeJS.ProcessEnv, home: string = homedir(), argv: readonly string[] = []): ServerConfig {
@@ -21,5 +28,7 @@ export function resolveConfig(env: NodeJS.ProcessEnv, home: string = homedir(), 
     webDir: env['MISHU_WEB_DIR'] || undefined,
     safeMode: env['MISHU_SAFE_MODE'] === '1' || argv.includes('--safe-mode'),
     loginEnv: env['MISHU_LOGIN_ENV'] === '1',
+    shell: env['MISHU_SHELL'] === '1',
+    startCrashes: positiveInt(env['MISHU_START_CRASHES']),
   }
 }

@@ -8,21 +8,62 @@ interface Mutant {
   readonly codeBreak: string
   readonly property: string
   readonly temporal: boolean
+  readonly restart?: true
   readonly from: string
   readonly to: string
 }
 
 const mutants: readonly Mutant[] = [
   {
+    name: 'restart-counted-as-crash',
+    codeBreak: 'loop counts a requested restart in s.restarts and in the start failures',
+    property: 'RequestedRestartsAreNotCrashes',
+    temporal: false,
+    restart: true,
+    from: String.raw`    /\ restartCtx' = [restartCtx EXCEPT ![s] = FALSE]
+    /\ waits' = [waits EXCEPT ![s] = 0]
+    /\ Goto(s, "top")
+    /\ UNCHANGED <<shell, cancelled, lockHolder, gen, current, node, lifeline, exited, ready, failures, restarts, failed, refusals, asked, askedTotal>>`,
+    to: String.raw`    /\ restartCtx' = [restartCtx EXCEPT ![s] = FALSE]
+    /\ waits' = [waits EXCEPT ![s] = 0]
+    /\ restarts' = [restarts EXCEPT ![s] = @ + 1]
+    /\ Goto(s, "top")
+    /\ UNCHANGED <<shell, cancelled, lockHolder, gen, current, node, lifeline, exited, ready, failures, failed, refusals, asked, askedTotal>>`,
+  },
+  {
+    name: 'restart-ends-loop',
+    codeBreak: 'loop treats the cancelled run context of a restart request as a quit and returns',
+    property: 'RestartReplacesNode',
+    temporal: true,
+    restart: true,
+    from: String.raw`    /\ restartCtx' = [restartCtx EXCEPT ![s] = FALSE]
+    /\ waits' = [waits EXCEPT ![s] = 0]
+    /\ Goto(s, "top")`,
+    to: String.raw`    /\ restartCtx' = [restartCtx EXCEPT ![s] = FALSE]
+    /\ waits' = [waits EXCEPT ![s] = 0]
+    /\ Goto(s, "done")`,
+  },
+  {
+    name: 'restart-leaves-server-running',
+    codeBreak: 'Restart does not cancel the run context, so the old server is never terminated',
+    property: 'RestartReplacesNode',
+    temporal: true,
+    restart: true,
+    from: String.raw`    /\ sup[s] = "select2"
+    /\ (cancelled[s] \/ restartCtx[s])`,
+    to: String.raw`    /\ sup[s] = "select2"
+    /\ cancelled[s]`,
+  },
+  {
     name: 'set-before-ready',
     codeBreak: 'runOnce calls s.set(&Instance{...}) before the first select',
     property: 'ProxyTargetsReadyNode',
     temporal: false,
     from: String.raw`    /\ Goto(s, "select1")
-    /\ UNCHANGED <<shell, cancelled, lockHolder, current, exited, ready, failures, waits, restarts, failed, refusals>>`,
+    /\ UNCHANGED <<shell, cancelled, lockHolder, current, exited, ready, failures, waits, restarts, failed, refusals, restartCtx, asked, askedTotal>>`,
     to: String.raw`    /\ Goto(s, "select1")
     /\ current' = [current EXCEPT ![s] = n]
-    /\ UNCHANGED <<shell, cancelled, lockHolder, exited, ready, failures, waits, restarts, failed, refusals>>`,
+    /\ UNCHANGED <<shell, cancelled, lockHolder, exited, ready, failures, waits, restarts, failed, refusals, restartCtx, asked, askedTotal>>`,
   },
   {
     name: 'no-lifeline',
@@ -72,10 +113,10 @@ const mutants: readonly Mutant[] = [
     from: String.raw`    /\ ready[Cur(s)] = "err"
     /\ node' = [node EXCEPT ![Cur(s)] = AfterSigterm(@)]
     /\ Goto(s, "term")
-    /\ UNCHANGED <<shell, cancelled, lockHolder, gen, current, lifeline, exited, ready, failures, waits, restarts, failed, refusals>>`,
+    /\ UNCHANGED <<shell, cancelled, lockHolder, gen, current, lifeline, exited, ready, failures, waits, restarts, failed, refusals, restartCtx, asked, askedTotal>>`,
     to: String.raw`    /\ ready[Cur(s)] = "err"
     /\ Goto(s, "ret")
-    /\ UNCHANGED <<shell, cancelled, lockHolder, gen, current, node, lifeline, exited, ready, failures, waits, restarts, failed, refusals>>`,
+    /\ UNCHANGED <<shell, cancelled, lockHolder, gen, current, node, lifeline, exited, ready, failures, waits, restarts, failed, refusals, restartCtx, asked, askedTotal>>`,
   },
   {
     name: 'no-server-lock',
@@ -105,10 +146,10 @@ const mutants: readonly Mutant[] = [
     codeBreak: 'runOnce returns the generic exit error for exit code 3, so loop counts a restart and logs a crash',
     property: 'RefusalsAreNotCrashes',
     temporal: false,
-    from: String.raw`    /\ ~cancelled[s]
+    from: String.raw`    /\ ~restartCtx[s]
     /\ node[Cur(s)] # "refused"
 `,
-    to: String.raw`    /\ ~cancelled[s]
+    to: String.raw`    /\ ~restartCtx[s]
 `,
   },
   {
@@ -185,9 +226,10 @@ for (const mutant of picked) {
       'SPECIFICATION Spec',
       'CONSTANTS',
       '    Shells = {s1, s2}',
-      '    MaxFailures = 1',
+      `    MaxFailures = ${mutant.restart === true ? '0' : '1'}`,
       '    MaxWaits = 1',
-      '    MaxRefusals = 2',
+      `    MaxRefusals = ${mutant.restart === true ? '1' : '2'}`,
+      `    MaxRestartRequests = ${mutant.restart === true ? '1' : '0'}`,
       '    None = None',
       'CHECK_DEADLOCK FALSE',
       `${mutant.temporal ? 'PROPERTIES' : 'INVARIANTS'} ${mutant.property}`,

@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { SessionView, SlotResponse } from '@mishu/protocol'
 import type { MishuServer } from '../src/index.ts'
-import { api, removeDir, startServer, tempDir, waitFor } from './helpers.ts'
+import { api, readFrames, removeDir, startServer, tempDir, waitFor } from './helpers.ts'
 
 let dir = ''
 let server: MishuServer
@@ -63,5 +63,65 @@ describe('skill review routes', () => {
     expect(changed.json).toMatchObject({ skill: { name: 'release-checklist', owner: 'user', autoUpdate: true } })
     expect((await api(server, 'POST', '/api/skill-review/skills/missing', { autoUpdate: true })).status).toBe(404)
     expect((await api(server, 'POST', '/api/skill-review/skills/release-checklist', { autoUpdate: 'yes' })).status).toBe(400)
+  })
+})
+
+describe('the skill-review topic of /api/events', () => {
+  const frames = (until: (seen: readonly { event?: string; data?: string }[]) => boolean) => readFrames(server, '/api/events', until)
+  const reviewFrames = (seen: readonly { event?: string; data?: string }[]) => seen.filter((f) => f.event === 'skill-review').map((f) => JSON.parse(f.data ?? 'null') as { settings: { threshold: number }; skills: { name: string; autoUpdate: boolean }[] } | null)
+
+  it('opens with the settings, the log and the skill table', async () => {
+    await mkdir(join(dir, 'skills', 'release-checklist'), { recursive: true })
+    await writeFile(join(dir, 'skills', 'release-checklist', 'SKILL.md'), '---\nname: release-checklist\n---\nsteps\n')
+    await server.close()
+    server = await startServer(dir)
+    const seen = reviewFrames(await frames((all) => all.some((f) => f.event === 'skill-review')))
+    expect(seen[0]).toMatchObject({ settings: { threshold: 15, library: join(dir, 'skills') }, log: [], skills: [{ name: 'release-checklist', owner: 'user', autoUpdate: false }] })
+  })
+
+  it('pushes a settings change and an auto-update change made through the routes', async () => {
+    await mkdir(join(dir, 'skills', 'release-checklist'), { recursive: true })
+    await writeFile(join(dir, 'skills', 'release-checklist', 'SKILL.md'), '---\nname: release-checklist\n---\nsteps\n')
+    const switchedAfterSettings = (all: readonly { event?: string; data?: string }[]) => {
+      const seen = reviewFrames(all)
+      const settled = seen.findIndex((f) => f?.settings.threshold === 4 && f.skills[0]?.autoUpdate === false)
+      return settled !== -1 && seen.slice(settled).some((f) => f?.skills[0]?.autoUpdate === true)
+    }
+    const watching = frames(switchedAfterSettings)
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    await api(server, 'POST', '/api/skill-review/settings', { threshold: 4 })
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    await api(server, 'POST', '/api/skill-review/skills/release-checklist', { autoUpdate: true })
+    expect(reviewFrames(await watching).at(-1)).toMatchObject({ settings: { threshold: 4 }, skills: [{ name: 'release-checklist', autoUpdate: true }] })
+  })
+
+  it('a stream opened right after a change is answered already shows it', async () => {
+    await mkdir(join(dir, 'skills', 'release-checklist'), { recursive: true })
+    await writeFile(join(dir, 'skills', 'release-checklist', 'SKILL.md'), '---\nname: release-checklist\n---\nsteps\n')
+    for (let threshold = 20; threshold < 26; threshold++) {
+      await api(server, 'POST', '/api/skill-review/settings', { threshold })
+      const first = reviewFrames(await frames((all) => all.some((f) => f.event === 'skill-review')))[0]
+      expect(first?.settings.threshold).toBe(threshold)
+    }
+    await api(server, 'POST', '/api/skill-review/skills/release-checklist', { autoUpdate: true })
+    expect(reviewFrames(await frames((all) => all.some((f) => f.event === 'skill-review')))[0]?.skills[0]?.autoUpdate).toBe(true)
+  })
+
+  it('pushes a skill that appears in the library without any request', async () => {
+    const watching = frames((all) => reviewFrames(all).some((f) => f?.skills.some((skill) => skill.name === 'from-disk') === true))
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    await mkdir(join(dir, 'skills', 'from-disk'), { recursive: true })
+    await writeFile(join(dir, 'skills', 'from-disk', 'SKILL.md'), '---\nname: from-disk\n---\nsteps\n')
+    expect(reviewFrames(await watching).at(-1)).toMatchObject({ skills: [{ name: 'from-disk', owner: 'user' }] })
+  })
+
+  it('pushes a null frame when the plugin is turned off, and the settings again when it is back', async () => {
+    const watching = frames((all) => reviewFrames(all).length >= 3)
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    await api(server, 'POST', '/api/plugins/skill-review/disable', {})
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    await api(server, 'POST', '/api/plugins/skill-review/enable', {})
+    const seen = reviewFrames(await watching)
+    expect(seen.map((f) => (f === null ? 'null' : 'frame'))).toEqual(['frame', 'null', 'frame'])
   })
 })

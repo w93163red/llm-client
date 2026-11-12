@@ -82,6 +82,7 @@ describe('http api', () => {
 
 class FakeEventSource {
   static readonly CLOSED = 2
+  readonly CLOSED = 2
   static last: FakeEventSource | null = null
   readyState = 1
   closed = false
@@ -148,6 +149,7 @@ describe('event stream', () => {
 describe('plugin state stream', () => {
   function watch() {
     vi.stubGlobal('EventSource', FakeEventSource)
+    vi.stubGlobal('window', new EventTarget())
     const seen: string[] = []
     const stop = createHttpApi().plugins.watch({
       onState: (state) => seen.push(`state:${state.plugins.map((p) => p.name).join()}:${String(state.safeMode)}`),
@@ -157,7 +159,7 @@ describe('plugin state stream', () => {
     if (source === null) throw new Error('no stream was opened')
     return { seen, stop, source }
   }
-  const state = { plugins: [{ name: 'a', source: 'builtin', essential: false, state: 'active', provides: [], injects: [], dependents: [], hungAttempts: 0 }], safeMode: false, warnings: [] }
+  const state = { plugins: [{ name: 'a', source: 'builtin', essential: false, state: 'active', provides: [], injects: [], dependents: [], hungAttempts: 0 }], safeMode: false, warnings: [], server: { id: 'boot-1', restart: 'shell' } }
 
   it('opens the one app stream and delivers each plugins frame, including the one after a reconnect', () => {
     const { seen, source } = watch()
@@ -165,15 +167,42 @@ describe('plugin state stream', () => {
     source.emit('plugins', JSON.stringify(state))
     source.emit('error')
     source.emit('plugins', JSON.stringify({ ...state, safeMode: true }))
-    expect(seen).toEqual(['state:a:false', 'problem:Mishu could not reach the server. Showing the last list.', 'state:a:true'])
+    expect(seen).toEqual(['state:a:false', 'problem:Mishu could not reach the server. Showing the last data.', 'state:a:true'])
   })
 
   it('reports a frame it cannot parse and closes the stream when stopped', () => {
     const { seen, stop, source } = watch()
     source.emit('plugins', JSON.stringify({ plugins: 'no' }))
     stop()
-    expect(seen).toEqual(['problem:The server sent a plugin list this client does not understand.'])
+    expect(seen).toEqual(['problem:The server sent data this client does not understand.'])
     expect(source.closed).toBe(true)
+  })
+})
+
+describe('plugin and skill-review state share one stream', () => {
+  it('opens /api/events once for both topics and keeps it open until the last watcher stops', () => {
+    vi.stubGlobal('EventSource', FakeEventSource)
+    vi.stubGlobal('window', new EventTarget())
+    const api = createHttpApi()
+    const plugins: string[] = []
+    const reviews: string[] = []
+    const stopPlugins = api.plugins.watch({ onState: (state) => plugins.push(state.server.id), onProblem: () => undefined })
+    const source = FakeEventSource.last
+    const stopReviews = api.skillReview.watch({ onState: (frame) => reviews.push(frame === null ? 'null' : String(frame.skills.length)), onProblem: () => undefined })
+    expect(FakeEventSource.last).toBe(source)
+    source?.emit('plugins', JSON.stringify({ plugins: [], safeMode: false, warnings: [], server: { id: 'boot-1', restart: 'manual' } }))
+    source?.emit('skill-review', 'null')
+    expect([plugins, reviews]).toEqual([['boot-1'], ['null']])
+    stopPlugins()
+    expect(source?.closed).toBe(false)
+    stopReviews()
+    expect(source?.closed).toBe(true)
+  })
+
+  it('posts the restart to the shell, not to the server', async () => {
+    const fetchStub = stubFetch({ ok: true })
+    await createHttpApi().plugins.restartServer(true)
+    expect(fetchStub).toHaveBeenCalledExactlyOnceWith('/__mishu/restart', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"safeMode":true}' })
   })
 })
 

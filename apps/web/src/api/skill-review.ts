@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { AppEvents, TopicHandlers } from './app-events.ts'
 import type { Transport } from './transport.ts'
 
 export const RunStyle = z.enum(['inline', 'fork'])
@@ -48,28 +49,24 @@ export const SkillRow = z.object({
 })
 export type SkillRow = z.infer<typeof SkillRow>
 
+export const SkillReviewFrame = z.object({ settings: ReviewSettings, log: z.array(ReviewLogEntry), skills: z.array(SkillRow) }).nullable()
+export type SkillReviewFrame = z.infer<typeof SkillReviewFrame>
+
 const SettingsResponse = z.object({ settings: ReviewSettings })
-const LogResponse = z.object({ entries: z.array(ReviewLogEntry) })
-const SkillsResponse = z.object({ skills: z.array(SkillRow) })
 const SkillResponse = z.object({ skill: SkillRow })
 
 export interface SkillReviewApi {
-  settings(): Promise<ReviewSettings>
+  watch(handlers: TopicHandlers<SkillReviewFrame>): () => void
   updateSettings(patch: ReviewSettingsPatch): Promise<ReviewSettings>
-  log(session?: string): Promise<ReviewLogEntry[]>
-  skills(): Promise<SkillRow[]>
   setAutoUpdate(name: string, autoUpdate: boolean): Promise<SkillRow>
 }
 
 const BASE = '/api/skill-review'
 
-export function createHttpSkillReviewApi(send: Transport): SkillReviewApi {
+export function createHttpSkillReviewApi(send: Transport, events: AppEvents): SkillReviewApi {
   return {
-    settings: async () => SettingsResponse.parse(await send(`${BASE}/settings`, 'GET')).settings,
+    watch: (handlers) => events.watch('skill-review', SkillReviewFrame, handlers),
     updateSettings: async (patch) => SettingsResponse.parse(await send(`${BASE}/settings`, 'POST', patch)).settings,
-    log: async (session) =>
-      LogResponse.parse(await send(session === undefined ? `${BASE}/log` : `${BASE}/log?session=${encodeURIComponent(session)}`, 'GET')).entries,
-    skills: async () => SkillsResponse.parse(await send(`${BASE}/skills`, 'GET')).skills,
     setAutoUpdate: async (name, autoUpdate) =>
       SkillResponse.parse(await send(`${BASE}/skills/${encodeURIComponent(name)}`, 'POST', { autoUpdate })).skill,
   }

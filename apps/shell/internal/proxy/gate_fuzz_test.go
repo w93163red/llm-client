@@ -142,7 +142,7 @@ func FuzzGate(f *testing.F) {
 	conns := &connCounter{}
 	listener := newPipeListener()
 	gate := &http.Server{
-		Handler:   New(fuzzSecret, func() (*url.URL, bool) { return backURL, true }, slog.New(slog.NewTextHandler(io.Discard, nil))),
+		Handler:   New(fuzzSecret, func() (*url.URL, bool) { return backURL, true }, noRestart, slog.New(slog.NewTextHandler(io.Discard, nil))),
 		ConnState: conns.track,
 	}
 	go func() { _ = gate.Serve(listener) }()

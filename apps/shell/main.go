@@ -164,7 +164,7 @@ func startFront(cfg config) (*front, error) {
 			return nil, false
 		}
 		return inst.ServerURL(), true
-	}, f.log)
+	}, func(safeMode bool) { f.sup.Restart(supervisor.RestartRequest{SafeMode: safeMode}) }, f.log)
 	f.httpSrv = &http.Server{Handler: front}
 	go func() {
 		if err := f.httpSrv.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
@@ -176,7 +176,7 @@ func startFront(cfg config) (*front, error) {
 }
 
 func serverEnv(cfg config, inherited []string) []string {
-	env := append([]string{"MISHU_WEB_DIR=" + cfg.webDir, "MISHU_LOGIN_ENV=1"}, inherited...)
+	env := append([]string{"MISHU_WEB_DIR=" + cfg.webDir, "MISHU_LOGIN_ENV=1", "MISHU_SHELL=1"}, inherited...)
 	return append(env, cfg.serverEnv...)
 }
 

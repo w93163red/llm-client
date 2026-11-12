@@ -1,13 +1,12 @@
 import { FilePenLine, FilePlus, Minus, MessageSquareText, Puzzle } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AgentId, supportsFork } from '@mishu/protocol'
 import type { OutcomeKind, ReviewLogEntry, ReviewSettings, SkillRow } from '../../api/skill-review.ts'
 import { reviewLine } from '../../conversation/reviews.ts'
 import { cx } from '../../lib/cx.ts'
 import { useApi } from '../../state/api-context.tsx'
 import { SkillLink } from '../../state/skills-page.tsx'
-import { usePoll } from '../../state/usePoll.ts'
 import { AgentTile } from '../AgentTile.tsx'
 import { NumberField, Row, Segmented, Switch } from './Controls.tsx'
 import type { SectionProps } from './sections.ts'
@@ -15,7 +14,7 @@ import styles from './Settings.module.css'
 import { useSkillReviewSettings } from './useSkillReviewSettings.ts'
 import { formatWhen } from './when.ts'
 
-const POLL_MS = 3000
+const CLOCK_TICK_MS = 3000
 const SHOWN_REVIEWS = 5
 
 const KIND_ICONS: Record<OutcomeKind, LucideIcon> = {
@@ -236,21 +235,17 @@ function SkillTable({ skills, focus, toggle, now }: { skills: readonly SkillRow[
 
 export function SkillsSettings({ entry, focusSkill }: SectionProps) {
   const api = useApi()
-  const { settings, error, update } = useSkillReviewSettings(api)
+  const { settings, frame, error, streamProblem, update } = useSkillReviewSettings(api)
   const canFork = useForkSupport() ?? true
   const [now, setNow] = useState(() => Date.now())
-  const loadLog = useCallback(() => api.skillReview.log(), [api])
-  const loadSkills = useCallback(() => api.skillReview.skills(), [api])
-  const log = usePoll(loadLog, POLL_MS)
-  const skills = usePoll(loadSkills, POLL_MS)
 
   useEffect(() => {
-    const timer = setInterval(() => { setNow(Date.now()) }, POLL_MS)
+    const timer = setInterval(() => { setNow(Date.now()) }, CLOCK_TICK_MS)
     return () => { clearInterval(timer) }
   }, [])
 
   const toggle = (name: string, autoUpdate: boolean) => {
-    api.skillReview.setAutoUpdate(name, autoUpdate).then(skills.refresh, skills.refresh)
+    api.skillReview.setAutoUpdate(name, autoUpdate).catch((failure: unknown) => { console.error('could not change auto-update', failure) })
   }
 
   return (
@@ -265,7 +260,7 @@ export function SkillsSettings({ entry, focusSkill }: SectionProps) {
         </div>
         {error !== null && <div className={styles['error']} role="alert">{error}</div>}
         {settings === null ? (
-          <div className={styles['empty']}>{error === null ? 'Loading settings' : 'Settings could not be loaded.'}</div>
+          <div className={styles['empty']}>{frame === null ? 'The skill-review plugin is not running. Turn it on in Plugins.' : error === null ? 'Loading settings' : 'Settings could not be loaded.'}</div>
         ) : (
           <>
             <Row
@@ -314,9 +309,9 @@ export function SkillsSettings({ entry, focusSkill }: SectionProps) {
         )}
       </div>
 
-      {(log.failed || skills.failed) && <div className={styles['quiet']} role="status">Could not refresh. Showing what was loaded last.</div>}
-      <ReviewList entries={log.value ?? []} now={now} />
-      <SkillTable skills={skills.value ?? []} focus={focusSkill} toggle={toggle} now={now} />
+      {streamProblem !== null && <div className={styles['quiet']} role="status">Could not refresh. Showing what was loaded last.</div>}
+      <ReviewList entries={frame?.log ?? []} now={now} />
+      <SkillTable skills={frame?.skills ?? []} focus={focusSkill} toggle={toggle} now={now} />
     </section>
   )
 }

@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentInfo } from '@mishu/protocol'
 import type { SlotEntryView } from '@mishu/protocol'
 import { createMockApi } from '../src/api/mock.ts'
 import type { Api } from '../src/api/client.ts'
+import type { SkillReviewFrame } from '../src/api/skill-review.ts'
 import { SettingsDialog } from '../src/components/settings/SettingsDialog.tsx'
 import { settingsPages, skillsPageId } from '../src/components/settings/sections.ts'
 import { ApiProvider } from '../src/state/api-context.tsx'
@@ -24,6 +25,18 @@ const SKILL_REVIEW: SlotEntryView = {
 
 const agent = (id: 'claude' | 'codex', capabilities?: object) =>
   AgentInfo.parse({ id, command: id, args: [], envDropPatterns: [], strictMode: { via: 'session-mode', modeId: 'default' }, installed: true, ...(capabilities === undefined ? {} : { capabilities }) })
+
+const frameOf = (api: Api): Promise<NonNullable<SkillReviewFrame>> =>
+  new Promise((resolve, reject) => {
+    const stop = api.skillReview.watch({
+      onState: (frame) => {
+        stop()
+        if (frame === null) reject(new Error('the plugin is not running'))
+        else resolve(frame)
+      },
+      onProblem: reject,
+    })
+  })
 
 function open(api: Api, route: { page: string | null; skill: string | null } = { page: 'skills', skill: null }, entries: readonly SlotEntryView[] = [SKILL_REVIEW]) {
   return render(
@@ -69,6 +82,12 @@ describe('settings pages', () => {
   })
 })
 
+let fixtureFrame: NonNullable<SkillReviewFrame>
+
+beforeEach(async () => {
+  fixtureFrame = await frameOf(createMockApi())
+})
+
 describe('Skills page', () => {
   it('saves a changed threshold through the update route and shows it again after a reload', async () => {
     const api = createMockApi()
@@ -77,7 +96,7 @@ describe('Skills page', () => {
     expect((threshold as HTMLInputElement).value).toBe('15')
     fireEvent.change(threshold, { target: { value: '9' } })
     fireEvent.blur(threshold)
-    await waitFor(async () => { expect((await api.skillReview.settings()).threshold).toBe(9) })
+    await waitFor(async () => { expect((await frameOf(api)).settings.threshold).toBe(9) })
     first.unmount()
 
     open(api)
@@ -96,7 +115,7 @@ describe('Skills page', () => {
     expect(threshold.getAttribute('aria-invalid')).toBe('true')
     fireEvent.blur(threshold)
     expect(threshold.value).toBe('15')
-    expect((await api.skillReview.settings()).threshold).toBe(15)
+    expect((await frameOf(api)).settings.threshold).toBe(15)
   })
 
   it('saves the switches and the run style, and shows Wait until idle only for a fork', async () => {
@@ -107,7 +126,7 @@ describe('Skills page', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'Review the skill library during sessions' }))
     fireEvent.click(screen.getByRole('radio', { name: 'Background fork' }))
     await waitFor(async () => {
-      expect(await api.skillReview.settings()).toMatchObject({ includeSubagents: true, enabled: false, style: 'fork' })
+      expect((await frameOf(api)).settings).toMatchObject({ includeSubagents: true, enabled: false, style: 'fork' })
     })
     expect(screen.getByRole('switch', { name: 'Wait until idle' })).toBeTruthy()
   })
@@ -137,7 +156,7 @@ describe('Skills page', () => {
     expect(mine.getByText('You')).toBeTruthy()
     fireEvent.click(mine.getByRole('switch', { name: 'Auto-update release-checklist' }))
     await waitFor(async () => {
-      expect((await api.skillReview.skills()).find((skill) => skill.name === 'release-checklist')?.autoUpdate).toBe(true)
+      expect((await frameOf(api)).skills.find((skill) => skill.name === 'release-checklist')?.autoUpdate).toBe(true)
     })
   })
 
@@ -152,24 +171,65 @@ describe('Skills page', () => {
 
   it('says which folder could not be read, apart from the folders blocked by a skill of yours', async () => {
     const base = createMockApi()
-    const skills = async () => (await base.skillReview.skills()).map((skill) => (skill.name === 'dotfiles' ? { ...skill, unreadableIn: ['/Users/demo/.agents/skills'] } : skill))
-    open({ ...base, skillReview: { ...base.skillReview, skills } })
+    const watch: Api['skillReview']['watch'] = (handlers) =>
+      base.skillReview.watch({
+        ...handlers,
+        onState: (frame) => {
+          handlers.onState(frame && { ...frame, skills: frame.skills.map((skill) => (skill.name === 'dotfiles' ? { ...skill, unreadableIn: ['/Users/demo/.agents/skills'] } : skill)) })
+        },
+      })
+    open({ ...base, skillReview: { ...base.skillReview, watch } })
     const unreadable = await screen.findAllByTestId('skill-unreadable')
     expect(unreadable.map((note) => note.textContent)).toEqual(['Could not read /Users/demo/.agents/skills: it may or may not load this skill.'])
     expect(within(unreadable[0]?.closest('[data-testid="skill-row"]') as HTMLElement).getByText('dotfiles')).toBeTruthy()
     expect(screen.getAllByTestId('skill-blocked')).toHaveLength(1)
   })
 
-  it('keeps the skill list and says so quietly when a refresh fails', async () => {
+  it('keeps the skill list and says so quietly when the stream drops, and clears the note when it is back', async () => {
     const base = createMockApi()
-    let calls = 0
-    const skills = () => (++calls === 1 ? base.skillReview.skills() : Promise.reject(new Error('offline')))
-    vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    open({ ...base, skillReview: { ...base.skillReview, skills } })
+    let problem: ((message: string) => void) | undefined
+    let state: ((frame: SkillReviewFrame) => void) | undefined
+    const watch: Api['skillReview']['watch'] = (handlers) => {
+      problem = (message) => { handlers.onProblem(message) }
+      state = (frame) => { handlers.onState(frame) }
+      return base.skillReview.watch(handlers)
+    }
+    open({ ...base, skillReview: { ...base.skillReview, watch } })
     expect(await screen.findAllByTestId('skill-row')).toHaveLength(4)
     expect(screen.queryByRole('status')).toBeNull()
-    await screen.findByText('Could not refresh. Showing what was loaded last.', {}, { timeout: 4000 })
+    act(() => { problem?.('offline') })
+    expect(screen.getByText('Could not refresh. Showing what was loaded last.')).toBeTruthy()
     expect(screen.getAllByTestId('skill-row')).toHaveLength(4)
+    act(() => { state?.({ ...fixtureFrame, skills: fixtureFrame.skills.slice(0, 1) }) })
+    expect(screen.queryByText('Could not refresh. Showing what was loaded last.')).toBeNull()
+    expect(screen.getAllByTestId('skill-row')).toHaveLength(1)
+  })
+
+  it('shows a skill, a review and a changed setting the moment the server pushes them, without any request', async () => {
+    const base = createMockApi()
+    let push: ((frame: SkillReviewFrame) => void) | undefined
+    const watch: Api['skillReview']['watch'] = (handlers) => {
+      push = (frame) => { handlers.onState(frame) }
+      return base.skillReview.watch(handlers)
+    }
+    open({ ...base, skillReview: { ...base.skillReview, watch } })
+    expect(await screen.findAllByTestId('skill-row')).toHaveLength(4)
+    const extra = { name: 'from-disk', owner: 'user' as const, autoUpdate: false, lastChange: null, blockedIn: [], unreadableIn: [] }
+    const review = { id: 'r-9', at: new Date().toISOString(), session: 's-new', agent: 'claude', title: 'New work', toolCalls: 20, style: 'inline' as const, outcome: { kind: 'saved' as const, skills: ['from-disk'] }, line: 'Skill review: saved from-disk', reply: '' }
+    act(() => { push?.({ settings: { ...fixtureFrame.settings, threshold: 33 }, log: [...fixtureFrame.log, review], skills: [...fixtureFrame.skills, extra] }) })
+    expect(screen.getAllByTestId('skill-row').map((row) => row.getAttribute('data-skill'))).toContain('from-disk')
+    expect(screen.getAllByTestId('review-line').map((line) => line.textContent)[0]).toBe('saved from-disk')
+    expect(screen.getByLabelText<HTMLInputElement>('Tool calls before a review').value).toBe('33')
+  })
+
+  it('says the plugin is not running when the stream carries a null frame', async () => {
+    const base = createMockApi()
+    const watch: Api['skillReview']['watch'] = (handlers) => {
+      queueMicrotask(() => { handlers.onState(null) })
+      return () => undefined
+    }
+    open({ ...base, skillReview: { ...base.skillReview, watch } })
+    expect(await screen.findByText('The skill-review plugin is not running. Turn it on in Plugins.')).toBeTruthy()
   })
 
   it('marks the skill named by the route', async () => {
@@ -197,7 +257,7 @@ describe('Skills page', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Edit prompt' }))
     fireEvent.change(screen.getByLabelText('Review prompt'), { target: { value: 'Only keep corrections.' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save prompt' }))
-    await waitFor(async () => { expect((await api.skillReview.settings()).prompt).toBe('Only keep corrections.') })
+    await waitFor(async () => { expect((await frameOf(api)).settings.prompt).toBe('Only keep corrections.') })
   })
 
   it('shows the error when the update route refuses a change', async () => {

@@ -4,12 +4,13 @@ import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BuiltinRegistry } from '@mishu/plugin-host'
-import { PluginsResponse } from '@mishu/protocol'
+import { PluginsFrame, PluginsResponse } from '@mishu/protocol'
 import { BootLog, CRASH_WINDOW_MS } from '../src/boot-log.ts'
 import { builtins as realBuiltins } from '../src/builtins.ts'
 import { resolveConfig } from '../src/config.ts'
+import { SAFE_MODE_HINT } from '../src/server.ts'
 import type { MishuServer } from '../src/index.ts'
 import { api, readFrames, removeDir, startServer, tempDir } from './helpers.ts'
 import type { Frame } from './helpers.ts'
@@ -20,9 +21,13 @@ let server: MishuServer | null = null
 beforeEach(async () => {
   dir = await tempDir()
 })
-afterEach(async () => {
+const closeServer = async () => {
   await server?.close()
   server = null
+}
+
+afterEach(async () => {
+  await closeServer()
   await removeDir(dir)
 })
 
@@ -111,6 +116,60 @@ describe('safe mode', () => {
   })
 })
 
+describe('how the page can restart the server', () => {
+  const frame = async (s: MishuServer) => PluginsFrame.parse((await api(s, 'GET', '/api/plugins')).json).server
+
+  it('says a plain server must be restarted by hand and a shell-supervised one can be restarted from the page', async () => {
+    expect(await frame(await start())).toMatchObject({ restart: 'manual' })
+    await closeServer()
+    expect(await frame(await start({ shell: true }))).toMatchObject({ restart: 'shell' })
+  })
+
+  it('gives every process its own id, and the same id on the stream and the route', async () => {
+    const s = await start()
+    const streamed = PluginsFrame.parse(JSON.parse((await readFrames(s, '/api/events', (seen) => seen.some((f) => f.event === 'plugins')))[0]?.data ?? 'null'))
+    expect(streamed.server.id).toBe(s.epoch)
+    expect((await frame(s)).id).toBe(s.epoch)
+  })
+
+  it('reports the start crashes the shell counted only while safe mode is on', async () => {
+    const s = await start({ safeMode: true, shell: true, startCrashes: 3 })
+    expect(await frame(s)).toMatchObject({ restart: 'shell', startCrashes: 3 })
+    await api(s, 'POST', '/api/plugins/safe-mode', { on: false })
+    expect((await frame(s)).startCrashes).toBeUndefined()
+  })
+
+  it('MISHU_SHELL=1 and MISHU_START_CRASHES set the options, and a bad count is ignored', () => {
+    expect(resolveConfig({ MISHU_SHELL: '1', MISHU_START_CRASHES: '3' }, '/h')).toMatchObject({ shell: true, startCrashes: 3 })
+    expect(resolveConfig({ MISHU_START_CRASHES: 'x' }, '/h')).toMatchObject({ shell: false, startCrashes: undefined })
+  })
+})
+
+describe('the hint after a crash during start', () => {
+  const hints = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.filter((call) => call[0] === SAFE_MODE_HINT).length
+
+  it('is printed once when three earlier starts never ended, naming both ways in, and not in safe mode or after a clean history', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      expect(SAFE_MODE_HINT).toContain('--safe-mode')
+      expect(SAFE_MODE_HINT).toContain('MISHU_SAFE_MODE=1')
+      await start()
+      expect(hints(spy)).toBe(0)
+      await closeServer()
+      const now = Date.now()
+      await writeFile(join(dir, 'boots.json'), JSON.stringify([now - 200_000, now - 100_000, now - 50_000].map((startedAt) => ({ startedAt }))))
+      await start({ safeMode: true })
+      expect(hints(spy)).toBe(0)
+      await closeServer()
+      await writeFile(join(dir, 'boots.json'), JSON.stringify([now - 200_000, now - 100_000, now - 50_000].map((startedAt) => ({ startedAt }))))
+      await start()
+      expect(hints(spy)).toBe(1)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+})
+
 describe('the boot log', () => {
   const read = async () => JSON.parse(await readFile(join(dir, 'boots.json'), 'utf8')) as { startedAt: number; endedAt?: number }[]
 
@@ -145,6 +204,17 @@ describe('the boot log', () => {
     const crashed = (ago: number) => ({ startedAt: now - ago })
     await writeFile(join(dir, 'boots.json'), JSON.stringify([crashed(60), crashed(50), crashed(40), { startedAt: now - 30, endedAt: now - 20 }, crashed(10), crashed(5)]))
     expect((await BootLog.open(dir, now)).crashLoop).toBeUndefined()
+  })
+
+  it('a close that never finishes still counts as a clean end, so a restart ordered on a hung server is not a crash', async () => {
+    const hangs: BuiltinRegistry = {
+      hangs: { description: 'never stops', apply: (ctx) => { ctx.effect(() => () => new Promise<never>(() => undefined)) } },
+    }
+    const s = await start({}, hangs)
+    void s.close()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect((await read()).at(-1)?.endedAt).toBeGreaterThan(0)
+    server = null
   })
 
   it('treats a file it cannot read as no history', async () => {

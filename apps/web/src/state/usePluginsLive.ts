@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
-import type { PluginsResponse } from '@mishu/protocol'
+import type { PluginsFrame } from '@mishu/protocol'
 import type { PluginsApi } from '../api/plugins.ts'
 
 interface LivePlugins {
-  readonly value: PluginsResponse | null
+  readonly value: PluginsFrame | null
   readonly problem: string | null
 }
 
 export function usePluginsLive(api: PluginsApi): LivePlugins {
-  const [value, setValue] = useState<PluginsResponse | null>(null)
+  const [value, setValue] = useState<PluginsFrame | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   useEffect(
     () =>

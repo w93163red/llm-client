@@ -15,7 +15,7 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
 
     await server.stop()
     check('while the server is gone the page says so', await holds(page, shown(PROBLEM), 15000))
-    check('and keeps the last list', (await stateOf(page, 'terminal')) === 'disabled' && ((await page.text(PROBLEM)) ?? '').includes('Showing the last list'))
+    check('and keeps the last list', (await stateOf(page, 'terminal')) === 'disabled' && ((await page.text(PROBLEM)) ?? '').includes('Showing the last data'))
     await shot('stream-down')
 
     await server.start()

@@ -1,4 +1,4 @@
-import type { CrashLoop, PluginsResponse, PluginView } from '@mishu/protocol'
+import type { CrashLoop, PluginsFrame, PluginView, RestartSupport } from '@mishu/protocol'
 import { ApiRequestError } from './client.ts'
 import type { PluginsApi, PluginsWatch } from './plugins.ts'
 
@@ -25,17 +25,25 @@ export interface MockPluginsOptions {
   readonly safeMode?: boolean
   readonly crashLoop?: CrashLoop
   readonly hangs?: readonly string[]
+  readonly restart?: RestartSupport
+  readonly startCrashes?: number
 }
 
 export function createMockPlugins(options: MockPluginsOptions = {}): PluginsApi {
   let plugins: PluginView[] = SEED.map((plugin) => ({ ...plugin }))
   let safeMode = false
+  let boot = 1
   const watchers = new Set<PluginsWatch>()
-  const state = (): PluginsResponse => ({
+  const state = (): PluginsFrame => ({
     plugins: plugins.map((plugin) => ({ ...plugin })),
     safeMode,
     ...(options.crashLoop === undefined || safeMode ? {} : { crashLoop: options.crashLoop }),
     warnings: [],
+    server: {
+      id: `mock-${String(boot)}`,
+      restart: options.restart ?? 'shell',
+      ...(safeMode && options.startCrashes !== undefined ? { startCrashes: options.startCrashes } : {}),
+    },
   })
   const announce = () => {
     for (const watcher of watchers) watcher.onState(state())
@@ -147,6 +155,15 @@ export function createMockPlugins(options: MockPluginsOptions = {}): PluginsApi 
       const plugin = find(name)
       if (plugin.source !== 'local') throw conflict(`${name} is built in and cannot be removed; disable it instead`)
       stopWithDependents(name, cascade, () => null)
+      refresh()
+      announce()
+    }),
+    restartServer: settled((on) => {
+      boot += 1
+      safeMode = on
+      plugins = plugins.map((plugin) => (plugin.disabledReason === 'user' ? plugin : { ...cleared(plugin, 'error', 'disabledReason'), hungAttempts: 0, state: 'installed' }))
+      for (const plugin of plugins.filter((p) => p.state === 'installed')) replace(start(plugin))
+      if (on) entering()
       refresh()
       announce()
     }),

@@ -1,4 +1,4 @@
-import type { ReviewLogEntry, ReviewSettings, SkillReviewApi, SkillRow } from './skill-review.ts'
+import type { ReviewLogEntry, ReviewSettings, SkillReviewApi, SkillReviewFrame, SkillRow } from './skill-review.ts'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -52,19 +52,28 @@ export function createMockSkillReview(now: number): SkillReviewApi {
   let settings = DEFAULT_SETTINGS
   let skills = seedSkills(now)
   const log = seedLog(now)
+  const watchers = new Set<{ onState(frame: SkillReviewFrame): void }>()
+  const frame = (): SkillReviewFrame => ({ settings, log, skills })
+  const announce = () => {
+    for (const watcher of watchers) watcher.onState(frame())
+  }
   return {
-    settings: () => Promise.resolve(settings),
+    watch(handlers) {
+      watchers.add(handlers)
+      queueMicrotask(() => { if (watchers.has(handlers)) handlers.onState(frame()) })
+      return () => { watchers.delete(handlers) }
+    },
     updateSettings(patch) {
       settings = { ...settings, ...patch }
+      announce()
       return Promise.resolve(settings)
     },
-    log: (session) => Promise.resolve(log.filter((entry) => session === undefined || entry.session === session)),
-    skills: () => Promise.resolve(skills),
     setAutoUpdate(name, autoUpdate) {
       const row = skills.find((skill) => skill.name === name)
       if (row === undefined) return Promise.reject(new Error(`mock: no skill ${name}`))
       const changed = { ...row, autoUpdate }
       skills = skills.map((skill) => (skill === row ? changed : skill))
+      announce()
       return Promise.resolve(changed)
     },
   }

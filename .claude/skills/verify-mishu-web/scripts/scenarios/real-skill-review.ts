@@ -1,4 +1,6 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdirSync, readFileSync, readlinkSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { entryCount } from '../plugins.ts'
 import { sendInComposer, startSessionFromWelcome } from '../scenario.ts'
 import type { Scenario } from '../scenario.ts'
 
@@ -69,4 +71,21 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   await page.waitFor('document.querySelector(\'[data-testid="skill-row"][data-focused="true"]\')?.dataset.skill === "probe-skill"', 15000)
   check('the threshold is read back from the server on a fresh load', (await page.eval<string>(`document.querySelector('${THRESHOLD}').value`)) === '2')
   await shot('settings-skills-dark')
+
+  const noPolling = async () => (await entryCount(page, '/api/skill-review/log')) + (await entryCount(page, '/api/skill-review/skills')) + (await entryCount(page, '/api/skill-review/settings'))
+  check('the Skills page never asked for the log, the skill table or the settings: the stream carries them', (await noPolling()) === 0)
+  mkdirSync(`${info.data}/skills/by-hand`, { recursive: true })
+  writeFileSync(`${info.data}/skills/by-hand/SKILL.md`, '---\nname: by-hand\n---\nwritten outside Mishu\n')
+  check('a skill written into the library folder by hand appears in the table by itself', await page.waitFor('document.querySelector(\'[data-testid="skill-row"][data-skill="by-hand"]\') !== null', 8000).then(() => true, () => false))
+  check('and still no request was made for it', (await noPolling()) === 0)
+  await shot('skill-added-by-hand')
+
+  rmSync(`${info.data}/skills/by-hand`, { recursive: true, force: true })
+  for (const folder of [`${homedir()}/.claude/skills/by-hand`, `${homedir()}/.agents/skills/by-hand`]) {
+    try {
+      if (lstatSync(folder).isSymbolicLink() && readlinkSync(folder).startsWith(info.data)) unlinkSync(folder)
+    } catch {
+      continue
+    }
+  }
 }

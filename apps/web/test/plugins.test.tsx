@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import type { PluginsResponse, PluginView } from '@mishu/protocol'
+import type { PluginsFrame, PluginView, ServerInfo } from '@mishu/protocol'
 import { ApiRequestError } from '../src/api/client.ts'
 import type { Api } from '../src/api/client.ts'
 import { createMockApi } from '../src/api/mock.ts'
@@ -37,9 +37,11 @@ const plugin = (over: Partial<PluginView> & { name: string }): PluginView => ({
   ...over,
 })
 
-const snapshot = (plugins: PluginView[], extra: Partial<PluginsResponse> = {}): PluginsResponse => ({ plugins, safeMode: false, warnings: [], ...extra })
+const server = (over: Partial<ServerInfo> = {}): ServerInfo => ({ id: 'boot-1', restart: 'shell', ...over })
 
-function stubPlugins(initial: PluginView[], over: Partial<PluginsApi> = {}, extra: Partial<PluginsResponse> = {}): Api {
+const snapshot = (plugins: PluginView[], extra: Partial<PluginsFrame> = {}): PluginsFrame => ({ plugins, safeMode: false, warnings: [], server: server(), ...extra })
+
+function stubPlugins(initial: PluginView[], over: Partial<PluginsApi> = {}, extra: Partial<PluginsFrame> = {}): Api {
   const unused = () => Promise.reject(new Error('not used by this test'))
   return {
     ...createMockApi(),
@@ -54,6 +56,7 @@ function stubPlugins(initial: PluginView[], over: Partial<PluginsApi> = {}, extr
       retry: unused,
       add: unused,
       remove: unused,
+      restartServer: unused,
       ...over,
     },
   }
@@ -183,7 +186,7 @@ describe('live state', () => {
         },
       },
     }
-    return { api, send: (state: PluginsResponse) => { handlers?.onState(state) }, fail: (message: string) => { handlers?.onProblem(message) }, closed: () => closed }
+    return { api, send: (state: PluginsFrame) => { handlers?.onState(state) }, fail: (message: string) => { handlers?.onProblem(message) }, closed: () => closed }
   }
 
   it('shows each state the server pushes, with no request of its own', async () => {
@@ -296,6 +299,105 @@ describe('a retry while the earlier start still hangs', () => {
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
     await waitFor(async () => { expect(within(await rowOf('hangs-demo')).getByTestId('plugin-hung')).toBeTruthy() })
     await expect(api.plugins.retry('hangs-demo')).rejects.toMatchObject({ code: 'hung-attempt', status: 409 })
+  })
+})
+
+describe('Restart server', () => {
+  const hung = plugin({ name: 'mine', source: 'local', path: '/dev/mine', state: 'failed', hungAttempts: 1, error: { code: 'apply-timeout', message: 'apply did not finish within 5000 ms' } })
+
+  it('is offered next to a hung plugin, asks first, and sends the current mode', async () => {
+    const restartServer = vi.fn(() => Promise.resolve())
+    open(stubPlugins([hung], { restartServer }))
+    const row = await rowOf('mine')
+    fireEvent.click(within(row).getByTestId('restart-server'))
+    const dialog = await screen.findByRole('dialog', { name: 'Restart the server?' })
+    expect(dialog.textContent).toContain('lets go of it')
+    expect(restartServer).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByTestId('confirm-ok'))
+    await waitFor(() => { expect(restartServer).toHaveBeenCalledWith(false) })
+  })
+
+  it('is offered in the safe-mode banner, says it restarts in safe mode, and keeps safe mode', async () => {
+    const restartServer = vi.fn(() => Promise.resolve())
+    open(stubPlugins([plugin({ name: 'agent-comms', state: 'disabled', disabledReason: 'safe-mode' })], { restartServer }, { safeMode: true }))
+    fireEvent.click(within(await screen.findByTestId('safe-mode-banner')).getByTestId('restart-server'))
+    expect((await screen.findByTestId('confirm-restart')).textContent).toContain('restarts in safe mode')
+    fireEvent.click(screen.getByTestId('confirm-ok'))
+    await waitFor(() => { expect(restartServer).toHaveBeenCalledWith(true) })
+  })
+
+  it('cancelling restarts nothing, and a plugin with no hung start has no button on its row', async () => {
+    const restartServer = vi.fn(() => Promise.resolve())
+    open(stubPlugins([hung, plugin({ name: 'fine' })], { restartServer }))
+    fireEvent.click(within(await rowOf('mine')).getByTestId('restart-server'))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+    expect(restartServer).not.toHaveBeenCalled()
+    expect(within(await rowOf('fine')).queryByTestId('restart-server')).toBeNull()
+  })
+
+  it('shows Restarting until a frame from a different server arrives, then shows the new state', async () => {
+    let handlers: PluginsWatch | null = null
+    const restartServer = vi.fn(() => Promise.resolve())
+    const base = stubPlugins([hung], { restartServer })
+    open({ ...base, plugins: { ...base.plugins, watch: (given) => { handlers = given; given.onState(snapshot([hung])); return () => undefined } } })
+    fireEvent.click(within(await rowOf('mine')).getByTestId('restart-server'))
+    fireEvent.click(await screen.findByTestId('confirm-ok'))
+    expect(await screen.findByTestId('restarting')).toBeTruthy()
+    act(() => { handlers?.onState(snapshot([hung])) })
+    expect(screen.getByTestId('restarting')).toBeTruthy()
+    act(() => { handlers?.onProblem('Mishu could not reach the server. Showing the last data.') })
+    expect(screen.queryByTestId('plugins-stream-problem')).toBeNull()
+    expect(within(await rowOf('mine')).getByTestId('restart-server')).toHaveProperty('disabled', true)
+    act(() => { handlers?.onState(snapshot([plugin({ name: 'mine', source: 'local', path: '/dev/mine' })], { server: server({ id: 'boot-2' }) })) })
+    await waitFor(() => { expect(screen.queryByTestId('restarting')).toBeNull() })
+    expect((await rowOf('mine')).getAttribute('data-state')).toBe('active')
+  })
+
+  it('a server that answers the same id after the restart was ordered does not clear it early, and gives up after a minute', async () => {
+    vi.useFakeTimers()
+    try {
+      let handlers: PluginsWatch | null = null
+      const base = stubPlugins([hung], { restartServer: () => Promise.resolve() })
+      open({ ...base, plugins: { ...base.plugins, watch: (given) => { handlers = given; given.onState(snapshot([hung])); return () => undefined } } })
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      fireEvent.click(within(screen.getAllByTestId('plugin-row')[0] as HTMLElement).getByTestId('restart-server'))
+      fireEvent.click(screen.getByTestId('confirm-ok'))
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      expect(screen.getByTestId('restarting')).toBeTruthy()
+      act(() => { handlers?.onState(snapshot([hung])) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(59_000) })
+      expect(screen.getByTestId('restarting')).toBeTruthy()
+      await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
+      expect(screen.queryByTestId('restarting')).toBeNull()
+      expect(screen.getByTestId('restart-gave-up').textContent).toContain('has not come back')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('in a plain browser session explains the manual restart instead of offering a button', async () => {
+    open(stubPlugins([hung], {}, { server: server({ restart: 'manual' }) }))
+    const row = await rowOf('mine')
+    expect(within(row).queryByTestId('restart-server')).toBeNull()
+    expect(within(row).getByTestId('restart-manual').textContent).toContain('Stop the server where it runs (Ctrl+C in its terminal) and start it again')
+    expect(within(row).getByTestId('restart-manual').textContent).toContain('MISHU_SAFE_MODE=1')
+  })
+
+  it('tells why the desktop app started in safe mode after start crashes', async () => {
+    open(stubPlugins([plugin({ name: 'agent-comms', state: 'disabled', disabledReason: 'safe-mode' })], {}, { safeMode: true, server: server({ startCrashes: 3 }) }))
+    expect((await screen.findByTestId('start-crashes')).textContent).toContain('stopped 3 times while it was starting')
+  })
+
+  it('the mock restarts into a new server with the plugin started afresh, in the mode asked for', async () => {
+    const api = createMockApi(undefined, { hangs: ['hangs-demo'] })
+    await api.plugins.add('/work/hangs-demo')
+    open(api)
+    fireEvent.click(within(await rowOf('hangs-demo')).getByTestId('restart-server'))
+    fireEvent.click(await screen.findByTestId('confirm-ok'))
+    await waitFor(() => { expect(screen.queryByTestId('restarting')).toBeNull() })
+    await waitFor(async () => { expect((await rowOf('hangs-demo')).textContent).toContain('never finished') })
+    await api.plugins.restartServer(true)
+    await waitFor(async () => { expect((await rowOf('agent-comms')).getAttribute('data-state')).toBe('disabled') })
   })
 })
 

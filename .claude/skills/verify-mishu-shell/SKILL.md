@@ -43,8 +43,10 @@ $S/drive.sh gate      # front door
 $S/drive.sh sse       # SSE reaches the client as it is written
 $S/drive.sh lock      # second instance refused
 $S/drive.sh restart   # kill -9 Node, new port, same proxy and cookie
+$S/drive.sh restart-api   # the page's Restart server route: refusals, a frozen server replaced, no crash counted, safe mode on request
+$S/drive.sh start-crash   # a server that crashes while it starts: the fourth start is in safe mode with the reason; needs no launch.sh run
 $S/drive.sh quit      # SIGTERM the shell: nothing left behind
-$S/drive.sh all       # gate, sse, lock, restart, quit
+$S/drive.sh all       # gate, sse, lock, restart, restart-api, quit
 $S/drive.sh orphan    # SIGKILL the shell: the server must still die (needs its own run)
 $S/drive.sh window    # app mode only: Foreground app, WKWebView loaded the page, an on-screen window
 $S/drive.sh dialog    # the "Mishu could not start" dialog (same as $S/dialog.sh); needs no launch.sh run

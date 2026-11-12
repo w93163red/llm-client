@@ -46,11 +46,14 @@ export {
   CrashLoop,
   PluginDisabledReason,
   PluginsFile,
+  PluginsFrame,
   PluginsResponse,
   PluginState,
   PluginToggleRequest,
   PluginView,
+  RestartSupport,
   SafeModeRequest,
+  ServerInfo,
 } from './plugins.ts'
 export { MARK_CLOSE, MARK_OPEN, MAX_HITS_PER_GROUP, SearchGroup, SearchHit, SearchHitKind, SearchResponse, splitSnippet } from './search.ts'
 export {
