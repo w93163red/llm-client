@@ -662,3 +662,53 @@ func TestAServerThatNeverAnswersCountsAsAStartCrashButALockWaitDoesNot(t *testin
 		t.Fatalf("start failures = %d while the data dir was held, want 0", got)
 	}
 }
+
+func TestCrashesAfterTheServerWasReadyNeverLeadToASafeModeStart(t *testing.T) {
+	l := trackLeaks(t)
+	envLog := filepath.Join(t.TempDir(), "starts.log")
+	sup := start(t, fakeConfig([]string{"SUP_ENV_LOG=" + envLog}))
+
+	for round := 1; round <= 5; round++ {
+		inst := ready(t, l, sup)
+		if err := syscall.Kill(inst.Pid, syscall.SIGKILL); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, "the next start", func() bool { return len(lines(envLog)) > round })
+	}
+	ready(t, l, sup)
+	for i, line := range lines(envLog) {
+		if !strings.HasSuffix(line, "safe= crashes=") {
+			t.Errorf("start %d = %q: a crash after ready was counted as a start crash", i+1, line)
+		}
+	}
+	if got := sup.Restarts(); got != 5 {
+		t.Errorf("Restarts = %d, want 5", got)
+	}
+}
+
+func TestRestartDuringTheBackOffStartsAtOnce(t *testing.T) {
+	l := trackLeaks(t)
+	dir := t.TempDir()
+	envLog := filepath.Join(dir, "starts.log")
+	crashFlag := filepath.Join(dir, "crash")
+	if err := os.WriteFile(crashFlag, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := fakeConfig([]string{"SUP_ENV_LOG=" + envLog, "SUP_CRASH_WHILE=" + crashFlag})
+	cfg.RestartDelay = time.Minute
+	sup := start(t, cfg)
+	waitFor(t, "the first start to crash", func() bool { return len(lines(envLog)) == 1 && sup.Restarts() == 1 })
+	if err := os.Remove(crashFlag); err != nil {
+		t.Fatal(err)
+	}
+
+	sup.Restart(RestartRequest{SafeMode: true})
+	inst := ready(t, l, sup)
+	if inst.Pid == 0 {
+		t.Fatal("no server")
+	}
+	got := lines(envLog)
+	if len(got) != 2 || !strings.HasSuffix(got[1], "safe=1 crashes=") {
+		t.Fatalf("start lines = %q, want the crash and then a safe-mode start without waiting the minute", got)
+	}
+}
