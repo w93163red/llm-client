@@ -164,11 +164,97 @@ flow_origin() {
   echo "      loopback port $port" | tee -a "$MISHU_VERIFY_EVID/origin.txt" >/dev/null
 }
 
+restart_server() {
+  "$S/crash.sh" >/dev/null && "$S/relaunch.sh" "$@" >/dev/null
+}
+
+user_count() { transcript "$1" "$2" | jq --arg t "$3" '[.[] | select(.kind=="user" and (.text | endswith($t)))] | length'; }
+
+message_waiting_for_busy_root() {
+  local root child
+  root=$(new_session "$1-root")
+  prompt "$root" "$(directive handoff "$(agent_args pong)")"
+  "$S/wait-status.sh" "$root" idle 20 >/dev/null
+  child=$(children_of "$root")
+  prompt "$root" slow
+  "$S/wait-status.sh" "$root" running 10 >/dev/null
+  prompt "$child" "$(directive send_message "$(jq -nc --arg m "$2" '{message:$m}')")"
+  "$S/wait-status.sh" "$child" idle 20 >/dev/null
+  echo "$root $child"
+}
+
+flow_restart_queued() {
+  local root child id
+  read -r root child < <(message_waiting_for_busy_root restart-queued "waited through a kill")
+  check "restart-queued: the message waits while the receiver runs" "$(messages_of "$root" | jq -r '[.messages[] | .state] | join(",")')" queued
+  id=$(messages_of "$root" | jq -r '.messages[0].id')
+  restart_server
+  until_true "the waiting message to be delivered after the restart" 30 is_true_delivered "$root" 1
+  "$S/wait-status.sh" "$root" idle 20 >/dev/null
+  restart_server
+  check "restart-queued: after a SIGKILL and two restarts the message is delivered" "$(messages_of "$root" | jq -r '[.messages[] | "\(.id == "'"$id"'") \(.state)"] | join(",")')" "true delivered"
+  check "restart-queued: the receiver's transcript holds the message exactly once" "$(user_count "$root" restart-queued-root "waited through a kill")" 1
+}
+
+flow_restart_commit() {
+  local root child id
+  read -r root child < <(message_waiting_for_busy_root restart-commit "written but never prompted")
+  id=$(messages_of "$root" | jq -r '.messages[0].id')
+  "$S/crash.sh" >/dev/null
+  if "$S/relaunch.sh" --expect-exit MISHU_DEV_FAILPOINT=comms-before-prompt >/dev/null; then
+    echo "PASS  restart-commit: the server died at the failpoint after the transcript write"; pass=$((pass + 1))
+  else
+    echo "FAIL  restart-commit: the server did not reach the failpoint"; failed=$((failed + 1))
+  fi
+  "$S/relaunch.sh" >/dev/null
+  until_true "the message to be settled from the transcript" 20 is_true_delivered "$root" 1
+  check "restart-commit: the restart marks the message delivered" "$(messages_of "$root" | jq -r '[.messages[] | "\(.id == "'"$id"'") \(.state)"] | join(",")')" "true delivered"
+  check "restart-commit: the transcript holds it once, tagged with the message id" \
+    "$(transcript "$root" restart-commit-root | jq -r --arg id "$id" '[.[] | select(.kind=="user" and .commsId==$id)] | length')" 1
+  check "restart-commit: the agent never answered it, so no second prompt went out" \
+    "$(transcript "$root" restart-commit-root2 | jq -r --arg id "$id" '(map(.kind=="user" and .commsId==$id) | index(true)) as $at | [.[$at:][] | select(.kind=="assistant")] | length')" 0
+  check "restart-commit: the receiver is still closed: nothing prompted it after the restart" "$(status_of "$root")" closed
+}
+
+flow_restart_assign() {
+  local root child want
+  root=$(new_session restart-assign-root)
+  prompt "$root" "$(directive assign "$(agent_args slow)")"
+  "$S/wait-status.sh" "$root" idle 20 >/dev/null
+  child=$(children_of "$root")
+  check "restart-assign: the child runs when the server is killed" "$(status_of "$child")" running
+  restart_server
+  until_true "the re-created result to be delivered" 30 is_true_delivered "$root" 1
+  "$S/wait-status.sh" "$root" idle 20 >/dev/null
+  want="session $child (fake) was interrupted by a server restart before it answered."
+  restart_server
+  check "restart-assign: one result message from the child, delivered" \
+    "$(messages_of "$root" | jq -r '[.messages[] | select(.kind=="result") | "\(.from == "'"$child"'") \(.state) \(.text)"] | join(",")')" "true delivered $want"
+  check "restart-assign: the caller's transcript holds the result once" "$(user_count "$root" restart-assign-root "$want")" 1
+  check "restart-assign: the child's delegation is ended" "$(api GET /api/comms/teams | jq -r --arg r "$root" '.teams[] | select(.id==$r) | .children[0].endedAt != null')" true
+}
+
+flow_restart_gone() {
+  local root child
+  read -r root child < <(message_waiting_for_busy_root restart-gone "to a deleted session")
+  "$S/crash.sh" >/dev/null
+  rm "$MISHU_VERIFY_DATA/sessions/$root.json"
+  echo "removed $MISHU_VERIFY_DATA/sessions/$root.json while the server was down" >>"$MISHU_VERIFY_EVID/crashes.txt"
+  "$S/relaunch.sh" >/dev/null
+  if [ "$(curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq --arg id "$root" '[.sessions[] | select(.id==$id)] | length')" != 0 ]; then
+    echo "FAIL  restart-gone: precondition: the session $root is still listed after its file was removed"; failed=$((failed + 1)); return
+  fi
+  check "restart-gone: the message to it is failed with reason receiver-gone" \
+    "$(messages_of "$child" | jq -r '[.messages[] | "\(.to == "'"$root"'") \(.state) \(.reason)"] | join(",")')" "true failed receiver-gone"
+}
+
 which=${1:-all}
 case $which in
   handoff|assign|queue|depth|allow|permissions|origin) "flow_$which" ;;
-  all) for f in handoff assign queue depth allow permissions origin; do "flow_$f"; done ;;
-  *) echo "usage: drive.sh [handoff|assign|queue|depth|allow|permissions|origin|all]" >&2; exit 2 ;;
+  restart-queued|restart-commit|restart-assign|restart-gone) "flow_${which//-/_}" ;;
+  restart) for f in restart_queued restart_commit restart_assign restart_gone; do "flow_$f"; done ;;
+  all) for f in handoff assign queue depth allow permissions origin restart_queued restart_commit restart_assign restart_gone; do "flow_$f"; done ;;
+  *) echo "usage: drive.sh [handoff|assign|queue|depth|allow|permissions|origin|restart|restart-queued|restart-commit|restart-assign|restart-gone|all]" >&2; exit 2 ;;
 esac
 
 echo "pass $pass, fail $failed"
