@@ -16,9 +16,9 @@ export interface PluginManagerOptions {
 }
 
 export interface PluginsList {
-  readonly plugins: readonly PluginView[]
+  readonly plugins: PluginView[]
   readonly configError?: string
-  readonly warnings: readonly string[]
+  readonly warnings: string[]
 }
 
 interface Local {
@@ -156,7 +156,7 @@ export class PluginManager {
         ...(local?.grants ? { grants: local.grants } : {}),
       }
     })
-    return { plugins, ...(this.#configError === undefined ? {} : { configError: this.#configError }), warnings: this.#warnings }
+    return { plugins, ...(this.#configError === undefined ? {} : { configError: this.#configError }), warnings: [...this.#warnings] }
   }
 
   async enable(name: string, options: StopOptions = {}): Promise<PluginView> {
