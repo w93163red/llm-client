@@ -63,7 +63,7 @@ export function Composer({ session, usage, running, onSend, onStop, outcome }: C
     setText('')
     setFailure(null)
     try {
-      await (images.length > 0 ? onSend(message, images) : onSend(message))
+      await onSend(message, images)
     } catch {
       setText(message)
       attachments.restore(sent)
@@ -115,7 +115,7 @@ export function Composer({ session, usage, running, onSend, onStop, outcome }: C
           aria-label={stopping ? 'Stop' : 'Send'}
           title={stopping ? 'Stop' : 'Send'}
           data-testid={stopping ? 'stop-button' : 'send-button'}
-          disabled={stopping ? false : !canSend}
+          disabled={!stopping && !canSend}
           onClick={stopping ? onStop : () => void send()}
         >
           {stopping ? <span className={styles['stop']} /> : <ArrowUp />}

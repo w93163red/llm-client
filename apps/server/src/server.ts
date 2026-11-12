@@ -16,7 +16,7 @@ import {
   SetConfigRequest,
 } from '@mishu/protocol'
 import { AutoUpdateRequest, ReviewSettingsPatch, SkillReviewError, SkillReviewKey } from '@mishu/skill-review'
-import type { AgentsResponse, CommsMessagesResponse, CommsTeamsResponse, Epoch, ImageAttachment, OkResponse, SearchResponse, SessionsResponse, SlotResponse } from '@mishu/protocol'
+import type { AgentsResponse, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, SearchResponse, SessionsResponse, SlotResponse } from '@mishu/protocol'
 import { builtins } from './builtins.ts'
 import { acquireDataDirLock } from './data-dir-lock.ts'
 import { HttpError, readBytes, readJson, sendError, sendJson } from './http.ts'
@@ -150,9 +150,7 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   })
   if (attachments) {
     router.add('POST', '/api/attachments', async ({ req }, res) => {
-      const stored = attachments.put(await readBytes(req, IMAGE_LIMITS.uploadCap), req.headers['content-type'] ?? '')
-      const body: ImageAttachment = stored
-      sendJson(res, 201, body)
+      sendJson(res, 201, attachments.put(await readBytes(req, IMAGE_LIMITS.uploadCap), req.headers['content-type'] ?? ''))
     })
     router.add('GET', '/api/attachments/:id', ({ params }, res) => {
       const found = attachments.get(params['id'] ?? '')

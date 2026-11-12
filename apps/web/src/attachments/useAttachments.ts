@@ -12,14 +12,14 @@ interface TrayBase {
   readonly previewUrl: string
 }
 
-export type TrayItem =
+type TrayItem =
   | (TrayBase & { readonly state: 'uploading' })
   | (TrayBase & { readonly state: 'ready'; readonly image: ImageAttachment })
   | (TrayBase & { readonly state: 'failed'; readonly error: string })
 
-export type Support = { readonly ok: true } | { readonly ok: false; readonly reason: string }
+type Support = { readonly ok: true } | { readonly ok: false; readonly reason: string }
 
-export interface Sent {
+interface Sent {
   readonly items: readonly TrayItem[]
   readonly text: string
   readonly users: number
@@ -37,7 +37,7 @@ export interface Attachments {
   restore(sent: Sent): void
 }
 
-export interface AttachmentsOptions {
+interface AttachmentsOptions {
   readonly agent: AgentId
   readonly outcome: PromptOutcome | undefined
   readonly onRejected: (text: string, reason: string) => void

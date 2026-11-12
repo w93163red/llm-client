@@ -2,7 +2,7 @@ import { IMAGE_LIMITS, ImageMime } from '@mishu/protocol'
 
 export const ACCEPT = ImageMime.options.join(',')
 
-export interface Pixels {
+interface Pixels {
   readonly width: number
   readonly height: number
   encode(scale: number, type: ImageMime): Promise<Blob>
@@ -46,7 +46,7 @@ export async function normalizeImage(file: Blob, codec: Codec = browserCodec): P
   }
 }
 
-export const browserCodec: Codec = {
+const browserCodec: Codec = {
   async decode(file) {
     const bitmap = await createImageBitmap(file)
     return {

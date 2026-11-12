@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { IMAGE_LIMITS, ImageId } from '@mishu/protocol'
-import type { ImageAttachment, ImageMime } from '@mishu/protocol'
+import { IMAGE_LIMITS, ImageId, ImageMime } from '@mishu/protocol'
+import type { ImageAttachment } from '@mishu/protocol'
 
 const EXTENSION: Record<ImageMime, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' }
-const MIMES = Object.keys(EXTENSION) as ImageMime[]
+const MIMES = ImageMime.options
 const FILE_NAME = /^([0-9a-f]{64})\.(png|jpg|gif|webp)$/
 
 export class AttachmentError extends Error {
@@ -16,10 +16,6 @@ export class AttachmentError extends Error {
     this.name = 'AttachmentError'
     this.code = code
   }
-}
-
-export function isImageMime(value: string): value is ImageMime {
-  return MIMES.some((mime) => mime === value)
 }
 
 function sniff(bytes: Buffer): ImageMime | undefined {
@@ -39,13 +35,15 @@ export class AttachmentStore {
   }
 
   put(bytes: Buffer, declared: string): ImageAttachment {
-    if (!isImageMime(declared)) throw new AttachmentError('bad-request', `${declared} is not an image type Mishu accepts (png, jpeg, gif, webp)`)
+    const parsed = ImageMime.safeParse(declared)
+    if (!parsed.success) throw new AttachmentError('bad-request', `${declared} is not an image type Mishu accepts (png, jpeg, gif, webp)`)
+    const mime = parsed.data
     if (bytes.length === 0) throw new AttachmentError('bad-request', 'the image is empty')
     if (bytes.length > IMAGE_LIMITS.uploadCap) throw new AttachmentError('bad-request', `the image is larger than ${String(IMAGE_LIMITS.uploadCap)} bytes`)
     const actual = sniff(bytes)
-    if (actual !== declared) throw new AttachmentError('bad-request', `the bytes are ${actual ?? 'not an image'}, not ${declared}`)
+    if (actual !== mime) throw new AttachmentError('bad-request', `the bytes are ${actual ?? 'not an image'}, not ${mime}`)
     const id = ImageId.parse(createHash('sha256').update(bytes).digest('hex'))
-    const path = this.#path(id, declared)
+    const path = this.#path(id, mime)
     if (existsSync(path)) {
       const now = new Date()
       utimesSync(path, now, now)
@@ -53,7 +51,7 @@ export class AttachmentStore {
       writeFileSync(`${path}.tmp`, bytes)
       renameSync(`${path}.tmp`, path)
     }
-    return { id, mimeType: declared, bytes: bytes.length }
+    return { id, mimeType: mime, bytes: bytes.length }
   }
 
   get(id: string): { readonly attachment: ImageAttachment; readonly data: Buffer } | undefined {

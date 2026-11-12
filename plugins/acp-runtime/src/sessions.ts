@@ -86,7 +86,7 @@ export type StatusListener = (id: string, status: LiveStatus) => void
 
 const CANCELLED: RequestPermissionResponse = { outcome: { outcome: 'cancelled' } }
 
-export const UNREFERENCED_IMAGE_GRACE_MS = 60 * 60 * 1000
+const UNREFERENCED_IMAGE_GRACE_MS = 60 * 60 * 1000
 
 export class SessionService {
   readonly #store: SessionStore

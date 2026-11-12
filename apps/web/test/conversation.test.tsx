@@ -157,7 +157,7 @@ describe('composer', () => {
     const box = screen.getByRole('textbox', { name: 'Message' })
     fireEvent.change(box, { target: { value: 'hello there' } })
     fireEvent.keyDown(box, { key: 'Enter' })
-    expect(onSend).toHaveBeenCalledExactlyOnceWith('hello there')
+    expect(onSend).toHaveBeenCalledExactlyOnceWith('hello there', [])
     expect((box as HTMLTextAreaElement).value).toBe('')
   })
 
