@@ -1,14 +1,14 @@
 ---------------------------- MODULE ServerEvents ----------------------------
 EXTENDS Naturals, Sequences, FiniteSets
 
-CONSTANTS MaxAppends, MaxEpoch
+CONSTANTS MaxAppends, MaxEpoch, MaxCorruptions
 
 VARIABLES
     epoch,
     log,
     unwrittenIds,
     disk,
-    present,
+    corruptions,
     nextRecordId,
     logAtEpochEnd,
     browserEvents,
@@ -16,10 +16,11 @@ VARIABLES
     streamState,
     unreceivedFrames
 
-vars == <<epoch, log, unwrittenIds, disk, present, nextRecordId, logAtEpochEnd, browserEvents, lastId, streamState, unreceivedFrames>>
+vars == <<epoch, log, unwrittenIds, disk, corruptions, nextRecordId, logAtEpochEnd, browserEvents, lastId, streamState, unreceivedFrames>>
 
 Epochs == 1..MaxEpoch
 Ids == 1..MaxAppends
+Marker == 0
 NoId == [e |-> 0, s |-> 0]
 Frame(k, e, s, id) == [k |-> k, e |-> e, s |-> s, id |-> id]
 ResetFrame == Frame("reset", 0, 0, 0)
@@ -33,7 +34,7 @@ Init ==
     /\ log = <<>>
     /\ unwrittenIds = <<>>
     /\ disk = <<>>
-    /\ present = TRUE
+    /\ corruptions = 0
     /\ nextRecordId = 1
     /\ logAtEpochEnd = [e \in Epochs |-> <<>>]
     /\ browserEvents = <<>>
@@ -42,7 +43,6 @@ Init ==
     /\ unreceivedFrames = <<>>
 
 StoreAppend ==
-    /\ present
     /\ nextRecordId <= MaxAppends
     /\ log' = Append(log, nextRecordId)
     /\ unwrittenIds' = Append(unwrittenIds, nextRecordId)
@@ -50,13 +50,13 @@ StoreAppend ==
                  THEN Append(unreceivedFrames, Frame("event", epoch, Len(log) + 1, nextRecordId))
                  ELSE unreceivedFrames
     /\ nextRecordId' = nextRecordId + 1
-    /\ UNCHANGED <<epoch, disk, present, logAtEpochEnd, browserEvents, lastId, streamState>>
+    /\ UNCHANGED <<epoch, disk, corruptions, logAtEpochEnd, browserEvents, lastId, streamState>>
 
 Write ==
     /\ unwrittenIds # <<>>
-    /\ disk' = Append(disk, [id |-> Head(unwrittenIds), whole |-> TRUE])
+    /\ disk' = Append(disk, [id |-> Head(unwrittenIds), whole |-> TRUE, bad |-> FALSE])
     /\ unwrittenIds' = Tail(unwrittenIds)
-    /\ UNCHANGED <<epoch, log, present, nextRecordId, logAtEpochEnd, browserEvents, lastId, streamState, unreceivedFrames>>
+    /\ UNCHANGED <<epoch, log, corruptions, nextRecordId, logAtEpochEnd, browserEvents, lastId, streamState, unreceivedFrames>>
 
 Start(cursor) ==
     IF cursor = NoId THEN [after |-> 0, reset |-> FALSE]
@@ -68,12 +68,11 @@ Replay(after) == [i \in 1..(Len(log) - after) |-> EventFrame(after + i)]
 
 Connect ==
     /\ streamState = "down"
-    /\ present
     /\ LET st == Start(lastId)
        IN unreceivedFrames' = (IF st.reset THEN <<ResetFrame>> ELSE <<>>)
                     \o Replay(st.after) \o <<SyncedFrame>>
     /\ streamState' = "up"
-    /\ UNCHANGED <<epoch, log, unwrittenIds, disk, present, nextRecordId, logAtEpochEnd, browserEvents, lastId>>
+    /\ UNCHANGED <<epoch, log, unwrittenIds, disk, corruptions, nextRecordId, logAtEpochEnd, browserEvents, lastId>>
 
 Receive ==
     /\ streamState = "up"
@@ -84,37 +83,39 @@ Receive ==
                        [] OTHER -> browserEvents
           /\ lastId' = IF f.k = "event" THEN [e |-> f.e, s |-> f.s] ELSE lastId
     /\ unreceivedFrames' = Tail(unreceivedFrames)
-    /\ UNCHANGED <<epoch, log, unwrittenIds, disk, present, nextRecordId, logAtEpochEnd, streamState>>
+    /\ UNCHANGED <<epoch, log, unwrittenIds, disk, corruptions, nextRecordId, logAtEpochEnd, streamState>>
 
 Cut ==
     /\ streamState = "up"
     /\ streamState' = "down"
     /\ unreceivedFrames' = <<>>
-    /\ UNCHANGED <<epoch, log, unwrittenIds, disk, present, nextRecordId, logAtEpochEnd, browserEvents, lastId>>
+    /\ UNCHANGED <<epoch, log, unwrittenIds, disk, corruptions, nextRecordId, logAtEpochEnd, browserEvents, lastId>>
 
 Reload ==
     /\ browserEvents' = <<>>
     /\ lastId' = NoId
     /\ streamState' = "down"
     /\ unreceivedFrames' = <<>>
-    /\ UNCHANGED <<epoch, log, unwrittenIds, disk, present, nextRecordId, logAtEpochEnd>>
+    /\ UNCHANGED <<epoch, log, unwrittenIds, disk, corruptions, nextRecordId, logAtEpochEnd>>
 
-Reopen(lines) ==
-    IF \E i \in 1..Len(lines) : ~lines[i].whole /\ i < Len(lines)
-    THEN [ok |-> FALSE, events |-> <<>>]
-    ELSE [ok |-> TRUE,
-          events |-> [i \in 1..(IF Len(lines) > 0 /\ ~lines[Len(lines)].whole
-                                THEN Len(lines) - 1 ELSE Len(lines)) |-> lines[i].id]]
+Repair(line, i, n) ==
+    IF line.bad \/ (~line.whole /\ i < n)
+    THEN [id |-> Marker, whole |-> TRUE, bad |-> FALSE]
+    ELSE line
 
 Restart ==
     /\ epoch < MaxEpoch
     /\ \E torn \in (IF unwrittenIds = <<>> THEN {FALSE} ELSE BOOLEAN) :
-        LET crashed == IF torn THEN Append(disk, [id |-> Head(unwrittenIds), whole |-> FALSE]) ELSE disk
-            kept == SelectSeq(crashed, LAMBDA line : line.whole)
-            opened == Reopen(kept)
-        IN /\ disk' = kept
-           /\ present' = opened.ok
-           /\ log' = opened.events
+        LET crashed == IF torn THEN Append(disk, [id |-> Head(unwrittenIds), whole |-> FALSE, bad |-> FALSE]) ELSE disk
+            cut == SelectSeq(crashed, LAMBDA line : line.whole)
+        IN \E hit \in 0..Len(cut) :
+            /\ hit > 0 => (corruptions < MaxCorruptions /\ cut[hit].whole)
+            /\ LET marked == [i \in 1..Len(cut) |-> IF i = hit THEN [cut[i] EXCEPT !.bad = TRUE] ELSE cut[i]]
+                   repaired == [i \in 1..Len(marked) |-> Repair(marked[i], i, Len(marked))]
+                   n == Len(repaired)
+               IN /\ disk' = repaired
+                  /\ log' = [i \in 1..(IF n > 0 /\ ~repaired[n].whole THEN n - 1 ELSE n) |-> repaired[i].id]
+            /\ corruptions' = IF hit > 0 THEN corruptions + 1 ELSE corruptions
     /\ logAtEpochEnd' = [logAtEpochEnd EXCEPT ![epoch] = log]
     /\ epoch' = epoch + 1
     /\ unwrittenIds' = <<>>
@@ -130,10 +131,10 @@ Spec == Init /\ [][Next]_vars
 
 TypeOK ==
     /\ epoch \in Epochs
-    /\ present \in BOOLEAN
+    /\ corruptions \in 0..MaxCorruptions
     /\ nextRecordId \in 1..(MaxAppends + 1)
     /\ streamState \in {"up", "down"}
-    /\ \A i \in 1..Len(browserEvents) : browserEvents[i].e \in Epochs /\ browserEvents[i].id \in Ids
+    /\ \A i \in 1..Len(browserEvents) : browserEvents[i].e \in Epochs /\ browserEvents[i].id \in Ids \cup {Marker}
 
 GapFree == \A i \in 1..Len(browserEvents) : browserEvents[i].s = i
 
@@ -149,9 +150,11 @@ CaughtUp ==
         /\ Len(browserEvents) = Len(log)
         /\ \A i \in 1..Len(browserEvents) : browserEvents[i].e = epoch /\ browserEvents[i].id = log[i]
 
-SessionSurvives == present
+MarkerCount == Cardinality({i \in 1..Len(log) : log[i] = Marker})
+
+OneMarkerPerCorruption == MarkerCount <= corruptions
 
 RestartKeepsPrefix ==
-    [][epoch' # epoch => \A i \in 1..Len(log') : i <= Len(log) /\ log'[i] = log[i]]_vars
+    [][epoch' # epoch => \A i \in 1..Len(log') : i <= Len(log) /\ (log'[i] = log[i] \/ log'[i] = Marker)]_vars
 
 =============================================================================
