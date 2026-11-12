@@ -13,22 +13,26 @@ export type { AllowPolicy } from './team.ts'
 export interface CommsState {
   messages(session?: string): CommsMessage[]
   teams(): TeamNode[]
+  flush(): Promise<void>
 }
 
 export const AgentCommsService = defineService('agentComms', (value): value is CommsState => value instanceof Comms)
 
 export interface AgentCommsOptions {
+  readonly dataDir: string
   readonly allow?: AllowPolicy
 }
 
-export function agentComms(options: AgentCommsOptions = {}): BuiltinPlugin {
+export function agentComms(options: AgentCommsOptions): BuiltinPlugin {
   return {
+    description: 'Lets agents hand work to each other and send messages, and adds the Tasks and Messages tabs.',
     inject: [SessionsService, AgentsService, McpServersService],
     provides: [AgentCommsService],
     async apply(ctx) {
-      const comms = new Comms({
+      const comms = await Comms.open({
         sessions: ctx.use(SessionsService),
         agents: ctx.use(AgentsService),
+        dataDir: options.dataDir,
         ...(options.allow ? { allow: options.allow } : {}),
       })
       const loopback = await LoopbackServer.start((callerId) => createCommsServer(comms, callerId))
@@ -39,7 +43,7 @@ export function agentComms(options: AgentCommsOptions = {}): BuiltinPlugin {
         ]),
       )
       ctx.effect(() => () => {
-        comms.dispose()
+        void comms.dispose()
         void loopback.close()
       })
       ctx.contribute('sessions.widget', { id: 'bridge', payload: {} })

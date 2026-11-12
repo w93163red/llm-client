@@ -1,26 +1,35 @@
 import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { AgentsService, SessionError, SessionsService } from '@mishu/acp-runtime'
+import { join } from 'node:path'
+import { AgentNotManagedError, AgentsService, AttachmentError, AttachmentsService, SessionError, SessionsService } from '@mishu/acp-runtime'
 import { AgentCommsService } from '@mishu/agent-comms'
-import { PluginHost } from '@mishu/plugin-host'
-import type { BuiltinRegistry } from '@mishu/plugin-host'
+import { PluginManager, PluginOpError } from '@mishu/plugin-host'
+import type { BuiltinRegistry, PluginHost, PluginOpErrorCode } from '@mishu/plugin-host'
 import {
+  AddPluginRequest,
+  AgentId,
   CreateSessionRequest,
+  IMAGE_LIMITS,
   isSlotName,
   newEpoch,
   PermissionAnswerRequest,
+  PluginToggleRequest,
   PromptRequest,
   SetConfigRequest,
 } from '@mishu/protocol'
 import { AutoUpdateRequest, ReviewSettingsPatch, SkillReviewError, SkillReviewKey } from '@mishu/skill-review'
-import type { AgentsResponse, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, SessionsResponse, SetConfigResponse, SlotResponse } from '@mishu/protocol'
+import { TerminalsService } from '@mishu/terminal'
+import type { AgentsResponse, ApiErrorCode, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, PluginsResponse, SearchResponse, SessionsResponse, SetConfigResponse, SlotResponse } from '@mishu/protocol'
 import { builtins } from './builtins.ts'
 import { acquireDataDirLock } from './data-dir-lock.ts'
-import { HttpError, readJson, sendError, sendJson } from './http.ts'
+import { HttpError, readBytes, readJson, sendError, sendJson } from './http.ts'
+import { isLoopbackBind, loopbackRejection } from './loopback.ts'
 import { Router } from './router.ts'
+import { SearchIndex } from './search/search-index.ts'
 import { serveEvents } from './sse.ts'
 import { serveStatic } from './static.ts'
+import { registerTerminalRoutes } from './terminals.ts'
 
 export interface MishuServerOptions {
   readonly dataDir: string
@@ -36,14 +45,34 @@ export interface MishuServer {
   readonly url: string
   readonly epoch: Epoch
   readonly pluginHost: PluginHost
+  readonly pluginManager: PluginManager
   close(): Promise<void>
 }
 
 const OK: OkResponse = { ok: true }
 
+const PLUGIN_ERROR_CODES: Readonly<Record<PluginOpErrorCode, ApiErrorCode>> = {
+  'unknown-plugin': 'not-found',
+  'illegal-transition': 'conflict',
+  essential: 'conflict',
+  'has-dependents': 'conflict',
+  'safe-mode': 'conflict',
+  'config-unreadable': 'conflict',
+  'duplicate-name': 'conflict',
+  'not-removable': 'conflict',
+  'invalid-folder': 'bad-request',
+  disposed: 'internal',
+}
+
+function requireLoopback(req: IncomingMessage): void {
+  if (loopbackRejection(req) !== null) throw new HttpError('forbidden', 'the plugin manager only answers requests that come from this machine')
+}
+
 function toHttpError(error: unknown): HttpError {
   if (error instanceof HttpError) return error
-  if (error instanceof SessionError || error instanceof SkillReviewError) return new HttpError(error.code, error.message)
+  if (error instanceof PluginOpError) return new HttpError(PLUGIN_ERROR_CODES[error.code], error.message, error.dependents.length > 0 ? error.dependents : undefined)
+  if (error instanceof SessionError || error instanceof SkillReviewError || error instanceof AttachmentError) return new HttpError(error.code, error.message)
+  if (error instanceof AgentNotManagedError) return new HttpError(error.known ? 'conflict' : 'not-found', error.message)
   return new HttpError('internal', error instanceof Error ? error.message : String(error))
 }
 
@@ -70,22 +99,38 @@ export async function createMishuServer(options: MishuServerOptions): Promise<Mi
 async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   const env = options.env ?? process.env
   const epoch = newEpoch()
-  const pluginHost = new PluginHost({ builtins: options.builtins ?? builtins({ dataDir: options.dataDir, env }) })
-  await pluginHost.boot()
+  const pluginManager = await PluginManager.open({ dataDir: options.dataDir, builtins: options.builtins ?? builtins({ dataDir: options.dataDir, env }) })
+  const pluginHost = pluginManager.host
+  await pluginManager.boot()
   const agents = pluginHost.service(AgentsService)
   const sessions = pluginHost.service(SessionsService)
+  const attachments = pluginHost.service(AttachmentsService)
   if (!agents || !sessions) {
     const failed = pluginHost.statuses().map((s) => `${s.name}: ${s.state}${s.state === 'failed' ? ` (${s.error.message})` : ''}`)
-    await pluginHost.dispose()
+    await pluginManager.dispose()
     throw new Error(`the acp-runtime plugin did not start: ${failed.join(', ')}`)
   }
 
+  const search = SearchIndex.open({ path: join(options.dataDir, 'search.db'), source: sessions })
   const router = new Router()
   const open = new Set<() => void>()
 
-  router.add('GET', '/api/agents', async (_ctx, res) => {
-    const body: AgentsResponse = { agents: await agents.list() }
+  router.add('GET', '/api/search', ({ url }, res) => {
+    const limit = Number(url.searchParams.get('limit') ?? '')
+    const body: SearchResponse = search.search(url.searchParams.get('q') ?? '', Number.isInteger(limit) && limit > 0 ? limit : undefined)
     sendJson(res, 200, body)
+  })
+
+  router.add('GET', '/api/agents', (_ctx, res) => {
+    const body: AgentsResponse = { agents: agents.list() }
+    sendJson(res, 200, body)
+  })
+  router.add('POST', '/api/agents/:id/install', ({ params }, res) => {
+    const id = AgentId.safeParse(params['id'])
+    if (!id.success) throw new HttpError('not-found', `unknown agent ${params['id'] ?? ''}`)
+    agents.install(id.data)
+    const body: AgentsResponse = { agents: agents.list() }
+    sendJson(res, 202, body)
   })
   router.add('GET', '/api/sessions', (_ctx, res) => {
     const body: SessionsResponse = { sessions: sessions.list() }
@@ -95,10 +140,20 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     const request = await readJson(req, CreateSessionRequest)
     sendJson(res, 201, await sessions.create(request))
   })
+  const terminalService = pluginHost.service(TerminalsService)
+  const terminalRoutes = terminalService
+    ? registerTerminalRoutes(router, { terminals: terminalService, sessions, enabled: isLoopbackBind(options.host) })
+    : undefined
   router.add('POST', '/api/sessions/:id/prompt', async ({ req, params }, res) => {
-    const { text } = await readJson(req, PromptRequest)
-    await sessions.prompt(params['id'] ?? '', text)
+    const { text, images } = await readJson(req, PromptRequest)
+    await sessions.prompt(params['id'] ?? '', text, text, undefined, images)
     sendJson(res, 202, OK)
+  })
+  router.add('DELETE', '/api/sessions/:id', async ({ params }, res) => {
+    const id = params['id'] ?? ''
+    await sessions.delete(id)
+    await terminalService?.killSession(id)
+    sendJson(res, 200, OK)
   })
   router.add('POST', '/api/sessions/:id/cancel', async ({ params }, res) => {
     await sessions.cancel(params['id'] ?? '')
@@ -133,6 +188,22 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     open.add(end)
     res.once('close', () => open.delete(end))
   })
+  if (attachments) {
+    router.add('POST', '/api/attachments', async ({ req }, res) => {
+      sendJson(res, 201, attachments.put(await readBytes(req, IMAGE_LIMITS.uploadCap), req.headers['content-type'] ?? ''))
+    })
+    router.add('GET', '/api/attachments/:id', ({ params }, res) => {
+      const found = attachments.get(params['id'] ?? '')
+      if (!found) throw new HttpError('not-found', `no image ${params['id'] ?? ''}`)
+      res.writeHead(200, {
+        'content-type': found.attachment.mimeType,
+        'content-length': found.data.length,
+        'cache-control': 'private, max-age=31536000, immutable',
+        'x-content-type-options': 'nosniff',
+      })
+      res.end(found.data)
+    })
+  }
   const comms = () => {
     const state = pluginHost.service(AgentCommsService)
     if (!state) throw new HttpError('not-found', 'the agent-comms plugin is not running')
@@ -156,29 +227,54 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     sendJson(res, 200, body)
   })
 
-  const skillReview = pluginHost.service(SkillReviewKey)
-  if (skillReview) {
-    router.add('GET', '/api/skill-review/settings', (_ctx, res) => {
-      sendJson(res, 200, { settings: skillReview.settings() })
-    })
-    router.add('POST', '/api/skill-review/settings', async ({ req }, res) => {
-      const patch = await readJson(req, ReviewSettingsPatch)
-      sendJson(res, 200, { settings: await skillReview.update(patch) })
-    })
-    router.add('GET', '/api/skill-review/log', ({ url }, res) => {
-      sendJson(res, 200, { entries: skillReview.log(url.searchParams.get('session') ?? undefined) })
-    })
-    router.add('GET', '/api/skill-review/state', (_ctx, res) => {
-      sendJson(res, 200, skillReview.state())
-    })
-    router.add('GET', '/api/skill-review/skills', async (_ctx, res) => {
-      sendJson(res, 200, { skills: await skillReview.skills() })
-    })
-    router.add('POST', '/api/skill-review/skills/:name', async ({ req, params }, res) => {
-      const { autoUpdate } = await readJson(req, AutoUpdateRequest)
-      sendJson(res, 200, { skill: await skillReview.setAutoUpdate(params['name'] ?? '', autoUpdate) })
+  const skillReview = () => {
+    const service = pluginHost.service(SkillReviewKey)
+    if (!service) throw new HttpError('not-found', 'the skill-review plugin is not running')
+    return service
+  }
+  router.add('GET', '/api/skill-review/settings', (_ctx, res) => {
+    sendJson(res, 200, { settings: skillReview().settings() })
+  })
+  router.add('POST', '/api/skill-review/settings', async ({ req }, res) => {
+    const patch = await readJson(req, ReviewSettingsPatch)
+    sendJson(res, 200, { settings: await skillReview().update(patch) })
+  })
+  router.add('GET', '/api/skill-review/log', ({ url }, res) => {
+    sendJson(res, 200, { entries: skillReview().log(url.searchParams.get('session') ?? undefined) })
+  })
+  router.add('GET', '/api/skill-review/state', (_ctx, res) => {
+    sendJson(res, 200, skillReview().state())
+  })
+  router.add('GET', '/api/skill-review/skills', async (_ctx, res) => {
+    sendJson(res, 200, { skills: await skillReview().skills() })
+  })
+  router.add('POST', '/api/skill-review/skills/:name', async ({ req, params }, res) => {
+    const { autoUpdate } = await readJson(req, AutoUpdateRequest)
+    sendJson(res, 200, { skill: await skillReview().setAutoUpdate(params['name'] ?? '', autoUpdate) })
+  })
+
+  router.add('GET', '/api/plugins', ({ req }, res) => {
+    requireLoopback(req)
+    const body: PluginsResponse = pluginManager.list()
+    sendJson(res, 200, body)
+  })
+  router.add('POST', '/api/plugins', async ({ req }, res) => {
+    requireLoopback(req)
+    const { path } = await readJson(req, AddPluginRequest)
+    sendJson(res, 201, await pluginManager.add(path))
+  })
+  for (const verb of ['enable', 'disable', 'retry'] as const) {
+    router.add('POST', `/api/plugins/:name/${verb}`, async ({ req, params }, res) => {
+      requireLoopback(req)
+      const { cascade } = await readJson(req, PluginToggleRequest, { allowEmpty: true })
+      sendJson(res, 200, await pluginManager[verb](params['name'] ?? '', cascade === undefined ? {} : { cascade }))
     })
   }
+  router.add('DELETE', '/api/plugins/:name', async ({ req, url, params }, res) => {
+    requireLoopback(req)
+    await pluginManager.remove(params['name'] ?? '', url.searchParams.get('cascade') === '1' ? { cascade: true } : {})
+    sendJson(res, 200, OK)
+  })
 
   const server: Server = createServer((req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? '/', 'http://localhost')
@@ -193,14 +289,19 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
         sendError(res, toHttpError(error))
       })
   })
+  server.on('upgrade', (req, socket, head) => {
+    if (terminalRoutes) terminalRoutes.upgrade(req, socket, head)
+    else socket.destroy()
+  })
   try {
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject)
       server.listen(options.port, options.host, resolve)
     })
   } catch (error) {
+    await search.close()
     await sessions.close()
-    await pluginHost.dispose()
+    await pluginManager.dispose()
     throw error
   }
   const { port } = server.address() as AddressInfo
@@ -210,12 +311,15 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     url: `http://${shownHost}:${String(port)}`,
     epoch,
     pluginHost,
+    pluginManager,
     async close() {
       for (const end of [...open]) end()
+      await terminalRoutes?.close()
       server.closeAllConnections()
       await new Promise<void>((resolve) => server.close(() => { resolve() }))
+      await search.close()
       await sessions.close()
-      await pluginHost.dispose()
+      await pluginManager.dispose()
     },
   }
 }

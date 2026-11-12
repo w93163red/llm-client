@@ -16,7 +16,25 @@ export function newSessionDefaults(sessions: readonly SessionView[], agents: rea
 
 export function agentDetail(agent: AgentInfo): string {
   const command = agent.command.split('/').at(-1) ?? agent.command
-  return agent.installed ? command : `${command} is not installed on this machine`
+  if (agent.installed) return command
+  if (agent.install?.state === 'installing') return agent.install.progress
+  if (agent.install?.state === 'failed') return `Install failed. ${agent.install.error}`
+  if (agent.install?.state === 'missing') return 'Click to install it. Mishu downloads the adapter once.'
+  return `${command} is not installed on this machine`
+}
+
+export function installTag(agent: AgentInfo): string {
+  if (agent.install?.state === 'installing') return 'Installing'
+  if (agent.install?.state === 'failed') return 'Install failed'
+  return 'Not installed'
+}
+
+export function canInstall(agent: AgentInfo): boolean {
+  return !agent.installed && (agent.install?.state === 'missing' || agent.install?.state === 'failed')
+}
+
+export function isInstalling(agents: readonly AgentInfo[] | null): boolean {
+  return agents?.some((agent) => agent.install?.state === 'installing') ?? false
 }
 
 export function cwdProblem(cwd: string): string | null {

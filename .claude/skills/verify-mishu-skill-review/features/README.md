@@ -27,6 +27,8 @@ Each feature file starts with an H1 and one paragraph, then exactly four H2 sect
 ## Features
 
 - [Settings](./settings.md): the Self-improvement settings data, the slot and the update route (basic).
+- [Agent folders](./agent-folders.md): the skills folders Claude Code and Codex read, linking library skills into them, and the occupied-name case (basic, `skill-folders.sh`).
+- [Real agents](./real-agents.md): inline and fork reviews with real Claude and Codex, and a new session loading what the review wrote (gated by `MISHU_REAL_REVIEW=1`).
 - [Trigger](./trigger.md): counting, threshold, reset on a skill write, one review per turn (basic).
 - [Run styles](./run-styles.md): inline, fork, the fresh-session fallback, wait until idle, idle fallback, cancel by a new message (basic, fork, fallback).
 - [Ownership and limits](./ownership-and-limits.md): agent-owned versus user-owned skills, auto-update, size limits (basic).

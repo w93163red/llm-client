@@ -1,22 +1,24 @@
 ---
 name: verify-mishu-formal-comms
-description: Model-check the agent-to-agent promises of plugins/agent-comms with TLA+ and TLC. A message is delivered only to an idle session, oldest first, once, and never lost; it is held while the receiver waits on the user and never answers a permission; handoff and assign return exactly one result; the depth cap and the allow-list hold. Use after any change to plugins/agent-comms/src, to the prompt, open, permission or turn-end paths of plugins/acp-runtime/src/sessions.ts, to plugins/acp-runtime/src/status.ts, or to the server routes that prompt a session or answer a permission.
+description: Model-check the agent-to-agent promises of plugins/agent-comms with TLA+ and TLC, and property-check the real durable queue with fast-check. A message is delivered only to an idle session, oldest first, once, and never lost, also across server crashes and restarts; it is held while the receiver waits on the user and never answers a permission; handoff and assign return exactly one result, and an assign result lost in a restart is sent once; the depth cap and the allow-list hold. Use after any change to plugins/agent-comms/src, to the prompt, open, permission or turn-end paths of plugins/acp-runtime/src/sessions.ts, to plugins/acp-runtime/src/status.ts or jsonl.ts, or to the server routes that prompt a session or answer a permission.
 ---
 
 # Verify Mishu agent-comms formally
 
-Two TLA+ models describe how `plugins/agent-comms` and `SessionService` interleave on the Node event loop. TLC checks every order of their steps within the bounds below. A pass covers the model and the bounds, not all of Mishu.
+Two TLA+ models describe how `plugins/agent-comms` and `SessionService` interleave on the Node event loop, including a server that dies at any point and starts again on the same files. TLC checks every order of their steps within the bounds below. A fast-check property, `durable.prop.ts`, runs the same promises on the real queue, runtime and fake agent across crashes. A pass covers the models, the property and the bounds, not all of Mishu.
 
 ## Run
 
 ```sh
-npm run verify:formal:comms                       # every rule, about 45 s
+npm run verify:formal:comms                       # every rule and the property, about 6 min
 npm run verify:formal:comms -- CommsDeliveryOpen  # one config (or one spec name)
+npm run verify:formal:comms -- durable            # only the fast-check property, about 25 s
 ```
 
 `run.sh` checks each rule in its own TLC run through the shared runner `scripts/verify/formal/tlc.sh` (tla2tools 1.7.4, pinned by sha256, cached in `~/.cache/mishu-formal`, Java 21). It compares each verdict with `scripts/verify/formal/comms/expected.txt`, whose lines read `spec cfg rule verdict`.
 
-- Exit 0. Every verdict matches `expected.txt`. A rule recorded as `breaks` would be a known finding. Today all 21 lines are `holds`.
+- Exit 0. Every verdict matches `expected.txt`, and the property holds. A rule recorded as `breaks` would be a known finding. Today all 23 lines are `holds`. `CommsDelegation EveryCallAnswers` takes about 4 of the 6 minutes.
+- `MISHU_FORMAL_RUNS` (default 12) sets the property's case count and `MISHU_FORMAL_SEED` replays one. Each case boots the stack up to six times, about 2 s.
 - Exit 1. A line is marked `MISMATCH`. Either a rule that held now breaks (a new bug or a model that no longer fits the code) or a rule recorded as `breaks` now holds (the code was fixed, so change its line to `holds`).
 - Exit 2. TLC did not finish. The log path is printed.
 
@@ -26,22 +28,28 @@ TLC output goes to `.scratch/formal-comms/run-<time>/<Cfg>-<Rule>.out` (gitignor
 
 | Config | Rule | The promise, in one sentence | The harm if it breaks |
 |---|---|---|---|
-| CommsDelivery, CommsDeliveryOpen | NeverDeliveredTwice | Each message starts at most one turn of its receiver. | An agent acts twice on one request. |
+| CommsDelivery, CommsDeliveryOpen | NeverDeliveredTwice | Each message is sent to the receiver's agent at most once, across restarts. | An agent acts twice on one request. |
+| same | NeverDuplicated | No transcript holds the user event of one message twice, across restarts. | The user sees a message twice and cannot tell which the agent answered. |
 | same | OldestFirst | Messages start turns in the order they were sent, and none is delivered while an older one waits. | Replies and instructions arrive out of order. |
-| same | NeverLost | A message ends `failed` only when the receiver's agent cannot be reached, never because the receiver was busy or still opening. | A message is dropped and its sender is never told. |
+| same | NeverLost | A message ends `failed` only when the receiver's agent cannot be reached, or with `receiver-gone` when the receiver was deleted while the server was down; never because the receiver was busy, still opening, or the server restarted. | A message is dropped and its sender is never told. |
 | same | HeldWhileWaitingOnUser | A waiting message is `blocked` exactly while the receiver is `needs-permission`, and `queued` otherwise. | The Messages tab shows the wrong reason a message waits. |
 | same | MessageNeverAnswersPermission | Only the user, or the end of the turn, settles the receiver's permission request. | An agent message counts as the user's consent. |
 | same | UserPromptNeverPreempted | A prompt the user sends to a session that is idle, closed or failed is never refused because a message took the turn; a message yields to a waiting user prompt. | The user's own prompt gets an error. |
 | CommsDelivery | EveryMessageSettles | Every waiting message ends up `delivered` or `failed`. | A message waits forever. |
 | CommsDelegation | DepthCapped | No session created through the tools is deeper than 2. | Delegation chains grow without bound. |
-| CommsDelegation | OneResultPerCall | Each handoff or assign returns one tool result, and each assign sends at most one result message. | The caller gets two answers. |
+| CommsDelegation | OneResultPerCall | Each handoff or assign returns one tool result, and each assign sends at most one result message, also when a restart re-creates it. | The caller gets two answers. |
 | CommsDelegation | HandoffReturnsAfterChildStops | A handoff returns only after its child's turn has ended. | A child keeps working after its caller gave up. |
 | CommsDelegation | OnlyTheUserConsents | A child's permission is allowed only by the user; a caller's cancel only denies it. | A parent agent approves its child's actions. |
 | CommsDelegation | AllowListHolds | Every `send_message` goes between a session and its parent or child. | Sessions message strangers. |
-| CommsDelegation | EveryCallAnswers | Every tool call eventually returns, and every assign eventually sends its result message. | A caller waits forever. |
+| CommsDelegation | EveryCallAnswers | Every tool call eventually returns unless a restart cut it (`lost`), and every assign eventually sends its result message, restart or not. | A caller waits forever. |
+| durable.prop | the same promises | NeverDuplicated, NeverDeliveredTwice (counted in the fake agent's own record of the prompts it got), OldestFirst, NeverLost and EveryMessageSettles on the real code after each restart and at the end. | |
 | all | NoDeadlock | The model never reaches a state with no step out. | |
 
 `CommsDeliveryOpen` is `CommsDelivery` with `CONSTRAINT ReceiverStaysOpen`, meaning no `#open` is in flight. It was added while NeverLost and UserPromptNeverPreempted broke in the full model, so that they could still catch new bugs outside `#open`. It stays as a cheap smaller scope.
+
+## Durable queue
+
+The queue is the append log `<dataDir>/comms/messages.jsonl` (decisions DQ1 to DQ12). A delivery is final once the receiver's transcript holds a `user` event with `commsId`, written to disk before `session/prompt`. A restart settles every waiting message against the transcripts before it pumps anything. In the model, `logged` and `tx` are the two files, everything else is memory, and `ServerRestarts` may fire in any state, because a SIGKILL between two microtasks leaves the same files as one at the previous I/O step.
 
 ## Fixed findings
 
@@ -83,9 +91,9 @@ For drift that built up across commits made without this skill, use `/maintain-f
 
 ## Coverage
 
-Sync commit: fe2570b (the fix-server-findings merge into main). Since f2724bb the covered files changed in four ways, and `bash scripts/verify/formal/comms/run.sh` matches every expected line at this commit. The mailbox fix (fix-comms-findings) is modelled. `createMishuServer` takes the data-dir lock before it starts, which touches no route. `#failTurn` and `#finishTurn` first resolve the requests still pending and set the live status before their closing events are appended, so a status listener sees `needs-permission`, `running`, `idle` where it saw `needs-permission`, `idle`. The message queue ends in the same state, because a waiting message is `blocked` only while the receiver is `needs-permission` and `running` is not deliverable. `Adapter.lostReason` replaces the exit grace timer in `#explainFailure`. Both models describe `plugins/agent-comms/src`, `plugins/acp-runtime/src/sessions.ts` and `status.ts`, and `apps/server/src/server.ts` at this commit.
+Sync commit: 9eebe71 (the durable-queue branch after merging main with image attachments; `#startTurn` takes one `TurnRequest` for both prompt kinds). The models describe the durable queue: `promptIfIdle` with a `commsId` appends the user event, awaits `SessionStore.flush()` through `#commsEventWritten` and then sends the prompt; `#pump` awaits a `failed` record before the next message; `Comms.open` settles waiting messages against the transcripts, fails messages to a gone receiver, re-creates lost assign results under a key, and then pumps; an assign stamps `endedAt` only after its result is on disk. Earlier history: 0d8be91 was the first merge of main into durable-queue. fe2570b was the fix-server-findings merge, with the mailbox fix of fix-comms-findings modelled. Both models describe `plugins/agent-comms/src`, `plugins/acp-runtime/src/sessions.ts`, `status.ts` and `jsonl.ts`, and `apps/server/src/server.ts` at the sync commit.
 
-Files: `plugins/agent-comms/src/comms.ts`, `queue.ts`, `team.ts`, `plugins/acp-runtime/src/sessions.ts`, `status.ts`, `apps/server/src/server.ts`.
+Files: `plugins/agent-comms/src/comms.ts`, `queue.ts`, `team.ts`, `plugins/acp-runtime/src/sessions.ts`, `status.ts`, `jsonl.ts`, `apps/server/src/server.ts`. The property also runs `plugins/acp-runtime/src/store.ts` and `packages/acp-fake-agent`.
 
 `CommsDelivery.tla`:
 
@@ -93,13 +101,17 @@ Files: `plugins/agent-comms/src/comms.ts`, `queue.ts`, `team.ts`, `plugins/acp-r
 |---|---|
 | `Step` | `status.ts` `LIVE_TRANSITIONS`, `nextStatus`; `sessions.ts` `SessionService.#transition` |
 | `Deliverable`, `WaitingState`, `Refreshed`, `Oldest` | `team.ts` `isDeliverable`; `queue.ts` `waitingState`, `MessageQueue.refresh`, `MessageQueue.oldestWaiting` |
-| a `PumpOn` item in `sync` | the `onStatus` listener in the `Comms` constructor (`refresh`, then `#pump`), and `Comms.#enqueue` |
-| `SendMessage` | `comms.ts` `Comms.sendMessage`, `Comms.#enqueue`; `queue.ts` `MessageQueue.enqueue` |
+| a `PumpOn` item in `sync` | the `onStatus` listener that `Comms.#startPumping` installs (`refresh`, then `#pump`), and `Comms.#enqueue` |
+| `SendMessage` | `comms.ts` `Comms.sendMessage`, `Comms.#enqueue` after `await this.#queue.enqueue`, which resolves once the `sent` record is written; `queue.ts` `MessageQueue.enqueue`, `#append` |
 | `Pump`, `EnsureLive` | `comms.ts` `Comms.#pump` up to `await this.#sessions.promptIfIdle`; `sessions.ts` `SessionService.promptIfIdle` up to `await this.#ensureLive`; `#ensureLive` (join `live.opening` first, then return if `live.adapter` is set, else start `#open`); `#open` up to its first await |
-| `MessagePromptResumes`, `MessageOutcome` | `sessions.ts` `SessionService.promptIfIdle` after `await this.#ensureLive`: it yields (`{ kind: 'deferred' }`) when `live.promptsWaiting > 0`, the adapter is null or the status is not `idle` or `failed`, and otherwise `#startTurn` |
-| `PumpSettles` | `comms.ts` `Comms.#pump` after its await: `markDelivered` for a started turn, nothing for a yield, `markFailed` for a throw, then `#delivering.delete` and the next `#pump` |
+| `MessagePromptResumes`, `MessageOutcome` | `sessions.ts` `SessionService.promptIfIdle` after `await this.#ensureLive`: it yields (`{ kind: 'deferred' }`) when `live.promptsWaiting > 0`, the adapter is null or the status is not `idle` or `failed`, and otherwise `#startTurn` up to `written`, the `#commsEventWritten` promise (`SessionStore.flush()`, then `beforeCommsPrompt`) that the send and `#startTurn`'s own return both wait on (`flushing`) |
+| `TranscriptFlushed`, `tx` | the `SessionStore.flush()` promise resolving after the user event with `commsId` is appended to `<id>.events.jsonl` |
+| `PromptSent`, `started` | `#startTurn` after `written`: `beforeCommsPrompt` at the end of `#commsEventWritten`, then `written.then(send)` sends `session/prompt`; `#startTurn` returns the turn after the same `written`, and `promptIfIdle` returns it as `started` |
+| `PumpSettles` | `comms.ts` `Comms.#pump` after its await: `markDelivered` for a started turn, nothing for a yield, `markFailedDurably` for a throw (and `await` it: `outcome = "awaiting-log"`), then `#delivering.delete` and the next `#pump` |
+| `LogWritten`, `logged`, `unlogged` | `queue.ts` `MessageQueue.#append`: the `appendFile` of a `delivered` or `failed` record completing in the write chain; for an awaited failure, `#pump` resuming after it |
+| `ServerRestarts`, `Recovered` | a SIGKILL, then `Comms.open`: `MessageQueue.open` (`readJsonlCuttingTornTail`, `#apply`), then `#settleAgainstTranscripts` (`compact`, the interrupted delegations, the settle loop with `RECEIVER_GONE` and the `commsId` lookup in `SessionService.events`), then `#startPumping` (the `onStatus` listener, the startup `#pump` of each receiver); `SessionService`'s constructor makes every session `closed` |
 | `UserPrompts` | `server.ts` route `POST /api/sessions/:id/prompt` to `SessionService.prompt` up to `await this.#ensureLive`, which has already done `live.promptsWaiting += 1` |
-| `UserPromptResumes` | `SessionService.prompt` after `await this.#ensureLive` for the user's call: `#startTurn`, then `promptsWaiting -= 1` |
+| `UserPromptResumes` | `SessionService.prompt` after `await this.#ensureLive` for the user's call: `#startTurn` through `session/prompt`, then `promptsWaiting -= 1`. A user prompt has no `commsId`, so `written` is null and the awaits between the send and the decrement settle without I/O. A continuation that runs between them sees the status `running`, as it would after the decrement, so the step stays one |
 | `OpenAttaches` | `sessions.ts` `#load` or `#renew` calling `#attach` |
 | `OpenFinishes` | `sessions.ts` `#open`'s last line `#transition(live, 'open')` |
 | `OpeningSettles` | `#ensureLive`'s `live.opening.then(() => live)` resuming the callers that waited, in the order they called |
@@ -117,7 +129,9 @@ Files: `plugins/agent-comms/src/comms.ts`, `queue.ts`, `team.ts`, `plugins/acp-r
 | `StartDelegation` | `comms.ts` `Comms.handoff`, `Comms.assign`, `#spawn` up to `await this.#sessions.create`; `team.ts` `depthOf`, `MAX_DEPTH` |
 | `ChildCreated` | `#spawn` after `create`: `lastSeq`, `prompt(child)`, the `done` wrapper; `handoff` starting its race; `assign` returning `ok` |
 | `ChildCreateFails` | `#spawn`'s `catch` of a `SessionError` |
-| `ChildTurnEnds`, `ChildTurnFails`, `Settle` | the child's `#finishTurn` or `#failTurn`; `handoff`'s `Promise.race` continuation and `#resultOf`; `assign`'s `turn.done.then` and `#enqueue` |
+| `ChildTurnEnds`, `ChildTurnFails`, `Settle` | the child's `#finishTurn` or `#failTurn`; `handoff`'s `Promise.race` continuation and `#resultOf`; `assign`'s `turn.done.then` and `await this.#enqueue` with the key `result:<childId>` |
+| `EndStamped`, `endedDisk` | `assign`'s `endDelegation` after the result is written, and the session file write it queues |
+| `ServerRestarts` | a SIGKILL, then `Comms.#settleAgainstTranscripts`: each `closed` session with an unended delegation; for an assign, `MessageQueue.enqueue` with the key (ignored when the key is in the fold), then `endDelegation`. A handoff in flight is `lost`: its caller's tool call died with the server |
 | `HandoffStopsWaiting` | `handoff`'s timer or abort listener; `SessionService.cancel` up to `await notify` |
 | `CancelSent` | `handoff` after `await this.#sessions.cancel`, then `await turn.done` |
 | `ChildAsksPermission`, `UserAnswersChild` | the child's `#onPermission`, `answerPermission` |
@@ -125,11 +139,13 @@ Files: `plugins/agent-comms/src/comms.ts`, `queue.ts`, `team.ts`, `plugins/acp-r
 
 ## Bounds and assumptions
 
-- `CommsDelivery` has one receiver, `N = 2` messages and `MaxUser = 2` user prompts, with permission requests, turn failures and agent exits that can repeat. It has about 13,000 states (about 1,800 for `CommsDeliveryOpen`).
-- `CommsDelegation` has `K = 4` sessions, the root plus three. Each session makes at most one tool call. It has about 49,000 states.
+- `CommsDelivery` has one receiver, `N = 2` messages, `MaxUser = 2` user prompts and `MaxRestarts = 2`, with permission requests, turn failures and agent exits that can repeat. It has about 70,000 states (about 8,900 for `CommsDeliveryOpen`).
+- `CommsDelegation` has `K = 4` sessions, the root plus three, and `MaxRestarts = 1`. Each session makes at most one tool call, so the depth cap leaves at most three live sessions and `K = 3` gives the same state space. It has about 154,000 states.
+- `durable.prop.ts` has a root and two children, scripts of 3 to 14 commands (send, busy turn, wait, crash), crashes that drop up to three trailing settle records and may tear the last line, and deleted sessions. It never loses a `sent` record, since the sender is answered only after that write.
+- A restart loses no completed write. A power loss can, because `appendFile` does not fsync (DQ11).
 - Every agent turn eventually ends. That includes a turn cancelled by `session/cancel`, because ACP requires a reply to the cancelled prompt. This is strong fairness on turn end in both models. An agent that ignores a cancel holds a handoff past its timeout, and the models do not check that case.
 - The user eventually answers a permission request.
 
 ## Not covered
 
-Message text and framing; `#resultOf`'s mapping of error events (tests cover it); the loopback MCP server and its Host and Origin checks; persistence and restart, since the queue is in memory; `dispose`; parallel tool calls from one session; a user cancel aimed at the receiver of messages; and more than one receiver at a time.
+Message text and framing; `#resultOf`'s mapping of error events (tests cover it); the loopback MCP server and its Host and Origin checks; compaction (`durable.test.ts` covers it); a transcript write that fails while `flush()` still resolves (DQ11); `dispose` and a plugin restarted inside one server process; parallel tool calls from one session; a user cancel aimed at the receiver of messages, also inside the flush window; and more than one receiver at a time in the TLA+ model (the property has three).

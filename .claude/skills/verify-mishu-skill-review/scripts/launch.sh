@@ -6,23 +6,36 @@ need node npm curl jq lsof
 fork=0
 delay=0
 idle=6000
+real=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --fork) fork=1 ;;
     --delay-ms) shift; delay=$1 ;;
     --idle-ms) shift; idle=$1 ;;
-    *) echo "usage: launch.sh [--fork] [--delay-ms N] [--idle-ms N]" >&2; exit 2 ;;
+    --real) real=1 ;;
+    *) echo "usage: launch.sh [--fork] [--delay-ms N] [--idle-ms N] [--real]" >&2; exit 2 ;;
   esac
   shift
 done
+
+if [ "$real" = 1 ] && [ "${MISHU_REAL_REVIEW:-}" != 1 ]; then
+  echo "refusing to start a server for real agents: set MISHU_REAL_REVIEW=1 (real review runs spend the user's Claude and Codex quota)" >&2
+  exit 2
+fi
 
 refuse_if_active MISHU_VERIFY_PID
 
 TS=$(date +%Y%m%d-%H%M%S)
 EVID=$EVIDENCE_ROOT/$TS
 SCRATCH=$STATE_DIR/$TS
-mkdir -p "$EVID" "$SCRATCH/data"
+mkdir -p "$EVID" "$SCRATCH/data/skill-review"
 cd "$REPO"
+
+if [ "$real" = 0 ]; then
+  jq -n --arg claude "$SCRATCH/agent-folders/claude-skills" --arg agents "$SCRATCH/agent-folders/agents-skills" '{publishTo: [$claude, $agents]}' >"$SCRATCH/data/skill-review/settings.json"
+fi
+
+if [ "$real" = 1 ]; then export CODEX_CONFIG=${CODEX_CONFIG:-'{"model":"gpt-6-luna","model_reasoning_effort":"low"}'}; fi
 
 start_server() {
   PORT=$(pick_ports 1)
@@ -40,6 +53,7 @@ export MISHU_VERIFY_SCRATCH=$SCRATCH
 export MISHU_VERIFY_DATA=$SCRATCH/data
 export MISHU_VERIFY_FORK=$fork
 export MISHU_VERIFY_IDLE_MS=$idle
+export MISHU_VERIFY_REAL=$real
 STATE_EOF
   await_server "http://127.0.0.1:$PORT/api/skill-review/settings" "$PID" "$EVID/server.log"
 }

@@ -1,5 +1,5 @@
 import { constants } from 'node:fs'
-import { appendFile, copyFile, mkdir, readdir, readFile, rename, truncate, writeFile } from 'node:fs/promises'
+import { appendFile, copyFile, mkdir, readdir, readFile, rename, rm, truncate, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { Session, TranscriptEvent } from '@mishu/protocol'
 import type { EventDraft } from '@mishu/protocol'
@@ -52,6 +52,10 @@ function damagedLineMarker(seq: number, ts: string, line: number, backup: string
   })
 }
 
+function hasCode(error: unknown, code: string): boolean {
+  return error instanceof Error && 'code' in error && error.code === code
+}
+
 async function saveCopy(path: string): Promise<string> {
   const stamp = new Date().toISOString().replace(/[-:.]/g, '')
   for (let attempt = 1; ; attempt++) {
@@ -60,7 +64,7 @@ async function saveCopy(path: string): Promise<string> {
       await copyFile(path, backup, constants.COPYFILE_EXCL)
       return backup
     } catch (error) {
-      if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error
+      if (!hasCode(error, 'EEXIST')) throw error
     }
   }
 }
@@ -70,7 +74,7 @@ async function recoverEvents(path: string, createdAt: string): Promise<Recovered
   try {
     bytes = await readFile(path)
   } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return { events: [] }
+    if (hasCode(error, 'ENOENT')) return { events: [] }
     throw error
   }
   const end = bytes.lastIndexOf('\n') + 1
@@ -145,6 +149,16 @@ export class SessionStore {
     this.#enqueue(async () => {
       await writeFile(`${path}.tmp`, JSON.stringify(session, null, 2))
       await rename(`${path}.tmp`, path)
+    })
+  }
+
+  delete(id: string): void {
+    if (!this.#entries.delete(id)) return
+    this.#enqueue(async () => {
+      await rm(join(this.#dir, `${id}.json`), { force: true })
+      await rm(this.#eventsPath(id), { force: true })
+      const backups = (await readdir(this.#dir)).filter((name) => name.startsWith(`${id}.events.jsonl.corrupt-`))
+      await Promise.all(backups.map((name) => rm(join(this.#dir, name), { force: true })))
     })
   }
 

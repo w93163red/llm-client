@@ -1,11 +1,15 @@
-export type PluginState = 'installed' | 'starting' | 'active' | 'failed' | 'disabled'
+import type { PluginState } from '@mishu/protocol'
+
+export type { PluginState }
 
 export const PLUGIN_TRANSITIONS = {
-  installed: ['starting', 'failed', 'disabled'],
+  installed: ['starting', 'failed', 'disabled', 'removed'],
   starting: ['active', 'failed'],
-  active: [],
-  failed: [],
-  disabled: [],
+  active: ['stopping'],
+  stopping: ['disabled', 'failed', 'removed'],
+  failed: ['starting', 'failed', 'disabled', 'removed'],
+  disabled: ['starting', 'failed', 'removed'],
+  removed: [],
 } as const satisfies Record<PluginState, readonly PluginState[]>
 
 export function canTransition(from: PluginState, to: PluginState): boolean {

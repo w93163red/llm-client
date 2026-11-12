@@ -9,9 +9,18 @@ export const AbsolutePath = z.string().regex(/^\//, 'must be an absolute path')
 export const SessionId = z.string().min(1).brand<'SessionId'>()
 export type SessionId = z.infer<typeof SessionId>
 
+export const ImageMime = z.enum(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
+export type ImageMime = z.infer<typeof ImageMime>
+
+export const IMAGE_LIMITS = { maxEdge: 1568, maxBytes: 3_750_000, uploadCap: 4 * 1024 * 1024, perPrompt: 20 } as const
+
+export const ImageId = z.string().regex(/^[0-9a-f]{64}$/, 'must be a sha256 hex digest')
+export type ImageId = z.infer<typeof ImageId>
+
 export const ImageAttachment = z.object({
-  mimeType: z.string().regex(/^image\//),
-  data: z.base64(),
+  id: ImageId,
+  mimeType: ImageMime,
+  bytes: z.number().int().positive(),
 })
 export type ImageAttachment = z.infer<typeof ImageAttachment>
 

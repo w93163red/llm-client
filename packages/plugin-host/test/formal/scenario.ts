@@ -13,7 +13,7 @@ export interface Owned {
   readonly owner: string
 }
 
-const isOwned = (value: unknown): value is Owned => typeof value === 'object' && value !== null && 'owner' in value && typeof value.owner === 'string'
+export const isOwned = (value: unknown): value is Owned => typeof value === 'object' && value !== null && 'owner' in value && typeof value.owner === 'string'
 
 const KEYS: Readonly<Record<Service, ServiceKey<Owned>>> = {
   alpha: defineService('alpha', isOwned),

@@ -1,9 +1,12 @@
-import { ArrowUp, Plus } from 'lucide-react'
-import { useState } from 'react'
+import { ArrowUp } from 'lucide-react'
+import { useCallback, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import type { ConfigChoice, SessionView } from '@mishu/protocol'
+import type { PromptOutcome } from '../attachments/outcome.ts'
+import { useAttachments } from '../attachments/useAttachments.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
 import { AgentTile } from './AgentTile.tsx'
+import { AttachButton, AttachDropZone, AttachmentTray } from './Attachments.tsx'
 import { ConfigChips } from './ConfigChips.tsx'
 import styles from './Composer.module.css'
 
@@ -33,27 +36,36 @@ export interface ComposerProps {
   session: SessionView
   usage: { used: number; size: number } | null
   running: boolean
-  onSend: (text: string) => Promise<void>
+  onSend: (text: string, images?: readonly string[]) => Promise<void>
   onStop: () => void
   onConfig?: (configId: string, value: ConfigChoice) => Promise<void>
+  outcome?: PromptOutcome
 }
 
-export function Composer({ session, usage, running, onSend, onStop, onConfig }: ComposerProps) {
+export function Composer({ session, usage, running, onSend, onStop, onConfig, outcome }: ComposerProps) {
   const [text, setText] = useState('')
   const [failure, setFailure] = useState<string | null>(null)
   const meter = usage ?? session.usage ?? null
-  const canSend = text.trim() !== ''
-  const stopping = running && !canSend
+  const onRejected = useCallback((original: string, reason: string) => {
+    setText((current) => (current === '' ? original : current))
+    setFailure(`Not sent: ${reason}. Your message and its images are back in the composer.`)
+  }, [])
+  const attachments = useAttachments({ agent: session.agent, outcome, onRejected })
+  const canSend = (text.trim() !== '' || attachments.images.length > 0) && attachments.settled
+  const stopping = running && text.trim() === '' && attachments.items.length === 0
 
   const send = async () => {
     const message = text.trim()
-    if (message === '') return
+    if (!canSend) return
+    const sent = attachments.take(message)
+    const images = attachments.images
     setText('')
     setFailure(null)
     try {
-      await onSend(message)
+      await onSend(message, images)
     } catch {
       setText(message)
+      attachments.restore(sent)
       setFailure('Not sent: the server did not take the message. Your text is back in the box.')
     }
   }
@@ -66,7 +78,8 @@ export function Composer({ session, usage, running, onSend, onStop, onConfig }: 
   }
 
   return (
-    <div className={styles['composer']} data-testid="composer">
+    <AttachDropZone attachments={attachments} className={styles['composer']} data-testid="composer">
+      <AttachmentTray attachments={attachments} />
       <textarea
         className={styles['editor']}
         aria-label="Message"
@@ -78,9 +91,7 @@ export function Composer({ session, usage, running, onSend, onStop, onConfig }: 
       />
       {failure !== null && <div className={styles['failure']} role="alert">{failure}</div>}
       <div className={styles['bar']}>
-        <button type="button" className={styles['plus']} title="Attach" aria-label="Attach" disabled>
-          <Plus />
-        </button>
+        <AttachButton attachments={attachments} className={styles['plus']} />
         <span className={styles['chip']} title="Agent" data-testid="composer-agent">
           <AgentTile agent={session.agent} />
           {AGENT_NAMES[session.agent]}
@@ -94,12 +105,12 @@ export function Composer({ session, usage, running, onSend, onStop, onConfig }: 
           aria-label={stopping ? 'Stop' : 'Send'}
           title={stopping ? 'Stop' : 'Send'}
           data-testid={stopping ? 'stop-button' : 'send-button'}
-          disabled={!running && !canSend}
+          disabled={!stopping && !canSend}
           onClick={stopping ? onStop : () => void send()}
         >
           {stopping ? <span className={styles['stop']} /> : <ArrowUp />}
         </button>
       </div>
-    </div>
+    </AttachDropZone>
   )
 }

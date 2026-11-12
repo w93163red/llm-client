@@ -46,8 +46,12 @@
 .item > :first-child { margin-top: 2px; }
 .who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .nm { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--label-primary); }
-.sub { font-size: 12px; line-height: 17px; color: var(--label-tertiary); }
+.sub { font-size: 12px; line-height: 17px; color: var(--label-tertiary); overflow-wrap: anywhere; white-space: pre-line; }
+.error { color: var(--error); }
 .missing { cursor: not-allowed; }
 .missing .nm, .missing > :first-child { opacity: .55; }
 .tag { padding: 0 6px; border-radius: 6px; font-size: 11px; line-height: 17px; font-weight: 500; color: var(--label-secondary); box-shadow: inset 0 0 0 .5px var(--border-l4); }
 .check { width: 14px; height: 14px; align-self: center; color: var(--label-primary); }
+.plus { width: 28px; height: 28px; border-radius: 50%; background: var(--selector); display: grid; place-items: center; color: var(--label-secondary); margin-right: 4px; }
+.plus svg { width: 15px; height: 15px; }
+.plus:disabled { cursor: default; }

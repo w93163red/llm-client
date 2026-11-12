@@ -41,5 +41,10 @@ Each feature file starts with an H1 and one paragraph. It then uses exactly four
 - [Right panel tabs](./panel-tabs.md) covers slot-fed tabs, the conditional Tasks and Messages tabs and closing the panel.
 - [Agent comms](./agent-comms.md) covers delegated sessions: the Active list "from" line, the child chip, tool row and header links, the Tasks and Messages tabs, and live updates, against the real server.
 - [Skills settings and skill review rows](./skills-settings.md) covers the Settings dialog, the Skills page, saving the threshold across a reload, the review log, ownership and the transcript row.
+- [Search](./search.md) covers the rail Search button and Cmd+K, grouped results with marked snippets, English and Chinese queries (2 and 3 characters), and opening a result scrolled to the matched message, against the real server.
+- [Image attachments](./attachments.md) covers the attach control and why it is disabled, paste, drop and the picker, resize in the browser, thumbnails with remove and full size, reload, a rejected image that keeps the draft, the same attach control on the welcome screen, and deleting the session.
+- [Delete a session](./delete-session.md) covers the delete control on session rows and in the header, the confirm dialog, the disabled reason while a session runs, the server refusal, and where the UI goes afterwards.
+- [Terminal](./terminal.md) covers the rail's Terminal button: a shell in the session folder, typing, resize, reload replay, closing a tab, and the display terminal drawn in a tool card, against the real server.
 - [Theme](./theme.md) covers light, dark, system and persistence.
+- [Plugins page](./plugins.md) covers the rail Plugins button, the list with state, services and Core marks, the on and off switches, the dependents dialog, adding and uninstalling a local folder, a plugin that fails at start and Retry, and choices kept across a server restart.
 - [Titlebar](./titlebar.md) covers the shell flag, the drag regions, the traffic light padding, drag and zoom messages, and that a plain browser is unchanged.

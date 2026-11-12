@@ -7,6 +7,7 @@ import type { TimelineBlock } from '../conversation/reviews.ts'
 import type { ReviewLogEntry } from '../api/skill-review.ts'
 import { formatClock } from '../lib/format.ts'
 import { cx } from '../lib/cx.ts'
+import { ImageStrip } from './ImageStrip.tsx'
 import { Markdown } from './Markdown.tsx'
 import { PlanRow } from './PlanRow.tsx'
 import { ReasoningRow } from './ReasoningRow.tsx'
@@ -37,6 +38,7 @@ export function segmentBlocks(blocks: readonly TimelineBlock[]): Segment[] {
 }
 
 const PIN_DISTANCE = 80
+const JUMPED = styles['jumped'] ?? ''
 
 export interface TranscriptProps {
   state: ConversationState
@@ -45,17 +47,44 @@ export interface TranscriptProps {
   childOf?: ((toolCallId: string) => ChildLink | undefined) | undefined
   reviews?: readonly ReviewLogEntry[] | undefined
   onOpenShells: () => void
+  sessionId?: string | undefined
+  jump?: TranscriptJump | undefined
+}
+
+export interface TranscriptJump {
+  readonly anchor: string
+  readonly nonce: number
 }
 
 const NO_REVIEWS: readonly ReviewLogEntry[] = []
 
-export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, onOpenShells }: TranscriptProps) {
+export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, onOpenShells, sessionId, jump }: TranscriptProps) {
   const scroller = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
+  const lastJumpNonce = useRef(0)
+  const lastSessionId = useRef(sessionId)
+  const awaitingReset = useRef(false)
 
   useEffect(() => {
     const element = scroller.current
     if (element && pinned.current) element.scrollTop = element.scrollHeight
+  })
+
+  useEffect(() => {
+    if (lastSessionId.current !== sessionId) {
+      lastSessionId.current = sessionId
+      awaitingReset.current = true
+    }
+    if (!state.synced) awaitingReset.current = false
+    const element = scroller.current
+    if (!element || jump === undefined || lastJumpNonce.current === jump.nonce || !state.synced || awaitingReset.current) return
+    lastJumpNonce.current = jump.nonce
+    const target = [...element.querySelectorAll<HTMLElement>('[data-anchor]')].find((candidate) => candidate.dataset['anchor'] === jump.anchor)
+    if (target === undefined) return
+    pinned.current = false
+    target.scrollIntoView({ block: 'center' })
+    target.classList.add(JUMPED)
+    target.addEventListener('animationend', () => { target.classList.remove(JUMPED) }, { once: true })
   })
 
   const onScroll = () => {
@@ -76,7 +105,11 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, o
               <div key={`p-${String(index)}`} className={styles['proc']}>
                 {segment.blocks.map((block, i) => {
                   if (block.type === 'tool') {
-                    return <ToolRow key={block.toolCallId} tool={block} child={childOf?.(block.toolCallId)} waitingForApproval={waiting.has(block.toolCallId)} now={now} onOpenShells={onOpenShells} />
+                    return (
+                      <div key={block.toolCallId} data-anchor={`tool:${block.toolCallId}`}>
+                        <ToolRow tool={block} child={childOf?.(block.toolCallId)} waitingForApproval={waiting.has(block.toolCallId)} now={now} onOpenShells={onOpenShells} />
+                      </div>
+                    )
                   }
                   if (block.type === 'reasoning') return <ReasoningRow key={block.messageId} text={block.text} streaming={block.streaming} />
                   return <PlanRow key={`plan-${String(i)}`} plan={block} />
@@ -89,13 +122,14 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, o
           if (block.type === 'user' && block.origin === 'skill-review') return <ReviewMarker key={block.id} text={block.text} />
           if (block.type === 'user') {
             return (
-              <div key={block.id} className={styles['turn']}>
-                <div className={styles['bubble']} data-testid="user-bubble">{block.text}</div>
+              <div key={block.id} className={styles['turn']} data-anchor={`user:${block.id}`}>
+                {block.images !== undefined && <ImageStrip images={block.images} />}
+                {(block.text !== '' || block.images === undefined) && <div className={styles['bubble']} data-testid="user-bubble">{block.text}</div>}
                 <div className={styles['meta']}>{formatClock(block.at)}</div>
               </div>
             )
           }
-          if (block.type === 'assistant') return <Markdown key={block.messageId} text={block.text} streaming={block.streaming} />
+          if (block.type === 'assistant') return <Markdown key={block.messageId} text={block.text} streaming={block.streaming} anchor={`assistant:${block.messageId}`} />
           return (
             <div key={`error-${String(index)}`} className={styles['error']} role="alert" data-testid="error-row">
               {block.endedTurn === true && <strong>Turn failed. </strong>}

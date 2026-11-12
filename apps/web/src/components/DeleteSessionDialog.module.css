@@ -1,0 +1,10 @@
+.mask { position: fixed; inset: 0; z-index: 70; background: var(--bg-mask); display: flex; justify-content: center; align-items: flex-start; padding: 18vh 24px 24px; }
+.dialog { width: min(420px, 100%); padding: 20px; border-radius: var(--r-xl); background: var(--bg-layer-2); box-shadow: var(--elev-prominent); display: flex; flex-direction: column; gap: 10px; }
+.title { margin: 0; font-size: 16px; line-height: 22px; font-weight: 600; color: var(--label-primary); overflow-wrap: anywhere; }
+.body { margin: 0; font-size: 13px; line-height: 19px; color: var(--label-secondary); }
+.failure { padding: 8px 10px; border-radius: var(--r-md); font-size: 12px; line-height: 17px; color: var(--error); background: var(--error-tertiary); }
+.actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+.cancel, .confirm { height: 32px; padding: 0 14px; border-radius: var(--r-md); font-size: 13px; font-weight: 500; }
+.cancel { background: var(--bg-module); color: var(--label-primary); }
+.confirm { background: var(--error); color: #fff; }
+.cancel:disabled, .confirm:disabled { opacity: .55; cursor: not-allowed; }

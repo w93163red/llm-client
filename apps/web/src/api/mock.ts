@@ -1,8 +1,13 @@
-import { AgentInfo, Session, SessionId, TranscriptEvent } from '@mishu/protocol'
-import type { AgentId, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, LiveStatus, PermissionAnswerRequest, SessionView, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
+import { AgentInfo, ImageAttachment, Session, SessionId, TranscriptEvent } from '@mishu/protocol'
+import { MARK_CLOSE, MARK_OPEN } from '@mishu/protocol'
+import type { AgentId, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, LiveStatus, PermissionAnswerRequest, SearchGroup, SearchHit, SessionView, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
+import { attachmentUrl } from './attachment-url.ts'
+import { ApiRequestError } from './client.ts'
 import type { Api, EventStreamHandlers } from './client.ts'
 import { MOCK_DELEGATIONS, MOCK_MESSAGES, seedScenario } from './mock-scenario.ts'
+import { createMockPlugins } from './mock-plugins.ts'
 import { createMockSkillReview } from './mock-skill-review.ts'
+import { createMockTerminals } from './mock-terminal.ts'
 import type { NewEvent, ScriptControls, SessionSeed } from './mock-scenario.ts'
 
 export interface MockSession {
@@ -36,7 +41,7 @@ const AGENTS: AgentInfo[] = (['claude', 'codex', 'opencode', 'dsh'] as const).ma
     envDropPatterns: [],
     strictMode: { via: 'session-mode', modeId: 'default' },
     installed: id !== 'dsh',
-    ...(id === 'claude' ? { capabilities: { sessionCapabilities: { fork: {} } } } : {}),
+    ...(id === 'claude' ? { capabilities: { sessionCapabilities: { fork: {} }, promptCapabilities: { image: true } } } : {}),
   }),
 )
 
@@ -59,6 +64,7 @@ export const realClock: MockClock = {
 
 export function createMockApi(clock: MockClock = realClock): Api {
   const sessions = new Map<string, MockSession>()
+  const images = new Map<string, { ref: ImageAttachment; url: string }>()
   let nextId = 1
 
   const iso = (ms: number) => new Date(ms).toISOString()
@@ -179,6 +185,33 @@ export function createMockApi(clock: MockClock = realClock): Api {
 
   for (const seed of seedScenario(clock.now())) add(seed)
 
+  function marked(text: string, query: string): string | null {
+    const at = text.toLowerCase().indexOf(query.toLowerCase())
+    if (at < 0) return null
+    return `${text.slice(0, at)}${MARK_OPEN}${text.slice(at, at + query.length)}${MARK_CLOSE}${text.slice(at + query.length)}`
+  }
+
+  function searchHit(event: TranscriptEvent, query: string): SearchHit | null {
+    const found = (kind: SearchHit['kind'], anchor: string, text: string): SearchHit | null => {
+      const snippet = marked(text, query)
+      return snippet === null ? null : { seq: event.seq, kind, ts: event.ts, anchor, snippet }
+    }
+    if (event.kind === 'user') return found('user', `user:${event.id}`, event.text)
+    if (event.kind === 'assistant') return found('assistant', `assistant:${event.messageId}`, event.text)
+    if (event.kind === 'tool.start') return found('tool', `tool:${event.toolCallId}`, event.title)
+    return null
+  }
+
+  function search(query: string): SearchGroup[] {
+    const needle = query.trim()
+    if (needle === '') return []
+    return [...sessions.values()].flatMap((m) => {
+      const hits = m.events.flatMap((event) => searchHit(event, needle) ?? [])
+      const titleSnippet = marked(m.title, needle)
+      return hits.length === 0 && titleSnippet === null ? [] : [{ sessionId: m.base.id, title: m.title, titleSnippet, hits: hits.slice(0, 3) }]
+    })
+  }
+
   function teams(): TeamNode[] {
     const views = [...sessions.values()].map(summarize)
     const node = (view: SessionView, depth: number): TeamNode => ({
@@ -208,6 +241,7 @@ export function createMockApi(clock: MockClock = realClock): Api {
 
   return {
     listAgents: () => Promise.resolve(AGENTS),
+    installAgent: () => Promise.reject(new Error('The demo server has nothing to install.')),
     listSessions: () => Promise.resolve([...sessions.values()].map(summarize)),
     createSession(request: CreateSessionRequest) {
       const now = iso(clock.now())
@@ -216,12 +250,27 @@ export function createMockApi(clock: MockClock = realClock): Api {
       const m = add({ session: base, history: [], unseen: false })
       return Promise.resolve(summarize(m))
     },
-    prompt(id, text) {
+    deleteSession(id) {
       const m = get(id)
-      push(m, { kind: 'user', id: `u-${String(m.events.length)}`, text, images: [] })
+      if (m.running || m.pending.size > 0) return Promise.reject(new ApiRequestError('stop the session before deleting it', 409, 'conflict'))
+      sessions.delete(id)
+      return Promise.resolve()
+    },
+    async uploadImage(image) {
+      const digest = await crypto.subtle.digest('SHA-256', await image.arrayBuffer())
+      const imageId = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+      const ref = ImageAttachment.parse({ id: imageId, mimeType: image.type, bytes: image.size })
+      images.set(imageId, { ref, url: URL.createObjectURL(image) })
+      return ref
+    },
+    imageUrl: (imageId) => images.get(imageId)?.url ?? attachmentUrl(imageId),
+    prompt(id, text, imageIds = []) {
+      const m = get(id)
+      const refs = imageIds.flatMap((imageId) => images.get(imageId)?.ref ?? [])
+      push(m, { kind: 'user', id: `u-${String(m.events.length)}`, text, images: refs })
       if (!m.events.some((event) => event.kind === 'title')) push(m, { kind: 'title', text: text.slice(0, 48) })
       if (m.running) return Promise.resolve()
-      if (/\bfail\b/i.test(text)) fail(m)
+      if (/\bfail\b/i.test(text) || (refs.length > 0 && /rejectimages/i.test(text))) fail(m)
       else reply(m, text)
       return Promise.resolve()
     },
@@ -264,7 +313,10 @@ export function createMockApi(clock: MockClock = realClock): Api {
     slot: (name) => Promise.resolve(SLOT_TABLE[name] ?? []),
     commsTeams: () => Promise.resolve(teams()),
     commsMessages: (id) => Promise.resolve(messagesOf(id)),
+    search: (query) => Promise.resolve({ indexing: false, groups: search(query) }),
     skillReview: createMockSkillReview(clock.now()),
+    terminals: createMockTerminals(),
+    plugins: createMockPlugins(),
     openEvents(id, handlers) {
       const m = get(id)
       let open = true

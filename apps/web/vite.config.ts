@@ -8,6 +8,6 @@ export default defineConfig({
   build: { cssTarget: ['chrome123', 'safari17.5'] },
   server: {
     host: '0.0.0.0',
-    proxy: { '/api': { target: API_TARGET, changeOrigin: false } },
+    proxy: { '/api': { target: API_TARGET, changeOrigin: false, ws: true } },
   },
 })

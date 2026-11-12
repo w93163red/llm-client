@@ -5,19 +5,7 @@ need curl jq
 load_state
 S=$SKILL_DIR/scripts
 LIB=$MISHU_VERIFY_DATA/skills
-pass=0
-failed=0
 
-ok() { echo "PASS  $1"; pass=$((pass + 1)); }
-bad() { echo "FAIL  $1 ($2)"; failed=$((failed + 1)); }
-expect() {
-  local label=$1; shift
-  local n=$# json filter
-  json=${!n}
-  filter=${*:n-1:1}
-  local args=("${@:1:n-2}")
-  if echo "$json" | jq -e ${args[@]+"${args[@]}"} "$filter" >/dev/null 2>&1; then ok "$label"; else bad "$label" "$(echo "$json" | head -c 300)"; fi
-}
 call() { "$S/call.sh" "$@" 2>/dev/null; }
 new_session() { call POST /api/sessions '{"agent":"fake","cwd":"/tmp","title":"review probe"}' | jq -r .id; }
 say() { call POST "/api/sessions/$1/prompt" "$(jq -n --arg t "$2" '{text: $t}')" >/dev/null; }
@@ -90,6 +78,17 @@ feature_ownership() {
   expect "a new skill is saved" '.entries[-1] | .outcome.kind == "saved" and .line == "Skill review: saved fresh-one"' "$(log)"
   expect "the ownership table lists it as agent-owned with auto-update" '.skills | map(select(.name=="fresh-one"))[0] | .owner == "agent" and .autoUpdate' "$(call GET /api/skill-review/skills)"
   expect "the probe skill stays yours with auto-update on" '.skills | map(select(.name=="probe"))[0] | .owner == "user" and .autoUpdate' "$(call GET /api/skill-review/skills)"
+  local folder folders first
+  folders=$(curl -fsS "$MISHU_VERIFY_URL/api/skill-review/settings" | jq -r '.settings.publishTo[]')
+  first=${folders%%$'\n'*}
+  for folder in $folders; do
+    [ "$(readlink "$folder/fresh-one")" = "$LIB/fresh-one" ] && ok "fresh-one is linked into $(basename "$folder")" || bad "fresh-one is not linked into $folder" "$(ls -l "$folder" 2>&1 | head -3)"
+  done
+  mkdir -p "$first/occupied-one" && echo mine >"$first/occupied-one/SKILL.md"
+  "$S/plan.sh" occupied-one/SKILL.md $'---\nname: occupied-one\n---\nnew\n' >/dev/null
+  trigger "$id"
+  expect "a skill whose name a folder of yours holds is reported blocked in that folder" --arg f "$first" '.skills | map(select(.name=="occupied-one"))[0].blockedIn == [$f]' "$(call GET /api/skill-review/skills)"
+  [ "$(cat "$first/occupied-one/SKILL.md")" = mine ] && [ ! -L "$first/occupied-one" ] && ok "your folder was left alone" || bad "your folder was touched" ""
 }
 
 feature_limits() {

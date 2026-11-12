@@ -7,6 +7,7 @@ case "${1:-}" in
   tray) exec "$(dirname "$0")/tray.sh" ;;
   quit-dialog) exec "$(dirname "$0")/quit-dialog.sh" ;;
   hide-on-close) exec "$(dirname "$0")/hide-on-close.sh" ;;
+  bridge) exec "$(dirname "$0")/bridge.sh" ;;
 esac
 need curl jq lsof ps perl
 load_state

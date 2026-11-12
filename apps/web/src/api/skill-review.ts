@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { Transport } from './transport.ts'
 
 export const RunStyle = z.enum(['inline', 'fork'])
 export type RunStyle = z.infer<typeof RunStyle>
@@ -14,6 +15,7 @@ export const ReviewSettings = z.object({
   bodyLimit: z.number().int(),
   refsLimit: z.number().int(),
   library: z.string(),
+  publishTo: z.array(z.string()),
   prompt: z.string(),
 })
 export type ReviewSettings = z.infer<typeof ReviewSettings>
@@ -41,6 +43,8 @@ export const SkillRow = z.object({
   owner: z.enum(['agent', 'user']),
   autoUpdate: z.boolean(),
   lastChange: z.object({ at: z.string(), summary: z.string(), session: z.string().optional() }).nullable(),
+  blockedIn: z.array(z.string()),
+  unreadableIn: z.array(z.string()),
 })
 export type SkillRow = z.infer<typeof SkillRow>
 
@@ -56,8 +60,6 @@ export interface SkillReviewApi {
   skills(): Promise<SkillRow[]>
   setAutoUpdate(name: string, autoUpdate: boolean): Promise<SkillRow>
 }
-
-export type Transport = (path: string, method: 'GET' | 'POST', body?: unknown) => Promise<unknown>
 
 const BASE = '/api/skill-review'
 

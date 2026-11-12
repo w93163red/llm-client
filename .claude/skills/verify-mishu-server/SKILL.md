@@ -1,6 +1,6 @@
 ---
 name: verify-mishu-server
-description: Use to prove the Mishu server works by driving its real HTTP and SSE API with curl against the fake ACP agent. Launches `npm run dev:server` on a free port with a throwaway data dir, runs a doctor check, drives sessions, prompt streaming, permissions, SSE resume and the agents registry, saves evidence, and cleans up only what it started. Reach for it after any change under apps/server, plugins/acp-runtime, packages/acp-fake-agent or the protocol API types.
+description: Use to prove the Mishu server works by driving its real HTTP and SSE API with curl against the fake ACP agent. Launches `npm run dev:server` on a free port with a throwaway data dir, runs a doctor check, drives sessions, prompt streaming, permissions, SSE resume, the agents registry, global search, image attachments and the per-session terminals, saves evidence, and cleans up only what it started. Reach for it after any change under apps/server, plugins/acp-runtime, packages/acp-fake-agent or the protocol API types.
 ---
 
 # Verify the Mishu server
@@ -56,15 +56,21 @@ $S/wait-status.sh $ID idle
 $S/sse.sh $ID pong 2
 ```
 
-The features cover: sessions, prompt streaming, permissions, SSE resume, agents registry, the data-dir lock, a corrupt line in an event file, agent config options and real Codex.
+The features cover: sessions, prompt streaming, permissions, SSE resume, agents registry, search, the data-dir lock, a corrupt line in an event file, image attachments (`$S/attachments.sh` runs them all), terminals (`$S/terminals.sh` runs the whole recipe, with `terminal-ws.ts` as the WebSocket client), agent config options and real Codex.
 
 `$S/corrupt-line.sh` runs the `corrupt-line` scenario end to end: it writes a session, damages one middle line on disk while the server is stopped (`restart.sh` takes a command to run in that window), starts the server and checks that the session is listed and its other events are served over the API and SSE. It prints `PASS` or `FAIL` per check.
+
+`$S/search.sh` runs the whole search feature as checks: English and Chinese hits (3 and 2 characters), a title hit, a restart, a deleted `search.db` rebuilt from the event files, and a removed session. `MISHU_VERIFY_RM="<paths relative to the data dir>" $S/restart.sh` removes files while the server is stopped; that is the only way these scripts touch the data dir.
 
 `$S/agent-config.sh` drives the config options end to end (stored options, the confirmed value, restore in the agent's order after a restart, defaults, the effort carrying between agents, the mode). Launch with `MISHU_DEV_FAKE_CODEX=1 MISHU_DEV_FAKE_MODES=1`; read `features/agent-config.md`.
 
 ## Real Codex
 
 `$S/real-codex.sh` drives the real Codex adapter through the API: pong, strict mode with Allow once and Reject, a model that survives a restart, and Codex as the child of a handoff. It spends the user's Codex quota (about five turns), so it refuses to start unless `MISHU_REAL_CODEX=1` is set, and nothing else in this skill, the release gate or CI sets it. `MISHU_DEV_FAKE_CODEX=1` at launch plus `MISHU_CODEX_TARGET=fake` runs the same checks against the codex profile of the fake agent. Read `features/real-codex.md` first.
+
+## Real images
+
+`$S/real-images.sh codex|claude` sends one small image to the real adapter and records what it said it saw. It refuses to run unless `MISHU_REAL_CODEX=1` or `MISHU_REAL_CLAUDE=1` is set. Read `features/attachments.md` first.
 
 ## Evidence
 
@@ -76,7 +82,7 @@ Evidence goes to `<main checkout>/.work/verify-evidence/server/<timestamp>/` (ov
 
 Proof standards:
 
-- Use the public routes only. Do not write into the data dir, call the runtime from a script, or use a test-only endpoint. The one exception is `corrupt-line.sh`, which damages one line of an event file while the server is stopped.
+- Use the public routes only. Do not write into the data dir, call the runtime from a script, or use a test-only endpoint. The one exception is `corrupt-line.sh`, which damages one line of an event file while the server is stopped. The other exception is `MISHU_VERIFY_RM` on `restart.sh`, which removes files while the server is stopped.
 - Capture the action and the resulting state. A prompt is proven by the SSE transcript showing the events, not by the 202 alone.
 - Check the stored side effect with a second view: after a turn, `GET /api/sessions` for the status and `unseen`, and the files under `$MISHU_VERIFY_DATA/sessions/` (one `<id>.json` and one `<id>.events.jsonl`).
 - The fake agent stands in for the real adapters. Everything else (HTTP, SSE, persistence, ACP over stdio) is the production path. A real-agent check is a different command: `MISHU_REAL_AGENT=claude npx vitest run plugins/acp-runtime/test/real-agent`.
@@ -92,4 +98,4 @@ It kills the recorded pid and the processes below it, never anything matched by 
 
 ## Helpers
 
-Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `restart.sh` (optionally followed by a command to run while the server is down), `corrupt-line.sh`, `cleanup.sh`, `agent-config.sh`, `real-codex.sh`. `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh`, `sse.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.
+Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `search.sh`, `restart.sh` (optionally followed by a command to run while the server is down), `corrupt-line.sh`, `cleanup.sh`, `attachments.sh`, `upload.sh`, `make-png.ts`, `real-images.sh`, `terminals.sh`, `terminal-ws.ts`, `agent-config.sh` and `real-codex.sh`. `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh`, `sse.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.

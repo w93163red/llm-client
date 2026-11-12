@@ -5,19 +5,7 @@ import { App } from '../src/components/App.tsx'
 import { MainHeader } from '../src/components/MainHeader.tsx'
 import { SessionRow } from '../src/components/SessionRow.tsx'
 import { useComms } from '../src/state/useComms.ts'
-import { NOW, summary } from './fixtures.ts'
-
-function memoryStorage(): Storage {
-  const data = new Map<string, string>()
-  return {
-    get length() { return data.size },
-    clear: () => { data.clear() },
-    getItem: (key) => data.get(key) ?? null,
-    key: (index) => [...data.keys()][index] ?? null,
-    removeItem: (key) => { data.delete(key) },
-    setItem: (key, value) => { data.set(key, value) },
-  }
-}
+import { memoryStorage, NOW, summary } from './fixtures.ts'
 
 beforeEach(() => {
   vi.stubGlobal('localStorage', memoryStorage())
@@ -90,7 +78,7 @@ describe('agent-comms in the app, against the mock backend', () => {
 describe('child-count chip', () => {
   const kids = [summary('c1', 'Child one', 'running', { parent: 'main' }), summary('c2', 'Child two', 'failed', { parent: 'main' })]
   const row = (subagents: typeof kids) => (
-    <SessionRow session={summary('main', 'Main', 'running')} selected={false} subagents={subagents} now={NOW} onSelect={() => undefined} onOpenChildren={() => undefined} />
+    <SessionRow session={summary('main', 'Main', 'running')} selected={false} subagents={subagents} now={NOW} onSelect={() => undefined} onOpenChildren={() => undefined} onDelete={() => undefined} />
   )
 
   it('shows the count with a tooltip of states, and nothing when there are no children', () => {
@@ -105,7 +93,7 @@ describe('child-count chip', () => {
 
 describe('MainHeader', () => {
   it('shows the cwd crumb for a root session and a "from" link for a child', () => {
-    const props = { drafting: false, title: null, sidebarOpen: true, panelOpen: true, onNewSession: () => undefined, onShowSidebar: () => undefined, onTogglePanel: () => undefined, onOpenReview: () => undefined }
+    const props = { drafting: false, title: null, sidebarOpen: true, panelOpen: true, onNewSession: () => undefined, onShowSidebar: () => undefined, onTogglePanel: () => undefined, onOpenReview: () => undefined, onDelete: () => undefined }
     const parent = summary('main', 'Fix flaky retry test', 'running')
     const child = summary('kid', 'Review the retry patch', 'running', { agent: 'codex', parent: 'main' })
     const { rerender } = render(<MainHeader session={parent} parent={null} {...props} />)

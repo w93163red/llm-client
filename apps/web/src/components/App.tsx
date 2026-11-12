@@ -12,16 +12,23 @@ import { useNow } from '../state/useNow.ts'
 import { useTheme } from '../state/theme.ts'
 import { useComms } from '../state/useComms.ts'
 import { useConversation } from '../state/useConversation.ts'
+import { useDeleteSession } from '../state/useDeleteSession.ts'
+import { useOpenTerminals } from '../state/terminalOpen.ts'
 import { useReviewLog } from '../state/useReviewLog.ts'
 import { useSlot } from '../state/useSlot.ts'
 import { Conversation } from './Conversation.tsx'
+import { DeleteSessionDialog } from './DeleteSessionDialog.tsx'
 import { MainHeader } from './MainHeader.tsx'
 import { NewSession } from './NewSession.tsx'
+import { PluginsPage } from './PluginsPage.tsx'
 import { Rail } from './Rail.tsx'
+import { SearchPalette } from './SearchPalette.tsx'
 import { SettingsDialog } from './settings/SettingsDialog.tsx'
 import { skillsPageId } from './settings/sections.ts'
 import { Sidebar } from './Sidebar.tsx'
 import { SidePanel } from './SidePanel.tsx'
+import type { TranscriptJump } from './Transcript.tsx'
+import { TerminalPanel } from './TerminalPanel.tsx'
 import { BUILTIN_PANEL_TABS, WidgetSlot } from './slots.tsx'
 import type { ChildLink } from './ToolRow.tsx'
 import styles from './App.module.css'
@@ -33,15 +40,19 @@ export function App({ api }: { api: Api }) {
   const { sessions, loaded, error, refresh } = useSessions(api)
   const now = useNow(1000)
   const widgets = useSlot(api, 'sessions.widget', NO_ENTRIES)
-  const { route, settings, select, startNew, openSettings, closeSettings } = useRoute()
+  const { route, settings, select, startNew, openPlugins, openSettings, closeSettings } = useRoute()
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [panelOpen, setPanelOpen] = useState(true)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [jump, setJump] = useState<(TranscriptJump & { readonly sessionId: string }) | null>(null)
+  const openTerminals = useOpenTerminals()
   const [panelTab, setPanelTab] = useState('core/shells')
   const panelTabs = useSlot(api, 'panel.tab', BUILTIN_PANEL_TABS)
   const childrenSlot = useSlot(api, 'sessions.children', NO_ENTRIES)
   const opensOnChip = childrenSlot[0]?.payload['opens']
   const settingsSections = useSlot(api, 'settings.section', NO_ENTRIES)
 
+  const pluginsOpen = route.kind === 'plugins'
   const creating = route.kind === 'new' || (route.kind === 'none' && loaded && sessions.length === 0)
   const selected: SessionView | null = creating
     ? null
@@ -64,6 +75,29 @@ export function App({ api }: { api: Api }) {
   }, [refresh, select])
 
   const selectedId = selected?.id ?? null
+  const terminalOpen = openTerminals.isOpen(selectedId)
+  const setTerminalOpen = useCallback((open: boolean) => {
+    if (selectedId !== null) openTerminals.setOpen(selectedId, open)
+  }, [openTerminals, selectedId])
+  const forgetTerminal = useCallback((id: string) => { openTerminals.setOpen(id, false) }, [openTerminals])
+  const deletion = useDeleteSession({ api, sessions, selectedId, select, startNew, refresh, onDeleted: forgetTerminal })
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setSearchOpen((open) => !open)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => { window.removeEventListener('keydown', onKey) }
+  }, [])
+
+  const pickResult = useCallback((sessionId: string, anchor: string | null) => {
+    setSearchOpen(false)
+    setJump((previous) => (anchor === null ? null : { sessionId, anchor, nonce: (previous?.nonce ?? 0) + 1 }))
+    select(sessionId)
+  }, [select])
 
   const showTab = useCallback((key: string) => {
     setPanelTab(key)
@@ -86,9 +120,9 @@ export function App({ api }: { api: Api }) {
     return child === undefined ? undefined : { id: child.id, title: child.title, agent: child.agent }
   }, [links, sessions])
 
-  const send = useCallback(async (text: string) => {
+  const send = useCallback(async (text: string, images?: readonly string[]) => {
     if (selectedId === null) return
-    await api.prompt(selectedId, text)
+    await api.prompt(selectedId, text, images)
     await refresh()
   }, [api, refresh, selectedId])
   const stop = useCallback(() => {
@@ -108,8 +142,8 @@ export function App({ api }: { api: Api }) {
   return (
     <ApiProvider api={api}>
       <SkillsPageProvider page={skillsPageId(settingsSections)}>
-        <div className={cx(styles['app'], !sidebarOpen && styles['noSidebar'], !(panelOpen && selected !== null) && styles['noPanel'])}>
-          <Rail theme={theme} onCycleTheme={cycleTheme} settingsOpen={settings !== null} onOpenSettings={openSettings} />
+        <div className={cx(styles['app'], !sidebarOpen && styles['noSidebar'], !(panelOpen && selected !== null && !pluginsOpen) && styles['noPanel'])}>
+          <Rail theme={theme} onCycleTheme={cycleTheme} settingsOpen={settings !== null} onOpenSettings={openSettings} searchOpen={searchOpen} onOpenSearch={() => { setSearchOpen(true) }} pluginsOpen={pluginsOpen} onOpenPlugins={openPlugins} terminalOpen={terminalOpen} onToggleTerminal={() => { setTerminalOpen(!terminalOpen) }} />
           <Sidebar
             sessions={sessions}
             error={error}
@@ -121,8 +155,10 @@ export function App({ api }: { api: Api }) {
             showChildren={typeof opensOnChip === 'string'}
             onOpenChildren={openChildren}
             onCollapse={() => { setSidebarOpen(false) }}
+            onDelete={deletion.request}
           />
           <main className={styles['main']}>
+            {pluginsOpen ? <PluginsPage /> : <>
             <MainHeader
               session={selected}
               parent={selected === null ? null : parentOf(selected, sessions)}
@@ -134,6 +170,7 @@ export function App({ api }: { api: Api }) {
               onShowSidebar={() => { setSidebarOpen(true) }}
               onTogglePanel={() => { setPanelOpen(!panelOpen) }}
               onOpenReview={() => { showTab('core/review') }}
+              onDelete={deletion.request}
             />
             {creating ? (
               <NewSession api={api} sessions={sessions} onCreated={(session) => void started(session)} />
@@ -151,10 +188,13 @@ export function App({ api }: { api: Api }) {
                 onStop={stop}
                 onConfig={setConfig}
                 onAnswer={answer}
+                jump={jump?.sessionId === selected.id ? jump : undefined}
               />
             )}
+            {terminalOpen && selected !== null && <TerminalPanel sessionId={selected.id} onHide={() => { setTerminalOpen(false) }} />}
+            </>}
           </main>
-          {panelOpen && selected !== null && (
+          {panelOpen && selected !== null && !pluginsOpen && (
             <SidePanel
               tabs={panelTabs}
               activeTab={panelTab}
@@ -166,6 +206,8 @@ export function App({ api }: { api: Api }) {
               onClose={() => { setPanelOpen(false) }}
             />
           )}
+          {deletion.pending !== null && <DeleteSessionDialog session={deletion.pending} onConfirm={deletion.confirm} onCancel={deletion.cancel} />}
+          {searchOpen && <SearchPalette api={api} onClose={() => { setSearchOpen(false) }} onPick={pickResult} />}
           {settings !== null && <SettingsDialog entries={settingsSections} route={settings} onClose={closeSettings} />}
         </div>
       </SkillsPageProvider>

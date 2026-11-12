@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { SessionId } from '@mishu/protocol'
 import type { SessionView } from '@mishu/protocol'
 import { MessageQueue } from '../src/queue.ts'
 import { buildTeams, callerAndChildren, depthOf, isDeliverable } from '../src/team.ts'
+import { removeDir, tempDir } from './helpers.ts'
 
 function view(id: string, parent: string | undefined, createdAt: string): SessionView {
   return {
@@ -66,11 +68,20 @@ describe('depthOf and callerAndChildren', () => {
 describe('MessageQueue', () => {
   const clock = () => '2026-01-01T00:00:00.000Z'
   const base = { from: SessionId.parse('a'), to: SessionId.parse('b'), kind: 'message' } as const
+  let dir = ''
+  const open = () => MessageQueue.open(join(dir, 'comms', 'messages.jsonl'), { clock, onProblem: () => undefined })
 
-  it('starts a message queued, or blocked when the receiver waits on the user, and re-evaluates on refresh', () => {
-    const queue = new MessageQueue(clock)
-    queue.enqueue({ ...base, text: '1' }, 'running')
-    queue.enqueue({ ...base, text: '2' }, 'needs-permission')
+  beforeEach(async () => {
+    dir = await tempDir()
+  })
+  afterEach(async () => {
+    await removeDir(dir)
+  })
+
+  it('starts a message queued, or blocked when the receiver waits on the user, and re-evaluates on refresh', async () => {
+    const queue = await open()
+    await queue.enqueue({ ...base, text: '1' }, 'running')
+    await queue.enqueue({ ...base, text: '2' }, 'needs-permission')
     expect(queue.list().map((m) => m.state)).toEqual(['queued', 'blocked'])
 
     queue.refresh('b', 'needs-permission')
@@ -79,16 +90,16 @@ describe('MessageQueue', () => {
     expect(queue.list().map((m) => m.state)).toEqual(['queued', 'queued'])
   })
 
-  it('hands out the oldest waiting message and never a delivered or failed one', () => {
-    const queue = new MessageQueue(clock)
-    const first = queue.enqueue({ ...base, text: '1' }, 'idle')
-    const second = queue.enqueue({ ...base, text: '2' }, 'idle')
-    const third = queue.enqueue({ ...base, text: '3' }, 'idle')
+  it('hands out the oldest waiting message and never a delivered or failed one', async () => {
+    const queue = await open()
+    const first = await queue.enqueue({ ...base, text: '1' }, 'idle')
+    const second = await queue.enqueue({ ...base, text: '2' }, 'idle')
+    const third = await queue.enqueue({ ...base, text: '3' }, 'idle')
 
-    expect(queue.oldestWaiting('b')?.id).toBe(first.id)
-    queue.markDelivered(first.id)
-    queue.markFailed(second.id, 'gone')
-    expect(queue.oldestWaiting('b')?.id).toBe(third.id)
+    expect(queue.oldestWaiting('b')?.id).toBe(first?.id)
+    queue.markDelivered(first?.id ?? '')
+    await queue.markFailedDurably(second?.id ?? '', 'gone')
+    expect(queue.oldestWaiting('b')?.id).toBe(third?.id)
     expect(queue.list().map((m) => [m.state, m.reason, m.deliveredAt])).toEqual([
       ['delivered', undefined, '2026-01-01T00:00:00.000Z'],
       ['failed', 'gone', undefined],

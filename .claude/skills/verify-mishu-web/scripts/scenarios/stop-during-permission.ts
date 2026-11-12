@@ -1,8 +1,6 @@
-import { startSessionFromWelcome } from '../scenario.ts'
+import { sessionIdOf, sleep, startSessionFromWelcome } from '../scenario.ts'
 import type { Page } from '../cdp.ts'
 import type { Scenario } from '../scenario.ts'
-
-const sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms) })
 
 const statusOf = (page: Page, id: string) =>
   page.eval<string>(`fetch("/api/sessions").then((r) => r.json()).then((body) => body.sessions.find((s) => s.id === ${JSON.stringify(id)}).status)`)
@@ -12,7 +10,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   const open = async (message: string): Promise<string> => {
     await page.goto(`${base}?theme=light#/new`)
     await startSessionFromWelcome({ page, message, folder: info.workspace, agent: 'fake' })
-    return page.eval<string>('decodeURIComponent(location.hash.slice("#/sessions/".length))')
+    return sessionIdOf(page)
   }
 
   const asked = await open('ask now wait')

@@ -14,6 +14,7 @@ const DEFAULT_SETTINGS: ReviewSettings = {
   bodyLimit: 24_000,
   refsLimit: 40_000,
   library: '/Users/demo/Library/Application Support/Mishu/skills',
+  publishTo: ['/Users/demo/.claude/skills', '/Users/demo/.agents/skills'],
   prompt: 'Review this session for anything worth keeping in the skill library.\nEnd with one short line saying what you saved, or that nothing was worth saving.',
 }
 
@@ -40,10 +41,10 @@ function seedLog(now: number): ReviewLogEntry[] {
 function seedSkills(now: number): SkillRow[] {
   const change = (summary: string, agoMs: number): SkillRow['lastChange'] => ({ at: new Date(now - agoMs).toISOString(), summary })
   return [
-    { name: 'rebuild-app-from-spec-document', owner: 'agent', autoUpdate: true, lastChange: change('Fix flaky retry test', 9 * MINUTE) },
-    { name: 'vitest-fake-timers', owner: 'agent', autoUpdate: true, lastChange: change('Add backoff jitter option', 3 * HOUR) },
-    { name: 'dotfiles', owner: 'user', autoUpdate: true, lastChange: null },
-    { name: 'release-checklist', owner: 'user', autoUpdate: false, lastChange: null },
+    { name: 'rebuild-app-from-spec-document', owner: 'agent', autoUpdate: true, lastChange: change('Fix flaky retry test', 9 * MINUTE), blockedIn: [], unreadableIn: [] },
+    { name: 'vitest-fake-timers', owner: 'agent', autoUpdate: true, lastChange: change('Add backoff jitter option', 3 * HOUR), blockedIn: ['/Users/demo/.claude/skills'], unreadableIn: [] },
+    { name: 'dotfiles', owner: 'user', autoUpdate: true, lastChange: null, blockedIn: [], unreadableIn: [] },
+    { name: 'release-checklist', owner: 'user', autoUpdate: false, lastChange: null, blockedIn: [], unreadableIn: [] },
   ]
 }
 

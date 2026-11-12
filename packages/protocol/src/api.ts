@@ -1,13 +1,21 @@
 import { z } from 'zod'
 import { AgentId, AgentRegistryEntry } from './agents.ts'
 import { ConfigChoice, ConfigOption } from './config.ts'
-import { AbsolutePath, IsoTime, Session } from './session.ts'
+import { AbsolutePath, IMAGE_LIMITS, ImageId, IsoTime, Session } from './session.ts'
 import { PermissionOptionKind } from './transcript.ts'
 
 export const LiveStatus = z.enum(['idle', 'running', 'needs-permission', 'failed', 'closed'])
 export type LiveStatus = z.infer<typeof LiveStatus>
 
-export const AgentInfo = AgentRegistryEntry.extend({ installed: z.boolean() })
+export const AgentInstall = z.discriminatedUnion('state', [
+  z.object({ state: z.literal('missing') }),
+  z.object({ state: z.literal('installing'), progress: z.string() }),
+  z.object({ state: z.literal('failed'), error: z.string() }),
+  z.object({ state: z.literal('ready') }),
+])
+export type AgentInstall = z.infer<typeof AgentInstall>
+
+export const AgentInfo = AgentRegistryEntry.extend({ installed: z.boolean(), install: AgentInstall.optional() })
 export type AgentInfo = z.infer<typeof AgentInfo>
 
 export const AgentsResponse = z.object({ agents: z.array(AgentInfo) })
@@ -27,7 +35,9 @@ export const CreateSessionRequest = z.object({
 })
 export type CreateSessionRequest = z.infer<typeof CreateSessionRequest>
 
-export const PromptRequest = z.object({ text: z.string().min(1) })
+export const PromptRequest = z
+  .object({ text: z.string(), images: z.array(ImageId).max(IMAGE_LIMITS.perPrompt).default([]) })
+  .refine((prompt) => prompt.text.trim() !== '' || prompt.images.length > 0, 'a prompt needs text or an image')
 export type PromptRequest = z.infer<typeof PromptRequest>
 
 export const PermissionAnswerRequest = z.object({ requestId: z.string().min(1), kind: PermissionOptionKind })
@@ -53,10 +63,10 @@ export type SlotEntryView = z.infer<typeof SlotEntryView>
 export const SlotResponse = z.object({ slot: z.string(), entries: z.array(SlotEntryView) })
 export type SlotResponse = z.infer<typeof SlotResponse>
 
-export const ApiErrorCode = z.enum(['bad-request', 'not-found', 'conflict', 'agent-unavailable', 'internal'])
+export const ApiErrorCode = z.enum(['bad-request', 'not-found', 'conflict', 'agent-unavailable', 'forbidden', 'internal'])
 export type ApiErrorCode = z.infer<typeof ApiErrorCode>
 
-export const ApiError = z.object({ error: z.object({ code: ApiErrorCode, message: z.string() }) })
+export const ApiError = z.object({ error: z.object({ code: ApiErrorCode, message: z.string(), dependents: z.array(z.string()).optional() }) })
 export type ApiError = z.infer<typeof ApiError>
 
 export const ResetFrame = z.object({ reason: z.enum(['stale-epoch', 'malformed', 'out-of-range']) })

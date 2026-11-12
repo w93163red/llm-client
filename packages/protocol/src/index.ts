@@ -1,5 +1,6 @@
 export {
   AgentInfo,
+  AgentInstall,
   AgentsResponse,
   ApiError,
   ApiErrorCode,
@@ -22,7 +23,7 @@ export { AgentCapabilities, AgentId, AgentRegistryEntry, StrictMode, supportsFor
 export { Epoch, formatCursor, newEpoch, parseCursor, resolveCursor } from './cursor.ts'
 export type { Cursor, CursorResolution } from './cursor.ts'
 export { BundlePath, Grants, HostApiVersion, PluginManifest, PluginName, ServiceName } from './manifest.ts'
-export { AbsolutePath, Delegation, DelegationKind, ImageAttachment, IsoTime, Session, SessionId, SessionUsage, UnsentMessage } from './session.ts'
+export { AbsolutePath, Delegation, DelegationKind, IMAGE_LIMITS, ImageAttachment, ImageId, ImageMime, IsoTime, Session, SessionId, SessionUsage, UnsentMessage } from './session.ts'
 export { isSlotName, RailBadge, SLOTS } from './slots.ts'
 export type { SlotName, SlotPayload } from './slots.ts'
 export {
@@ -39,3 +40,25 @@ export {
 } from './transcript.ts'
 export type { EventDraft, TranscriptEventKind, TranscriptEventOf } from './transcript.ts'
 export { CommsMessage, CommsMessageState, CommsMessagesResponse, CommsTeamsResponse, TeamNode } from './comms.ts'
+export {
+  AddPluginRequest,
+  PluginDisabledReason,
+  PluginsFile,
+  PluginsResponse,
+  PluginState,
+  PluginToggleRequest,
+  PluginView,
+} from './plugins.ts'
+export { MARK_CLOSE, MARK_OPEN, SearchGroup, SearchHit, SearchHitKind, SearchResponse, splitSnippet } from './search.ts'
+export {
+  CreateTerminalRequest,
+  TerminalAttachQuery,
+  TerminalClientControl,
+  TerminalExit,
+  TerminalId,
+  TerminalInfo,
+  TerminalServerControl,
+  TerminalsResponse,
+  TerminalTicketResponse,
+  ToolTerminal,
+} from './terminal.ts'

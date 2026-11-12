@@ -1,10 +1,12 @@
 import type { ConfigChoice, PermissionOptionKind, SessionView } from '@mishu/protocol'
 import type { ReviewLogEntry } from '../api/skill-review.ts'
+import { promptOutcome } from '../attachments/outcome.ts'
 import type { ConversationState } from '../conversation/reducer.ts'
 import { ApprovalCard } from './ApprovalCard.tsx'
 import { Composer } from './Composer.tsx'
 import type { ChildLink } from './ToolRow.tsx'
 import { Transcript } from './Transcript.tsx'
+import type { TranscriptJump } from './Transcript.tsx'
 import styles from './Conversation.module.css'
 
 export interface ConversationProps {
@@ -14,18 +16,19 @@ export interface ConversationProps {
   childOf: (toolCallId: string) => ChildLink | undefined
   reviews?: readonly ReviewLogEntry[] | undefined
   onOpenShells: () => void
-  onSend: (text: string) => Promise<void>
+  onSend: (text: string, images?: readonly string[]) => Promise<void>
   onStop: () => void
   onConfig?: (configId: string, value: ConfigChoice) => Promise<void>
   onAnswer: (requestId: string, kind: PermissionOptionKind) => Promise<void>
+  jump?: TranscriptJump | undefined
 }
 
-export function Conversation({ session, state, now, childOf, reviews, onOpenShells, onSend, onStop, onConfig, onAnswer }: ConversationProps) {
+export function Conversation({ session, state, now, childOf, reviews, onOpenShells, onSend, onStop, onConfig, onAnswer, jump }: ConversationProps) {
   const permission = state.permissions[0]
   const tool = permission?.toolCallId == null ? undefined : state.blocks.find((block) => block.type === 'tool' && block.toolCallId === permission.toolCallId)
   return (
     <>
-      <Transcript state={state} agent={session.agent} now={now} childOf={childOf} reviews={reviews} onOpenShells={onOpenShells} />
+      <Transcript state={state} sessionId={session.id} agent={session.agent} now={now} childOf={childOf} reviews={reviews} onOpenShells={onOpenShells} jump={jump} />
       <div className={styles['foot']}>
         <div className={styles['fade']} />
         <div className={styles['inner']}>
@@ -38,6 +41,7 @@ export function Conversation({ session, state, now, childOf, reviews, onOpenShel
               onSend={onSend}
               onStop={onStop}
               {...(onConfig === undefined ? {} : { onConfig })}
+              outcome={promptOutcome(state)}
             />
           ) : (
             <ApprovalCard

@@ -1,15 +1,18 @@
-import { readFile } from 'node:fs/promises'
+import { lstat, mkdir, readFile, readlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { TranscriptEvent } from '@mishu/protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { REVIEW_DISPLAY } from '../src/prompt.ts'
-import { pause, removeDir, seedSession, startRig, tempDir, waitFor, writeText } from './helpers.ts'
+import { removeDir, seedSession, startRig, tempDir, waitFor, writeText } from './helpers.ts'
 import type { Rig } from './helpers.ts'
 
 const rigs: Rig[] = []
 const dirs: string[] = []
+const gates: (() => void)[] = []
 
 afterEach(async () => {
   vi.restoreAllMocks()
+  for (const open of gates.splice(0)) open()
   for (const rig of rigs.splice(0)) await rig.stop()
   for (const dir of dirs.splice(0)) await removeDir(dir)
 })
@@ -30,8 +33,71 @@ async function newSession(r: Rig): Promise<string> {
   return (await r.sessions.create({ agent: 'fake', cwd: '/work' })).id
 }
 
-async function fillLibrary(r: Rig): Promise<void> {
-  for (let i = 0; i < 1500; i++) await writeText(join(r.library, 'big', `file-${String(i)}.md`), 'x\n')
+function gate(): { readonly opened: Promise<void>; readonly open: () => void } {
+  let open = (): void => undefined
+  const opened = new Promise<void>((resolve) => {
+    open = resolve
+  })
+  gates.push(open)
+  return { opened, open }
+}
+
+function holdReviewTurn(r: Rig, session: string): () => void {
+  const held = gate()
+  const prompt = r.sessions.prompt.bind(r.sessions)
+  vi.spyOn(r.sessions, 'prompt').mockImplementation(async (id, text, display, origin) => {
+    if (id === session && origin === 'skill-review') await held.opened
+    return prompt(id, text, display, origin)
+  })
+  return held.open
+}
+
+function holdSideTurnStart(r: Rig): () => void {
+  const held = gate()
+  const sideTurn = r.sessions.sideTurn.bind(r.sessions)
+  vi.spyOn(r.sessions, 'sideTurn').mockImplementation(async (id, options) => {
+    await held.opened
+    return sideTurn(id, options)
+  })
+  return held.open
+}
+
+function holdSideTurns(r: Rig, cancel?: () => Promise<void>): () => void {
+  const held = gate()
+  const sideTurn = r.sessions.sideTurn.bind(r.sessions)
+  vi.spyOn(r.sessions, 'sideTurn').mockImplementation(async (id, options) => {
+    const side = await sideTurn(id, options)
+    return { forked: side.forked, events: side.events, cancel: cancel ?? (() => side.cancel()), done: held.opened.then(() => side.done) }
+  })
+  return held.open
+}
+
+function holdFirstReviewTurnOpen(r: Rig): () => Promise<void> {
+  const sideTurn = r.sessions.sideTurn.bind(r.sessions)
+  let calls = 0
+  let events: readonly TranscriptEvent[] = []
+  vi.spyOn(r.sessions, 'sideTurn').mockImplementation(async (id, options) => {
+    if (calls++ > 0) return sideTurn(id, options)
+    const side = await sideTurn(id, { ...options, prompt: 'ask after-stop wait' })
+    events = side.events
+    return side
+  })
+  return () => waitFor(() => events.some((e) => e.kind === 'assistant.delta'), 'the agent to start the review turn')
+}
+
+async function permissionRequest(r: Rig, id: string): Promise<string> {
+  let requestId: string | undefined
+  await waitFor(() => {
+    const request = r.sessions.events(id).find((e) => e.kind === 'permission.request')
+    requestId = request?.kind === 'permission.request' ? request.requestId : undefined
+    return requestId !== undefined
+  }, 'the permission request')
+  if (requestId === undefined) throw new Error('no permission request')
+  return requestId
+}
+
+async function settled(r: Rig): Promise<void> {
+  await waitFor(() => r.review.state().running === null && r.review.state().queued.length === 0, 'the reviewer to settle')
 }
 
 const reviewRows = (r: Rig, id: string) => r.sessions.events(id).filter((e) => e.kind === 'user' && e.origin === 'skill-review')
@@ -65,7 +131,7 @@ describe('trigger threshold', () => {
     const id = await newSession(r)
 
     await say(r, id, 'tools 4')
-    await pause(150)
+    await settled(r)
     expect(r.review.log()).toEqual([])
 
     await say(r, id, 'tools 1')
@@ -92,7 +158,7 @@ describe('trigger threshold', () => {
     expect(r.review.settings().threshold).toBe(15)
     const id = await newSession(r)
     await say(r, id, 'tools 14')
-    await pause(150)
+    await settled(r)
     expect(r.review.log()).toEqual([])
     await say(r, id, 'tools 1')
     await waitFor(() => r.review.log().length === 1, 'the review')
@@ -103,7 +169,7 @@ describe('trigger threshold', () => {
     await r.review.update({ threshold: 2, enabled: false })
     const id = await newSession(r)
     await say(r, id, 'tools 5')
-    await pause(200)
+    await settled(r)
     expect(r.review.log()).toEqual([])
   })
 })
@@ -118,7 +184,7 @@ describe('reset on a skill write', () => {
     await say(r, id, `writeskill ${join(r.library, 'notes', 'SKILL.md')}`)
     expect(r.review.toolCalls(id)).toBe(0)
     await say(r, id, 'tools 4')
-    await pause(200)
+    await settled(r)
 
     expect(r.review.toolCalls(id)).toBe(4)
     expect(r.review.log()).toEqual([])
@@ -142,16 +208,16 @@ describe('never twice in one turn', () => {
 
     await say(r, id, 'tools 5')
     await waitFor(() => r.review.log().length === 1, 'the review')
-    await pause(300)
     await say(r, id, 'pong')
-    await pause(300)
+    await settled(r)
 
     expect(r.review.log()).toHaveLength(1)
     expect(reviewRows(r, id)).toHaveLength(1)
   })
 
   it('queues one job for a session that ends several due turns while another review runs', async () => {
-    const r = await rig({ fork: true, reviewDelayMs: 600 })
+    const r = await rig({ fork: true })
+    const release = holdSideTurns(r)
     await r.review.update({ threshold: 2, style: 'fork', waitUntilIdle: false })
     const first = await newSession(r)
     const second = await newSession(r)
@@ -162,8 +228,9 @@ describe('never twice in one turn', () => {
     await say(r, second, 'tools 3')
     expect(r.review.state().queued.map((q) => q.session)).toEqual([second])
 
+    release()
     await waitFor(() => r.review.log().length === 2, 'both reviews')
-    await pause(900)
+    await settled(r)
     expect(r.review.log().map((e) => e.session)).toEqual([first, second])
     expect(r.review.log()[1]?.toolCalls).toBe(6)
   })
@@ -176,32 +243,34 @@ describe('wait until idle', () => {
     const busy = await newSession(r)
     const worker = await newSession(r)
 
-    const slow = await r.sessions.prompt(busy, 'slow')
+    const edit = await r.sessions.prompt(busy, 'edit')
+    const requestId = await permissionRequest(r, busy)
     await say(r, worker, 'tools 3')
-    await pause(400)
+    expect(r.review.state()).toMatchObject({ running: null, queued: [{ session: worker }] })
     expect(r.review.log()).toEqual([])
-    expect(r.review.state().queued.map((q) => q.session)).toEqual([worker])
 
-    await slow.done
+    r.sessions.answerPermission(busy, requestId, 'allow_once')
+    await edit.done
     await waitFor(() => r.review.log().length === 1, 'the queued review')
     expect(r.review.log()[0]).toMatchObject({ session: worker, style: 'fork' })
     expect(r.review.state().queued).toEqual([])
   })
 
   it('runs the review anyway once the fallback time has passed', async () => {
-    const r = await rig({ fork: true, idleFallbackMs: 700 })
+    const fallbackMs = 300
+    const r = await rig({ fork: true, idleFallbackMs: fallbackMs })
     await r.review.update({ threshold: 2, style: 'fork', waitUntilIdle: true })
     const busy = await newSession(r)
     const worker = await newSession(r)
 
-    const slow = await r.sessions.prompt(busy, 'slow')
+    await r.sessions.prompt(busy, 'edit')
+    await permissionRequest(r, busy)
     const queuedAt = Date.now()
     await say(r, worker, 'tools 3')
     await waitFor(() => r.review.log().length === 1, 'the fallback review')
 
-    expect(Date.now() - queuedAt).toBeGreaterThanOrEqual(600)
-    expect(r.sessions.get(busy)?.status).toBe('running')
-    await slow.done
+    expect(Date.now() - queuedAt).toBeGreaterThanOrEqual(fallbackMs)
+    expect(r.sessions.get(busy)?.status).toBe('needs-permission')
   })
 
   it('does not wait when the switch is off', async () => {
@@ -209,11 +278,11 @@ describe('wait until idle', () => {
     await r.review.update({ threshold: 2, style: 'fork', waitUntilIdle: false })
     const busy = await newSession(r)
     const worker = await newSession(r)
-    const slow = await r.sessions.prompt(busy, 'slow')
+    await r.sessions.prompt(busy, 'edit')
+    await permissionRequest(r, busy)
     await say(r, worker, 'tools 3')
     await waitFor(() => r.review.log().length === 1, 'the review')
-    expect(r.sessions.get(busy)?.status).toBe('running')
-    await slow.done
+    expect(r.sessions.get(busy)?.status).toBe('needs-permission')
   })
 })
 
@@ -258,20 +327,18 @@ describe('inline or fork', () => {
   })
 
   it('cancels a fork review when the user sends a new message, then reviews at the next turn end', async () => {
-    const r = await rig({ fork: true, reviewDelayMs: 1200 })
+    const r = await rig({ fork: true })
+    const agentStarted = holdFirstReviewTurnOpen(r)
     await r.review.update({ threshold: 2, style: 'fork', waitUntilIdle: false })
     await r.plan([{ path: join(r.library, 'a', 'SKILL.md'), content: 'x\n' }])
     const id = await newSession(r)
 
     await say(r, id, 'tools 3')
-    await waitFor(() => r.review.state().running === id, 'the review to start')
-    await pause(100)
+    await agentStarted()
     await say(r, id, 'pong')
-    await waitFor(() => r.review.log().length === 1, 'the cancelled review')
+    await waitFor(() => r.review.log().length === 2, 'the cancelled review and the review after it')
 
     expect(r.review.log()[0]).toMatchObject({ outcome: { kind: 'cancelled' }, line: 'Skill review: cancelled' })
-
-    await waitFor(() => r.review.log().length === 2, 'the review after the cancel')
     expect(r.review.log()[1]).toMatchObject({ outcome: { kind: 'saved', skills: ['a'] }, toolCalls: 3 })
   })
 })
@@ -281,7 +348,6 @@ describe('a user message before an inline review starts its turn', () => {
     const r = await rig()
     await r.review.update({ threshold: 2, style: 'inline', waitUntilIdle: false })
     await r.plan([{ path: join(r.library, 'a', 'SKILL.md'), content: 'x\n' }])
-    await fillLibrary(r)
     const id = await newSession(r)
     let spoke = false
     const stop = r.sessions.observe((sessionId, events) => {
@@ -303,11 +369,11 @@ describe('a user message before an inline review starts its turn', () => {
 
 describe('closing the reviewer before a fork review starts its turn', () => {
   it('cancels the side turn that is sent afterwards, so its skill edits never land', async () => {
-    const r = await rig({ fork: true, reviewDelayMs: 400 })
+    const r = await rig({ fork: true, reviewDelayMs: 600_000 })
     await r.review.update({ threshold: 2, style: 'fork', waitUntilIdle: false })
     await r.plan([{ path: join(r.library, 'a', 'SKILL.md'), content: 'x\n' }])
-    await fillLibrary(r)
     const id = await newSession(r)
+    const openSideTurn = holdSideTurnStart(r)
     let closed: Promise<void> | undefined
     const stop = r.sessions.observe((sessionId, events) => {
       if (sessionId !== id || closed !== undefined || !events.some((e) => e.kind === 'status' && e.status.state === 'idle')) return
@@ -317,9 +383,10 @@ describe('closing the reviewer before a fork review starts its turn', () => {
     await say(r, id, 'tools 3')
     await waitFor(() => closed !== undefined, 'the close')
     await closed
+    await waitFor(() => r.sessions.get(id)?.status === 'closed', 'the agent to exit')
+    openSideTurn()
     stop()
     await waitFor(() => r.review.log().length === 1, 'the review log entry')
-    await pause(800)
 
     expect(r.review.log().map((entry) => entry.line)).toEqual(['Skill review: cancelled'])
     expect(await readFile(join(r.library, 'a', 'SKILL.md'), 'utf8').catch(() => 'absent')).toBe('absent')
@@ -328,24 +395,23 @@ describe('closing the reviewer before a fork review starts its turn', () => {
 
 describe('a queued inline review whose session is working', () => {
   it('waits for the turn to end and then reviews the session once, with the turn included', async () => {
-    const r = await rig({ reviewDelayMs: 500 })
+    const r = await rig()
     await r.review.update({ threshold: 2, style: 'inline', waitUntilIdle: false })
-    await fillLibrary(r)
     const other = await newSession(r)
     const id = await newSession(r)
+    const release = holdReviewTurn(r, other)
     await say(r, other, 'tools 3')
     await waitFor(() => r.review.state().running === other, 'the review of the other session')
     await say(r, id, 'tools 3')
     await r.sessions.prompt(id, 'edit')
-    await waitFor(() => r.sessions.events(id).some((e) => e.kind === 'permission.request'), 'the permission request')
-    const request = r.sessions.events(id).find((e) => e.kind === 'permission.request')
-    if (request?.kind !== 'permission.request') throw new Error('no permission request')
+    const requestId = await permissionRequest(r, id)
     const unsubscribe = r.review.subscribe((entry) => {
-      if (entry.session === other) r.sessions.answerPermission(id, request.requestId, 'allow_once')
+      if (entry.session === other) r.sessions.answerPermission(id, requestId, 'allow_once')
     })
 
-    await waitFor(() => r.review.log().length >= 2, 'the review of the working session')
-    await pause(1500)
+    release()
+    await waitFor(() => r.review.log().some((entry) => entry.session === id), 'the review of the working session')
+    await settled(r)
     unsubscribe()
 
     expect(r.review.log().filter((entry) => entry.session === id).map((entry) => entry.toolCalls)).toEqual([4])
@@ -414,7 +480,7 @@ describe('counting tool calls after a review ends', () => {
     await say(r, id, 'tools 3')
     await waitFor(() => r.review.log().length === 1, 'the review')
     await say(r, id, 'pong')
-    await pause(500)
+    await settled(r)
 
     expect(r.review.log()).toHaveLength(1)
   })
@@ -437,7 +503,7 @@ describe('a user message while a finished review is written to the log', () => {
     await waitFor(() => r.review.log().length === 1, 'the review')
     await waitFor(() => r.sessions.get(id)?.status === 'idle' && r.sessions.events(id).some((e) => e.kind === 'assistant' && e.text === 'pong'), 'the pong turn')
     stop()
-    await pause(500)
+    await settled(r)
 
     expect(r.review.log().map((entry) => ({ line: entry.line, toolCalls: entry.toolCalls }))).toEqual([{ line: 'Skill review: nothing saved', toolCalls: 3 }])
     expect(r.review.toolCalls(id)).toBe(0)
@@ -447,12 +513,8 @@ describe('a user message while a finished review is written to the log', () => {
 describe('a cancel the agent refuses', () => {
   it('is reported as a problem and does not become an unhandled rejection', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    const r = await rig({ fork: true, reviewDelayMs: 600 })
-    const sideTurn = r.sessions.sideTurn.bind(r.sessions)
-    vi.spyOn(r.sessions, 'sideTurn').mockImplementation(async (id, options) => ({
-      ...(await sideTurn(id, options)),
-      cancel: () => Promise.reject(new Error('agent refused the cancel')),
-    }))
+    const r = await rig({ fork: true })
+    const release = holdSideTurns(r, () => Promise.reject(new Error('agent refused the cancel')))
     await r.review.update({ threshold: 2, style: 'fork', waitUntilIdle: false })
     await r.plan([{ path: join(r.library, 'a', 'SKILL.md'), content: 'x\n' }])
     const id = await newSession(r)
@@ -463,6 +525,7 @@ describe('a cancel the agent refuses', () => {
 
     await waitFor(() => consoleError.mock.calls.length > 0, 'the problem report')
     expect(consoleError).toHaveBeenCalledWith('skill-review: could not cancel the review: agent refused the cancel')
+    release()
     await waitFor(() => r.review.log().length === 2, 'the uncancelled review and the one the user message made due')
     expect(r.review.log().map((entry) => entry.outcome.kind)).toEqual(['cancelled', 'nothing'])
   })
@@ -486,6 +549,40 @@ describe('provenance and limits', () => {
 
     expect(r.review.log().map((e) => e.line)).toEqual(['Skill review: saved fresh', 'Skill review: patched fresh'])
     expect(await r.review.skills()).toMatchObject([{ name: 'fresh', owner: 'agent', autoUpdate: true }])
+  })
+
+  it('links a skill it creates into the folders Claude Code and Codex read, and keeps the link after a patch', async () => {
+    const r = await rig()
+    await r.review.update({ threshold: 2 })
+    const id = await newSession(r)
+    const path = join(r.library, 'fresh', 'SKILL.md')
+
+    await r.plan([{ path, content: skillMd('one') }])
+    await say(r, id, 'tools 3')
+    await waitFor(() => r.review.log().length === 1, 'the review')
+
+    for (const folder of [r.claudeSkills, r.agentsSkills]) {
+      expect(await readlink(join(folder, 'fresh'))).toBe(join(r.library, 'fresh'))
+      expect(await readFile(join(folder, 'fresh', 'SKILL.md'), 'utf8')).toContain('one')
+    }
+    expect(await r.review.skills()).toMatchObject([{ name: 'fresh', blockedIn: [] }])
+  })
+
+  it('leaves a skill of the user alone when it has the same name as a new one, and says so in the skill list', async () => {
+    const r = await rig()
+    await r.review.update({ threshold: 2 })
+    const id = await newSession(r)
+    await mkdir(join(r.claudeSkills, 'fresh'), { recursive: true })
+    await writeFile(join(r.claudeSkills, 'fresh', 'SKILL.md'), 'mine\n')
+
+    await r.plan([{ path: join(r.library, 'fresh', 'SKILL.md'), content: skillMd('one') }])
+    await say(r, id, 'tools 3')
+    await waitFor(() => r.review.log().length === 1, 'the review')
+
+    expect(await readFile(join(r.claudeSkills, 'fresh', 'SKILL.md'), 'utf8')).toBe('mine\n')
+    expect((await lstat(join(r.claudeSkills, 'fresh'))).isSymbolicLink()).toBe(false)
+    expect((await lstat(join(r.agentsSkills, 'fresh'))).isSymbolicLink()).toBe(true)
+    expect(await r.review.skills()).toMatchObject([{ name: 'fresh', blockedIn: [r.claudeSkills] }])
   })
 
   it('undoes a patch to a user-owned skill, keeps the proposal, and allows it after auto-update is on', async () => {
@@ -582,7 +679,7 @@ describe('which sessions are reviewed', () => {
     const r = await seeded()
     await say(r, 'child', 'tools 3')
     await say(r, 'nightly', 'tools 3')
-    await pause(300)
+    await settled(r)
     expect(r.review.log()).toEqual([])
     expect(r.review.toolCalls('child')).toBe(3)
   })

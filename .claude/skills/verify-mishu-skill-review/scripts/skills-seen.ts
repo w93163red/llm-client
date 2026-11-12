@@ -1,0 +1,35 @@
+import { Adapter } from '../../../../plugins/acp-runtime/src/adapter.ts'
+import { builtinEntries, childEnv } from '../../../../plugins/acp-runtime/src/agents.ts'
+import { methods } from '@agentclientprotocol/sdk'
+
+const [agentId, cwd, prefix] = process.argv.slice(2)
+if (agentId === undefined || cwd === undefined || prefix === undefined) {
+  console.error('usage: skills-seen.ts AGENT CWD NAME_PREFIX')
+  process.exit(2)
+}
+
+const entry = builtinEntries({}, process.cwd()).find((candidate) => candidate.id === agentId)
+if (entry === undefined) {
+  console.error(`no agent ${agentId}`)
+  process.exit(2)
+}
+
+const COMMANDS_WAIT_MS = 15_000
+
+const adapter = await Adapter.start(entry, childEnv(entry, process.env))
+const listed: { names: string[] | null } = { names: null }
+const created = await adapter.agent.request(methods.agent.session.new, { cwd, mcpServers: [] })
+adapter.register(created.sessionId, {
+  onUpdate(update) {
+    if (update.sessionUpdate === 'available_commands_update') listed.names = update.availableCommands.map((command) => command.name)
+  },
+  onPermission: () => Promise.resolve({ outcome: { outcome: 'cancelled' } }),
+})
+const deadline = Date.now() + COMMANDS_WAIT_MS
+while (listed.names === null && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 200))
+await adapter.close()
+if (listed.names === null) {
+  console.error(`${agentId} sent no available_commands_update within ${String(COMMANDS_WAIT_MS)} ms`)
+  process.exit(1)
+}
+console.log(JSON.stringify({ agent: agentId, cwd, total: listed.names.length, seen: listed.names.filter((name) => name.includes(prefix)).sort() }))

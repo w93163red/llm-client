@@ -113,9 +113,17 @@ host_api_gate() {
   finish "$out"
 }
 
-FEATURES=(manifest_validation load_order_services slot_contributions trial_rollback safe_mode host_api_gate)
+manager() { node "$SKILL_DIR/scripts/manager.ts" "$RUN_DIR" "$1"; }
+manager_toggle() { manager manager-toggle; }
+manager_dependents() { manager manager-dependents; }
+manager_local() { manager manager-local; }
+manager_failing() { manager manager-failing; }
+manager_restart() { manager manager-restart; }
+manager_guard() { manager manager-guard; }
+
+FEATURES=(manifest_validation load_order_services slot_contributions trial_rollback safe_mode host_api_gate manager_toggle manager_dependents manager_local manager_failing manager_restart manager_guard)
 want="${1:-}"
-[[ -n "$want" ]] || die "usage: drive.sh <manifest-validation|load-order-services|slot-contributions|trial-rollback|safe-mode|host-api-gate|all>"
+[[ -n "$want" ]] || die "usage: drive.sh <manifest-validation|load-order-services|slot-contributions|trial-rollback|safe-mode|host-api-gate|manager-toggle|manager-dependents|manager-local|manager-failing|manager-restart|manager-guard|all>"
 status=0
 for feature in "${FEATURES[@]}"; do
   if [[ "$want" == "all" || "$want" == "${feature//_/-}" ]]; then

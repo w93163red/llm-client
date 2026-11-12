@@ -1,17 +1,31 @@
+import { stripVTControlCharacters } from 'node:util'
 import type { SessionUpdate, ToolCallContent, ToolCallUpdate } from '@agentclientprotocol/sdk'
-import type { EventDraft, StopReason, ToolContent, ToolKind, ToolStatus, TranscriptEvent } from '@mishu/protocol'
-import { previewOutput } from './preview.ts'
+import type { EventDraft, ImageAttachment, StopReason, ToolContent, ToolKind, ToolStatus, ToolTerminal, TranscriptEvent } from '@mishu/protocol'
+import { PREVIEW_LIMIT, previewOutput } from './preview.ts'
 
 interface OpenTool {
   readonly startedAt: number
   status: ToolStatus
   output: string
+  terminalOutput: string
+  terminalLength: number
 }
 
 interface Accumulating {
   readonly id: string
   text: string
 }
+
+interface AccumulatingUser extends Accumulating {
+  readonly images: ImageAttachment[]
+}
+
+export interface ImageIntake {
+  store(mimeType: string, base64: string): ImageAttachment | undefined
+}
+
+// Codex replays a sent image as the text `[@image](data:<mime>;base64,<data>)`, one chunk per image.
+const CODEX_IMAGE_LINK = /^\[@image\]\(data:([^;,)]+);base64,([A-Za-z0-9+/=]+)\)$/
 
 type IdlessKind = 'message' | 'thought'
 
@@ -69,6 +83,34 @@ function outputOf(update: { rawOutput?: unknown; content?: readonly ToolCallCont
   return text.length > 0 ? text.join('\n') : undefined
 }
 
+function keepTerminalText(tool: OpenTool, data: string | undefined): void {
+  if (data === undefined) return
+  tool.terminalLength += data.length
+  if (tool.terminalOutput.length < PREVIEW_LIMIT) tool.terminalOutput += data.slice(0, PREVIEW_LIMIT - tool.terminalOutput.length)
+}
+
+function recordField(source: Record<string, unknown>, key: string): Record<string, unknown> | undefined {
+  const value = source[key]
+  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : undefined
+}
+
+function terminalOf(meta: Record<string, unknown> | null | undefined): ToolTerminal | undefined {
+  if (!meta) return undefined
+  const info = recordField(meta, 'terminal_info')
+  const output = recordField(meta, 'terminal_output')
+  const exit = recordField(meta, 'terminal_exit')
+  const id = [info, output, exit].map((part) => part?.['terminal_id']).find((value): value is string => typeof value === 'string' && value !== '')
+  if (id === undefined) return undefined
+  const data = output?.['data']
+  const code = exit?.['exit_code']
+  const signal = exit?.['signal']
+  return {
+    id,
+    ...(typeof data === 'string' && data !== '' ? { data } : {}),
+    ...(exit ? { exit: { code: typeof code === 'number' ? code : null, signal: typeof signal === 'string' ? signal : null } } : {}),
+  }
+}
+
 function isSystemError(update: SessionUpdate): boolean {
   const meta = update._meta
   if (typeof meta !== 'object' || meta === null) return false
@@ -84,14 +126,16 @@ export class UpdateMapper {
   readonly #ended = new Set<string>()
   #message: Accumulating | null = null
   readonly #closedText = new Map<string, string>()
-  #user: Accumulating | null = null
+  #user: AccumulatingUser | null = null
   #anonymousUsers = 0
   readonly #idless = new IdlessIds()
   #systemError = false
   #replay: { readonly known: KnownHistory; usersSeen: number } | null = null
+  readonly #intake: ImageIntake | undefined
 
-  constructor(now: () => number = Date.now) {
+  constructor(now: () => number = Date.now, intake?: ImageIntake) {
     this.#now = now
+    this.#intake = intake
   }
 
   startReplay(known: KnownHistory): void {
@@ -133,14 +177,28 @@ export class UpdateMapper {
   }
 
   #mapUserChunk(update: Extract<SessionUpdate, { sessionUpdate: 'user_message_chunk' }>): EventDraft[] {
-    if (this.#replay === null || update.content.type !== 'text') return []
+    const { content } = update
+    if (this.#replay === null || (content.type !== 'text' && content.type !== 'image')) return []
     const id = update.messageId ?? this.#user?.id ?? `user-${String(++this.#anonymousUsers)}`
     const startsUser = this.#user?.id !== id
     const drafts = this.#user && this.#user.id !== id ? this.#closeUser() : []
     if (startsUser) drafts.push(...this.#closeAgentOutput())
-    this.#user ??= { id, text: '' }
-    this.#user.text += update.content.text
+    this.#user ??= { id, text: '', images: [] }
+    if (content.type === 'image') this.#addImage(content.mimeType, content.data)
+    else {
+      const link = CODEX_IMAGE_LINK.exec(content.text)
+      if (link?.[1] !== undefined && link[2] !== undefined) this.#addImage(link[1], link[2])
+      else this.#user.text += content.text
+    }
     return drafts
+  }
+
+  #addImage(mimeType: string, base64: string): void {
+    const replay = this.#replay
+    const user = this.#user
+    if (replay === null || user === null || replay.usersSeen < replay.known.userMessages) return
+    const image = this.#intake?.store(mimeType, base64)
+    if (image) user.images.push(image)
   }
 
   #closeUser(): EventDraft[] {
@@ -149,7 +207,7 @@ export class UpdateMapper {
     if (user === null || this.#replay === null) return []
     const index = this.#replay.usersSeen++
     if (index < this.#replay.known.userMessages) return []
-    return [{ kind: 'user', id: user.id, text: user.text, images: [] }]
+    return [{ kind: 'user', id: user.id, text: user.text, images: user.images }]
   }
 
   #mapOther(update: SessionUpdate): EventDraft[] {
@@ -217,14 +275,23 @@ export class UpdateMapper {
     return drafts
   }
 
+  #openTool(status: ToolStatus, output: string): OpenTool {
+    return { startedAt: this.#now(), status, output, terminalOutput: '', terminalLength: 0 }
+  }
+
   #toolCall(update: Extract<SessionUpdate, { sessionUpdate: 'tool_call' }>): EventDraft[] {
     const { toolCallId } = update
     if (this.#replay?.known.toolCallIds.has(toolCallId) || this.#open.has(toolCallId) || this.#ended.has(toolCallId)) return []
-    const tool: OpenTool = { startedAt: this.#now(), status: update.status ?? 'pending', output: outputOf(update) ?? '' }
+    const tool = this.#openTool(update.status ?? 'pending', outputOf(update) ?? '')
     this.#open.set(toolCallId, tool)
     const drafts: EventDraft[] = [
       { kind: 'tool.start', toolCallId, title: update.title, toolKind: update.kind ?? 'other', rawInput: update.rawInput },
     ]
+    const terminal = terminalOf(update._meta)
+    if (terminal !== undefined) {
+      keepTerminalText(tool, terminal.data)
+      drafts.push({ kind: 'tool.update', toolCallId, status: tool.status, content: [], terminal })
+    }
     if (tool.status === 'completed' || tool.status === 'failed') {
       drafts.push(this.#end(toolCallId, tool, tool.status === 'completed'))
       this.#open.delete(toolCallId)
@@ -239,19 +306,22 @@ export class UpdateMapper {
     let tool = this.#open.get(toolCallId)
     if (tool === undefined) {
       const kind: ToolKind = update.kind ?? 'other'
-      tool = { startedAt: this.#now(), status: 'pending', output: '' }
+      tool = this.#openTool('pending', '')
       this.#open.set(toolCallId, tool)
       drafts.push({ kind: 'tool.start', toolCallId, title: update.title ?? toolCallId, toolKind: kind, rawInput: update.rawInput })
     }
     tool.status = update.status ?? tool.status
     const output = outputOf(update)
     if (output !== undefined) tool.output = output
+    const terminal = terminalOf(update._meta)
+    keepTerminalText(tool, terminal?.data)
     drafts.push({
       kind: 'tool.update',
       toolCallId,
       status: tool.status,
       content: contentOf(update.content),
       ...(output === undefined ? {} : { output: previewOutput(output).output }),
+      ...(terminal === undefined ? {} : { terminal }),
     })
     if (tool.status === 'completed' || tool.status === 'failed') {
       drafts.push(this.#end(toolCallId, tool, tool.status === 'completed'))
@@ -262,7 +332,10 @@ export class UpdateMapper {
 
   #end(toolCallId: string, tool: OpenTool, ok: boolean): EventDraft {
     this.#ended.add(toolCallId)
-    const { output, fullOutputLength } = previewOutput(tool.output)
+    const { output, fullOutputLength } =
+      tool.output === '' && tool.terminalLength > 0
+        ? { output: stripVTControlCharacters(tool.terminalOutput), fullOutputLength: tool.terminalLength }
+        : previewOutput(tool.output)
     return { kind: 'tool.end', toolCallId, ok, output, fullOutputLength, durationMs: this.#now() - tool.startedAt }
   }
 }

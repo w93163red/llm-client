@@ -4,7 +4,7 @@ import { defineService } from '@mishu/plugin-host'
 import type { BuiltinPlugin } from '@mishu/plugin-host'
 import { Reviewer } from './reviewer.ts'
 import type { SkillReviewService } from './service.ts'
-import { loadSettings } from './settings.ts'
+import { agentHomes, loadSettings } from './settings.ts'
 import type { ReviewSettings } from './settings.ts'
 
 export { AutoUpdateRequest, SkillReviewError } from './service.ts'
@@ -41,11 +41,12 @@ function sectionPayload(settings: ReviewSettings) {
 export function skillReview({ dataDir, env = process.env, idleFallbackMs }: SkillReviewOptions): BuiltinPlugin {
   const fallback = idleFallbackMs ?? (Number(env['MISHU_SKILL_REVIEW_IDLE_MS']) || THIRTY_MINUTES)
   return {
+    description: 'Reviews finished sessions and saves what the agent learned as skills.',
     provides: [SkillReviewKey],
     inject: [AgentsService, SessionsService],
     async apply(ctx) {
       const dir = join(dataDir, 'skill-review')
-      const settings = await loadSettings(join(dir, 'settings.json'), dataDir)
+      const settings = await loadSettings(join(dir, 'settings.json'), dataDir, agentHomes(env))
       let published: (() => Promise<void>) | null = null
       let publishing: Promise<void> = Promise.resolve()
       const publish = (current: ReviewSettings): Promise<void> => {

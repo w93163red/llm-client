@@ -43,6 +43,22 @@ describe('installTitlebar', () => {
     expect(post).not.toHaveBeenCalled()
   })
 
+  it('tells the shell the page can take scripts, once its listeners exist', () => {
+    enterShell()
+    expect(post.mock.calls).toEqual([['wails:runtime:ready']])
+  })
+
+  it('drops the shell flag for full screen and restores it on exit', () => {
+    enterShell()
+    const tell = (fullscreen: boolean) => window.dispatchEvent(new CustomEvent('mishu:window', { detail: { fullscreen } }))
+    expect(document.documentElement.dataset['fullscreen']).toBeUndefined()
+    tell(true)
+    expect(document.documentElement.dataset['fullscreen']).toBe('')
+    expect(document.documentElement.dataset['shell']).toBe('macos')
+    tell(false)
+    expect(document.documentElement.dataset['fullscreen']).toBeUndefined()
+  })
+
   it('marks the page as running in the shell', () => {
     enterShell()
     expect(document.documentElement.dataset['shell']).toBe('macos')
@@ -56,7 +72,7 @@ describe('installTitlebar', () => {
     fireEvent.mouseDown(bar, { button: 0, detail: 1, buttons: 1 })
     fireEvent.mouseMove(bar, { buttons: 1 })
     fireEvent.mouseMove(bar, { buttons: 1 })
-    expect(post.mock.calls).toEqual([['wails:drag']])
+    expect(post.mock.calls).toEqual([['wails:runtime:ready'], ['wails:drag']])
   })
 
   it('does not drag from a no-drag control, from a plain click, or after the button is released', () => {
@@ -73,7 +89,7 @@ describe('installTitlebar', () => {
 
     fireEvent.mouseDown(bar, { button: 0, detail: 2, buttons: 1 })
     fireEvent.mouseMove(bar, { buttons: 1 })
-    expect(post).not.toHaveBeenCalled()
+    expect(post.mock.calls).toEqual([['wails:runtime:ready']])
   })
 
   it('asks the shell to zoom the window on a double click in a drag region only', () => {
@@ -81,8 +97,8 @@ describe('installTitlebar', () => {
     const bar = region('--wails-draggable: drag')
     const button = region('--wails-draggable: no-drag')
     expect(fireEvent.dblClick(button)).toBe(true)
-    expect(post).not.toHaveBeenCalled()
+    expect(post.mock.calls).toEqual([['wails:runtime:ready']])
     expect(fireEvent.dblClick(bar)).toBe(false)
-    expect(post.mock.calls).toEqual([['wails:drag:doubleclick']])
+    expect(post.mock.calls).toEqual([['wails:runtime:ready'], ['wails:drag:doubleclick']])
   })
 })

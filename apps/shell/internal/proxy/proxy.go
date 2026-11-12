@@ -68,6 +68,21 @@ func loopbackHost(host string) bool {
 	return name == "127.0.0.1" || name == "localhost"
 }
 
+func isUpgrade(r *http.Request) bool {
+	return strings.EqualFold(r.Header.Get("Upgrade"), "websocket")
+}
+
+func loopbackOrigin(origin string) bool {
+	if origin == "" {
+		return true
+	}
+	u, err := url.Parse(origin)
+	if err != nil {
+		return false
+	}
+	return loopbackHost(u.Host)
+}
+
 func (g *gate) logPageRequest(r *http.Request) {
 	if r.URL.Path == EnterPath || r.URL.Path == "/" {
 		g.log.Info("page request", "path", r.URL.Path, "webkit", strings.Contains(r.UserAgent(), "AppleWebKit"))
@@ -86,6 +101,10 @@ func (g *gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	cookie, err := r.Cookie(CookieName)
 	if err != nil || !g.matches(cookie.Value) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	if isUpgrade(r) && !loopbackOrigin(r.Header.Get("Origin")) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}

@@ -16,11 +16,11 @@ export async function removeDir(dir: string): Promise<void> {
   await rm(dir, { recursive: true, force: true })
 }
 
-export async function boot(dataDir: string, options: AgentCommsOptions = {}) {
+export async function boot(dataDir: string, options: Omit<AgentCommsOptions, 'dataDir'> = {}) {
   const host = new PluginHost({
     builtins: {
       'acp-runtime': acpRuntime({ dataDir, env: { ...process.env, MISHU_DEV_FAKE_AGENT: '1' } }),
-      'agent-comms': agentComms(options),
+      'agent-comms': agentComms({ dataDir, ...options }),
     },
   })
   await host.boot()

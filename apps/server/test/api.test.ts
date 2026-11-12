@@ -1,9 +1,13 @@
+import { createHash } from 'node:crypto'
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AgentsResponse, SessionsResponse, SessionView, SetConfigResponse, SlotResponse } from '@mishu/protocol'
 import type { PermissionOptionKind } from '@mishu/protocol'
 import { builtins } from '../src/builtins.ts'
 import { resolveConfig } from '../src/index.ts'
 import type { MishuServer } from '../src/index.ts'
+import { distinctPng } from '../../../plugins/acp-runtime/test/helpers.ts'
 import { api, readFrames, removeDir, startServer, tempDir, waitFor } from './helpers.ts'
 
 let dir = ''
@@ -43,6 +47,36 @@ describe('GET /api/agents', () => {
     const { json } = await api(server, 'GET', '/api/agents')
     expect(AgentsResponse.parse(json).agents.find((a) => a.id === 'fake')?.capabilities).toMatchObject({ loadSession: true })
   })
+})
+
+describe('POST /api/agents/:id/install', () => {
+  it('refuses an agent Mishu does not install, and an unknown one', async () => {
+    expect((await api(server, 'POST', '/api/agents/opencode/install')).status).toBe(409)
+    expect((await api(server, 'POST', '/api/agents/nope/install')).status).toBe(404)
+  })
+
+  it('starts the install, shows it installing, then reports npm failing as the agent error and refuses a session', async () => {
+    const packaged = await startServer(join(dir, 'packaged'), {
+      env: { PATH: '', MISHU_AGENTS_DIR: join(dir, 'agents'), MISHU_CACHE_DIR: join(dir, 'cache'), MISHU_NPM_CLI: join(dir, 'no-such-npm.js'), MISHU_EXTRA_PATH_DIRS: '' },
+    })
+    try {
+      const started = AgentsResponse.parse((await api(packaged, 'POST', '/api/agents/claude/install')).json).agents
+      expect(started.find((a) => a.id === 'claude')?.install?.state).toBe('installing')
+
+      let failure = ''
+      await waitFor(async () => {
+        const claude = AgentsResponse.parse((await api(packaged, 'GET', '/api/agents')).json).agents.find((a) => a.id === 'claude')
+        if (claude?.install?.state === 'failed') failure = claude.install.error
+        return failure !== ''
+      }, 'the install to fail')
+      expect(failure).toContain('no-such-npm.js')
+
+      const refused = await api(packaged, 'POST', '/api/sessions', { agent: 'claude', cwd: '/work' })
+      expect(refused).toMatchObject({ status: 502, json: { error: { message: 'claude is not installed yet; install it from the agent list first' } } })
+    } finally {
+      await packaged.close()
+    }
+  }, 20_000)
 })
 
 describe('sessions', () => {
@@ -204,7 +238,7 @@ describe('GET /api/slots/:slot', () => {
 
 describe('resolveConfig', () => {
   it('defaults to 127.0.0.1:4317 and ~/.mishu', () => {
-    expect(resolveConfig({}, '/home/ling')).toEqual({ dataDir: '/home/ling/.mishu', host: '127.0.0.1', port: 4317 })
+    expect(resolveConfig({}, '/home/ling')).toEqual({ dataDir: '/home/ling/.mishu', host: '127.0.0.1', port: 4317, loginEnv: false })
   })
 
   it('takes MISHU_HOST, MISHU_PORT and MISHU_DATA_DIR', () => {
@@ -212,6 +246,7 @@ describe('resolveConfig', () => {
       dataDir: '/data',
       host: '0.0.0.0',
       port: 5000,
+      loginEnv: false,
     })
   })
 
@@ -220,8 +255,98 @@ describe('resolveConfig', () => {
     expect(resolveConfig({}, '/home/ling').webDir).toBeUndefined()
   })
 
+  it('turns the login shell environment on only when MISHU_LOGIN_ENV is 1', () => {
+    expect(resolveConfig({ MISHU_LOGIN_ENV: '1' }, '/home/ling').loginEnv).toBe(true)
+    expect(resolveConfig({ MISHU_LOGIN_ENV: '0' }, '/home/ling').loginEnv).toBe(false)
+    expect(resolveConfig({}, '/home/ling').loginEnv).toBe(false)
+  })
+
   it('rejects a port that is not an integer from 0 to 65535', () => {
     expect(() => resolveConfig({ MISHU_PORT: 'abc' })).toThrow('MISHU_PORT must be an integer from 0 to 65535, got "abc"')
     expect(() => resolveConfig({ MISHU_PORT: '70000' })).toThrow('got "70000"')
+  })
+})
+
+describe('image attachments', () => {
+  const upload = (body: Buffer, type = 'image/png') => fetch(`${server.url}/api/attachments`, { method: 'POST', body, headers: { 'content-type': type } })
+  const stored = () => readdirSync(join(dir, 'attachments'))
+
+  it('stores an upload by its sha256 and serves the bytes back with the type and a long cache lifetime', async () => {
+    const png = distinctPng(1)
+    const response = await upload(png)
+    const ref = (await response.json()) as { id: string; mimeType: string; bytes: number }
+    expect(response.status).toBe(201)
+    expect(ref).toEqual({ id: createHash('sha256').update(png).digest('hex'), mimeType: 'image/png', bytes: png.length })
+
+    const back = await fetch(`${server.url}/api/attachments/${ref.id}`)
+    expect(back.status).toBe(200)
+    expect(back.headers.get('content-type')).toBe('image/png')
+    expect(back.headers.get('cache-control')).toBe('private, max-age=31536000, immutable')
+    expect(Buffer.from(await back.arrayBuffer())).toEqual(png)
+  })
+
+  it('refuses an upload that is over its own 4 MiB cap, though a JSON body may not pass 1 MiB', async () => {
+    const big = Buffer.concat([distinctPng(), Buffer.alloc(4 * 1024 * 1024)])
+    const over = await upload(big)
+    expect(over.status).toBe(400)
+    expect(await over.json()).toEqual({ error: { code: 'bad-request', message: 'request body is larger than 4194304 bytes' } })
+    const justUnder = Buffer.concat([distinctPng(2), Buffer.alloc(3_900_000)])
+    expect((await upload(justUnder)).status).toBe(201)
+    expect(await api(server, 'POST', '/api/sessions/nope/prompt', { text: 'x'.repeat(1024 * 1024 + 1) })).toEqual({
+      status: 400,
+      json: { error: { code: 'bad-request', message: 'request body is larger than 1048576 bytes' } },
+    })
+  })
+
+  it('refuses a type it does not accept and bytes that are not that type', async () => {
+    expect(await (await upload(distinctPng(), 'image/svg+xml')).json()).toEqual({
+      error: { code: 'bad-request', message: 'image/svg+xml is not an image type Mishu accepts (png, jpeg, gif, webp)' },
+    })
+    expect(await (await upload(Buffer.from('not an image'))).json()).toEqual({ error: { code: 'bad-request', message: 'the bytes are not an image, not image/png' } })
+    expect(stored()).toEqual([])
+  })
+
+  it('answers 404 for an image that is not stored', async () => {
+    expect((await fetch(`${server.url}/api/attachments/${'0'.repeat(64)}`)).status).toBe(404)
+  })
+
+  it('takes a prompt of image ids, shows the agent the exact bytes, and logs a reference only', async () => {
+    const png = distinctPng(3)
+    const ref = (await (await upload(png)).json()) as { id: string }
+    const id = await createSession()
+
+    expect(await api(server, 'POST', `/api/sessions/${id}/prompt`, { text: '', images: [ref.id] })).toEqual({ status: 202, json: { ok: true } })
+    await waitFor(async () => (await statusOf(id)) === 'idle', 'idle')
+
+    const frames = await readFrames(server, `/api/sessions/${id}/events`, (f) => f.some((frame) => frame.event === 'synced'))
+    const text = frames.map((frame) => frame.data ?? '').join('\n')
+    expect(text).toContain(`saw 1 image: image/png ${String(png.length)} bytes sha256 ${ref.id}`)
+    expect(text).not.toContain('base64')
+  })
+
+  it('refuses a prompt with neither text nor image, and an unknown image id', async () => {
+    const id = await createSession()
+    expect(await api(server, 'POST', `/api/sessions/${id}/prompt`, { text: ' ', images: [] })).toEqual({
+      status: 400,
+      json: { error: { code: 'bad-request', message: 'a prompt needs text or an image' } },
+    })
+    expect(await api(server, 'POST', `/api/sessions/${id}/prompt`, { text: 'x', images: ['0'.repeat(64)] })).toEqual({
+      status: 400,
+      json: { error: { code: 'bad-request', message: `no stored image ${'0'.repeat(64)}` } },
+    })
+  })
+
+  it('deletes a session with DELETE and removes the image only it used', async () => {
+    const ref = (await (await upload(distinctPng(4))).json()) as { id: string }
+    const id = await createSession()
+    await api(server, 'POST', `/api/sessions/${id}/prompt`, { text: 'look', images: [ref.id] })
+    await waitFor(async () => (await statusOf(id)) === 'idle', 'idle')
+    expect(stored()).toEqual([`${ref.id}.png`])
+
+    expect(await api(server, 'DELETE', `/api/sessions/${id}`)).toEqual({ status: 200, json: { ok: true } })
+
+    expect(stored()).toEqual([])
+    expect(await statusOf(id)).toBeUndefined()
+    expect(await api(server, 'DELETE', `/api/sessions/${id}`)).toEqual({ status: 404, json: { error: { code: 'not-found', message: `no session ${id}` } } })
   })
 })

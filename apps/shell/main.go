@@ -151,7 +151,7 @@ func startFront(cfg config) (*front, error) {
 	f.sup = supervisor.New(supervisor.Config{
 		Argv: cfg.argv,
 		Dir:  cfg.serverCwd,
-		Env:  append([]string{"MISHU_WEB_DIR=" + cfg.webDir}, os.Environ()...),
+		Env:  serverEnv(cfg, os.Environ()),
 		Out:  serverLog,
 		Log:  f.log,
 	})
@@ -173,6 +173,11 @@ func startFront(cfg config) (*front, error) {
 	}()
 	f.sup.Start(context.Background())
 	return f, nil
+}
+
+func serverEnv(cfg config, inherited []string) []string {
+	env := append([]string{"MISHU_WEB_DIR=" + cfg.webDir, "MISHU_LOGIN_ENV=1"}, inherited...)
+	return append(env, cfg.serverEnv...)
 }
 
 func (f *front) writeState() {

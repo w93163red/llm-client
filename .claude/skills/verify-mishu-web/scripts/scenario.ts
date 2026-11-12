@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { Page } from './cdp.ts'
 
 export interface RunInfo {
+  repo: string
   mode: 'mock' | 'real' | 'built'
   workspace: string
   data: string
@@ -19,6 +20,31 @@ export interface ScenarioContext {
 
 export type Scenario = (context: ScenarioContext) => Promise<void>
 
+export class StepFailed extends Error {}
+
+const STEP_WAIT_MS = 4000
+
+export async function gate({ page, check }: Pick<ScenarioContext, 'page' | 'check'>, label: string, expression: string, timeoutMs = STEP_WAIT_MS): Promise<void> {
+  const ok = await page.waitFor(expression, timeoutMs).then(() => true, () => false)
+  check(label, ok, ok ? undefined : expression)
+  if (!ok) throw new StepFailed(label)
+}
+
+export const READY = '[data-testid="attachment"][data-state="ready"]'
+export const MESSAGE = 'textarea[aria-label="Message"]'
+export const READY_COUNT = (n: number) => `document.querySelectorAll(${JSON.stringify(READY)}).length === ${String(n)}`
+
+export const sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms) })
+
+export function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
 export const mockUrl = (base: string, query = '', hash = '') => `${base}?mock=1${query}${hash}`
 
 export const readRunInfo = (runDir: string): RunInfo => JSON.parse(readFileSync(join(runDir, 'run.json'), 'utf8')) as RunInfo
@@ -31,7 +57,7 @@ export interface NewSessionForm {
   strict?: boolean
 }
 
-export async function startSessionFromWelcome({ page, message, folder, agent, strict }: NewSessionForm): Promise<void> {
+export async function pickWelcomeAgent(page: Page, { agent, folder }: { agent?: string | undefined; folder?: string | undefined }): Promise<void> {
   await page.waitForSelector('[data-testid="new-session"]')
   await page.waitFor('document.querySelector("[data-testid=agent-picker]").textContent.trim() !== "No agent available"')
   if (agent !== undefined) {
@@ -41,6 +67,14 @@ export async function startSessionFromWelcome({ page, message, folder, agent, st
   if (folder !== undefined) {
     await page.replaceText('input[aria-label="Folder"]', folder)
   }
+}
+
+export const SESSION_ID = 'decodeURIComponent(location.hash.slice("#/sessions/".length))'
+
+export const sessionIdOf = (page: Page): Promise<string> => page.eval<string>(SESSION_ID)
+
+export async function startSessionFromWelcome({ page, message, folder, agent, strict }: NewSessionForm): Promise<void> {
+  await pickWelcomeAgent(page, { agent, folder })
   if (strict === true) await page.click('[data-testid="strict-toggle"]')
   await page.type('textarea[aria-label="Message"]', message)
   await page.waitFor('!document.querySelector("[data-testid=start-button]").disabled')
@@ -59,7 +93,7 @@ export async function startFakeSession({ page, base, run, message }: { page: Pag
   await startSessionFromWelcome({ page, message, folder: run.workspace, agent: 'fake' })
   await page.waitFor(`document.querySelector("[data-testid=assistant-text]")?.textContent === ${JSON.stringify(`echo: ${message}`)}`, 15000)
   await page.waitFor('document.querySelector("[data-testid=working-row]") === null')
-  return { id: await page.eval<string>('decodeURIComponent(location.hash.slice("#/sessions/".length))'), title: message }
+  return { id: await sessionIdOf(page), title: message }
 }
 
 export async function sendInComposer(page: Page, text: string): Promise<void> {

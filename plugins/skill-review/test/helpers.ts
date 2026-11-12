@@ -10,6 +10,8 @@ import type { SkillReviewService } from '../src/index.ts'
 export interface Rig {
   readonly dir: string
   readonly library: string
+  readonly claudeSkills: string
+  readonly agentsSkills: string
   readonly planFile: string
   readonly host: PluginHost
   readonly sessions: SessionService
@@ -43,10 +45,6 @@ export async function waitFor(check: () => boolean, what: string, timeoutMs = 80
   }
 }
 
-export async function pause(ms: number): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, ms))
-}
-
 export async function writeText(path: string, content: string): Promise<void> {
   await mkdir(dirname(path), { recursive: true })
   await writeFile(path, content)
@@ -57,6 +55,8 @@ export async function startRig(options: RigOptions = {}): Promise<Rig> {
   const planFile = join(dir, 'review-plan.json')
   const env: NodeJS.ProcessEnv = {
     ...process.env,
+    HOME: join(dir, 'home'),
+    CLAUDE_CONFIG_DIR: join(dir, 'home', '.claude'),
     MISHU_DEV_FAKE_AGENT: '1',
     MISHU_FAKE_FORK: options.fork === true ? '1' : '0',
     MISHU_FAKE_REVIEW_PLAN: planFile,
@@ -77,6 +77,8 @@ export async function startRig(options: RigOptions = {}): Promise<Rig> {
   return {
     dir,
     library: join(dir, 'skills'),
+    claudeSkills: join(dir, 'home', '.claude', 'skills'),
+    agentsSkills: join(dir, 'home', '.agents', 'skills'),
     planFile,
     host,
     sessions,

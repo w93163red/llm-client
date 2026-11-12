@@ -31,6 +31,9 @@ check "fake agent is installed" sh -c "echo '$agents' | jq -e '.agents[] | selec
 check "server log names our data dir" grep -qF "$MISHU_VERIFY_DATA" "$MISHU_VERIFY_EVID/server.log"
 check "unknown routes answer 404 JSON" sh -c "curl -s -o /dev/null -w '%{http_code}' $MISHU_VERIFY_URL/api/nope | grep -qx 404"
 
+check "a pty can spawn a shell (the native module loads and spawn-helper is executable)" \
+  sh -c "cd '$REPO' && node -e 'const p=require(\"@lydell/node-pty\");const t=p.spawn(\"/bin/sh\",[\"-c\",\"exit 0\"],{});t.onExit((e)=>process.exit(e.exitCode))'"
+
 echo "url:      $MISHU_VERIFY_URL"
 echo "evidence: $MISHU_VERIFY_EVID"
 exit $fail

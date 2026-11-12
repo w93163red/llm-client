@@ -23,4 +23,4 @@ Preconditions: baseline.
 ## Gotchas
 
 - The result waits while the caller is running or waiting for the user, so it can arrive long after the child ended.
-- Messages are kept in memory. A server restart loses undelivered ones.
+- Messages are kept in `<data dir>/comms/messages.jsonl` and survive a restart. A result lost because the server died while the child ran is sent once after the restart. See [Restart](./restart.md).

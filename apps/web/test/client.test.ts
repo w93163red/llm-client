@@ -24,11 +24,27 @@ describe('http api', () => {
     })
   })
 
+  it('deletes a session with DELETE on its own route, and reports the 409 text of the server', async () => {
+    const fetchStub = stubFetch(null)
+    await createHttpApi().deleteSession('s 1')
+    expect(fetchStub).toHaveBeenCalledExactlyOnceWith('/api/sessions/s%201', { method: 'DELETE' })
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(() => Promise.resolve(new Response(JSON.stringify({ error: { code: 'conflict', message: 'stop the session before deleting it' } }), { status: 409 }))))
+    await expect(createHttpApi().deleteSession('s1')).rejects.toMatchObject({ status: 409, code: 'conflict', message: 'stop the session before deleting it' })
+  })
+
   it('posts the permission answer with requestId and kind', async () => {
     const fetchStub = stubFetch(null)
     await createHttpApi().answerPermission('s1', { requestId: 'perm-1', kind: 'allow_once' })
     expect(fetchStub.mock.calls[0]?.[0]).toBe('/api/sessions/s1/permission')
     expect(fetchStub.mock.calls[0]?.[1]?.body).toBe('{"requestId":"perm-1","kind":"allow_once"}')
+  })
+
+  it('posts the install request for the agent and returns the refreshed list', async () => {
+    const info = { id: 'codex', command: 'node', args: [], envDropPatterns: [], strictMode: { via: 'agent-config' }, installed: false, install: { state: 'installing', progress: 'x' } }
+    const fetchStub = stubFetch({ agents: [info] })
+    expect(await createHttpApi().installAgent('codex')).toEqual([info])
+    expect(fetchStub.mock.calls[0]?.[0]).toBe('/api/agents/codex/install')
+    expect(fetchStub.mock.calls[0]?.[1]?.method).toBe('POST')
   })
 
   it('rejects when the server answers with an error status', async () => {

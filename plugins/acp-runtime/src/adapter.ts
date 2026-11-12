@@ -98,7 +98,12 @@ export class Adapter {
         Promise.race([
           connection.agent.request(methods.agent.initialize, {
             protocolVersion: PROTOCOL_VERSION,
-            clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false, session: { configOptions: { boolean: {} } } },
+            clientCapabilities: {
+              fs: { readTextFile: false, writeTextFile: false },
+              terminal: false,
+              session: { configOptions: { boolean: {} } },
+              _meta: { terminal_output: true },
+            },
             clientInfo: { name: 'mishu', version: '0.0.0' },
           }),
           exited.then((reason) => {
