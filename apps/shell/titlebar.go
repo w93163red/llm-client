@@ -27,7 +27,7 @@ const (
 	minimiseWindow
 )
 
-// Values of the System Settings choice AppleActionOnDoubleClick, as Chromium reads them in components/remote_cocoa/app_shim/native_widget_mac_nswindow.mm.
+// AppleActionOnDoubleClick values as Chromium reads them (native_widget_mac_nswindow.mm).
 func doubleClickActionFor(preference string) doubleClickAction {
 	switch preference {
 	case "", "Maximize", "Fill":
@@ -39,7 +39,6 @@ func doubleClickActionFor(preference string) doubleClickAction {
 	}
 }
 
-// A window counts as settled once its frame has been read the same stableReads times in a row.
 type settling struct {
 	interval    time.Duration
 	stableReads int
@@ -65,7 +64,7 @@ func (s settling) wait(read func() frame) frame {
 
 type zoomRecord struct{ user, zoomed frame }
 
-// AppKit's isZoomed is true only while the frame equals the screen's standard frame, so any program that moves a window after a zoom (a taskbar that reserves a strip, through Accessibility) makes it report false and the next zoom: goes to the standard frame again. The bar keeps the user's frame itself and compares the frame the zoom ended on, as Rectangle does with restoreRects and lastRectangleActions.
+// AppKit's isZoomed is true only while the frame equals the screen's standard frame, so a program that re-fits the window after a zoom makes it report false and the next zoom: goes to the standard frame again. The bar keeps the user's frame and the frame the zoom ended on instead.
 type titlebar struct {
 	win        frameWindow
 	preference func() string
@@ -137,7 +136,7 @@ func (w wailsFrameWindow) Frame() frame {
 
 func (w wailsFrameWindow) Zoom() { w.window.Zoom() }
 
-// SetBounds sets the position before the size and keeps the bottom edge, so the top edge would move; the size goes first here.
+// AppKit's size change keeps the bottom edge, so the size is set before the position.
 func (w wailsFrameWindow) Place(f frame) {
 	w.window.SetSize(f.Width, f.Height)
 	w.window.SetPosition(f.X, f.Y)

@@ -18,7 +18,7 @@ function isDragRegion(win: ShellGlobal, target: EventTarget | null): boolean {
   return target instanceof win.Element && win.getComputedStyle(target).getPropertyValue('--wails-draggable').trim() === 'drag'
 }
 
-// The shell shows this page from its own server, so Wails' injected runtime is absent and the page speaks the runtime's wails:drag message itself. A double click is the shell's own message, because Wails' wails:drag:doubleclick zooms through AppKit's isZoomed, which a window re-fitted by another program never reports as zoomed.
+// The shell shows this page from its own server, so Wails' injected runtime is absent and the page speaks the runtime's wails:drag message itself. Its double click is the shell's own message: Wails' wails:drag:doubleclick zooms through AppKit's isZoomed, which stays false for a window another program re-fitted.
 export function installTitlebar(win: ShellGlobal = window): () => void {
   const bridge = bridgeOf(win)
   if (bridge === null) return () => undefined

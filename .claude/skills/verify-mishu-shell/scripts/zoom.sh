@@ -24,7 +24,6 @@ double_click_and_wait_for() {
   wait_until 20 at_least double_click_outcomes "$outcome" $((before + 1))
 }
 
-# Arguments: the frame before the zoom, as x y width height.
 zoomed_larger_than() {
   awk -v now="$(main_bounds)" -v before="$*" 'BEGIN { split(now, a, " "); split(before, b, " "); exit !(a[3] > b[3] && a[4] > b[4]) }'
 }

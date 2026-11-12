@@ -105,7 +105,6 @@ stop_app() {
 
 main_frame() { winlist "$APP_PID" | awk '$2 == 0 && $3 >= 480 && $4 >= 360 { print $3, $4; exit }'; }
 
-# x y width height of the main window, as CoreGraphics reports them.
 main_bounds() { winlist "$APP_PID" | awk '$2 == 0 && $3 >= 480 && $4 >= 360 { print $5, $6, $3, $4; exit }'; }
 
 main_window() { [ -n "$(main_frame)" ]; }

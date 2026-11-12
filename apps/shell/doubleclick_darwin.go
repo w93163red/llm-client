@@ -12,7 +12,6 @@ static const char* doubleClickPreference(void) {
 */
 import "C"
 
-// NSUserDefaults also answers the command line form -AppleActionOnDoubleClick <value>, so a run can try each choice without touching the user's setting.
 func titlebarDoubleClickPreference() string {
 	return C.GoString(C.doubleClickPreference())
 }
