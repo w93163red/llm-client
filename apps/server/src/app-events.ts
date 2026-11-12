@@ -6,7 +6,7 @@ export interface AppTopic {
   subscribe(changed: () => void): () => void
 }
 
-export interface AppEventsOptions {
+interface AppEventsOptions {
   readonly heartbeatMs: number
   readonly topics: Readonly<Record<string, AppTopic>>
 }

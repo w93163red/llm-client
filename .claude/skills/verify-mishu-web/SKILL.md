@@ -80,7 +80,7 @@ The feature map in `features/README.md` lists each user-facing feature and the s
 RUN_MOCK=<mock run dir> RUN_REAL=<real run dir> node .claude/skills/verify-mishu-web/scripts/breaks-plugins.ts [word...]
 ```
 
-It applies one hand break at a time to the page, the rail or the server's manager, runs the scenario that guards it, restores the file in `finally`, and prints `RED`, `GREEN` or `MISSING`. It holds `.scratch/breaks.lock` (shared with the plugin-host and formal break scripts) and refuses to start on a dirty diff of the files it breaks. Expect `19 of 19 breaks caught`; run `git status` afterwards. A break in the web source that an own-server scenario guards rebuilds `apps/web/dist` before the scenario and once more at the end. The whole run takes about 8 minutes, so launch both runs first and expect the tool timeout to move it to the background.
+It applies one hand break at a time to the page, the rail or the server's manager, runs the scenario that guards it, restores the file in `finally`, and prints `RED`, `GREEN` or `MISSING`. It holds `.scratch/breaks.lock` (shared with the plugin-host and formal break scripts) and refuses to start on a dirty diff of the files it breaks. Expect every break caught; run `git status` afterwards. A break in the web source that an own-server scenario guards rebuilds `apps/web/dist` before the scenario and once more at the end. The run is long, so launch both runs first and expect the tool timeout to move it to the background.
 
 ## Cleanup
 

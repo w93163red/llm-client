@@ -36,7 +36,7 @@ function startOf(req: IncomingMessage, url: URL, epoch: Epoch, lastSeq: number):
   return { afterSeq: resolved.afterSeq, reset: null }
 }
 
-export interface EventStream {
+interface EventStream {
   readonly send: (frame: string) => void
   readonly end: (detach: () => void) => () => void
 }

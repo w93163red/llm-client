@@ -1,6 +1,6 @@
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { SLOTS } from '@mishu/protocol'
+import { messageOf, SLOTS } from '@mishu/protocol'
 import type { Grants, SlotName } from '@mishu/protocol'
 import { isEntry } from './folder.ts'
 import { PluginHost } from './host.ts'
@@ -62,7 +62,7 @@ async function loadFolder(dir: string, caps: Grants, startOrder: string[]): Prom
     const module: unknown = await import(pathToFileURL(join(dir, entryPath)).href)
     entry = typeof module === 'object' && module !== null && 'default' in module ? module.default : undefined
   } catch (error) {
-    return rejected(dir, 'entry-unloadable', error instanceof Error ? error.message : String(error), { name })
+    return rejected(dir, 'entry-unloadable', messageOf(error), { name })
   }
   if (!isEntry(entry)) return rejected(dir, 'entry-invalid', `${entryPath} must default-export an object with an apply function`, { name })
   const plugin: BuiltinPlugin = {

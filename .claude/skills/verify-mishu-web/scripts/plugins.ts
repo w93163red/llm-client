@@ -13,6 +13,9 @@ export const SAFE_MODE_BANNER = '[data-testid="safe-mode-banner"]'
 export const CRASH_LOOP_OFFER = '[data-testid="crash-loop-banner"]'
 
 export const shown = (selector: string): string => `document.querySelector(${JSON.stringify(selector)}) !== null`
+export const stateIs = (name: string, state: string): string =>
+  `document.querySelector(${JSON.stringify(rowSelector(name))})?.dataset.state === ${JSON.stringify(state)}`
+
 export const gone = (selector: string): string => `document.querySelector(${JSON.stringify(selector)}) === null`
 
 export async function openPlugins(page: Page): Promise<void> {
@@ -31,7 +34,7 @@ export const stateOf = (page: Page, name: string): Promise<string | null> =>
   page.eval<string | null>(`document.querySelector(${JSON.stringify(rowSelector(name))})?.dataset.state ?? null`)
 
 export const waitForState = (page: Page, name: string, state: string): Promise<void> =>
-  page.waitFor(`document.querySelector(${JSON.stringify(rowSelector(name))})?.dataset.state === ${JSON.stringify(state)}`, 15000)
+  page.waitFor(stateIs(name, state), 15000)
 
 export const waitForRow = (page: Page, name: string): Promise<void> => page.waitForSelector(rowSelector(name), 15000)
 
@@ -53,7 +56,7 @@ export const apiStatus = (page: Page, method: string, path: string, body?: unkno
     return { status: r.status, body: text === '' ? null : JSON.parse(text) }
   })()`)
 
-export interface OwnServer {
+interface OwnServer {
   readonly env?: Record<string, string>
   readonly args?: readonly string[]
   readonly seed?: (dataDir: string) => void
@@ -88,4 +91,4 @@ export const entryCount = (page: Page, suffix: string): Promise<number> =>
 export const holds = (page: Page, expression: string, timeoutMs = 8000): Promise<boolean> => page.waitFor(expression, timeoutMs).then(() => true, () => false)
 
 export const becomes = (page: Page, name: string, state: string, timeoutMs = 8000): Promise<boolean> =>
-  holds(page, `document.querySelector(${JSON.stringify(rowSelector(name))})?.dataset.state === ${JSON.stringify(state)}`, timeoutMs)
+  holds(page, stateIs(name, state), timeoutMs)

@@ -82,7 +82,7 @@ Proof standards:
 RUN_DIR=$(bin/launch.sh) node .claude/skills/verify-mishu-plugin-host/scripts/breaks.ts [word...]
 ```
 
-It applies one hand break at a time to the real server, host or manager source, runs the manager feature that guards it, restores the file in `finally` and prints `RED` (the feature failed), `GREEN` (missed) or `MISSING`. It holds `.scratch/breaks.lock` (the lock the web and formal break scripts use too, so no two of them can swap `host.ts` at once), refuses to start on a dirty diff of the files it breaks, restores on SIGINT and SIGTERM, and checks the diff again at the end. Expect `25 of 25 breaks caught`. Then run `git status`.
+It applies one hand break at a time to the real server, host or manager source, runs the manager feature that guards it, restores the file in `finally` and prints `RED` (the feature failed), `GREEN` (missed) or `MISSING`. It holds `.scratch/breaks.lock` (the lock the web and formal break scripts use too, so no two of them can swap `host.ts` at once), refuses to start on a dirty diff of the files it breaks, restores on SIGINT and SIGTERM, and checks the diff again at the end. Expect every break caught. Then run `git status`.
 
 ## Cleanup
 

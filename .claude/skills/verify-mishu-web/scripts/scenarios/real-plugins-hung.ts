@@ -1,6 +1,6 @@
 import { cpSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { apiStatus, becomes, fixtureDir, holds, openPluginsAt, rowSelector, stateOf, withOwnServer } from '../plugins.ts'
+import { apiStatus, becomes, fixtureDir, gone, holds, openPluginsAt, rowSelector, stateOf, withOwnServer } from '../plugins.ts'
 import type { Scenario } from '../scenario.ts'
 
 const DIALOG = '[data-testid="confirm-retry"]'
@@ -30,7 +30,7 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
     check('nothing was started while the dialog is open', starts() === 1)
     await shot('hung-retry-dialog')
     await page.click(`${DIALOG} button:first-of-type`)
-    await page.waitFor(`document.querySelector(${JSON.stringify(DIALOG)}) === null`)
+    await page.waitFor(gone(DIALOG))
     check('Cancel starts nothing', starts() === 1)
 
     const direct = await apiStatus(page, 'POST', '/api/plugins/hangs-apply/retry', {})
@@ -40,8 +40,8 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
     await page.click(`${row} [data-testid="plugin-retry"]`)
     await page.waitForSelector(DIALOG)
     await page.click('[data-testid="confirm-ok"]')
-    check('Start anyway closes the dialog', await holds(page, `document.querySelector(${JSON.stringify(DIALOG)}) === null`, 20000))
-    check('and a second copy was started', (await holds(page, `document.querySelector(${JSON.stringify(row)})?.dataset.state === "failed"`, 20000)) && starts() === 2)
+    check('Start anyway closes the dialog', await holds(page, gone(DIALOG), 20000))
+    check('and a second copy was started', (await becomes(page, 'hangs-apply', 'failed', 20000)) && starts() === 2)
     check('it hangs again and the row still warns', (await stateOf(page, 'hangs-apply')) === 'failed' && (await page.count(`${row} [data-testid="plugin-hung"]`)) === 1)
     await shot('after-start-anyway')
   })

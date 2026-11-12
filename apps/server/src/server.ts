@@ -12,6 +12,7 @@ import {
   CreateSessionRequest,
   IMAGE_LIMITS,
   isSlotName,
+  messageOf,
   newEpoch,
   PermissionAnswerRequest,
   PluginToggleRequest,
@@ -79,7 +80,7 @@ function toHttpError(error: unknown): HttpError {
   if (error instanceof PluginOpError) return new HttpError(PLUGIN_ERROR_CODES[error.code], error.message, error.dependents.length > 0 ? error.dependents : undefined)
   if (error instanceof SessionError || error instanceof SkillReviewError || error instanceof AttachmentError) return new HttpError(error.code, error.message)
   if (error instanceof AgentNotManagedError) return new HttpError(error.known ? 'conflict' : 'not-found', error.message)
-  return new HttpError('internal', error instanceof Error ? error.message : String(error))
+  return new HttpError('internal', messageOf(error))
 }
 
 export async function createMishuServer(options: MishuServerOptions): Promise<MishuServer> {

@@ -1,4 +1,4 @@
-import { addFolder, becomes, holds, rowSelector, stateOf, switchOf, waitForNoRow, waitForState } from '../plugins.ts'
+import { addFolder, becomes, holds, rowSelector, shown, stateOf, switchOf, waitForNoRow, waitForState } from '../plugins.ts'
 import { inBothThemes, mockUrl } from '../scenario.ts'
 import type { Scenario } from '../scenario.ts'
 
@@ -6,7 +6,7 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
   await page.goto(mockUrl(base, '&theme=light', '#/sessions/s-fix-flaky'))
   await page.waitForSelector('[data-testid="rail-plugins"]')
   await page.click('[data-testid="rail-plugins"]')
-  check('the rail Plugins button opens the page at #/plugins', (await holds(page, 'document.querySelector("[data-testid=plugins-page]") !== null')) && (await page.eval<string>('location.hash')) === '#/plugins')
+  check('the rail Plugins button opens the page at #/plugins', (await holds(page, shown('[data-testid="plugins-page"]'))) && (await page.eval<string>('location.hash')) === '#/plugins')
   await page.waitFor('document.querySelectorAll("[data-testid=plugin-row]").length > 0')
   check('the rail marks Plugins as the current page', (await page.eval<string | null>('document.querySelector("[data-testid=rail-plugins]").getAttribute("aria-current")')) === 'page')
   const names = await page.eval<string[]>('[...document.querySelectorAll("[data-testid=plugin-row]")].map((row) => row.dataset.plugin)')

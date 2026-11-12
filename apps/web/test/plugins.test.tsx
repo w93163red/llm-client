@@ -287,7 +287,7 @@ describe('a retry while the earlier start still hangs', () => {
   })
 
   it('the mock refuses an unconfirmed retry of a plugin whose start hangs and runs it again when confirmed', async () => {
-    const api = createMockApi()
+    const api = createMockApi(undefined, { hangs: ['hangs-demo'] })
     await api.plugins.add('/work/hangs-demo')
     open(api)
     fireEvent.click(within(await rowOf('hangs-demo')).getByRole('button', { name: 'Retry' }))

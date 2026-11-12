@@ -1,7 +1,9 @@
+import { cpSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { BuiltinRegistry } from '@mishu/plugin-host'
 import { PluginsResponse } from '@mishu/protocol'
@@ -153,16 +155,13 @@ describe('the boot log', () => {
   })
 })
 
+const HANGS_APPLY = fileURLToPath(new URL('../../../packages/plugin-host/test/fixtures/plugins/hangs-apply', import.meta.url))
+
 describe('a retry while the earlier start still hangs', () => {
   const folder = async (): Promise<string> => {
     const root = await mkdtemp(join(tmpdir(), 'mishu-hang-'))
     const plugin = join(root, 'hangs-apply')
-    await mkdir(plugin)
-    await writeFile(
-      join(plugin, 'package.json'),
-      JSON.stringify({ name: 'hangs-apply', version: '1.0.0', type: 'module', exports: { '.': './host.js' }, mishu: { manifestVersion: 1, bundle: { patch: './p.yml' }, builtin: { provides: [], inject: [] } } }),
-    )
-    await writeFile(join(plugin, 'host.js'), "import { appendFileSync } from 'node:fs'\nexport default { apply() { appendFileSync(new URL('starts.log', import.meta.url), 'start\\n'); return new Promise(() => {}) } }\n")
+    cpSync(HANGS_APPLY, plugin, { recursive: true })
     return plugin
   }
   const starts = async (plugin: string) => (await readFile(join(plugin, 'starts.log'), 'utf8')).trim().split('\n').length

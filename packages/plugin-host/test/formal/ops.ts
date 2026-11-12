@@ -1,6 +1,7 @@
 import fc from 'fast-check'
 import { defineService, PluginHost, PluginOpError } from '@mishu/plugin-host'
 import type { BuiltinPlugin, BuiltinRegistry, PluginContext, PluginOpErrorCode, ServiceKey } from '@mishu/plugin-host'
+import { counted } from '../helpers.ts'
 import { APPLY_TIMEOUT_MS, isOwned, pluginName, SERVICES } from './scenario.ts'
 import type { Owned, Service } from './scenario.ts'
 
@@ -142,7 +143,7 @@ export async function runOps(input: OpsScenario): Promise<OpsRun> {
   const calls: LateCall[] = []
   const events: Snapshot[] = []
   const releases: (() => void)[] = []
-  const live = new Map<string, number>()
+  const live = new Map<string, () => number>()
   const hangs = new Map<string, number>()
 
   const record = (name: string, attempt: number, accepted: boolean) => {
@@ -162,19 +163,11 @@ export async function runOps(input: OpsScenario): Promise<OpsRun> {
 
   const plugin = (index: number, given: OpSpec): BuiltinPlugin => {
     const name = pluginName(index)
-    return {
+    const raw: BuiltinPlugin = {
       essential: given.essential,
       provides: given.provides.map((s) => KEYS[s]),
       inject: given.inject.map((s) => KEYS[s]),
       apply: async (ctx) => {
-        ctx.effect(() => {
-          live.set(name, (live.get(name) ?? 0) + 1)
-          let counted = true
-          return () => {
-            if (counted) live.set(name, (live.get(name) ?? 1) - 1)
-            counted = false
-          }
-        })
         const attempt = (attemptsStarted.get(name) ?? 0) + 1
         attemptsStarted.set(name, attempt)
         const behavior = given.attempts[Math.min(attempt, given.attempts.length) - 1] ?? 'return'
@@ -190,6 +183,9 @@ export async function runOps(input: OpsScenario): Promise<OpsRun> {
         }
       },
     }
+    const wrapped = counted(raw)
+    live.set(name, () => wrapped.live())
+    return wrapped.plugin
   }
 
   const builtins: BuiltinRegistry = Object.fromEntries(input.plugins.map((p, i) => [pluginName(i), plugin(i, p)]))
@@ -206,7 +202,7 @@ export async function runOps(input: OpsScenario): Promise<OpsRun> {
       state: info.status.state,
       reason: info.status.state === 'disabled' ? info.status.reason : undefined,
       errorCode: info.status.state === 'failed' ? info.status.error.code : undefined,
-      liveFibers: live.get(info.name) ?? 0,
+      liveFibers: live.get(info.name)?.() ?? 0,
       hung: info.hungAttempts,
       hangsStarted: hangs.get(info.name) ?? 0,
       starts: attemptsStarted.get(info.name) ?? 0,

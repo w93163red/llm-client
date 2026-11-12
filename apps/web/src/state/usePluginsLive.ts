@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { PluginsResponse } from '@mishu/protocol'
 import type { PluginsApi } from '../api/plugins.ts'
 
-export interface LivePlugins {
+interface LivePlugins {
   readonly value: PluginsResponse | null
   readonly problem: string | null
 }

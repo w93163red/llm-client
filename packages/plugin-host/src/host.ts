@@ -287,12 +287,16 @@ export class PluginHost {
       for (const entry of [...this.#started].reverse()) {
         if (entry.plugin.essential === true || entry.status.state !== 'active') continue
         await this.#stop(entry)
-        this.#set(entry, { name: entry.name, state: 'disabled', reason: 'safe-mode' })
+        this.#holdForSafeMode(entry)
       }
       for (const entry of this.#entries) {
-        if (entry.plugin.essential !== true && entry.status.state === 'failed') this.#set(entry, { name: entry.name, state: 'disabled', reason: 'safe-mode' })
+        if (entry.plugin.essential !== true && entry.status.state === 'failed') this.#holdForSafeMode(entry)
       }
     })
+  }
+
+  #holdForSafeMode(entry: Entry): void {
+    this.#set(entry, { name: entry.name, state: 'disabled', reason: 'safe-mode' })
   }
 
   leaveSafeMode(): Promise<void> {
@@ -300,10 +304,13 @@ export class PluginHost {
       if (!this.#safeMode) return
       this.#safeMode = false
       const held = this.#entries.filter((entry) => entry.status.state === 'disabled' && entry.status.reason === 'safe-mode')
-      for (const entry of held.filter((candidate) => hungCount(candidate) > 0)) {
+      const hung: Entry[] = []
+      const idle: Entry[] = []
+      for (const entry of held) (hungCount(entry) > 0 ? hung : idle).push(entry)
+      for (const entry of hung) {
         this.#fail(entry, { code: 'apply-timeout', message: 'an earlier start never finished, so leaving safe mode did not start it again; retry to confirm' })
       }
-      await this.#startInOrder(held.filter((entry) => hungCount(entry) === 0))
+      await this.#startInOrder(idle)
     })
   }
 
@@ -417,8 +424,7 @@ export class PluginHost {
   }
 
   async #restart(entry: Entry, options: StartOptions): Promise<LivePluginStatus> {
-    const hung = hungCount(entry)
-    if (hung > 0 && options.confirmHung !== true) {
+    if (hungCount(entry) > 0 && options.confirmHung !== true) {
       throw new PluginOpError('hung-attempt', `an earlier start of ${entry.name} never finished and may still hold ports or files; starting it again runs a second copy next to it`)
     }
     if (options.plugin) entry.plugin = options.plugin

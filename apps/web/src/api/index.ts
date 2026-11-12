@@ -12,6 +12,7 @@ export function selectApi(): Api {
   const query = new URLSearchParams(window.location.search)
   return createMockApi(undefined, {
     safeMode: query.get('safeMode') === '1',
+    hangs: query.getAll('hangs'),
     ...(query.get('crashLoop') === '1' ? { crashLoop: { count: 3, windowSeconds: 300 } } : {}),
   })
 }

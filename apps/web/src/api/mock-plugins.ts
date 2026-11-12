@@ -24,6 +24,7 @@ const HUNG_WARNING = 'an earlier start of that plugin never finished and may sti
 export interface MockPluginsOptions {
   readonly safeMode?: boolean
   readonly crashLoop?: CrashLoop
+  readonly hangs?: readonly string[]
 }
 
 export function createMockPlugins(options: MockPluginsOptions = {}): PluginsApi {
@@ -64,7 +65,7 @@ export function createMockPlugins(options: MockPluginsOptions = {}): PluginsApi 
     const lacking = plugin.injects.find((service) => !provided(service))
     const rest = cleared(plugin, 'error', 'disabledReason')
     if (lacking !== undefined) return { ...rest, state: 'failed', error: { code: 'missing-service', message: `needs service "${lacking}"` } }
-    if (plugin.path?.includes('hangs') === true) return { ...rest, state: 'failed', hungAttempts: plugin.hungAttempts + 1, error: { code: 'apply-timeout', message: 'apply did not finish within 5000 ms' } }
+    if (options.hangs?.includes(plugin.name) === true) return { ...rest, state: 'failed', hungAttempts: plugin.hungAttempts + 1, error: { code: 'apply-timeout', message: 'apply did not finish within 5000 ms' } }
     if (plugin.path?.includes('broken') === true) return { ...rest, state: 'failed', error: { code: 'apply-failed', message: 'config missing' } }
     return { ...rest, state: 'active' }
   }
