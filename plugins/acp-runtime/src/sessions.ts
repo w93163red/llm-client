@@ -90,6 +90,7 @@ export class SessionService {
   readonly #adapters = new Map<AgentId, Promise<Adapter>>()
   readonly #turns = new Set<Promise<TurnResult>>()
   readonly #statusListeners = new Set<StatusListener>()
+  readonly #removedListeners = new Set<(id: string) => void>()
 
   constructor(options: SessionServiceOptions) {
     this.#store = options.store
@@ -266,6 +267,22 @@ export class SessionService {
   async load(id: string): Promise<void> {
     this.#find(id)
     await this.#ensureLive(id)
+  }
+
+  onRemoved(listener: (id: string) => void): () => void {
+    this.#removedListeners.add(listener)
+    return () => {
+      this.#removedListeners.delete(listener)
+    }
+  }
+
+  remove(id: string): void {
+    const { live } = this.#find(id)
+    if (live.status === 'running' || live.status === 'needs-permission') throw new SessionError('conflict', 'stop the session before deleting it')
+    live.detach?.()
+    this.#live.delete(id)
+    this.#store.remove(id)
+    for (const listener of this.#removedListeners) listener(id)
   }
 
   markSeen(id: string): void {

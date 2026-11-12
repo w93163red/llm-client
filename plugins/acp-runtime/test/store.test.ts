@@ -1,4 +1,4 @@
-import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -57,6 +57,21 @@ describe('SessionStore', () => {
     expect(second.lastSeq('a')).toBe(3)
     second.append('a', [{ kind: 'title', text: 'T' }], '2026-11-10T22:43:00.000Z')
     expect(second.lastSeq('a')).toBe(4)
+  })
+
+  it('forgets a removed session, its events and its files across a restart', async () => {
+    const first = await SessionStore.open({ dir })
+    first.save(session('a'))
+    first.save(session('b'))
+    first.append('a', [{ kind: 'user', id: 'u1', text: 'hi', images: [] }], '2026-11-10T22:42:00.000Z')
+
+    first.remove('a')
+    await first.flush()
+
+    expect(first.get('a')).toBeUndefined()
+    expect(first.events('a')).toEqual([])
+    expect((await SessionStore.open({ dir })).list().map((s) => s.id)).toEqual(['b'])
+    expect((await readdir(join(dir, 'sessions'))).sort()).toEqual(['b.json'])
   })
 
   it('reloads a tool.start whose rawInput was undefined when it was written', async () => {

@@ -17,6 +17,7 @@ const STATUS: Record<ApiErrorCode, number> = {
   'not-found': 404,
   conflict: 409,
   'agent-unavailable': 502,
+  forbidden: 403,
   internal: 500,
 }
 

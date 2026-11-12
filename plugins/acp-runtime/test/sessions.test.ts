@@ -44,6 +44,26 @@ function pendingRequest(events: readonly TranscriptEvent[]) {
   return request
 }
 
+describe('removing a session', () => {
+  it('deletes an idle session, tells the removal listeners, and refuses a running one', async () => {
+    const runtime = await start()
+    const removed: string[] = []
+    runtime.sessions.onRemoved((id) => removed.push(id))
+    const idle = await newFake(runtime, 'idle')
+    const busy = await newFake(runtime, 'busy')
+    await runtime.sessions.prompt(busy.id, 'slow')
+    await waitFor(() => runtime.sessions.get(busy.id)?.status === 'running', 'running')
+
+    expect(() => { runtime.sessions.remove(busy.id) }).toThrow(new SessionError('conflict', 'stop the session before deleting it'))
+    runtime.sessions.remove(idle.id)
+
+    expect(removed).toEqual([idle.id])
+    expect(runtime.sessions.list().map((s) => s.title)).toEqual(['busy'])
+    expect(() => { runtime.sessions.markSeen(idle.id) }).toThrow(/no session/)
+    await runtime.sessions.cancel(busy.id)
+  })
+})
+
 describe('prompting a fake agent session', () => {
   it('turns "pong" into an assistant event with text "pong" and a final idle status with end_turn', async () => {
     const runtime = await start()

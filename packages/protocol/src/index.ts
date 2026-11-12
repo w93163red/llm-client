@@ -37,3 +37,17 @@ export {
 } from './transcript.ts'
 export type { EventDraft, TranscriptEventKind, TranscriptEventOf } from './transcript.ts'
 export { CommsMessage, CommsMessageState, CommsMessagesResponse, CommsTeamsResponse, TeamNode } from './comms.ts'
+export {
+  CreateTerminalRequest,
+  MAX_TERMINAL_COLS,
+  MAX_TERMINAL_ROWS,
+  TerminalAttachQuery,
+  TerminalClientControl,
+  TerminalExit,
+  TerminalId,
+  TerminalInfo,
+  TerminalServerControl,
+  TerminalsResponse,
+  TerminalTicketResponse,
+  ToolTerminal,
+} from './terminal.ts'

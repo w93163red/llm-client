@@ -13,14 +13,18 @@ import {
   PromptRequest,
   SetConfigRequest,
 } from '@mishu/protocol'
+import { TerminalsService } from '@mishu/terminal'
 import { AutoUpdateRequest, ReviewSettingsPatch, SkillReviewError, SkillReviewKey } from '@mishu/skill-review'
 import type { AgentsResponse, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, SessionsResponse, SlotResponse } from '@mishu/protocol'
 import { builtins } from './builtins.ts'
 import { acquireDataDirLock } from './data-dir-lock.ts'
 import { HttpError, readJson, sendError, sendJson } from './http.ts'
+import { isLoopbackBind } from './loopback.ts'
 import { Router } from './router.ts'
 import { serveEvents } from './sse.ts'
 import { serveStatic } from './static.ts'
+import { registerTerminalRoutes } from './terminals.ts'
+import type { TerminalRoutes } from './terminals.ts'
 
 export interface MishuServerOptions {
   readonly dataDir: string
@@ -94,6 +98,16 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   router.add('POST', '/api/sessions', async ({ req }, res) => {
     const request = await readJson(req, CreateSessionRequest)
     sendJson(res, 201, await sessions.create(request))
+  })
+  const terminalService = pluginHost.service(TerminalsService)
+  const terminalRoutes: TerminalRoutes | undefined = terminalService
+    ? registerTerminalRoutes(router, { terminals: terminalService, sessions, enabled: isLoopbackBind(options.host) })
+    : undefined
+  router.add('DELETE', '/api/sessions/:id', async ({ params }, res) => {
+    const id = params['id'] ?? ''
+    sessions.remove(id)
+    await terminalService?.killSession(id)
+    sendJson(res, 200, OK)
   })
   router.add('POST', '/api/sessions/:id/prompt', async ({ req, params }, res) => {
     const { text } = await readJson(req, PromptRequest)
@@ -193,6 +207,10 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
         sendError(res, toHttpError(error))
       })
   })
+  server.on('upgrade', (req, socket, head) => {
+    if (terminalRoutes) terminalRoutes.upgrade(req, socket, head)
+    else socket.destroy()
+  })
   try {
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject)
@@ -212,6 +230,7 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     pluginHost,
     async close() {
       for (const end of [...open]) end()
+      await terminalRoutes?.close()
       server.closeAllConnections()
       await new Promise<void>((resolve) => server.close(() => { resolve() }))
       await sessions.close()

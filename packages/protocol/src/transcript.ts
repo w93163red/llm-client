@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { ImageAttachment, IsoTime } from './session.ts'
+import { ToolTerminal } from './terminal.ts'
 
 const envelope = {
   seq: z.number().int().nonnegative(),
@@ -57,6 +58,7 @@ export const TranscriptEvent = z.discriminatedUnion('kind', [
     status: ToolStatus,
     content: z.array(ToolContent),
     output: z.string().optional(),
+    terminal: ToolTerminal.optional(),
   }),
   event('tool.end', {
     toolCallId: z.string().min(1),
