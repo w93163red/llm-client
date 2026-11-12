@@ -33,7 +33,7 @@ async function search(query: string) {
 }
 
 async function settled(query: string) {
-  let latest = await search(query)
+  let latest!: SearchResponse
   await waitFor(async () => {
     latest = await search(query)
     return !latest.indexing

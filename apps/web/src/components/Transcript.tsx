@@ -37,6 +37,7 @@ export function segmentBlocks(blocks: readonly TimelineBlock[]): Segment[] {
 }
 
 const PIN_DISTANCE = 80
+const JUMPED = styles['jumped'] ?? ''
 
 export interface TranscriptProps {
   state: ConversationState
@@ -59,7 +60,7 @@ const NO_REVIEWS: readonly ReviewLogEntry[] = []
 export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, onOpenShells, sessionId, jump }: TranscriptProps) {
   const scroller = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
-  const jumped = useRef(0)
+  const lastJumpNonce = useRef(0)
   const lastSessionId = useRef(sessionId)
   const awaitingReset = useRef(false)
 
@@ -75,14 +76,14 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, o
     }
     if (!state.synced) awaitingReset.current = false
     const element = scroller.current
-    if (!element || jump === undefined || jumped.current === jump.nonce || !state.synced || awaitingReset.current) return
-    jumped.current = jump.nonce
+    if (!element || jump === undefined || lastJumpNonce.current === jump.nonce || !state.synced || awaitingReset.current) return
+    lastJumpNonce.current = jump.nonce
     const target = [...element.querySelectorAll<HTMLElement>('[data-anchor]')].find((candidate) => candidate.dataset['anchor'] === jump.anchor)
     if (target === undefined) return
     pinned.current = false
     target.scrollIntoView({ block: 'center' })
-    target.classList.add(styles['jumped'] ?? '')
-    target.addEventListener('animationend', () => { target.classList.remove(styles['jumped'] ?? '') }, { once: true })
+    target.classList.add(JUMPED)
+    target.addEventListener('animationend', () => { target.classList.remove(JUMPED) }, { once: true })
   })
 
   const onScroll = () => {

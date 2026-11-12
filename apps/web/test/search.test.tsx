@@ -220,7 +220,7 @@ describe('search in the app, against the mock backend', () => {
     expect(screen.queryByTestId('search-palette')).toBeNull()
   })
 
-  it('toggles with Cmd+K and Ctrl+K, and opens from the rail button', async () => {
+  it('opens from the rail button and closes with Ctrl+K', async () => {
     render(<App api={createMockApi()} />)
     await screen.findByTestId('rail-search')
 

@@ -4,7 +4,7 @@ import type { Api } from '../api/client.ts'
 
 export const SEARCH_DEBOUNCE_MS = 200
 
-export type SearchState =
+type SearchState =
   | { readonly status: 'idle' }
   | { readonly status: 'loading' }
   | { readonly status: 'failed'; readonly message: string }

@@ -4,7 +4,7 @@ A client asks `GET /api/search?q=` and gets matching sessions, grouped, with a s
 
 ## Sub-features
 
-- `search-english` finds a marker in a user or assistant message, case-insensitively, with the match wrapped in U+E000 and U+E001.
+- `search-english` finds a marker in a user or assistant message, with the match wrapped in U+E000 and U+E001.
 - `search-chinese-3` finds a three-character Chinese query through the FTS5 trigram index.
 - `search-chinese-2` finds a two-character Chinese query through the `LIKE` fallback.
 - `search-title` matches a session title and returns `titleSnippet`.

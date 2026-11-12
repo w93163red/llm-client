@@ -1,6 +1,6 @@
 import { MARK_CLOSE, MARK_OPEN } from '@mishu/protocol'
 
-export const TRIGRAM_MIN = 3
+const TRIGRAM_MIN = 3
 const BEFORE = 36
 const AFTER = 90
 

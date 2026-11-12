@@ -9,16 +9,16 @@ import styles from './SearchPalette.module.css'
 
 const KIND_LABELS: Record<SearchHit['kind'], string> = { user: 'You', assistant: 'Agent', tool: 'Tool' }
 
-export interface SearchOption {
+interface SearchOption {
   readonly group: SearchGroup
   readonly hit: SearchHit | null
 }
 
-export function optionsOf(groups: readonly SearchGroup[]): SearchOption[] {
+function optionsOf(groups: readonly SearchGroup[]): SearchOption[] {
   return groups.flatMap((group): SearchOption[] => (group.hits.length === 0 ? [{ group, hit: null }] : group.hits.map((hit) => ({ group, hit }))))
 }
 
-export function Marked({ snippet }: { snippet: string }) {
+function Marked({ snippet }: { snippet: string }) {
   return (
     <>
       {splitSnippet(snippet).map((part, index) => (part.match ? <mark key={index}>{part.text}</mark> : <span key={index}>{part.text}</span>))}
@@ -26,7 +26,7 @@ export function Marked({ snippet }: { snippet: string }) {
   )
 }
 
-export interface SearchPaletteProps {
+interface SearchPaletteProps {
   api: Api
   onClose: () => void
   onPick: (sessionId: string, anchor: string | null) => void
