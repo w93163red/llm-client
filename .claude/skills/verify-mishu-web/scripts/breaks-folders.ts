@@ -52,7 +52,7 @@ const BREAKS: readonly Break[] = [
   { name: 'the mock folder tree is not sorted', file: 'apps/web/src/api/mock-folders.ts', from: '.sort(collator.compare)', to: '', guard: { kind: 'scenario', mode: 'mock', target: 'folder-picker' } },
   { name: 'the real server lists files as folders (scenario)', file: FOLDERS, from: 'if (!entry.isSymbolicLink()) return false', to: 'if (!entry.isSymbolicLink()) return true', guard: { kind: 'scenario', mode: 'real', target: 'real-folder-picker' } },
   { name: 'the page has no in-page fallback (scenario)', file: FIELD, from: "else if (choice.kind === 'unavailable') setBrowsing(true)", to: '', guard: { kind: 'scenario', mode: 'real', target: 'real-folder-picker' } },
-  { name: 'the native choice is dropped (scenario)', file: FIELD, from: "if (choice.kind === 'chosen') onChange(choice.path)", to: '', guard: { kind: 'scenario', mode: 'real', target: 'real-folder-picker' } },
+  { name: 'the native choice is dropped (scenario)', file: FIELD, from: "if (choice.kind === 'chosen') onChange(choice.path)", to: "if (choice.kind === 'chosen') onChange(cwd)", guard: { kind: 'scenario', mode: 'real', target: 'real-folder-picker' } },
 ]
 
 const root = resolve(import.meta.dirname, '../../../..')
@@ -85,8 +85,9 @@ process.exitCode = await runBreaks({
       return { red: run.status === 1 && line !== '', line: line.slice(0, 200) }
     }
     if (guard.mode === 'real' && b.file.startsWith('apps/web/')) {
-      rebuild()
+      const build = rebuild()
       built.web = true
+      if (build.status !== 0) return { red: false, line: 'the web build failed, so the break was not tested' }
     }
     const run = spawnSync('node', [driver, runs[guard.mode] ?? '', guard.target], { cwd: root, encoding: 'utf8' })
     const firstFail = /^FAIL .*$/m.exec(run.stdout)?.[0] ?? ''
