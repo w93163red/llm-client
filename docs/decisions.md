@@ -1768,6 +1768,6 @@ Leftover Comment Sicko findings from the search and skill-review merges, all fix
 |---|---|
 | Comment Sicko | 1 comment deleted (the guard's why). Smells fixed: the grouped row layout in `SearchPalette`, the third copy of the queue (now shared from plugin-host), the unused `Serial` alias, a `railProps` test helper replacing seven repeated Rail prop lists, `FOLLOW_UPS`, `TURN_MS` and `awaitIdle` in the web scenarios, readonly `Results`, and the dead `title === undefined` guard in `search()`. The reviewer also called the `openDatabase` guard dead: it stays because the task fixes it, see SS2. |
 | Break each change by hand | SS1 RED (typecheck: missing props in `shell.test.tsx`). SS2 GREEN, see above. SS3 RED (`list()` called twice). SS4 RED (arrow-key test with starts off by one). SS5 RED (mock and server cap at 4). SS6 RED (`real-search` anchor check, with `anchors` forced to null). SS7 RED (pass-through queue fails the overlapping-update test and two Reviewer publish tests). Each break was restored. |
-| Gates | `npm test` 921 passed, 2 skipped; typecheck, lint and the web build pass. |
+| Gates | `npm test` 932 passed, 2 skipped (after the merge of main and the Sicko commit); typecheck, lint and the web build pass. |
 | Scripts | verify-mishu-server `search.sh` all pass; verify-mishu-web real `real-search` 11 of 11 and the mock set (91 PASS, 0 FAIL); verify-mishu-skill-review `basic` 26 of 26. |
 | Formal | `verify:formal:server`, `verify:formal:web` and `verify:formal:skill-review` pass. |
