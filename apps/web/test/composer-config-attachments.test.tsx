@@ -48,7 +48,8 @@ describe('the composer with config chips and attachments', () => {
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'hi' } })
     expect(screen.getByTestId<HTMLButtonElement>('send-button').disabled).toBe(true)
 
-    fireEvent.click(screen.getByTestId('config-chip-model'))
+    fireEvent.click(screen.getByTestId('config-settings'))
+    fireEvent.click(screen.getByTestId('config-row-model'))
     fireEvent.click(screen.getByTestId('config-value-b'))
     expect(onConfig.mock.calls).toEqual([['model', 'b']])
     expect(screen.getByTestId('attachment').getAttribute('data-state')).toBe('failed')
@@ -61,7 +62,8 @@ describe('the composer with config chips and attachments', () => {
     paste([png()])
     await waitFor(() => { expect(screen.getByTestId('attachment').getAttribute('data-state')).toBe('ready') })
 
-    fireEvent.click(screen.getByTestId('config-chip-model'))
+    fireEvent.click(screen.getByTestId('config-settings'))
+    fireEvent.click(screen.getByTestId('config-row-model'))
     fireEvent.click(screen.getByTestId('config-value-b'))
 
     expect((await screen.findByRole('alert')).textContent).toBe('Could not change Model: the agent said no')
