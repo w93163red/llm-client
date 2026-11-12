@@ -1,52 +1,198 @@
 import { randomUUID } from 'node:crypto'
-import type { CommsMessage, CommsMessageState, LiveStatus, SessionId } from '@mishu/protocol'
+import { appendFile, mkdir, rename, writeFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
+import { readJsonlCuttingTornTail } from '@mishu/acp-runtime'
+import { CommsMessage, IsoTime, SessionId } from '@mishu/protocol'
+import type { CommsMessageState, LiveStatus } from '@mishu/protocol'
+import { z } from 'zod'
+
+export const COMPACT_ABOVE_LINES = 5000
+export const KEEP_SETTLED = 500
+
+const LogRecord = z.discriminatedUnion('op', [
+  z.object({
+    op: z.literal('sent'),
+    id: z.string().min(1),
+    from: SessionId,
+    to: SessionId,
+    kind: CommsMessage.shape.kind,
+    text: z.string(),
+    createdAt: IsoTime,
+    key: z.string().min(1).optional(),
+  }),
+  z.object({ op: z.literal('delivered'), id: z.string().min(1), at: IsoTime }),
+  z.object({ op: z.literal('failed'), id: z.string().min(1), at: IsoTime, reason: z.string() }),
+])
+type LogRecord = z.infer<typeof LogRecord>
 
 export interface NewMessage {
   readonly from: SessionId
   readonly to: SessionId
   readonly kind: CommsMessage['kind']
   readonly text: string
+  readonly key?: string
+}
+
+interface Stored {
+  message: CommsMessage
+  readonly key: string | undefined
+}
+
+export interface QueueOptions {
+  readonly clock: () => string
+  readonly onProblem: (message: string) => void
 }
 
 function waitingState(receiver: LiveStatus | undefined): CommsMessageState {
   return receiver === 'needs-permission' ? 'blocked' : 'queued'
 }
 
-export class MessageQueue {
-  readonly #messages: CommsMessage[] = []
-  readonly #clock: () => string
+function isWaiting(message: CommsMessage): boolean {
+  return message.state === 'queued' || message.state === 'blocked'
+}
 
-  constructor(clock: () => string) {
-    this.#clock = clock
+function recordsOf({ message, key }: Stored): LogRecord[] {
+  const { id, from, to, kind, text, createdAt } = message
+  const sent: LogRecord = { op: 'sent', id, from, to, kind, text, createdAt, ...(key === undefined ? {} : { key }) }
+  if (message.state === 'delivered') return [sent, { op: 'delivered', id, at: message.deliveredAt ?? createdAt }]
+  if (message.state === 'failed') return [sent, { op: 'failed', id, at: createdAt, reason: message.reason ?? '' }]
+  return [sent]
+}
+
+function parseLine(line: string): unknown {
+  try {
+    return JSON.parse(line)
+  } catch {
+    return undefined
+  }
+}
+
+const lineOf = (record: LogRecord): string => `${JSON.stringify(record)}\n`
+
+export class MessageQueue {
+  readonly #path: string
+  readonly #clock: () => string
+  readonly #onProblem: (message: string) => void
+  readonly #messages = new Map<string, Stored>()
+  readonly #keys = new Set<string>()
+  #lines = 0
+  #writes: Promise<void> = Promise.resolve()
+  #closed = false
+
+  private constructor(path: string, options: QueueOptions) {
+    this.#path = path
+    this.#clock = options.clock
+    this.#onProblem = options.onProblem
   }
 
-  enqueue(message: NewMessage, receiver: LiveStatus | undefined): CommsMessage {
-    const created: CommsMessage = { id: randomUUID(), ...message, state: waitingState(receiver), createdAt: this.#clock() }
-    this.#messages.push(created)
+  static async open(path: string, options: QueueOptions): Promise<MessageQueue> {
+    const queue = new MessageQueue(path, options)
+    await mkdir(dirname(path), { recursive: true })
+    for (const [index, line] of (await readJsonlCuttingTornTail(path)).split('\n').entries()) {
+      if (line === '') continue
+      queue.#lines += 1
+      const record = LogRecord.safeParse(parseLine(line))
+      if (record.success) queue.#apply(record.data)
+      else options.onProblem(`skipped ${path}:${String(index + 1)}: ${record.error.issues[0]?.message ?? 'not a comms record'}`)
+    }
+    return queue
+  }
+
+  async compact(pinned: (key: string) => boolean): Promise<void> {
+    if (this.#lines <= COMPACT_ABOVE_LINES) return
+    const settled = [...this.#messages.values()].filter((stored) => !isWaiting(stored.message))
+    for (const stored of settled.slice(0, -KEEP_SETTLED)) {
+      if (stored.key !== undefined && pinned(stored.key)) continue
+      this.#messages.delete(stored.message.id)
+      if (stored.key !== undefined) this.#keys.delete(stored.key)
+    }
+    const records = [...this.#messages.values()].flatMap(recordsOf)
+    await writeFile(`${this.#path}.tmp`, records.map(lineOf).join(''))
+    await rename(`${this.#path}.tmp`, this.#path)
+    this.#lines = records.length
+  }
+
+  async enqueue(message: NewMessage, receiver: LiveStatus | undefined): Promise<CommsMessage | undefined> {
+    if (this.#closed) throw new Error('the comms queue is closed')
+    const { key, ...fields } = message
+    if (key !== undefined) {
+      if (this.#keys.has(key)) return undefined
+      this.#keys.add(key)
+    }
+    const id = randomUUID()
+    const createdAt = this.#clock()
+    try {
+      await this.#append({ op: 'sent', id, ...fields, createdAt, ...(key === undefined ? {} : { key }) })
+    } catch (error) {
+      if (key !== undefined) this.#keys.delete(key)
+      throw error
+    }
+    const created: CommsMessage = { id, ...fields, state: waitingState(receiver), createdAt }
+    this.#messages.set(id, { message: created, key })
     return created
   }
 
   list(session?: string): CommsMessage[] {
-    return this.#messages.filter((m) => session === undefined || m.from === session || m.to === session)
+    return [...this.#messages.values()].map((stored) => stored.message).filter((m) => session === undefined || m.from === session || m.to === session)
+  }
+
+  waiting(): CommsMessage[] {
+    return this.list().filter(isWaiting)
   }
 
   oldestWaiting(to: string): CommsMessage | undefined {
-    return this.#messages.find((m) => m.to === to && (m.state === 'queued' || m.state === 'blocked'))
+    return this.waiting().find((m) => m.to === to)
   }
 
   refresh(to: string, receiver: LiveStatus | undefined): void {
-    this.#replace((m) => (m.to === to && (m.state === 'queued' || m.state === 'blocked') ? { ...m, state: waitingState(receiver) } : m))
+    for (const stored of this.#messages.values()) {
+      if (stored.message.to === to && isWaiting(stored.message)) stored.message = { ...stored.message, state: waitingState(receiver) }
+    }
   }
 
-  markDelivered(id: string): void {
-    this.#replace((m) => (m.id === id ? { ...m, state: 'delivered', deliveredAt: this.#clock() } : m))
+  markDelivered(id: string, at = this.#clock()): void {
+    if (this.#settle(id, { state: 'delivered', deliveredAt: at })) void this.#append({ op: 'delivered', id, at })
   }
 
   markFailed(id: string, reason: string): void {
-    this.#replace((m) => (m.id === id ? { ...m, state: 'failed', reason } : m))
+    if (this.#settle(id, { state: 'failed', reason })) void this.#append({ op: 'failed', id, at: this.#clock(), reason })
   }
 
-  #replace(change: (message: CommsMessage) => CommsMessage): void {
-    for (const [i, message] of this.#messages.entries()) this.#messages[i] = change(message)
+  flush(): Promise<void> {
+    return this.#writes
+  }
+
+  // A closed queue writes nothing more, so the instance that replaces it is the only writer of the file.
+  close(): Promise<void> {
+    this.#closed = true
+    return this.#writes
+  }
+
+  #settle(id: string, change: Pick<CommsMessage, 'state' | 'deliveredAt' | 'reason'>): boolean {
+    const stored = this.#messages.get(id)
+    if (!stored || !isWaiting(stored.message)) return false
+    stored.message = { ...stored.message, ...change }
+    return true
+  }
+
+  #apply(record: LogRecord): void {
+    if (record.op === 'sent') {
+      if (this.#messages.has(record.id)) return
+      const { id, from, to, kind, text, createdAt, key } = record
+      this.#messages.set(id, { message: { id, from, to, kind, text, createdAt, state: 'queued' }, key })
+      if (key !== undefined) this.#keys.add(key)
+      return
+    }
+    this.#settle(record.id, record.op === 'delivered' ? { state: 'delivered', deliveredAt: record.at } : { state: 'failed', reason: record.reason })
+  }
+
+  #append(record: LogRecord): Promise<void> {
+    if (this.#closed) return Promise.resolve()
+    const written = this.#writes.then(() => appendFile(this.#path, lineOf(record)))
+    this.#writes = written.catch((error: unknown) => {
+      this.#onProblem(`could not write ${this.#path}: ${error instanceof Error ? error.message : String(error)}`)
+    })
+    this.#lines += 1
+    return written
   }
 }

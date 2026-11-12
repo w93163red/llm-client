@@ -70,6 +70,7 @@ export interface SessionServiceOptions {
   readonly agents: AgentRegistry
   readonly mcp?: McpServerRegistry
   readonly clock?: () => number
+  readonly beforeCommsPrompt?: (id: string, commsId: string) => void
 }
 
 export interface CreateOptions {
@@ -86,6 +87,7 @@ export class SessionService {
   readonly #agents: AgentRegistry
   readonly #mcp: McpServerRegistry | undefined
   readonly #clock: () => number
+  readonly #beforeCommsPrompt: ((id: string, commsId: string) => void) | undefined
   readonly #live = new Map<string, Live>()
   readonly #adapters = new Map<AgentId, Promise<Adapter>>()
   readonly #turns = new Set<Promise<TurnResult>>()
@@ -96,6 +98,7 @@ export class SessionService {
     this.#agents = options.agents
     this.#mcp = options.mcp
     this.#clock = options.clock ?? Date.now
+    this.#beforeCommsPrompt = options.beforeCommsPrompt
     for (const session of this.#store.list()) this.#live.set(session.id, this.#freshLive(session.id))
   }
 
@@ -189,15 +192,17 @@ export class SessionService {
     }
   }
 
-  async promptIfIdle(id: string, text: string): Promise<TurnOffer> {
+  async promptIfIdle(id: string, text: string, commsId?: string): Promise<TurnOffer> {
     const { live } = this.#find(id)
     await this.#ensureLive(id)
     const startable = live.adapter !== null && (live.status === 'idle' || live.status === 'failed')
     if (!startable || live.promptsWaiting > 0) return { kind: 'deferred' }
-    return { kind: 'started', turn: this.#startTurn(id, live, text, text) }
+    const turn = this.#startTurn(id, live, text, text, undefined, commsId)
+    if (commsId !== undefined) await this.#store.flush()
+    return { kind: 'started', turn }
   }
 
-  #startTurn(id: string, live: Live, text: string, display: string, origin?: UserOrigin): Turn {
+  #startTurn(id: string, live: Live, text: string, display: string, origin?: UserOrigin, commsId?: string): Turn {
     const { session } = this.#find(id)
     const adapter = live.adapter
     if (adapter === null || session.agentSessionId === undefined) throw new SessionError('conflict', 'session has no live agent')
@@ -205,10 +210,22 @@ export class SessionService {
     live.runningSince = this.#iso()
     const retitle = !session.titleLocked && !session.started && titleFromPrompt(text) !== ''
     this.#update(id, { started: true, ...(retitle ? { title: titleFromPrompt(text) } : {}) })
-    this.#append(id, [{ kind: 'user', id: randomUUID(), text: display, images: [], ...(origin ? { origin } : {}) }, { kind: 'status', status: { state: 'running' } }])
+    this.#append(id, [
+      { kind: 'user', id: randomUUID(), text: display, images: [], ...(origin ? { origin } : {}), ...(commsId ? { commsId } : {}) },
+      { kind: 'status', status: { state: 'running' } },
+    ])
     const agentSessionId = session.agentSessionId
-    const done = adapter.agent
-      .request(methods.agent.session.prompt, { sessionId: agentSessionId, prompt: [{ type: 'text', text }] })
+    const send = () => adapter.agent.request(methods.agent.session.prompt, { sessionId: agentSessionId, prompt: [{ type: 'text', text }] })
+    // A message is final once its user event is on disk, so the agent must not see it before then: after a
+    // crash, a restart finds the event and never sends the message again.
+    const sent =
+      commsId === undefined
+        ? send()
+        : this.#store.flush().then(() => {
+            this.#beforeCommsPrompt?.(id, commsId)
+            return send()
+          })
+    const done = sent
       .then(
         (response): TurnResult => this.#finishTurn(id, live, response.stopReason),
         async (error: unknown): Promise<TurnResult> => {

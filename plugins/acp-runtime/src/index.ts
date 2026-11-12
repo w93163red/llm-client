@@ -3,9 +3,11 @@ import type { BuiltinPlugin } from '@mishu/plugin-host'
 import { AgentRegistry } from './agents.ts'
 import { McpServerRegistry } from './mcp.ts'
 import { SessionService } from './sessions.ts'
+import type { SessionServiceOptions } from './sessions.ts'
 import { SessionStore } from './store.ts'
 
 export { AgentRegistry } from './agents.ts'
+export { readJsonlCuttingTornTail } from './jsonl.ts'
 export { McpServerRegistry } from './mcp.ts'
 export type { McpServerSource, McpSessionInfo } from './mcp.ts'
 export { SessionError, SessionService } from './sessions.ts'
@@ -21,6 +23,16 @@ export interface AcpRuntimeOptions {
   readonly env?: NodeJS.ProcessEnv
 }
 
+// Verification only: lets a check kill the server in the one window a durable comms delivery must survive.
+function failpoints(env: NodeJS.ProcessEnv): Pick<SessionServiceOptions, 'beforeCommsPrompt'> {
+  if (env['MISHU_DEV_FAILPOINT'] !== 'comms-before-prompt') return {}
+  return {
+    beforeCommsPrompt: () => {
+      process.kill(process.pid, 'SIGKILL')
+    },
+  }
+}
+
 export function acpRuntime({ dataDir, env = process.env }: AcpRuntimeOptions): BuiltinPlugin {
   return {
     essential: true,
@@ -29,7 +41,7 @@ export function acpRuntime({ dataDir, env = process.env }: AcpRuntimeOptions): B
       const agents = await AgentRegistry.open({ dataDir, env })
       const store = await SessionStore.open({ dir: dataDir })
       const mcp = new McpServerRegistry()
-      const sessions = new SessionService({ store, agents, mcp })
+      const sessions = new SessionService({ store, agents, mcp, ...failpoints(env) })
       ctx.provide(AgentsService, agents)
       ctx.provide(SessionsService, sessions)
       ctx.provide(McpServersService, mcp)
