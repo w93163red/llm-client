@@ -1,21 +1,11 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { SessionsResponse, TerminalsResponse } from '@mishu/protocol'
-import { gate, sendInComposer, startFakeSession, startSessionFromWelcome } from '../scenario.ts'
+import { alive, gate, SESSION_ID, sendInComposer, sessionIdOf, sleep, startFakeSession, startSessionFromWelcome } from '../scenario.ts'
 import type { Scenario } from '../scenario.ts'
 
 const DELETE_REASON = 'Stop the session before deleting it'
 const row = (id: string) => `[data-testid="session-row"][data-session-id="${id}"]`
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch {
-    return false
-  }
-}
 
 export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   if (info.mode === 'mock') throw new Error('delete-session needs a real-server run: launch with MISHU_VERIFY_MODE=real or built')
@@ -29,7 +19,6 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
     }
     throw new Error(`session ${id} never became ${status}`)
   }
-  const idOf = () => page.eval<string>('decodeURIComponent(location.hash.slice("#/sessions/".length))')
   const headerDelete = 'main header [data-testid="delete-session"]'
 
   for (const other of await listed()) {
@@ -44,7 +33,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   const keep = await startFakeSession({ page, base, run: info, message: 'keep me' })
   await page.goto(`${base}?theme=light#/new`)
   await startSessionFromWelcome({ page, message: 'slow', folder: info.workspace, agent: 'fake' })
-  const busy = await idOf()
+  const busy = await sessionIdOf(page)
   await gate(step, 'a running session shows its delete control disabled, with the reason', `document.querySelector(${JSON.stringify(headerDelete)})?.disabled === true && document.querySelector(${JSON.stringify(headerDelete)}).dataset.reason === ${JSON.stringify(DELETE_REASON)}`)
   check('the row control is disabled for the same reason', await page.eval<boolean>(`(() => { const b = document.querySelector(${JSON.stringify(`${row(busy)} [data-testid="delete-session"]`)}); return b?.disabled === true && b.parentElement.title === ${JSON.stringify(DELETE_REASON)} })()`))
   await shot('running-disabled')
@@ -75,7 +64,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   await page.click(headerDelete)
   await page.waitForSelector('[data-testid="delete-dialog"]')
   await page.click('[data-testid="delete-confirm"]')
-  await gate(step, 'deleting the open session moves to the other session', `decodeURIComponent(location.hash.slice("#/sessions/".length)) === ${JSON.stringify(busy)}`, 10000)
+  await gate(step, 'deleting the open session moves to the other session', `${SESSION_ID} === ${JSON.stringify(busy)}`, 10000)
   await gate(step, 'the deleted session leaves the list', `document.querySelector(${JSON.stringify(row(keep.id))}) === null`)
   check('the session files are gone from the data dir', !existsSync(join(info.data, 'sessions', `${keep.id}.json`)) && !existsSync(join(info.data, 'sessions', `${keep.id}.events.jsonl`)))
   check('the server no longer lists it', !(await listed()).some((session) => session.id === keep.id))

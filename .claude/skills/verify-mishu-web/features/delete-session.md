@@ -17,7 +17,7 @@ Each session row in the sidebar and the session header have a trash control. It 
 
 ## Driving it with drive.ts
 
-Preconditions: a `real` or `built` run. The scenario first deletes every session of the run through the API.
+Preconditions: a `real` or `built` run.
 
 - **Run.** `node scripts/drive.ts "$RUN" delete-session`.
 - **Flow.** Starts `keep me` and a `slow` session. While `slow` runs both controls are disabled. On `keep me`: the dialog, Cancel, then a second dialog during which the scenario prompts `slow` through the API so Delete is refused with 409. After it is idle again, Delete moves to the other session, whose files are gone. Finally it opens a terminal on the last session, deletes it, and expects the welcome screen and a dead shell. Screenshots `running-disabled.png`, `confirm.png`, `refused.png`, `moved.png`, `welcome.png`.

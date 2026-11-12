@@ -2,26 +2,16 @@ import { spawnSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { TerminalsResponse } from '@mishu/protocol'
-import { gate, sendInComposer, startFakeSession } from '../scenario.ts'
+import { alive, gate, sendInComposer, sleep, startFakeSession } from '../scenario.ts'
 import type { Scenario } from '../scenario.ts'
 
 const SCREEN = '[data-testid="terminal-view"] .xterm-rows'
-const sleepMs = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch {
-    return false
-  }
-}
 
 async function until(check: () => boolean | Promise<boolean>, what: string, timeoutMs = 10000): Promise<void> {
   const deadline = Date.now() + timeoutMs
   while (!(await check())) {
     if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`)
-    await sleepMs(100)
+    await sleep(100)
   }
 }
 

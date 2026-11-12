@@ -2,14 +2,11 @@ import { createHash, randomInt } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gradient, png, size, solid } from '../../../../../scripts/verify/png.ts'
-import { gate, sendInComposer, startFakeSession } from '../scenario.ts'
+import { gate, MESSAGE, READY_COUNT, sendInComposer, startFakeSession } from '../scenario.ts'
 import type { Scenario } from '../scenario.ts'
 
 const TRAY = '[data-testid="attachment"]'
-const READY = '[data-testid="attachment"][data-state="ready"]'
 const THUMBS = '[data-testid="user-images"] img'
-const MESSAGE = 'textarea[aria-label="Message"]'
-const READY_COUNT = (n: number) => `document.querySelectorAll(${JSON.stringify(READY)}).length === ${String(n)}`
 const VIEWER_LOADED = 'document.querySelector("[data-testid=image-viewer-image]")?.naturalWidth > 0'
 
 export const run: Scenario = async ({ page, base, run: info, shot, check }) => {

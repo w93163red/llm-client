@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import type { SessionView } from '@mishu/protocol'
 import type { Api } from '../api/client.ts'
-import { afterDelete } from '../sessions/remove.ts'
+import { defaultSession } from '../sessions/active.ts'
 
 export interface DeleteSessionOptions {
   api: Api
@@ -27,7 +27,7 @@ export function useDeleteSession({ api, sessions, selectedId, select, startNew, 
     await api.deleteSession(session.id)
     onDeleted(session.id)
     if (session.id === selectedId) {
-      const next = afterDelete(sessions.filter((other) => other.id !== session.id))
+      const next = defaultSession(sessions.filter((other) => other.id !== session.id))?.id ?? null
       if (next === null) startNew()
       else select(next)
     }

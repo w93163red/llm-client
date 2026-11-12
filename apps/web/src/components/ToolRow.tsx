@@ -1,10 +1,11 @@
 import { Brain, FilePenLine, FileText, Globe, PanelRight, Repeat, Search, Send, SquareTerminal, Trash2, Wrench, FolderInput } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { lazy, Suspense, useState } from 'react'
+import { Suspense, useState } from 'react'
 import type { AgentId, ToolKind } from '@mishu/protocol'
 import { diffsOf, isBackgroundShell, isRunning, summarizeTool } from '../conversation/derive.ts'
 import type { ToolBlock } from '../conversation/reducer.ts'
 import { formatElapsed, secondsBetween } from '../lib/format.ts'
+import { lazyNamed } from '../lib/lazyNamed.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
 import { delegationOf } from '../sessions/comms.ts'
 import { describeExit } from '../terminal/exit.ts'
@@ -14,7 +15,7 @@ import { DiffCard } from './DiffCard.tsx'
 import { IconButton } from './IconButton.tsx'
 import styles from './ToolRow.module.css'
 
-const ToolTerminal = lazy(() => import('./ToolTerminal.tsx').then((loaded) => ({ default: loaded.ToolTerminal })))
+const ToolTerminal = lazyNamed(() => import('./ToolTerminal.tsx'), 'ToolTerminal')
 
 const ICONS: Record<ToolKind, LucideIcon> = {
   read: FileText,

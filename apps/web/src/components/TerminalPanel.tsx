@@ -1,12 +1,13 @@
 import { Plus, X } from 'lucide-react'
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { Suspense, useCallback, useEffect, useState } from 'react'
 import type { TerminalExit, TerminalInfo } from '@mishu/protocol'
 import { cx } from '../lib/cx.ts'
+import { lazyNamed } from '../lib/lazyNamed.ts'
 import { useApi } from '../state/api-context.tsx'
 import { IconButton } from './IconButton.tsx'
 import styles from './TerminalPanel.module.css'
 
-const TerminalView = lazy(() => import('./TerminalView.tsx').then((loaded) => ({ default: loaded.TerminalView })))
+const TerminalView = lazyNamed(() => import('./TerminalView.tsx'), 'TerminalView')
 
 const DEFAULT_SIZE = { cols: 80, rows: 24 }
 

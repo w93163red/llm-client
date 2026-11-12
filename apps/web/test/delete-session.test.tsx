@@ -5,9 +5,8 @@ import { ApiRequestError } from '../src/api/client.ts'
 import { createMockApi } from '../src/api/mock.ts'
 import { App } from '../src/components/App.tsx'
 import { DELETE_TIMEOUT_MS } from '../src/components/DeleteSessionDialog.tsx'
-import { afterDelete } from '../src/sessions/remove.ts'
 import { readOpenTerminals } from '../src/state/terminalOpen.ts'
-import { memoryStorage, summary } from './fixtures.ts'
+import { memoryStorage } from './fixtures.ts'
 
 const rowOf = (id: string) => {
   const row = document.querySelector<HTMLElement>(`[data-testid="session-row"][data-session-id="${id}"]`)
@@ -21,13 +20,6 @@ beforeEach(() => {
   window.location.hash = ''
 })
 afterEach(() => { vi.unstubAllGlobals() })
-
-describe('afterDelete', () => {
-  it('picks the next session, or nothing when the list is empty', () => {
-    expect(afterDelete([summary('b', 'B', 'idle')])).toBe('b')
-    expect(afterDelete([])).toBeNull()
-  })
-})
 
 describe('deleting a session', () => {
   it('disables the control with a reason while the session runs or waits for approval', async () => {

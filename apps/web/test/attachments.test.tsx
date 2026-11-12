@@ -10,14 +10,10 @@ import { Transcript } from '../src/components/Transcript.tsx'
 import { ApiProvider } from '../src/state/api-context.tsx'
 import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
 import { promptOutcome } from '../src/attachments/outcome.ts'
-import { eventStream, NOW, summary } from './fixtures.ts'
+import { eventStream, NOW, paste, png, ref, stubObjectUrls, summary } from './fixtures.ts'
 
-vi.mock('../src/attachments/normalize.ts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/attachments/normalize.ts')>()),
-  normalizeImage: (file: Blob) => Promise.resolve(file),
-}))
+vi.mock('../src/attachments/normalize.ts', async (importOriginal) => (await import('./fixtures.ts')).withPassThroughNormalize(await importOriginal<typeof import('../src/attachments/normalize.ts')>()))
 
-const ref = (seed: string): ImageAttachment => ImageAttachment.parse({ id: seed.repeat(64).slice(0, 64), mimeType: 'image/png', bytes: 7 })
 const agentWith = (id: 'claude' | 'codex' | 'fake', image: boolean | undefined) =>
   AgentInfo.parse({
     id, command: id, args: [], envDropPatterns: [], strictMode: { via: 'agent-config' }, installed: true,
@@ -39,14 +35,7 @@ function mount(api: Api, session: SessionView, send: ComposerProps['onSend'] = (
   return { onSend, rerenderWith: (outcome: ComposerProps['outcome']) => { view.rerender(element(outcome)) } }
 }
 
-const png = (name = 'shot.png') => new File([new Uint8Array([1, 2, 3])], name, { type: 'image/png' })
-const paste = (files: File[]) =>
-  fireEvent.paste(screen.getByLabelText('Message'), { clipboardData: { items: files.map((file) => ({ kind: 'file', type: file.type, getAsFile: () => file })) } })
-
-beforeEach(() => {
-  let n = 0
-  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => `blob:fake/${String(++n)}`, revokeObjectURL: () => undefined }))
-})
+beforeEach(() => { stubObjectUrls() })
 afterEach(() => {
   vi.unstubAllGlobals()
 })

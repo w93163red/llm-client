@@ -1,10 +1,8 @@
 import { png, solid } from '../../../../../scripts/verify/png.ts'
-import { gate, mockUrl } from '../scenario.ts'
+import { gate, MESSAGE, mockUrl, pickWelcomeAgent, READY_COUNT } from '../scenario.ts'
 import type { Scenario } from '../scenario.ts'
 
 const ATTACH = '[data-testid="attach-button"]'
-const READY = '[data-testid="attachment"][data-state="ready"]'
-const MESSAGE = 'textarea[aria-label="Message"]'
 const BLUE = () => png(8, 8, solid(9, 99, 199)).toString('base64')
 
 export const run: Scenario = async ({ page, base, shot, check }) => {
@@ -23,13 +21,11 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
   await page.goto(mockUrl(base, '&theme=light', '#/sessions/s-fix-flaky'))
   await gate(step, 'an agent that reports image prompts gets an enabled attach control', `${attach}?.disabled === false && ${attach}.dataset.reason === undefined`)
   await page.pasteImage(MESSAGE, { type: 'image/png', base64: BLUE() })
-  await gate(step, 'a pasted image is attached', `document.querySelectorAll(${JSON.stringify(READY)}).length === 1`)
+  await gate(step, 'a pasted image is attached', READY_COUNT(1))
   await shot('enabled')
 
   await page.goto(mockUrl(base, '&theme=light', '#/new'))
-  await page.waitForSelector('[data-testid="new-session"]')
-  await page.click('[data-testid="agent-picker"]')
-  await page.click('[data-testid="agent-option-claude"]')
+  await pickWelcomeAgent(page, { agent: 'claude' })
   await gate(step, 'the welcome screen enables attach for an agent that reports image prompts', `${attach}?.disabled === false`)
   await page.click('[data-testid="agent-picker"]')
   await page.click('[data-testid="agent-option-codex"]')
