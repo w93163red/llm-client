@@ -37,7 +37,7 @@ echo "frame after the double click: $W1 x $H1" | tee -a "$VERIFY_EVID/drive.log"
 check "bridge: the zoomed frame has settled" wait_until 15 frame_settled
 poke gesture
 check "bridge: a second double click is delivered too" wait_until 10 at_least wails_message_count wails:drag:doubleclick $((DBL0 + 2))
-echo "frame after the second double click: $(main_frame) (AppKit does not zoom this window back here, with a native title bar too; not asserted)" | tee -a "$VERIFY_EVID/drive.log"
+echo "frame after the second double click: $(main_frame)" | tee -a "$VERIFY_EVID/drive.log"
 
 # Wails ignores a drag in full screen, so a press without a native mouse event starts nothing.
 poke fullscreen
@@ -61,7 +61,6 @@ cp "$DATA/shell.log" "$VERIFY_EVID/shell.log"
 quit_app
 stop_app
 
-# Node answers late, so the window shows the Starting page when full screen begins; the app page that replaces it must learn the state.
 start_app late --env MISHU_VERIFY_HOOKS=1 --env MISHU_NODE="$SKILL_DIR/scripts/slow-node.sh" --env MISHU_VERIFY_REAL_NODE="$REAL_NODE" --env MISHU_VERIFY_NODE_DELAY=6
 check "bridge, late page: the main window is on screen" wait_until 20 main_window
 poke fullscreen

@@ -100,7 +100,6 @@ main_window() { winlist "$APP_PID" | awk '$2 == 0 && $3 >= 480 && $4 >= 360 { fo
 
 main_frame() { winlist "$APP_PID" | awk '$2 == 0 && $3 >= 480 && $4 >= 360 { print $3, $4; exit }'; }
 
-# The window has settled when it is on screen and two samples half a second apart give the same frame.
 frame_settled() {
   local first second
   first=$(main_frame)
@@ -110,20 +109,17 @@ frame_settled() {
   [ "$first" = "$second" ]
 }
 
-# The page announces itself to the shell through the bridge, so the shell log says when a real page, not the "Starting" page, runs.
 last_report() {
   grep 'msg="page report"' "$DATA/shell.log" | tail -1 | sed -E 's/.*message="mishu-verify:(.*)"$/\1/; s/\\"/"/g'
 }
 
 report_count() { grep -c 'msg="page report"' "$DATA/shell.log"; }
 
-# Hands the app a verify command (it only listens under MISHU_VERIFY_HOOKS=1): the command goes in a file, SIGWINCH tells the app to read it.
 poke() {
   echo "$1" >"$DATA/verify-command"
   kill -WINCH "$APP_PID"
 }
 
-# Asks the page for a fresh report and waits until one is logged after the request.
 ask_report() {
   local before
   before=$(report_count)
@@ -133,15 +129,13 @@ ask_report() {
 
 report_field() { last_report | jq -r ".$1"; }
 
-# Wails logs each message it handles at debug level on stderr, which the app only turns on under MISHU_VERIFY_HOOKS.
+# Wails logs each message it handles at debug level, which the app turns on only under MISHU_VERIFY_HOOKS.
 wails_message_count() { grep -c "DBG handleWindowMessage: Processing wails message message=$1\$" "$VERIFY_EVID/$APP_LABEL.stderr"; }
 
 page_loads() { grep -c "msg=\"page loaded\" $1\$" "$DATA/shell.log"; }
 
-# wait_until runs a command again and again, so a count to compare must be read inside it: at_least <counter> <arg> <n>.
 at_least() { [ "$("$1" "$2")" -ge "$3" ]; }
 
-# True once the app page, not the Starting page, has been requested after Node answered and a page load finished after that request.
 app_page_loaded_closed() {
   awk '
     /msg="server ready"/ { ready = 1 }

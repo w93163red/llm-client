@@ -48,7 +48,7 @@ export function installTitlebar(win: ShellGlobal = window): () => void {
     event.preventDefault()
     bridge.postMessage('wails:drag:doubleclick')
   }, { capture: true, signal })
-  // Wails holds back the shell's ExecJS until the page says its runtime is ready, and the shell answers each load with the window state.
+  // Wails queues the shell's ExecJS until the page posts this; our page is served by the proxy, so Wails' own runtime never posts it.
   bridge.postMessage('wails:runtime:ready')
 
   return () => {

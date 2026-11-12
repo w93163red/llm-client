@@ -49,8 +49,6 @@ cp "$DATA/shell.log" "$VERIFY_EVID/shell.log" 2>/dev/null || true
 
 stop_app
 
-# A real user can close the window while the first page is still the "Starting Mishu" page, which reloads itself every second until Node answers.
-# Node is held back here so the close always lands before it does, and a later page load must not show the window again.
 REAL_NODE=$(command -v node)
 start_app early --env MISHU_NODE="$SKILL_DIR/scripts/slow-node.sh" --env MISHU_VERIFY_REAL_NODE="$REAL_NODE" --env MISHU_VERIFY_NODE_DELAY=4
 check "hide-on-close, early: the first page loaded and the window is shown" wait_until 20 at_least page_loads shown=true 1

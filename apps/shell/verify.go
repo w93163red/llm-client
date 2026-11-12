@@ -16,8 +16,6 @@ const verifyCommandFile = "verify-command"
 
 const verifyReportPrefix = "mishu-verify:"
 
-// The page runs these inside the real WebKit view. Both answer through the same bridge the titlebar uses, so a report
-// at all means the bridge exists.
 const (
 	verifyReportScript = `(function () {
   var ext = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.external;
@@ -48,9 +46,7 @@ const (
 
 func verifyHooksOn(env func(string) string) bool { return env(verifyHooksEnv) == "1" }
 
-// watchVerifySignals are the local triggers a verify script uses in place of mouse and keyboard input, which need an
-// Accessibility grant. SIGUSR1 and SIGUSR2 always work, as they match Cmd+Q and the red button. SIGWINCH exists only
-// when MISHU_VERIFY_HOOKS=1 is in the environment of the app, and runs the command named in the poke file.
+// Verify scripts use these signals in place of mouse and keyboard input, which need an Accessibility grant.
 func watchVerifySignals(quit, closeWindow, poke func()) {
 	routes := map[os.Signal]func(){syscall.SIGUSR1: quit, syscall.SIGUSR2: closeWindow}
 	if poke != nil {
@@ -65,8 +61,7 @@ func watchVerifySignals(quit, closeWindow, poke func()) {
 	}
 }
 
-// pokeFromFile runs the verify command that a script wrote to path before it sent the signal. A signal carries no
-// argument, and one file keeps the number of signals the app listens for at one.
+// A signal carries no argument, so the script writes the command to path before it sends the signal.
 func pokeFromFile(path string, commands map[string]func()) func() {
 	return func() {
 		raw, err := os.ReadFile(path)
@@ -79,8 +74,7 @@ func pokeFromFile(path string, commands map[string]func()) func() {
 	}
 }
 
-// gestureScript is the double click that zooms the window. In full screen it is the press and move that start a drag,
-// because Wails ignores a drag there and so a synthetic press, which carries no native mouse event, starts nothing.
+// A synthetic press carries no native mouse event, so the drag gesture is sent only in full screen, where Wails ignores a drag.
 func gestureScript(fullscreen bool) string {
 	if fullscreen {
 		return verifyDragScript

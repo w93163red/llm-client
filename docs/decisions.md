@@ -1086,7 +1086,7 @@ Branch `shell-window-2`, cut from main at dca6b72. The user's requirement stands
 | # | Check | How it proves it |
 |---|---|---|
 | SV1 | `drive.sh bridge` (verify-mishu-shell) | Real `Mishu.app` with the hooks on. The page's report says `bridge: function`, `shell: macos`, origin `http://127.0.0.1:<proxy port>/`, sidebar padding 22 px. The double click is logged by Wails as `wails:drag:doubleclick` and the CoreGraphics frame goes from 1279 x 819 to 2786 x 1097. In full screen the report says `fullscreen: true`, padding 10 px, and Wails logs `wails:drag`. After a page reload in full screen the new page reports the same, and so does an app page that replaces the Starting page of a slow Node. Leaving full screen restores 22 px. |
-| SV2 | `drive.sh hide-on-close` | 14 checks as before plus the early-close run (10 more). |
+| SV2 | `drive.sh hide-on-close` | 16 checks as before plus 8 (the frame wait and the early-close run). |
 | SV3 | `drive.ts titlebar` (verify-mishu-web) | The same paddings in headless Chrome by dispatching `mishu:window`. |
 
 ### Log
