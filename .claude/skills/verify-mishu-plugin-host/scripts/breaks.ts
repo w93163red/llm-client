@@ -53,7 +53,7 @@ const BREAKS: readonly Break[] = [
   { name: 'the skill-review topic is not on the app stream', file: SERVER, from: "        'skill-review': skillReviewTopic,\n", to: '', scenario: 'manager-skill-frames' },
   { name: 'the skill library is not watched', file: SKILL_TOPIC, from: 'this.#watcher = watch(library, { recursive: true }, () => {', to: 'this.#watcher = watch(library, { recursive: true }, () => {\n        return', scenario: 'manager-skill-frames' },
   { name: 'turning the plugin off or on does not refresh the frame', file: SKILL_TOPIC, from: 'manager.subscribe(() => { void this.poke() })', to: 'manager.subscribe(() => undefined)', scenario: 'manager-skill-frames' },
-  { name: 'an auto-update change does not refresh the frame', file: SERVER, from: "autoUpdate)\n    void skillReviewTopic.poke()", to: 'autoUpdate)', scenario: 'manager-skill-frames' },
+  { name: 'an auto-update change does not refresh the frame', file: SERVER, from: "autoUpdate)\n    await skillReviewTopic.poke()", to: 'autoUpdate)', scenario: 'manager-skill-frames' },
 ]
 
 const root = resolve(import.meta.dirname, '../../../..')
