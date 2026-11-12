@@ -101,7 +101,6 @@ async function firstRequestOf(variant: Variant, index: number, tokenizer: Tokeni
     const work = join(dir, 'work')
     mkdirSync(work, { recursive: true })
     const session = (await call('POST', '/api/sessions', { agent: 'codex', cwd: work })) as { id: string }
-    await new Promise((done) => setTimeout(done, 3000))
     await call('POST', `/api/sessions/${session.id}/prompt`, { text: 'test' })
     for (let attempt = 0; attempt < 300 && bodies.length === 0; attempt++) await new Promise((done) => setTimeout(done, 100))
   } finally {
