@@ -1,4 +1,4 @@
-import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { appendFile, chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -202,23 +202,40 @@ describe('SessionStore', () => {
       expect(shape(reopened)).toEqual(shape(store))
     })
 
-    it('leaves the file alone when the backup cannot be made', async () => {
+    it('leaves the file alone and reports the session as skipped when the backup cannot be made', async () => {
       const lines = await writeThree()
       const damaged = `${lines[0] ?? ''}\nbad\n${lines[2] ?? ''}\n`
       await writeFile(eventsPath(), damaged)
       const problems: string[] = []
-      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-11T00:00:00.000Z') })
+      await chmod(join(dir, 'sessions'), 0o555)
       try {
-        await writeFile(`${eventsPath()}.corrupt-20261111T000000000Z`, 'taken')
         const store = await SessionStore.open({ dir, onProblem: (m) => problems.push(m) })
         expect(store.get('a')).toBeUndefined()
       } finally {
-        vi.useRealTimers()
+        await chmod(join(dir, 'sessions'), 0o755)
       }
 
       expect(await readFile(eventsPath(), 'utf8')).toBe(damaged)
       expect(problems).toHaveLength(1)
-      expect(problems[0]).toMatch(/^skipped .*a\.json: EEXIST/)
+      expect(problems[0]).toMatch(/^skipped .*a\.json: EACCES/)
+    })
+
+    it('keeps both originals when two repairs happen in the same millisecond', async () => {
+      const lines = await writeThree()
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-11T00:00:00.000Z') })
+      try {
+        await writeFile(eventsPath(), `${lines[0] ?? ''}\nfirst bad\n${lines[2] ?? ''}\n`)
+        await SessionStore.open({ dir, onProblem: () => undefined })
+        await writeFile(eventsPath(), `${lines[0] ?? ''}\nsecond bad\n${lines[2] ?? ''}\n`)
+        const store = await SessionStore.open({ dir, onProblem: () => undefined })
+        expect(shape(store)).toEqual(['1:one', '2:error@2026-11-10T22:42:00.000Z', '3:three'])
+      } finally {
+        vi.useRealTimers()
+      }
+
+      const names = await backups()
+      expect(names).toEqual(['a.events.jsonl.corrupt-20261111T000000000Z', 'a.events.jsonl.corrupt-20261111T000000000Z-2'])
+      expect(await readFile(join(dir, 'sessions', names[1] ?? ''), 'utf8')).toContain('second bad')
     })
   })
 

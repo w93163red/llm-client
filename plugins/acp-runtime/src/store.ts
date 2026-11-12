@@ -52,6 +52,19 @@ function damagedLineMarker(seq: number, ts: string, line: number, backup: string
   })
 }
 
+async function saveCopy(path: string): Promise<string> {
+  const stamp = new Date().toISOString().replace(/[-:.]/g, '')
+  for (let attempt = 1; ; attempt++) {
+    const backup = `${path}.corrupt-${stamp}${attempt === 1 ? '' : `-${String(attempt)}`}`
+    try {
+      await copyFile(path, backup, constants.COPYFILE_EXCL)
+      return backup
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error
+    }
+  }
+}
+
 // A damaged line is replaced in place by a marker that takes its seq, so no seq a client may hold moves and
 // the log stays gap-free. The copy comes first: a failed copy leaves the file as it was.
 async function recoverEvents(path: string, createdAt: string): Promise<Recovered> {
@@ -63,28 +76,25 @@ async function recoverEvents(path: string, createdAt: string): Promise<Recovered
     throw error
   }
   const end = bytes.lastIndexOf('\n') + 1
-  const backup = `${path}.corrupt-${new Date().toISOString().replace(/[-:.]/g, '')}`
-  const events: TranscriptEvent[] = []
-  const kept: string[] = []
-  const damaged: number[] = []
-  for (const [index, line] of bytes.toString('utf8', 0, end).split('\n').entries()) {
-    if (line === '') continue
-    const event = parseEventLine(line)
-    if (event) {
-      events.push(event)
-      kept.push(line)
-      continue
-    }
-    damaged.push(index + 1)
-    const marker = damagedLineMarker((events.at(-1)?.seq ?? 0) + 1, events.at(-1)?.ts ?? createdAt, index + 1, backup)
-    events.push(marker)
-    kept.push(JSON.stringify(marker))
-  }
+  const rows = bytes
+    .toString('utf8', 0, end)
+    .split('\n')
+    .map((line, index) => ({ line, number: index + 1 }))
+    .filter((row) => row.line !== '')
+    .map((row) => ({ ...row, event: parseEventLine(row.line) }))
+  const damaged = rows.filter((row) => row.event === undefined).map((row) => row.number)
   if (damaged.length === 0) {
     if (end < bytes.length) await truncate(path, end)
-    return { events }
+    return { events: rows.flatMap((row) => (row.event ? [row.event] : [])) }
   }
-  await copyFile(path, backup, constants.COPYFILE_EXCL)
+  const backup = await saveCopy(path)
+  const events: TranscriptEvent[] = []
+  const kept: string[] = []
+  for (const row of rows) {
+    const event = row.event ?? damagedLineMarker((events.at(-1)?.seq ?? 0) + 1, events.at(-1)?.ts ?? createdAt, row.number, backup)
+    events.push(event)
+    kept.push(row.event ? row.line : JSON.stringify(event))
+  }
   await writeFile(`${path}.tmp`, kept.map((line) => `${line}\n`).join(''))
   await rename(`${path}.tmp`, path)
   return { events, repair: { lines: damaged, backup } }
