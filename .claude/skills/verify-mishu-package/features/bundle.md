@@ -1,0 +1,26 @@
+# Bundle
+
+A recipient opens Mishu.app from the DMG and it runs with nothing else installed: the app starts its own Node, serves its own web UI, and keeps every file it writes under the user's Library.
+
+## Sub-features
+
+- `bundled-node` the server process is `Contents/Resources/runtime/node/bin/node` running `Contents/Resources/server/main.mjs`.
+- `web-ui` the front door serves the web build from `Contents/Resources/web`.
+- `data-dir` the data dir is `~/Library/Application Support/app.mishu.shell`, the npm cache `~/Library/Caches/app.mishu.shell`, and nothing is created at `~/.mishu`.
+- `relocatable` the same app works after it is moved to another path, with a space in it.
+- `no-repo-path` no file in the bundle contains the path of the checkout it was built from.
+
+## How to get to it (user POV)
+
+- Drag Mishu.app out of the DMG, open it. The window shows the welcome screen. Move it to another folder and open it again.
+
+## Driving it with the scripts
+
+- `$S/drive.sh serve`, `data`, `repo-paths` and `relocate` after `launch.sh`.
+- `$S/package.sh break relocate|datadir|repo-path` shows the `relocate`, `data` and `repo-paths` scenarios go red when the build writes absolute paths into shell.json, the data dir is elsewhere, or a repo path is in the bundle.
+
+## Gotchas
+
+- The scratch HOME means the real HOME never gets a `Mishu` folder from this run.
+- The server log line `data in <dir>` is the app's own statement of its data dir; the check compares it to the expected path.
+- The dev app from `npm run build:shell` is a different bundle: its `shell.json` has absolute repo paths, no `packaged` flag, and its data dir stays `~/.mishu`.

@@ -139,3 +139,49 @@ describe('NewSession', () => {
     expect(send.disabled).toBe(false)
   })
 })
+
+describe('installing an agent from the picker', () => {
+  const managed = (install: unknown) =>
+    AgentInfo.parse({ id: 'codex', command: 'node', args: [], envDropPatterns: [], strictMode: { via: 'session-mode', modeId: 'read-only' }, installed: false, install })
+  const claude = agent('claude', true)
+
+  it('starts the install when the missing agent is clicked, shows npm progress, and selects the agent once it is installed', async () => {
+    let current: AgentInfo[] = [claude, managed({ state: 'missing' })]
+    const installAgent = vi.fn<Api['installAgent']>(() => {
+      current = [claude, managed({ state: 'installing', progress: 'Installing codex-acp: npm http fetch GET 200' })]
+      return Promise.resolve(current)
+    })
+    render(<NewSession api={stubApi({ listAgents: () => Promise.resolve(current), installAgent })} sessions={[]} onCreated={() => undefined} />)
+
+    fireEvent.click(await screen.findByTestId('agent-picker'))
+    expect(screen.getByTestId('agent-option-codex').textContent).toContain('Click to install it')
+    fireEvent.click(screen.getByTestId('agent-option-codex'))
+
+    expect(installAgent).toHaveBeenCalledExactlyOnceWith('codex')
+    await waitFor(() => { expect(screen.getByTestId('agent-option-codex').textContent).toContain('npm http fetch GET 200') })
+    expect(screen.getByTestId('agent-option-codex').textContent).toContain('Installing')
+
+    current = [claude, AgentInfo.parse({ ...managed({ state: 'ready' }), installed: true })]
+    await waitFor(() => { expect(screen.getByTestId('agent-option-codex').getAttribute('aria-checked')).toBe('true') }, { timeout: 3000 })
+  })
+
+  it('shows the failure text in an alert and lets the user retry', async () => {
+    const installAgent = vi.fn<Api['installAgent']>(() => Promise.resolve([claude, managed({ state: 'installing', progress: 'again' })]))
+    render(<NewSession api={stubApi({ listAgents: () => Promise.resolve([claude, managed({ state: 'failed', error: 'npm error 404 Not Found' })]), installAgent })} sessions={[]} onCreated={() => undefined} />)
+
+    fireEvent.click(await screen.findByTestId('agent-picker'))
+    const option = screen.getByTestId('agent-option-codex')
+    expect(option.textContent).toContain('Install failed')
+    expect(option.querySelector('[role=alert]')?.textContent).toBe('Install failed. npm error 404 Not Found')
+    fireEvent.click(option)
+    expect(installAgent).toHaveBeenCalledExactlyOnceWith('codex')
+  })
+
+  it('shows the server refusal when the install cannot start', async () => {
+    const installAgent = vi.fn<Api['installAgent']>(() => Promise.reject(new Error('codex is not installed by Mishu')))
+    render(<NewSession api={stubApi({ listAgents: () => Promise.resolve([claude, managed({ state: 'missing' })]), installAgent })} sessions={[]} onCreated={() => undefined} />)
+    fireEvent.click(await screen.findByTestId('agent-picker'))
+    fireEvent.click(screen.getByTestId('agent-option-codex'))
+    await screen.findByText('codex is not installed by Mishu')
+  })
+})

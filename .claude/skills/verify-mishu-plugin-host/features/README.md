@@ -11,7 +11,7 @@ This directory is the maintained source for verifying the Mishu plugin host. Rea
 
 ## Driving conventions
 
-- Drive through the `inspect` command only. The helpers call `node packages/plugin-host/src/cli.ts` with absolute folder paths.
+- Drive the host through the `inspect` command only. The helpers call `node packages/plugin-host/src/cli.ts` with absolute folder paths. Drive the plugin manager through the real server's HTTP routes only (`scripts/manager.ts`), never through `PluginManager` from a script.
 - Treat every flag as literal. `--safe-mode`, `--caps <file>` and `--apply-timeout-ms <n>` change the host, not the report format.
 - Read the report as JSON. The fields are `hostApi`, `safeMode`, `plugins[]`, `startOrder` and `slots`.
 - A folder keeps its position in `plugins[]`, in the order you listed it.
@@ -31,3 +31,4 @@ This directory is the maintained source for verifying the Mishu plugin host. Rea
 - [Trial rollback](./trial-rollback.md) covers a throwing, a hanging and a schema-invalid plugin, and the survivors.
 - [Safe mode](./safe-mode.md) covers the essential-only boot and its contrast with a normal boot.
 - [Host API gate](./host-api-gate.md) covers `host-too-old`, `host-api-unsupported` and a compatible plugin.
+- [Plugin manager](./manager.md) covers enable and disable of a non-core plugin, the 409 for a provider with active dependents and the cascade, adding a local folder, uninstalling it with the folder kept, a plugin that fails at start and its retry, choices that survive a server restart, an unreadable `plugins.json`, and the loopback guard.

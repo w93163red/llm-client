@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { Page } from './cdp.ts'
 
 export interface RunInfo {
+  repo: string
   mode: 'mock' | 'real' | 'built'
   workspace: string
   data: string

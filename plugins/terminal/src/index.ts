@@ -13,6 +13,7 @@ export interface TerminalPluginOptions {
 
 export function terminals({ env = process.env }: TerminalPluginOptions = {}): BuiltinPlugin {
   return {
+    description: 'Gives each session a terminal panel with its own shell.',
     inject: [SessionsService],
     provides: [TerminalsService],
     apply(ctx) {

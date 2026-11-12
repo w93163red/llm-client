@@ -39,6 +39,14 @@ describe('http api', () => {
     expect(fetchStub.mock.calls[0]?.[1]?.body).toBe('{"requestId":"perm-1","kind":"allow_once"}')
   })
 
+  it('posts the install request for the agent and returns the refreshed list', async () => {
+    const info = { id: 'codex', command: 'node', args: [], envDropPatterns: [], strictMode: { via: 'agent-config' }, installed: false, install: { state: 'installing', progress: 'x' } }
+    const fetchStub = stubFetch({ agents: [info] })
+    expect(await createHttpApi().installAgent('codex')).toEqual([info])
+    expect(fetchStub.mock.calls[0]?.[0]).toBe('/api/agents/codex/install')
+    expect(fetchStub.mock.calls[0]?.[1]?.method).toBe('POST')
+  })
+
   it('rejects when the server answers with an error status', async () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('', { status: 500 }))))
     await expect(createHttpApi().cancel('s1')).rejects.toThrow('POST /api/sessions/s1/cancel failed with 500')

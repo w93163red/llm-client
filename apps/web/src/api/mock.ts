@@ -5,6 +5,7 @@ import { attachmentUrl } from './attachment-url.ts'
 import { ApiRequestError } from './client.ts'
 import type { Api, EventStreamHandlers } from './client.ts'
 import { MOCK_DELEGATIONS, MOCK_MESSAGES, seedScenario } from './mock-scenario.ts'
+import { createMockPlugins } from './mock-plugins.ts'
 import { createMockSkillReview } from './mock-skill-review.ts'
 import { createMockTerminals } from './mock-terminal.ts'
 import type { NewEvent, ScriptControls, SessionSeed } from './mock-scenario.ts'
@@ -234,6 +235,7 @@ export function createMockApi(clock: MockClock = realClock): Api {
 
   return {
     listAgents: () => Promise.resolve(AGENTS),
+    installAgent: () => Promise.reject(new Error('The demo server has nothing to install.')),
     listSessions: () => Promise.resolve([...sessions.values()].map(summarize)),
     createSession(request: CreateSessionRequest) {
       const now = iso(clock.now())
@@ -300,6 +302,7 @@ export function createMockApi(clock: MockClock = realClock): Api {
     search: (query) => Promise.resolve({ indexing: false, groups: search(query) }),
     skillReview: createMockSkillReview(clock.now()),
     terminals: createMockTerminals(),
+    plugins: createMockPlugins(),
     openEvents(id, handlers) {
       const m = get(id)
       let open = true

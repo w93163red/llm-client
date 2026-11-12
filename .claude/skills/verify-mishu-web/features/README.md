@@ -45,4 +45,5 @@ Each feature file starts with an H1 and one paragraph. It then uses exactly four
 - [Delete a session](./delete-session.md) covers the delete control on session rows and in the header, the confirm dialog, the disabled reason while a session runs, the server refusal, and where the UI goes afterwards.
 - [Terminal](./terminal.md) covers the rail's Terminal button: a shell in the session folder, typing, resize, reload replay, closing a tab, and the display terminal drawn in a tool card, against the real server.
 - [Theme](./theme.md) covers light, dark, system and persistence.
+- [Plugins page](./plugins.md) covers the rail Plugins button, the list with state, services and Core marks, the on and off switches, the dependents dialog, adding and uninstalling a local folder, a plugin that fails at start and Retry, and choices kept across a server restart.
 - [Titlebar](./titlebar.md) covers the shell flag, the drag regions, the traffic light padding, drag and zoom messages, and that a plain browser is unchanged.

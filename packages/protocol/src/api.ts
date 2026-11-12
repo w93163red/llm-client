@@ -6,7 +6,15 @@ import { PermissionOptionKind } from './transcript.ts'
 export const LiveStatus = z.enum(['idle', 'running', 'needs-permission', 'failed', 'closed'])
 export type LiveStatus = z.infer<typeof LiveStatus>
 
-export const AgentInfo = AgentRegistryEntry.extend({ installed: z.boolean() })
+export const AgentInstall = z.discriminatedUnion('state', [
+  z.object({ state: z.literal('missing') }),
+  z.object({ state: z.literal('installing'), progress: z.string() }),
+  z.object({ state: z.literal('failed'), error: z.string() }),
+  z.object({ state: z.literal('ready') }),
+])
+export type AgentInstall = z.infer<typeof AgentInstall>
+
+export const AgentInfo = AgentRegistryEntry.extend({ installed: z.boolean(), install: AgentInstall.optional() })
 export type AgentInfo = z.infer<typeof AgentInfo>
 
 export const AgentsResponse = z.object({ agents: z.array(AgentInfo) })
@@ -54,7 +62,7 @@ export type SlotResponse = z.infer<typeof SlotResponse>
 export const ApiErrorCode = z.enum(['bad-request', 'not-found', 'conflict', 'agent-unavailable', 'forbidden', 'internal'])
 export type ApiErrorCode = z.infer<typeof ApiErrorCode>
 
-export const ApiError = z.object({ error: z.object({ code: ApiErrorCode, message: z.string() }) })
+export const ApiError = z.object({ error: z.object({ code: ApiErrorCode, message: z.string(), dependents: z.array(z.string()).optional() }) })
 export type ApiError = z.infer<typeof ApiError>
 
 export const ResetFrame = z.object({ reason: z.enum(['stale-epoch', 'malformed', 'out-of-range']) })

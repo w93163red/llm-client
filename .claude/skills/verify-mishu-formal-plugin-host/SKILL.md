@@ -5,7 +5,7 @@ description: Property-check Mishu's plugin host (packages/plugin-host) over ever
 
 # Formal check of the Mishu plugin host
 
-The plugin host promises a plugin author and the app server that one plugin's failure stays its own. The unit tests in `packages/plugin-host/test` check the cases someone wrote. This check generates plugin sets (up to 5 plugins, 3 services, random `provides`/`inject`, random apply scripts that provide, use, contribute, set up effects, yield a microtask, throw or hang) and asserts the promises below on every one, against the real `PluginHost`.
+The plugin host promises a plugin author and the app server that one plugin's failure stays its own, and, since the plugin manager, that a user's enable, disable, retry and remove always end in a state the host can stand behind. The unit tests in `packages/plugin-host/test` check the cases someone wrote. This check generates plugin sets (up to 5 plugins, 3 services, random `provides`/`inject`, random apply scripts that provide, use, contribute, set up effects, yield a microtask, throw or hang) and asserts the promises below on every one, against the real `PluginHost`. A second family adds a random sequence of up to 8 operations (`enable`, `disable`, `retry`, `remove`, and `cycle`, which is a cascading disable then enable) on the same kind of plugin set. The model is fast-check over the real host, not TLA+.
 
 The companion skill `verify-mishu-plugin-host` drives the `inspect` command by hand. This skill is the exhaustive-by-generation check.
 
@@ -15,10 +15,10 @@ The companion skill `verify-mishu-plugin-host` drives the `inspect` command by h
 npm run verify:formal:plugin-host
 ```
 
-- About 50 s. 400 plugin sets per boot property and 8000 grant pairs per grant property.
+- About 70 s. 400 plugin sets per boot property, 200 plugin sets with operation sequences per operation property, and 8000 grant pairs per grant property.
 - `MISHU_FORMAL_RUNS=1500 npm run verify:formal:plugin-host` searches harder (about 3 min). Use it after a change to `#nextToStart`, `#start`, `#fail` or `dispose`.
 - One property: `npx vitest run --config packages/plugin-host/test/formal/vitest.config.ts -t 'rollback:'`.
-- Expected: `11 passed`, no expected fail. `shutdown:`, `effects:`, `containment:` and `exactness:` pin their old counterexample as the first fast-check example.
+- Expected: `17 passed`, no expected fail. `shutdown:`, `effects:`, `containment:` and `exactness:` pin their old counterexample as the first fast-check example.
 
 ## What each property says
 
@@ -36,6 +36,19 @@ Boot properties (`packages/plugin-host/test/formal/boot.formal.ts`), checked aft
 | `shutdown:` | `dispose()` returns, whatever a plugin's apply does. | Server `close()` hangs. |
 | `effects:` | A plugin that is not active has no live effect, at boot, after settling and after dispose. | A timed-out plugin's timers and watchers keep running. |
 
+Operation properties (`manage.formal.ts`, runner in `ops.ts`). Each plugin has a list of attempts (`return`, `throw` or `hang`), so a retry can end differently from the first start. Every status change is recorded with the states and live fibers of all plugins, and every operation records the plugins before, after its first call and after it. The expected outcome is worked out in the test from the declared services and the states, never asked of the host:
+
+| Test | Promise | Harm when broken |
+|---|---|---|
+| `dependency:` | At every status change, no plugin is active while a service it injects has no active provider. Covers a provider that stops before its dependents, and a dependent three levels down. | A plugin runs on a stopped service. |
+| `fibers:` | A plugin has at most one live fiber, exactly one when active and none otherwise, and an attempt that was retired (a hung apply that wakes after a retry) is refused by the host gate. | A retry leaves two fibers for one plugin, and the old one writes into the new run. |
+| `outcome:` | An operation is accepted exactly when the state allows it (enable only `disabled(user)`, retry only `failed`, disable and remove not for an essential plugin and not for a provider with active dependents unless `cascade`), a refusal changes nothing, and a `has-dependents` refusal names exactly the plugins that would stop. | A toggle that should be refused goes through, or a refusal half-applies. |
+| `settle:` | Disable then enable ends running or failed. After every operation no plugin is left `starting`, `stopping` or `installed`, a disable ends `disabled`, a remove ends absent, and the dependents of a cascade end `failed`. | A plugin is stuck and the user cannot toggle it. |
+| `quarantine:` | An operation changes only its own plugin and the dependents it stops. | One toggle takes unrelated plugins down. |
+| `drain:` | `boot` and every operation return, however many applies hang, and `dispose` returns after them. | A hung plugin blocks the queue and the manager. |
+
+Pinned counterexamples (`THREE_DEEP_CHAIN`, `LATE_CALL_AFTER_RETRY`, `UNRELATED_PAIR`, `ESSENTIAL_DISABLED`) run first in the properties they guard, so the breaks below do not depend on the random search. A late call through the cordis context is refused by cordis itself once its fiber is disposed, so the retired-attempt check is proven through `ctx.use`, which only the host gate guards.
+
 Grant properties (`grants.formal.ts`), over random `Grants` and caps:
 
 | Test | Promise |
@@ -45,7 +58,7 @@ Grant properties (`grants.formal.ts`), over random `Grants` and caps:
 
 ## History
 
-The first run found four defects: a `dispose()` that hung on a hung consumer, the effects of a timed-out plugin staying set up, `startOrder` waiting for the last declarer only, and duplicate write caps where the first won. All four are fixed in fix-plugin-host-findings (`docs/decisions.md`, D-FX1 to D-FX6). Each has a unit test in `packages/plugin-host/test` and a break in `breaks.ts` that turns its property red.
+The plugin-manager workstream added the operations family and the ten breaks that guard it; evidence of the 27 of 27 run is in `.work/verify-evidence/formal-plugin-host/20261111-plugin-manager/breaks.txt`. The first run of the boot family found four defects: a `dispose()` that hung on a hung consumer, the effects of a timed-out plugin staying set up, `startOrder` waiting for the last declarer only, and duplicate write caps where the first won. All four are fixed in fix-plugin-host-findings (`docs/decisions.md`, D-FX1 to D-FX6). Each has a unit test in `packages/plugin-host/test` and a break in `breaks.ts` that turns its property red.
 
 A property that a code change turns red is a bug until the counterexample shows otherwise: reproduce it by hand before touching the property.
 
@@ -66,16 +79,17 @@ Real bug or harness error:
 node .claude/skills/verify-mishu-formal-plugin-host/scripts/breaks.ts [word...]
 ```
 
-It applies one hand break at a time to the real source, runs the property that guards it, restores the file in `finally`, and prints `RED` (caught), `GREEN` (missed) or `MISSING` (the break text is gone, so the script needs updating). At the sync commit it prints `17 of 17 breaks caught`. A word filters breaks by name or property. Run `git status` afterwards. If the run was killed, `git diff` shows the one break left behind; `git checkout -- <file>` removes it.
+It applies one hand break at a time to the real source, runs the property that guards it, restores the file in `finally`, and prints `RED` (caught), `GREEN` (missed) or `MISSING` (the break text is gone, so the script needs updating). At the sync commit it prints `27 of 27 breaks caught`. It takes an exclusive lock (`.scratch/breaks.lock`), refuses to start when `git diff` shows changes in a file it breaks, restores the file on SIGINT and SIGTERM, and checks the diff again at the end, because two overlapping runs once left a break in `host.ts`. If it reports `another breaks run holds`, make sure no run is active and remove that directory. A word filters breaks by name or property. Run `git status` afterwards. If the run was killed, `git diff` shows the one break left behind; `git checkout -- <file>` removes it.
 
 ## Coverage record
 
-Sync commit: `8fd7f8b` (main, the fix-server-findings release). `packages/plugin-host/src` changed since the last sync only in comments, and at this commit `npm run verify:formal:plugin-host` passes 11 of 11 and `breaks.ts` catches 17 of 17. The properties describe this code:
+Sync commit: the plugin-manager merge (branch `plugin-manager`). `host.ts` and `lifecycle.ts` were rewritten for the operations, and at this commit `npm run verify:formal:plugin-host` passes 17 of 17 and `breaks.ts` catches 27 of 27. The properties describe this code:
 
 | File | Functions | Properties |
 |---|---|---|
-| `packages/plugin-host/src/host.ts` | `PluginHost.#run`, `PluginHost.#nextToStart`, `PluginHost.#start` (all three `settle` outcomes), `PluginHost.#contextFor` (`provide`, `use`, `contribute`, `effect`, `assertRunning`, the `teardowns` set), `PluginHost.#tearDown`, `PluginHost.#fail`, `PluginHost.#set`, `PluginHost.#missingServiceMessage`, `PluginHost.dispose`, `PluginHost.service`, `PluginHost.status`, `settle`, `declares` | order, containment, blame, rollback, isolation, teardown, shutdown, effects, gate |
-| `packages/plugin-host/src/lifecycle.ts` | `canTransition` | blame (an illegal transition throws out of `boot`) |
+| `packages/plugin-host/src/host.ts` | `PluginHost.#run`, `PluginHost.#admit`, `PluginHost.#userHold`, `PluginHost.#nextToStart`, `PluginHost.#start` (all three `settle` outcomes), `PluginHost.#contextFor` (`provide`, `use`, `contribute`, `effect`, `assertRunning`, the per-attempt `teardowns` set), `PluginHost.#retire`, `PluginHost.#fail`, `PluginHost.#set`, `PluginHost.#missingServiceMessage`, `PluginHost.dispose`, `PluginHost.service`, `PluginHost.status`, `settle`, `declares` | order, containment, blame, rollback, isolation, teardown, shutdown, effects, gate |
+| `packages/plugin-host/src/host.ts` | `PluginHost.enable`, `disable`, `retry`, `remove`, `add`, `#takeDown`, `#settleTarget`, `#failDependents`, `#stop`, `#bounded`, `#restart`, `#retryMissingServiceFailures`, `closureOfLostProviders`, `#serialize`, `liveFibers`, `subscribe` | dependency, fibers, outcome, settle, quarantine, drain |
+| `packages/plugin-host/src/lifecycle.ts` | `canTransition` | blame (an illegal transition throws out of `boot`), settle |
 | `packages/plugin-host/src/host-api.ts` | `checkHostApi` | blame |
 | `packages/plugin-host/src/slots.ts` | `SlotRegistry.add`, `list` | rollback, isolation, teardown |
 | `packages/plugin-host/src/services.ts` | `defineService`, `checkedService` | gate, order |
@@ -86,6 +100,8 @@ When any of these functions changes after the sync commit, rerun the check, reru
 
 ## Not covered
 
+- `manager.ts` and `folder.ts` (`plugins.json`, local folders, fresh imports) and the server routes: `verify-mishu-plugin-host` drives them through the real server (`manager-*` features), and the unit tests in `packages/plugin-host/test/manager.test.ts` and `apps/server/test/plugins.test.ts` pin their values.
+- `PluginHost.add` and the options `plugin` (a replacement definition on enable and retry), `disabled` and `configUnreadable`: unit tests only. A plugin whose own teardown hangs is bounded by the apply timeout in `#stop`, and is not generated.
 - `inspect.ts` and `cli.ts`: folder loading, `duplicate-name`, and how a folder becomes a `BuiltinPlugin`. A folder's entry may set `essential: true` itself and then loads in safe mode; that is the inspect convention (decision D21), and no third-party loader exists yet.
 - The manifest schema beyond grants (`PluginManifest` in `packages/protocol`).
 - Calls a still-active plugin makes after `dispose()` (for example from a timer). The generator only resumes plugins that are failed.

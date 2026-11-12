@@ -1,11 +1,11 @@
 ---
 name: verify-mishu-plugin-host
-description: Drive and prove Mishu's plugin host (packages/plugin-host) through its inspect command. Use after any change to the manifest parser, load order, slots, trial rollback, safe mode or host API gate, or when a plugin author asks why a plugin folder fails to load.
+description: Drive and prove Mishu's plugin host (packages/plugin-host) through its inspect command, and the plugin manager (enable, disable, retry, add a local folder, uninstall, dependents, saved choices) through the real server's /api/plugins routes. Use after any change to the manifest parser, load order, slots, trial rollback, safe mode, host API gate, packages/plugin-host/src/manager.ts or folder.ts, the plugin routes in apps/server, or when a plugin author asks why a plugin folder fails to load.
 ---
 
 # Verify the Mishu plugin host
 
-The plugin host is a library with no UI. Its users are a plugin author and the app server. The drive surface is the `inspect` command in `packages/plugin-host`. It parses plugin folders, boots a `PluginHost` with the ones that load, and prints a JSON report of per-plugin state, failure codes, start order and slot contributions.
+The plugin host is a library with no UI. Its users are a plugin author and the app server. The drive surface for the host is the `inspect` command in `packages/plugin-host`. The drive surface for the plugin manager is the real server's `/api/plugins` routes, with a throwaway data directory (`scripts/manager.ts`); read `features/manager.md` for it. It parses plugin folders, boots a `PluginHost` with the ones that load, and prints a JSON report of per-plugin state, failure codes, start order and slot contributions.
 
 Read `features/README.md` before driving. Each feature file is a recipe. A proof that skips a feature the map lists is incomplete.
 
@@ -55,7 +55,7 @@ Read-only. It checks jq, node 24 or newer, the CLI file, cordis 4.1.0, the `@mis
 .claude/skills/verify-mishu-plugin-host/bin/drive.sh <feature>   # or: all
 ```
 
-Features: `manifest-validation`, `load-order-services`, `slot-contributions`, `trial-rollback`, `safe-mode`, `host-api-gate`. `drive.sh` runs the inspect command against fixture folders in `packages/plugin-host/test/fixtures/` (shared with the vitest suite) and asserts on the real JSON report with jq. It prints `PASS` or `FAIL` per assertion and exits 1 if any failed. To drive by hand, copy the command line from `<RUN_DIR>/<feature>/<scenario>/command.txt`.
+Features: `manifest-validation`, `load-order-services`, `slot-contributions`, `trial-rollback`, `safe-mode`, `host-api-gate`, and the manager features `manager-toggle`, `manager-dependents`, `manager-local`, `manager-failing`, `manager-restart`, `manager-guard`. The six manager features run `scripts/manager.ts`: it starts `apps/server/src/main.ts` with the fake agent on a free port and a fresh data directory under the scratch folder, calls the routes with `fetch`, restarts the server where the feature needs it, and stops every server it started. The other features run against fixture folders in `packages/plugin-host/test/fixtures/` (shared with the vitest suite) and asserts on the real JSON report with jq. It prints `PASS` or `FAIL` per assertion and exits 1 if any failed. To drive by hand, copy the command line from `<RUN_DIR>/<feature>/<scenario>/command.txt`.
 
 To verify your own plugin folder, run the command on it and read the report against the feature files.
 
@@ -76,17 +76,26 @@ Proof standards:
 - Report a feature that was not driven as not driven. Do not substitute another feature.
 - Fixture folders carry real code the host runs. Do not point a drive at a folder you did not read.
 
+## Break each manager check once
+
+```
+RUN_DIR=$(bin/launch.sh) node .claude/skills/verify-mishu-plugin-host/scripts/breaks.ts [word...]
+```
+
+It applies one hand break at a time to the real server, host or manager source, runs the manager feature that guards it, restores the file in `finally` and prints `RED` (the feature failed), `GREEN` (missed) or `MISSING`. It holds `.scratch/manager-breaks.lock`, refuses to start on a dirty diff of the files it breaks, restores on SIGINT and SIGTERM, and checks the diff again at the end. Expect `9 of 9 breaks caught`. Then run `git status`.
+
 ## Cleanup
 
 ```
 .claude/skills/verify-mishu-plugin-host/bin/cleanup.sh
 ```
 
-Removes the scratch directory `launch.sh` created, after checking its name. It starts no process to kill. It never touches `$RUN_DIR`, so evidence survives. Run it after a failed drive too. After cleanup, confirm `$RUN_DIR/SUMMARY.md` still exists.
+Removes the scratch directory `launch.sh` created, after checking its name, and stops any server a manager feature left running (it reads `$RUN_DIR/manager-server-<pid>.pid` and checks the command line before it kills). It never touches `$RUN_DIR`, so evidence survives. Run it after a failed drive too. After cleanup, confirm `$RUN_DIR/SUMMARY.md` still exists.
 
 ## Helpers
 
 - `bin/launch.sh`, `bin/doctor.sh`, `bin/drive.sh`, `bin/evidence.sh`, `bin/cleanup.sh` are executable and shown above.
 - `bin/common.sh` is sourced by the others. Do not run it.
-- Fixtures: `packages/plugin-host/test/fixtures/plugins/<name>/` (host.js and package.json each) plus the older manifest fixtures `ok`, `bad-export`, `malformed-json`, `no-key`, `no-package-json`. Add a new scenario as a fixture folder, a `drive.sh` function and a feature file entry together.
+- `scripts/manager.ts` runs the manager features; `scripts/breaks.ts` breaks each one. Both are TypeScript under `scripts/`, so the repo typecheck and lint cover them.
+- Fixtures: `packages/plugin-host/test/fixtures/plugins/<name>/` (host.js and package.json each; `needs-fix` also has `host.fixed.js`, which a feature copies over `host.js` in a scratch copy) plus the older manifest fixtures `ok`, `bad-export`, `malformed-json`, `no-key`, `no-package-json`. Add a new scenario as a fixture folder, a `drive.sh` function and a feature file entry together.
 - The same fixtures back `packages/plugin-host/test/inspect.test.ts`. Run `npm test` after changing one.

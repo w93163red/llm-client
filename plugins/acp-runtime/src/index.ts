@@ -6,7 +6,7 @@ import { McpServerRegistry } from './mcp.ts'
 import { SessionService } from './sessions.ts'
 import { SessionStore } from './store.ts'
 
-export { AgentRegistry } from './agents.ts'
+export { AgentNotManagedError, AgentRegistry } from './agents.ts'
 export { AttachmentError, AttachmentStore } from './attachments.ts'
 export { McpServerRegistry } from './mcp.ts'
 export type { McpServerSource, McpSessionInfo } from './mcp.ts'
@@ -27,6 +27,7 @@ export interface AcpRuntimeOptions {
 export function acpRuntime({ dataDir, env = process.env }: AcpRuntimeOptions): BuiltinPlugin {
   return {
     essential: true,
+    description: 'Runs coding agents over ACP and keeps the sessions. Mishu cannot work without it.',
     provides: [AgentsService, SessionsService, McpServersService, AttachmentsService],
     async apply(ctx) {
       const agents = await AgentRegistry.open({ dataDir, env })
