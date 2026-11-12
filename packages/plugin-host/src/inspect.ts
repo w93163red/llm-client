@@ -2,6 +2,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { SLOTS } from '@mishu/protocol'
 import type { Grants, SlotName } from '@mishu/protocol'
+import { isEntry } from './folder.ts'
 import { PluginHost } from './host.ts'
 import type { BuiltinPlugin, PluginContext, PluginStatus } from './host.ts'
 import type { PluginState } from './lifecycle.ts'
@@ -47,10 +48,6 @@ interface Loaded {
 
 function rejected(dir: string, code: FolderErrorCode, message: string, extra: { name?: string; path?: string } = {}): InspectedPlugin {
   return { dir, ...(extra.name === undefined ? {} : { name: extra.name }), state: 'rejected', error: { code, message, ...(extra.path === undefined ? {} : { path: extra.path }) } }
-}
-
-function isEntry(value: unknown): value is { essential?: unknown; apply: BuiltinPlugin['apply'] } {
-  return typeof value === 'object' && value !== null && 'apply' in value && typeof value.apply === 'function'
 }
 
 async function loadFolder(dir: string, caps: Grants, startOrder: string[]): Promise<Loaded | InspectedPlugin> {

@@ -3,8 +3,9 @@ import { useCallback, useEffect, useState } from 'react'
 const PREFIX = '#/sessions/'
 const NEW_HASH = '#/new'
 const SETTINGS_HASH = '#/settings'
+const PLUGINS_HASH = '#/plugins'
 
-export type Route = { readonly kind: 'none' } | { readonly kind: 'new' } | { readonly kind: 'session'; readonly id: string }
+export type Route = { readonly kind: 'none' } | { readonly kind: 'new' } | { readonly kind: 'plugins' } | { readonly kind: 'session'; readonly id: string }
 
 export interface SettingsRoute {
   readonly page: string | null
@@ -13,6 +14,7 @@ export interface SettingsRoute {
 
 export function parseHash(hash: string): Route {
   if (hash === NEW_HASH) return { kind: 'new' }
+  if (hash === PLUGINS_HASH) return { kind: 'plugins' }
   if (!hash.startsWith(PREFIX)) return { kind: 'none' }
   const id = decodeURIComponent(hash.slice(PREFIX.length))
   return id === '' ? { kind: 'none' } : { kind: 'session', id }
@@ -34,6 +36,7 @@ export interface Navigation {
   readonly settings: SettingsRoute | null
   readonly select: (id: string) => void
   readonly startNew: () => void
+  readonly openPlugins: () => void
   readonly openSettings: () => void
   readonly closeSettings: () => void
 }
@@ -60,6 +63,9 @@ export function useRoute(): Navigation {
   const startNew = useCallback(() => {
     window.location.hash = NEW_HASH
   }, [])
+  const openPlugins = useCallback(() => {
+    window.location.hash = PLUGINS_HASH
+  }, [])
   const openSettings = useCallback(() => {
     window.location.hash = SETTINGS_HASH
   }, [])
@@ -67,5 +73,5 @@ export function useRoute(): Navigation {
   const closeSettings = useCallback(() => {
     window.location.hash = base
   }, [base])
-  return { route: parseHash(where.base), settings: parseSettingsHash(where.hash), select, startNew, openSettings, closeSettings }
+  return { route: parseHash(where.base), settings: parseSettingsHash(where.hash), select, startNew, openPlugins, openSettings, closeSettings }
 }
