@@ -23,7 +23,14 @@ async function readRecords(file: string): Promise<BootRecord[]> {
   }
 }
 
-// A boot that never recorded an end died without a clean shutdown. A history that cannot be read counts as no history, so a damaged file cannot keep the server from starting.
+function uncleanRun(records: readonly BootRecord[]): number {
+  const sorted = [...records].sort((a, b) => a.startedAt - b.startedAt)
+  let run = 0
+  for (const record of sorted) run = record.endedAt === undefined ? run + 1 : 0
+  return run
+}
+
+// A boot that never recorded an end died without a clean shutdown, and a clean one breaks the run, so one good session ends the loop. A history that cannot be read counts as no history, so a damaged file cannot keep the server from starting.
 export class BootLog {
   readonly crashLoop: CrashLoop | undefined
   readonly #file: string
@@ -40,7 +47,7 @@ export class BootLog {
   static async open(dataDir: string, now: number = Date.now()): Promise<BootLog> {
     const file = join(dataDir, 'boots.json')
     const recent = (await readRecords(file)).filter((record) => now - record.startedAt < CRASH_WINDOW_MS)
-    const unclean = recent.filter((record) => record.endedAt === undefined).length
+    const unclean = uncleanRun(recent)
     const crashLoop = unclean >= CRASH_LIMIT ? { count: unclean, windowSeconds: CRASH_WINDOW_MS / 1000 } : undefined
     const log = new BootLog(file, now, [...recent, { startedAt: now }], crashLoop)
     await log.#save()

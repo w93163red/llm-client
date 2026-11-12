@@ -120,10 +120,14 @@ manager_local() { manager manager-local; }
 manager_failing() { manager manager-failing; }
 manager_restart() { manager manager-restart; }
 manager_guard() { manager manager-guard; }
+manager_safe_mode() { manager manager-safe-mode; }
+manager_crash_loop() { manager manager-crash-loop; }
+manager_hung() { manager manager-hung; }
+manager_events() { manager manager-events; }
 
-FEATURES=(manifest_validation load_order_services slot_contributions trial_rollback safe_mode host_api_gate manager_toggle manager_dependents manager_local manager_failing manager_restart manager_guard)
+FEATURES=(manifest_validation load_order_services slot_contributions trial_rollback safe_mode host_api_gate manager_toggle manager_dependents manager_local manager_failing manager_restart manager_guard manager_safe_mode manager_crash_loop manager_hung manager_events)
 want="${1:-}"
-[[ -n "$want" ]] || die "usage: drive.sh <manifest-validation|load-order-services|slot-contributions|trial-rollback|safe-mode|host-api-gate|manager-toggle|manager-dependents|manager-local|manager-failing|manager-restart|manager-guard|all>"
+[[ -n "$want" ]] || die "usage: drive.sh <manifest-validation|load-order-services|slot-contributions|trial-rollback|safe-mode|host-api-gate|manager-toggle|manager-dependents|manager-local|manager-failing|manager-restart|manager-guard|manager-safe-mode|manager-crash-loop|manager-hung|manager-events|all>"
 status=0
 for feature in "${FEATURES[@]}"; do
   if [[ "$want" == "all" || "$want" == "${feature//_/-}" ]]; then

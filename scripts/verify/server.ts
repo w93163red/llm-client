@@ -10,6 +10,7 @@ export interface VerifyServerOptions {
   readonly log: string
   readonly pidFile?: string
   readonly env?: Readonly<Record<string, string>>
+  readonly args?: readonly string[]
 }
 
 export class VerifyServer {
@@ -22,19 +23,21 @@ export class VerifyServer {
   readonly #log: string
   readonly #pidFile: string | undefined
   readonly #env: Readonly<Record<string, string>>
+  readonly #args: readonly string[]
 
-  constructor({ repo, dataDir, log, pidFile, env }: VerifyServerOptions) {
+  constructor({ repo, dataDir, log, pidFile, env, args }: VerifyServerOptions) {
     this.dataDir = dataDir
     this.#repo = repo
     this.#log = log
     this.#pidFile = pidFile
     this.#env = env ?? {}
+    this.#args = args ?? []
     mkdirSync(dirname(log), { recursive: true })
   }
 
   async start(): Promise<void> {
     if (this.#port === 0) this.#port = await reserveFreePort()
-    const child = spawn('node', ['apps/server/src/main.ts'], {
+    const child = spawn('node', ['apps/server/src/main.ts', ...this.#args], {
       cwd: this.#repo,
       env: { ...process.env, MISHU_DEV_FAKE_AGENT: '1', MISHU_DATA_DIR: this.dataDir, MISHU_PORT: String(this.#port), ...this.#env },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -63,11 +66,19 @@ export class VerifyServer {
   }
 
   async stop(): Promise<void> {
+    await this.#end('SIGTERM')
+  }
+
+  async crash(): Promise<void> {
+    await this.#end('SIGKILL')
+  }
+
+  async #end(signal: 'SIGTERM' | 'SIGKILL'): Promise<void> {
     const child = this.#child
     this.#child = null
     if (child === null || child.exitCode !== null) return
     const exited = new Promise<void>((done) => child.once('exit', () => { done() }))
-    child.kill('SIGTERM')
+    child.kill(signal)
     const timer = setTimeout(() => child.kill('SIGKILL'), 10_000)
     await exited
     clearTimeout(timer)

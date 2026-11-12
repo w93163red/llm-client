@@ -137,6 +137,13 @@ describe('the boot log', () => {
     expect((await read()).at(-1)).toEqual({ startedAt: now, endedAt: now + 5 })
   })
 
+  it('a boot that ended cleanly breaks the run, so one good session ends the loop', async () => {
+    const now = 10_000_000
+    const crashed = (ago: number) => ({ startedAt: now - ago })
+    await writeFile(join(dir, 'boots.json'), JSON.stringify([crashed(60), crashed(50), crashed(40), { startedAt: now - 30, endedAt: now - 20 }, crashed(10), crashed(5)]))
+    expect((await BootLog.open(dir, now)).crashLoop).toBeUndefined()
+  })
+
   it('treats a file it cannot read as no history', async () => {
     await mkdir(dir, { recursive: true })
     await writeFile(join(dir, 'boots.json'), '{not json')

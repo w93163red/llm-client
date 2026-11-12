@@ -5,7 +5,7 @@ import { VerifyServer } from '../../../../scripts/verify/server.ts'
 
 const [runDir, ...wanted] = process.argv.slice(2)
 if (runDir === undefined || wanted.length === 0) {
-  console.error('usage: manager.ts <run-dir> <manager-toggle|manager-dependents|manager-local|manager-failing|manager-restart|manager-guard|all>...')
+  console.error('usage: manager.ts <run-dir> <manager-toggle|manager-dependents|manager-local|manager-failing|manager-restart|manager-guard|manager-safe-mode|manager-crash-loop|manager-hung|manager-events|all>...')
   process.exit(2)
 }
 
@@ -35,6 +35,7 @@ interface Plugin {
   readonly disabledReason?: string
   readonly error?: { readonly code: string; readonly message: string }
   readonly dependents: readonly string[]
+  readonly hungAttempts?: number
 }
 
 class Scenario {
@@ -94,9 +95,69 @@ const dataDir = (name: string, suffix = '') => {
   return dir
 }
 
-async function withServer(name: string, body: (s: Scenario, server: VerifyServer) => Promise<void>): Promise<number> {
+interface Frame {
+  readonly event: string
+  readonly data: string
+}
+
+class Stream {
+  readonly frames: Frame[] = []
+  readonly #controller = new AbortController()
+  readonly #done: Promise<void>
+
+  constructor(url: string, dir: string, label: string) {
+    this.#done = this.#read(url, join(dir, `${label}.sse.txt`))
+  }
+
+  async #read(url: string, file: string): Promise<void> {
+    try {
+      const response = await fetch(`${url}/api/events`, { signal: this.#controller.signal })
+      if (response.body === null) return
+      const decoder = new TextDecoder()
+      let buffer = ''
+      const reader: ReadableStreamDefaultReader<Uint8Array> = response.body.getReader()
+      for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+        const text = decoder.decode(chunk.value, { stream: true })
+        appendFileSync(file, text)
+        buffer += text
+        for (let cut = buffer.indexOf('\n\n'); cut !== -1; cut = buffer.indexOf('\n\n')) {
+          const block = buffer.slice(0, cut)
+          buffer = buffer.slice(cut + 2)
+          const event = /^event: (.*)$/m.exec(block)?.[1]
+          const data = /^data: (.*)$/m.exec(block)?.[1]
+          if (event !== undefined && data !== undefined) this.frames.push({ event, data })
+        }
+      }
+    } catch {
+      return
+    }
+  }
+
+  async frameWhere(match: (list: { name: string; state: string }[]) => boolean, timeoutMs = 3000): Promise<boolean> {
+    const until = Date.now() + timeoutMs
+    while (Date.now() < until) {
+      const found = this.frames.some((frame) => frame.event === 'plugins' && match((JSON.parse(frame.data) as { plugins: { name: string; state: string }[] }).plugins))
+      if (found) return true
+      await new Promise((done) => setTimeout(done, 25))
+    }
+    return false
+  }
+
+  async close(): Promise<void> {
+    this.#controller.abort()
+    await this.#done
+  }
+}
+
+const stateIs = (name: string, state: string) => (list: { name: string; state: string }[]) => list.find((p) => p.name === name)?.state === state
+
+async function withServer(
+  name: string,
+  body: (s: Scenario, server: VerifyServer) => Promise<void>,
+  options: { readonly env?: Record<string, string>; readonly args?: readonly string[] } = {},
+): Promise<number> {
   const s = new Scenario(name)
-  const server = new VerifyServer({ repo, dataDir: dataDir(name), log: join(root, name, 'server.log'), pidFile: join(root, `manager-server-${name}.pid`) })
+  const server = new VerifyServer({ repo, dataDir: dataDir(name), log: join(root, name, 'server.log'), pidFile: join(root, `manager-server-${name}.pid`), ...options })
   try {
     await server.start()
     await body(s, server)
@@ -109,6 +170,16 @@ async function withServer(name: string, body: (s: Scenario, server: VerifyServer
 }
 
 const savedLocals = (server: VerifyServer) => (JSON.parse(readFileSync(join(server.dataDir, 'plugins.json'), 'utf8')) as { local: { name: string; path: string }[] }).local
+
+const withSecondServer = async (name: string, server: VerifyServer, options: { env?: Record<string, string>; args?: string[] }, body: (second: VerifyServer) => Promise<void>) => {
+  const second = new VerifyServer({ repo, dataDir: server.dataDir, log: join(root, name, 'second-server.log'), pidFile: join(root, `manager-server-${name}-second.pid`), ...options })
+  try {
+    await second.start()
+    await body(second)
+  } finally {
+    await second.stop()
+  }
+}
 
 const SCENARIOS: Record<string, () => Promise<number>> = {
   'manager-toggle': () =>
@@ -241,6 +312,138 @@ const SCENARIOS: Record<string, () => Promise<number>> = {
       s.check('changes are refused with 409 and the file is untouched', refused.status === 409 && readFileSync(file, 'utf8') === corrupt, refused)
     }),
 
+  'manager-safe-mode': () =>
+    withServer('manager-safe-mode', async (s, server) => {
+      const greeter = join(fixtures, 'greeter')
+      await s.call(server, 'POST', '/api/plugins', { path: greeter })
+      await s.call(server, 'POST', '/api/plugins/skill-review/disable')
+      const file = join(server.dataDir, 'plugins.json')
+      const saved = readFileSync(file, 'utf8')
+      const summary = (list: Plugin[]) => list.map((p) => `${p.name}:${p.state}:${p.disabledReason ?? ''}`).join()
+
+      const on = await s.call(server, 'POST', '/api/plugins/safe-mode', { on: true })
+      s.check('entering safe mode answers 200 with safeMode true', on.status === 200 && field(on, 'safeMode') === true, on)
+      s.check(
+        'only the core plugin runs; the user choice keeps its reason and the rest say safe-mode',
+        summary(await s.plugins(server)) === 'acp-runtime:active:,agent-comms:disabled:safe-mode,skill-review:disabled:user,terminal:disabled:safe-mode,greeter:disabled:safe-mode',
+        summary(await s.plugins(server)),
+      )
+      s.check('the routes of the stopped plugins are gone', (await s.call(server, 'GET', '/api/comms/teams')).status === 404 && !(await s.tabs(server)).includes('greeter/greeter'))
+      const refused = await s.call(server, 'POST', '/api/plugins/agent-comms/enable', {})
+      s.check('enable is 409 and says why', refused.status === 409 && field(refused, 'error.message') === 'agent-comms stays disabled while Mishu runs in safe mode', refused)
+      s.check('plugins.json is byte for byte what it was', readFileSync(file, 'utf8') === saved)
+      s.check('the core server still answers', (await s.call(server, 'GET', '/api/agents')).status === 200)
+
+      const off = await s.call(server, 'POST', '/api/plugins/safe-mode', { on: false })
+      s.check('Restart normally answers 200 with safeMode false', off.status === 200 && field(off, 'safeMode') === false, off)
+      s.check(
+        'everything safe mode stopped runs again and the user choice is still off',
+        summary(await s.plugins(server)) === 'acp-runtime:active:,agent-comms:active:,skill-review:disabled:user,terminal:active:,greeter:active:',
+        summary(await s.plugins(server)),
+      )
+      s.check('the comms route and the local tab are back', (await s.call(server, 'GET', '/api/comms/teams')).status === 200 && (await s.tabs(server)).includes('greeter/greeter'))
+      s.check('plugins.json is still byte for byte what it was', readFileSync(file, 'utf8') === saved)
+      s.check('a body that is not {on: boolean} is 400', (await s.call(server, 'POST', '/api/plugins/safe-mode', { on: 'yes' })).status === 400)
+      await server.stop()
+
+      await withSecondServer('manager-safe-mode', server, { env: { MISHU_SAFE_MODE: '1' } }, async (second) => {
+        const list = await s.plugins(second)
+        s.check('MISHU_SAFE_MODE=1 starts the server with only the core plugin', summary(list) === 'acp-runtime:active:,agent-comms:disabled:safe-mode,skill-review:disabled:user,terminal:disabled:safe-mode,greeter:disabled:safe-mode', summary(list))
+        s.check('and the saved choices are untouched by that start', readFileSync(file, 'utf8') === saved)
+        s.check('the page can read that it is in safe mode', field(await s.call(second, 'GET', '/api/plugins'), 'safeMode') === true)
+        await s.call(second, 'POST', '/api/plugins/safe-mode', { on: false })
+        s.check('a server started in safe mode can leave it', (await s.plugin(second, 'agent-comms'))?.state === 'active')
+      })
+      await withSecondServer('manager-safe-mode', server, { args: ['--safe-mode'] }, async (second) => {
+        s.check('--safe-mode does the same', field(await s.call(second, 'GET', '/api/plugins'), 'safeMode') === true && (await s.plugin(second, 'terminal'))?.disabledReason === 'safe-mode')
+      })
+    }),
+
+  'manager-crash-loop': () =>
+    withServer('manager-crash-loop', async (s, server) => {
+      s.check('a first healthy start shows no crash loop', field(await s.call(server, 'GET', '/api/plugins'), 'crashLoop') === null)
+      await server.crash()
+      await server.start()
+      await server.crash()
+      await server.start()
+      s.check('two boots that never ended cleanly are not yet a loop', field(await s.call(server, 'GET', '/api/plugins'), 'crashLoop') === null)
+      await server.crash()
+      await server.start()
+      const loop = await s.call(server, 'GET', '/api/plugins')
+      s.check('the boot after the third one that was killed reports 3 within 300 seconds', same(field(loop, 'crashLoop'), { count: 3, windowSeconds: 300 }), loop)
+      s.check('it only offers: every plugin still started', (await s.plugins(server)).every((p) => p.state === 'active'))
+      const boots = JSON.parse(readFileSync(join(server.dataDir, 'boots.json'), 'utf8')) as { endedAt?: number }[]
+      s.check('boots.json holds four records and none ended cleanly', boots.length === 4 && boots.every((b) => b.endedAt === undefined), boots)
+      const safe = await s.call(server, 'POST', '/api/plugins/safe-mode', { on: true })
+      s.check('once in safe mode the offer goes away', field(safe, 'crashLoop') === null && field(safe, 'safeMode') === true, safe)
+      await server.stop()
+      await server.start()
+      s.check('a clean shutdown ends the loop: the next start shows no offer', field(await s.call(server, 'GET', '/api/plugins'), 'crashLoop') === null)
+      const after = JSON.parse(readFileSync(join(server.dataDir, 'boots.json'), 'utf8')) as { endedAt?: number }[]
+      s.check('the clean boot recorded its end', after.filter((b) => b.endedAt !== undefined).length === 1, after)
+    }),
+
+  'manager-hung': () =>
+    withServer('manager-hung', async (s, server) => {
+      const folder = join(dataDir('manager-hung', '-plugin'), 'hangs-apply')
+      cpSync(join(fixtures, 'hangs-apply'), folder, { recursive: true })
+      const starts = () => readFileSync(join(folder, 'starts.log'), 'utf8').trim().split('\n').length
+      const added = await s.call(server, 'POST', '/api/plugins', { path: folder })
+      s.check(
+        'the plugin whose start never finishes fails with apply-timeout and reports one unfinished start',
+        field(added, 'state') === 'failed' && field(added, 'error.code') === 'apply-timeout' && field(added, 'hungAttempts') === 1,
+        added,
+      )
+      s.check('it started once', starts() === 1)
+
+      const refused = await s.call(server, 'POST', '/api/plugins/hangs-apply/retry', {})
+      s.check(
+        'Retry without confirmation is 409 hung-attempt and says a second copy would run',
+        refused.status === 409 &&
+          field(refused, 'error.code') === 'hung-attempt' &&
+          field(refused, 'error.message') === 'an earlier start of hangs-apply never finished and may still hold ports or files; starting it again runs a second copy next to it',
+        refused,
+      )
+      s.check('nothing was started by the refusal', starts() === 1 && (await s.plugin(server, 'hangs-apply'))?.state === 'failed')
+
+      const confirmed = await s.call(server, 'POST', '/api/plugins/hangs-apply/retry', { confirmHung: true })
+      s.check('Retry with confirmHung runs it again and the plugin is hung a second time', confirmed.status === 200 && field(confirmed, 'hungAttempts') === 2, confirmed)
+      s.check('the fixture proves it: two copies were started', starts() === 2)
+
+      const off = await s.call(server, 'POST', '/api/plugins/hangs-apply/disable', {})
+      s.check('a hung plugin can still be disabled', off.status === 200 && field(off, 'state') === 'disabled', off)
+      const enable = await s.call(server, 'POST', '/api/plugins/hangs-apply/enable', {})
+      s.check('and enabling it asks the same question', enable.status === 409 && field(enable, 'error.code') === 'hung-attempt', enable)
+      s.check('uninstall needs no confirmation', (await s.call(server, 'DELETE', '/api/plugins/hangs-apply')).status === 200)
+    }),
+
+  'manager-events': () =>
+    withServer('manager-events', async (s, server) => {
+      const dir = join(root, 'manager-events')
+      const first = new Stream(server.url, dir, 'stream-1')
+      s.check('the stream opens with the whole plugin list', await first.frameWhere(stateIs('terminal', 'active')))
+      const seen = first.frames.length
+      await s.call(server, 'POST', '/api/plugins/terminal/disable', {})
+      s.check('a change made by a request arrives on the stream without another request', await first.frameWhere(stateIs('terminal', 'disabled'), 1500))
+      s.check('and the stream sent a frame for it', first.frames.length > seen)
+      await first.close()
+
+      await s.call(server, 'POST', '/api/plugins/agent-comms/disable', {})
+      const second = new Stream(server.url, dir, 'stream-2')
+      s.check('a reconnect gets the change made while it was away in its first frame', await second.frameWhere(stateIs('agent-comms', 'disabled')))
+      const firstFrame = JSON.parse(second.frames[0]?.data ?? 'null') as { plugins: { name: string; state: string }[] } | null
+      s.check('the first frame already has both changes', firstFrame?.plugins.find((p) => p.name === 'agent-comms')?.state === 'disabled' && firstFrame.plugins.find((p) => p.name === 'terminal')?.state === 'disabled', firstFrame)
+
+      await server.stop()
+      await server.start()
+      const third = new Stream(server.url, dir, 'stream-3')
+      s.check('after a server restart a new stream shows the saved choices', await third.frameWhere(stateIs('agent-comms', 'disabled')))
+      await s.call(server, 'POST', '/api/plugins/agent-comms/enable', {})
+      s.check('and keeps pushing', await third.frameWhere(stateIs('agent-comms', 'active'), 1500))
+      await second.close()
+      await third.close()
+    }),
+
   'manager-guard': () =>
     withServer('manager-guard', async (s, server) => {
       const raw = (method: string, path: string, headers: Record<string, string>) =>
@@ -258,6 +461,7 @@ const SCENARIOS: Record<string, () => Promise<number>> = {
       s.check('a foreign Host is 403', (await raw('GET', '/api/plugins', { host: `rebind.example:${String(server.port)}` })) === 403)
       s.check('a foreign Origin is 403', (await raw('POST', '/api/plugins/skill-review/disable', { host: local, origin: 'http://evil.example' })) === 403)
       s.check('a LAN Host is 403', (await raw('DELETE', '/api/plugins/skill-review', { host: `192.168.1.20:${String(server.port)}` })) === 403)
+      s.check('the event stream refuses a foreign Host too', (await raw('GET', '/api/events', { host: `rebind.example:${String(server.port)}` })) === 403)
       s.check('the refused disable changed nothing', (await s.plugin(server, 'skill-review'))?.state === 'active')
     }),
 }
