@@ -100,10 +100,10 @@ describe('display terminal in a tool call', () => {
     expect(toolOf(stateFrom(lsEvents)).terminal).toEqual({ data: '\u001b[32mgreen\u001b[0m MARK\r\nsecond line\r\n', exit: { code: 0, signal: null } })
   })
 
-  it('draws the output with its colours in a read-only terminal inside the tool card, and shows the exit code', () => {
+  it('draws the output with its colours in a read-only terminal inside the tool card, and shows the exit code', async () => {
     render(<ToolRow tool={toolOf(stateFrom(lsEvents))} waitingForApproval={false} now={0} onOpenShells={() => undefined} />)
 
-    expect(screen.getByTestId('tool-terminal')).toBeTruthy()
+    expect(await screen.findByTestId('tool-terminal')).toBeTruthy()
     const [screenOfCard] = fake.screens
     expect(textOf(screenOfCard?.writes ?? [])).toContain('\u001b[32mgreen\u001b[0m MARK\r\nsecond line\r\n')
     expect(screenOfCard?.options).toMatchObject({ disableStdin: true })

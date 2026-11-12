@@ -1,0 +1,5 @@
+.wrap { display: inline-flex; flex: none; }
+.btn { width: 24px; height: 24px; display: inline-grid; place-items: center; border-radius: var(--r-sm); color: var(--label-tertiary); }
+.btn svg { width: 14px; height: 14px; }
+@media (hover: hover) { .btn:hover:not(:disabled) { background: var(--hover); color: var(--error); } }
+.btn:disabled { opacity: .4; cursor: not-allowed; }

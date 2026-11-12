@@ -12,9 +12,12 @@ import { useNow } from '../state/useNow.ts'
 import { useTheme } from '../state/theme.ts'
 import { useComms } from '../state/useComms.ts'
 import { useConversation } from '../state/useConversation.ts'
+import { useDeleteSession } from '../state/useDeleteSession.ts'
+import { useOpenTerminals } from '../state/terminalOpen.ts'
 import { useReviewLog } from '../state/useReviewLog.ts'
 import { useSlot } from '../state/useSlot.ts'
 import { Conversation } from './Conversation.tsx'
+import { DeleteSessionDialog } from './DeleteSessionDialog.tsx'
 import { MainHeader } from './MainHeader.tsx'
 import { NewSession } from './NewSession.tsx'
 import { PluginsPage } from './PluginsPage.tsx'
@@ -42,7 +45,7 @@ export function App({ api }: { api: Api }) {
   const [panelOpen, setPanelOpen] = useState(true)
   const [searchOpen, setSearchOpen] = useState(false)
   const [jump, setJump] = useState<(TranscriptJump & { readonly sessionId: string }) | null>(null)
-  const [terminalOpen, setTerminalOpen] = useState(false)
+  const openTerminals = useOpenTerminals()
   const [panelTab, setPanelTab] = useState('core/shells')
   const panelTabs = useSlot(api, 'panel.tab', BUILTIN_PANEL_TABS)
   const childrenSlot = useSlot(api, 'sessions.children', NO_ENTRIES)
@@ -72,6 +75,12 @@ export function App({ api }: { api: Api }) {
   }, [refresh, select])
 
   const selectedId = selected?.id ?? null
+  const terminalOpen = openTerminals.isOpen(selectedId)
+  const setTerminalOpen = useCallback((open: boolean) => {
+    if (selectedId !== null) openTerminals.setOpen(selectedId, open)
+  }, [openTerminals, selectedId])
+  const forgetTerminal = useCallback((id: string) => { openTerminals.setOpen(id, false) }, [openTerminals])
+  const deletion = useDeleteSession({ api, sessions, selectedId, select, startNew, refresh, onDeleted: forgetTerminal })
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -141,6 +150,7 @@ export function App({ api }: { api: Api }) {
             showChildren={typeof opensOnChip === 'string'}
             onOpenChildren={openChildren}
             onCollapse={() => { setSidebarOpen(false) }}
+            onDelete={deletion.request}
           />
           <main className={styles['main']}>
             {pluginsOpen ? <PluginsPage /> : <>
@@ -155,6 +165,7 @@ export function App({ api }: { api: Api }) {
               onShowSidebar={() => { setSidebarOpen(true) }}
               onTogglePanel={() => { setPanelOpen(!panelOpen) }}
               onOpenReview={() => { showTab('core/review') }}
+              onDelete={deletion.request}
             />
             {creating ? (
               <NewSession api={api} sessions={sessions} onCreated={(session) => void started(session)} />
@@ -189,6 +200,7 @@ export function App({ api }: { api: Api }) {
               onClose={() => { setPanelOpen(false) }}
             />
           )}
+          {deletion.pending !== null && <DeleteSessionDialog session={deletion.pending} onConfirm={deletion.confirm} onCancel={deletion.cancel} />}
           {searchOpen && <SearchPalette api={api} onClose={() => { setSearchOpen(false) }} onPick={pickResult} />}
           {settings !== null && <SettingsDialog entries={settingsSections} route={settings} onClose={closeSettings} />}
         </div>

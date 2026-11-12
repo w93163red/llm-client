@@ -25,9 +25,10 @@ export interface SidebarProps {
   onSelect: (id: string) => void
   onOpenChildren: (parent: SessionView) => void
   onCollapse: () => void
+  onDelete: (session: SessionView) => void
 }
 
-export function Sidebar({ sessions, error, selectedId, drafting, now, showChildren, footer, onSelect, onOpenChildren, onCollapse }: SidebarProps) {
+export function Sidebar({ sessions, error, selectedId, drafting, now, showChildren, footer, onSelect, onOpenChildren, onCollapse, onDelete }: SidebarProps) {
   const [query, setQuery] = useState('')
   const [folderOpen, setFolderOpen] = useState<Readonly<Record<string, boolean>>>({})
   const [olderOpen, setOlderOpen] = useState<Readonly<Record<string, boolean>>>({})
@@ -48,6 +49,7 @@ export function Sidebar({ sessions, error, selectedId, drafting, now, showChildr
       now={now}
       onSelect={onSelect}
       onOpenChildren={onOpenChildren}
+      onDelete={onDelete}
     />
   )
 

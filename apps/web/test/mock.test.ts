@@ -63,6 +63,15 @@ describe('mock backend', () => {
     expect(sessions.filter((s) => s.parent === 's-fix-flaky')).toHaveLength(3)
   })
 
+  it('deletes an idle session, and refuses a running one with the 409 text of the real server', async () => {
+    const { clock } = manualClock(START)
+    const api = createMockApi(clock)
+    await api.deleteSession('s-jitter')
+    expect((await api.listSessions()).some((session) => session.id === 's-jitter')).toBe(false)
+    await expect(api.deleteSession('s-fix-flaky')).rejects.toMatchObject({ status: 409, message: 'stop the session before deleting it' })
+    expect((await api.listSessions()).some((session) => session.id === 's-fix-flaky')).toBe(true)
+  })
+
   it('replays history then reports synced, with the approval pending for the permission session', () => {
     const { clock, advance } = manualClock(START)
     const api = createMockApi(clock)
