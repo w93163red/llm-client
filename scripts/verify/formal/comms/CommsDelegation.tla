@@ -8,9 +8,9 @@ Root == 1
 NoCall == [mode |-> "none", pc |-> "idle", child |-> 0]
 Busy == {"running", "needs_permission"}
 
-VARIABLES live, parent, st, call, results, resultMsgs, msgs, permLog, ended, endedDisk, restarts
+VARIABLES live, parent, st, call, results, resultMsgs, msgs, permLog, ended, writing, endedDisk, restarts
 
-vars == <<live, parent, st, call, results, resultMsgs, msgs, permLog, ended, endedDisk, restarts>>
+vars == <<live, parent, st, call, results, resultMsgs, msgs, permLog, ended, writing, endedDisk, restarts>>
 
 durable == <<endedDisk, restarts>>
 
@@ -31,6 +31,7 @@ Init ==
   /\ msgs = {}
   /\ permLog = {}
   /\ ended = [s \in Ids |-> FALSE]
+  /\ writing = {}
   /\ endedDisk = [s \in Ids |-> FALSE]
   /\ restarts = 0
 
@@ -43,7 +44,7 @@ StartDelegation(s, mode) ==
      ELSE /\ call' = [call EXCEPT ![s] = [mode |-> mode, pc |-> "creating", child |-> 0]]
           /\ UNCHANGED results
   /\ UNCHANGED <<live, parent, st, resultMsgs, msgs, permLog, ended>>
-  /\ UNCHANGED durable
+  /\ UNCHANGED <<writing, durable>>
 
 ChildCreated(s) ==
   /\ call[s].pc = "creating"
@@ -58,25 +59,25 @@ ChildCreated(s) ==
           ELSE /\ call' = [call EXCEPT ![s].pc = "assigned", ![s].child = c]
                /\ results' = [results EXCEPT ![s] = @ + 1]
   /\ UNCHANGED <<resultMsgs, msgs, permLog, ended>>
-  /\ UNCHANGED durable
+  /\ UNCHANGED <<writing, durable>>
 
 ChildCreateFails(s) ==
   /\ call[s].pc = "creating"
   /\ call' = [call EXCEPT ![s].pc = "refused"]
   /\ results' = [results EXCEPT ![s] = @ + 1]
   /\ UNCHANGED <<live, parent, st, resultMsgs, msgs, permLog, ended>>
-  /\ UNCHANGED durable
+  /\ UNCHANGED <<writing, durable>>
 
 Settle(c) ==
   LET s == CallerOf(c) IN
   IF call[s].pc \in {"racing", "draining"}
   THEN /\ call' = [call EXCEPT ![s].pc = "returned"]
        /\ results' = [results EXCEPT ![s] = @ + 1]
-       /\ UNCHANGED resultMsgs
+       /\ UNCHANGED <<resultMsgs, writing>>
   ELSE IF call[s].pc = "assigned"
-  THEN /\ resultMsgs' = [resultMsgs EXCEPT ![s] = @ + 1]
-       /\ UNCHANGED <<call, results>>
-  ELSE UNCHANGED <<call, results, resultMsgs>>
+  THEN /\ writing' = writing \cup {s}
+       /\ UNCHANGED <<call, results, resultMsgs>>
+  ELSE UNCHANGED <<call, results, resultMsgs, writing>>
 
 ChildTurnEnds(c) ==
   /\ c /= Root
@@ -105,14 +106,14 @@ ChildAsksPermission(c) ==
   /\ ~ended[c]
   /\ st' = [st EXCEPT ![c] = "needs_permission"]
   /\ UNCHANGED <<live, parent, call, results, resultMsgs, msgs, permLog, ended>>
-  /\ UNCHANGED durable
+  /\ UNCHANGED <<writing, durable>>
 
 UserAnswersChild(c) ==
   /\ st[c] = "needs_permission"
   /\ st' = [st EXCEPT ![c] = "running"]
   /\ permLog' = permLog \cup {[by |-> "user", outcome |-> "selected"]}
   /\ UNCHANGED <<live, parent, call, results, resultMsgs, msgs, ended>>
-  /\ UNCHANGED durable
+  /\ UNCHANGED <<writing, durable>>
 
 HandoffStopsWaiting(s) ==
   /\ call[s].pc = "racing"
@@ -121,7 +122,7 @@ HandoffStopsWaiting(s) ==
      /\ st' = IF st[c] = "needs_permission" THEN [st EXCEPT ![c] = "running"] ELSE st
      /\ permLog' = IF st[c] = "needs_permission" THEN permLog \cup {[by |-> "caller", outcome |-> "cancelled"]} ELSE permLog
   /\ UNCHANGED <<live, parent, results, resultMsgs, msgs, ended>>
-  /\ UNCHANGED durable
+  /\ UNCHANGED <<writing, durable>>
 
 CancelSent(s) ==
   /\ call[s].pc = "cancelling"
@@ -131,7 +132,7 @@ CancelSent(s) ==
      ELSE /\ call' = [call EXCEPT ![s].pc = "draining"]
           /\ UNCHANGED results
   /\ UNCHANGED <<live, parent, st, resultMsgs, msgs, permLog, ended>>
-  /\ UNCHANGED durable
+  /\ UNCHANGED <<writing, durable>>
 
 SendMessage(a, b) ==
   /\ a \in live
@@ -141,9 +142,15 @@ SendMessage(a, b) ==
   /\ CallerAndChildren(a, b)
   /\ msgs' = msgs \cup {<<a, b>>}
   /\ UNCHANGED <<live, parent, st, call, results, resultMsgs, permLog, ended>>
-  /\ UNCHANGED durable
+  /\ UNCHANGED <<writing, durable>>
 
 Assigned(s) == call[s].mode = "assign" /\ call[s].pc = "assigned"
+
+ResultWritten(s) ==
+  /\ s \in writing
+  /\ writing' = writing \ {s}
+  /\ resultMsgs' = [resultMsgs EXCEPT ![s] = @ + 1]
+  /\ UNCHANGED <<live, parent, st, call, results, msgs, permLog, ended, endedDisk, restarts>>
 
 EndStamped(c) ==
   /\ ended[c]
@@ -153,7 +160,7 @@ EndStamped(c) ==
   /\ call[CallerOf(c)].child = c
   /\ resultMsgs[CallerOf(c)] >= 1
   /\ endedDisk' = [endedDisk EXCEPT ![c] = TRUE]
-  /\ UNCHANGED <<live, parent, st, call, results, resultMsgs, msgs, permLog, ended, restarts>>
+  /\ UNCHANGED <<live, parent, st, call, results, resultMsgs, msgs, permLog, ended, writing, restarts>>
 
 ServerRestarts ==
   /\ restarts < MaxRestarts
@@ -167,9 +174,11 @@ ServerRestarts ==
   /\ st' = [c \in Ids |-> IF st[c] = "none" THEN "none" ELSE "closed"]
   /\ ended' = [c \in Ids |-> st[c] /= "none"]
   /\ permLog' = permLog \cup {[by |-> "turn", outcome |-> "cancelled"] : c \in {d \in Ids : st[d] = "needs_permission"}}
+  /\ writing' = {}
   /\ UNCHANGED <<live, parent, results, msgs, endedDisk>>
 
 Settled ==
+  /\ writing = {}
   /\ \A s \in Ids : call[s].pc \in {"idle", "returned", "refused", "lost"} \/ (Assigned(s) /\ resultMsgs[s] = 1)
   /\ UNCHANGED vars
 
@@ -178,12 +187,13 @@ Next ==
   \/ \E s \in Ids : ChildCreated(s) \/ ChildCreateFails(s) \/ HandoffStopsWaiting(s) \/ CancelSent(s)
   \/ \E c \in Ids : ChildTurnEnds(c) \/ ChildTurnFails(c) \/ ChildAsksPermission(c) \/ UserAnswersChild(c)
   \/ \E a, b \in Ids : SendMessage(a, b)
+  \/ \E s \in Ids : ResultWritten(s)
   \/ \E c \in Ids : EndStamped(c)
   \/ ServerRestarts
   \/ Settled
 
 Fairness ==
-  /\ \A s \in Ids : WF_vars(ChildCreated(s) \/ ChildCreateFails(s)) /\ WF_vars(CancelSent(s))
+  /\ \A s \in Ids : WF_vars(ChildCreated(s) \/ ChildCreateFails(s)) /\ WF_vars(CancelSent(s)) /\ WF_vars(ResultWritten(s))
   /\ \A c \in Ids : SF_vars(ChildTurnEnds(c) \/ ChildTurnFails(c)) /\ WF_vars(UserAnswersChild(c))
 
 Spec == Init /\ [][Next]_vars /\ Fairness
