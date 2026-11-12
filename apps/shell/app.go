@@ -65,15 +65,12 @@ func runWindow(f *front, signals <-chan os.Signal) error {
 		<-signals
 		forceQuit()
 	}()
-	go watchLocalTriggers(app.Quit, window.Close)
+	go watchVerifySignals(app.Quit, window.Close)
 	go announceStartFailure(f, wailsDialog{app}, forceQuit)
 	return app.Run()
 }
 
-// watchLocalTriggers lets a same-user process do what Cmd+Q and the red close button do, so the
-// verify skill can reach both without an Accessibility grant. SIGUSR1 asks to quit and goes through
-// the quit confirmation; SIGUSR2 closes the main window, which only hides it.
-func watchLocalTriggers(quit, closeWindow func()) {
+func watchVerifySignals(quit, closeWindow func()) {
 	triggers := make(chan os.Signal, 1)
 	signal.Notify(triggers, syscall.SIGUSR1, syscall.SIGUSR2)
 	for sig := range triggers {

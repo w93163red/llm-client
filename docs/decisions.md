@@ -1031,3 +1031,4 @@ Branch `tray`, cut from main at 9afcc55. It gives Mishu a real menu-bar icon and
 | 20:16 | Break: `ShouldQuit` returns true first | `quit-dialog` 4 FAIL (no window, the app quit, session gone). Restored |
 | 20:17 | Break: hide-on-close hook no longer cancels and hides | First version still 12 PASS (see TR8). After the reopen check: 2 FAIL (window does not come back as number 5630). Restored |
 | 20:20 | Go tests, hand breaks | Template call removed, `Quit Mishu` renamed, plural noun for one session, Quit button action removed, forced flag removed, 2x asset swapped for the 1x, 1x file swapped for the 2x: each makes its test fail. Restored |
+| 20:30 | Comment Sicko | 18 comment lines deleted in 8 files. `watchLocalTriggers` renamed `watchVerifySignals` so its name carries what its doc said. Two kept as platform facts: the `installTray` doc (template tinting) and the `statusbar` helper note (Control Center owns status items on macOS 26) |

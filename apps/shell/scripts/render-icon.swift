@@ -1,7 +1,5 @@
 import AppKit
 
-// usage: render-icon <in.svg> <out.png> <pixels>
-// AppKit rasterizes SVG itself, so this needs no third-party tool.
 let args = CommandLine.arguments
 guard args.count == 4, let pixels = Int(args[3]), let image = NSImage(contentsOfFile: args[1]) else {
   FileHandle.standardError.write(Data("usage: render-icon <in.svg> <out.png> <pixels>\n".utf8))

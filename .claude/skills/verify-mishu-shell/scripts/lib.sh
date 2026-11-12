@@ -49,7 +49,6 @@ statusbar() { perl -e 'alarm 15; exec @ARGV' osascript -l JavaScript "$SKILL_DIR
 
 gone() { ! alive "$1"; }
 
-# Needs APP_PID: SIGTERM, then SIGKILL; returns 1 when the app had to be killed.
 quit_app() {
   alive "$APP_PID" || return 0
   kill -TERM "$APP_PID"
@@ -58,8 +57,6 @@ quit_app() {
   return 1
 }
 
-# begin_run <name> creates the evidence dir and drive.log; start_app <label> [--env K=V...] opens
-# the real .app on a scratch HOME and data dir and sets SCRATCH, DATA, APP_PID.
 begin_run() {
   RUN_TS=$(date +%Y%m%d-%H%M%S)
   VERIFY_EVID=$EVIDENCE_ROOT/$1-$RUN_TS

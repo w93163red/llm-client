@@ -13,14 +13,12 @@ alert_window() {
     "$VERIFY_EVID/$1-before.txt" "$VERIFY_EVID/$1-after.txt" >"$VERIFY_EVID/$1-new.txt"
 }
 
-# SIGUSR1 asks the shell to quit the way Cmd+Q does, through ShouldQuit.
 start_app idle
 check "quit-dialog: idle: the main window is on screen" wait_until 20 main_window
 kill -USR1 "$APP_PID"
 check "quit-dialog: idle: with no running session the app quits at once, no dialog" wait_until 10 gone "$APP_PID"
 stop_app
 
-# A session that stays "running": the fake agent waits 20 s between its ten chunks.
 start_app busy --env MISHU_FAKE_AGENT_SLOW_CHUNK_MS=20000
 check "quit-dialog: busy: the main window is on screen" wait_until 20 main_window
 BASE=http://127.0.0.1:$(jq -r .proxyPort "$DATA/shell-state.json")
@@ -39,7 +37,6 @@ check "quit-dialog: busy: the main window is still listed behind it" awk '$2 == 
 check "quit-dialog: busy: the app is still alive, the quit was refused" alive "$APP_PID"
 check "quit-dialog: busy: the session is still running" running
 
-# The Quit button forces the next quit, which SIGTERM also does; the buttons themselves are Go tests.
 quit_app
 check "quit-dialog: busy: SIGTERM ends the app with the dialog open" gone "$APP_PID"
 cp "$DATA/shell.log" "$VERIFY_EVID/shell.log" 2>/dev/null || true

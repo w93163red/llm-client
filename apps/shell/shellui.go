@@ -21,8 +21,6 @@ type menuBuilder interface {
 	Separator()
 }
 
-// trayHost keeps the Wails tray out of the logic: SetMenu hands the build function a builder
-// so the caller never holds a native menu.
 type trayHost interface {
 	SetTemplateIcon(icon []byte)
 	SetMenu(build func(menuBuilder))
@@ -77,8 +75,6 @@ func quitQuestion(busy int, quit func()) question {
 	}
 }
 
-// quitGate decides whether the app may quit now. A quit that finds running sessions is refused and
-// asks first; the Quit button then forces the next quit through.
 type quitGate struct {
 	busy   func() (int, error)
 	dialog asker

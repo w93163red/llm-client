@@ -12,7 +12,6 @@ start_app tray
 check "tray: the app is up in window mode (a Foreground app)" bash -c "lsappinfo info -only applicationtype \"\$(lsappinfo find pid=$APP_PID)\" | grep -q Foreground"
 check "tray: the main window is on screen" wait_until 20 main_window
 
-# A square 22 pt template image draws about as wide as the bar is high; the old text label drew wider.
 new_item() {
   statusbar >"$VERIFY_EVID/statusbar-after.txt"
   awk -v bar="$VERIFY_EVID/statusbar-before.txt" '
