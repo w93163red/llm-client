@@ -146,10 +146,10 @@ const mutants: readonly Mutant[] = [
     codeBreak: 'runOnce returns the generic exit error for exit code 3, so loop counts a restart and logs a crash',
     property: 'RefusalsAreNotCrashes',
     temporal: false,
-    from: String.raw`    /\ ~cancelled[s]
+    from: String.raw`    /\ ~restartCtx[s]
     /\ node[Cur(s)] # "refused"
 `,
-    to: String.raw`    /\ ~cancelled[s]
+    to: String.raw`    /\ ~restartCtx[s]
 `,
   },
   {
