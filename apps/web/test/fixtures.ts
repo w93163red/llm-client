@@ -2,6 +2,8 @@ import { fireEvent, screen } from '@testing-library/react'
 import { vi } from 'vitest'
 import { ImageAttachment, Session, SessionView, TranscriptEvent } from '@mishu/protocol'
 import type { LiveStatus } from '@mishu/protocol'
+import type { ComponentProps } from 'react'
+import type { Rail } from '../src/components/Rail.tsx'
 
 export function eventStream(start = 0) {
   let seq = start
@@ -65,4 +67,20 @@ export const withPassThroughNormalize = <Original extends object>(original: Orig
 export function stubObjectUrls(): void {
   let n = 0
   vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => `blob:fake/${String(++n)}`, revokeObjectURL: () => undefined }))
+}
+
+export function railProps(overrides: Partial<ComponentProps<typeof Rail>> = {}): ComponentProps<typeof Rail> {
+  return {
+    theme: 'light',
+    onCycleTheme: () => undefined,
+    settingsOpen: false,
+    onOpenSettings: () => undefined,
+    searchOpen: false,
+    onOpenSearch: () => undefined,
+    pluginsOpen: false,
+    onOpenPlugins: () => undefined,
+    terminalOpen: false,
+    onToggleTerminal: () => undefined,
+    ...overrides,
+  }
 }

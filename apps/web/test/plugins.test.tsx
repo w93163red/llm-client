@@ -7,6 +7,7 @@ import { createMockApi } from '../src/api/mock.ts'
 import type { PluginsApi, PluginsWatch } from '../src/api/plugins.ts'
 import { PluginsPage } from '../src/components/PluginsPage.tsx'
 import { Rail } from '../src/components/Rail.tsx'
+import { railProps } from './fixtures.ts'
 import { ApiProvider } from '../src/state/api-context.tsx'
 import { parseHash } from '../src/state/route.ts'
 
@@ -301,7 +302,7 @@ describe('a retry while the earlier start still hangs', () => {
 describe('the rail and the route', () => {
   it('the Plugins button opens the page and shows as current', () => {
     const onOpenPlugins = vi.fn()
-    render(<Rail theme="light" onCycleTheme={() => undefined} settingsOpen={false} onOpenSettings={() => undefined} pluginsOpen onOpenPlugins={onOpenPlugins} terminalOpen={false} onToggleTerminal={() => undefined} />)
+    render(<Rail {...railProps({ pluginsOpen: true, onOpenPlugins })} />)
     const button = screen.getByRole('button', { name: 'Plugins' })
     expect(button.getAttribute('aria-current')).toBe('page')
     expect(screen.getByRole('button', { name: 'Chat' }).getAttribute('aria-current')).toBeNull()

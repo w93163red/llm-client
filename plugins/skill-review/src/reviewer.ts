@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AgentRegistry, SessionService, SideTurn } from '@mishu/acp-runtime'
+import { serialQueue } from '@mishu/plugin-host'
 import { supportsFork } from '@mishu/protocol'
 import type { PermissionOptionKind, SessionView, TranscriptEvent } from '@mishu/protocol'
 import { ReviewLogEntry } from './service.ts'
@@ -122,7 +123,7 @@ export class Reviewer implements SkillReviewService {
   #timer: NodeJS.Timeout | undefined
   #stopObserving: (() => void) | null = null
   #closed = false
-  #queue: Promise<unknown> = Promise.resolve()
+  readonly #serial = serialQueue()
 
   constructor(options: ReviewerOptions) {
     this.#sessions = options.sessions
@@ -234,12 +235,6 @@ export class Reviewer implements SkillReviewService {
 
   #path(name: string): string {
     return join(this.#dir, name)
-  }
-
-  #serial<T>(task: () => Promise<T>): Promise<T> {
-    const run = this.#queue.then(task)
-    this.#queue = run.catch(() => undefined)
-    return run
   }
 
   #persist(name: string, value: unknown): Promise<void> {

@@ -10,6 +10,7 @@ import type { ConversationState } from '../src/conversation/reducer.ts'
 import { Transcript } from '../src/components/Transcript.tsx'
 import { SEARCH_DEBOUNCE_MS } from '../src/state/useSearch.ts'
 import { Rail } from '../src/components/Rail.tsx'
+import { railProps } from './fixtures.ts'
 import { SearchPalette } from '../src/components/SearchPalette.tsx'
 
 const TS = '2026-11-11T10:00:00.000Z'
@@ -193,7 +194,7 @@ describe('Transcript jump', () => {
 describe('Rail', () => {
   it('opens the search from its button', () => {
     const onOpenSearch = vi.fn()
-    render(<Rail theme="system" onCycleTheme={() => undefined} settingsOpen={false} onOpenSettings={() => undefined} onOpenSearch={onOpenSearch} terminalOpen={false} onToggleTerminal={() => undefined} />)
+    render(<Rail {...railProps({ theme: 'system', onOpenSearch })} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Search' }))
 
@@ -218,6 +219,12 @@ describe('search in the app, against the mock backend', () => {
       expect(scrolled.at(-1)?.getAttribute('data-anchor')).toBe('user:u2')
     })
     expect(screen.queryByTestId('search-palette')).toBeNull()
+  })
+
+  it('returns at most three hits per session', async () => {
+    const { groups } = await createMockApi().search('e')
+
+    expect(Math.max(...groups.map((group) => group.hits.length))).toBe(3)
   })
 
   it('opens from the rail button and closes with Ctrl+K', async () => {

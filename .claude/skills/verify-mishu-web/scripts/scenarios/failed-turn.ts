@@ -1,4 +1,4 @@
-import { sendInComposer, sessionIdOf, startSessionFromWelcome } from '../scenario.ts'
+import { awaitIdle, sendInComposer, sessionIdOf, startSessionFromWelcome } from '../scenario.ts'
 import type { Scenario } from '../scenario.ts'
 
 const ERROR_ROW = '[data-testid="error-row"]'
@@ -9,7 +9,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   await page.goto(real ? `${base}?theme=light#/new` : `${base}?mock=1&theme=light#/new`)
   await startSessionFromWelcome({ page, message: 'please fail', ...(real ? { folder: info.workspace, agent: 'fake' } : {}) })
   await page.waitForSelector(ERROR_ROW, 15000)
-  await page.waitFor('document.querySelector("[data-testid=working-row]") === null && document.querySelector("[data-testid=stop-button]") === null')
+  await awaitIdle(page)
   const error = (await page.text(ERROR_ROW)) ?? ''
   check('the error is shown to the user', error.startsWith('Turn failed. ') && error.length > 'Turn failed. '.length, error)
   check('the failure names the cause the agent gave', !real || error === 'Turn failed. Internal error: scripted failure', error)

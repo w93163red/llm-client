@@ -14,8 +14,26 @@ interface SearchOption {
   readonly hit: SearchHit | null
 }
 
-function optionsOf(groups: readonly SearchGroup[]): SearchOption[] {
-  return groups.flatMap((group): SearchOption[] => (group.hits.length === 0 ? [{ group, hit: null }] : group.hits.map((hit) => ({ group, hit }))))
+interface SearchRow {
+  readonly option: SearchOption
+  readonly position: number
+}
+
+interface SearchLayout {
+  readonly options: readonly SearchOption[]
+  readonly groups: readonly { readonly group: SearchGroup; readonly rows: readonly SearchRow[] }[]
+}
+
+const NO_LAYOUT: SearchLayout = { options: [], groups: [] }
+
+function layoutOf(groups: readonly SearchGroup[]): SearchLayout {
+  const options: SearchOption[] = []
+  const laidOut = groups.map((group) => {
+    const own = group.hits.length === 0 ? [{ group, hit: null }] : group.hits.map((hit) => ({ group, hit }))
+    const rows = own.map((option) => ({ option, position: options.push(option) - 1 }))
+    return { group, rows }
+  })
+  return { options, groups: laidOut }
 }
 
 function Marked({ snippet }: { snippet: string }) {
@@ -38,7 +56,7 @@ export function SearchPalette({ api, onClose, onPick }: SearchPaletteProps) {
   const search = useSearch(api, query)
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
-  const options = useMemo(() => (search.status === 'done' ? optionsOf(search.groups) : []), [search])
+  const { options, groups } = useMemo(() => (search.status === 'done' ? layoutOf(search.groups) : NO_LAYOUT), [search])
   const current = Math.min(active, Math.max(0, options.length - 1))
 
   useEffect(() => {
@@ -70,7 +88,6 @@ export function SearchPalette({ api, onClose, onPick }: SearchPaletteProps) {
     }
   }
 
-  const firstOption = (groupIndex: number) => options.findIndex((option) => option.group === (search.status === 'done' ? search.groups[groupIndex] : undefined))
   return (
     <div className={styles['mask']} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
       <div className={styles['palette']} role="dialog" aria-modal="true" aria-label="Search sessions" data-testid="search-palette" onKeyDown={onKeyDown}>
@@ -98,40 +115,39 @@ export function SearchPalette({ api, onClose, onPick }: SearchPaletteProps) {
           {search.status === 'failed' && <div className={styles['note']} role="alert">Search failed: {search.message}</div>}
           {search.status === 'done' && options.length === 0 && <div className={styles['note']}>No matches</div>}
           {search.status === 'done' && search.indexing && <div className={styles['note']}>Still indexing, results may be incomplete</div>}
-          {search.status === 'done' &&
-            search.groups.map((group, groupIndex) => (
-              <div key={group.sessionId} role="group" aria-label={group.title} className={styles['group']}>
-                <div className={styles['title']} data-testid="search-group" data-session-id={group.sessionId}>
-                  {group.titleSnippet === null ? group.title : <Marked snippet={group.titleSnippet} />}
-                </div>
-                {(group.hits.length === 0 ? [null] : group.hits).map((hit, hitIndex) => {
-                  const position = firstOption(groupIndex) + hitIndex
-                  return (
-                    <div
-                      key={hit?.anchor ?? 'title'}
-                      id={`search-option-${String(position)}`}
-                      role="option"
-                      aria-selected={position === current}
-                      className={cx(styles['option'], position === current && styles['selected'])}
-                      data-testid="search-result"
-                      data-session-id={group.sessionId}
-                      data-anchor={hit?.anchor}
-                      onMouseMove={() => { setActive(position) }}
-                      onClick={() => { pick({ group, hit }) }}
-                    >
-                      {hit === null ? (
-                        <span className={styles['kind']}>Session</span>
-                      ) : (
-                        <>
-                          <span className={styles['kind']}>{KIND_LABELS[hit.kind]}</span>
-                          <span className={styles['snippet']}><Marked snippet={hit.snippet} /></span>
-                        </>
-                      )}
-                    </div>
-                  )
-                })}
+          {groups.map(({ group, rows }) => (
+            <div key={group.sessionId} role="group" aria-label={group.title} className={styles['group']}>
+              <div className={styles['title']} data-testid="search-group" data-session-id={group.sessionId}>
+                {group.titleSnippet === null ? group.title : <Marked snippet={group.titleSnippet} />}
               </div>
-            ))}
+              {rows.map(({ option, position }) => {
+                const hit = option.hit
+                return (
+                  <div
+                    key={hit?.anchor ?? 'title'}
+                    id={`search-option-${String(position)}`}
+                    role="option"
+                    aria-selected={position === current}
+                    className={cx(styles['option'], position === current && styles['selected'])}
+                    data-testid="search-result"
+                    data-session-id={group.sessionId}
+                    data-anchor={hit?.anchor}
+                    onMouseMove={() => { setActive(position) }}
+                    onClick={() => { pick(option) }}
+                  >
+                    {hit === null ? (
+                      <span className={styles['kind']}>Session</span>
+                    ) : (
+                      <>
+                        <span className={styles['kind']}>{KIND_LABELS[hit.kind]}</span>
+                        <span className={styles['snippet']}><Marked snippet={hit.snippet} /></span>
+                      </>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          ))}
         </div>
       </div>
     </div>

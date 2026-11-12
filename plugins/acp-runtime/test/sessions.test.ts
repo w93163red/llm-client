@@ -1,10 +1,10 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync as writeFileSyncNow } from 'node:fs'
-import { readFile, rm, writeFile } from 'node:fs/promises'
+import { open, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TranscriptEvent } from '@mishu/protocol'
 import { Adapter } from '../src/adapter.ts'
-import { AgentRegistry, AttachmentsService, SessionError, SessionService } from '../src/index.ts'
+import { AgentRegistry, AttachmentsService, SessionError, SessionService, TranscriptWriteError } from '../src/index.ts'
 import { SessionStore } from '../src/store.ts'
 import { boot, kinds, removeDir, tempDir, distinctPng, waitFor } from './helpers.ts'
 
@@ -619,10 +619,10 @@ describe('a prompt that carries a comms message id', () => {
     const slowDisk = Promise.withResolvers<undefined>()
     try {
       const { id } = await sessions.create({ agent: 'fake', cwd: '/work' })
-      const flush = store.flush.bind(store)
-      store.flush = async () => {
+      const synced = store.syncEvents.bind(store)
+      store.syncEvents = async (session) => {
         await slowDisk.promise
-        await flush()
+        await synced(session)
       }
 
       const offer = sessions.promptIfIdle(id, 'pong', 'm-1')
@@ -636,6 +636,80 @@ describe('a prompt that carries a comms message id', () => {
       expect(kinds(sessions.events(id))).toContain('assistant')
     } finally {
       slowDisk.resolve(undefined)
+      await sessions.close()
+    }
+  })
+})
+
+describe('a comms prompt and the disk', () => {
+  it('fsyncs the transcript, and the sessions folder once, before the agent is prompted', async () => {
+    const probe = await open(join(dir, 'probe'), 'w')
+    const sync = vi.spyOn(Object.getPrototypeOf(probe) as { sync: () => Promise<void> }, 'sync')
+    await probe.close()
+    const agents = await AgentRegistry.open({ dataDir: dir, env: { ...process.env, MISHU_DEV_FAKE_AGENT: '1' } })
+    const syncsAtPrompt: number[] = []
+    const sessions = new SessionService({ store: await SessionStore.open({ dir }), agents, beforeCommsPrompt: () => syncsAtPrompt.push(sync.mock.calls.length) })
+    try {
+      const { id } = await sessions.create({ agent: 'fake', cwd: '/work' })
+      for (const commsId of ['m-1', 'm-2']) {
+        const offer = await sessions.promptIfIdle(id, 'pong', commsId)
+        if (offer.kind === 'started') await offer.turn.done
+      }
+      await (await sessions.prompt(id, 'pong')).done
+
+      expect(syncsAtPrompt).toEqual([2, 3])
+      expect(sync).toHaveBeenCalledTimes(3)
+    } finally {
+      sync.mockRestore()
+      await sessions.close()
+    }
+  })
+})
+
+describe('a comms prompt whose transcript write fails', () => {
+  async function serviceWithBrokenTranscript() {
+    const agents = await AgentRegistry.open({ dataDir: dir, env: { ...process.env, MISHU_DEV_FAKE_AGENT: '1' } })
+    const store = await SessionStore.open({ dir, onProblem: () => undefined })
+    const sessions = new SessionService({ store, agents })
+    const { id } = await sessions.create({ agent: 'fake', cwd: '/work' })
+    const eventsFile = join(dir, 'sessions', `${id}.events.jsonl`)
+    await rm(eventsFile, { force: true })
+    mkdirSync(eventsFile)
+    return { sessions, id }
+  }
+
+  it('fails the offer, never prompts the agent, and refuses the same message again', async () => {
+    const { sessions, id } = await serviceWithBrokenTranscript()
+    try {
+      const offer = sessions.promptIfIdle(id, 'pong', 'm-1')
+
+      await expect(offer).rejects.toThrow(TranscriptWriteError)
+      await expect(offer).rejects.toThrow(/^the transcript write failed: EISDIR/)
+      await waitFor(() => sessions.get(id)?.status === 'failed', 'the turn to fail')
+      expect(kinds(sessions.events(id))).toEqual(['user', 'status', 'error', 'status'])
+      expect(sessions.commsWrite(id, 'm-1').kind).toBe('failed')
+      await expect(sessions.promptIfIdle(id, 'pong', 'm-1')).rejects.toThrow(TranscriptWriteError)
+      expect(kinds(sessions.events(id))).toEqual(['user', 'status', 'error', 'status'])
+    } finally {
+      await sessions.close()
+    }
+  })
+
+  it('answers a message already in the transcript with its time and starts no turn', async () => {
+    const agents = await AgentRegistry.open({ dataDir: dir, env: { ...process.env, MISHU_DEV_FAKE_AGENT: '1' } })
+    const store = await SessionStore.open({ dir })
+    const sessions = new SessionService({ store, agents })
+    try {
+      const { id } = await sessions.create({ agent: 'fake', cwd: '/work' })
+      const first = await sessions.promptIfIdle(id, 'pong', 'm-1')
+      if (first.kind !== 'started') throw new Error(`expected a started turn, got ${first.kind}`)
+      await first.turn.done
+      const before = sessions.events(id).length
+      const at = sessions.events(id).find((e) => e.kind === 'user')?.ts
+
+      expect(await sessions.promptIfIdle(id, 'pong', 'm-1')).toEqual({ kind: 'in-transcript', at })
+      expect(sessions.events(id)).toHaveLength(before)
+    } finally {
       await sessions.close()
     }
   })

@@ -96,6 +96,10 @@ export async function startFakeSession({ page, base, run, message }: { page: Pag
   return { id: await sessionIdOf(page), title: message }
 }
 
+export function awaitIdle(page: Page, timeoutMs?: number): Promise<void> {
+  return page.waitFor('document.querySelector("[data-testid=working-row]") === null && document.querySelector("[data-testid=stop-button]") === null', timeoutMs)
+}
+
 export async function sendInComposer(page: Page, text: string): Promise<void> {
   const bubbles = 'document.querySelectorAll("[data-testid=user-bubble]").length'
   const before = await page.eval<number>(bubbles)

@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { AgentsService, SessionsService } from '@mishu/acp-runtime'
-import { defineService } from '@mishu/plugin-host'
+import { defineService, serialQueue } from '@mishu/plugin-host'
 import type { BuiltinPlugin } from '@mishu/plugin-host'
 import { Reviewer } from './reviewer.ts'
 import type { SkillReviewService } from './service.ts'
@@ -48,14 +48,12 @@ export function skillReview({ dataDir, env = process.env, idleFallbackMs }: Skil
       const dir = join(dataDir, 'skill-review')
       const settings = await loadSettings(join(dir, 'settings.json'), dataDir, agentHomes(env))
       let published: (() => Promise<void>) | null = null
-      let publishing: Promise<void> = Promise.resolve()
-      const publish = (current: ReviewSettings): Promise<void> => {
-        publishing = publishing.then(async () => {
+      const serial = serialQueue()
+      const publish = (current: ReviewSettings): Promise<void> =>
+        serial(async () => {
           await published?.()
           published = ctx.contribute('settings.section', { id: 'self-improvement', order: 20, payload: sectionPayload(current) })
         })
-        return publishing
-      }
       const reviewer = new Reviewer({
         sessions: ctx.use(SessionsService),
         agents: ctx.use(AgentsService),

@@ -62,7 +62,21 @@ interface TurnRequest {
   readonly commsId?: string | undefined
 }
 
-export type TurnOffer = { readonly kind: 'started'; readonly turn: Turn } | { readonly kind: 'deferred' }
+export class TranscriptWriteError extends Error {
+  constructor(cause: unknown) {
+    super(`the transcript write failed: ${cause instanceof Error ? cause.message : String(cause)}`)
+    this.name = 'TranscriptWriteError'
+  }
+}
+
+type TrackedCommsWrite = { readonly kind: 'pending' } | { readonly kind: 'failed'; readonly error: TranscriptWriteError }
+
+export type CommsWrite = TrackedCommsWrite | { readonly kind: 'none' } | { readonly kind: 'written'; readonly at: string }
+
+export type TurnOffer =
+  | { readonly kind: 'started'; readonly turn: Turn }
+  | { readonly kind: 'deferred' }
+  | { readonly kind: 'in-transcript'; readonly at: string }
 
 interface PendingPermission {
   readonly options: readonly PermissionOption[]
@@ -117,6 +131,7 @@ export class SessionService {
   readonly #turns = new Set<Promise<TurnResult>>()
   readonly #statusListeners = new Set<StatusListener>()
   readonly #removedListeners = new Set<(id: string) => void>()
+  readonly #commsWrites = new Map<string, TrackedCommsWrite>()
 
   constructor(options: SessionServiceOptions) {
     this.#store = options.store
@@ -223,6 +238,11 @@ export class SessionService {
   async promptIfIdle(id: string, text: string, commsId?: string): Promise<TurnOffer> {
     const { live } = this.#find(id)
     await this.#ensureLive(id)
+    if (commsId !== undefined) {
+      const prior = this.commsWrite(id, commsId)
+      if (prior.kind === 'written') return { kind: 'in-transcript', at: prior.at }
+      if (prior.kind === 'failed') throw prior.error
+    }
     const startable = live.adapter !== null && (live.status === 'idle' || live.status === 'failed')
     if (!startable || live.promptsWaiting > 0) return { kind: 'deferred' }
     return { kind: 'started', turn: await this.#startTurn(id, live, { text, display: text, imageIds: [], commsId }) }
@@ -270,8 +290,23 @@ export class SessionService {
     return { done }
   }
 
+  commsWrite(id: string, commsId: string): CommsWrite {
+    const tracked = this.#commsWrites.get(commsId)
+    if (tracked) return tracked
+    const event = this.#store.events(id).find((e) => e.kind === 'user' && e.commsId === commsId)
+    return event ? { kind: 'written', at: event.ts } : { kind: 'none' }
+  }
+
   async #commsEventWritten(id: string, commsId: string): Promise<void> {
-    await this.#store.flush()
+    this.#commsWrites.set(commsId, { kind: 'pending' })
+    try {
+      await this.#store.syncEvents(id)
+    } catch (cause) {
+      const error = new TranscriptWriteError(cause)
+      this.#commsWrites.set(commsId, { kind: 'failed', error })
+      throw error
+    }
+    this.#commsWrites.delete(commsId)
     this.#beforeCommsPrompt?.(id, commsId)
   }
 

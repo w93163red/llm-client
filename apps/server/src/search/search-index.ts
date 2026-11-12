@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { MARK_CLOSE, MARK_OPEN } from '@mishu/protocol'
+import { MARK_CLOSE, MARK_OPEN, MAX_HITS_PER_GROUP } from '@mishu/protocol'
 import type { SearchGroup, SearchHit, SearchHitKind, SearchResponse, TranscriptEvent } from '@mishu/protocol'
 import { docOf } from './extract.ts'
 import { ftsPhrase, likePattern, markedWindow, usesFts } from './query.ts'
@@ -12,7 +12,6 @@ const FLUSH_MS = 150
 const CATCH_UP_CHUNK = 100
 const RAW_ROWS = 200
 const MAX_GROUPS = 20
-const MAX_HITS_PER_GROUP = 3
 
 export interface SearchSource {
   list(): readonly { readonly id: string; readonly title: string }[]
@@ -117,8 +116,9 @@ export class SearchIndex {
     this.#stopObserving = source.observe((id, events) => {
       this.#observed(id, events)
     })
-    for (const { id } of source.list()) this.#catching.add(id)
-    this.#caughtUp = this.#catchUp().catch((error: unknown) => {
+    const ids = source.list().map((session) => session.id)
+    for (const id of ids) this.#catching.add(id)
+    this.#caughtUp = this.#catchUp(ids).catch((error: unknown) => {
       this.#onProblem(`search catch-up failed: ${error instanceof Error ? error.message : String(error)}`)
     }).finally(() => {
       this.#indexing = false
@@ -159,8 +159,7 @@ export class SearchIndex {
     }
     const titles = new Map(sessions.map((session) => [session.id, session.title]))
     for (const row of this.#rows(query, Math.min(limit, RAW_ROWS))) {
-      const title = titles.get(row.session_id)
-      if (title === undefined) continue
+      const title = titles.get(row.session_id) ?? row.session_id
       let group = groups.get(row.session_id)
       if (group === undefined) {
         if (groups.size >= MAX_GROUPS) continue
@@ -263,10 +262,9 @@ export class SearchIndex {
     }
   }
 
-  async #catchUp(): Promise<void> {
-    const known = new Set(this.#source.list().map((session) => session.id))
-    this.#forgetMissing(known)
-    for (const id of known) {
+  async #catchUp(ids: readonly string[]): Promise<void> {
+    this.#forgetMissing(new Set(ids))
+    for (const id of ids) {
       try {
         await this.#catchUpSession(id)
       } finally {

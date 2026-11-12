@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { appendFile, mkdir, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { readJsonlCuttingTornTail } from '@mishu/acp-runtime'
+import { readJsonlCuttingTornTail, syncToDisk } from '@mishu/acp-runtime'
 import { CommsMessage, IsoTime, SessionId } from '@mishu/protocol'
 import type { CommsMessageState, LiveStatus } from '@mishu/protocol'
 import { z } from 'zod'
@@ -78,6 +78,7 @@ export class MessageQueue {
   #lines = 0
   #writes: Promise<void> = Promise.resolve()
   #stopped = false
+  #dirSynced = false
 
   private constructor(path: string, options: QueueOptions) {
     this.#path = path
@@ -108,7 +109,9 @@ export class MessageQueue {
     }
     const records = [...this.#messages.values()].flatMap(recordsOf)
     await writeFile(`${this.#path}.tmp`, records.map(lineOf).join(''))
+    await syncToDisk(`${this.#path}.tmp`)
     await rename(`${this.#path}.tmp`, this.#path)
+    await this.#syncDir()
     this.#lines = records.length
   }
 
@@ -164,6 +167,12 @@ export class MessageQueue {
     return this.#writes
   }
 
+  async #syncDir(): Promise<void> {
+    if (this.#dirSynced) return
+    await syncToDisk(dirname(this.#path))
+    this.#dirSynced = true
+  }
+
   #settle(id: string, change: Pick<CommsMessage, 'state' | 'deliveredAt' | 'reason'>): boolean {
     const stored = this.#messages.get(id)
     if (!stored || !isWaiting(stored.message)) return false
@@ -184,7 +193,12 @@ export class MessageQueue {
 
   #append(record: LogRecord): Promise<void> {
     if (this.#stopped) return Promise.resolve()
-    const written = this.#writes.then(() => appendFile(this.#path, lineOf(record)))
+    const written = this.#writes.then(async () => {
+      await appendFile(this.#path, lineOf(record))
+      if (record.op === 'delivered') return
+      await syncToDisk(this.#path)
+      await this.#syncDir()
+    })
     this.#writes = written.catch((error: unknown) => {
       this.#onProblem(`could not write ${this.#path}: ${error instanceof Error ? error.message : String(error)}`)
     })

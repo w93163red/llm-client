@@ -1,4 +1,4 @@
-import { rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, rmSync, writeFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -232,6 +232,52 @@ describe('SearchIndex', () => {
     const index = await open(source)
 
     expect(index.search('rebuild').groups[0]?.hits.map((hit) => hit.seq)).toEqual([1])
+    await index.close()
+  })
+
+  it('returns at most three hits per session', async () => {
+    const source = new FakeSource()
+    source.add('a', 'A', [user('needle 1'), user('needle 2'), user('needle 3'), user('needle 4'), user('needle 5')])
+    const index = await open(source)
+
+    expect(index.search('needle').groups[0]?.hits).toHaveLength(3)
+    await index.close()
+  })
+
+  it('lists the sessions once while it catches up', async () => {
+    const source = new FakeSource()
+    source.add('a', 'A', [user('one')])
+    source.add('b', 'B', [user('two')])
+    let lists = 0
+    const list = source.list.bind(source)
+    source.list = () => {
+      lists++
+      return list()
+    }
+
+    await (await open(source)).close()
+
+    expect(lists).toBe(1)
+  })
+
+  it('does not replay a stale -wal over a new search.db', async () => {
+    const old = new FakeSource()
+    old.add('a', 'A', [user('stale words')])
+    const first = await open(old)
+    copyFileSync(`${path}-wal`, join(dir, 'stale-wal'))
+    await first.close()
+    rmSync(path)
+    rmSync(`${path}-wal`, { force: true })
+    rmSync(`${path}-shm`, { force: true })
+    copyFileSync(join(dir, 'stale-wal'), `${path}-wal`)
+    expect(existsSync(path)).toBe(false)
+
+    const source = new FakeSource()
+    source.add('a', 'A', [user('fresh words')])
+    const index = await open(source)
+
+    expect(index.search('stale').groups).toEqual([])
+    expect(index.search('fresh').groups[0]?.hits.map((hit) => hit.seq)).toEqual([1])
     await index.close()
   })
 
