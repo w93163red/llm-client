@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { runBreaks } from '../../../../scripts/verify/breaks.ts'
 import type { Break as BaseBreak, Verdict } from '../../../../scripts/verify/breaks.ts'
 
-type Guard = { readonly test: string; readonly name: string } | { readonly spec: 'CommsDelivery' | 'CommsDelegation'; readonly rule: string }
+type Guard = { readonly test: string; readonly name: string } | { readonly spec: 'CommsDelivery' | 'CommsDelegation' | 'CommsStartup'; readonly rule: string }
 
 interface Break extends BaseBreak {
   readonly guard: Guard
@@ -45,16 +45,58 @@ const BREAKS: readonly Break[] = [
   {
     name: 'a re-enabled comms ignores a child still running',
     file: COMMS,
-    from: "      if (turn === undefined && child.status !== 'closed') this.#watchChild(child.id)\n",
-    to: "      if (turn === undefined && child.status !== 'closed') continue\n",
+    from: '    else this.#watchChild(childId)\n',
+    to: '',
     guard: { test: COMMS_TEST, name: 'still running across the disable and enable' },
   },
   {
     name: 'a re-enabled comms ignores a child that finished while it was off',
     file: COMMS,
-    from: "const turn = child.status === 'closed' ? undefined : delegatedTurn(this.#sessions.events(child.id))",
-    to: 'const turn: ReturnType<typeof delegatedTurn> = undefined',
+    from: '    if (turn) await this.#settleDelegation(child, turn)\n',
+    to: '    if (turn) return\n',
     guard: { test: COMMS_TEST, name: 'finished while agent comms was disabled' },
+  },
+  {
+    name: 'a re-applied instance opens its own queue next to its predecessor',
+    file: COMMS,
+    from: 'const queue = previous ? previous.#handOver() : await MessageQueue.open(',
+    to: 'const queue = await MessageQueue.open(',
+    guard: { test: COMMS_TEST, name: 'hands a delivery in flight' },
+  },
+  {
+    name: 'a predecessor drops the child its late spawn created',
+    file: COMMS,
+    from: '    if (this.#disposed) {\n      this.#adopt(spawned.child.id)',
+    to: '    if (this.#disposed && spawned.baseline < 0) {\n      this.#adopt(spawned.child.id)',
+    guard: { test: COMMS_TEST, name: 'predecessor created after' },
+  },
+  {
+    name: 'a child closed inside the process gets the restart text',
+    file: COMMS,
+    from: "      if (start === 'restarted' && child.status === 'closed') await",
+    to: "      if (child.status === 'closed') await",
+    guard: { test: COMMS_TEST, name: 'closed while agent comms was disabled' },
+  },
+  {
+    name: 'a spawn whose prompt fails leaves its delegation open',
+    file: COMMS,
+    from: '      if (child) this.#sessions.endDelegation(child.id)\n',
+    to: '',
+    guard: { test: COMMS_TEST, name: 'could not be prompted' },
+  },
+  {
+    name: 'a failed comms write keeps its user event in the transcript',
+    file: STORE,
+    from: '      this.#publish(id, entry, [...committed, ...later])\n',
+    to: '      this.#publish(id, entry, [...added, ...later])\n',
+    guard: { test: RUNTIME_TEST, name: 'keeps the unsaved user event out' },
+  },
+  {
+    name: 'a comms user event shows while its write is pending',
+    file: STORE,
+    from: '    entry.held = []\n    let committed',
+    to: '    this.#publish(id, entry, added)\n    entry.held = []\n    let committed',
+    guard: { test: RUNTIME_TEST, name: 'shows no event while the user event write is still pending' },
   },
   {
     name: 'the startup pump opens every receiver at once',
@@ -78,7 +120,7 @@ const BREAKS: readonly Break[] = [
     guard: { test: COMMS_TEST, name: 'in flight finish' },
   },
   {
-    name: 'dispose stops writing before the work in flight ends',
+    name: 'dispose returns before the work in flight ends',
     file: COMMS,
     from: '    await Promise.allSettled(this.#inFlight)\n',
     to: '',
@@ -87,8 +129,8 @@ const BREAKS: readonly Break[] = [
   {
     name: 'the comms log is not fsynced',
     file: QUEUE,
-    from: '      await syncToDisk(this.#path)\n      await this.#syncDir()\n',
-    to: '',
+    from: '  async #makeDurable(): Promise<void> {\n',
+    to: '  async #makeDurable(): Promise<void> {\n    return\n',
     guard: { test: COMMS_TEST, name: 'fsyncs a sent and a failed record' },
   },
   {
@@ -101,8 +143,8 @@ const BREAKS: readonly Break[] = [
   {
     name: 'model: a failed write sends the prompt',
     file: `${MODELS}/CommsDelivery.tla`,
-    from: '     \\E settleFirst \\in BOOLEAN :\n       mq\' = IF settleFirst THEN <<settle, Cont("turnfail", "none")>> ELSE <<Cont("turnfail", "none"), settle>>\n  /\\ IF flushOld\n     THEN /\\ oldOutcome\' = "write-failed"\n          /\\ UNCHANGED outcome\n     ELSE /\\ outcome\' = "write-failed"\n          /\\ UNCHANGED oldOutcome',
-    to: '     mq\' = <<Cont(IF flushOld THEN "oldsend" ELSE "send", "none")>>\n  /\\ UNCHANGED <<outcome, oldOutcome>>',
+    from: '  /\\ \\E settleFirst \\in BOOLEAN :\n       mq\' = IF settleFirst THEN <<Cont("settle", "none"), Cont("turnfail", "none")>> ELSE <<Cont("turnfail", "none"), Cont("settle", "none")>>\n  /\\ outcome\' = "write-failed"\n',
+    to: '  /\\ mq\' = <<Cont("send", "none")>>\n  /\\ UNCHANGED outcome\n',
     guard: { spec: 'CommsDelivery', rule: 'NeverLost' },
   },
   {
@@ -125,6 +167,27 @@ const BREAKS: readonly Break[] = [
     from: "  /\\ writing' = {s \\in Ids : Assigned(s) /\\ ended[call[s].child] /\\ ~endedDisk[call[s].child] /\\ resultMsgs[s] = 0}",
     to: "  /\\ writing' = {}",
     guard: { spec: 'CommsDelegation', rule: 'EveryCallAnswers' },
+  },
+  {
+    name: 'model: a failed write still shows its user event',
+    file: `${MODELS}/CommsDelivery.tla`,
+    from: '  /\\ UNCHANGED <<mem, enabled, reapplies>>\n',
+    to: '  /\\ mem\' = [mem EXCEPT ![flushMsg] = @ + 1]\n  /\\ UNCHANGED <<enabled, reapplies>>\n',
+    guard: { spec: 'CommsDelivery', rule: 'TranscriptAgreesWithQueue' },
+  },
+  {
+    name: 'model: a predecessor drops the child its late spawn created',
+    file: `${MODELS}/CommsDelegation.tla`,
+    from: '  /\\ adopted\' = IF call[s].mode = "assign" /\\ enabled THEN',
+    to: '  /\\ adopted\' = IF call[s].mode = "assign" /\\ enabled /\\ s \\notin staleSpawns THEN',
+    guard: { spec: 'CommsDelegation', rule: 'EveryCallAnswers' },
+  },
+  {
+    name: 'model: the startup pump opens every receiver at once',
+    file: `${MODELS}/CommsStartup.tla`,
+    from: '  /\\ i \\in 1..Lanes\n',
+    to: '  /\\ i \\in Slots\n',
+    guard: { spec: 'CommsStartup', rule: 'AtMostLanesOpening' },
   },
 ]
 

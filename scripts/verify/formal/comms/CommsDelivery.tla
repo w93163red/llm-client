@@ -130,7 +130,6 @@ OpeningSettles ==
 StartsCommsTurn(m) ==
   /\ status' = Step(status, "prompt")
   /\ q' = Refreshed("running")
-  /\ mem' = [mem EXCEPT ![m] = @ + 1]
   /\ cw' = [cw EXCEPT ![m] = "pending"]
   /\ flushMsg' = m
   /\ sync' = <<PumpOn("running")>>
@@ -144,23 +143,24 @@ MessagePromptResumes ==
         THEN /\ StartsCommsTurn(inflight)
              /\ mq' = Tail(mq)
         ELSE /\ mq' = Append(Tail(mq), Cont("settle", "none"))
-             /\ UNCHANGED <<status, q, flushMsg, sync, mem, cw>>
+             /\ UNCHANGED <<status, q, flushMsg, sync, cw>>
   /\ UNCHANGED <<adapter, opening, perm, why, delivering, inflight, waiters,
                  userCalls, userBusy, userRefused, started, permBy>>
   /\ UNCHANGED disk
-  /\ UNCHANGED <<writeFailed, writeFails, enabled, reapplies>>
+  /\ UNCHANGED <<mem, writeFailed, writeFails, enabled, reapplies>>
 
 TranscriptFlushed ==
   /\ Quiet
   /\ Flushing
   /\ flushMsg' = 0
   /\ tx' = [tx EXCEPT ![flushMsg] = @ + 1]
+  /\ mem' = [mem EXCEPT ![flushMsg] = @ + 1]
   /\ cw' = [cw EXCEPT ![flushMsg] = "written"]
   /\ mq' = <<Cont("send", "none")>>
   /\ UNCHANGED <<status, adapter, opening, perm, q, why, delivering, inflight, outcome,
                  sync, waiters, userCalls, userBusy, userRefused, started, permBy,
                  logged, unlogged, restarts, gone>>
-  /\ UNCHANGED <<mem, writeFailed, writeFails, enabled, reapplies>>
+  /\ UNCHANGED <<writeFailed, writeFails, enabled, reapplies>>
 
 TranscriptWriteFails ==
   /\ Quiet
@@ -514,10 +514,7 @@ NeverLost ==
 
 TranscriptAgreesWithQueue ==
   \A m \in Msgs :
-    enabled /\ ~gone /\ mem[m] > 0 /\ ~Owned(m) =>
-      \/ q[m] = "delivered"
-      \/ q[m] = "failed" /\ writeFailed[m]
-      \/ Waiting(m) /\ cw[m] = "pending"
+    enabled /\ ~gone /\ mem[m] > 0 /\ ~Owned(m) => q[m] = "delivered"
 
 HeldWhileWaitingOnUser ==
   \A m \in Msgs : Waiting(m) => (q[m] = "blocked" <=> status = "needs_permission")

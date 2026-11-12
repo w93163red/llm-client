@@ -23,3 +23,7 @@ CommsDelegation CommsDelegation HandoffReturnsAfterChildStops holds
 CommsDelegation CommsDelegation OnlyTheUserConsents holds
 CommsDelegation CommsDelegation AllowListHolds holds
 CommsDelegation CommsDelegation EveryCallAnswers holds
+CommsStartup CommsStartup NoDeadlock holds
+CommsStartup CommsStartup AtMostLanesOpening holds
+CommsStartup CommsStartup LaneHoldsOnlyAnOpening holds
+CommsStartup CommsStartup EveryReceiverGetsItsMessage holds

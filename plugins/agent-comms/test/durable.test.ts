@@ -2,7 +2,7 @@ import { appendFile, mkdir, open as openFile, readFile, rm, writeFile } from 'no
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SessionId } from '@mishu/protocol'
-import { AgentRegistry, SessionService } from '@mishu/acp-runtime'
+import { AgentRegistry, SessionError, SessionService } from '@mishu/acp-runtime'
 import { Comms, RECEIVER_GONE, STARTUP_DELIVERY_LANES } from '../src/comms.ts'
 import { AgentCommsService } from '../src/index.ts'
 import { COMPACT_ABOVE_LINES, KEEP_SETTLED, MessageQueue } from '../src/queue.ts'
@@ -102,6 +102,24 @@ describe('a restart of the server', () => {
     expect(third.comms.messages()).toMatchObject([{ id, state: 'failed', reason: 'receiver-gone' }])
   })
 
+  it('sends no second answer for an assign whose child was created but could not be prompted', async () => {
+    const first = await start()
+    const root = await newRoot(first)
+    const comms = first.comms
+    if (!(comms instanceof Comms)) throw new Error('agent comms is not a Comms')
+    first.sessions.prompt = () => Promise.reject(new SessionError('agent-unavailable', 'scripted prompt failure'))
+
+    const answer = await comms.assign(root.id, { agent: 'fake', prompt: 'pong' })
+    expect(answer).toEqual({ ok: false, text: 'could not start fake: scripted prompt failure' })
+    const child = childrenOf(first.sessions, root.id)[0]
+    expect(child?.delegation?.endedAt).toBeDefined()
+    await crash(first)
+
+    const second = await start()
+    await second.comms.dispose()
+    expect(second.comms.messages()).toEqual([])
+  })
+
   it('sends a lost assign result once, keyed by the child, even when the end stamp was lost too', async () => {
     const first = await start()
     const root = await newRoot(first)
@@ -173,9 +191,9 @@ describe('a transcript write that fails', () => {
 
     await waitFor(() => runtime.comms.messages().every((m) => m.state === 'failed'), 'the message to fail', 3000)
     expect(runtime.comms.messages()[0]?.reason).toMatch(/^the transcript write failed: EISDIR/)
-    const after = runtime.sessions.events(root).slice(runtime.sessions.events(root).findIndex((e) => e.kind === 'user' && e.commsId === id))
     await waitFor(() => runtime.sessions.get(root)?.status === 'failed', 'the receiver turn to fail')
-    expect(after.map((e) => e.kind)).toEqual(['user', 'status', 'error', 'status'])
+    expect(runtime.sessions.events(root).filter((e) => e.kind === 'user' && e.commsId === id)).toEqual([])
+    expect(runtime.sessions.events(root).slice(-2).map((e) => e.kind)).toEqual(['error', 'status'])
     await crash(runtime)
     await rm(events, { recursive: true })
 

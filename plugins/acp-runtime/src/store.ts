@@ -20,7 +20,18 @@ interface Entry {
   events: TranscriptEvent[]
   readonly listeners: Set<Listener>
   lastEventsWrite: Promise<void>
+  lastSeq: number
+  held: TranscriptEvent[] | null
 }
+
+const newEntry = (session: Session, events: TranscriptEvent[]): Entry => ({
+  session,
+  events,
+  listeners: new Set(),
+  lastEventsWrite: Promise.resolve(),
+  lastSeq: events.at(-1)?.seq ?? 0,
+  held: null,
+})
 
 function parseStoredSession(raw: unknown): Session {
   const parsed = Session.strict().safeParse(raw)
@@ -116,7 +127,7 @@ export class SessionStore {
       try {
         const session = parseStoredSession(JSON.parse(await readFile(path, 'utf8')))
         const { events, repair } = await recoverEvents(store.#eventsPath(session.id), session.createdAt)
-        store.#entries.set(session.id, { session, events, listeners: new Set(), lastEventsWrite: Promise.resolve() })
+        store.#entries.set(session.id, newEntry(session, events))
         if (repair) onProblem(`repaired ${store.#eventsPath(session.id)}: line ${repair.lines.join(', ')} could not be read and was replaced by a marker; the original is saved as ${repair.backup}`)
       } catch (error) {
         onProblem(`skipped ${path}: ${error instanceof Error ? error.message : String(error)}`)
@@ -137,7 +148,7 @@ export class SessionStore {
     if (!SAFE_ID.test(session.id)) throw new Error(`session id "${session.id}" is not usable as a file name`)
     const entry = this.#entries.get(session.id)
     if (entry) entry.session = session
-    else this.#entries.set(session.id, { session, events: [], listeners: new Set(), lastEventsWrite: Promise.resolve() })
+    else this.#entries.set(session.id, newEntry(session, []))
     const path = join(this.#dir, `${session.id}.json`)
     void this.#enqueue(async () => {
       await writeFile(`${path}.tmp`, JSON.stringify(session, null, 2))
@@ -164,22 +175,52 @@ export class SessionStore {
   }
 
   append(id: string, drafts: readonly EventDraft[], ts: string): TranscriptEvent[] {
-    const entry = this.#entries.get(id)
-    if (!entry) throw new Error(`unknown session ${id}`)
+    const entry = this.#entry(id)
     if (drafts.length === 0) return []
-    let seq = entry.events.at(-1)?.seq ?? 0
-    const added = drafts.map((draft) => TranscriptEvent.parse({ ...draft, seq: ++seq, ts }))
-    entry.events.push(...added)
-    const lines = added.map((event) => `${JSON.stringify(event)}\n`).join('')
-    entry.lastEventsWrite = this.#enqueue(() => appendFile(this.#eventsPath(id), lines))
-    for (const listener of entry.listeners) listener(added)
-    for (const observer of this.#observers) observer(id, added)
+    const added = this.#write(id, entry, drafts, ts)
+    if (entry.held) entry.held.push(...added)
+    else this.#publish(id, entry, added)
     return added
   }
 
-  subscribe(id: string, listener: Listener): () => void {
+  async appendDurably(id: string, drafts: readonly EventDraft[], ts: string): Promise<void> {
+    const entry = this.#entry(id)
+    if (entry.held) throw new Error(`a durable append to session ${id} is still pending`)
+    const added = this.#write(id, entry, drafts, ts)
+    entry.held = []
+    let committed: TranscriptEvent[] = []
+    try {
+      await this.syncEvents(id)
+      committed = added
+    } finally {
+      const later = entry.held
+      entry.held = null
+      this.#publish(id, entry, [...committed, ...later])
+    }
+  }
+
+  #entry(id: string): Entry {
     const entry = this.#entries.get(id)
     if (!entry) throw new Error(`unknown session ${id}`)
+    return entry
+  }
+
+  #write(id: string, entry: Entry, drafts: readonly EventDraft[], ts: string): TranscriptEvent[] {
+    const added = drafts.map((draft) => TranscriptEvent.parse({ ...draft, seq: ++entry.lastSeq, ts }))
+    const lines = added.map((event) => `${JSON.stringify(event)}\n`).join('')
+    entry.lastEventsWrite = this.#enqueue(() => appendFile(this.#eventsPath(id), lines))
+    return added
+  }
+
+  #publish(id: string, entry: Entry, events: readonly TranscriptEvent[]): void {
+    if (events.length === 0) return
+    entry.events.push(...events)
+    for (const listener of entry.listeners) listener(events)
+    for (const observer of this.#observers) observer(id, events)
+  }
+
+  subscribe(id: string, listener: Listener): () => void {
+    const entry = this.#entry(id)
     entry.listeners.add(listener)
     return () => {
       entry.listeners.delete(listener)
