@@ -36,7 +36,7 @@ export function SidePanel({ tabs, activeTab, conversation, agent, comms, now, on
 
   return (
     <aside className={styles['panel']} aria-label="Side panel" data-testid="side-panel">
-      <div className={styles['strip']}>
+      <div className={cx('titlebar-drag', styles['strip'])}>
         <div className={styles['tabs']} role="tablist">
           {shown.map((entry) => {
             const key = slotKey(entry)

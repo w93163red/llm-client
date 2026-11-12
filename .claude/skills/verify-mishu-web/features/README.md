@@ -40,4 +40,6 @@ Each feature file starts with an H1 and one paragraph. It then uses exactly four
 - [Right panel tabs](./panel-tabs.md) covers slot-fed tabs, the conditional Tasks and Messages tabs and closing the panel.
 - [Agent comms](./agent-comms.md) covers delegated sessions: the Active list "from" line, the child chip, tool row and header links, the Tasks and Messages tabs, and live updates, against the real server.
 - [Skills settings and skill review rows](./skills-settings.md) covers the Settings dialog, the Skills page, saving the threshold across a reload, the review log, ownership and the transcript row.
+- [Search](./search.md) covers the rail Search button and Cmd+K, grouped results with marked snippets, English and Chinese queries (2 and 3 characters), and opening a result scrolled to the matched message, against the real server.
 - [Theme](./theme.md) covers light, dark, system and persistence.
+- [Titlebar](./titlebar.md) covers the shell flag, the drag regions, the traffic light padding, drag and zoom messages, and that a plain browser is unchanged.

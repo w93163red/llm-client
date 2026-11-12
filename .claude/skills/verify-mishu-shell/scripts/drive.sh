@@ -3,6 +3,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 case "${1:-}" in
   dialog) exec "$(dirname "$0")/dialog.sh" ;;
+  titlebar) exec "$(dirname "$0")/titlebar.sh" ;;
   tray) exec "$(dirname "$0")/tray.sh" ;;
   quit-dialog) exec "$(dirname "$0")/quit-dialog.sh" ;;
   hide-on-close) exec "$(dirname "$0")/hide-on-close.sh" ;;

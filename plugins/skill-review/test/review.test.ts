@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { lstat, mkdir, readFile, readlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { TranscriptEvent } from '@mishu/protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -540,6 +540,40 @@ describe('provenance and limits', () => {
 
     expect(r.review.log().map((e) => e.line)).toEqual(['Skill review: saved fresh', 'Skill review: patched fresh'])
     expect(await r.review.skills()).toMatchObject([{ name: 'fresh', owner: 'agent', autoUpdate: true }])
+  })
+
+  it('links a skill it creates into the folders Claude Code and Codex read, and keeps the link after a patch', async () => {
+    const r = await rig()
+    await r.review.update({ threshold: 2 })
+    const id = await newSession(r)
+    const path = join(r.library, 'fresh', 'SKILL.md')
+
+    await r.plan([{ path, content: skillMd('one') }])
+    await say(r, id, 'tools 3')
+    await waitFor(() => r.review.log().length === 1, 'the review')
+
+    for (const folder of [r.claudeSkills, r.agentsSkills]) {
+      expect(await readlink(join(folder, 'fresh'))).toBe(join(r.library, 'fresh'))
+      expect(await readFile(join(folder, 'fresh', 'SKILL.md'), 'utf8')).toContain('one')
+    }
+    expect(await r.review.skills()).toMatchObject([{ name: 'fresh', blockedIn: [] }])
+  })
+
+  it('leaves a skill of the user alone when it has the same name as a new one, and says so in the skill list', async () => {
+    const r = await rig()
+    await r.review.update({ threshold: 2 })
+    const id = await newSession(r)
+    await mkdir(join(r.claudeSkills, 'fresh'), { recursive: true })
+    await writeFile(join(r.claudeSkills, 'fresh', 'SKILL.md'), 'mine\n')
+
+    await r.plan([{ path: join(r.library, 'fresh', 'SKILL.md'), content: skillMd('one') }])
+    await say(r, id, 'tools 3')
+    await waitFor(() => r.review.log().length === 1, 'the review')
+
+    expect(await readFile(join(r.claudeSkills, 'fresh', 'SKILL.md'), 'utf8')).toBe('mine\n')
+    expect((await lstat(join(r.claudeSkills, 'fresh'))).isSymbolicLink()).toBe(false)
+    expect((await lstat(join(r.agentsSkills, 'fresh'))).isSymbolicLink()).toBe(true)
+    expect(await r.review.skills()).toMatchObject([{ name: 'fresh', blockedIn: [r.claudeSkills] }])
   })
 
   it('undoes a patch to a user-owned skill, keeps the proposal, and allows it after auto-update is on', async () => {
