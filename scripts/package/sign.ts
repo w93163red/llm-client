@@ -24,7 +24,7 @@ function codesignArgv(path: string, options: SigningOptions, entitlements: boole
   return argv
 }
 
-// Inside out: every nested Mach-O first (deepest paths first), then the main executable, then the bundle itself. Never --deep.
+// codesign needs nested code signed before its container; never --deep.
 export function signPlan(app: string, machos: readonly string[], options: SigningOptions): SignStep[] {
   const mainExecutable = join(app, 'Contents', 'MacOS', 'Mishu')
   const nested = machos.filter((path) => path !== mainExecutable).sort((a, b) => b.split('/').length - a.split('/').length || a.localeCompare(b))

@@ -175,7 +175,6 @@ func startFront(cfg config) (*front, error) {
 	return f, nil
 }
 
-// The shell's own values come last so they win over inherited variables; MISHU_WEB_DIR comes first so a developer can still point it elsewhere.
 func serverEnv(cfg config, inherited []string) []string {
 	env := append([]string{"MISHU_WEB_DIR=" + cfg.webDir}, inherited...)
 	return append(env, cfg.serverEnv...)

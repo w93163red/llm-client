@@ -21,7 +21,6 @@ function readManifest(dir: string): Manifest {
   return JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as Manifest
 }
 
-// Production closure of one workspace, resolved the way Node would from the repo root. Optional deps count when they are installed.
 export function productionClosure(repo: string, entryDir: string): Map<string, PackageNode> {
   const nodes = new Map<string, PackageNode>()
   const visit = (name: string, dir: string): void => {
@@ -42,11 +41,9 @@ export function productionClosure(repo: string, entryDir: string): Map<string, P
 
 export interface NativeReport {
   readonly externals: readonly string[]
-  readonly roots: readonly string[]
+  readonly installRoots: readonly string[]
 }
 
-// A package must stay out of the bundle when it holds a Mach-O, or depends on one that does (a JS loader that picks a per-platform package by name).
-// `roots` are the externals no other external depends on; `npm install` of the roots pulls the rest for the target arch.
 export async function nativeReport(closure: ReadonlyMap<string, PackageNode>): Promise<NativeReport> {
   const native = new Set<string>()
   for (const node of closure.values()) {
@@ -63,6 +60,6 @@ export async function nativeReport(closure: ReadonlyMap<string, PackageNode>): P
     }
   }
   const dependedOn = new Set([...closure.values()].filter((node) => external.has(node.name)).flatMap((node) => node.deps))
-  const roots = [...external].filter((name) => !dependedOn.has(name))
-  return { externals: [...external].sort(), roots: roots.sort() }
+  const installRoots = [...external].filter((name) => !dependedOn.has(name))
+  return { externals: [...external].sort(), installRoots: installRoots.sort() }
 }

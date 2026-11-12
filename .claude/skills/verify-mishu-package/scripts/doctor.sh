@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Read-only: is the recorded run worth driving?
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 need curl jq lsof ps

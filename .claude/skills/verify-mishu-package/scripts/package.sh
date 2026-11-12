@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# One command for the whole proof.
-#   package.sh all              build the dmg, install a copy, launch, drive every scenario, evidence, cleanup
-#   package.sh break <name>     run one check with a deliberate fault and expect it to go red
-#                               names: relocate (check 3), datadir (check 4), repo-path (check 7)
-# Env: ARCH (default: this Mac), SKIP_BUILD=1 reuse dist/, MISHU_PACKAGE_REAL_INSTALL=1 run the real npm install check.
 set -uo pipefail
 S=$(cd "$(dirname "$0")" && pwd)
 . "$S/lib.sh"

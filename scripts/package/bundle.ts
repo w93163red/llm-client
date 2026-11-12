@@ -13,7 +13,6 @@ export async function bundleEntry(entry: string, file: string, external: readonl
   await build.close()
 }
 
-// node scripts/package/bundle.ts <entry.ts> <out.mjs>
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const [entry, out] = process.argv.slice(2)
   if (entry === undefined || out === undefined) throw new Error('usage: bundle.ts <entry.ts> <out.mjs>')

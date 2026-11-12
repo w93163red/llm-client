@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Mounts the DMG and copies Mishu.app to a scratch folder outside the repo checkout's dist/.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 load_state

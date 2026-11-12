@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Builds the DMG with the one command a maintainer runs, and starts a run record.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 need node npm go hdiutil codesign jq

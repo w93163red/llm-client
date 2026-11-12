@@ -29,7 +29,6 @@ export function verifyChecksum(bytes: Uint8Array, expected: string, name: string
   if (actual !== expected) throw new ChecksumError(`${name}: sha256 ${actual} does not match the pinned ${expected}`)
 }
 
-// Returns the extracted `node-v<version>-darwin-<arch>` directory, downloading and checking the tarball once per cache dir.
 export async function fetchNode(arch: Arch, cacheDir: string): Promise<string> {
   const name = nodeTarball(arch)
   const root = join(cacheDir, 'node')

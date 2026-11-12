@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Scenarios against the run recorded by build.sh, install.sh and launch.sh.
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 need curl jq lsof ps codesign spctl grep

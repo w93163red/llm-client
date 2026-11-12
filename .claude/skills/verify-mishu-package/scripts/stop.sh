@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Quits the recorded app with SIGTERM and waits until the shell and its server are gone.
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 load_state

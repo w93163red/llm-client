@@ -60,16 +60,16 @@ export function shellJson(): string {
 
 async function buildServer(stageResources: string, arch: Arch, cacheDir: string): Promise<void> {
   const closure = productionClosure(REPO, join(REPO, 'apps', 'server'))
-  const { externals, roots } = await nativeReport(closure)
+  const { externals, installRoots } = await nativeReport(closure)
   const out = join(stageResources, 'server')
   await mkdir(out, { recursive: true })
   await bundleEntry(join(REPO, 'apps', 'server', 'src', 'main.ts'), join(out, 'main.mjs'), externals)
-  if (roots.length === 0) return
+  if (installRoots.length === 0) return
   const stage = join(cacheDir, `native-${arch}`)
   await rm(stage, { recursive: true, force: true })
   await mkdir(stage, { recursive: true })
   await writeFile(join(stage, 'package.json'), '{"private":true}')
-  const pinned = roots.map((name) => `${name}@${closure.get(name)?.version ?? 'latest'}`)
+  const pinned = installRoots.map((name) => `${name}@${closure.get(name)?.version ?? 'latest'}`)
   run('npm', ['install', '--prefix', stage, '--os=darwin', `--cpu=${arch}`, '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund', ...pinned])
   await cp(join(stage, 'node_modules'), join(out, 'node_modules'), { recursive: true, verbatimSymlinks: true })
 }

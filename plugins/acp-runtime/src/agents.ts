@@ -17,7 +17,6 @@ function fakeAgentEntry(env: NodeJS.ProcessEnv): string {
   return env['MISHU_FAKE_AGENT_ENTRY'] || FAKE_AGENT_ENTRY
 }
 
-// The adapters Mishu installs itself when it runs as a packaged app (no npx there). Not for the codex slot that the fake Codex profile replaces.
 export function managedPackages(env: NodeJS.ProcessEnv): Readonly<Record<string, ManagedPackage>> {
   return env['MISHU_DEV_FAKE_CODEX'] === '1' ? { claude: CLAUDE_ADAPTER } : { claude: CLAUDE_ADAPTER, codex: CODEX_ADAPTER }
 }
@@ -147,7 +146,6 @@ export class AgentRegistry {
     )
   }
 
-  // Starts the install and returns at once; poll list() for progress. Throws for an agent Mishu does not install.
   install(id: AgentId): AgentInstall {
     const managed = this.#installed(id)
     if (!managed) throw new AgentNotManagedError(id, this.#entries.some((entry) => entry.id === id))

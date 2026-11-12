@@ -157,13 +157,13 @@ describe('native packages', () => {
     await pkg('@lydell/node-pty-darwin-arm64', {}, true)
 
     const closure = productionClosure(dir, join(dir, 'apps', 'server'))
-    expect(await nativeReport(closure)).toEqual({ externals: ['@lydell/node-pty', '@lydell/node-pty-darwin-arm64'], roots: ['@lydell/node-pty'] })
+    expect(await nativeReport(closure)).toEqual({ externals: ['@lydell/node-pty', '@lydell/node-pty-darwin-arm64'], installRoots: ['@lydell/node-pty'] })
   })
 
   it('reports nothing when no package holds a Mach-O', async () => {
     await mkdir(join(dir, 'apps', 'server'), { recursive: true })
     await writeFile(join(dir, 'apps', 'server', 'package.json'), JSON.stringify({ name: '@mishu/server', dependencies: { zod: '1' } }))
     await pkg('zod', {})
-    expect(await nativeReport(productionClosure(dir, join(dir, 'apps', 'server')))).toEqual({ externals: [], roots: [] })
+    expect(await nativeReport(productionClosure(dir, join(dir, 'apps', 'server')))).toEqual({ externals: [], installRoots: [] })
   })
 })

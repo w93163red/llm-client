@@ -15,7 +15,6 @@ import (
 
 const minNodeMajor = 24
 
-// Paths in shell.json may be relative to the bundle's Resources folder; a packaged build writes them that way so the bundle can move.
 type bundleConfig struct {
 	Node        string `json:"node"`
 	ServerEntry string `json:"serverEntry"`
@@ -65,8 +64,6 @@ func loadConfig(env func(string) string, exe string) (config, error) {
 	return cfg, nil
 }
 
-// A packaged app owns its Node and server, so a Node on PATH or a MISHU_SERVER_ENTRY must not replace them: that would hide a broken bundle.
-// User data and the npm cache live under the user's Library, never inside the bundle.
 func packagedConfig(cfg config, bundled bundleConfig, env func(string) string) (config, error) {
 	if bundled.Node == "" || bundled.ServerEntry == "" || bundled.BundleID == "" {
 		return cfg, errors.New("shell.json is marked packaged but lacks node, serverEntry or bundleId")

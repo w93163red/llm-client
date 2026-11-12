@@ -34,7 +34,7 @@ const DEFAULT_TIMEOUT_MS = 10 * 60_000
 export const DEFAULT_CLI_DIRS = ['.local/bin', '.claude/local', '.bun/bin', '.npm-global/bin']
 export const SYSTEM_CLI_DIRS = ['/opt/homebrew/bin', '/usr/local/bin']
 
-// A Finder-launched app gets only /usr/bin:/bin:/usr/sbin:/sbin, so the places users install CLIs are appended (after the inherited PATH, so it still wins).
+// A Finder-launched app inherits only /usr/bin:/bin:/usr/sbin:/sbin.
 export function withUserCliDirs(env: NodeJS.ProcessEnv, home: string): NodeJS.ProcessEnv {
   const configured = env['MISHU_EXTRA_PATH_DIRS']
   const extra = configured === undefined ? [...DEFAULT_CLI_DIRS.map((dir) => join(home, dir)), ...SYSTEM_CLI_DIRS] : configured.split(delimiter).filter((dir) => dir !== '')
@@ -103,7 +103,6 @@ export class AgentInstaller {
     return this.resolve(id, pkg) ? { state: 'ready' } : { state: 'missing' }
   }
 
-  // Returns at once; the install keeps running and its progress shows in state().
   start(id: string, pkg: ManagedPackage): void {
     if (this.#running.has(id)) return
     this.#states.set(id, { state: 'installing', progress: 'Starting npm' })

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Opens the copied Mishu.app through LaunchServices with a scratch HOME and a PATH holding no node, npm, claude or codex.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 need curl jq lsof

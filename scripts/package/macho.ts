@@ -14,7 +14,6 @@ export function isMachO(path: string): boolean {
   }
 }
 
-// Walks by file content, not by name, so a native addon or helper added by any dependency is found.
 export async function findMachO(root: string): Promise<string[]> {
   const found: string[] = []
   for (const entry of await readdir(root, { withFileTypes: true })) {
@@ -26,7 +25,7 @@ export async function findMachO(root: string): Promise<string[]> {
   return found
 }
 
-// An npm tarball can ship a helper without the execute bit (node-pty issue 919); a Mach-O that is not a .node or .dylib is meant to be run.
+// node-pty issue 919: an npm tarball can ship a helper without the execute bit.
 export async function makeHelpersExecutable(machos: readonly string[]): Promise<string[]> {
   const fixed: string[] = []
   for (const path of machos) {
