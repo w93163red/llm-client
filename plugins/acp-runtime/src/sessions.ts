@@ -138,7 +138,7 @@ export class SessionService {
     const entry = this.#agents.get(request.agent)
     if (!entry) throw new SessionError('not-found', `unknown agent ${request.agent}`)
     if (!(await this.#agents.isInstalled(request.agent))) {
-      throw new SessionError('agent-unavailable', `${entry.command} is not installed`)
+      throw new SessionError('agent-unavailable', this.#agents.isManaged(request.agent) ? `${request.agent} is not installed yet; install it from the agent list first` : `${entry.command} is not installed`)
     }
     const adapter = await this.#adapter(request.agent)
     const id = SessionId.parse(randomUUID())

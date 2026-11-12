@@ -1,11 +1,12 @@
 import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { AgentsService, SessionError, SessionsService } from '@mishu/acp-runtime'
+import { AgentNotManagedError, AgentsService, SessionError, SessionsService } from '@mishu/acp-runtime'
 import { AgentCommsService } from '@mishu/agent-comms'
 import { PluginHost } from '@mishu/plugin-host'
 import type { BuiltinRegistry } from '@mishu/plugin-host'
 import {
+  AgentId,
   CreateSessionRequest,
   isSlotName,
   newEpoch,
@@ -44,6 +45,7 @@ const OK: OkResponse = { ok: true }
 function toHttpError(error: unknown): HttpError {
   if (error instanceof HttpError) return error
   if (error instanceof SessionError || error instanceof SkillReviewError) return new HttpError(error.code, error.message)
+  if (error instanceof AgentNotManagedError) return new HttpError(error.known ? 'conflict' : 'not-found', error.message)
   return new HttpError('internal', error instanceof Error ? error.message : String(error))
 }
 
@@ -86,6 +88,13 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   router.add('GET', '/api/agents', async (_ctx, res) => {
     const body: AgentsResponse = { agents: await agents.list() }
     sendJson(res, 200, body)
+  })
+  router.add('POST', '/api/agents/:id/install', async ({ params }, res) => {
+    const id = AgentId.safeParse(params['id'])
+    if (!id.success) throw new HttpError('not-found', `unknown agent ${params['id'] ?? ''}`)
+    agents.install(id.data)
+    const body: AgentsResponse = { agents: await agents.list() }
+    sendJson(res, 202, body)
   })
   router.add('GET', '/api/sessions', (_ctx, res) => {
     const body: SessionsResponse = { sessions: sessions.list() }
