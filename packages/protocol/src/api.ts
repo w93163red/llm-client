@@ -52,6 +52,18 @@ export type SetConfigResponse = z.infer<typeof SetConfigResponse>
 export const OkResponse = z.object({ ok: z.literal(true) })
 export type OkResponse = z.infer<typeof OkResponse>
 
+export const FolderListing = z.object({
+  path: AbsolutePath,
+  parent: AbsolutePath.nullable(),
+  home: AbsolutePath,
+  folders: z.array(z.string().min(1)),
+  truncated: z.boolean(),
+})
+export type FolderListing = z.infer<typeof FolderListing>
+
+export const FolderPickResponse = z.object({ path: AbsolutePath.nullable() })
+export type FolderPickResponse = z.infer<typeof FolderPickResponse>
+
 export const SlotEntryView = z.object({
   plugin: z.string(),
   id: z.string(),

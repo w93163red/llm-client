@@ -5,6 +5,8 @@ export {
   ApiError,
   ApiErrorCode,
   CreateSessionRequest,
+  FolderListing,
+  FolderPickResponse,
   LiveStatus,
   OkResponse,
   PermissionAnswerRequest,
