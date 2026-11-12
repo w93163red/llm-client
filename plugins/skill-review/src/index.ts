@@ -4,7 +4,7 @@ import { defineService } from '@mishu/plugin-host'
 import type { BuiltinPlugin } from '@mishu/plugin-host'
 import { Reviewer } from './reviewer.ts'
 import type { SkillReviewService } from './service.ts'
-import { loadSettings } from './settings.ts'
+import { agentHomes, loadSettings } from './settings.ts'
 import type { ReviewSettings } from './settings.ts'
 
 export { AutoUpdateRequest, SkillReviewError } from './service.ts'
@@ -45,7 +45,7 @@ export function skillReview({ dataDir, env = process.env, idleFallbackMs }: Skil
     inject: [AgentsService, SessionsService],
     async apply(ctx) {
       const dir = join(dataDir, 'skill-review')
-      const settings = await loadSettings(join(dir, 'settings.json'), dataDir)
+      const settings = await loadSettings(join(dir, 'settings.json'), dataDir, agentHomes(env))
       let published: (() => Promise<void>) | null = null
       let publishing: Promise<void> = Promise.resolve()
       const publish = (current: ReviewSettings): Promise<void> => {

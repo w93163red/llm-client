@@ -4,7 +4,7 @@ The Settings > Skills screen shows a Self-improvement block. The server serves i
 
 ## Sub-features
 
-- `settings-defaults` returns on, 15 calls, inline, wait until idle on, subagents off, skip non-interactive on, 24000 and 40000 limits, the library path and the review prompt.
+- `settings-defaults` returns on, 15 calls, inline, wait until idle on, subagents off, skip non-interactive on, 24000 and 40000 limits, the library path, `publishTo` (the agent folders each library skill is linked into) and the review prompt.
 - `settings-update` merges a partial body and answers with the full settings.
 - `settings-slot` republishes the `settings.section` entry `skill-review/self-improvement` with the new values.
 - `settings-validate` refuses an out-of-range value with 400.
@@ -27,3 +27,4 @@ Launch: `$S/launch.sh`, then `$S/doctor.sh`.
 
 - The slot payload is replaced on every update. Never expect two entries.
 - Settings persist in `<data>/skill-review/settings.json`.
+- `publishTo` defaults to `<CLAUDE_CONFIG_DIR or ~/.claude>/skills` and `~/.agents/skills`. `launch.sh` writes scratch folders into the settings file of every run except `--real`, so a fake run never links into the user's home.

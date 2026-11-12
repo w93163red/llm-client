@@ -1,4 +1,5 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { DEFAULT_PROMPT } from './prompt.ts'
@@ -23,6 +24,7 @@ export const ReviewSettings = z.object({
   bodyLimit: limit,
   refsLimit: limit,
   library: z.string().regex(/^\//, 'must be an absolute path'),
+  publishTo: z.array(z.string().regex(/^\//, 'must be an absolute path')),
   prompt: z.string().min(1),
 })
 export type ReviewSettings = z.infer<typeof ReviewSettings>
@@ -30,7 +32,19 @@ export type ReviewSettings = z.infer<typeof ReviewSettings>
 export const ReviewSettingsPatch = ReviewSettings.partial()
 export type ReviewSettingsPatch = z.infer<typeof ReviewSettingsPatch>
 
-export function defaultSettings(dataDir: string): ReviewSettings {
+export interface AgentHomes {
+  readonly home: string
+  readonly claudeConfig: string
+}
+
+export function agentHomes(env: NodeJS.ProcessEnv): AgentHomes {
+  const home = env['HOME'] ?? homedir()
+  return { home, claudeConfig: env['CLAUDE_CONFIG_DIR'] ?? join(home, '.claude') }
+}
+
+export const publishFolders = ({ home, claudeConfig }: AgentHomes): string[] => [join(claudeConfig, 'skills'), join(home, '.agents', 'skills')]
+
+export function defaultSettings(dataDir: string, homes: AgentHomes): ReviewSettings {
   return {
     enabled: true,
     threshold: DEFAULT_THRESHOLD,
@@ -42,6 +56,7 @@ export function defaultSettings(dataDir: string): ReviewSettings {
     bodyLimit: DEFAULT_BODY_LIMIT,
     refsLimit: DEFAULT_REFS_LIMIT,
     library: join(dataDir, 'skills'),
+    publishTo: publishFolders(homes),
     prompt: DEFAULT_PROMPT,
   }
 }
@@ -60,8 +75,8 @@ export async function readJson(path: string): Promise<unknown> {
   }
 }
 
-export async function loadSettings(path: string, dataDir: string): Promise<ReviewSettings> {
-  const defaults = defaultSettings(dataDir)
+export async function loadSettings(path: string, dataDir: string, homes: AgentHomes): Promise<ReviewSettings> {
+  const defaults = defaultSettings(dataDir, homes)
   const stored = ReviewSettingsPatch.safeParse(await readJson(path))
   const merged = ReviewSettings.safeParse({ ...defaults, ...(stored.success ? stored.data : {}) })
   return merged.success ? merged.data : defaults
