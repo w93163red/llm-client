@@ -100,6 +100,20 @@ describe('NewSession', () => {
     expect(screen.getByTestId('session-settings').textContent).toContain('Claude Code')
   })
 
+  it('goes back to the rows after an installed agent is picked, and the control names it', async () => {
+    const createSession = vi.fn<Api['createSession']>(() => Promise.resolve(summary('s9', 'New session', 'idle')))
+    const strictCodex = AgentInfo.parse({ id: 'codex', command: 'codex-acp', args: [], envDropPatterns: [], strictMode: { via: 'session-mode', modeId: 'read-only' }, installed: true })
+    render(<NewSession api={stubApi({ createSession, listAgents: () => Promise.resolve([agent('claude', true), strictCodex]) })} sessions={[]} onCreated={() => undefined} />)
+
+    await openAgentList()
+    fireEvent.click(screen.getByTestId('agent-option-codex'))
+
+    expect(screen.queryByTestId('agent-option-codex')).toBeNull()
+    expect(screen.getByTestId('agent-current').textContent).toBe('Codex')
+    expect(screen.getByRole('switch', { name: 'Ask before edits' })).toBeTruthy()
+    expect(screen.getByTestId('session-settings').textContent).toContain('Codex')
+  })
+
   it('keeps the text and shows the server message when creating the session fails', async () => {
     const createSession = vi.fn<Api['createSession']>(() => Promise.reject(new Error('claude-acp is not installed')))
     const onCreated = vi.fn()

@@ -107,7 +107,9 @@ describe('ConfigSettings', () => {
     fireEvent.click(screen.getByTestId('settings-back'))
     fireEvent.click(screen.getByTestId('config-row-g'))
     expect(screen.queryByRole('textbox', { name: 'Search Grouped' })).toBeNull()
-    expect(within(screen.getByTestId('config-menu-g')).getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['One', 'Two'])
+    const menu = within(screen.getByTestId('config-menu-g'))
+    expect(menu.getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['One', 'Two'])
+    expect(menu.getAllByRole('group').map((g) => g.firstElementChild?.textContent)).toEqual(['One', 'Two'])
   })
 
   it('shows nothing for an agent that advertised no options', () => {
