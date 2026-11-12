@@ -140,6 +140,15 @@ describe('Skills page', () => {
     })
   })
 
+  it('shows the folders agents load skills from, and which skill is blocked in one of them', async () => {
+    open(createMockApi())
+    const folders = await screen.findAllByTestId('publish-path')
+    expect(folders.map((folder) => folder.textContent)).toEqual(['/Users/demo/.claude/skills', '/Users/demo/.agents/skills'])
+    const blocked = await screen.findAllByTestId('skill-blocked')
+    expect(blocked.map((note) => note.textContent)).toEqual(['Not loaded from /Users/demo/.claude/skills: a skill of yours has this name.'])
+    expect(within(blocked[0]?.closest('[data-testid="skill-row"]') as HTMLElement).getByText('vitest-fake-timers')).toBeTruthy()
+  })
+
   it('keeps the skill list and says so quietly when a refresh fails', async () => {
     const base = createMockApi()
     let calls = 0

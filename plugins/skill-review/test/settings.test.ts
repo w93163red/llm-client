@@ -34,6 +34,7 @@ describe('settings', () => {
       bodyLimit: 24000,
       refsLimit: 40000,
       library: r.library,
+      publishTo: [r.claudeSkills, r.agentsSkills],
       prompt: DEFAULT_PROMPT,
     })
   })
