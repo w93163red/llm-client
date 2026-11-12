@@ -18,7 +18,7 @@ function isDragRegion(win: ShellGlobal, target: EventTarget | null): boolean {
   return target instanceof win.Element && win.getComputedStyle(target).getPropertyValue('--wails-draggable').trim() === 'drag'
 }
 
-// The shell shows this page from its own server, so Wails' injected runtime is absent and the page speaks the runtime's wails:drag messages itself.
+// The shell shows this page from its own server, so Wails' injected runtime is absent and the page speaks the runtime's wails:drag message itself. A double click is the shell's own message, because Wails' wails:drag:doubleclick zooms through AppKit's isZoomed, which a window re-fitted by another program never reports as zoomed.
 export function installTitlebar(win: ShellGlobal = window): () => void {
   const bridge = bridgeOf(win)
   if (bridge === null) return () => undefined
@@ -46,7 +46,7 @@ export function installTitlebar(win: ShellGlobal = window): () => void {
   win.addEventListener('dblclick', (event) => {
     if (!isDragRegion(win, event.target)) return
     event.preventDefault()
-    bridge.postMessage('wails:drag:doubleclick')
+    bridge.postMessage('mishu:titlebar:doubleclick')
   }, { capture: true, signal })
   // Wails queues the shell's ExecJS until the page posts this; our page is served by the proxy, so Wails' own runtime never posts it.
   bridge.postMessage('wails:runtime:ready')

@@ -30,6 +30,8 @@ func runWindow(f *front, signals <-chan os.Signal) error {
 		quit: func() { app.Quit() },
 	}
 
+	var bar *titlebar
+	var reportPage func(application.Window, string, *application.OriginInfo)
 	verify := verifyHooksOn(os.Getenv)
 	options := application.Options{
 		Name:                        "Mishu",
@@ -39,14 +41,16 @@ func runWindow(f *front, signals <-chan os.Signal) error {
 	}
 	if verify {
 		options.LogLevel = slog.LevelDebug
-		options.RawMessageHandler = logPageReport(f.log)
+		reportPage = logPageReport(f.log)
 	}
+	options.RawMessageHandler = routeRawMessages(func() { go bar.DoubleClick() }, reportPage)
 	app = application.New(options)
 	dialog := wailsDialog{app}
 	gate.dialog = dialog
 	app.Menu.SetApplicationMenu(application.DefaultApplicationMenu())
 
 	window := app.Window.NewWithOptions(mainWindowOptions(f.launchURL))
+	bar = &titlebar{win: wailsFrameWindow{window}, preference: titlebarDoubleClickPreference, settle: realSettling, done: func(outcome string) { f.log.Info("title bar double click", "outcome", outcome) }}
 	windowVisibility := &visibility{
 		hide:  func() { window.Hide() },
 		show:  func() { window.Show() },
