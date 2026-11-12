@@ -1139,3 +1139,23 @@ Sources read this session. Claude Code docs, https://code.claude.com/docs/en/ski
 | | Not verified | The default review prompt with a real agent (RR6). A skill whose folder name already exists as the user's own in `~/.agents/skills` with a real Codex. Opencode and the DeepSeek harness: their skills folders were not measured, they fall back to the library only |
 | 20:30 | Comment Sicko | 7 comment lines deleted in 5 files (two script headers, three one-line narrations above functions, two above `publish` and `#publish`) |
 | 20:42 | After `git merge main` | `npm test` 521 passed, 1 skipped. Typecheck, lint, web build and `verify:formal:skill-review` pass. Doctor 9 ok and `drive.sh basic` 26 PASS |
+
+## Sicko-skill-review workstream
+
+Goal. Fix the four Comment Sicko findings the release agent left on the review-real merge. Each was a code smell, not a comment.
+
+### Decisions
+| # | Decision | Why | Alternative |
+|---|---|---|---|
+| SS1 | `occupiedFolders` returns `{ occupied, unreadable }`. Only ENOENT counts as "nothing there". Any other error on a folder lands in `unreadable` with the folder and the error, the same shape as `publish`'s `unwritable`. `Reviewer` logs each one through `onProblem` and lists the folder in `blockedIn` of every skill row. | `.catch(() => [])` hid an unreadable folder: no `blockedIn`, no log line, so a skill the agent never loads looked linked. | Throw: one bad folder would break the whole Skills table. |
+| SS2 | `Reviewer` has one serialisation mechanism, `#serial(task)`, used by `#persist` and `#publish`. A failed task is reported to its own caller and never blocks the next one. `publish()` no longer throws: an unreadable library comes back in `Publication.unreadable`, so the outer try/catch in `#publish` is gone. | `#writes` and `#publishing` were two hand-rolled chains, and the try/catch covered only the errors thrown before the loop. | Reuse `#writes` only: its raw promise leaked the rejection into the chain. |
+| SS3 | `childEnv(entry, env)` is a pure export in `plugins/acp-runtime/src/agents.ts`. `AgentRegistry.childEnv` calls it. `skills-seen.ts` calls it too. | The script re-implemented the drop filter and left out the `entry.env` merge, so it launched agents with an environment the server never uses. Nothing else in acp-runtime moved. | Export the registry: it needs the data dir and the capability cache. |
+| SS4 | `ok`, `bad`, `check` and `expect` live in the skill's `lib.sh` and print `PASS  label` or `FAIL  label (detail)`. Each line also goes to `$SUMMARY` when it is set. `drive.sh`, `real-review.sh` and `doctor.sh` use them. | Three scripts had three copies with two output formats. | Leave doctor alone: it would be a third copy. |
+
+Prior art. None searched: these are internal duplications, not designs.
+
+### Log
+| Time | Unit | Result |
+|---|---|---|
+| 21:30 | Hand breaks, each run against its test, all restored | SS1: unreadable swallowed (red), ENOENT no longer empty (red, 7 tests), `blockedIn` ignores unreadable (red), unreadable not logged (red). SS2: no serialisation (red, a link created twice), failed task poisons the queue (red), unwritable not logged (red), library failure thrown (red). SS3: entry env merge dropped (red), wildcard match broken (red). SS4: `bad` does not count (red), no write to `$SUMMARY` (red), `expect` drops `--arg` (red), `check` inverted (red) |
+| 21:33 | verify-mishu-skill-review | doctor 9 PASS, `basic` 26 PASS, `fork` 9 PASS, `fallback` 2 PASS, `real-review.sh fake` 0 failed |
