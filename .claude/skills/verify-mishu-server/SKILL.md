@@ -1,6 +1,6 @@
 ---
 name: verify-mishu-server
-description: Use to prove the Mishu server works by driving its real HTTP and SSE API with curl against the fake ACP agent. Launches `npm run dev:server` on a free port with a throwaway data dir, runs a doctor check, drives sessions, prompt streaming, permissions, SSE resume and the agents registry, saves evidence, and cleans up only what it started. Reach for it after any change under apps/server, plugins/acp-runtime, packages/acp-fake-agent or the protocol API types.
+description: Use to prove the Mishu server works by driving its real HTTP and SSE API with curl against the fake ACP agent. Launches `npm run dev:server` on a free port with a throwaway data dir, runs a doctor check, drives sessions, prompt streaming, permissions, SSE resume, the agents registry and the per-session terminals, saves evidence, and cleans up only what it started. Reach for it after any change under apps/server, plugins/acp-runtime, packages/acp-fake-agent or the protocol API types.
 ---
 
 # Verify the Mishu server
@@ -56,7 +56,7 @@ $S/wait-status.sh $ID idle
 $S/sse.sh $ID pong 2
 ```
 
-The features cover: sessions, prompt streaming, permissions, SSE resume, agents registry, the data-dir lock, and real Codex.
+The features cover: sessions, prompt streaming, permissions, SSE resume, agents registry, the data-dir lock, terminals (`$S/terminals.sh` runs the whole recipe, with `terminal-ws.ts` as the WebSocket client), and real Codex.
 
 ## Real Codex
 
@@ -88,4 +88,4 @@ It kills the recorded pid and the processes below it, never anything matched by 
 
 ## Helpers
 
-Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `restart.sh`, `cleanup.sh`. `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh`, `sse.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.
+Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `restart.sh`, `cleanup.sh`, `terminals.sh` and `terminal-ws.ts`. `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh`, `sse.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.
