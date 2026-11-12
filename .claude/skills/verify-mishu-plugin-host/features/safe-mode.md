@@ -8,6 +8,10 @@ With `--safe-mode` the host boots only essential plugins and marks every other p
 - `safe-disabled` marks every other plugin `disabled` with reason `safe-mode`, without running its `apply`.
 - `safe-contrast` shows the same folders all `active` without the flag.
 
+## The app server
+
+The server has safe mode too, and `drive.sh manager-safe-mode` proves it through the real routes (details in `manager.md`). It starts with `MISHU_SAFE_MODE=1` or `--safe-mode`, or switches at run time with `POST /api/plugins/safe-mode` `{"on":true|false}`. Every non-core plugin is `disabled`, a plugin the user turned off keeps reason `user`, `plugins.json` is never rewritten, enable answers 409, and leaving starts only what safe mode held. After three boots that did not close cleanly inside five minutes, `GET /api/plugins` carries `crashLoop` so the page can offer it (`manager-crash-loop`).
+
 ## How to get to it (user POV)
 
 - Run the inspect command with `--safe-mode`. The app server does the same when the user starts the app in safe mode.

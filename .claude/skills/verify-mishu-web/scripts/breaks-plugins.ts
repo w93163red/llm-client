@@ -16,9 +16,9 @@ const BREAKS: readonly Break[] = [
   { name: 'the switch does not toggle', file: PAGE, from: 'onChange={onToggle} />', to: 'onChange={() => undefined} />', mode: 'mock', scenario: 'plugins-page' },
   { name: 'a failed plugin hides its error', file: PAGE, from: "{plugin.state === 'failed' && plugin.error !== undefined && (", to: '{false && (', mode: 'mock', scenario: 'plugins-page' },
   { name: 'uninstall does not say the folder stays', file: PAGE, from: 'The folder itself is not deleted.', to: 'Gone.', mode: 'mock', scenario: 'plugins-page' },
-  { name: 'confirming the dialog does not cascade', file: PAGE, from: "const ok = kind === 'disable' ? await disable(plugin, true)", to: "const ok = kind === 'disable' ? await disable(plugin, false)", mode: 'real', scenario: 'real-plugins' },
+  { name: 'confirming the dialog does not cascade', file: PAGE, from: "kind === 'disable' ? await disable(plugin, true)", to: "kind === 'disable' ? await disable(plugin, false)", mode: 'real', scenario: 'real-plugins' },
   { name: 'the dialog does not list the dependents', file: PAGE, from: '{dependents.map((name) => <li key={name} data-testid="dependent">{name}</li>)}', to: '', mode: 'real', scenario: 'real-plugins' },
-  { name: 'Retry does not call the server', file: PAGE, from: 'onRetry={() => { void run(plugin.name, () => plugins.retry(plugin.name)) }}', to: 'onRetry={() => undefined}', mode: 'real', scenario: 'real-plugins' },
+  { name: 'Retry does not call the server', file: PAGE, from: "onRetry={() => { begin(plugin, 'retry') }}", to: 'onRetry={() => undefined}', mode: 'real', scenario: 'real-plugins' },
   { name: 'the server forgets a disable', file: 'packages/plugin-host/src/manager.ts', from: '    this.#denied.add(name)\n', to: '', mode: 'real', scenario: 'real-plugins-restart' },
   { name: 'the page keeps only the first pushed state', file: 'apps/web/src/state/usePluginsLive.ts', from: 'setValue(state)', to: 'setValue((current) => current ?? state)', mode: 'real', scenario: 'real-plugins-live' },
   { name: 'a dropped stream shows no notice', file: 'apps/web/src/api/plugins.ts', from: "() => { handlers.onProblem('Mishu could not reach the server. Showing the last list.') }", to: '() => undefined', mode: 'real', scenario: 'real-plugins-live' },
@@ -40,14 +40,19 @@ if (runs.mock === undefined || runs.real === undefined) {
 }
 const driver = join(root, '.claude/skills/verify-mishu-web/scripts/drive.ts')
 
+const OWN_SERVER = new Set(['real-plugins-restart', 'real-plugins-live', 'real-plugins-safe-mode', 'real-plugins-hung'])
+const rebuild = () => spawnSync('npm', ['-w', 'apps/web', 'run', 'build'], { cwd: root, encoding: 'utf8' })
+
 process.exitCode = await runBreaks({
   repo: root,
   breaks: BREAKS,
   filter: process.argv.slice(2),
   key: (b) => b.scenario,
   test: (b) => {
+    if (OWN_SERVER.has(b.scenario) && b.file.startsWith('apps/web/')) rebuild()
     const run = spawnSync('node', [driver, runs[b.mode] ?? '', b.scenario], { cwd: root, encoding: 'utf8' })
     const firstFail = /^FAIL .*$/m.exec(run.stdout)?.[0] ?? ''
     return { red: run.status === 1 && firstFail !== '', line: firstFail.slice(0, 200) }
   },
 })
+rebuild()

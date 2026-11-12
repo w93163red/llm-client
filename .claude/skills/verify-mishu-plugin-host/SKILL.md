@@ -55,7 +55,7 @@ Read-only. It checks jq, node 24 or newer, the CLI file, cordis 4.1.0, the `@mis
 .claude/skills/verify-mishu-plugin-host/bin/drive.sh <feature>   # or: all
 ```
 
-Features: `manifest-validation`, `load-order-services`, `slot-contributions`, `trial-rollback`, `safe-mode`, `host-api-gate`, and the manager features `manager-toggle`, `manager-dependents`, `manager-local`, `manager-failing`, `manager-restart`, `manager-guard`. The six manager features run `scripts/manager.ts`: it starts `apps/server/src/main.ts` with the fake agent on a free port and a fresh data directory under the scratch folder, calls the routes with `fetch`, restarts the server where the feature needs it, and stops every server it started. The other features run against fixture folders in `packages/plugin-host/test/fixtures/` (shared with the vitest suite) and asserts on the real JSON report with jq. It prints `PASS` or `FAIL` per assertion and exits 1 if any failed. To drive by hand, copy the command line from `<RUN_DIR>/<feature>/<scenario>/command.txt`.
+Features: `manifest-validation`, `load-order-services`, `slot-contributions`, `trial-rollback`, `safe-mode`, `host-api-gate`, and the manager features `manager-toggle`, `manager-dependents`, `manager-local`, `manager-failing`, `manager-restart`, `manager-guard`, `manager-safe-mode`, `manager-crash-loop`, `manager-hung`, `manager-events`. The ten manager features run `scripts/manager.ts`: it starts `apps/server/src/main.ts` with the fake agent on a free port and a fresh data directory under the scratch folder, calls the routes with `fetch`, restarts the server where the feature needs it, and stops every server it started. The other features run against fixture folders in `packages/plugin-host/test/fixtures/` (shared with the vitest suite) and asserts on the real JSON report with jq. It prints `PASS` or `FAIL` per assertion and exits 1 if any failed. To drive by hand, copy the command line from `<RUN_DIR>/<feature>/<scenario>/command.txt`.
 
 To verify your own plugin folder, run the command on it and read the report against the feature files.
 
@@ -82,7 +82,7 @@ Proof standards:
 RUN_DIR=$(bin/launch.sh) node .claude/skills/verify-mishu-plugin-host/scripts/breaks.ts [word...]
 ```
 
-It applies one hand break at a time to the real server, host or manager source, runs the manager feature that guards it, restores the file in `finally` and prints `RED` (the feature failed), `GREEN` (missed) or `MISSING`. It holds `.scratch/manager-breaks.lock`, refuses to start on a dirty diff of the files it breaks, restores on SIGINT and SIGTERM, and checks the diff again at the end. Expect `9 of 9 breaks caught`. Then run `git status`.
+It applies one hand break at a time to the real server, host or manager source, runs the manager feature that guards it, restores the file in `finally` and prints `RED` (the feature failed), `GREEN` (missed) or `MISSING`. It holds `.scratch/breaks.lock` (the lock the web and formal break scripts use too, so no two of them can swap `host.ts` at once), refuses to start on a dirty diff of the files it breaks, restores on SIGINT and SIGTERM, and checks the diff again at the end. Expect `25 of 25 breaks caught`. Then run `git status`.
 
 ## Cleanup
 
@@ -96,6 +96,6 @@ Removes the scratch directory `launch.sh` created, after checking its name, and 
 
 - `bin/launch.sh`, `bin/doctor.sh`, `bin/drive.sh`, `bin/evidence.sh`, `bin/cleanup.sh` are executable and shown above.
 - `bin/common.sh` is sourced by the others. Do not run it.
-- `scripts/manager.ts` runs the manager features; `scripts/breaks.ts` breaks each one. Both are TypeScript under `scripts/`, so the repo typecheck and lint cover them.
-- Fixtures: `packages/plugin-host/test/fixtures/plugins/<name>/` (host.js and package.json each; `needs-fix` also has `host.fixed.js`, which a feature copies over `host.js` in a scratch copy) plus the older manifest fixtures `ok`, `bad-export`, `malformed-json`, `no-key`, `no-package-json`. Add a new scenario as a fixture folder, a `drive.sh` function and a feature file entry together.
+- `scripts/manager.ts` runs the manager features; `scripts/breaks.ts` breaks each one. Both are TypeScript under `scripts/`, so the repo typecheck and lint cover them. They share `scripts/verify/server.ts` (`VerifyServer`: spawn, wait, SIGTERM stop, SIGKILL crash) and `scripts/verify/breaks.ts` (`runBreaks`: lock, dirty-diff guard, restore) with the web and formal skills.
+- Fixtures: `packages/plugin-host/test/fixtures/plugins/<name>/` (host.js and package.json each; `needs-fix` also has `host.fixed.js`, which a feature copies over `host.js` in a scratch copy, and `hangs-apply` logs each start to `starts.log`) plus the older manifest fixtures `ok`, `bad-export`, `malformed-json`, `no-key`, `no-package-json`. Add a new scenario as a fixture folder, a `drive.sh` function and a feature file entry together.
 - The same fixtures back `packages/plugin-host/test/inspect.test.ts`. Run `npm test` after changing one.
