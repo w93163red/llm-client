@@ -10,8 +10,7 @@ const Stored = z.object({
 })
 type Stored = z.infer<typeof Stored>
 
-// A new session starts on what the user last confirmed for that agent. A permission level is never
-// inherited, so a session opens at the agent's own mode unless the user picks one for it.
+// A mode is a permission level, so a new session never inherits one.
 const NEVER_INHERITED: ReadonlySet<string> = new Set(['mode'])
 // An effort chosen for one agent is offered to the others, since the values (low, high) are shared
 // even when the option ids differ. Models are not: a model id means nothing to another agent.
@@ -36,7 +35,6 @@ export class AgentDefaults {
     }
   }
 
-  // Most preferred first: the value last chosen for any agent where it carries, then this agent's own.
   candidates(agent: AgentId, key: string): ConfigChoice[] {
     if (NEVER_INHERITED.has(key)) return []
     const wanted = [CARRIED.has(key) ? this.#stored.carry[key] : undefined, this.#stored.agents[agent]?.[key]]

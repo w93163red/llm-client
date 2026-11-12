@@ -517,7 +517,6 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       } else if (codex && params.configId === 'collaboration_mode' && isCollaboration(text)) {
         session.collaboration = text
       } else if (!codex && params.configId === 'fast' && (typeof value === 'boolean' || text === 'on' || text === 'off')) {
-        // Fast mode is only available on fake-smart; elsewhere the agent keeps it off and says so in its reply.
         session.fast = (typeof value === 'boolean' ? value : text === 'on') && session.model === 'fake-smart'
       } else {
         throw RequestError.invalidParams(undefined, 'unknown config option or value')

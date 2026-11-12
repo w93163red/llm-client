@@ -66,7 +66,6 @@ describe('defaultKey', () => {
   })
 })
 
-// An agent whose effort values follow its model, like the real ones.
 function agentWithDependentEffort(models: Record<string, string[]>, firstEffortThenModel: boolean) {
   let model = Object.keys(models)[0] ?? ''
   let effort = 'medium'

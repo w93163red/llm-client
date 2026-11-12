@@ -18,8 +18,7 @@ function selectEntries(raw: readonly RawValue[]): ConfigValue[] | ConfigGroup[] 
   return raw.filter((entry): entry is RawPlain => !isGroup(entry)).map(value)
 }
 
-// The agent's array order is its priority, so the order is kept. A type this client does not know is
-// skipped, as the ACP spec asks.
+// The ACP spec asks a client to skip an option type it does not know.
 export function fromAgent(raw: readonly SessionConfigOption[] | null | undefined): ConfigOption[] {
   const out: ConfigOption[] = []
   for (const option of raw ?? []) {
@@ -62,8 +61,7 @@ function modeOption(modes: SessionModeState): ConfigOption {
   }
 }
 
-// Config options supersede session modes. Only an agent that sends modes and no mode option gets
-// one made from its modes, so the web client has a single kind of chip.
+// ACP config options supersede session modes.
 export function view(state: Reported): ConfigOption[] {
   const hasMode = state.options.some((option) => option.category === 'mode' || option.id === MODE_OPTION_ID)
   return state.modes !== null && !hasMode ? [modeOption(state.modes), ...state.options] : [...state.options]
@@ -93,11 +91,6 @@ export interface Settled {
   readonly failures: Failure[]
 }
 
-// Zed's apply_default_config_options: take the next option, in the agent's order, whose wanted value
-// is offered now and differs from the current one, set it, and read the options the agent returns
-// before choosing again. A dependent option (an effort list that follows the model) is skipped
-// until the option it depends on has been set. Each (option, value, current value) triple is tried
-// once, so an agent that normalises a value cannot make this loop forever.
 export async function settle(
   start: readonly ConfigOption[],
   wants: Wants,
@@ -136,7 +129,6 @@ export interface Unmet {
   readonly reason: 'no-such-option' | 'not-offered'
 }
 
-// What `wants` asked for that the options do not show once settling ended, and no failure already explains.
 export function unmet(options: readonly ConfigOption[], wants: Wants, keyOf: (option: ConfigOption) => string, failures: readonly Failure[]): Unmet[] {
   const out: Unmet[] = []
   for (const [key, candidates] of wants) {

@@ -6,8 +6,6 @@ export type ConfigValue = z.infer<typeof ConfigValue>
 export const ConfigGroup = z.object({ group: z.string(), name: z.string(), options: z.array(ConfigValue) })
 export type ConfigGroup = z.infer<typeof ConfigGroup>
 
-// Which ACP method changes the option: set_config_option, or set_mode for a mode list the agent
-// sent in `modes` without a matching config option.
 export const ConfigSource = z.enum(['config-option', 'session-mode'])
 export type ConfigSource = z.infer<typeof ConfigSource>
 

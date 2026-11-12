@@ -118,8 +118,6 @@ function SelectChip({ option, busy, onPick }: { option: Select; busy: boolean; o
   )
 }
 
-// One chip per option the agent advertises, in the agent's order with the first next to Send, as Zed
-// lays them out. Nothing here knows an option id: the icon follows the category and the rest is generic.
 export function ConfigChips({ options, onChange, onFailure }: ConfigChipsProps) {
   const [pending, setPending] = useState<string | null>(null)
 

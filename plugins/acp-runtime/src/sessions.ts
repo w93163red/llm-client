@@ -534,8 +534,6 @@ export class SessionService {
   }
 
   // The agent resets its settings on load (Codex does), so the ones the user confirmed are sent again.
-  // The options are walked in the agent's order and re-read after every change, so an effort whose
-  // values depend on the model is only tried once the model is back.
   async #restoreSettings(id: string, live: Live, adapter: Adapter, session: Session, agentSessionId: string): Promise<void> {
     const wants = new Map<string, ConfigChoice[]>(Object.entries(session.config).map(([configId, choice]) => [configId, [choice]]))
     const modeOption = optionOfCategory(view(live.reported), 'mode')
@@ -558,8 +556,7 @@ export class SessionService {
     this.#append(id, problems.map((problem) => ({ kind: 'error', message: `could not restore ${problem}`, source: 'agent' })))
   }
 
-  // A new session starts on the last choices the user confirmed for this agent, set the way a restore
-  // sets them. A value the agent does not offer is skipped without a word: the chip then shows
+  // Unlike a restore, a value the agent does not offer is skipped without a word: the chip then shows
   // the agent's own default.
   async #applyDefaults(id: string, live: Live, adapter: Adapter, agentSessionId: string, agent: AgentId): Promise<void> {
     if (this.#defaults === undefined) return
@@ -601,8 +598,8 @@ export class SessionService {
     return view(live.reported)
   }
 
-  // What the agent reports is shown as state. It is never written to session.config, so a mode the
-  // agent leaves by itself (plan mode ending) is not forced back after the next load.
+  // Never written to session.config, so a mode the agent leaves by itself (plan mode ending) is not
+  // forced back after the next load.
   #adopt(id: string, live: Live, next: Reported): void {
     live.reported = next
     const session = this.#store.get(id)
@@ -610,9 +607,8 @@ export class SessionService {
     if (session && JSON.stringify(session.configOptions) !== JSON.stringify(options)) this.#store.save({ ...session, configOptions: options })
   }
 
-  // Saves the value the agent confirmed for what was touched, never the value asked for. After a user
-  // change it also refreshes the options already saved, because the agent may have moved one with
-  // the change (a new model resets its effort).
+  // The agent may move a saved option with a change (a new model resets its effort), so a user change
+  // also refreshes the options already saved.
   #confirm(id: string, options: readonly ConfigOption[], touched: readonly string[], refreshSaved: boolean): void {
     const session = this.#store.get(id)
     if (!session) return
