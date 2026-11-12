@@ -1,4 +1,4 @@
-import { readFile, truncate } from 'node:fs/promises'
+import { open, readFile, truncate } from 'node:fs/promises'
 
 export function hasCode(error: unknown, code: string): boolean {
   return error instanceof Error && 'code' in error && error.code === code
@@ -10,6 +10,15 @@ export async function readJsonlBytes(path: string): Promise<Buffer> {
   } catch (error) {
     if (hasCode(error, 'ENOENT')) return Buffer.alloc(0)
     throw error
+  }
+}
+
+export async function syncToDisk(path: string): Promise<void> {
+  const handle = await open(path, 'r')
+  try {
+    await handle.sync()
+  } finally {
+    await handle.close()
   }
 }
 

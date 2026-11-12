@@ -27,4 +27,5 @@ Each feature file starts with an H1 and one paragraph on the user-visible behavi
 - [Send message](./send-message.md) covers the queue, oldest-first delivery and the default recipient.
 - [Guards](./guards.md) covers the depth cap, the allow-list and the loopback Host and Origin check.
 - [Permissions](./permissions.md) covers child requests staying on the child and a message never counting as consent.
+- [Disable and enable](./reapply.md) covers agent comms turned off and on inside one running server: a message that waited through it and an assign child that kept running.
 - [Restart](./restart.md) covers the durable queue: a SIGKILL before delivery, a kill between the transcript write and the prompt, an assign result lost in a restart, and a receiver deleted while the server is down.

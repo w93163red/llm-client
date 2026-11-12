@@ -3,7 +3,7 @@ import { appendFile, copyFile, mkdir, readdir, readFile, rename, rm, truncate, w
 import { basename, join } from 'node:path'
 import { Session, TranscriptEvent } from '@mishu/protocol'
 import type { EventDraft } from '@mishu/protocol'
-import { hasCode, readJsonlBytes } from './jsonl.ts'
+import { hasCode, readJsonlBytes, syncToDisk } from './jsonl.ts'
 
 const SAFE_ID = /^[A-Za-z0-9_-]+$/
 
@@ -19,6 +19,7 @@ interface Entry {
   session: Session
   events: TranscriptEvent[]
   readonly listeners: Set<Listener>
+  lastEventsWrite: Promise<void>
 }
 
 function parseStoredSession(raw: unknown): Session {
@@ -98,6 +99,7 @@ export class SessionStore {
   readonly #entries = new Map<string, Entry>()
   readonly #onProblem: (message: string) => void
   readonly #observers = new Set<Observer>()
+  readonly #syncedEntries = new Set<string>()
   #queue: Promise<void> = Promise.resolve()
 
   private constructor(dir: string, onProblem: (message: string) => void) {
@@ -114,7 +116,7 @@ export class SessionStore {
       try {
         const session = parseStoredSession(JSON.parse(await readFile(path, 'utf8')))
         const { events, repair } = await recoverEvents(store.#eventsPath(session.id), session.createdAt)
-        store.#entries.set(session.id, { session, events, listeners: new Set() })
+        store.#entries.set(session.id, { session, events, listeners: new Set(), lastEventsWrite: Promise.resolve() })
         if (repair) onProblem(`repaired ${store.#eventsPath(session.id)}: line ${repair.lines.join(', ')} could not be read and was replaced by a marker; the original is saved as ${repair.backup}`)
       } catch (error) {
         onProblem(`skipped ${path}: ${error instanceof Error ? error.message : String(error)}`)
@@ -135,9 +137,9 @@ export class SessionStore {
     if (!SAFE_ID.test(session.id)) throw new Error(`session id "${session.id}" is not usable as a file name`)
     const entry = this.#entries.get(session.id)
     if (entry) entry.session = session
-    else this.#entries.set(session.id, { session, events: [], listeners: new Set() })
+    else this.#entries.set(session.id, { session, events: [], listeners: new Set(), lastEventsWrite: Promise.resolve() })
     const path = join(this.#dir, `${session.id}.json`)
-    this.#enqueue(async () => {
+    void this.#enqueue(async () => {
       await writeFile(`${path}.tmp`, JSON.stringify(session, null, 2))
       await rename(`${path}.tmp`, path)
     })
@@ -145,7 +147,7 @@ export class SessionStore {
 
   delete(id: string): void {
     if (!this.#entries.delete(id)) return
-    this.#enqueue(async () => {
+    void this.#enqueue(async () => {
       await rm(join(this.#dir, `${id}.json`), { force: true })
       await rm(this.#eventsPath(id), { force: true })
       const backups = (await readdir(this.#dir)).filter((name) => name.startsWith(`${id}.events.jsonl.corrupt-`))
@@ -169,7 +171,7 @@ export class SessionStore {
     const added = drafts.map((draft) => TranscriptEvent.parse({ ...draft, seq: ++seq, ts }))
     entry.events.push(...added)
     const lines = added.map((event) => `${JSON.stringify(event)}\n`).join('')
-    this.#enqueue(() => appendFile(this.#eventsPath(id), lines))
+    entry.lastEventsWrite = this.#enqueue(() => appendFile(this.#eventsPath(id), lines))
     for (const listener of entry.listeners) listener(added)
     for (const observer of this.#observers) observer(id, added)
     return added
@@ -195,13 +197,23 @@ export class SessionStore {
     return this.#queue
   }
 
+  async syncEvents(id: string): Promise<void> {
+    await this.#entries.get(id)?.lastEventsWrite
+    await syncToDisk(this.#eventsPath(id))
+    if (this.#syncedEntries.has(id)) return
+    await syncToDisk(this.#dir)
+    this.#syncedEntries.add(id)
+  }
+
   #eventsPath(id: string): string {
     return join(this.#dir, `${id}.events.jsonl`)
   }
 
-  #enqueue(write: () => Promise<void>): void {
-    this.#queue = this.#queue.then(write).catch((error: unknown) => {
+  #enqueue(write: () => Promise<void>): Promise<void> {
+    const written = this.#queue.then(write)
+    this.#queue = written.catch((error: unknown) => {
       this.#onProblem(`write failed: ${error instanceof Error ? error.message : String(error)}`)
     })
+    return written
   }
 }

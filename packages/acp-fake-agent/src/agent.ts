@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import { agent, methods, RequestError } from '@agentclientprotocol/sdk'
@@ -217,7 +217,8 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       ...(session.collaboration === undefined ? {} : { collaboration: session.collaboration }),
       updates: session.updates,
     }
-    writeFileSync(file(id), JSON.stringify(stored))
+    writeFileSync(`${file(id)}.tmp`, JSON.stringify(stored))
+    renameSync(`${file(id)}.tmp`, file(id))
   }
 
   function readStored(id: string): Stored | undefined {
