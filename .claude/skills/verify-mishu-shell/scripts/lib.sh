@@ -77,6 +77,7 @@ begin_run() {
 start_app() {
   local label=$1
   shift
+  APP_LABEL=$label
   SCRATCH=$STATE_DIR/$label-$RUN_TS
   DATA=$SCRATCH/data
   mkdir -p "$DATA" "$SCRATCH/home"
@@ -96,3 +97,55 @@ stop_app() {
 }
 
 main_window() { winlist "$APP_PID" | awk '$2 == 0 && $3 >= 480 && $4 >= 360 { found = 1 } END { exit !found }'; }
+
+main_frame() { winlist "$APP_PID" | awk '$2 == 0 && $3 >= 480 && $4 >= 360 { print $3, $4; exit }'; }
+
+# The window has settled when it is on screen and two samples half a second apart give the same frame.
+frame_settled() {
+  local first second
+  first=$(main_frame)
+  [ -n "$first" ] || return 1
+  sleep 0.5
+  second=$(main_frame)
+  [ "$first" = "$second" ]
+}
+
+# The page announces itself to the shell through the bridge, so the shell log says when a real page, not the "Starting" page, runs.
+last_report() {
+  grep 'msg="page report"' "$DATA/shell.log" | tail -1 | sed -E 's/.*message="mishu-verify:(.*)"$/\1/; s/\\"/"/g'
+}
+
+report_count() { grep -c 'msg="page report"' "$DATA/shell.log"; }
+
+# Hands the app a verify command (it only listens under MISHU_VERIFY_HOOKS=1): the command goes in a file, SIGWINCH tells the app to read it.
+poke() {
+  echo "$1" >"$DATA/verify-command"
+  kill -WINCH "$APP_PID"
+}
+
+# Asks the page for a fresh report and waits until one is logged after the request.
+ask_report() {
+  local before
+  before=$(report_count)
+  poke report
+  wait_until 10 bash -c "[ \"\$(grep -c 'msg=\"page report\"' '$DATA/shell.log')\" -gt $before ]"
+}
+
+report_field() { last_report | jq -r ".$1"; }
+
+# Wails logs each message it handles at debug level on stderr, which the app only turns on under MISHU_VERIFY_HOOKS.
+wails_message_count() { grep -c "DBG handleWindowMessage: Processing wails message message=$1\$" "$VERIFY_EVID/$APP_LABEL.stderr"; }
+
+page_loads() { grep -c "msg=\"page loaded\" $1\$" "$DATA/shell.log"; }
+
+# wait_until runs a command again and again, so a count to compare must be read inside it: at_least <counter> <arg> <n>.
+at_least() { [ "$("$1" "$2")" -ge "$3" ]; }
+
+# True once the app page, not the Starting page, has been requested after Node answered and a page load finished after that request.
+app_page_loaded_closed() {
+  awk '
+    /msg="server ready"/ { ready = 1 }
+    ready && /msg="page request" path=\// { requested = 1 }
+    requested && /msg="page loaded" shown=false/ { found = 1 }
+    END { exit !found }' "$DATA/shell.log"
+}

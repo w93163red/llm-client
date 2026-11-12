@@ -48,4 +48,7 @@ func TestMainWindowKeepsItsSizeAndPage(t *testing.T) {
 	if opts.URL != "http://127.0.0.1:1/enter" {
 		t.Errorf("URL = %q", opts.URL)
 	}
+	if !opts.Hidden {
+		t.Error("Hidden = false, want true: Wails would show the window on every finished navigation, even after the user closed it")
+	}
 }

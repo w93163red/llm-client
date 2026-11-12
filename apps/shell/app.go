@@ -3,9 +3,9 @@ package main
 import (
 	"context"
 	_ "embed"
+	"log/slog"
 	"os"
-	"os/signal"
-	"syscall"
+	"path/filepath"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -30,48 +30,60 @@ func runWindow(f *front, signals <-chan os.Signal) error {
 		quit: func() { app.Quit() },
 	}
 
-	app = application.New(application.Options{
+	verify := verifyHooksOn(os.Getenv)
+	options := application.Options{
 		Name:                        "Mishu",
 		DisableDefaultSignalHandler: true,
 		ShouldQuit:                  gate.ShouldQuit,
 		OnShutdown:                  f.shutdown,
-	})
+	}
+	if verify {
+		options.LogLevel = slog.LevelDebug
+		options.RawMessageHandler = logPageReport(f.log)
+	}
+	app = application.New(options)
 	dialog := wailsDialog{app}
 	gate.dialog = dialog
 	app.Menu.SetApplicationMenu(application.DefaultApplicationMenu())
 
 	window := app.Window.NewWithOptions(mainWindowOptions(f.launchURL))
+	shown := &visibility{
+		hide:  func() { window.Hide() },
+		show:  func() { window.Show() },
+		focus: window.Focus,
+	}
 	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		e.Cancel()
-		window.Hide()
+		shown.Hide()
 	})
-	show := func() {
-		window.Show()
-		window.Focus()
-	}
-	app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) { show() })
+	window.OnWindowEvent(events.Mac.WebViewDidFinishNavigation, func(*application.WindowEvent) {
+		f.log.Info("page loaded", "shown", shown.PageLoaded())
+	})
+	app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) { shown.Show() })
 
-	installTray(wailsTray{app, app.SystemTray.New()}, trayIcon, trayActions{show: show, quit: app.Quit})
+	link := pageLink{run: window.ExecJS, fullscreen: window.IsFullscreen}
+	window.OnWindowEvent(events.Common.WindowFullscreen, func(*application.WindowEvent) { link.Sync() })
+	window.OnWindowEvent(events.Common.WindowUnFullscreen, func(*application.WindowEvent) { link.Sync() })
+	window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) { link.Sync() })
+
+	installTray(wailsTray{app, app.SystemTray.New()}, trayIcon, trayActions{show: shown.Show, quit: app.Quit})
 
 	go func() {
 		<-signals
 		gate.Force()
 	}()
-	go watchVerifySignals(app.Quit, window.Close)
+	var poke func()
+	if verify {
+		poke = pokeFromFile(filepath.Join(f.cfg.dataDir, verifyCommandFile), map[string]func(){
+			"fullscreen": window.ToggleFullscreen,
+			"report":     func() { window.ExecJS(verifyReportScript) },
+			"gesture":    func() { window.ExecJS(gestureScript(window.IsFullscreen())) },
+			"reload":     func() { window.ExecJS(verifyReloadScript) },
+		})
+	}
+	go watchVerifySignals(app.Quit, window.Close, poke)
 	go announceStartFailure(f, dialog, gate.Force)
 	return app.Run()
-}
-
-func watchVerifySignals(quit, closeWindow func()) {
-	triggers := make(chan os.Signal, 1)
-	signal.Notify(triggers, syscall.SIGUSR1, syscall.SIGUSR2)
-	for sig := range triggers {
-		if sig == syscall.SIGUSR1 {
-			quit()
-		} else {
-			closeWindow()
-		}
-	}
 }
 
 type wailsMenu struct{ menu *application.Menu }

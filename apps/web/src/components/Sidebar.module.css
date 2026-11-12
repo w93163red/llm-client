@@ -58,4 +58,4 @@
 .draft { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px 0 12px; border-radius: var(--r-md); font-size: 14px; background: var(--active); color: var(--label-secondary); }
 .draft svg { width: 13px; height: 13px; color: var(--business); }
 .draftTag { margin-left: auto; font-size: 11px; color: var(--label-tertiary); }
-:global(:root[data-shell]) .top { padding-left: calc(var(--lights-w) - var(--rail-w)); }
+:global(:root[data-shell]:not([data-fullscreen])) .top { padding-left: calc(var(--lights-w) - var(--rail-w)); }

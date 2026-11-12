@@ -38,14 +38,22 @@ export function installTitlebar(win: ShellGlobal = window): () => void {
     bridge.postMessage('wails:drag')
   }, { capture: true, signal })
   win.addEventListener('mouseup', () => { armed = false }, { capture: true, signal })
+  win.addEventListener('mishu:window', (event) => {
+    const detail = (event as CustomEvent<{ fullscreen?: boolean }>).detail
+    if (detail.fullscreen === true) root.dataset['fullscreen'] = ''
+    else delete root.dataset['fullscreen']
+  }, { signal })
   win.addEventListener('dblclick', (event) => {
     if (!isDragRegion(win, event.target)) return
     event.preventDefault()
     bridge.postMessage('wails:drag:doubleclick')
   }, { capture: true, signal })
+  // Wails holds back the shell's ExecJS until the page says its runtime is ready, and the shell answers each load with the window state.
+  bridge.postMessage('wails:runtime:ready')
 
   return () => {
     abort.abort()
     delete root.dataset['shell']
+    delete root.dataset['fullscreen']
   }
 }
