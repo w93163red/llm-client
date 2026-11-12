@@ -273,7 +273,7 @@ export class SessionService {
       { kind: 'user', id: randomUUID(), text: display, images, ...(origin ? { origin } : {}), ...(commsId ? { commsId } : {}) },
       { kind: 'status', status: { state: 'running' } },
     ]
-    const written = commsId === undefined ? null : this.#commsEventWritten(id, commsId, opening)
+    const written = commsId === undefined ? null : this.#writeCommsEventDurably(id, commsId, opening)
     if (written === null) this.#append(id, opening)
     const agentSessionId = session.agentSessionId
     const send = () => adapter.agent.request(methods.agent.session.prompt, { sessionId: agentSessionId, prompt: blocks })
@@ -298,7 +298,7 @@ export class SessionService {
     return event ? { kind: 'written', at: event.ts } : { kind: 'none' }
   }
 
-  async #commsEventWritten(id: string, commsId: string, events: readonly EventDraft[]): Promise<void> {
+  async #writeCommsEventDurably(id: string, commsId: string, events: readonly EventDraft[]): Promise<void> {
     this.#commsWrites.set(commsId, { kind: 'pending' })
     try {
       await this.#store.appendDurably(id, events, this.#iso())

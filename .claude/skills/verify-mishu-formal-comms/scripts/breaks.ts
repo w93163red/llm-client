@@ -66,8 +66,8 @@ const BREAKS: readonly Break[] = [
   {
     name: 'a predecessor drops the child its late spawn created',
     file: COMMS,
-    from: '    if (this.#disposed) {\n      this.#adopt(spawned.child.id)',
-    to: '    if (this.#disposed && spawned.baseline < 0) {\n      this.#adopt(spawned.child.id)',
+    from: '    if (this.#disposed) {\n      this.#adoptOnLiveInstance(spawned.child.id)',
+    to: '    if (this.#disposed && spawned.baseline < 0) {\n      this.#adoptOnLiveInstance(spawned.child.id)',
     guard: { test: COMMS_TEST, name: 'predecessor created after' },
   },
   {
@@ -94,8 +94,8 @@ const BREAKS: readonly Break[] = [
   {
     name: 'a comms user event shows while its write is pending',
     file: STORE,
-    from: '    entry.held = []\n    let committed',
-    to: '    this.#publish(id, entry, added)\n    entry.held = []\n    let committed',
+    from: '    entry.heldDuringDurableWrite = []\n    let committed',
+    to: '    this.#publish(id, entry, added)\n    entry.heldDuringDurableWrite = []\n    let committed',
     guard: { test: RUNTIME_TEST, name: 'shows no event while the user event write is still pending' },
   },
   {
@@ -143,7 +143,7 @@ const BREAKS: readonly Break[] = [
   {
     name: 'model: a failed write sends the prompt',
     file: `${MODELS}/CommsDelivery.tla`,
-    from: '  /\\ \\E settleFirst \\in BOOLEAN :\n       mq\' = IF settleFirst THEN <<Cont("settle", "none"), Cont("turnfail", "none")>> ELSE <<Cont("turnfail", "none"), Cont("settle", "none")>>\n  /\\ outcome\' = "write-failed"\n',
+    from: '  /\\ \\E settleBeforeTurnFail \\in BOOLEAN :\n       mq\' = IF settleBeforeTurnFail THEN <<Cont("settle", "none"), Cont("turnfail", "none")>> ELSE <<Cont("turnfail", "none"), Cont("settle", "none")>>\n  /\\ outcome\' = "write-failed"\n',
     to: '  /\\ mq\' = <<Cont("send", "none")>>\n  /\\ UNCHANGED outcome\n',
     guard: { spec: 'CommsDelivery', rule: 'NeverLost' },
   },
@@ -171,8 +171,8 @@ const BREAKS: readonly Break[] = [
   {
     name: 'model: a failed write still shows its user event',
     file: `${MODELS}/CommsDelivery.tla`,
-    from: '  /\\ UNCHANGED <<mem, enabled, reapplies>>\n',
-    to: '  /\\ mem\' = [mem EXCEPT ![flushMsg] = @ + 1]\n  /\\ UNCHANGED <<enabled, reapplies>>\n',
+    from: '  /\\ UNCHANGED <<liveTranscript, enabled, reapplies>>\n',
+    to: '  /\\ liveTranscript\' = [liveTranscript EXCEPT ![flushMsg] = @ + 1]\n  /\\ UNCHANGED <<enabled, reapplies>>\n',
     guard: { spec: 'CommsDelivery', rule: 'TranscriptAgreesWithQueue' },
   },
   {
@@ -185,7 +185,7 @@ const BREAKS: readonly Break[] = [
   {
     name: 'model: the startup pump opens every receiver at once',
     file: `${MODELS}/CommsStartup.tla`,
-    from: '  /\\ i \\in 1..Lanes\n',
+    from: '  /\\ i \\in 1..StartupLanes\n',
     to: '  /\\ i \\in Slots\n',
     guard: { spec: 'CommsStartup', rule: 'AtMostLanesOpening' },
   },

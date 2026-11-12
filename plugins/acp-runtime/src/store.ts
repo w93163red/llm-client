@@ -21,7 +21,7 @@ interface Entry {
   readonly listeners: Set<Listener>
   lastEventsWrite: Promise<void>
   lastSeq: number
-  held: TranscriptEvent[] | null
+  heldDuringDurableWrite: TranscriptEvent[] | null
 }
 
 const newEntry = (session: Session, events: TranscriptEvent[]): Entry => ({
@@ -30,7 +30,7 @@ const newEntry = (session: Session, events: TranscriptEvent[]): Entry => ({
   listeners: new Set(),
   lastEventsWrite: Promise.resolve(),
   lastSeq: events.at(-1)?.seq ?? 0,
-  held: null,
+  heldDuringDurableWrite: null,
 })
 
 function parseStoredSession(raw: unknown): Session {
@@ -110,7 +110,7 @@ export class SessionStore {
   readonly #entries = new Map<string, Entry>()
   readonly #onProblem: (message: string) => void
   readonly #observers = new Set<Observer>()
-  readonly #syncedEntries = new Set<string>()
+  readonly #sessionDirsSynced = new Set<string>()
   #queue: Promise<void> = Promise.resolve()
 
   private constructor(dir: string, onProblem: (message: string) => void) {
@@ -178,23 +178,23 @@ export class SessionStore {
     const entry = this.#entry(id)
     if (drafts.length === 0) return []
     const added = this.#write(id, entry, drafts, ts)
-    if (entry.held) entry.held.push(...added)
+    if (entry.heldDuringDurableWrite) entry.heldDuringDurableWrite.push(...added)
     else this.#publish(id, entry, added)
     return added
   }
 
   async appendDurably(id: string, drafts: readonly EventDraft[], ts: string): Promise<void> {
     const entry = this.#entry(id)
-    if (entry.held) throw new Error(`a durable append to session ${id} is still pending`)
+    if (entry.heldDuringDurableWrite) throw new Error(`a durable append to session ${id} is still pending`)
     const added = this.#write(id, entry, drafts, ts)
-    entry.held = []
+    entry.heldDuringDurableWrite = []
     let committed: TranscriptEvent[] = []
     try {
       await this.syncEvents(id)
       committed = added
     } finally {
-      const later = entry.held
-      entry.held = null
+      const later = entry.heldDuringDurableWrite
+      entry.heldDuringDurableWrite = null
       this.#publish(id, entry, [...committed, ...later])
     }
   }
@@ -241,9 +241,9 @@ export class SessionStore {
   async syncEvents(id: string): Promise<void> {
     await this.#entries.get(id)?.lastEventsWrite
     await syncToDisk(this.#eventsPath(id))
-    if (this.#syncedEntries.has(id)) return
+    if (this.#sessionDirsSynced.has(id)) return
     await syncToDisk(this.#dir)
-    this.#syncedEntries.add(id)
+    this.#sessionDirsSynced.add(id)
   }
 
   #eventsPath(id: string): string {

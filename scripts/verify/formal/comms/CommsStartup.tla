@@ -1,78 +1,78 @@
 ---------------------------- MODULE CommsStartup ----------------------------
 EXTENDS Naturals, Sequences, FiniteSets
 
-CONSTANTS R, Lanes, LaneSlots
+CONSTANTS R, StartupLanes, MaxLaneSlots
 
 Receivers == 1..R
-Slots == 1..LaneSlots
+Slots == 1..MaxLaneSlots
 
-VARIABLES todo, lane, rs, opener, msg, claimed
+VARIABLES pumpOrder, laneReceiver, receiverState, openedBy, messageState, claimed
 
-vars == <<todo, lane, rs, opener, msg, claimed>>
+vars == <<pumpOrder, laneReceiver, receiverState, openedBy, messageState, claimed>>
 
 Deliverable(s) == s \in {"closed", "idle"}
 
 Init ==
-  /\ todo \in {f \in [1..R -> Receivers] : \A i, j \in 1..R : i /= j => f[i] /= f[j]}
-  /\ lane = [i \in Slots |-> 0]
-  /\ rs \in [Receivers -> {"closed", "running"}]
-  /\ opener = [r \in Receivers |-> "none"]
-  /\ msg = [r \in Receivers |-> "waiting"]
+  /\ pumpOrder \in {f \in [1..R -> Receivers] : \A i, j \in 1..R : i /= j => f[i] /= f[j]}
+  /\ laneReceiver = [i \in Slots |-> 0]
+  /\ receiverState \in [Receivers -> {"closed", "running"}]
+  /\ openedBy = [r \in Receivers |-> "none"]
+  /\ messageState = [r \in Receivers |-> "waiting"]
   /\ claimed = {}
 
 StartsTurn(r) ==
-  /\ rs' = [rs EXCEPT ![r] = "running"]
-  /\ msg' = [msg EXCEPT ![r] = "delivered"]
+  /\ receiverState' = [receiverState EXCEPT ![r] = "running"]
+  /\ messageState' = [messageState EXCEPT ![r] = "delivered"]
   /\ claimed' = claimed \ {r}
 
 LaneTakes(i) ==
-  /\ i \in 1..Lanes
-  /\ lane[i] = 0
-  /\ todo /= <<>>
-  /\ todo' = Tail(todo)
-  /\ LET r == Head(todo) IN
-     IF msg[r] = "waiting" /\ Deliverable(rs[r]) /\ r \notin claimed
-     THEN IF rs[r] = "closed"
-          THEN /\ rs' = [rs EXCEPT ![r] = "opening"]
-               /\ opener' = [opener EXCEPT ![r] = "lane"]
+  /\ i \in 1..StartupLanes
+  /\ laneReceiver[i] = 0
+  /\ pumpOrder /= <<>>
+  /\ pumpOrder' = Tail(pumpOrder)
+  /\ LET r == Head(pumpOrder) IN
+     IF messageState[r] = "waiting" /\ Deliverable(receiverState[r]) /\ r \notin claimed
+     THEN IF receiverState[r] = "closed"
+          THEN /\ receiverState' = [receiverState EXCEPT ![r] = "opening"]
+               /\ openedBy' = [openedBy EXCEPT ![r] = "lane"]
                /\ claimed' = claimed \cup {r}
-               /\ lane' = [lane EXCEPT ![i] = r]
-               /\ UNCHANGED msg
+               /\ laneReceiver' = [laneReceiver EXCEPT ![i] = r]
+               /\ UNCHANGED messageState
           ELSE /\ StartsTurn(r)
-               /\ UNCHANGED <<lane, opener>>
-     ELSE UNCHANGED <<lane, rs, opener, msg, claimed>>
+               /\ UNCHANGED <<laneReceiver, openedBy>>
+     ELSE UNCHANGED <<laneReceiver, receiverState, openedBy, messageState, claimed>>
 
 OpenDone(r) ==
-  /\ rs[r] = "opening"
-  /\ opener' = [opener EXCEPT ![r] = "none"]
+  /\ receiverState[r] = "opening"
+  /\ openedBy' = [openedBy EXCEPT ![r] = "none"]
   /\ IF r \in claimed
      THEN StartsTurn(r)
-     ELSE /\ rs' = [rs EXCEPT ![r] = "idle"]
-          /\ UNCHANGED <<msg, claimed>>
-  /\ lane' = [i \in Slots |-> IF lane[i] = r THEN 0 ELSE lane[i]]
-  /\ UNCHANGED todo
+     ELSE /\ receiverState' = [receiverState EXCEPT ![r] = "idle"]
+          /\ UNCHANGED <<messageState, claimed>>
+  /\ laneReceiver' = [i \in Slots |-> IF laneReceiver[i] = r THEN 0 ELSE laneReceiver[i]]
+  /\ UNCHANGED pumpOrder
 
 TurnEnds(r) ==
-  /\ rs[r] = "running"
-  /\ rs' = [rs EXCEPT ![r] = "idle"]
-  /\ UNCHANGED <<todo, lane, opener, msg, claimed>>
+  /\ receiverState[r] = "running"
+  /\ receiverState' = [receiverState EXCEPT ![r] = "idle"]
+  /\ UNCHANGED <<pumpOrder, laneReceiver, openedBy, messageState, claimed>>
 
 StatusPump(r) ==
-  /\ rs[r] = "idle"
-  /\ msg[r] = "waiting"
+  /\ receiverState[r] = "idle"
+  /\ messageState[r] = "waiting"
   /\ r \notin claimed
   /\ StartsTurn(r)
-  /\ UNCHANGED <<todo, lane, opener>>
+  /\ UNCHANGED <<pumpOrder, laneReceiver, openedBy>>
 
-Done ==
-  /\ todo = <<>>
-  /\ \A r \in Receivers : msg[r] = "delivered" /\ rs[r] = "idle"
+AllDelivered ==
+  /\ pumpOrder = <<>>
+  /\ \A r \in Receivers : messageState[r] = "delivered" /\ receiverState[r] = "idle"
   /\ UNCHANGED vars
 
 Next ==
   \/ \E i \in Slots : LaneTakes(i)
   \/ \E r \in Receivers : OpenDone(r) \/ TurnEnds(r) \/ StatusPump(r)
-  \/ Done
+  \/ AllDelivered
 
 Fairness ==
   /\ \A i \in Slots : WF_vars(LaneTakes(i))
@@ -80,10 +80,10 @@ Fairness ==
 
 Spec == Init /\ [][Next]_vars /\ Fairness
 
-AtMostLanesOpening == Cardinality({r \in Receivers : opener[r] = "lane"}) <= Lanes
+AtMostLanesOpening == Cardinality({r \in Receivers : openedBy[r] = "lane"}) <= StartupLanes
 
-LaneHoldsOnlyAnOpening == \A i \in Slots : lane[i] /= 0 => rs[lane[i]] = "opening"
+LaneHoldsOnlyAnOpening == \A i \in Slots : laneReceiver[i] /= 0 => receiverState[laneReceiver[i]] = "opening"
 
-EveryReceiverGetsItsMessage == <>(\A r \in Receivers : msg[r] = "delivered")
+EveryReceiverGetsItsMessage == <>(\A r \in Receivers : messageState[r] = "delivered")
 
 =============================================================================

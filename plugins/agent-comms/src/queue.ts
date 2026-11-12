@@ -164,7 +164,7 @@ export class MessageQueue {
     return this.#writes
   }
 
-  written(): Promise<void> {
+  drained(): Promise<void> {
     return this.#writes
   }
 

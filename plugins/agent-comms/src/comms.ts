@@ -146,7 +146,7 @@ export class Comms {
     for (const unsubscribe of this.#watchedChildren.values()) unsubscribe()
     this.#watchedChildren.clear()
     await Promise.allSettled(this.#inFlight)
-    await this.#queue.written()
+    await this.#queue.drained()
   }
 
   #handOver(): MessageQueue {
@@ -270,7 +270,7 @@ export class Comms {
       throw error
     }
     if (this.#disposed) {
-      this.#adopt(spawned.child.id).catch((error: unknown) => {
+      this.#adoptOnLiveInstance(spawned.child.id).catch((error: unknown) => {
         this.#onProblem(`session ${spawned.child.id} was not handed over: ${error instanceof Error ? error.message : String(error)}`)
       })
     }
@@ -297,7 +297,7 @@ export class Comms {
     for (const child of this.#sessions.list()) {
       if (child.delegation === undefined || child.delegation.endedAt !== undefined) continue
       if (start === 'restarted' && child.status === 'closed') await this.#settleDelegation(child, INTERRUPTED_BY_RESTART)
-      else if (start === 'restarted' || this.#sessions.events(child.id).some((e) => e.kind === 'user')) await this.#adopt(child.id)
+      else if (start === 'restarted' || this.#sessions.events(child.id).some((e) => e.kind === 'user')) await this.#adoptOnLiveInstance(child.id)
     }
     for (const message of this.#queue.waiting()) {
       if (this.#queue.isClaimed(message.to)) continue
@@ -311,10 +311,10 @@ export class Comms {
     for (const to of new Set(this.#queue.waiting().map((m) => m.to))) this.#queue.refresh(to, this.#sessions.get(to)?.status)
   }
 
-  async #adopt(childId: string): Promise<void> {
+  async #adoptOnLiveInstance(childId: string): Promise<void> {
     if (this.#disposed) {
       const successor = this.#successor
-      if (successor) await successor.#adopt(childId)
+      if (successor) await successor.#adoptOnLiveInstance(childId)
       return
     }
     const child = this.#sessions.get(childId)
