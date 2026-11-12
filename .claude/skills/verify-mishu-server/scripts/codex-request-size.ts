@@ -7,7 +7,9 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { LoopbackServer } from '../../../../plugins/agent-comms/src/loopback.ts'
+import type { ToolOutcome } from '../../../../plugins/agent-comms/src/comms.ts'
 import { createCommsServer } from '../../../../plugins/agent-comms/src/tools.ts'
+import type { CommsTools } from '../../../../plugins/agent-comms/src/tools.ts'
 import { VerifyServer } from '../../../../scripts/verify/server.ts'
 
 interface Variant {
@@ -142,8 +144,17 @@ function measure(name: string, raw: string, tokenizer: Tokenizer): Measured {
   }
 }
 
+const NOT_CALLED: ToolOutcome = { ok: false, text: 'this server only lists its tools' }
+
+const declarationsOnly: CommsTools = {
+  handoff: () => Promise.resolve(NOT_CALLED),
+  assign: () => Promise.resolve(NOT_CALLED),
+  sendMessage: () => Promise.resolve(NOT_CALLED),
+  listAgents: () => NOT_CALLED,
+}
+
 async function commsToolTokens(tokenizer: Tokenizer): Promise<number> {
-  const loopback = await LoopbackServer.start((id) => createCommsServer({} as never, id))
+  const loopback = await LoopbackServer.start((id) => createCommsServer(declarationsOnly, id))
   const client = new Client({ name: 'codex-request-size', version: '0.0.0' })
   try {
     await client.connect(new StreamableHTTPClientTransport(new URL(loopback.urlFor('size'))))

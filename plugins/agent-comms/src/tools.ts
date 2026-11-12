@@ -26,7 +26,9 @@ function result({ ok, text }: ToolOutcome): CallToolResult {
   return { content: [{ type: 'text', text }], ...(ok ? {} : { isError: true }) }
 }
 
-export function createCommsServer(comms: Comms, callerId: string): McpServer {
+export type CommsTools = Pick<Comms, 'handoff' | 'assign' | 'sendMessage' | 'listAgents'>
+
+export function createCommsServer(comms: CommsTools, callerId: string): McpServer {
   const server = new McpServer({ name: 'mishu-agent-comms', version: '0.0.0' })
   server.registerTool(
     'handoff',
