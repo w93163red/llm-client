@@ -65,7 +65,6 @@ type Rebuild = { readonly because: string | null }
 
 function openDatabase(path: string): DatabaseSync | Rebuild {
   mkdirSync(dirname(path), { recursive: true })
-  // -wal and -shm beside a missing main file belong to a database that is gone.
   if (!existsSync(path)) removeFiles(path)
   const db = new DatabaseSync(path)
   db.exec('PRAGMA journal_mode = WAL')
@@ -160,8 +159,7 @@ export class SearchIndex {
     }
     const titles = new Map(sessions.map((session) => [session.id, session.title]))
     for (const row of this.#rows(query, Math.min(limit, RAW_ROWS))) {
-      const title = titles.get(row.session_id)
-      if (title === undefined) continue
+      const title = titles.get(row.session_id) ?? row.session_id
       let group = groups.get(row.session_id)
       if (group === undefined) {
         if (groups.size >= MAX_GROUPS) continue

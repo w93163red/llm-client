@@ -9,6 +9,7 @@ import { settingsPages, skillsPageId } from '../src/components/settings/sections
 import { ApiProvider } from '../src/state/api-context.tsx'
 import { SkillsPageProvider } from '../src/state/skills-page.tsx'
 import { Rail } from '../src/components/Rail.tsx'
+import { railProps } from './fixtures.ts'
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn()
@@ -211,11 +212,11 @@ describe('Skills page', () => {
 describe('Rail settings button', () => {
   it('opens settings and shows as current while settings are open', () => {
     let opened = 0
-    const { rerender } = render(<Rail theme="light" onCycleTheme={() => undefined} settingsOpen={false} onOpenSettings={() => { opened++ }} searchOpen={false} onOpenSearch={() => undefined} pluginsOpen={false} onOpenPlugins={() => undefined} terminalOpen={false} onToggleTerminal={() => undefined} />)
+    const { rerender } = render(<Rail {...railProps({ onOpenSettings: () => { opened++ } })} />)
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
     expect(opened).toBe(1)
     expect(screen.getByRole('button', { name: 'Settings' }).getAttribute('aria-current')).toBeNull()
-    rerender(<Rail theme="light" onCycleTheme={() => undefined} settingsOpen onOpenSettings={() => undefined} searchOpen={false} onOpenSearch={() => undefined} pluginsOpen={false} onOpenPlugins={() => undefined} terminalOpen={false} onToggleTerminal={() => undefined} />)
+    rerender(<Rail {...railProps({ settingsOpen: true })} />)
     expect(screen.getByRole('button', { name: 'Settings' }).getAttribute('aria-current')).toBe('page')
   })
 })

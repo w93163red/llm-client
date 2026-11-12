@@ -1,10 +1,9 @@
 import { join } from 'node:path'
 import { AgentsService, SessionsService } from '@mishu/acp-runtime'
-import { defineService } from '@mishu/plugin-host'
+import { defineService, serialQueue } from '@mishu/plugin-host'
 import type { BuiltinPlugin } from '@mishu/plugin-host'
 import { Reviewer } from './reviewer.ts'
 import type { SkillReviewService } from './service.ts'
-import { serialQueue } from './serial.ts'
 import { agentHomes, loadSettings } from './settings.ts'
 import type { ReviewSettings } from './settings.ts'
 

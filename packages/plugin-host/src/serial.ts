@@ -1,6 +1,4 @@
-export type Serial = <T>(task: () => Promise<T>) => Promise<T>
-
-export function serialQueue(): Serial {
+export function serialQueue(): <T>(task: () => Promise<T>) => Promise<T> {
   let tail: Promise<unknown> = Promise.resolve()
   return (task) => {
     const run = tail.then(task)

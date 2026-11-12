@@ -1,10 +1,12 @@
-import { sendInComposer, sessionIdOf, startFakeSession } from '../scenario.ts'
+import { awaitIdle, sendInComposer, sessionIdOf, startFakeSession } from '../scenario.ts'
 import type { Page } from '../cdp.ts'
 import type { Scenario } from '../scenario.ts'
 
 const META = 4
 const PALETTE = '[data-testid="search-palette"]'
 const RESULT = '[data-testid="search-result"]'
+const FOLLOW_UPS = 6
+const TURN_MS = 15000
 const FILLER = 'lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor '.repeat(9)
 
 interface Landing {
@@ -21,16 +23,16 @@ async function search(page: Page, query: string): Promise<void> {
 }
 
 async function fillTranscript(page: Page): Promise<void> {
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < FOLLOW_UPS; i++) {
     await sendInComposer(page, `${FILLER}${String(i)}`)
-    await page.waitFor('document.querySelector("[data-testid=working-row]") === null && document.querySelector("[data-testid=stop-button]") === null', 15000)
+    await awaitIdle(page, TURN_MS)
   }
 }
 
 interface Results {
-  readonly sessions: string[]
-  readonly anchors: (string | null)[]
-  readonly marked: string[]
+  readonly sessions: readonly string[]
+  readonly anchors: readonly (string | null)[]
+  readonly marked: readonly string[]
 }
 
 function resultsOf(page: Page): Promise<Results> {
@@ -106,7 +108,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   check('clicking the result opens the Chinese session at its message', chinese1.hash === second.id && chinese1.inView && chinese1.notAtBottom, chinese1)
 
   await search(page, longChinese)
-  const three = (await resultsOf(page)).sessions
+  const { sessions: three } = await resultsOf(page)
   check('a 3-character Chinese query finds the Chinese session', three.includes(second.id) && !three.includes(first.id), three)
   await page.pressChord('Escape', 'Escape', 27, 0)
 }

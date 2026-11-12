@@ -1,4 +1,4 @@
-import { sessionIdOf, sleep, startSessionFromWelcome } from '../scenario.ts'
+import { awaitIdle, sessionIdOf, sleep, startSessionFromWelcome } from '../scenario.ts'
 import type { Page } from '../cdp.ts'
 import type { Scenario } from '../scenario.ts'
 
@@ -21,7 +21,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   await page.waitFor('document.querySelector("[data-testid=approval-card]") === null', 15000)
   await page.waitForSelector('[data-testid="composer"]')
   check('Stop removes the card and the composer returns', (await page.count('[data-testid="approval-card"]')) === 0 && (await page.count('[data-testid="composer"]')) === 1)
-  await page.waitFor('document.querySelector("[data-testid=working-row]") === null')
+  await awaitIdle(page)
   check('the working row and the Stop button are gone', (await page.count('[data-testid="working-row"]')) + (await page.count('[data-testid="stop-button"]')) === 0)
   const askedStatus = await statusOf(page, asked)
   check('the session is idle on the server', askedStatus === 'idle', askedStatus)
@@ -35,7 +35,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   await page.waitFor('[...document.querySelectorAll("[data-testid=assistant-text]")].some((e) => e.textContent === "waiting for stop")', 15000)
   check('before Stop no card is open', (await page.count('[data-testid="approval-card"]')) === 0)
   await page.click('[data-testid="stop-button"]')
-  await page.waitFor('document.querySelector("[data-testid=working-row]") === null', 15000)
+  await awaitIdle(page, 15000)
   await sleep(1500)
   check('a request that arrives after Stop never shows a card', (await page.count('[data-testid="approval-card"]')) === 0)
   const lateStatus = await statusOf(page, late)

@@ -10,7 +10,7 @@ import { ToolRow } from '../src/components/ToolRow.tsx'
 import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
 import type { ConversationState, ToolBlock } from '../src/conversation/reducer.ts'
 import { ApiProvider } from '../src/state/api-context.tsx'
-import { eventStream } from './fixtures.ts'
+import { eventStream, railProps } from './fixtures.ts'
 
 const fake = vi.hoisted(() => {
   interface Screen {
@@ -126,8 +126,8 @@ describe('display terminal in a tool call', () => {
 describe('Rail terminal button', () => {
   it('toggles the panel and shows as current while it is open', () => {
     const toggles: number[] = []
-    const props = { theme: 'light' as const, onCycleTheme: () => undefined, settingsOpen: false, onOpenSettings: () => undefined, searchOpen: false, onOpenSearch: () => undefined, pluginsOpen: false, onOpenPlugins: () => undefined, onToggleTerminal: () => toggles.push(1) }
-    const { rerender } = render(<Rail {...props} terminalOpen={false} />)
+    const props = railProps({ onToggleTerminal: () => toggles.push(1) })
+    const { rerender } = render(<Rail {...props} />)
 
     fireEvent.click(screen.getByTestId('rail-terminal'))
     expect(toggles).toEqual([1])

@@ -5,6 +5,7 @@ import type { HostApiVersion, PluginDisabledReason, SlotName, SlotPayload } from
 import { checkHostApi, HOST_API } from './host-api.ts'
 import { canTransition } from './lifecycle.ts'
 import type { LifecycleState } from './lifecycle.ts'
+import { serialQueue } from './serial.ts'
 import { checkedService } from './services.ts'
 import type { ServiceKey, ServiceRef } from './services.ts'
 import { SlotRegistry } from './slots.ts'
@@ -189,7 +190,7 @@ export class PluginHost {
   readonly #configUnreadable: boolean
   #safeMode: boolean
   #boot: Promise<BootReport> | null = null
-  #tail: Promise<unknown> = Promise.resolve()
+  readonly #serialize = serialQueue()
   #disposed = false
 
   constructor(options: PluginHostOptions) {
@@ -343,12 +344,6 @@ export class PluginHost {
 
   #illegal(entry: Entry, verb: string): PluginOpError {
     return new PluginOpError('illegal-transition', `cannot ${verb} ${entry.name} while it is ${entry.status.state}`)
-  }
-
-  #serialize<T>(task: () => Promise<T>): Promise<T> {
-    const run = this.#tail.then(task)
-    this.#tail = run.catch(() => undefined)
-    return run
   }
 
   #operate<T>(task: () => Promise<T>): Promise<T> {

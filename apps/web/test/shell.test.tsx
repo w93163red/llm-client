@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ActiveList } from '../src/components/ActiveList.tsx'
 import { Rail } from '../src/components/Rail.tsx'
-import { memoryStorage, NOW, summary } from './fixtures.ts'
+import { memoryStorage, NOW, railProps, summary } from './fixtures.ts'
 import { applyTheme, initialTheme, nextTheme, readStoredTheme } from '../src/state/theme.ts'
 
 describe('ActiveList', () => {
@@ -73,7 +73,7 @@ describe('theme', () => {
 
   it('saves the choice when the rail toggle is clicked', () => {
     const onCycle = vi.fn()
-    render(<Rail theme="light" onCycleTheme={onCycle} settingsOpen={false} onOpenSettings={() => undefined} searchOpen={false} onOpenSearch={() => undefined} pluginsOpen={false} onOpenPlugins={() => undefined} terminalOpen={false} onToggleTerminal={() => undefined} />)
+    render(<Rail {...railProps({ onCycleTheme: onCycle })} />)
     const toggle = screen.getByTestId('theme-toggle')
     expect(toggle.getAttribute('aria-label')).toBe('Theme: light')
     fireEvent.click(toggle)
