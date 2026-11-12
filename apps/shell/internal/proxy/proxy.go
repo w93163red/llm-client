@@ -22,7 +22,7 @@ const (
 	RestartPath = "/__mishu/restart"
 	PickPath    = "/__mishu/pick-folder"
 
-	restartBodyLimit = 1 << 10
+	requestBodyLimit = 1 << 10
 )
 
 var ErrNoPicker = errors.New("this shell has no native folder chooser")
@@ -160,7 +160,7 @@ func (g *gate) requestRestart(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		SafeMode bool `json:"safeMode"`
 	}
-	raw, err := io.ReadAll(io.LimitReader(r.Body, restartBodyLimit))
+	raw, err := io.ReadAll(io.LimitReader(r.Body, requestBodyLimit))
 	if err == nil && len(raw) > 0 {
 		err = json.Unmarshal(raw, &body)
 	}
@@ -194,7 +194,7 @@ func (g *gate) requestPick(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Start string `json:"start"`
 	}
-	raw, err := io.ReadAll(io.LimitReader(r.Body, restartBodyLimit))
+	raw, err := io.ReadAll(io.LimitReader(r.Body, requestBodyLimit))
 	if err == nil && len(raw) > 0 {
 		err = json.Unmarshal(raw, &body)
 	}
