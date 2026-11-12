@@ -4,13 +4,15 @@ import type { Api } from './client.ts'
 
 export const MOCK_HOME = '/Users/demo'
 
+const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
+
 const TREE: Readonly<Record<string, readonly string[]>> = {
   '/': ['Applications', 'Users', 'opt'],
   '/Users': ['demo', 'Shared'],
   [MOCK_HOME]: ['.cache', '.config', 'Desktop', 'Documents', 'Downloads', 'code'],
-  [`${MOCK_HOME}/code`]: ['.github-cache', 'cli-tools', 'notes', 'relay'],
-  [`${MOCK_HOME}/code/relay`]: ['.git', 'docs', 'packages', 'src'],
-  [`${MOCK_HOME}/code/cli-tools`]: ['bin', 'src'],
+  [`${MOCK_HOME}/code`]: ['.scratch', 'docs-site', 'infra', 'notes', 'relay-sdk'],
+  [`${MOCK_HOME}/code/relay-sdk`]: ['.git', 'docs', 'packages', 'src', 'test'],
+  [`${MOCK_HOME}/code/infra`]: ['modules', 'stacks'],
   [`${MOCK_HOME}/Documents`]: ['Invoices', 'Taxes 2025'],
 }
 
@@ -32,7 +34,7 @@ export function createMockFolders(): Pick<Api, 'listFolders'> {
         path,
         parent: parentOf(path),
         home: MOCK_HOME,
-        folders: (children ?? []).filter((name) => showHidden || !name.startsWith('.')),
+        folders: (children ?? []).filter((name) => showHidden || !name.startsWith('.')).sort(collator.compare),
         truncated: false,
       }
       return Promise.resolve(listing)
