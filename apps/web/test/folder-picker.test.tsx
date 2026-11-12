@@ -187,6 +187,18 @@ describe('the in-page folder browser', () => {
     tree['/Users/demo'] = listing('/Users/demo', ['code'])
   })
 
+  it('keeps Tab and Shift+Tab inside the dialog', async () => {
+    show()
+    await waitFor(() => { expect(names()).toEqual(['code']) })
+    const dialog = screen.getByTestId('folder-browser')
+    const choose = screen.getByTestId('folder-choose')
+    choose.focus()
+    fireEvent.keyDown(choose, { key: 'Tab' })
+    expect(document.activeElement).toBe(screen.getByTestId('folder-up'))
+    fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(choose)
+  })
+
   it('chooses the folder it is showing', async () => {
     const onChoose = vi.fn()
     render(<FolderBrowser api={stubApi({ listFolders })} onChoose={onChoose} onCancel={vi.fn()} />)

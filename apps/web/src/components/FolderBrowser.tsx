@@ -1,5 +1,6 @@
 import { ArrowUp, ChevronRight, Folder, House } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import type { KeyboardEvent } from 'react'
 import type { FolderListing } from '@mishu/protocol'
 import type { Api } from '../api/client.ts'
 import { cx } from '../lib/cx.ts'
@@ -47,6 +48,24 @@ export function FolderBrowser({ api, onChoose, onCancel }: FolderBrowserProps) {
     }
   }, [])
 
+  const keepFocusInside = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') {
+      onCancel()
+      return
+    }
+    if (event.key !== 'Tab' || dialog.current === null) return
+    const stops = [...dialog.current.querySelectorAll<HTMLElement>('button:not(:disabled), input')]
+    const first = stops[0]
+    const last = stops.at(-1)
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog.current)) {
+      event.preventDefault()
+      last?.focus()
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault()
+      first?.focus()
+    }
+  }
+
   const toggleHidden = (hidden: boolean) => {
     setShowHidden(hidden)
     open(shown?.path, hidden)
@@ -64,7 +83,7 @@ export function FolderBrowser({ api, onChoose, onCancel }: FolderBrowserProps) {
         aria-modal="true"
         aria-labelledby="folder-browser-title"
         data-testid="folder-browser"
-        onKeyDown={(event) => { if (event.key === 'Escape') onCancel() }}
+        onKeyDown={keepFocusInside}
       >
         <h2 id="folder-browser-title" className={styles['title']}>Choose a folder</h2>
         <div className={styles['where']}>

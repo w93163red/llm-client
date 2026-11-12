@@ -45,6 +45,7 @@ const BREAKS: readonly Break[] = [
   { name: 'the hidden switch is not sent', file: BROWSER, from: 'api.listFolders(path, hidden)', to: 'api.listFolders(path, false)', guard: WEB_TEST },
   { name: 'the browser starts with hidden folders shown', file: BROWSER, from: 'open(undefined, false)', to: 'open(undefined, true)', guard: WEB_TEST },
   { name: 'Escape does not close the browser', file: BROWSER, from: "if (event.key === 'Escape') onCancel()", to: '', guard: WEB_TEST },
+  { name: 'Tab leaves the dialog', file: BROWSER, from: '      first?.focus()\n', to: '', guard: WEB_TEST },
   { name: 'a failed listing drops the last good one', file: BROWSER, from: "setView((current) => ({ state: 'failed', message, previous: current.state === 'ready' ? current.listing : current.previous }))", to: "setView({ state: 'failed', message, previous: null })", guard: WEB_TEST },
   { name: 'the recent folders are oldest first', file: 'apps/web/src/sessions/newSession.ts', from: 'b[1].localeCompare(a[1])', to: 'a[1].localeCompare(b[1])', guard: WEB_TEST },
   { name: 'the typed folder is not passed as the start', file: 'apps/web/src/api/client.ts', from: 'JSON.stringify(start === undefined ? {} : { start })', to: 'JSON.stringify({})', guard: WEB_TEST },
