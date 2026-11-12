@@ -22,7 +22,7 @@ import {
 } from '@mishu/protocol'
 import { AutoUpdateRequest, ReviewSettingsPatch, SkillReviewError, SkillReviewKey } from '@mishu/skill-review'
 import { TerminalsService } from '@mishu/terminal'
-import type { AgentsResponse, ApiErrorCode, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, PluginsFrame, SearchResponse, SessionsResponse, SlotResponse } from '@mishu/protocol'
+import type { AgentsResponse, ApiErrorCode, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, PluginsFrame, SearchResponse, SessionsResponse, SetConfigResponse, SlotResponse } from '@mishu/protocol'
 import { serveAppEvents } from './app-events.ts'
 import { BootLog } from './boot-log.ts'
 import { builtins } from './builtins.ts'
@@ -200,8 +200,8 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   })
   router.add('POST', '/api/sessions/:id/config', async ({ req, params }, res) => {
     const { configId, value } = await readJson(req, SetConfigRequest)
-    await sessions.setConfig(params['id'] ?? '', configId, value)
-    sendJson(res, 200, OK)
+    const body: SetConfigResponse = { ok: true, options: await sessions.setConfig(params['id'] ?? '', configId, value) }
+    sendJson(res, 200, body)
   })
   router.add('POST', '/api/sessions/:id/seen', (ctx, res) => {
     sessions.markSeen(ctx.params['id'] ?? '')

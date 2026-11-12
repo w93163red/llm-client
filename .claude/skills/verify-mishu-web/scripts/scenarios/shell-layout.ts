@@ -16,6 +16,6 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
   check('the Agent bridge widget is in the sidebar', (await page.text('[data-testid="bridge-widget"]'))?.startsWith('Agent bridge') === true)
   check('header crumbs show folder and session title', (await page.text('header'))?.includes('relay-sdk/Fix flaky retry test') === true)
   check('header has the agent chip', (await page.text('[data-testid="agent-chip"]')) === 'CClaude Code')
-  check('composer shows context meter and model chip', (await page.text('[data-testid="context-meter"]')) === 'Context 14%' && (await page.text('[data-testid="composer-model"]'))?.startsWith('claude-opus-5-5') === true)
+  check('composer shows context meter and model chip', (await page.text('[data-testid="context-meter"]')) === 'Context 14%' && (await page.text('[data-testid="config-chip-model"]'))?.startsWith('claude-opus-5-5') === true)
   await shot('chat-light')
 }

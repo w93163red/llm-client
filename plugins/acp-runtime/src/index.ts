@@ -2,6 +2,7 @@ import { defineService } from '@mishu/plugin-host'
 import type { BuiltinPlugin } from '@mishu/plugin-host'
 import { AgentRegistry } from './agents.ts'
 import { AttachmentStore } from './attachments.ts'
+import { AgentDefaults } from './defaults.ts'
 import { McpServerRegistry } from './mcp.ts'
 import { SessionService } from './sessions.ts'
 import type { SessionServiceOptions } from './sessions.ts'
@@ -44,8 +45,9 @@ export function acpRuntime({ dataDir, env = process.env }: AcpRuntimeOptions): B
       const agents = await AgentRegistry.open({ dataDir, env })
       const store = await SessionStore.open({ dir: dataDir })
       const mcp = new McpServerRegistry()
+      const defaults = await AgentDefaults.open(dataDir)
       const attachments = new AttachmentStore(dataDir)
-      const sessions = new SessionService({ store, agents, mcp, attachments, ...devKillBeforeCommsPrompt(env) })
+      const sessions = new SessionService({ store, agents, mcp, attachments, defaults, ...devKillBeforeCommsPrompt(env) })
       sessions.sweepAttachments()
       ctx.provide(AgentsService, agents)
       ctx.provide(AttachmentsService, attachments)

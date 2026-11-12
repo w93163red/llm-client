@@ -171,7 +171,7 @@ describe('Codex across a restart', () => {
 
     expect(second.sessions.get(id)?.status).toBe('idle')
     expect(second.sessions.events(id).filter((e) => e.kind === 'error')).toMatchObject([
-      { message: 'could not restore the model setting retired-model: Invalid params: unknown config option or value' },
+      { message: 'could not restore the model setting retired-model: the agent does not offer that value' },
     ])
   })
 
@@ -189,7 +189,7 @@ describe('Codex across a restart', () => {
     await (await second.sessions.prompt(id, 'which model')).done
 
     expect(second.sessions.events(id).filter((e) => e.kind === 'error')).toMatchObject([
-      { message: 'could not restore the retired setting x: Invalid params: unknown config option or value' },
+      { message: 'could not restore the retired setting x: the agent has no such setting' },
     ])
     expect(second.sessions.events(id).flatMap((e) => (e.kind === 'assistant' ? [e.text] : []))).toEqual(['pong', 'model: fake-smart'])
   })

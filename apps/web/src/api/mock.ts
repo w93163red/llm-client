@@ -1,6 +1,6 @@
 import { AgentInfo, ImageAttachment, Session, SessionId, TranscriptEvent } from '@mishu/protocol'
 import { MARK_CLOSE, MARK_OPEN } from '@mishu/protocol'
-import type { AgentId, CommsMessage, CreateSessionRequest, LiveStatus, PermissionAnswerRequest, SearchGroup, SearchHit, SessionView, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
+import type { AgentId, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, LiveStatus, PermissionAnswerRequest, SearchGroup, SearchHit, SessionView, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
 import { attachmentUrl } from './attachment-url.ts'
 import { ApiRequestError } from './client.ts'
 import type { Api, EventStreamHandlers } from './client.ts'
@@ -20,6 +20,8 @@ export interface MockSession {
   running: boolean
   runningSince: string | undefined
   title: string
+  options: ConfigOption[]
+  config: Record<string, ConfigChoice>
   pending: Set<string>
   firstSubscribe: (() => void) | null
 }
@@ -139,6 +141,8 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
     return {
       ...m.base,
       title: m.title,
+      config: m.config,
+      configOptions: m.options,
       started: m.events.some((event) => event.kind === 'user'),
       updatedAt: last?.ts ?? m.base.updatedAt,
       status: liveStatus(m),
@@ -163,6 +167,8 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
       running: false,
       runningSince: undefined,
       title: seed.session.title,
+      options: seed.session.configOptions ?? [],
+      config: seed.session.config,
       pending: new Set(),
       firstSubscribe: seed.live === undefined ? null : () => { seed.live?.(controls(m)) },
     }
@@ -296,6 +302,19 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
     markSeen(id) {
       get(id).unseen = false
       return Promise.resolve()
+    },
+    setConfig(id, configId, value) {
+      const m = get(id)
+      const option = m.options.find((o) => o.id === configId)
+      if (option === undefined) return Promise.reject(new Error(`the agent has no setting ${configId}`))
+      m.options = m.options.map((o) => {
+        if (o.id !== configId) return o
+        if (o.type === 'select' && typeof value === 'string') return { ...o, currentValue: value }
+        if (o.type === 'boolean' && typeof value === 'boolean') return { ...o, currentValue: value }
+        return o
+      })
+      m.config = { ...m.config, [configId]: value }
+      return Promise.resolve(m.options)
     },
     slot: (name) => Promise.resolve(SLOT_TABLE[name] ?? []),
     commsTeams: () => Promise.resolve(teams()),

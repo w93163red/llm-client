@@ -28,6 +28,7 @@ pinned=0
 export MISHU_FAKE_AGENT_SLOW_CHUNK_MS=${MISHU_FAKE_AGENT_SLOW_CHUNK_MS:-1200}
 export MISHU_TERMINAL_SHELL=${MISHU_TERMINAL_SHELL:-/bin/sh}
 mkdir -p "$dir/workspace" "$dir/data"
+[ -z "${MISHU_VERIFY_SEED_DATA:-}" ] || cp -R "$MISHU_VERIFY_SEED_DATA/." "$dir/data/"
 cd "$repo"
 
 start_run() {

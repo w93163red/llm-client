@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	CookieName = "mishu_shell"
-	EnterPath  = "/__mishu/enter"
+	CookieName  = "mishu_shell"
+	EnterPath   = "/__mishu/enter"
 	RestartPath = "/__mishu/restart"
 
 	restartBodyLimit = 1 << 10
