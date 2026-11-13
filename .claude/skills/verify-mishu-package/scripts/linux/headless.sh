@@ -47,6 +47,10 @@ check "apt installed the .deb into a clean debian:bookworm image" grep -q 'Setti
 inside() { docker run --rm --platform "$PLATFORM" --name "mishu-headless-inspect-$ARCH" "$@"; }
 inside "$IMAGE" dpkg -L mishu >"$EVID/dpkg-L.txt"
 check "the package lists /usr/bin/mishu-server, the unit, /etc/mishu and the headless guide" bash -c "grep -qx /usr/bin/mishu-server '$EVID/dpkg-L.txt' && grep -qx /usr/lib/systemd/system/mishu-server@.service '$EVID/dpkg-L.txt' && grep -qx /etc/mishu '$EVID/dpkg-L.txt' && grep -qx /usr/share/doc/mishu/headless.md '$EVID/dpkg-L.txt'"
+inside "$IMAGE" stat -c '%a %U' /etc/mishu >"$EVID/etc-mishu-mode.txt"
+check "/etc/mishu is mode 0700 and owned by root" grep -qx '700 root' "$EVID/etc-mishu-mode.txt"
+inside "$IMAGE" grep -E '^(MISHU_HOST|#MISHU_HOST)=' /usr/share/doc/mishu/mishu-server.env.example >"$EVID/env-example-host.txt"
+check "the example environment file listens on 127.0.0.1 and keeps 0.0.0.0 as a comment" bash -c "grep -qx 'MISHU_HOST=127.0.0.1' '$EVID/env-example-host.txt' && grep -qx '#MISHU_HOST=0.0.0.0' '$EVID/env-example-host.txt'"
 inside "$IMAGE" bash -c 'cp /usr/lib/systemd/system/mishu-server@.service /tmp/mishu-server@tester.service && systemd-analyze verify /tmp/mishu-server@tester.service' >"$EVID/systemd-analyze-verify.txt" 2>&1
 check "systemd-analyze verify finds nothing wrong with the unit" test ! -s "$EVID/systemd-analyze-verify.txt"
 inside "$IMAGE" bash -c 'cp /usr/lib/systemd/system/mishu-server@.service /tmp/mishu-server@tester.service && systemd-analyze security --offline=true /tmp/mishu-server@tester.service --no-pager' >"$EVID/systemd-analyze-security.txt" 2>&1
