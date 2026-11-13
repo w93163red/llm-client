@@ -15,8 +15,12 @@ function hostnameOf(hostHeader: string): string | undefined {
   }
 }
 
+const PROXY_HEADERS = ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-real-ip'] as const
+
 export function loopbackRejection(req: IncomingMessage): string | null {
   const { host, origin } = req.headers
+  const proxied = PROXY_HEADERS.find((name) => req.headers[name] !== undefined)
+  if (proxied !== undefined) return `the request went through a proxy (it carries ${proxied}), so it does not come from this machine`
   const peer = req.socket.remoteAddress ?? ''
   if (!isLoopbackAddress(peer)) return `the connection comes from ${peer === '' ? 'an unknown address' : peer}, not from this machine`
   const hostname = host === undefined ? undefined : hostnameOf(host)

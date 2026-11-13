@@ -6,6 +6,7 @@ import { TrustedProxies } from './network.ts'
 export interface ResolvedAuth {
   readonly auth: AuthOptions | undefined
   readonly openNetwork: boolean
+  readonly hostGuard: { readonly publicUrls: readonly string[]; readonly anyHost: boolean }
   readonly terminals: boolean
   readonly warnings: readonly string[]
 }
@@ -25,18 +26,18 @@ export async function resolveAuth(env: NodeJS.ProcessEnv): Promise<ResolvedAuth>
   if (mode === 'password' && !hasPassword) throw new Error('MISHU_AUTH=password needs MISHU_HASHED_PASSWORD (run "mishu-server hash-password") or MISHU_PASSWORD.')
 
   const terminals = env['MISHU_TERMINALS'] !== '0'
+  const publicUrls = list(env['MISHU_PUBLIC_URL'])
+  publicOriginsOf(publicUrls)
   if (!hasPassword) {
     const warnings = mode === 'none'
       ? ['MISHU_AUTH=none: anyone who can reach this port can run code as this user. Use it only behind something that already signs people in.']
       : []
-    return { auth: undefined, openNetwork: mode === 'none', terminals, warnings }
+    return { auth: undefined, openNetwork: mode === 'none', hostGuard: { publicUrls, anyHost: env['MISHU_ALLOWED_HOSTS'] === '*' }, terminals, warnings }
   }
 
   if (hashed !== '' && !isPasswordHash(hashed)) throw new Error('MISHU_HASHED_PASSWORD is not a hash made by "mishu-server hash-password".')
   if (plain !== '' && plain.length < MIN_PASSWORD_LENGTH) throw new Error(`MISHU_PASSWORD must have at least ${String(MIN_PASSWORD_LENGTH)} characters.`)
-  const publicUrls = list(env['MISHU_PUBLIC_URL'])
   const trustedProxies = list(env['MISHU_TRUSTED_PROXIES'])
-  publicOriginsOf(publicUrls)
   new TrustedProxies(trustedProxies)
 
   const warnings: string[] = []
@@ -46,6 +47,7 @@ export async function resolveAuth(env: NodeJS.ProcessEnv): Promise<ResolvedAuth>
   return {
     auth: { passwordHash: hashed !== '' ? hashed : await hashPassword(plain), publicUrls, trustedProxies },
     openNetwork: false,
+    hostGuard: { publicUrls, anyHost: false },
     terminals,
     warnings,
   }

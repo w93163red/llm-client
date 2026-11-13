@@ -20,7 +20,8 @@ Options (each also has an environment variable):
 Sign-in (environment only):
   MISHU_HASHED_PASSWORD    a hash from "mishu-server hash-password"
   MISHU_PASSWORD           a plain password, hashed in memory at start
-  MISHU_AUTH=none          serve without sign-in; only behind something that already signs people in
+  MISHU_AUTH=none          serve without sign-in; only behind something that already signs people in (needs MISHU_PUBLIC_URL)
+  MISHU_ALLOWED_HOSTS=*    without a password, accept any Host header (development only)
   MISHU_PUBLIC_URL         the URL people type, comma separated; Host and Origin must match it
   MISHU_TRUSTED_PROXIES    addresses of reverse proxies whose X-Forwarded-* headers to believe
   MISHU_TERMINALS=0        switch the terminal panel off
@@ -61,6 +62,8 @@ const settings = (() => {
 const { loginEnv, ...config } = settings
 const resolved = await resolveAuth(process.env).catch((error: unknown) => refuse(error instanceof Error ? error.message : String(error)))
 for (const warning of resolved.warnings) console.warn(`WARNING: ${warning}`)
+delete process.env['MISHU_PASSWORD']
+delete process.env['MISHU_HASHED_PASSWORD']
 let env = process.env
 if (loginEnv) {
   const login = await resolveLoginEnv(process.env)
@@ -72,6 +75,7 @@ const server = await createMishuServer({
   env,
   ...(resolved.auth === undefined ? {} : { auth: resolved.auth }),
   openNetwork: resolved.openNetwork,
+  hostGuard: resolved.hostGuard,
   terminals: resolved.terminals,
 }).catch((error: unknown) => {
   if (error instanceof UnsafeBindError) refuse(error.message)

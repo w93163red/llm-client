@@ -25,10 +25,11 @@ import { AutoUpdateRequest, ReviewSettingsPatch, SkillReviewError, SkillReviewKe
 import { TerminalsService } from '@mishu/terminal'
 import type { AgentsResponse, ApiErrorCode, AuthStatus, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, PluginsFrame, SearchResponse, SessionsResponse, SetConfigResponse, SlotResponse } from '@mishu/protocol'
 import { serveAppEvents } from './app-events.ts'
-import { AuthGate } from './auth/index.ts'
+import { AuthGate, publicOriginsOf } from './auth/index.ts'
 import type { AuthOptions } from './auth/index.ts'
+import { hostAndOriginProblem } from './auth/gate.ts'
 import { BootLog } from './boot-log.ts'
-import { isUnsafeBind, terminalAccess } from './bind-policy.ts'
+import { bindProblem, terminalAccess } from './bind-policy.ts'
 import { builtins } from './builtins.ts'
 import { acquireDataDirLock } from './data-dir-lock.ts'
 import { registerFolderRoutes } from './folders.ts'
@@ -55,12 +56,18 @@ export interface MishuServerOptions {
   readonly startCrashes?: number | undefined
   readonly auth?: AuthOptions
   readonly openNetwork?: boolean
+  readonly hostGuard?: HostGuardOptions
   readonly terminals?: boolean
 }
 
+export interface HostGuardOptions {
+  readonly publicUrls?: readonly string[]
+  readonly anyHost?: boolean
+}
+
 export class UnsafeBindError extends Error {
-  constructor(host: string) {
-    super(`Mishu would listen on ${host} without a password. Anyone who can reach it could run code as you. Set MISHU_PASSWORD or MISHU_HASHED_PASSWORD, listen on 127.0.0.1, or set MISHU_AUTH=none if something in front of Mishu already signs people in.`)
+  constructor(message: string) {
+    super(message)
     this.name = 'UnsafeBindError'
   }
 }
@@ -104,7 +111,8 @@ function toHttpError(error: unknown): HttpError {
 }
 
 export async function createMishuServer(options: MishuServerOptions): Promise<MishuServer> {
-  if (isUnsafeBind({ host: options.host, hasPassword: options.auth !== undefined, openNetwork: options.openNetwork === true })) throw new UnsafeBindError(options.host)
+  const problem = bindProblem({ host: options.host, hasPassword: options.auth !== undefined, openNetwork: options.openNetwork === true, publicUrls: options.hostGuard?.publicUrls?.length ?? 0 })
+  if (problem !== null) throw new UnsafeBindError(problem)
   const lock = await acquireDataDirLock(options.dataDir)
   try {
     const server = await startServer(options)
@@ -162,6 +170,8 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   await skillReviewTopic.poke()
 
   const gate = options.auth === undefined ? undefined : new AuthGate(options.auth)
+  const hostRules = { publicOrigins: publicOriginsOf(options.hostGuard?.publicUrls ?? []), anyHost: options.hostGuard?.anyHost === true }
+  const unguardedRefusal = (req: IncomingMessage): string | null => (gate ? null : hostAndOriginProblem(req.headers.host, req.headers.origin, hostRules))
   const mayOperate = (req: IncomingMessage): boolean => (gate ? gate.isAuthenticated(req) : loopbackRejection(req) === null)
   const requireOperator = (req: IncomingMessage): void => {
     if (!mayOperate(req)) throw new HttpError('forbidden', 'the plugin manager only answers requests that come from this machine or sign in first')
@@ -379,6 +389,11 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     const url = new URL(req.url ?? '/', 'http://localhost')
     const { webDir } = options
     const route = () => (webDir === undefined || url.pathname.startsWith('/api/') ? router.dispatch(req, res, url) : serveStatic(req, res, url.pathname, webDir))
+    const refusal = unguardedRefusal(req)
+    if (refusal !== null) {
+      sendError(res, new HttpError('forbidden', refusal))
+      return
+    }
     const dispatched = gate ? gate.handle(req, res).then((answered) => (answered ? undefined : route())) : route()
     dispatched
       .catch((error: unknown) => {
@@ -390,6 +405,11 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
       })
   })
   server.on('upgrade', (req, socket, head) => {
+    const refusal = unguardedRefusal(req)
+    if (refusal !== null) {
+      socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
+      return
+    }
     const verdict = gate?.verdict(req)
     if (verdict !== undefined && verdict.kind !== 'allow') {
       socket.end(`HTTP/1.1 ${verdict.kind === 'forbidden' ? '403 Forbidden' : '401 Unauthorized'}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`)
@@ -420,6 +440,7 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     async close() {
       await bootLog.markClean()
       skillReviewTopic.close()
+      gate?.close()
       for (const end of [...open]) end()
       await terminalRoutes?.close()
       server.closeAllConnections()

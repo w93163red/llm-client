@@ -185,7 +185,8 @@ describe('the loopback guard', () => {
     const { port } = new URL(s.url)
     const local = `127.0.0.1:${port}`
     expect(await raw(s, { host: local })).toBe(200)
-    expect(await raw(s, { host: local, origin: `http://localhost:${port}` })).toBe(200)
+    expect(await raw(s, { host: local, origin: `http://127.0.0.1:${port}` })).toBe(200)
+    expect(await raw(s, { host: local, origin: `http://localhost:${port}` })).toBe(403)
     expect(await raw(s, { host: `evil.example:${port}` })).toBe(403)
     expect(await raw(s, { host: local, origin: 'http://evil.example' })).toBe(403)
     expect(await raw(s, { host: local, origin: 'null' })).toBe(403)

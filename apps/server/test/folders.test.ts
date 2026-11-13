@@ -101,7 +101,8 @@ describe('the loopback guard on folders', () => {
     const { port } = new URL(server.url)
     const local = `127.0.0.1:${port}`
     expect(await raw({ host: local })).toBe(200)
-    expect(await raw({ host: local, origin: `http://localhost:${port}` })).toBe(200)
+    expect(await raw({ host: local, origin: `http://127.0.0.1:${port}` })).toBe(200)
+    expect(await raw({ host: local, origin: `http://localhost:${port}` })).toBe(403)
     expect(await raw({ host: `evil.example:${port}` })).toBe(403)
     expect(await raw({ host: `192.168.1.20:${port}` })).toBe(403)
     expect(await raw({ host: local, origin: 'http://evil.example' })).toBe(403)

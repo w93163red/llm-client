@@ -30,6 +30,15 @@ const BREAKS: readonly Break[] = [
   { name: 'a short password is accepted', file: 'apps/server/src/auth/config.ts', from: 'plain.length < MIN_PASSWORD_LENGTH', to: 'false', guard: UNIT_TEST },
   { name: 'the right-most forwarded address is not the client', file: 'apps/server/src/auth/gate.ts', from: 'for (let i = hops.length - 1; i >= 0; i--) {', to: 'for (let i = 0; i < hops.length; i++) {', guard: UNIT_TEST },
   { name: 'the limiter never forgets', file: 'apps/server/src/auth/limiter.ts', from: 'while (times.length > 0 && (times[0] ?? 0) <= now - WINDOW_MS)', to: 'while (false as boolean)', guard: UNIT_TEST },
+  { name: 'a server with no password answers any Host', file: 'apps/server/src/server.ts', from: "(gate ? null : hostAndOriginProblem(req.headers.host, req.headers.origin, hostRules))", to: 'null', guard: API_TEST },
+  { name: 'a body of any content type is read as JSON', file: 'apps/server/src/http.ts', from: "if (text !== '' && !/^application", to: "if (false as boolean && !/^application", guard: API_TEST },
+  { name: 'a proxied request counts as a local one', file: 'apps/server/src/loopback.ts', from: 'if (proxied !== undefined) return', to: 'if (false as boolean) return', guard: API_TEST },
+  { name: 'a sign-out leaves the event streams open', file: INDEX, from: 'for (const socket of this.#streams.get(digest) ?? []) socket.destroy()', to: '', guard: API_TEST },
+  { name: 'only the first cookie of the name is tried', file: 'apps/server/src/auth/gate.ts', from: 'const live = offered.find(', to: 'const live = offered.slice(0, 1).find(', guard: API_TEST },
+  { name: 'the agent gets the server password', file: 'plugins/acp-runtime/src/agents.ts', from: ' && !SERVER_SECRETS.includes(name)', to: '', guard: 'plugins/acp-runtime/test/child-env.test.ts' },
+  { name: 'the first X-Forwarded-Proto value counts', file: 'apps/server/src/auth/gate.ts', from: ".split(',').at(-1)?.trim().toLowerCase()\n  return nearest", to: ".split(',')[0]?.trim().toLowerCase()\n  return nearest", guard: UNIT_TEST },
+  { name: 'every signed-in address escapes the all-clients limit', file: 'apps/server/src/auth/limiter.ts', from: '&& !this.#known.has(client)', to: '', guard: UNIT_TEST },
+  { name: 'a non-ASCII redirect target is kept', file: 'apps/server/src/auth/gate.ts', from: '[\\x20-\\x5b\\x5d-\\x7e]*', to: '[^\\\\]*', guard: UNIT_TEST },
 ]
 
 const root = resolve(import.meta.dirname, '../../../..')

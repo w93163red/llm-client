@@ -92,20 +92,21 @@ export function clientAddress(peer: string, forwardedFor: string | undefined, tr
 
 function requestProto(facts: GateFacts, trusted: TrustedProxies): 'http' | 'https' {
   if (!trusted.trusts(facts.peer)) return 'http'
-  const first = (facts.forwardedProto ?? '').split(',')[0]?.trim().toLowerCase()
-  return first === 'https' ? 'https' : 'http'
+  const nearest = (facts.forwardedProto ?? '').split(',').at(-1)?.trim().toLowerCase()
+  return nearest === 'https' ? 'https' : 'http'
 }
 
 export function sessionCookieName(secure: boolean, hostPort: string): string {
   return secure ? `__Host-${SESSION_COOKIE}` : `${SESSION_COOKIE}_${hostPort === '' ? '80' : hostPort}`
 }
 
-export function readCookie(header: string | undefined, name: string): string | undefined {
+export function readCookies(header: string | undefined, name: string): string[] {
+  const values: string[] = []
   for (const part of (header ?? '').split(';')) {
     const at = part.indexOf('=')
-    if (at !== -1 && part.slice(0, at).trim() === name) return part.slice(at + 1).trim()
+    if (at !== -1 && part.slice(0, at).trim() === name) values.push(part.slice(at + 1).trim())
   }
-  return undefined
+  return values
 }
 
 function hostProblem(hostUrl: URL, publicOrigins: readonly string[]): string | null {
@@ -132,18 +133,33 @@ export function publicRoute(method: string, path: string): PublicRoute | null {
   return null
 }
 
+export interface HostRules {
+  readonly publicOrigins: readonly string[]
+  readonly anyHost: boolean
+}
+
+export function hostAndOriginProblem(host: string | undefined, origin: string | undefined, rules: HostRules): string | null {
+  const hostUrl = host === undefined ? null : parseHostHeader(host)
+  if (hostUrl === null) return 'the Host header is missing or malformed'
+  if (!rules.anyHost) {
+    const refusal = rules.publicOrigins.length === 0 && !LOOPBACK_NAMES.has(hostUrl.hostname) ? `Host ${hostUrl.host} is not a loopback name` : hostProblem(hostUrl, rules.publicOrigins)
+    if (refusal !== null) return refusal
+  }
+  return originProblem(origin, hostUrl, rules.publicOrigins)
+}
+
 export function judge(facts: GateFacts, policy: GatePolicy): Verdict {
-  const hostUrl = facts.host === undefined ? null : parseHostHeader(facts.host)
+  const refusal = hostAndOriginProblem(facts.host, facts.origin, { publicOrigins: policy.publicOrigins, anyHost: policy.publicOrigins.length === 0 })
+  if (refusal !== null) return { kind: 'forbidden', reason: refusal }
+  const hostUrl = parseHostHeader(facts.host ?? '')
   if (hostUrl === null) return { kind: 'forbidden', reason: 'the Host header is missing or malformed' }
-  const hostRefusal = hostProblem(hostUrl, policy.publicOrigins)
-  if (hostRefusal !== null) return { kind: 'forbidden', reason: hostRefusal }
-  const originRefusal = originProblem(facts.origin, hostUrl, policy.publicOrigins)
-  if (originRefusal !== null) return { kind: 'forbidden', reason: originRefusal }
 
   const secure = requestProto(facts, policy.trusted) === 'https'
   const cookieName = sessionCookieName(secure, hostUrl.port)
-  const token = readCookie(facts.cookie, cookieName)
-  const authenticated = token !== undefined && token !== '' && policy.validSession(token)
+  const offered = readCookies(facts.cookie, cookieName)
+  const live = offered.find((value) => value !== '' && policy.validSession(value))
+  const token = live ?? offered[0]
+  const authenticated = live !== undefined
   const context: GateContext = { secure, cookieName, token, client: clientAddress(facts.peer, facts.forwardedFor, policy.trusted) }
 
   const route = publicRoute(facts.method, facts.path)
@@ -153,16 +169,8 @@ export function judge(facts: GateFacts, policy: GatePolicy): Verdict {
   return navigation ? { kind: 'login', to: facts.target } : { kind: 'unauthorized' }
 }
 
-function hasControlCharacter(text: string): boolean {
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i)
-    if (code < 0x20 || code === 0x7f) return true
-  }
-  return false
-}
-
 export function safeTarget(raw: string | null | undefined): string {
-  if (raw === null || raw === undefined || raw.length > 2048 || !/^\/(?![/\\])[^\\]*$/.test(raw) || hasControlCharacter(raw)) return '/'
+  if (raw === null || raw === undefined || raw.length > 2048 || !/^\/(?![/\\])[\x20-\x5b\x5d-\x7e]*$/.test(raw)) return '/'
   const path = raw.split(/[?#]/)[0] ?? ''
   return path === '/login' || path.startsWith('/api/') ? '/' : raw
 }

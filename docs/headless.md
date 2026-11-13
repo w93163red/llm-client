@@ -10,11 +10,11 @@ Anyone who can use Mishu can start an agent, and an agent runs code as the user 
 
 | Bind | Password | Result |
 |---|---|---|
-| `127.0.0.1` (default) | none | Works as the desktop app does. No sign-in. |
+| `127.0.0.1` (default) | none | No sign-in. Only a request whose `Host` is a loopback name (`127.0.0.1`, `localhost`, `[::1]`) and whose `Origin`, if any, equals that `Host` is answered, so a page in your browser cannot reach it through DNS rebinding or a cross-site form. Every other user and process on the machine can still connect to `127.0.0.1` and use Mishu as you, so on a shared machine set a password. |
 | `127.0.0.1` | set | Sign-in is required. Use this behind a reverse proxy on the same machine. |
 | `0.0.0.0` or any other address | set | Sign-in is required. |
 | `0.0.0.0` or any other address | none | The server refuses to start (exit code 2). |
-| any | `MISHU_AUTH=none` | No sign-in, with a warning on every start. Only for a setup where something in front of Mishu already signs people in. The folder list, plugin manager and terminals stay closed to requests that do not come from this machine. |
+| any | `MISHU_AUTH=none` | No sign-in, with a warning on every start. Only for a setup where something in front of Mishu already signs people in. Beyond loopback it also needs `MISHU_PUBLIC_URL`, and only that name (and loopback) is answered. The folder list, plugin manager and terminals stay closed to requests that do not come from this machine. |
 
 With a password, every route needs a session, including the web app files and the event streams. Only these are public: `GET /login`, `POST /login`, `GET /healthz`, `GET /api/auth/status` and `POST /api/auth/logout`.
 
@@ -39,7 +39,7 @@ mishu-server hash-password
 printf '%s\n' "$PASSWORD" | mishu-server hash-password
 ```
 
-It prints one line that starts with `scrypt:`. Put it in `MISHU_HASHED_PASSWORD`. The hash holds a random salt and costs about 100 ms and 32 MB per check. The password needs at least 8 characters. `MISHU_PASSWORD=<plain text>` also works and is hashed in memory at start, but it leaves the password in your environment file; prefer the hash. Setting both is an error.
+It prints one line that starts with `scrypt:`. Put it in `MISHU_HASHED_PASSWORD`. The hash holds a random salt and costs about 100 ms and 32 MB per check. The password needs at least 8 characters. `MISHU_PASSWORD=<plain text>` also works and is hashed in memory at start, but it leaves the password in your environment file; prefer the hash. Both variables are removed from the server's own environment after start and never passed to an agent or a terminal. Setting both is an error.
 
 To change the password, make a new hash and restart. Every session ends on restart.
 
@@ -58,6 +58,7 @@ Flags win over environment variables.
 | | `MISHU_PASSWORD` | A plain password, hashed in memory. |
 | | `MISHU_AUTH` | `password` or `none`. Default: `password` when a password is set. |
 | | `MISHU_PUBLIC_URL` | The URL people type, for example `https://mishu.example.com`. Comma separated for more than one. |
+| | `MISHU_ALLOWED_HOSTS` | `*` accepts any `Host` header on a server with no password. For development servers only (`npm run dev` sets it so the LAN address works). |
 | | `MISHU_TRUSTED_PROXIES` | Addresses or CIDR ranges of reverse proxies, for example `127.0.0.1`. |
 | | `MISHU_TERMINALS` | `0` switches the terminal panel off. |
 | | `MISHU_LOGIN_ENV` | `1` runs the user's login shell once to get its `PATH` and variables for the agents. |
@@ -65,9 +66,10 @@ Flags win over environment variables.
 ### Sign-in details
 
 - A session lasts 7 days and lives in memory, so a restart signs everyone out. The cookie is `HttpOnly` and `SameSite=Strict`, and `Secure` (named `__Host-mishu_session`) when the request came over https.
-- Five wrong passwords in 15 minutes from one client address block that client for the rest of the window. 100 wrong passwords from all clients block everyone for the rest of the window, so a sprayed guess cannot run unbounded; an existing session keeps working.
+- Five wrong passwords in 15 minutes from one client address block that client for the rest of the window (IPv6 clients count by their /64). 100 wrong passwords from all clients block every address that has not signed in successfully before (the last 256 that did are exempt), so a sprayed guess cannot run unbounded and the owner's usual address still gets in; an existing session keeps working.
+- Signing out, or a session reaching its 7 days, also closes that session's open event streams and terminal sockets.
 - Host and Origin: with `MISHU_PUBLIC_URL` set, the `Host` header must be one of those names (or a loopback name) and a browser `Origin` must be one of those URLs. Without it, a browser `Origin` must match the `Host` header. A mismatch is a 403. This stops cross-site requests and DNS rebinding.
-- `X-Forwarded-Proto` and `X-Forwarded-For` are believed only from an address in `MISHU_TRUSTED_PROXIES`. From anyone else they are ignored. If you serve https and do not list your proxy, the cookie is not marked `Secure`, and the server warns you at start.
+- `X-Forwarded-Proto` and `X-Forwarded-For` are believed only from an address in `MISHU_TRUSTED_PROXIES`. From anyone else they are ignored. When a proxy appends to `X-Forwarded-Proto`, the last value counts, which is the one your own proxy wrote. If you serve https and do not list your proxy, the cookie is not marked `Secure`, and the server warns you at start.
 
 ### What a signed-in browser may do
 
@@ -122,7 +124,7 @@ server {
 map $http_upgrade $connection_upgrade { default upgrade; '' close; }
 ```
 
-`proxy_buffering off` keeps the event streams live, and the `Upgrade` lines carry the terminal WebSocket. Without `proxy_set_header Host $host` nginx sends `Host: 127.0.0.1:4317`, and Mishu answers 403 with the reason in the body.
+`proxy_buffering off` keeps the event streams live, and the `Upgrade` lines carry the terminal WebSocket. Keep `proxy_set_header Host $host`: without it nginx sends `Host: 127.0.0.1:4317`, which Mishu accepts as a loopback name, so the Host check no longer tells a real request from a rebinding page. A request that carries `X-Forwarded-*` or `Forwarded` headers is never taken for a request from this machine, so a signed-in browser behind the proxy cannot add a plugin from a folder.
 
 ## Upgrade
 

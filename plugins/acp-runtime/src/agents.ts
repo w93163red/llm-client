@@ -8,6 +8,8 @@ import { z } from 'zod'
 import { AgentInstaller, findOnPath, withUserCliDirs } from './installer.ts'
 import type { ManagedPackage } from './installer.ts'
 
+const SERVER_SECRETS = ['MISHU_PASSWORD', 'MISHU_HASHED_PASSWORD']
+
 const CLAUDE_ENV_DROP = ['CLAUDECODE', 'CLAUDE_CODE_*']
 
 const CLAUDE_ADAPTER: ManagedPackage = { name: '@agentclientprotocol/claude-agent-acp', version: '0.106.0', cli: { command: 'claude', env: 'CLAUDE_CODE_EXECUTABLE' } }
@@ -71,7 +73,7 @@ export function childEnv(entry: AgentRegistryEntry, env: NodeJS.ProcessEnv): Nod
   const kept: NodeJS.ProcessEnv = {}
   for (const [name, value] of Object.entries(env)) {
     const dropped = entry.envDropPatterns.some((pattern) => (pattern.endsWith('*') ? name.startsWith(pattern.slice(0, -1)) : name === pattern))
-    if (!dropped) kept[name] = value
+    if (!dropped && !SERVER_SECRETS.includes(name)) kept[name] = value
   }
   return { ...kept, ...entry.env }
 }

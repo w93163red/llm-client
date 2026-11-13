@@ -104,8 +104,8 @@ function oracle(s: Scenario, trustsPeer: boolean): Expectation {
     const accepted = s.publicUrls.length === 0 ? origin.key === hostKey : exactPublic || (loopbackHost && origin.key === hostKey)
     if (!accepted) return { kind: 'forbidden' }
   }
-  const firstProto = (s.facts.forwardedProto ?? '').split(',')[0]?.trim().toLowerCase()
-  const secure = trustsPeer && firstProto === 'https'
+  const lastProto = (s.facts.forwardedProto ?? '').split(',').at(-1)?.trim().toLowerCase()
+  const secure = trustsPeer && lastProto === 'https'
   const expectedName = secure ? 'secure' : 'plain'
   const authenticated = s.cookieName === expectedName && s.token === 'good'
   const route = publicRouteOf(s.facts.method, s.facts.path)

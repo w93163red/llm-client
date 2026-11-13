@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { SessionView } from '@mishu/protocol'
 import { WebSocket } from 'ws'
-import { isUnsafeBind, terminalAccess } from '../src/bind-policy.ts'
+import { bindProblem, terminalAccess } from '../src/bind-policy.ts'
 import { hashPassword } from '../src/auth/password.ts'
 import { UnsafeBindError, createMishuServer } from '../src/index.ts'
 import type { MishuServer } from '../src/index.ts'
@@ -184,6 +184,37 @@ describe('signing in and out', () => {
     expect((await raw(server, '/api/sessions', { headers: { ...own(), cookie } })).status).toBe(401)
   })
 
+  it('still accepts the session when another cookie of the same name was planted first', async () => {
+    await start()
+    const cookie = await signIn()
+    const planted = `${cookie.split('=')[0] ?? ''}=planted; ${cookie}`
+    expect((await raw(server, '/api/sessions', { headers: { ...own(), cookie: planted } })).status).toBe(200)
+  })
+
+  it('ends the event streams of a session when it signs out', async () => {
+    await start()
+    const cookie = await signIn()
+    const created = await raw(server, '/api/sessions', { method: 'POST', headers: { ...own(), cookie, 'content-type': 'application/json' }, body: JSON.stringify({ agent: 'fake', cwd: dir }) })
+    const id = SessionView.parse(JSON.parse(created.body)).id
+    const stream = await fetch(`${server.url}/api/sessions/${id}/events`, { headers: { cookie } })
+    const reader = stream.body?.getReader()
+    if (reader === undefined) throw new Error('no body')
+    await reader.read()
+    const other = await signIn()
+    await raw(server, '/api/auth/logout', { method: 'POST', headers: { ...own(), cookie } })
+    const ended = await Promise.race([
+      (async () => {
+        for (;;) {
+          const chunk = await reader.read().catch(() => ({ done: true }))
+          if (chunk.done) return true
+        }
+      })(),
+      new Promise<boolean>((resolve) => { setTimeout(() => { resolve(false) }, 3000) }),
+    ])
+    expect(ended).toBe(true)
+    expect((await raw(server, '/api/sessions', { headers: { ...own(), cookie: other } })).status).toBe(200)
+  })
+
   it('does not accept a cookie it never issued', async () => {
     await start()
     const forged = `mishu_session_${port()}=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA`
@@ -296,6 +327,13 @@ describe('forwarded headers', () => {
     expect(setCookie).not.toContain('Secure')
   })
 
+  it('takes the proxy-added, last value of X-Forwarded-Proto', async () => {
+    await start({ trustedProxies: ['127.0.0.1'] })
+    const cookieName = async (proto: string) => String((await login({ password: PASSWORD }, { 'x-forwarded-proto': proto })).headers['set-cookie']).split('=')[0]
+    expect(await cookieName('http, https')).toBe('__Host-mishu_session')
+    expect(await cookieName('https, http')).toMatch(/^mishu_session_/)
+  })
+
   it('believes X-Forwarded-Proto from a trusted proxy and then marks the cookie Secure with the __Host- prefix', async () => {
     await start({ trustedProxies: ['127.0.0.1'], publicUrls: ['https://mishu.example.com'] })
     const headers = { host: 'mishu.example.com', origin: 'https://mishu.example.com', 'x-forwarded-proto': 'https' }
@@ -376,6 +414,15 @@ describe('the login page', () => {
     expect(response.body).toContain('Your session ended. Sign in again to continue.')
   })
 
+  it('sends a target with characters outside printable ASCII to / instead of failing', async () => {
+    await start()
+    expect((await login({ password: PASSWORD, to: '/\u2713' })).headers['location']).toBe('/')
+    const cookie = await signIn()
+    const response = await raw(server, `/login?to=${encodeURIComponent('/\u2713')}`, { headers: { ...own(), cookie } })
+    expect(response.status).toBe(302)
+    expect(response.headers['location']).toBe('/')
+  })
+
   it('sends a browser that is already signed in on to where it was going', async () => {
     await start()
     const cookie = await signIn()
@@ -392,16 +439,13 @@ describe('starting', () => {
     await expect(createMishuServer({ dataDir: join(dir, 'other'), host: '192.168.1.2', port: 0 })).rejects.toThrow('without a password')
   })
 
-  it('judges a bind unsafe only when it is beyond loopback with neither a password nor the explicit switch', () => {
-    const facts = (host: string, hasPassword: boolean, openNetwork: boolean) => isUnsafeBind({ host, hasPassword, openNetwork })
-    expect(facts('127.0.0.1', false, false)).toBe(false)
-    expect(facts('localhost', false, false)).toBe(false)
-    expect(facts('::1', false, false)).toBe(false)
-    expect(facts('0.0.0.0', false, false)).toBe(true)
-    expect(facts('::', false, false)).toBe(true)
-    expect(facts('192.168.1.2', false, false)).toBe(true)
-    expect(facts('0.0.0.0', true, false)).toBe(false)
-    expect(facts('0.0.0.0', false, true)).toBe(false)
+  it('judges a bind unsafe unless it is loopback, has a password, or is told so with a public URL', () => {
+    const problem = (host: string, hasPassword: boolean, openNetwork: boolean, publicUrls = 0) => bindProblem({ host, hasPassword, openNetwork, publicUrls })
+    for (const host of ['127.0.0.1', 'localhost', '::1']) expect(problem(host, false, false)).toBeNull()
+    for (const host of ['0.0.0.0', '::', '192.168.1.2']) expect(problem(host, false, false)).toContain(`would listen on ${host} without a password`)
+    expect(problem('0.0.0.0', true, false)).toBeNull()
+    expect(problem('0.0.0.0', false, true, 1)).toBeNull()
+    expect(problem('0.0.0.0', false, true, 0)).toContain('also needs MISHU_PUBLIC_URL')
   })
 
   it('opens terminals to the signed-in only with a password, and keeps them off a bare network bind', () => {
@@ -415,6 +459,62 @@ describe('starting', () => {
     await launch()
     expect((await raw(server, '/api/sessions', { headers: own() })).status).toBe(200)
     expect(JSON.parse((await raw(server, '/api/auth/status', { headers: own() })).body)).toEqual({ required: false, authenticated: true })
+  })
+
+  it('answers only loopback Host names when there is no password, so a rebinding page gets nothing', async () => {
+    await launch()
+    const evil = { host: `evil.example:${port()}` }
+    for (const path of ['/api/sessions', '/api/agents', '/api/auth/status', '/api/events', '/']) {
+      const response = await raw(server, path, { headers: evil })
+      expect(response.status, path).toBe(403)
+      expect(response.body).toContain('is not a loopback name')
+    }
+    const created = await raw(server, '/api/sessions', { method: 'POST', headers: { ...own(), origin: 'http://evil.example', 'content-type': 'text/plain' }, body: JSON.stringify({ agent: 'fake', cwd: dir }) })
+    expect(created.status).toBe(403)
+    expect(JSON.parse((await raw(server, '/api/sessions', { headers: own() })).body)).toEqual({ sessions: [] })
+  })
+
+  it('refuses a websocket upgrade from another Host when there is no password', async () => {
+    await launch()
+    const ws = new WebSocket(`${server.url.replace('http', 'ws')}/api/terminals/t1/connect?ticket=x`, { headers: { host: `evil.example:${port()}` } })
+    const status = await new Promise<number>((resolve) => {
+      ws.on('unexpected-response', (_req, res) => { resolve(res.statusCode ?? 0) })
+      ws.on('error', () => undefined)
+    })
+    expect(status).toBe(403)
+  })
+
+  it('takes any Host, but still an Origin that fits it, when told to (development)', async () => {
+    await launch({ hostGuard: { anyHost: true } })
+    const lan = { host: `192.168.1.20:${port()}` }
+    expect((await raw(server, '/api/sessions', { headers: lan })).status).toBe(200)
+    expect((await raw(server, '/api/sessions', { headers: { ...lan, origin: `http://192.168.1.20:${port()}` } })).status).toBe(200)
+    expect((await raw(server, '/api/sessions', { headers: { ...lan, origin: 'http://evil.example' } })).status).toBe(403)
+  })
+
+  it('takes only the configured public URL, plus loopback, when told so', async () => {
+    await launch({ hostGuard: { publicUrls: ['https://mishu.example.com'] }, openNetwork: true })
+    expect((await raw(server, '/api/sessions', { headers: { host: 'mishu.example.com', origin: 'https://mishu.example.com' } })).status).toBe(200)
+    expect((await raw(server, '/api/sessions', { headers: { host: 'evil.example' } })).status).toBe(403)
+  })
+
+  it('does not treat a request that went through a proxy as coming from this machine', async () => {
+    await launch()
+    for (const header of ['x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'forwarded', 'x-real-ip']) {
+      const folders = await raw(server, `/api/folders?path=${encodeURIComponent(dir)}`, { headers: { ...own(), [header]: '203.0.113.7' } })
+      expect(folders.status, header).toBe(403)
+      expect(folders.body).toContain('come from this machine')
+    }
+    expect((await raw(server, `/api/folders?path=${encodeURIComponent(dir)}`, { headers: own() })).status).toBe(200)
+  })
+
+  it('refuses a body that is not sent as application/json', async () => {
+    await launch()
+    const response = await raw(server, '/api/sessions', { method: 'POST', headers: { ...own(), 'content-type': 'text/plain' }, body: JSON.stringify({ agent: 'fake', cwd: dir }) })
+    expect(response.status).toBe(400)
+    expect(response.body).toContain('must be sent as application/json')
+    const json = await raw(server, '/api/sessions', { method: 'POST', headers: { ...own(), 'content-type': 'application/json; charset=utf-8' }, body: JSON.stringify({ agent: 'fake', cwd: dir }) })
+    expect(json.status).toBe(201)
   })
 
   it('keeps the folder list, plugin manager and terminals closed to a request from another name when there is no password', async () => {

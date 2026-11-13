@@ -68,7 +68,7 @@ The features cover: sessions, prompt streaming, permissions, SSE resume, agents 
 
 ## Headless server
 
-`$S/headless.sh` runs the headless feature end to end (read `features/headless.md`): it refuses to start on 0.0.0.0 without a password, then starts `node apps/server/src/main.ts` on 0.0.0.0 with a password hash under a scratch HOME, drives login, a fake-agent turn, SSE, logout, the rate limit and an unauthenticated attempt from the LAN address, and stops its own server when done. It needs no `launch.sh`. This is the only script that binds beyond loopback. `node $S/breaks-auth.ts` breaks 18 lines of the sign-in code one at a time and expects the matching unit or API test to go red (it needs a clean `git diff` of the files it touches).
+`$S/headless.sh` runs the headless feature end to end (read `features/headless.md`): it refuses to start on 0.0.0.0 without a password, then starts `node apps/server/src/main.ts` on 0.0.0.0 with a password hash under a scratch HOME, drives login, a fake-agent turn, SSE, logout, the rate limit and an unauthenticated attempt from the LAN address, and stops its own server when done. It needs no `launch.sh`. This is the only script that binds beyond loopback. `node $S/breaks-auth.ts` breaks 26 lines of the sign-in code one at a time and expects the matching unit or API test to go red (it needs a clean `git diff` of the files it touches).
 
 ## Codex failures and request size
 

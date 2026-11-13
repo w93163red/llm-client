@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { clientAddress, judge, publicRoute, readCookie, safeTarget, sessionCookieName } from '../src/auth/gate.ts'
+import { clientAddress, hostAndOriginProblem, judge, publicRoute, readCookies, safeTarget, sessionCookieName } from '../src/auth/gate.ts'
 import type { GateFacts, GatePolicy } from '../src/auth/gate.ts'
 import { ALL_CLIENTS_FAILURES, LoginLimiter, PER_CLIENT_FAILURES, WINDOW_MS } from '../src/auth/limiter.ts'
 import { TrustedProxies } from '../src/auth/network.ts'
 import { hashPassword, isPasswordHash, verifyPassword } from '../src/auth/password.ts'
-import { AuthSessions, MAX_SESSIONS, SESSION_LIFETIME_MS } from '../src/auth/sessions.ts'
+import { AuthSessions, digestOf, MAX_SESSIONS, SESSION_LIFETIME_MS } from '../src/auth/sessions.ts'
 import { resolveAuth } from '../src/auth/config.ts'
 import { applyFlags, resolveConfig } from '../src/config.ts'
 
@@ -72,6 +72,17 @@ describe('the login limiter', () => {
     expect(limiter.check('a')).toEqual({ allowed: true })
   })
 
+  it('lets a client that signed in before through the all-clients limit, but not past its own', () => {
+    const limiter = new LoginLimiter(() => 0)
+    limiter.record('owner')
+    limiter.forgive('owner')
+    for (let i = 0; i < ALL_CLIENTS_FAILURES; i++) limiter.record(`spray-${String(i)}`)
+    expect(limiter.check('owner')).toEqual({ allowed: true })
+    expect(limiter.check('stranger')).toEqual({ allowed: false, retryAfterSeconds: WINDOW_MS / 1000 })
+    for (let i = 0; i < PER_CLIENT_FAILURES; i++) limiter.record('owner')
+    expect(limiter.check('owner').allowed).toBe(false)
+  })
+
   it('forgives a client that signed in', () => {
     const limiter = new LoginLimiter(() => 0)
     for (let i = 0; i < 4; i++) limiter.record('a')
@@ -84,6 +95,23 @@ describe('the login limiter', () => {
     const limiter = new LoginLimiter(() => 0)
     for (let i = 0; i < ALL_CLIENTS_FAILURES; i++) limiter.record(`client-${String(i)}`)
     expect(limiter.check('a new client')).toEqual({ allowed: false, retryAfterSeconds: WINDOW_MS / 1000 })
+  })
+})
+
+describe('sessions that end', () => {
+  it('tells its owner which session ended, on revoke, on expiry and when pushed out', () => {
+    let now = 0
+    const ended: string[] = []
+    const sessions = new AuthSessions(() => now, (digest) => { ended.push(digest) })
+    const first = sessions.issue()
+    const second = sessions.issue()
+    sessions.revoke(first)
+    expect(ended).toEqual([digestOf(first)])
+    now = SESSION_LIFETIME_MS
+    sessions.sweep()
+    expect(ended).toEqual([digestOf(first), digestOf(second)])
+    sessions.revoke(second)
+    expect(ended).toHaveLength(2)
   })
 })
 
@@ -127,9 +155,13 @@ describe('the client behind the proxies', () => {
 
 describe('gate pieces', () => {
   it('reads one cookie out of a header', () => {
-    expect(readCookie('a=1; mishu_session_80=tok; b=2', 'mishu_session_80')).toBe('tok')
-    expect(readCookie('a=1', 'mishu_session_80')).toBeUndefined()
-    expect(readCookie(undefined, 'x')).toBeUndefined()
+    expect(readCookies('a=1; mishu_session_80=tok; b=2', 'mishu_session_80')).toEqual(['tok'])
+    expect(readCookies('a=1', 'mishu_session_80')).toEqual([])
+    expect(readCookies(undefined, 'x')).toEqual([])
+  })
+
+  it('reads every cookie of one name, so a planted one cannot hide the real one', () => {
+    expect(readCookies('mishu_session_80=junk; mishu_session_80=good', 'mishu_session_80')).toEqual(['junk', 'good'])
   })
 
   it('names the cookie by port, or with the __Host- prefix when secure', () => {
@@ -153,7 +185,7 @@ describe('gate pieces', () => {
 
   it('keeps a redirect target on this site and away from the API', () => {
     expect(safeTarget('/sessions/abc?x=1#y')).toBe('/sessions/abc?x=1#y')
-    for (const bad of ['//evil', '/\\evil', 'http://evil', 'evil', '/a\nb', '/api/sessions', '/login?to=/', '/x\\y', null, undefined, `/${'a'.repeat(3000)}`]) {
+    for (const bad of ['//evil', '/\\evil', 'http://evil', 'evil', '/a\nb', '/api/sessions', '/login?to=/', '/x\\y', '/\u2713', '/caf\u00e9', '/a\u007fb', null, undefined, `/${'a'.repeat(3000)}`]) {
       expect(safeTarget(bad)).toBe('/')
     }
   })
@@ -165,11 +197,37 @@ describe('gate pieces', () => {
     expect(judge({ ...facts, cookie: 'mishu_session_1=bad' }, policy).kind).toBe('unauthorized')
     expect(judge({ ...facts, origin: 'http://other' }, policy).kind).toBe('forbidden')
   })
+
+  it('takes the nearest proxy value of X-Forwarded-Proto, the last one', () => {
+    const policy: GatePolicy = { publicOrigins: [], trusted: new TrustedProxies(['10.0.0.0/8']), validSession: () => true }
+    const facts: GateFacts = { method: 'GET', path: '/healthz', target: '/healthz', host: 'h:1', origin: undefined, cookie: undefined, peer: '10.1.1.1', forwardedProto: 'http, https', forwardedFor: undefined, accept: undefined }
+    const secureOf = (proto: string) => {
+      const verdict = judge({ ...facts, forwardedProto: proto }, policy)
+      return verdict.kind === 'public' && verdict.context.secure
+    }
+    expect(secureOf('http, https')).toBe(true)
+    expect(secureOf('https, http')).toBe(false)
+    expect(secureOf('https')).toBe(true)
+  })
+
+  it('accepts a session when a planted cookie of the same name comes first', () => {
+    const policy: GatePolicy = { publicOrigins: [], trusted: new TrustedProxies([]), validSession: (token) => token === 'good' }
+    const facts: GateFacts = { method: 'GET', path: '/api/sessions', target: '/api/sessions', host: 'h:1', origin: undefined, cookie: 'mishu_session_1=junk; mishu_session_1=good', peer: '9.9.9.9', forwardedProto: undefined, forwardedFor: undefined, accept: undefined }
+    expect(judge(facts, policy).kind).toBe('allow')
+  })
+
+  it('puts Host rules in one place: loopback names only, a configured list, or any', () => {
+    expect(hostAndOriginProblem('evil.example', undefined, { publicOrigins: [], anyHost: false })).toBe('Host evil.example is not a loopback name')
+    expect(hostAndOriginProblem('127.0.0.1:4317', 'http://127.0.0.1:4317', { publicOrigins: [], anyHost: false })).toBeNull()
+    expect(hostAndOriginProblem('127.0.0.1:4317', 'http://evil.example', { publicOrigins: [], anyHost: false })).toBe('Origin http://evil.example does not match Host 127.0.0.1:4317')
+    expect(hostAndOriginProblem('evil.example', undefined, { publicOrigins: [], anyHost: true })).toBeNull()
+    expect(hostAndOriginProblem('evil.example', undefined, { publicOrigins: ['https://mishu.example.com'], anyHost: false })).toContain('is not one of the configured public URLs')
+  })
 })
 
 describe('resolving the auth settings', () => {
   it('has no sign-in when no password is set', async () => {
-    expect(await resolveAuth({})).toEqual({ auth: undefined, openNetwork: false, terminals: true, warnings: [] })
+    expect(await resolveAuth({})).toEqual({ auth: undefined, openNetwork: false, hostGuard: { publicUrls: [], anyHost: false }, terminals: true, warnings: [] })
   })
 
   it('hashes a plain password in memory', async () => {
@@ -187,6 +245,11 @@ describe('resolving the auth settings', () => {
   it('warns when the public URL is https but no proxy is trusted', async () => {
     const { warnings } = await resolveAuth({ MISHU_PASSWORD: 'hunter2hunter2', MISHU_PUBLIC_URL: 'https://a.example' })
     expect(warnings).toEqual(['MISHU_PUBLIC_URL is https but MISHU_TRUSTED_PROXIES is empty, so the session cookie is not marked Secure. Add the address of your reverse proxy.'])
+  })
+
+  it('reads the public URL and the allowed hosts for a server with no password', async () => {
+    const resolved = await resolveAuth({ MISHU_AUTH: 'none', MISHU_PUBLIC_URL: 'https://a.example', MISHU_ALLOWED_HOSTS: '*' })
+    expect(resolved.hostGuard).toEqual({ publicUrls: ['https://a.example'], anyHost: true })
   })
 
   it('lets MISHU_AUTH=none through with a loud warning', async () => {

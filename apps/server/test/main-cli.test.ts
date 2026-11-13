@@ -35,6 +35,12 @@ describe('mishu-server on the command line', () => {
     expect(result.stdout).toBe('')
   })
 
+  it('refuses MISHU_AUTH=none on every interface without a public URL', async () => {
+    const result = await run([], { MISHU_HOST: '0.0.0.0', MISHU_PORT: '0', MISHU_AUTH: 'none' })
+    expect(result.code).toBe(2)
+    expect(result.stderr).toContain('also needs MISHU_PUBLIC_URL')
+  })
+
   it('refuses a password mode that has no password', async () => {
     const result = await run([], { MISHU_AUTH: 'password' })
     expect(result.code).toBe(2)

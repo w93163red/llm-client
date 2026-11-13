@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { Socket } from 'node:net'
 import { HttpError, readBytes, sendJson } from '../http.ts'
 import { judge, normalizeOrigin, safeTarget } from './gate.ts'
 import type { GateContext, GateFacts, GatePolicy, Verdict } from './gate.ts'
@@ -7,7 +8,7 @@ import { LOGIN_CSP, renderLoginPage } from './login-page.ts'
 import type { LoginPageState } from './login-page.ts'
 import { TrustedProxies } from './network.ts'
 import { verifyPassword } from './password.ts'
-import { AuthSessions, SESSION_LIFETIME_MS } from './sessions.ts'
+import { AuthSessions, digestOf, SESSION_LIFETIME_MS } from './sessions.ts'
 
 export interface AuthOptions {
   readonly passwordHash: string
@@ -17,6 +18,7 @@ export interface AuthOptions {
 }
 
 const MAX_LOGIN_BODY_BYTES = 4096
+const SWEEP_MS = 30_000
 
 export function publicOriginsOf(urls: readonly string[]): string[] {
   return urls.map((url) => {
@@ -86,10 +88,14 @@ export class AuthGate {
   readonly #limiter: LoginLimiter
   readonly #policy: GatePolicy
   readonly #authenticated = new WeakSet<IncomingMessage>()
+  readonly #streams = new Map<string, Set<Socket>>()
+  readonly #sweeper: NodeJS.Timeout
 
   constructor(options: AuthOptions) {
     this.#hash = options.passwordHash
-    this.#sessions = new AuthSessions(options.now)
+    this.#sessions = new AuthSessions(options.now, (digest) => { this.#cut(digest) })
+    this.#sweeper = setInterval(() => { this.sweep() }, SWEEP_MS)
+    this.#sweeper.unref()
     this.#limiter = new LoginLimiter(options.now)
     this.#policy = {
       publicOrigins: publicOriginsOf(options.publicUrls ?? []),
@@ -100,8 +106,40 @@ export class AuthGate {
 
   verdict(req: IncomingMessage): Verdict {
     const verdict = judge(factsOf(req), this.#policy)
-    if (verdict.kind === 'allow') this.#authenticated.add(req)
+    if (verdict.kind === 'allow') {
+      this.#authenticated.add(req)
+      if (verdict.context.token !== undefined && this.#longLived(req)) this.#watch(verdict.context.token, req.socket)
+    }
     return verdict
+  }
+
+  sweep(): void {
+    this.#sessions.sweep()
+  }
+
+  close(): void {
+    clearInterval(this.#sweeper)
+  }
+
+  #longLived(req: IncomingMessage): boolean {
+    const path = new URL(req.url ?? '/', 'http://localhost').pathname
+    return req.headers.upgrade !== undefined || path === '/api/events' || /^\/api\/sessions\/[^/]+\/events$/.test(path)
+  }
+
+  #watch(token: string, socket: Socket): void {
+    const digest = digestOf(token)
+    const sockets = this.#streams.get(digest) ?? new Set<Socket>()
+    sockets.add(socket)
+    this.#streams.set(digest, sockets)
+    socket.once('close', () => {
+      sockets.delete(socket)
+      if (sockets.size === 0 && this.#streams.get(digest) === sockets) this.#streams.delete(digest)
+    })
+  }
+
+  #cut(digest: string): void {
+    for (const socket of this.#streams.get(digest) ?? []) socket.destroy()
+    this.#streams.delete(digest)
   }
 
   isAuthenticated(req: IncomingMessage): boolean {

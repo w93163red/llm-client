@@ -54,6 +54,7 @@ export async function readBytes(req: IncomingMessage, limit: number): Promise<Bu
 
 export async function readJson<S extends z.ZodType>(req: IncomingMessage, schema: S, options: { readonly allowEmpty?: boolean } = {}): Promise<z.infer<S>> {
   const text = (await readBytes(req, MAX_BODY_BYTES)).toString('utf8')
+  if (text !== '' && !/^application\/json\s*(;|$)/i.test(req.headers['content-type'] ?? '')) throw new HttpError('bad-request', 'the request body must be sent as application/json')
   let json: unknown
   try {
     json = text === '' && options.allowEmpty === true ? {} : JSON.parse(text)

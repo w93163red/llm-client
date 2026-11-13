@@ -2,12 +2,14 @@ export const WINDOW_MS = 15 * 60 * 1000
 export const PER_CLIENT_FAILURES = 5
 export const ALL_CLIENTS_FAILURES = 100
 export const MAX_TRACKED_CLIENTS = 10_000
+export const MAX_KNOWN_CLIENTS = 256
 
 export type Attempt = { readonly allowed: true } | { readonly allowed: false; readonly retryAfterSeconds: number }
 
 export class LoginLimiter {
   readonly #failures = new Map<string, number[]>()
   readonly #all: number[] = []
+  readonly #known = new Set<string>()
   readonly #now: () => number
 
   constructor(now: () => number = Date.now) {
@@ -20,7 +22,7 @@ export class LoginLimiter {
     this.#trim(this.#all, now)
     const waits: number[] = []
     if (own.length >= PER_CLIENT_FAILURES) waits.push(this.#wait(own, PER_CLIENT_FAILURES, now))
-    if (this.#all.length >= ALL_CLIENTS_FAILURES) waits.push(this.#wait(this.#all, ALL_CLIENTS_FAILURES, now))
+    if (this.#all.length >= ALL_CLIENTS_FAILURES && !this.#known.has(client)) waits.push(this.#wait(this.#all, ALL_CLIENTS_FAILURES, now))
     return waits.length === 0 ? { allowed: true } : { allowed: false, retryAfterSeconds: Math.max(...waits) }
   }
 
@@ -41,6 +43,13 @@ export class LoginLimiter {
   forgive(client: string): void {
     this.#failures.delete(client)
     this.#all.pop()
+    this.#known.delete(client)
+    this.#known.add(client)
+    while (this.#known.size > MAX_KNOWN_CLIENTS) {
+      const oldest = this.#known.values().next()
+      if (oldest.done) break
+      this.#known.delete(oldest.value)
+    }
   }
 
   #recent(client: string, now: number): number[] {

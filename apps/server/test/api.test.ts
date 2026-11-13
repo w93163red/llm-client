@@ -172,7 +172,7 @@ describe('errors', () => {
       json: { error: { code: 'bad-request', message: 'cwd: must be an absolute path' } },
     })
     expect(await api(server, 'POST', '/api/sessions', { agent: 'nobody', cwd: '/work' })).toMatchObject({ status: 400 })
-    const raw = await fetch(`${server.url}/api/sessions`, { method: 'POST', body: '{nope' })
+    const raw = await fetch(`${server.url}/api/sessions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{nope' })
     expect(raw.status).toBe(400)
     expect(await raw.json()).toEqual({ error: { code: 'bad-request', message: 'request body is not valid JSON' } })
   })

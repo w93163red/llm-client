@@ -39,6 +39,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => { 
 run('server', ['apps/server/src/main.ts'], root, {
   MISHU_DEV_FAKE_AGENT: '1',
   MISHU_HOST: '127.0.0.1',
+  MISHU_ALLOWED_HOSTS: '*',
   MISHU_PORT: apiPort,
   MISHU_DATA_DIR: process.env['MISHU_DATA_DIR'] ?? join(root, '.dev-data'),
 })

@@ -2099,6 +2099,21 @@ Read through `gh api` on 2026-11-13, saved under `.work/prior/` in the worktree 
 | H11 | The web app gets a sign out button (only when the server wants a sign-in), and a "Your session ended" dialog when any call answers `unauthorized` or an event stream closes while `GET /api/auth/status` says the session is gone. The dialog links to `/login?expired=1&to=<path>`. | One status route is the only way to tell a closed stream caused by sign-out from a network drop; `EventSource` hides the status code. | Reloading the page on a 401: loses the screen the user was reading. |
 | H12 | The macOS bundle ships `Contents/Resources/bin/mishu-server`, a six-line shell script that runs the bundled Node on the bundled server with `MISHU_WEB_DIR` defaulting to the bundled web app. | The headless server needs nothing the app does not already carry. | A second download. |
 
+### Security review
+
+A reviewer (opus, high) read `git diff origin/main...HEAD` as a LAN attacker and as a malicious page. The password-mode gate held against 30 path, header, cookie and redirect attacks. It found eight issues, all fixed with a test each.
+
+| ID | Finding | Fix |
+|---|---|---|
+| S1 (High) | With no password the Host and Origin checks did not run on most routes, so DNS rebinding or a cross-site `text/plain` POST could start sessions on a loopback server, and `MISHU_AUTH=none` was open to any Host. The shell's cookie gate had hidden this for the desktop, but `mishu-server` has no shell. | The Host and Origin rule runs on every request and upgrade with no password too: a loopback `Host` name only (or `MISHU_PUBLIC_URL`, or `MISHU_ALLOWED_HOSTS=*` for development servers, which `npm run dev` sets), and an `Origin` that equals the `Host`. `MISHU_AUTH=none` beyond loopback needs `MISHU_PUBLIC_URL`. A request body must be sent as `application/json`. |
+| S2 (Medium) | `MISHU_PASSWORD` and the hash stayed in `process.env` and reached every agent. | `main.ts` deletes both after resolving them, and `childEnv` drops them too. |
+| S3 (Low) | The all-clients limit let a spray lock the owner out for 15 minutes, renewably. | An address that signed in successfully before (the last 256) is exempt from the all-clients limit, not from its own. |
+| S4 (Low) | A redirect target such as `/✓` passed `safeTarget`, then `writeHead` threw and the user saw a 500 after signing in. | `safeTarget` takes printable ASCII only. |
+| S5 (Low) | A planted cookie of the same name hid the real one. | Every value of the cookie name is tried. |
+| S6 (Low) | Behind a same-machine proxy the TCP peer is loopback, so a signed-in client could pass the loopback-only check for adding a plugin from a folder. | A request with `Forwarded`, `X-Forwarded-*` or `X-Real-IP` is never taken for a local request. The shell's proxy sends none of them. |
+| S7 (Low) | Signing out or expiry did not close open event streams and terminal sockets. | The gate tracks the sockets of long-lived requests per session digest and destroys them when the session ends, also from a 30 s sweep for expiry. |
+| S8 (Low) | `X-Forwarded-Proto` used the first value, which a client can set when a proxy appends. | The last value counts. |
+
 ### Not done
 
 See the report of the workstream. This section is completed when the work is ready.

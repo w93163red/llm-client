@@ -17,4 +17,10 @@ describe('childEnv', () => {
 
     expect(childEnv(entry, { PATH: '/bin', MODE: 'real', SECRET: 's' })).toEqual({ PATH: '/entry', MODE: 'fake' })
   })
+
+  it('keeps the server password and its hash out of every agent', () => {
+    const claude = builtinEntries({}, '/data').find((entry) => entry.id === 'claude')
+    if (claude === undefined) throw new Error('no claude entry')
+    expect(childEnv(claude, { PATH: '/bin', MISHU_PASSWORD: 'hunter2hunter2', MISHU_HASHED_PASSWORD: 'scrypt:x', MISHU_PORT: '1' })).toEqual({ PATH: '/bin', MISHU_PORT: '1' })
+  })
 })
