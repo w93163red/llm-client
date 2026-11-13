@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Runs inside the builder image. /src is apps/shell (read only), /pkg the staged package tree, /out receives the .deb.
 set -euo pipefail
 
 : "${DEB_NAME:?}"

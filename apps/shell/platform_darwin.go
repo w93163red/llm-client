@@ -19,7 +19,6 @@ func installMenu(app *application.App) {
 	app.Menu.SetApplicationMenu(application.DefaultApplicationMenu())
 }
 
-// Closing the window hides it and the process stays in the menu bar; the tray or a Dock click brings it back.
 func installPlatform(app *application.App, window *application.WebviewWindow, shown *visibility, pageLoaded func()) {
 	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		e.Cancel()

@@ -10,8 +10,6 @@ import type { Arch, NodeOs } from './node-runtime.ts'
 import { run } from './run.ts'
 import { notarizationRequest, notarizeCommands, signApp } from './sign.ts'
 
-const BUNDLE_ID = APP_ID
-
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 
 export function parseArch(argv: readonly string[]): Arch {
@@ -38,7 +36,7 @@ export function infoPlist(version: string): string {
 <dict>
   <key>CFBundleName</key><string>Mishu</string>
   <key>CFBundleDisplayName</key><string>Mishu</string>
-  <key>CFBundleIdentifier</key><string>${BUNDLE_ID}</string>
+  <key>CFBundleIdentifier</key><string>${APP_ID}</string>
   <key>CFBundleExecutable</key><string>Mishu</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleIconFile</key><string>Mishu</string>
@@ -56,7 +54,7 @@ export function infoPlist(version: string): string {
 export function shellJson(): string {
   return JSON.stringify({
     packaged: true,
-    bundleId: BUNDLE_ID,
+    bundleId: APP_ID,
     node: 'runtime/node/bin/node',
     npmCli: 'runtime/node/lib/node_modules/npm/bin/npm-cli.js',
     serverEntry: 'server/main.mjs',
@@ -170,7 +168,6 @@ export async function packageMishu(arch: Arch, outDir: string, env: NodeJS.Proce
   console.log(`built ${app}\nbuilt ${dmg} (${String(Math.round(size / 1e6))} MB)`)
 }
 
-// The shell needs GTK and WebKitGTK headers and cgo, so it is built in a Debian 12 container. Debian 12 is the oldest target, and a binary linked there runs on Ubuntu 24.04 too.
 export async function packageDeb(arch: Arch, outDir: string, env: NodeJS.ProcessEnv): Promise<void> {
   const version = await rootVersion()
   const cacheDir = packageCache(env)

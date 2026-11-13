@@ -27,7 +27,6 @@ function platformOf(win: ShellGlobal): ShellPlatform {
 }
 
 // The shell shows this page from its own server, so Wails' injected runtime is absent and the page speaks the runtime's wails:drag message itself.
-// Only the macOS window runs its content under the title bar. A Linux window keeps its native decorations, so the page has no drag regions and no traffic-light padding, but it still tells the shell it can take scripts.
 export function installTitlebar(win: ShellGlobal = window): () => void {
   const bridge = bridgeOf(win)
   if (bridge === null) return () => undefined

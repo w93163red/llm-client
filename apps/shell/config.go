@@ -110,7 +110,6 @@ func firstNonEmpty(values ...string) string {
 	return ""
 }
 
-// A macOS bundle keeps its files in Contents/Resources beside Contents/MacOS. A Linux install keeps them in resources/ beside the executable.
 func resourcesDir(exe string) string {
 	dir := filepath.Dir(exe)
 	if filepath.Base(dir) == "MacOS" {

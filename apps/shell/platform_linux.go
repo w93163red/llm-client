@@ -16,7 +16,7 @@ var linuxAppIcon []byte
 
 var quitWatchdogDelay = 3 * time.Second
 
-// A GTK dialog runs a nested main loop, so Quit cannot finish while the quit question is open. A termination signal must not wait for a person to answer it.
+// A GTK dialog runs a nested main loop, so Quit cannot finish while the quit question is open.
 func armQuitWatchdog(exit func()) { time.AfterFunc(quitWatchdogDelay, exit) }
 
 func platformOptions(options *application.Options) {
@@ -24,10 +24,9 @@ func platformOptions(options *application.Options) {
 	options.Linux = application.LinuxOptions{ApplicationID: linuxApplicationID, ProgramName: linuxApplicationID}
 }
 
-// A menu bar inside the window would take a row from the page, and WebKitGTK handles copy and paste without one.
 func installMenu(*application.App) {}
 
-// Most desktops have no tray to bring a hidden window back from, so closing the window quits through the same busy-session check as any quit. The window starts hidden and is shown once the page has loaded.
+// Most desktops have no tray to bring a hidden window back from, so closing the window quits through the same busy-session check as any quit.
 func installPlatform(_ *application.App, window *application.WebviewWindow, _ *visibility, pageLoaded func()) {
 	window.OnWindowEvent(events.Linux.WindowLoadFinished, func(*application.WindowEvent) { pageLoaded() })
 }

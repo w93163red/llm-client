@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Runs as root inside the test image, where the .deb is already installed. The app runs as the unprivileged user "tester".
-# Input: EVID (evidence dir), DISTRO, ARCH, SCENARIOS (space separated, default all), BREAK (optional fault name),
-# and the isolation variables HOME, XDG_*, CLAUDE_CONFIG_DIR, CODEX_HOME, ZDOTDIR that scripts/verify/isolation.ts defines.
 set -uo pipefail
 
 : "${EVID:?}" "${HOME:?}" "${XDG_DATA_HOME:?}"
@@ -103,10 +100,9 @@ stop_app() {
 window_id() { DISPLAY=$DISPLAY_NUM xdotool search --onlyvisible --name "^$1\$" 2>/dev/null | head -1; }
 x() { DISPLAY=$DISPLAY_NUM "$@"; }
 
-# The window shows a small flat "Starting Mishu" page until the server is up, then loads the web app. The app has a sidebar whose grey differs from the page, so two strips of the screenshot differ only when the app is on screen.
 mean_of() { convert "$1" -crop "$2" -colorspace Gray -format '%[fx:mean]' info:; }
 
-app_on_screen() {
+sidebar_stands_out_from_page() {
   local shot=$1 sidebar page
   x import -window root "$shot" || return 1
   sidebar=$(mean_of "$shot" 100x300+120+400)
@@ -115,7 +111,7 @@ app_on_screen() {
 }
 
 painted() {
-  wait_until 40 app_on_screen "$1"
+  wait_until 40 sidebar_stands_out_from_page "$1"
 }
 
 luminance() { convert "$1" -crop 900x500+400+250 -colorspace Gray -format '%[fx:mean]' info:; }
@@ -281,7 +277,7 @@ quit_dialog_scenario() {
   api -X POST -d '{"text":"slow"}' -o /dev/null "$b/api/sessions/$id/prompt"
   running() { [ "$(api "$b/api/sessions" | jq '[.sessions[] | select(.status == "running")] | length')" = 1 ]; }
   check "quit dialog: one session is running" wait_until 15 running
-  kill -HUP "$PID"   # SIGUSR1 would crash the shell: WebKit owns it on Linux
+  kill -HUP "$PID"
   check "quit dialog: asking to quit while a session runs opens the window titled Quit Mishu?" wait_until 15 bash -c "DISPLAY=$DISPLAY_NUM xdotool search --name '^Quit Mishu\\?\$' | grep -q ."
   sleep 1
   x import -window root "$EVID/quit-dialog.png"

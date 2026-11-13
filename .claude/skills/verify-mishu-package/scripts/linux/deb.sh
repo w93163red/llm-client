@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Host side of the Debian package check. The package is installed and run inside Docker containers, never on the host.
 set -uo pipefail
 S=$(cd "$(dirname "$0")" && pwd)
 . "$S/../lib.sh"
