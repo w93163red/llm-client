@@ -551,7 +551,8 @@ const SCENARIOS: Record<string, () => Promise<number>> = {
         })
       const local = `127.0.0.1:${String(server.port)}`
       s.check('a loopback Host answers 200', (await raw('GET', '/api/plugins', { host: local })) === 200)
-      s.check('a localhost Origin answers 200', (await raw('GET', '/api/plugins', { host: local, origin: `http://localhost:${String(server.port)}` })) === 200)
+      s.check('an Origin equal to the Host answers 200', (await raw('GET', '/api/plugins', { host: local, origin: `http://${local}` })) === 200)
+      s.check('a localhost Origin that differs from the Host is 403', (await raw('GET', '/api/plugins', { host: local, origin: `http://localhost:${String(server.port)}` })) === 403)
       s.check('a foreign Host is 403', (await raw('GET', '/api/plugins', { host: `rebind.example:${String(server.port)}` })) === 403)
       s.check('a foreign Origin is 403', (await raw('POST', '/api/plugins/skill-review/disable', { host: local, origin: 'http://evil.example' })) === 403)
       s.check('a LAN Host is 403', (await raw('DELETE', '/api/plugins/skill-review', { host: `192.168.1.20:${String(server.port)}` })) === 403)
