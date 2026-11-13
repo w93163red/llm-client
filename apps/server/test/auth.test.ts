@@ -121,6 +121,23 @@ describe('a server with a password refuses every request without a session', () 
     expect(status).toBe(401)
   })
 
+  it('refuses a websocket upgrade that holds a valid terminal ticket but no session cookie', async () => {
+    await start()
+    const cookie = await signIn()
+    const json = { ...own(), cookie, 'content-type': 'application/json' }
+    const created = await raw(server, '/api/sessions', { method: 'POST', headers: json, body: JSON.stringify({ agent: 'fake', cwd: dir }) })
+    const sessionId = SessionView.parse(JSON.parse(created.body)).id
+    const terminal = JSON.parse((await raw(server, `/api/sessions/${sessionId}/terminals`, { method: 'POST', headers: json, body: JSON.stringify({ cols: 80, rows: 24 }) })).body) as { id: string }
+    const { ticket } = JSON.parse((await raw(server, `/api/terminals/${terminal.id}/ticket`, { method: 'POST', headers: json, body: '{}' })).body) as { ticket: string }
+    const ws = new WebSocket(`${server.url.replace('http', 'ws')}/api/terminals/${terminal.id}/connect?ticket=${ticket}`)
+    const status = await new Promise<number>((resolve) => {
+      ws.on('unexpected-response', (_req, res) => { resolve(res.statusCode ?? 0) })
+      ws.on('open', () => { resolve(101) })
+      ws.on('error', () => undefined)
+    })
+    expect(status).toBe(401)
+  })
+
   it('leaves only the login page, the health check, the status and logout public', async () => {
     await start()
     expect((await raw(server, '/login', { headers: own() })).status).toBe(200)

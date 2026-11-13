@@ -23,7 +23,7 @@ const BREAKS: readonly Break[] = [
   { name: 'a websocket upgrade skips the gate', file: SERVER, from: "if (verdict !== undefined && verdict.kind !== 'allow') {", to: 'if (false as boolean) {', guard: API_TEST },
   { name: 'adding a plugin from a folder is allowed from afar', file: SERVER, from: 'if (loopbackRejection(req) !== null) throw new HttpError(\'forbidden\', \'adding a plugin', to: 'if (false as boolean) throw new HttpError(\'forbidden\', \'adding a plugin', guard: API_TEST },
   { name: 'the folder list is open to anyone', file: SERVER, from: 'gate ? gate.isAuthenticated(req) : loopbackRejection(req) === null', to: 'true', guard: API_TEST },
-  { name: 'a bind beyond loopback needs no password', file: 'apps/server/src/bind-policy.ts', from: 'return !facts.hasPassword && !facts.openNetwork && !isLoopbackBind(facts.host)', to: 'return false', guard: API_TEST },
+  { name: 'a bind beyond loopback needs no password', file: 'apps/server/src/bind-policy.ts', from: 'if (facts.hasPassword || isLoopbackBind(facts.host)) return null', to: 'return null', guard: API_TEST },
   { name: 'the login page can be framed', file: INDEX, from: "res.setHeader('x-frame-options', 'DENY')", to: '', guard: API_TEST },
   { name: 'every password matches', file: 'apps/server/src/auth/password.ts', from: 'return timingSafeEqual(key, parsed.key)', to: 'return true', guard: UNIT_TEST },
   { name: 'a hash is made without a salt', file: 'apps/server/src/auth/password.ts', from: 'const salt = randomBytes(SALT_BYTES)', to: 'const salt = Buffer.alloc(SALT_BYTES)', guard: UNIT_TEST },
