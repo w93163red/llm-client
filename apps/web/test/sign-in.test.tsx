@@ -44,6 +44,42 @@ describe('the HTTP client and an ended session', () => {
   })
 })
 
+describe('a session event stream that closes', () => {
+  class ClosedSource {
+    static readonly CLOSED = 2
+    static readonly opened: ClosedSource[] = []
+    readonly readyState = 2
+    private readonly listeners = new Map<string, () => void>()
+    constructor() { ClosedSource.opened.push(this) }
+    addEventListener(name: string, listener: () => void): void { this.listeners.set(name, listener) }
+    close(): void { return }
+    fail(): void { this.listeners.get('error')?.() }
+  }
+
+  const status = (body: unknown) => vi.fn<typeof fetch>(() => Promise.resolve(new Response(JSON.stringify(body), { status: 200 })))
+
+  it('marks the session ended when the server says the session is gone', async () => {
+    vi.stubGlobal('fetch', status({ required: true, authenticated: false }))
+    ClosedSource.opened.length = 0
+    vi.stubGlobal('EventSource', ClosedSource)
+    createHttpApi().openEvents('s1', { onEvent: () => undefined, onReset: () => undefined, onSynced: () => undefined, onProblem: () => undefined })
+    ClosedSource.opened[0]?.fail()
+    await vi.waitFor(() => { expect(sessionHasEnded()).toBe(true) })
+  })
+
+  it('leaves a server that wants no sign-in, or a still valid session, alone', async () => {
+    for (const body of [{ required: false, authenticated: true }, { required: true, authenticated: true }]) {
+      vi.stubGlobal('fetch', status(body))
+      ClosedSource.opened.length = 0
+      vi.stubGlobal('EventSource', ClosedSource)
+      createHttpApi().openEvents('s1', { onEvent: () => undefined, onReset: () => undefined, onSynced: () => undefined, onProblem: () => undefined })
+      ClosedSource.opened[0]?.fail()
+      await vi.waitFor(() => { expect(vi.mocked(fetch)).toHaveBeenCalledWith('/api/auth/status', { method: 'GET' }) })
+      expect(sessionHasEnded()).toBe(false)
+    }
+  })
+})
+
 describe('the app when sign-in is required', () => {
   it('shows a sign out button only when the server wants a sign-in', async () => {
     const { unmount } = render(<App api={createMockApi()} />)
