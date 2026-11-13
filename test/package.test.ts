@@ -205,9 +205,11 @@ describe('the headless launcher in the app bundle', () => {
 
   it('finds its bundle through the symlink that /usr/bin holds', async () => {
     await writeFile(join(bundle, 'server', 'main.mjs'), 'console.log(process.env.MISHU_WEB_DIR)')
-    await mkdir(join(bundle, 'usr-bin'), { recursive: true })
-    await symlink(join(bundle, 'bin', 'mishu-server'), join(bundle, 'usr-bin', 'mishu-server'))
-    const run = spawnSync(join(bundle, 'usr-bin', 'mishu-server'), [], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin' } })
+    const links = `${bundle}-links`
+    await mkdir(links, { recursive: true })
+    await symlink(join(bundle, 'bin', 'mishu-server'), join(links, 'mishu-server'))
+    const run = spawnSync(join(links, 'mishu-server'), [], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin' } })
+    await rm(links, { recursive: true, force: true })
     expect(run.stdout.trim()).toBe(`${bundle}/web`)
   })
 
@@ -326,7 +328,8 @@ describe('the systemd unit in the deb', () => {
   })
 
   it('keeps the sandbox that still lets an agent run: its own home, any folder, a pty, user namespaces, a JIT, the network', () => {
-    for (const line of SANDBOX) expect(unit).toContain(`${line}\n`)
+    for (const line of ['NoNewPrivileges=yes', 'ProtectSystem=full', 'PrivateTmp=yes', 'ProtectKernelTunables=yes', 'ProtectKernelModules=yes', 'ProtectKernelLogs=yes', 'ProtectControlGroups=yes', 'ProtectClock=yes', 'ProtectHostname=yes', 'RestrictSUIDSGID=yes', 'RestrictRealtime=yes', 'LockPersonality=yes', 'SystemCallArchitectures=native', 'RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK', 'UMask=0077']) expect(unit).toContain(`${line}\n`)
+    expect(SANDBOX).toHaveLength(15)
     for (const missing of ['ProtectHome', 'PrivateDevices', 'RestrictNamespaces', 'MemoryDenyWriteExecute', 'ReadWritePaths', 'PrivateNetwork', 'CapabilityBoundingSet']) expect(unit).not.toContain(missing)
     expect(unit).not.toContain('ProtectSystem=strict')
   })
