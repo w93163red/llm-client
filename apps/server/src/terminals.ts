@@ -9,7 +9,6 @@ import type { TerminalService } from '@mishu/terminal'
 import { WebSocketServer } from 'ws'
 import type { WebSocket } from 'ws'
 import { HttpError, readJson, sendJson } from './http.ts'
-import { loopbackRejection } from './loopback.ts'
 import type { RouteContext, Router } from './router.ts'
 
 const OK: OkResponse = { ok: true }
@@ -47,14 +46,11 @@ function refuse(socket: Duplex, status: string): void {
 
 export function registerTerminalRoutes(
   router: Router,
-  options: { readonly terminals: TerminalService; readonly sessions: SessionService; readonly enabled: boolean },
+  options: { readonly terminals: TerminalService; readonly sessions: SessionService; readonly rejection: (req: IncomingMessage) => string | null },
 ): TerminalRoutes {
-  const { terminals, sessions, enabled } = options
+  const { terminals, sessions, rejection } = options
   const sockets = new Set<WebSocket>()
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_CLIENT_FRAME_BYTES })
-
-  const rejection = (req: IncomingMessage): string | null =>
-    enabled ? loopbackRejection(req) : 'terminals are off because this server listens beyond loopback'
 
   const handle = (run: (ctx: RouteContext, res: ServerResponse) => void | Promise<void>) =>
     async (ctx: RouteContext, res: ServerResponse): Promise<void> => {

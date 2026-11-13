@@ -1,8 +1,8 @@
 import { readdir, stat } from 'node:fs/promises'
+import type { IncomingMessage } from 'node:http'
 import { dirname, isAbsolute, resolve } from 'node:path'
 import type { FolderListing } from '@mishu/protocol'
 import { HttpError, sendJson } from './http.ts'
-import { loopbackRejection } from './loopback.ts'
 import type { Router } from './router.ts'
 
 export const MAX_FOLDERS = 2000
@@ -47,9 +47,9 @@ export async function listFolders(requested: string, home: string, showHidden: b
   }
 }
 
-export function registerFolderRoutes(router: Router, home: string): void {
+export function registerFolderRoutes(router: Router, home: string, mayList: (req: IncomingMessage) => boolean): void {
   router.add('GET', '/api/folders', async ({ req, url }, res) => {
-    if (loopbackRejection(req) !== null) throw new HttpError('forbidden', 'folders are only listed for requests that come from this machine')
+    if (!mayList(req)) throw new HttpError('forbidden', 'folders are only listed for requests that come from this machine or sign in first')
     const path = url.searchParams.get('path') ?? home
     sendJson(res, 200, await listFolders(path, home, url.searchParams.get('hidden') === '1'))
   })

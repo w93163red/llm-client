@@ -1,5 +1,5 @@
 export { resolveConfig } from './config.ts'
 export type { ServerConfig } from './config.ts'
 export { DataDirLockedError } from './data-dir-lock.ts'
-export { createMishuServer } from './server.ts'
+export { createMishuServer, UnsafeBindError } from './server.ts'
 export type { MishuServer, MishuServerOptions } from './server.ts'

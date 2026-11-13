@@ -184,19 +184,6 @@ describe('terminal routes', () => {
     expect(status).toBe(403)
   })
 
-  it('is off when the server listens beyond loopback', async () => {
-    const lan = await startServer(await tempDir(), { host: '0.0.0.0', env: { PATH: process.env['PATH'], MISHU_DEV_FAKE_AGENT: '1' } })
-    const viaLoopback = { ...lan, url: `http://127.0.0.1:${new URL(lan.url).port}` }
-    try {
-      const { json } = await api(viaLoopback, 'POST', '/api/sessions', { agent: 'fake', cwd })
-      const { status, json: body } = await api(viaLoopback, 'POST', `/api/sessions/${SessionView.parse(json).id}/terminals`, { cols: 80, rows: 24 })
-      expect(status).toBe(403)
-      expect(body).toMatchObject({ error: { code: 'forbidden' } })
-    } finally {
-      await lan.close()
-    }
-  })
-
   it('kills the shell and what runs in it when the terminal is deleted', async () => {
     const info = await createTerminal(await createSession())
     const client = await connect(info.id, await ticketFor(info.id))

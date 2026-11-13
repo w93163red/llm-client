@@ -1,9 +1,33 @@
 import { Socket } from 'node:net'
 import { networkInterfaces } from 'node:os'
+import { resolveAuth } from './auth/config.ts'
+import { runHashPassword } from './auth/hash-command.ts'
 import { resolveConfig } from './config.ts'
 import { DataDirLockedError } from './data-dir-lock.ts'
 import { describeLoginEnv, resolveLoginEnv } from './login-env.ts'
-import { createMishuServer, SAFE_MODE_HINT } from './server.ts'
+import { createMishuServer, SAFE_MODE_HINT, UnsafeBindError } from './server.ts'
+
+const USAGE = `Usage: mishu-server [options]
+       mishu-server hash-password
+
+Options (each also has an environment variable):
+  --host <address>     MISHU_HOST       address to listen on (default 127.0.0.1)
+  --port <port>        MISHU_PORT       port to listen on (default 4317)
+  --data-dir <folder>  MISHU_DATA_DIR   where Mishu keeps its data (default ~/.mishu)
+  --web-dir <folder>   MISHU_WEB_DIR    folder with the built web app
+  --safe-mode          MISHU_SAFE_MODE  run only the core plugins
+
+Sign-in (environment only):
+  MISHU_HASHED_PASSWORD    a hash from "mishu-server hash-password"
+  MISHU_PASSWORD           a plain password, hashed in memory at start
+  MISHU_AUTH=none          serve without sign-in; only behind something that already signs people in
+  MISHU_PUBLIC_URL         the URL people type, comma separated; Host and Origin must match it
+  MISHU_TRUSTED_PROXIES    addresses of reverse proxies whose X-Forwarded-* headers to believe
+  MISHU_TERMINALS=0        switch the terminal panel off
+`
+
+const EXIT_BAD_CONFIG = 2
+const EXIT_DATA_DIR_LOCKED = 3
 
 function lanUrls(port: number): string[] {
   return Object.values(networkInterfaces())
@@ -12,16 +36,45 @@ function lanUrls(port: number): string[] {
     .map((address) => `http://${address.address}:${String(port)}`)
 }
 
-const EXIT_DATA_DIR_LOCKED = 3
+function refuse(message: string): never {
+  console.error(message)
+  process.exit(EXIT_BAD_CONFIG)
+}
 
-const { loginEnv, ...config } = resolveConfig(process.env, undefined, process.argv.slice(2))
+const argv = process.argv.slice(2)
+if (argv.includes('--help') || argv.includes('-h')) {
+  console.log(USAGE)
+  process.exit(0)
+}
+if (argv[0] === 'hash-password') {
+  await runHashPassword(process.stdin, process.stdout).catch((error: unknown) => refuse(error instanceof Error ? error.message : String(error)))
+  process.exit(0)
+}
+
+const settings = (() => {
+  try {
+    return resolveConfig(process.env, undefined, argv)
+  } catch (error) {
+    return refuse(`${error instanceof Error ? error.message : String(error)}\n\n${USAGE}`)
+  }
+})()
+const { loginEnv, ...config } = settings
+const resolved = await resolveAuth(process.env).catch((error: unknown) => refuse(error instanceof Error ? error.message : String(error)))
+for (const warning of resolved.warnings) console.warn(`WARNING: ${warning}`)
 let env = process.env
 if (loginEnv) {
   const login = await resolveLoginEnv(process.env)
   console.log(describeLoginEnv(login))
   env = login.env
 }
-const server = await createMishuServer({ ...config, env }).catch((error: unknown) => {
+const server = await createMishuServer({
+  ...config,
+  env,
+  ...(resolved.auth === undefined ? {} : { auth: resolved.auth }),
+  openNetwork: resolved.openNetwork,
+  terminals: resolved.terminals,
+}).catch((error: unknown) => {
+  if (error instanceof UnsafeBindError) refuse(error.message)
   if (!(error instanceof DataDirLockedError)) {
     if (!config.safeMode) console.error(SAFE_MODE_HINT)
     throw error
@@ -30,7 +83,7 @@ const server = await createMishuServer({ ...config, env }).catch((error: unknown
   process.exit(EXIT_DATA_DIR_LOCKED)
 })
 const { port } = new URL(server.url)
-console.log(`Mishu server listening on ${server.url} (data in ${config.dataDir}${config.webDir === undefined ? '' : `, web app from ${config.webDir}`})`)
+console.log(`Mishu server listening on ${server.url} (data in ${config.dataDir}${config.webDir === undefined ? '' : `, web app from ${config.webDir}`}${resolved.auth === undefined ? '' : ', sign-in required'})`)
 if (config.host === '0.0.0.0' || config.host === '::') {
   for (const url of lanUrls(Number(port))) console.log(`  on the LAN: ${url}`)
 }

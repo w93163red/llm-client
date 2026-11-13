@@ -4,6 +4,7 @@ export {
   AgentsResponse,
   ApiError,
   ApiErrorCode,
+  AuthStatus,
   CreateSessionRequest,
   FolderListing,
   FolderPickResponse,

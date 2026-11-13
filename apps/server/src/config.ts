@@ -17,7 +17,26 @@ function positiveInt(raw: string | undefined): number | undefined {
   return Number.isInteger(value) && value > 0 ? value : undefined
 }
 
-export function resolveConfig(env: NodeJS.ProcessEnv, home: string = homedir(), argv: readonly string[] = []): ServerConfig {
+const VALUE_FLAGS = { '--host': 'MISHU_HOST', '--port': 'MISHU_PORT', '--data-dir': 'MISHU_DATA_DIR', '--web-dir': 'MISHU_WEB_DIR' } as const
+
+export function applyFlags(env: NodeJS.ProcessEnv, argv: readonly string[]): NodeJS.ProcessEnv {
+  const merged = { ...env }
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i] ?? ''
+    const [flag = '', inline] = arg.split(/=(.*)/s)
+    if (!Object.hasOwn(VALUE_FLAGS, flag)) {
+      if (arg.startsWith('--') && arg !== '--safe-mode') throw new Error(`unknown option ${arg}`)
+      continue
+    }
+    const value = inline ?? argv[++i]
+    if (value === undefined || value === '') throw new Error(`${flag} needs a value`)
+    merged[VALUE_FLAGS[flag as keyof typeof VALUE_FLAGS]] = value
+  }
+  return merged
+}
+
+export function resolveConfig(rawEnv: NodeJS.ProcessEnv, home: string = homedir(), argv: readonly string[] = []): ServerConfig {
+  const env = applyFlags(rawEnv, argv)
   const rawPort = env['MISHU_PORT']
   const port = rawPort === undefined || rawPort === '' ? 4317 : Number(rawPort)
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error(`MISHU_PORT must be an integer from 0 to 65535, got "${rawPort ?? ''}"`)

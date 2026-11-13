@@ -23,14 +23,17 @@ import {
 } from '@mishu/protocol'
 import { AutoUpdateRequest, ReviewSettingsPatch, SkillReviewError, SkillReviewKey } from '@mishu/skill-review'
 import { TerminalsService } from '@mishu/terminal'
-import type { AgentsResponse, ApiErrorCode, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, PluginsFrame, SearchResponse, SessionsResponse, SetConfigResponse, SlotResponse } from '@mishu/protocol'
+import type { AgentsResponse, ApiErrorCode, AuthStatus, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, PluginsFrame, SearchResponse, SessionsResponse, SetConfigResponse, SlotResponse } from '@mishu/protocol'
 import { serveAppEvents } from './app-events.ts'
+import { AuthGate } from './auth/index.ts'
+import type { AuthOptions } from './auth/index.ts'
 import { BootLog } from './boot-log.ts'
+import { isUnsafeBind, terminalAccess } from './bind-policy.ts'
 import { builtins } from './builtins.ts'
 import { acquireDataDirLock } from './data-dir-lock.ts'
 import { registerFolderRoutes } from './folders.ts'
 import { HttpError, readBytes, readJson, sendError, sendJson } from './http.ts'
-import { isLoopbackBind, loopbackRejection } from './loopback.ts'
+import { loopbackRejection } from './loopback.ts'
 import { Router } from './router.ts'
 import { SearchIndex } from './search/search-index.ts'
 import { SkillReviewTopic } from './skill-review-topic.ts'
@@ -50,6 +53,16 @@ export interface MishuServerOptions {
   readonly applyTimeoutMs?: number
   readonly shell?: boolean
   readonly startCrashes?: number | undefined
+  readonly auth?: AuthOptions
+  readonly openNetwork?: boolean
+  readonly terminals?: boolean
+}
+
+export class UnsafeBindError extends Error {
+  constructor(host: string) {
+    super(`Mishu would listen on ${host} without a password. Anyone who can reach it could run code as you. Set MISHU_PASSWORD or MISHU_HASHED_PASSWORD, listen on 127.0.0.1, or set MISHU_AUTH=none if something in front of Mishu already signs people in.`)
+    this.name = 'UnsafeBindError'
+  }
 }
 
 export interface MishuServer {
@@ -79,7 +92,7 @@ const PLUGIN_ERROR_CODES: Readonly<Record<PluginOpErrorCode, ApiErrorCode>> = {
 }
 
 function requireLoopback(req: IncomingMessage): void {
-  if (loopbackRejection(req) !== null) throw new HttpError('forbidden', 'the plugin manager only answers requests that come from this machine')
+  if (loopbackRejection(req) !== null) throw new HttpError('forbidden', 'adding a plugin from a folder is only allowed for requests that come from this machine')
 }
 
 function toHttpError(error: unknown): HttpError {
@@ -91,6 +104,7 @@ function toHttpError(error: unknown): HttpError {
 }
 
 export async function createMishuServer(options: MishuServerOptions): Promise<MishuServer> {
+  if (isUnsafeBind({ host: options.host, hasPassword: options.auth !== undefined, openNetwork: options.openNetwork === true })) throw new UnsafeBindError(options.host)
   const lock = await acquireDataDirLock(options.dataDir)
   try {
     const server = await startServer(options)
@@ -147,6 +161,24 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   const skillReviewTopic = new SkillReviewTopic(pluginManager)
   await skillReviewTopic.poke()
 
+  const gate = options.auth === undefined ? undefined : new AuthGate(options.auth)
+  const mayOperate = (req: IncomingMessage): boolean => (gate ? gate.isAuthenticated(req) : loopbackRejection(req) === null)
+  const requireOperator = (req: IncomingMessage): void => {
+    if (!mayOperate(req)) throw new HttpError('forbidden', 'the plugin manager only answers requests that come from this machine or sign in first')
+  }
+  const terminalRejection = (req: IncomingMessage): string | null => {
+    switch (terminalAccess({ host: options.host, hasPassword: gate !== undefined, enabled: options.terminals !== false })) {
+      case 'switched-off':
+        return 'terminals are switched off (MISHU_TERMINALS=0)'
+      case 'signed-in-only':
+        return gate?.isAuthenticated(req) === true ? null : 'sign in first'
+      case 'closed-network':
+        return 'terminals are off because this server listens beyond loopback without a password'
+      case 'loopback-only':
+        return loopbackRejection(req)
+    }
+  }
+
   const search = SearchIndex.open({ path: join(options.dataDir, 'search.db'), source: sessions })
   const router = new Router()
   const open = new Set<() => void>()
@@ -155,6 +187,14 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     const limit = Number(url.searchParams.get('limit') ?? '')
     const body: SearchResponse = search.search(url.searchParams.get('q') ?? '', Number.isInteger(limit) && limit > 0 ? limit : undefined)
     sendJson(res, 200, body)
+  })
+
+  router.add('GET', '/api/auth/status', (_ctx, res) => {
+    const body: AuthStatus = { required: false, authenticated: true }
+    sendJson(res, 200, body)
+  })
+  router.add('POST', '/api/auth/logout', (_ctx, res) => {
+    sendJson(res, 200, OK)
   })
 
   router.add('GET', '/api/agents', (_ctx, res) => {
@@ -176,10 +216,10 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     const request = await readJson(req, CreateSessionRequest)
     sendJson(res, 201, await sessions.create(request))
   })
-  registerFolderRoutes(router, env['HOME'] ?? homedir())
+  registerFolderRoutes(router, env['HOME'] ?? homedir(), mayOperate)
   const terminalService = pluginHost.service(TerminalsService)
   const terminalRoutes = terminalService
-    ? registerTerminalRoutes(router, { terminals: terminalService, sessions, enabled: isLoopbackBind(options.host) })
+    ? registerTerminalRoutes(router, { terminals: terminalService, sessions, rejection: terminalRejection })
     : undefined
   router.add('POST', '/api/sessions/:id/prompt', async ({ req, params }, res) => {
     const { text, images } = await readJson(req, PromptRequest)
@@ -295,7 +335,7 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   })
 
   router.add('GET', '/api/events', ({ req }, res) => {
-    requireLoopback(req)
+    requireOperator(req)
     const end = serveAppEvents(res, {
       heartbeatMs: options.heartbeatMs ?? 15_000,
       topics: {
@@ -307,7 +347,7 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     res.once('close', () => open.delete(end))
   })
   router.add('GET', '/api/plugins', ({ req }, res) => {
-    requireLoopback(req)
+    requireOperator(req)
     sendJson(res, 200, pluginsFrame())
   })
   router.add('POST', '/api/plugins', async ({ req }, res) => {
@@ -317,20 +357,20 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   })
   for (const verb of ['enable', 'disable', 'retry'] as const) {
     router.add('POST', `/api/plugins/:name/${verb}`, async ({ req, params }, res) => {
-      requireLoopback(req)
+      requireOperator(req)
       const { cascade, confirmHung } = await readJson(req, PluginToggleRequest, { allowEmpty: true })
       const confirmations = { ...(cascade === undefined ? {} : { cascade }), ...(confirmHung === undefined ? {} : { confirmHung }) }
       sendJson(res, 200, await pluginManager[verb](params['name'] ?? '', confirmations))
     })
   }
   router.add('POST', '/api/plugins/safe-mode', async ({ req }, res) => {
-    requireLoopback(req)
+    requireOperator(req)
     const { on } = await readJson(req, SafeModeRequest)
     await pluginManager.setSafeMode(on)
     sendJson(res, 200, pluginsFrame())
   })
   router.add('DELETE', '/api/plugins/:name', async ({ req, url, params }, res) => {
-    requireLoopback(req)
+    requireOperator(req)
     await pluginManager.remove(params['name'] ?? '', url.searchParams.get('cascade') === '1' ? { cascade: true } : {})
     sendJson(res, 200, OK)
   })
@@ -338,7 +378,8 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   const server: Server = createServer((req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? '/', 'http://localhost')
     const { webDir } = options
-    const dispatched = webDir === undefined || url.pathname.startsWith('/api/') ? router.dispatch(req, res, url) : serveStatic(req, res, url.pathname, webDir)
+    const route = () => (webDir === undefined || url.pathname.startsWith('/api/') ? router.dispatch(req, res, url) : serveStatic(req, res, url.pathname, webDir))
+    const dispatched = gate ? gate.handle(req, res).then((answered) => (answered ? undefined : route())) : route()
     dispatched
       .catch((error: unknown) => {
         if (res.headersSent) {
@@ -349,6 +390,11 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
       })
   })
   server.on('upgrade', (req, socket, head) => {
+    const verdict = gate?.verdict(req)
+    if (verdict !== undefined && verdict.kind !== 'allow') {
+      socket.end(`HTTP/1.1 ${verdict.kind === 'forbidden' ? '403 Forbidden' : '401 Unauthorized'}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`)
+      return
+    }
     if (terminalRoutes) terminalRoutes.upgrade(req, socket, head)
     else socket.destroy()
   })

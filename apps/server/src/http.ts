@@ -16,6 +16,7 @@ export class HttpError extends Error {
 
 const STATUS: Record<ApiErrorCode, number> = {
   'bad-request': 400,
+  unauthorized: 401,
   forbidden: 403,
   'not-found': 404,
   conflict: 409,
