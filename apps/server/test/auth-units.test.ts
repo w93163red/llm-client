@@ -6,7 +6,7 @@ import { TrustedProxies } from '../src/auth/network.ts'
 import { hashPassword, isPasswordHash, verifyPassword } from '../src/auth/password.ts'
 import { AuthSessions, digestOf, MAX_SESSIONS, SESSION_LIFETIME_MS } from '../src/auth/sessions.ts'
 import { resolveAuth } from '../src/auth/config.ts'
-import { applyFlags, resolveConfig } from '../src/config.ts'
+import { applyFlags, resolveConfig, rootRefusal } from '../src/config.ts'
 
 describe('password hashes', () => {
   it('verifies the password it hashed and no other', async () => {
@@ -269,6 +269,15 @@ describe('resolving the auth settings', () => {
     [{ MISHU_PASSWORD: 'hunter2hunter2', MISHU_TRUSTED_PROXIES: 'proxy' }, '"proxy" is not an IP address'],
   ])('rejects %j', async (env, message) => {
     await expect(resolveAuth(env)).rejects.toThrow(message)
+  })
+})
+
+describe('running as root', () => {
+  it('is refused unless the container switch is set', () => {
+    expect(rootRefusal(0, {})).toContain('will not run as root')
+    expect(rootRefusal(0, { MISHU_ALLOW_ROOT: '1' })).toBeNull()
+    expect(rootRefusal(1000, {})).toBeNull()
+    expect(rootRefusal(undefined, {})).toBeNull()
   })
 })
 

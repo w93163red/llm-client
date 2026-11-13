@@ -2,7 +2,7 @@ import { Socket } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { resolveAuth } from './auth/config.ts'
 import { runHashPassword } from './auth/hash-command.ts'
-import { resolveConfig } from './config.ts'
+import { resolveConfig, rootRefusal } from './config.ts'
 import { DataDirLockedError } from './data-dir-lock.ts'
 import { describeLoginEnv, resolveLoginEnv } from './login-env.ts'
 import { createMishuServer, SAFE_MODE_HINT, UnsafeBindError } from './server.ts'
@@ -25,6 +25,7 @@ Sign-in (environment only):
   MISHU_PUBLIC_URL         the URL people type, comma separated; Host and Origin must match it
   MISHU_TRUSTED_PROXIES    addresses of reverse proxies whose X-Forwarded-* headers to believe
   MISHU_TERMINALS=0        switch the terminal panel off
+  MISHU_ALLOW_ROOT=1       run as root anyway (inside a container)
 `
 
 const EXIT_BAD_CONFIG = 2
@@ -51,6 +52,9 @@ if (argv[0] === 'hash-password') {
   await runHashPassword(process.stdin, process.stdout).catch((error: unknown) => refuse(error instanceof Error ? error.message : String(error)))
   process.exit(0)
 }
+
+const refusedAsRoot = rootRefusal(process.getuid?.(), process.env)
+if (refusedAsRoot !== null) refuse(refusedAsRoot)
 
 const settings = (() => {
   try {

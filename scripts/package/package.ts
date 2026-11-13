@@ -2,7 +2,7 @@ import { cp, mkdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promi
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { bundleEntry } from './bundle.ts'
-import { APP_ID, controlFields, debArch, debFileName, desktopEntry, ICON_SIZES, iconPath, INSTALL_DIR } from './deb.ts'
+import { APP_ID, controlFields, debArch, debFileName, desktopEntry, ICON_SIZES, iconPath, INSTALL_DIR, SERVICE_FILE, serverEnvExample, SYSTEMD_DIR, systemdUnit } from './deb.ts'
 import { makeHelpersExecutable, findElf, findMachO } from './macho.ts'
 import { nativeReport, productionClosure } from './natives.ts'
 import { fetchNode } from './node-runtime.ts'
@@ -64,7 +64,7 @@ export function shellJson(): string {
 
 export function serverLauncher(): string {
   return `#!/bin/sh
-here=$(cd "$(dirname "$0")/.." && pwd)
+here=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 MISHU_WEB_DIR=\${MISHU_WEB_DIR:-$here/web}
 export MISHU_WEB_DIR
 exec "$here/runtime/node/bin/node" "$here/server/main.mjs" "$@"
@@ -195,10 +195,19 @@ export async function packageDeb(arch: Arch, outDir: string, env: NodeJS.Process
 
   await stageResources(resources, 'linux', arch, cacheDir)
   await writeFile(join(resources, 'shell.json'), shellJson())
+  await mkdir(join(resources, 'bin'), { recursive: true })
+  await writeFile(join(resources, 'bin', 'mishu-server'), serverLauncher(), { mode: 0o755 })
   await makeHelpersExecutable(await findElf(resources))
 
   await mkdir(join(pkg, 'usr', 'bin'), { recursive: true })
   await symlink(`${INSTALL_DIR}/mishu`, join(pkg, 'usr', 'bin', 'mishu'))
+  await symlink(`${INSTALL_DIR}/resources/bin/mishu-server`, join(pkg, 'usr', 'bin', 'mishu-server'))
+  await mkdir(join(pkg, SYSTEMD_DIR), { recursive: true })
+  await writeFile(join(pkg, SYSTEMD_DIR, SERVICE_FILE), systemdUnit())
+  await mkdir(join(pkg, 'etc', 'mishu'), { recursive: true })
+  await mkdir(join(pkg, 'usr', 'share', 'doc', 'mishu'), { recursive: true })
+  await writeFile(join(pkg, 'usr', 'share', 'doc', 'mishu', 'mishu-server.env.example'), serverEnvExample())
+  await cp(join(REPO, 'docs', 'headless.md'), join(pkg, 'usr', 'share', 'doc', 'mishu', 'headless.md'))
   await mkdir(join(pkg, 'usr', 'share', 'applications'), { recursive: true })
   await writeFile(join(pkg, 'usr', 'share', 'applications', `${APP_ID}.desktop`), desktopEntry())
   const assets = join(REPO, 'apps', 'shell', 'assets')
@@ -220,7 +229,7 @@ export async function packageDeb(arch: Arch, outDir: string, env: NodeJS.Process
   run(['docker', 'build', '--quiet', '--platform', platform, '--tag', image, builder], { stdio: ['ignore', 'ignore', 'inherit'] })
   const user = typeof process.getuid === 'function' && typeof process.getgid === 'function' ? ['--user', `${String(process.getuid())}:${String(process.getgid())}`] : []
   run([
-    'docker', 'run', '--rm', '--init', '--platform', platform, '--name', `mishu-linux-deb-build-${arch}`,
+    'docker', 'run', '--rm', '--init', '--platform', platform, '--name', env['MISHU_DEB_BUILD_CONTAINER'] ?? `mishu-linux-deb-build-${arch}`,
     ...user,
     '-e', 'HOME=/tmp', '-e', 'GOCACHE=/cache/build', '-e', 'GOMODCACHE=/cache/mod', '-e', `DEB_NAME=${debFileName(version, arch)}`,
     '-v', `${join(REPO, 'apps', 'shell')}:/src:ro`,

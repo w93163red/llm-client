@@ -46,3 +46,64 @@ Description: Desktop client for coding agents
  Node.js runtime and needs no other tool.
 `
 }
+
+export const SYSTEMD_DIR = 'usr/lib/systemd/system'
+export const SERVICE_FILE = 'mishu-server@.service'
+
+export const SANDBOX: readonly string[] = [
+  'NoNewPrivileges=yes',
+  'ProtectSystem=full',
+  'PrivateTmp=yes',
+  'ProtectKernelTunables=yes',
+  'ProtectKernelModules=yes',
+  'ProtectKernelLogs=yes',
+  'ProtectControlGroups=yes',
+  'ProtectClock=yes',
+  'ProtectHostname=yes',
+  'RestrictSUIDSGID=yes',
+  'RestrictRealtime=yes',
+  'LockPersonality=yes',
+  'SystemCallArchitectures=native',
+  'RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK',
+  'UMask=0077',
+]
+
+export function systemdUnit(): string {
+  return `[Unit]
+Description=Mishu headless server for %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=%i
+ExecStart=/usr/bin/mishu-server
+Environment=MISHU_DATA_DIR=/var/lib/mishu-server/%i
+Environment=MISHU_WEB_DIR=${INSTALL_DIR}/resources/web
+Environment=MISHU_LOGIN_ENV=1
+EnvironmentFile=-/etc/mishu/%i.env
+StateDirectory=mishu-server/%i
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=30
+${SANDBOX.join('\n')}
+
+[Install]
+WantedBy=multi-user.target
+`
+}
+
+export function serverEnvExample(): string {
+  return `# Settings for mishu-server@<user>. Copy this file to /etc/mishu/<user>.env, set the mode to 0600
+# and owner root (systemd reads it as root), then: systemctl enable --now mishu-server@<user>
+# Make the hash with:  mishu-server hash-password
+MISHU_HOST=0.0.0.0
+MISHU_PORT=4317
+MISHU_HASHED_PASSWORD=
+# The address people type, and the address of the reverse proxy in front (docs: headless.md)
+#MISHU_PUBLIC_URL=https://mishu.example.com
+#MISHU_TRUSTED_PROXIES=127.0.0.1
+#MISHU_TERMINALS=0
+`
+}

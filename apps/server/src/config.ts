@@ -51,3 +51,8 @@ export function resolveConfig(rawEnv: NodeJS.ProcessEnv, home: string = homedir(
     startCrashes: positiveInt(env['MISHU_START_CRASHES']),
   }
 }
+
+export function rootRefusal(uid: number | undefined, env: NodeJS.ProcessEnv): string | null {
+  if (uid !== 0 || env['MISHU_ALLOW_ROOT'] === '1') return null
+  return 'Mishu will not run as root: an agent it starts would have root on this machine. Run it as your own user (systemctl enable --now mishu-server@<user>), or set MISHU_ALLOW_ROOT=1 inside a container.'
+}

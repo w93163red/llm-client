@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { bundleEntry } from '../scripts/package/bundle.ts'
-import { APP_ID, controlFields, debArch, debFileName, desktopEntry, iconPath } from '../scripts/package/deb.ts'
+import { APP_ID, controlFields, debArch, debFileName, desktopEntry, iconPath, SANDBOX, serverEnvExample, systemdUnit } from '../scripts/package/deb.ts'
 import { findElf, findMachO, makeHelpersExecutable } from '../scripts/package/macho.ts'
 import { nativeReport, productionClosure } from '../scripts/package/natives.ts'
 import { ChecksumError, NODE_SHA256, nodeTarball, verifyChecksum } from '../scripts/package/node-runtime.ts'
@@ -203,6 +203,14 @@ describe('the headless launcher in the app bundle', () => {
     expect(run.stdout).toMatch(/^scrypt:32768:8:1:/)
   })
 
+  it('finds its bundle through the symlink that /usr/bin holds', async () => {
+    await writeFile(join(bundle, 'server', 'main.mjs'), 'console.log(process.env.MISHU_WEB_DIR)')
+    await mkdir(join(bundle, 'usr-bin'), { recursive: true })
+    await symlink(join(bundle, 'bin', 'mishu-server'), join(bundle, 'usr-bin', 'mishu-server'))
+    const run = spawnSync(join(bundle, 'usr-bin', 'mishu-server'), [], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin' } })
+    expect(run.stdout.trim()).toBe(`${bundle}/web`)
+  })
+
   it('points the web app at the bundled folder unless the caller chose one', async () => {
     await writeFile(join(bundle, 'server', 'main.mjs'), 'console.log(process.env.MISHU_WEB_DIR, process.argv.slice(2).join(" "))')
     const launcher = join(bundle, 'bin', 'mishu-server')
@@ -303,3 +311,29 @@ StartupWMClass=app.mishu.shell
     expect(iconPath(256)).toBe('usr/share/icons/hicolor/256x256/apps/app.mishu.shell.png')
   })
 })
+
+describe('the systemd unit in the deb', () => {
+  const unit = systemdUnit()
+
+  it('runs the bundled server as the user named by the instance, never as root, with state under /var/lib', () => {
+    expect(unit).toContain('User=%i\n')
+    expect(unit).toContain('ExecStart=/usr/bin/mishu-server\n')
+    expect(unit).toContain('Environment=MISHU_DATA_DIR=/var/lib/mishu-server/%i\n')
+    expect(unit).toContain('Environment=MISHU_WEB_DIR=/opt/mishu/resources/web\n')
+    expect(unit).toContain('EnvironmentFile=-/etc/mishu/%i.env\n')
+    expect(unit).toContain('StateDirectory=mishu-server/%i\nStateDirectoryMode=0700\n')
+    expect(unit).not.toMatch(/^User=root/m)
+  })
+
+  it('keeps the sandbox that still lets an agent run: its own home, any folder, a pty, user namespaces, a JIT, the network', () => {
+    for (const line of SANDBOX) expect(unit).toContain(`${line}\n`)
+    for (const missing of ['ProtectHome', 'PrivateDevices', 'RestrictNamespaces', 'MemoryDenyWriteExecute', 'ReadWritePaths', 'PrivateNetwork', 'CapabilityBoundingSet']) expect(unit).not.toContain(missing)
+    expect(unit).not.toContain('ProtectSystem=strict')
+  })
+
+  it('ships an example environment file that asks for a hash, not a plain password', () => {
+    expect(serverEnvExample()).toContain('MISHU_HASHED_PASSWORD=')
+    expect(serverEnvExample()).not.toMatch(/^MISHU_PASSWORD=/m)
+  })
+})
+
