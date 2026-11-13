@@ -48,7 +48,8 @@ const status = await runBreaks<Break>({
   key: (b) => b.test,
   test: (b) => {
     const code = b.runner === 'vitest' ? spawnSync('npx', ['vitest', 'run', b.test], { cwd: REPO, stdio: 'ignore' }).status : goLinux(b.test)
-    return { red: code !== 0, line: `exit ${String(code)}` }
+    // go test and vitest exit 1 when a test fails; docker's own errors (125 to 127) must not count as a caught break.
+    return { red: code === 1, line: `exit ${String(code)}` }
   },
 })
 process.exit(status)
