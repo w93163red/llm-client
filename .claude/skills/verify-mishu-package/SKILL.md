@@ -82,6 +82,7 @@ ARCH=x64 $D/deb.sh all                               # amd64 through emulation o
 SKIP_BUILD=1 DISTROS=debian:bookworm $D/deb.sh all   # reuse dist/*.deb, one distro
 SCENARIOS="install window" $D/deb.sh all             # a subset: install window quit-dialog dark close orphan adapter purge
 MISHU_PACKAGE_REAL_INSTALL=1 $D/deb.sh all           # also install the claude and codex adapters from the real npm registry
+$D/headless.sh                                       # the headless server from the deb, in a clean debian:bookworm container, on a loopback-only published port
 $D/deb.sh break datadir|deps|purge-leftover          # one check with a deliberate fault; it must go red
 $D/deb.sh cleanup                                    # remove the test containers (mishu-linux-deb-run-*) and images
 ```

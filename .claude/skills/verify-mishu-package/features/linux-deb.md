@@ -12,6 +12,7 @@ A recipient on Debian 12 or Ubuntu 24.04 runs `sudo apt install ./mishu_<version
 - `close-quits` closing the window quits through the busy-session question; a termination signal ends the shell even while that question is open.
 - `folder-chooser` Browse opens the GTK folder chooser; cancelling answers `path: null`.
 - `purge` `apt purge` removes every file dpkg lists and `/opt/mishu`, and leaves the user's data.
+- `headless` the package also holds `/usr/bin/mishu-server`, the template unit `mishu-server@.service` (runs as the instance user, sandboxed, never root), an empty `/etc/mishu` and an example environment file; the headless server runs from the installed files in a clean `debian:bookworm` container, and a host browser signs in through a port published on 127.0.0.1 only.
 
 ## How to get to it (user POV)
 
@@ -20,6 +21,7 @@ A recipient on Debian 12 or Ubuntu 24.04 runs `sudo apt install ./mishu_<version
 ## Driving it with the scripts
 
 - `$D/deb.sh all` (`D=.claude/skills/verify-mishu-package/scripts/linux`); `SCENARIOS="install window"` for a subset; `ARCH=x64` for amd64 under emulation.
+- `$D/headless.sh` (`ARCH=x64` for amd64) is the headless check: it installs the deb in a clean `debian:bookworm` image with apt, runs `systemd-analyze verify` and `security` on the unit, checks root is refused, starts `mishu-server` as an ordinary user inside a container (binding 0.0.0.0 there is Docker's network, not the LAN) with the port published as `-p 127.0.0.1:<port>:<port>`, and drives it from the host with curl and a headless Chrome (login page, wrong and right password, a fake-agent turn, a terminal, logout, light and dark screenshots). The container has no systemd, so the unit itself is analysed, not started. Containers and the image are named `mishu-headless-*` and removed at the end.
 - `$D/deb.sh break datadir|deps|purge-leftover` shows the `window` data-dir check, the `install` library check and the `purge` leftover check go red.
 
 ## Gotchas

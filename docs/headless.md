@@ -20,7 +20,7 @@ With a password, every route needs a session, including the web app files and th
 
 ## Install
 
-macOS: see "Run from Mishu.app". From a checkout:
+Debian and Ubuntu: see "Install from the Debian package". macOS: see "Run from Mishu.app". From a checkout:
 
 ```bash
 npm ci
@@ -28,7 +28,7 @@ npm -w apps/web run build
 MISHU_WEB_DIR=apps/web/dist MISHU_HOST=0.0.0.0 MISHU_HASHED_PASSWORD='...' node apps/server/src/main.ts
 ```
 
-Node 24 or newer is needed. The agents you want to use (Claude Code, Codex, OpenCode) must be installed and logged in for the user that runs the server.
+Node 24 or newer is needed for a checkout; the app bundles and the Debian package carry their own. The agents you want to use (Claude Code, Codex, OpenCode) must be installed and logged in for the user that runs the server.
 
 ## Set the password
 
@@ -126,9 +126,41 @@ map $http_upgrade $connection_upgrade { default upgrade; '' close; }
 
 `proxy_buffering off` keeps the event streams live, and the `Upgrade` lines carry the terminal WebSocket. Keep `proxy_set_header Host $host`: without it nginx sends `Host: 127.0.0.1:4317`, which Mishu accepts as a loopback name, so the Host check no longer tells a real request from a rebinding page. A request that carries `X-Forwarded-*` or `Forwarded` headers is never taken for a request from this machine, so a signed-in browser behind the proxy cannot add a plugin from a folder.
 
+## Install from the Debian package
+
+The package `mishu_<version>_<arch>.deb` (Debian 12, Ubuntu 24.04) holds the desktop app and the headless server. A server with no desktop needs no extra step, though apt pulls in the GTK and WebKit libraries the app links against.
+
+```bash
+sudo apt install ./mishu_0.1.0_amd64.deb
+```
+
+It installs `/usr/bin/mishu-server`, the unit `mishu-server@.service`, an empty `/etc/mishu/` and an example environment file, `/usr/share/doc/mishu/mishu-server.env.example`. Nothing is enabled or started.
+
+The unit is a template, like code-server's: the instance name is the Linux user the server runs as, so `mishu-server@alice` runs as `alice`, with her home, her `claude` and `codex` logins and her folders. Mishu refuses to run as root (set `MISHU_ALLOW_ROOT=1` only inside a container), so `mishu-server@root` fails at start.
+
+```bash
+mishu-server hash-password                       # as any user; prints a scrypt hash
+sudo install -m 0600 -o root -g root /usr/share/doc/mishu/mishu-server.env.example /etc/mishu/alice.env
+sudoedit /etc/mishu/alice.env                    # set MISHU_HASHED_PASSWORD, and MISHU_PUBLIC_URL behind a proxy
+sudo systemctl enable --now mishu-server@alice
+journalctl -u mishu-server@alice -f
+```
+
+The file is read by systemd as root, so mode `0600` keeps the hash from other users. The unit sets `MISHU_DATA_DIR=/var/lib/mishu-server/alice` (owned by `alice`, mode 0700), `MISHU_WEB_DIR=/opt/mishu/resources/web` and `MISHU_LOGIN_ENV=1`, so agents installed in `~/.local/bin`, `nvm` or similar are found. Anything in `/etc/mishu/alice.env` overrides these.
+
+What the unit's sandbox does, and does not do. It is the part of code-server's unit that is safe for something that runs arbitrary tools:
+
+- On: `NoNewPrivileges` (an agent cannot become root through a setuid program), `ProtectSystem=full` (`/usr`, `/boot` and `/etc` are read-only), `PrivateTmp`, the kernel and clock protections, `RestrictSUIDSGID`, `RestrictRealtime`, `LockPersonality`, native system calls only, address families limited to unix, IPv4, IPv6 and netlink, `UMask=0077`.
+- Off on purpose, because agents need them: `ProtectHome` and `ProtectSystem=strict` (agents write to the user's home and project folders anywhere), `PrivateDevices` (terminals need a pty and `/dev/shm`), `RestrictNamespaces` (the Codex sandbox and browsers use user namespaces), `MemoryDenyWriteExecute` (Node's JIT), a capability bound or a private network.
+- So the service can read and write everything the user can. The sandbox stops root escalation and system changes; it is not a boundary around the agents. Run `mishu-server@<user>` as a user that owns only what you are willing to let an agent change.
+
+`systemd-analyze security mishu-server@alice.service` scores the unit (6.5, MEDIUM, in the container check) and lists each setting.
+
+Remove the package with `sudo apt remove mishu`. Data under `/var/lib/mishu-server` is left; `apt purge` does not delete it.
+
 ## Upgrade
 
-Install the new app (or pull and rebuild a checkout) and restart the service. Sessions and settings live in the data dir and survive. Everyone has to sign in again. If a plugin stops the server from starting, start it once with `--safe-mode`.
+Install the new package or app (or pull and rebuild a checkout) and restart the service (`sudo systemctl restart mishu-server@<user>` on Debian). Sessions and settings live in the data dir and survive. Everyone has to sign in again. If a plugin stops the server from starting, start it once with `--safe-mode`.
 
 ## Run from Mishu.app
 
