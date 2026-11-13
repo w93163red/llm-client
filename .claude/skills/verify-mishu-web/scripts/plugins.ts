@@ -61,6 +61,7 @@ interface OwnServer {
   readonly env?: Record<string, string>
   readonly args?: readonly string[]
   readonly seed?: (dataDir: string) => void
+  readonly readyPath?: string
 }
 
 export async function withOwnServer(run: RunInfo, name: string, options: OwnServer, body: (server: VerifyServer) => Promise<void>): Promise<void> {
@@ -77,6 +78,7 @@ export async function withOwnServer(run: RunInfo, name: string, options: OwnServ
     log: join(data, '..', `${name}-server.log`),
     env: { MISHU_WEB_DIR: webDir, ...options.env },
     ...(options.args === undefined ? {} : { args: options.args }),
+    ...(options.readyPath === undefined ? {} : { readyPath: options.readyPath }),
   })
   try {
     await server.start()

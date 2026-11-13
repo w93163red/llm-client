@@ -13,6 +13,7 @@ export interface VerifyServerOptions {
   readonly pidFile?: string
   readonly env?: Readonly<Record<string, string>>
   readonly args?: readonly string[]
+  readonly readyPath?: string
 }
 
 export class VerifyServer {
@@ -26,8 +27,9 @@ export class VerifyServer {
   readonly #pidFile: string | undefined
   readonly #env: Readonly<Record<string, string>>
   readonly #args: readonly string[]
+  readonly #readyPath: string
 
-  constructor({ repo, dataDir, scratch, log, pidFile, env, args }: VerifyServerOptions) {
+  constructor({ repo, dataDir, scratch, log, pidFile, env, args, readyPath }: VerifyServerOptions) {
     this.dataDir = dataDir
     this.scratch = scratch ?? dirname(dataDir)
     this.#repo = repo
@@ -35,6 +37,7 @@ export class VerifyServer {
     this.#pidFile = pidFile
     this.#env = env ?? {}
     this.#args = args ?? []
+    this.#readyPath = readyPath ?? '/api/agents'
     mkdirSync(dirname(log), { recursive: true })
   }
 
@@ -52,7 +55,7 @@ export class VerifyServer {
     if (this.#pidFile !== undefined) writeFileSync(this.#pidFile, `${String(child.pid)}\n`)
     for (let attempt = 0; attempt < 100; attempt++) {
       if (child.exitCode !== null) throw new Error(`the server exited with ${String(child.exitCode)}; see ${this.#log}`)
-      const answered = await fetch(`${this.url}/api/agents`).then((response) => response.ok, () => false)
+      const answered = await fetch(`${this.url}${this.#readyPath}`).then((response) => response.ok, () => false)
       if (answered) {
         const problems = await isolationProblems(this.url, this.scratch, this.dataDir)
         if (problems.length > 0) {
