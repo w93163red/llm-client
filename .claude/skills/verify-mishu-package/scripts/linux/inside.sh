@@ -159,7 +159,7 @@ serve_checks() {
   cmdline_of "$PID" >"$EVID/shell-cmdline.txt"
   cmdline_of "$spid" >"$EVID/server-cmdline.txt"
   check "serve: the shell process is /opt/mishu/mishu" grep -qx /opt/mishu/mishu "$EVID/shell-exe.txt"
-  check "serve: the server is the bundled node running the bundled main.mjs" grep -qx '/opt/mishu/resources/runtime/node/bin/node /opt/mishu/resources/server/main.mjs ' "$EVID/server-cmdline.txt"
+  check "serve: the server is the bundled node running the bundled main.mjs" grep -Eq '^/opt/mishu/resources/runtime/node/bin/node .*/opt/mishu/resources/server/main.mjs $' "$EVID/server-cmdline.txt"
   check "serve: a request without the cookie is refused (403)" test "$(curl -s -o /dev/null -w '%{http_code}' "$b/api/agents")" = 403
   curl -s -D "$EVID/enter.headers" -o /dev/null "$(state launchUrl)"
   check "serve: the launch URL answers 302 and sets an HttpOnly cookie" bash -c "grep -q '^HTTP/1.1 302' '$EVID/enter.headers' && grep -qi '^set-cookie:.*HttpOnly' '$EVID/enter.headers'"

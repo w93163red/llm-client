@@ -2090,3 +2090,25 @@ Branch `linux-deb`, cut from main at dd68090. The user wants a Debian package ne
 | LD10 | The verify hooks quit on SIGHUP on Linux, not SIGUSR1. | The first drive run crashed the shell with SIGSEGV in `g_application_run` when it got SIGUSR1: WebKit's JavaScript engine prints `Overriding existing handler for signal 10` and uses it for its garbage collector. | Setting `JSC_SIGNAL_FOR_GC`. It changes the engine for a test hook. |
 | LD11 | After a termination signal, the Linux shell exits itself 3 s later if Quit has not finished. | A GTK dialog runs a nested main loop, so `Quit` cannot return while the quit question is open. The `quit-dialog` scenario found that SIGTERM left the shell running. | Closing the dialog from Go (Wails has no handle for it). |
 | LD12 | The package is verified in clean containers: `debian:bookworm` and `ubuntu:24.04`, one `apt-get install` of the `.deb`, then Xvfb with openbox, and `apt purge`. The scenarios and their commands are in `.claude/skills/verify-mishu-package` (Debian part). The shell's Go tests run in the builder image with `--init`. | A container is the only way to prove the `Depends` line on a machine with nothing installed. | A VM. |
+
+### Log
+
+| Unit | Result |
+|---|---|
+| Packages | `dist/mishu_0.1.0_arm64.deb` 35 MB, `dist/mishu_0.1.0_amd64.deb` 36 MB (installed size 160 MB). The macOS DMG is still 58 MB and `build:shell` still builds. |
+| Drive, arm64 native | Both distros, all scenarios including the real npm install of both adapters: 79 PASS, 0 FAIL on `debian:bookworm` and on `ubuntu:24.04`. Evidence: `.work/verify-evidence/package/20261113-133720-deb-arm64/`. |
+| Adapters | `claude-agent-acp` 0.106.0 installs `@anthropic-ai/claude-agent-sdk-linux-arm64/claude` (an ELF) and a Claude session starts without a login; `codex-acp` 2.6.0 brings 31 ELF files and no Mach-O. The first run failed because the isolated `CODEX_HOME` did not exist (codex exits 1 then); the script now creates it. |
+| Drive, amd64 under Docker's emulation (Rosetta) on an arm64 Mac | Package build 185 s with a cold Go cache and 43 s with a warm one (arm64: 38 s cold, 18 s warm). Image build with the apt install of the `.deb` and the test tools: 110 to 137 s (arm64: 60 s). Install, window, quit dialog, dark, close, orphan and purge: 48 s, 68 PASS on bookworm. With the two adapter installs: 348 s on bookworm and 361 s on Ubuntu, 79 PASS on Ubuntu. Under Rosetta `/proc/<pid>/exe` is the emulator and the server's command line has Rosetta's `--no-opt -r /proc/.reset`; the checks now allow for that. Evidence: `20261113-141137-deb-x64` style folders next to the arm64 one. |
+| Screenshots read | Light and dark on both distros: the web app in an openbox window with a native title bar reading Mishu and the app icon; light page, dark page in dark mode; the "pong" reply after a fake-agent turn; the folder chooser as a GTK dialog titled Choose a folder, starting in the folder asked for; the quit question "1 session is still working. Quitting stops them." with Quit and Keep Running over the main window. The window starts with a flat white "Starting Mishu..." page that ignores dark mode (the proxy's page, the same on macOS). |
+| Go tests | `go test -tags gtk3 ./...` in the builder image with `--init`, and `go test ./...` on the Mac: pass. The `--init` matters: without it orphaned grandchildren stay zombies and four supervisor tests time out. |
+| Formal shell | `npm run verify:formal:shell`: three TLC configs, `repro-data-dir`, mutants and a 30 s fuzz (1.0 million execs) pass. Lock, supervisor and proxy are untouched; `app.go` gained a watchdog and platform calls. |
+| Break by hand | `scripts/linux/breaks.ts`: 12 of 12 breaks caught (the title bar platform test, XDG data dir, resources dir, application id, quit signal, quit watchdog, default target, dmg on Linux, Linux Node hash, ELF magic, desktop entry, deb architecture name). `deb.sh break datadir|deps|purge-leftover` go red for their own reason (the first version of `datadir` went red because the launch never saw its state file; the script now keeps the run files apart from the expected data dir). A first version of `deps` set a flag instead of removing a library; it now deletes `libwebkit2gtk-4.1.so.0`. |
+| Found by the drive | SIGUSR1 crashes the shell on Linux (LD10). SIGTERM left the shell running while the quit question was open (LD11). Root in a container cannot read another user's `/proc/<pid>/exe`. A first dark screenshot showed the Starting page. |
+| Comment Sicko | 14 comment blocks (16 lines) deleted, 2 shortened. Fixed another way: `app_on_screen` renamed `sidebar_stands_out_from_page` instead of keeping its comment; the `BUNDLE_ID = APP_ID` alias removed. |
+
+### Not done
+
+- A real GNOME or KDE session: Wayland, a client-side title bar, the portal's folder chooser theme, a GPU, a tray. Only Xvfb with openbox ran.
+- A second `mishu` exits with a message instead of raising the first window.
+- No signed apt repository, no AppImage, no rpm.
+- No real Claude or Codex turn on Linux (no login in the containers).
