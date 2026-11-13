@@ -11,6 +11,7 @@ const INDEX = 'apps/server/src/auth/index.ts'
 const SERVER = 'apps/server/src/server.ts'
 const API_TEST = 'apps/server/test/auth.test.ts'
 const UNIT_TEST = 'apps/server/test/auth-units.test.ts'
+const PACKAGE_TEST = 'test/package.test.ts'
 
 const BREAKS: readonly Break[] = [
   { name: 'a guess is counted only after it fails', file: INDEX, from: '    this.#limiter.record(context.client)\n', to: '', guard: API_TEST },
@@ -39,6 +40,12 @@ const BREAKS: readonly Break[] = [
   { name: 'the first X-Forwarded-Proto value counts', file: 'apps/server/src/auth/gate.ts', from: ".split(',').at(-1)?.trim().toLowerCase()\n  return nearest", to: ".split(',')[0]?.trim().toLowerCase()\n  return nearest", guard: UNIT_TEST },
   { name: 'every signed-in address escapes the all-clients limit', file: 'apps/server/src/auth/limiter.ts', from: '&& !this.#known.has(client)', to: '', guard: UNIT_TEST },
   { name: 'a non-ASCII redirect target is kept', file: 'apps/server/src/auth/gate.ts', from: '[\\x20-\\x5b\\x5d-\\x7e]*', to: '[^\\\\]*', guard: UNIT_TEST },
+  { name: 'the unit runs as root', file: 'scripts/package/deb.ts', from: 'User=%i\nExecStart', to: 'User=root\nExecStart', guard: PACKAGE_TEST },
+  { name: 'the unit drops NoNewPrivileges', file: 'scripts/package/deb.ts', from: "  'NoNewPrivileges=yes',\n", to: '', guard: PACKAGE_TEST },
+  { name: 'the unit hides the home folder from agents', file: 'scripts/package/deb.ts', from: "  'UMask=0077',\n]", to: "  'UMask=0077',\n  'ProtectHome=yes',\n]", guard: PACKAGE_TEST },
+  { name: 'the example asks for a plain password', file: 'scripts/package/deb.ts', from: 'MISHU_HASHED_PASSWORD=\n#', to: 'MISHU_PASSWORD=\n#', guard: PACKAGE_TEST },
+  { name: 'the launcher does not follow the /usr/bin link', file: 'scripts/package/package.ts', from: '$(readlink -f "$0")', to: '$0', guard: PACKAGE_TEST },
+  { name: 'root is allowed to run the server', file: 'apps/server/src/config.ts', from: "if (uid !== 0 || env['MISHU_ALLOW_ROOT'] === '1') return null", to: 'return null', guard: UNIT_TEST },
 ]
 
 const root = resolve(import.meta.dirname, '../../../..')

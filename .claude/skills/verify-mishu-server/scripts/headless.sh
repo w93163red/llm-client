@@ -30,10 +30,17 @@ stop_server() {
 cleanup() { stop_server; rm -rf "$SCRATCH"; echo "evidence kept at $EVID"; }
 trap cleanup EXIT
 
-LAN=$(node -e 'const a=Object.values(require("os").networkInterfaces()).flat().find((i)=>i&&i.family==="IPv4"&&!i.internal);if(a)console.log(a.address)')
-if [ -z "$LAN" ]; then
-  echo "SKIP no LAN address on this machine, so a bind beyond loopback cannot be reached from another address" | tee -a "$SUMMARY"
-  exit 0
+BIND=127.0.0.1
+LAN=127.0.0.1
+if [ "${MISHU_VERIFY_LAN:-}" = 1 ]; then
+  LAN=$(node -e 'const a=Object.values(require("os").networkInterfaces()).flat().find((i)=>i&&i.family==="IPv4"&&!i.internal);if(a)console.log(a.address)')
+  if [ -z "$LAN" ]; then
+    echo "SKIP MISHU_VERIFY_LAN=1 but this machine has no LAN address" | tee -a "$SUMMARY"
+    exit 0
+  fi
+  BIND=0.0.0.0
+else
+  echo "loopback only: the server binds 127.0.0.1 and the drive uses it as 'the LAN address'; set MISHU_VERIFY_LAN=1 to bind 0.0.0.0 and drive the machine's LAN address" | tee -a "$SUMMARY"
 fi
 
 PORT=$(pick_ports 1)
@@ -47,16 +54,17 @@ check "0.0.0.0 without a password refuses to start with exit 2 and says why" sh 
 MISHU_HASHED_PASSWORD=$(printf '%s\n' "$PASSWORD" | node apps/server/src/main.ts hash-password)
 echo "$MISHU_HASHED_PASSWORD" | grep -q '^scrypt:' && ok "hash-password prints a scrypt hash (kept out of the evidence)" || bad "hash-password prints a scrypt hash"
 
-MISHU_HOST=0.0.0.0 MISHU_PORT="$PORT" MISHU_DATA_DIR="$SCRATCH/data" MISHU_WEB_DIR="$SCRATCH/web" MISHU_DEV_FAKE_AGENT=1 \
+MISHU_HOST="$BIND" MISHU_PORT="$PORT" MISHU_DATA_DIR="$SCRATCH/data" MISHU_WEB_DIR="$SCRATCH/web" MISHU_DEV_FAKE_AGENT=1 \
   MISHU_HASHED_PASSWORD="$MISHU_HASHED_PASSWORD" isolated_run "$SCRATCH" node apps/server/src/main.ts >"$EVID/server.log" 2>&1 &
 PID=$!
 await_server "http://127.0.0.1:$PORT/healthz" "$PID" "$EVID/server.log" || { bad "the headless server did not come up"; exit 1; }
-check "the server log says sign-in is required and lists the LAN address" sh -c "grep -q 'sign-in required' '$EVID/server.log' && grep -q 'on the LAN: http://$LAN:$PORT' '$EVID/server.log'"
+check "the server log says sign-in is required" grep -q 'sign-in required' "$EVID/server.log"
+[ "$BIND" = 0.0.0.0 ] && check "the server log lists the LAN address" grep -q "on the LAN: http://$LAN:$PORT" "$EVID/server.log"
 check "the password is not in the server log" sh -c "! grep -qF '$PASSWORD' '$EVID/server.log'"
 
 LANURL=http://$LAN:$PORT
 echo "lan url: $LANURL" >>"$SUMMARY"
-check "listening on every interface (the LAN address answers)" test "$(code "$LANURL/healthz")" = 200
+check "the address under test answers" test "$(code "$LANURL/healthz")" = 200
 check "from the LAN, GET /api/sessions without a session is 401" test "$(code "$LANURL/api/sessions")" = 401
 check "from the LAN, POST /api/sessions without a session is 401" test "$(code -X POST -H 'content-type: application/json' -d '{"agent":"fake","cwd":"/tmp"}' "$LANURL/api/sessions")" = 401
 check "from the LAN, the session event stream without a session is 401" test "$(code -m 2 "$LANURL/api/sessions/x/events")" = 401
@@ -87,7 +95,7 @@ curl -sN -m 3 -b "$JAR" -D "$EVID/sse-pong.headers.txt" "$LANURL/api/sessions/$I
 check "the SSE stream carried the agent's pong" grep -q '"text":"pong"' "$EVID/sse-pong.txt"
 check "the SSE stream is event-stream" grep -qi '^content-type: text/event-stream' "$EVID/sse-pong.headers.txt"
 check "the folder list works for the signed-in browser by the LAN name" sh -c "curl -s -b '$JAR' '$LANURL/api/folders?path=/tmp' | jq -e '.path==\"/tmp\"'"
-check "adding a plugin from a folder is still refused from the LAN address" test "$(code -b "$JAR" -X POST -H 'content-type: application/json' -d '{"path":"/tmp"}' "$LANURL/api/plugins")" = 403
+check "adding a plugin from a folder is refused for a request that went through a proxy" test "$(code -b "$JAR" -X POST -H 'content-type: application/json' -H 'X-Forwarded-For: 203.0.113.9' -d '{"path":"/tmp"}' "$LANURL/api/plugins")" = 403
 check "the agent comms endpoint is not served on this port" test "$(code -b "$JAR" -X POST "$LANURL/mcp/x")" -ge 400
 
 cp "$JAR" "$SCRATCH/jar-before-logout.txt"
