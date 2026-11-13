@@ -36,7 +36,7 @@ cleanup() {
 trap cleanup EXIT
 
 if [ ! -f "$DEB" ]; then
-  (cd "$REPO" && MISHU_DEB_BUILD_CONTAINER=mishu-headless-build npm run package -- --target deb --arch "$ARCH") >"$EVID/package.log" 2>&1 || { echo "FAIL build (see $EVID/package.log)"; exit 1; }
+  (cd "$REPO" && npm run package -- --target deb --arch "$ARCH") >"$EVID/package.log" 2>&1 || { echo "FAIL build (see $EVID/package.log)"; exit 1; }
 fi
 cp "$DEB" "$SCRATCH/mishu.deb"
 cp "$S/Dockerfile.headless" "$SCRATCH/Dockerfile"
@@ -51,7 +51,7 @@ inside "$IMAGE" bash -c 'cp /usr/lib/systemd/system/mishu-server@.service /tmp/m
 check "systemd-analyze verify finds nothing wrong with the unit" test ! -s "$EVID/systemd-analyze-verify.txt"
 inside "$IMAGE" bash -c 'cp /usr/lib/systemd/system/mishu-server@.service /tmp/mishu-server@tester.service && systemd-analyze security --offline=true /tmp/mishu-server@tester.service --no-pager' >"$EVID/systemd-analyze-security.txt" 2>&1
 check "systemd-analyze security reads the unit (the exposure score is in the evidence)" grep -q 'Overall exposure level' "$EVID/systemd-analyze-security.txt"
-inside "$IMAGE" bash -c 'echo -n; mishu-server --help; echo exit=$?' >"$EVID/root-help.txt" 2>&1
+inside "$IMAGE" bash -c 'mishu-server --help; echo exit=$?' >"$EVID/root-help.txt" 2>&1
 inside "$IMAGE" mishu-server >/dev/null 2>"$EVID/root-refused.txt"
 root_status=$?
 check "as root, mishu-server refuses to start (exit 2, says why)" bash -c "test $root_status = 2 && grep -q 'will not run as root' '$EVID/root-refused.txt'"

@@ -229,7 +229,7 @@ export async function packageDeb(arch: Arch, outDir: string, env: NodeJS.Process
   run(['docker', 'build', '--quiet', '--platform', platform, '--tag', image, builder], { stdio: ['ignore', 'ignore', 'inherit'] })
   const user = typeof process.getuid === 'function' && typeof process.getgid === 'function' ? ['--user', `${String(process.getuid())}:${String(process.getgid())}`] : []
   run([
-    'docker', 'run', '--rm', '--init', '--platform', platform, '--name', env['MISHU_DEB_BUILD_CONTAINER'] ?? `mishu-linux-deb-build-${arch}`,
+    'docker', 'run', '--rm', '--init', '--platform', platform, '--name', `mishu-linux-deb-build-${arch}`,
     ...user,
     '-e', 'HOME=/tmp', '-e', 'GOCACHE=/cache/build', '-e', 'GOMODCACHE=/cache/mod', '-e', `DEB_NAME=${debFileName(version, arch)}`,
     '-v', `${join(REPO, 'apps', 'shell')}:/src:ro`,

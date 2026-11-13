@@ -22,7 +22,7 @@ Mishu can run as a server only, with no desktop shell, and people reach it from 
 Preconditions:
 
 - `launch.sh` is not needed. `headless.sh` starts, drives and stops its own instance.
-- By default everything stays on loopback: the server binds 127.0.0.1 and the drive uses that address as "the LAN address". The LAN part is off unless `MISHU_VERIFY_LAN=1` is set, which binds 0.0.0.0, drives the machine's LAN address and prints `SKIP` when there is none. Never set it without the user's say-so: it opens a port on the network.
+- By default everything stays on loopback: the server binds 127.0.0.1 and the drive targets that address. The LAN part is off unless `MISHU_VERIFY_LAN=1` is set, which binds 0.0.0.0, drives the machine's LAN address and prints `SKIP` when there is none. Never set it without the user's say-so: it opens a port on the network.
 
 The whole recipe is one command, `$S/headless.sh`. It picks a free port, starts `node apps/server/src/main.ts` with a password hash, a scratch data dir and a scratch HOME (through `isolated_run`), and drives it with `curl`. It stops the server as soon as the drive ends (also on error) and checks the port is free. It prints `PASS` or `FAIL` per check, writes `headless-summary.txt`, `server.log`, `refused-start.txt`, `sse-pong.txt` and `guesses.txt` into `<evidence>/<timestamp>-headless/`, and exits 1 when a check failed.
 

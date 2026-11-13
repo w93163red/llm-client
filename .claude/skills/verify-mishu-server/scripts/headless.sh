@@ -31,16 +31,16 @@ cleanup() { stop_server; rm -rf "$SCRATCH"; echo "evidence kept at $EVID"; }
 trap cleanup EXIT
 
 BIND=127.0.0.1
-LAN=127.0.0.1
+TARGET=127.0.0.1
 if [ "${MISHU_VERIFY_LAN:-}" = 1 ]; then
-  LAN=$(node -e 'const a=Object.values(require("os").networkInterfaces()).flat().find((i)=>i&&i.family==="IPv4"&&!i.internal);if(a)console.log(a.address)')
-  if [ -z "$LAN" ]; then
+  TARGET=$(node -e 'const a=Object.values(require("os").networkInterfaces()).flat().find((i)=>i&&i.family==="IPv4"&&!i.internal);if(a)console.log(a.address)')
+  if [ -z "$TARGET" ]; then
     echo "SKIP MISHU_VERIFY_LAN=1 but this machine has no LAN address" | tee -a "$SUMMARY"
     exit 0
   fi
   BIND=0.0.0.0
 else
-  echo "loopback only: the server binds 127.0.0.1 and the drive uses it as 'the LAN address'; set MISHU_VERIFY_LAN=1 to bind 0.0.0.0 and drive the machine's LAN address" | tee -a "$SUMMARY"
+  echo "loopback only: the server binds 127.0.0.1 and the drive uses it; set MISHU_VERIFY_LAN=1 to bind 0.0.0.0 and drive the machine's LAN address" | tee -a "$SUMMARY"
 fi
 
 PORT=$(pick_ports 1)
@@ -59,52 +59,52 @@ MISHU_HOST="$BIND" MISHU_PORT="$PORT" MISHU_DATA_DIR="$SCRATCH/data" MISHU_WEB_D
 PID=$!
 await_server "http://127.0.0.1:$PORT/healthz" "$PID" "$EVID/server.log" || { bad "the headless server did not come up"; exit 1; }
 check "the server log says sign-in is required" grep -q 'sign-in required' "$EVID/server.log"
-[ "$BIND" = 0.0.0.0 ] && check "the server log lists the LAN address" grep -q "on the LAN: http://$LAN:$PORT" "$EVID/server.log"
+[ "$BIND" = 0.0.0.0 ] && check "the server log lists the LAN address" grep -q "on the LAN: http://$TARGET:$PORT" "$EVID/server.log"
 check "the password is not in the server log" sh -c "! grep -qF '$PASSWORD' '$EVID/server.log'"
 
-LANURL=http://$LAN:$PORT
-echo "lan url: $LANURL" >>"$SUMMARY"
-check "the address under test answers" test "$(code "$LANURL/healthz")" = 200
-check "from the LAN, GET /api/sessions without a session is 401" test "$(code "$LANURL/api/sessions")" = 401
-check "from the LAN, POST /api/sessions without a session is 401" test "$(code -X POST -H 'content-type: application/json' -d '{"agent":"fake","cwd":"/tmp"}' "$LANURL/api/sessions")" = 401
-check "from the LAN, the session event stream without a session is 401" test "$(code -m 2 "$LANURL/api/sessions/x/events")" = 401
-check "from the LAN, the folder list without a session is 401" test "$(code "$LANURL/api/folders")" = 401
-check "from the LAN, a page request is sent to /login" sh -c "curl -s -o /dev/null -D - -H 'Accept: text/html' '$LANURL/' | grep -iq '^location: /login?to=%2F'"
-check "from the LAN, the web app file is 401" test "$(code "$LANURL/index.html")" = 401
-check "the login page is public and says Mishu" sh -c "curl -s '$LANURL/login' | grep -q 'Sign in to Mishu'"
-check "an Origin that is not the Host is 403 even on the login page" test "$(code -X POST -H 'Origin: http://evil.example' -d "password=$PASSWORD" "$LANURL/login")" = 403
+TARGET_URL=http://$TARGET:$PORT
+echo "url under test: $TARGET_URL" >>"$SUMMARY"
+check "the address under test answers" test "$(code "$TARGET_URL/healthz")" = 200
+check "from $TARGET, GET /api/sessions without a session is 401" test "$(code "$TARGET_URL/api/sessions")" = 401
+check "from $TARGET, POST /api/sessions without a session is 401" test "$(code -X POST -H 'content-type: application/json' -d '{"agent":"fake","cwd":"/tmp"}' "$TARGET_URL/api/sessions")" = 401
+check "from $TARGET, the session event stream without a session is 401" test "$(code -m 2 "$TARGET_URL/api/sessions/x/events")" = 401
+check "from $TARGET, the folder list without a session is 401" test "$(code "$TARGET_URL/api/folders")" = 401
+check "from $TARGET, a page request is sent to /login" sh -c "curl -s -o /dev/null -D - -H 'Accept: text/html' '$TARGET_URL/' | grep -iq '^location: /login?to=%2F'"
+check "from $TARGET, the web app file is 401" test "$(code "$TARGET_URL/index.html")" = 401
+check "the login page is public and says Mishu" sh -c "curl -s '$TARGET_URL/login' | grep -q 'Sign in to Mishu'"
+check "an Origin that is not the Host is 403 even on the login page" test "$(code -X POST -H 'Origin: http://evil.example' -d "password=$PASSWORD" "$TARGET_URL/login")" = 403
 
 JAR=$SCRATCH/jar.txt
-check "a wrong password is 401" test "$(code -c "$JAR" -X POST -H 'content-type: application/json' -d '{"password":"not the password"}' "$LANURL/login")" = 401
+check "a wrong password is 401" test "$(code -c "$JAR" -X POST -H 'content-type: application/json' -d '{"password":"not the password"}' "$TARGET_URL/login")" = 401
 check "the wrong password set no cookie" sh -c "! grep -q mishu_session '$JAR' 2>/dev/null"
-check "the right password is accepted over the LAN address" test "$(code -c "$JAR" -X POST -H 'content-type: application/json' -d "{\"password\":\"$PASSWORD\"}" "$LANURL/login")" = 200
+check "the right password is accepted over $TARGET" test "$(code -c "$JAR" -X POST -H 'content-type: application/json' -d "{\"password\":\"$PASSWORD\"}" "$TARGET_URL/login")" = 200
 check "the cookie is HttpOnly (curl marks it #HttpOnly_)" grep -q '^#HttpOnly_' "$JAR"
 call() { curl -s -b "$JAR" -H 'content-type: application/json' "$@"; }
-check "with the cookie, /api/sessions answers 200" test "$(code -b "$JAR" "$LANURL/api/sessions")" = 200
-check "with the cookie, the web app is served" sh -c "curl -s -b '$JAR' '$LANURL/' | grep -q '<title>Mishu</title>'"
-check "the status route says required and authenticated" sh -c "curl -s -b '$JAR' '$LANURL/api/auth/status' | jq -e '.required and .authenticated'"
+check "with the cookie, /api/sessions answers 200" test "$(code -b "$JAR" "$TARGET_URL/api/sessions")" = 200
+check "with the cookie, the web app is served" sh -c "curl -s -b '$JAR' '$TARGET_URL/' | grep -q '<title>Mishu</title>'"
+check "the status route says required and authenticated" sh -c "curl -s -b '$JAR' '$TARGET_URL/api/auth/status' | jq -e '.required and .authenticated'"
 
-ID=$(call -X POST -d '{"agent":"fake","cwd":"/tmp","title":"headless"}' "$LANURL/api/sessions" | jq -r .id)
-check "a fake-agent session is created over the LAN address" test -n "$ID" -a "$ID" != null
-call -X POST -d '{"text":"pong"}' "$LANURL/api/sessions/$ID/prompt" >"$EVID/prompt.json"
+ID=$(call -X POST -d '{"agent":"fake","cwd":"/tmp","title":"headless"}' "$TARGET_URL/api/sessions" | jq -r .id)
+check "a fake-agent session is created over $TARGET" test -n "$ID" -a "$ID" != null
+call -X POST -d '{"text":"pong"}' "$TARGET_URL/api/sessions/$ID/prompt" >"$EVID/prompt.json"
 for _ in $(seq 1 50); do
-  [ "$(call "$LANURL/api/sessions" | jq -r --arg id "$ID" '.sessions[] | select(.id==$id) | .status')" = idle ] && break
+  [ "$(call "$TARGET_URL/api/sessions" | jq -r --arg id "$ID" '.sessions[] | select(.id==$id) | .status')" = idle ] && break
   sleep 0.2
 done
-curl -sN -m 3 -b "$JAR" -D "$EVID/sse-pong.headers.txt" "$LANURL/api/sessions/$ID/events" >"$EVID/sse-pong.txt"
+curl -sN -m 3 -b "$JAR" -D "$EVID/sse-pong.headers.txt" "$TARGET_URL/api/sessions/$ID/events" >"$EVID/sse-pong.txt"
 check "the SSE stream carried the agent's pong" grep -q '"text":"pong"' "$EVID/sse-pong.txt"
 check "the SSE stream is event-stream" grep -qi '^content-type: text/event-stream' "$EVID/sse-pong.headers.txt"
-check "the folder list works for the signed-in browser by the LAN name" sh -c "curl -s -b '$JAR' '$LANURL/api/folders?path=/tmp' | jq -e '.path==\"/tmp\"'"
-check "adding a plugin from a folder is refused for a request that went through a proxy" test "$(code -b "$JAR" -X POST -H 'content-type: application/json' -H 'X-Forwarded-For: 203.0.113.9' -d '{"path":"/tmp"}' "$LANURL/api/plugins")" = 403
-check "the agent comms endpoint is not served on this port" test "$(code -b "$JAR" -X POST "$LANURL/mcp/x")" -ge 400
+check "the folder list works for the signed-in browser by $TARGET" sh -c "curl -s -b '$JAR' '$TARGET_URL/api/folders?path=/tmp' | jq -e '.path==\"/tmp\"'"
+check "adding a plugin from a folder is refused for a request that went through a proxy" test "$(code -b "$JAR" -X POST -H 'content-type: application/json' -H 'X-Forwarded-For: 203.0.113.9' -d '{"path":"/tmp"}' "$TARGET_URL/api/plugins")" = 403
+check "the agent comms endpoint is not served on this port" test "$(code -b "$JAR" -X POST "$TARGET_URL/mcp/x")" -ge 400
 
 cp "$JAR" "$SCRATCH/jar-before-logout.txt"
-check "logout answers 200" test "$(code -b "$JAR" -c "$JAR" -X POST "$LANURL/api/auth/logout")" = 200
-check "after logout the cookie that was saved before it is 401 again" test "$(code -b "$SCRATCH/jar-before-logout.txt" "$LANURL/api/sessions")" = 401
+check "logout answers 200" test "$(code -b "$JAR" -c "$JAR" -X POST "$TARGET_URL/api/auth/logout")" = 200
+check "after logout the cookie that was saved before it is 401 again" test "$(code -b "$SCRATCH/jar-before-logout.txt" "$TARGET_URL/api/sessions")" = 401
 
-for _ in $(seq 1 6); do code -X POST -H 'content-type: application/json' -d '{"password":"guess guess guess"}' "$LANURL/login" >>"$SCRATCH/guesses.txt"; echo >>"$SCRATCH/guesses.txt"; done
+for _ in $(seq 1 6); do code -X POST -H 'content-type: application/json' -d '{"password":"guess guess guess"}' "$TARGET_URL/login" >>"$SCRATCH/guesses.txt"; echo >>"$SCRATCH/guesses.txt"; done
 check "six wrong passwords end in 429 (rate limit)" sh -c "grep -qx 429 '$SCRATCH/guesses.txt'"
-check "the right password is refused while the limit holds" test "$(code -X POST -H 'content-type: application/json' -d "{\"password\":\"$PASSWORD\"}" "$LANURL/login")" = 429
+check "the right password is refused while the limit holds" test "$(code -X POST -H 'content-type: application/json' -d "{\"password\":\"$PASSWORD\"}" "$TARGET_URL/login")" = 429
 cp "$SCRATCH/guesses.txt" "$EVID/guesses.txt"
 
 stop_server
