@@ -2112,3 +2112,9 @@ Branch `linux-deb`, cut from main at dd68090. The user wants a Debian package ne
 - A second `mishu` exits with a message instead of raising the first window.
 - No signed apt repository, no AppImage, no rpm.
 - No real Claude or Codex turn on Linux (no login in the containers).
+
+### Release gate follow-ups (Comment Sicko on the merge)
+
+- LD-R1: the quit watchdog (`armQuitWatchdog`, 3 s then `shutdown` and exit) is one function in `apps/shell/watchdog.go` for every platform. The macOS stub rested on a comment that was wrong: Wails shows the question with `[alert runModal]`, which turns a nested run loop. Quit still works there because `[NSApp terminate:]` ends the process from inside it. `shutdown` is `sync.Once` guarded, so the timer is harmless when terminate wins.
+- LD-R2: on Linux the `WindowClosing` event is cancelled and routed to `app.Quit()`, so the busy-session question runs before the window is destroyed. Wails' default listener destroys the window first; with a running session the question then appeared, "Keep Running" left a process with no window, no tray and no menu, and a second `mishu` exited 3. The `quit-dialog` scenario now closes the main window while a session runs and requires the quit question, the same window id and a live shell. The check went red (`FAIL ... the main window is still there after the close`) with the hook removed and green with it.
+- LD-R3: `hostNative` in `scripts/package/natives.ts` is now `findHostInstalledBinaries`, so the host-not-target choice shows in the name instead of a comment.
