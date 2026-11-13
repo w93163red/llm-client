@@ -2,7 +2,7 @@
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 need node curl jq lsof ps
-cd "$REPO"
+cd "$REPO" || exit 2
 
 TS=$(date +%Y%m%d-%H%M%S)
 EVID=$EVIDENCE_ROOT/$TS-headless
