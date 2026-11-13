@@ -363,7 +363,7 @@ describe('forwarded headers', () => {
   })
 })
 
-describe('the routes that used to be loopback only', () => {
+describe('the folder list, plugin manager, terminals and agent comms for a signed-in browser', () => {
   it('lists folders for a signed-in browser that reached the server by another name', async () => {
     await start()
     const cookie = await signIn()

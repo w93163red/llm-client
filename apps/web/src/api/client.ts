@@ -1,4 +1,4 @@
-import { AgentsResponse, ApiError, CommsMessagesResponse, CommsTeamsResponse, FolderListing, FolderPickResponse, ImageAttachment, SearchResponse, SessionsResponse, SessionView, SetConfigResponse, SlotResponse, TranscriptEvent } from '@mishu/protocol'
+import { AgentsResponse, ApiError, AuthStatus, CommsMessagesResponse, CommsTeamsResponse, FolderListing, FolderPickResponse, ImageAttachment, SearchResponse, SessionsResponse, SessionView, SetConfigResponse, SlotResponse, TranscriptEvent } from '@mishu/protocol'
 import { createAppEvents } from './app-events.ts'
 import { ATTACHMENTS_PATH, attachmentUrl } from './attachment-url.ts'
 import { createHttpAuthApi } from './auth.ts'
@@ -105,8 +105,8 @@ const sessionPath = (id: string, tail: string) => `/api/sessions/${encodeURIComp
 async function checkSession(): Promise<void> {
   if (sessionHasEnded()) return
   try {
-    const status = await send(LOGIN_CHECK_PATH, 'GET')
-    if (typeof status === 'object' && status !== null && 'required' in status && 'authenticated' in status && status.required === true && status.authenticated === false) reportSessionEnded()
+    const status = AuthStatus.safeParse(await send(LOGIN_CHECK_PATH, 'GET'))
+    if (status.success && status.data.required && !status.data.authenticated) reportSessionEnded()
   } catch {
     return
   }

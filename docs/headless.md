@@ -20,7 +20,7 @@ With a password, every route needs a session, including the web app files and th
 
 ## Install
 
-Debian and Ubuntu: install the `.deb` package (see "Install from the Debian package" below). macOS: see "Run from Mishu.app". From a checkout:
+macOS: see "Run from Mishu.app". From a checkout:
 
 ```bash
 npm ci
@@ -128,11 +128,7 @@ map $http_upgrade $connection_upgrade { default upgrade; '' close; }
 
 ## Upgrade
 
-Install the new package (or pull and rebuild a checkout) and restart the service. Sessions and settings live in the data dir and survive. Everyone has to sign in again. If a plugin stops the server from starting, start it once with `--safe-mode`.
-
-## Install from the Debian package
-
-The package comes from the `linux-deb` workstream. The section for the package and its systemd unit is filled in once that work is on the main branch.
+Install the new app (or pull and rebuild a checkout) and restart the service. Sessions and settings live in the data dir and survive. Everyone has to sign in again. If a plugin stops the server from starting, start it once with `--safe-mode`.
 
 ## Run from Mishu.app
 

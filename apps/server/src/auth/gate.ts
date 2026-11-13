@@ -138,9 +138,9 @@ export interface HostRules {
   readonly anyHost: boolean
 }
 
-export function hostAndOriginProblem(host: string | undefined, origin: string | undefined, rules: HostRules): string | null {
-  const hostUrl = host === undefined ? null : parseHostHeader(host)
-  if (hostUrl === null) return 'the Host header is missing or malformed'
+const MALFORMED_HOST = 'the Host header is missing or malformed'
+
+function hostUrlProblem(hostUrl: URL, origin: string | undefined, rules: HostRules): string | null {
   if (!rules.anyHost) {
     const refusal = rules.publicOrigins.length === 0 && !LOOPBACK_NAMES.has(hostUrl.hostname) ? `Host ${hostUrl.host} is not a loopback name` : hostProblem(hostUrl, rules.publicOrigins)
     if (refusal !== null) return refusal
@@ -148,11 +148,16 @@ export function hostAndOriginProblem(host: string | undefined, origin: string | 
   return originProblem(origin, hostUrl, rules.publicOrigins)
 }
 
+export function hostAndOriginProblem(host: string | undefined, origin: string | undefined, rules: HostRules): string | null {
+  const hostUrl = host === undefined ? null : parseHostHeader(host)
+  return hostUrl === null ? MALFORMED_HOST : hostUrlProblem(hostUrl, origin, rules)
+}
+
 export function judge(facts: GateFacts, policy: GatePolicy): Verdict {
-  const refusal = hostAndOriginProblem(facts.host, facts.origin, { publicOrigins: policy.publicOrigins, anyHost: policy.publicOrigins.length === 0 })
+  const hostUrl = facts.host === undefined ? null : parseHostHeader(facts.host)
+  if (hostUrl === null) return { kind: 'forbidden', reason: MALFORMED_HOST }
+  const refusal = hostUrlProblem(hostUrl, facts.origin, { publicOrigins: policy.publicOrigins, anyHost: policy.publicOrigins.length === 0 })
   if (refusal !== null) return { kind: 'forbidden', reason: refusal }
-  const hostUrl = parseHostHeader(facts.host ?? '')
-  if (hostUrl === null) return { kind: 'forbidden', reason: 'the Host header is missing or malformed' }
 
   const secure = requestProto(facts, policy.trusted) === 'https'
   const cookieName = sessionCookieName(secure, hostUrl.port)

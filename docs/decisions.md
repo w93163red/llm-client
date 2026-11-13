@@ -2113,7 +2113,3 @@ A reviewer (opus, high) read `git diff origin/main...HEAD` as a LAN attacker and
 | S6 (Low) | Behind a same-machine proxy the TCP peer is loopback, so a signed-in client could pass the loopback-only check for adding a plugin from a folder. | A request with `Forwarded`, `X-Forwarded-*` or `X-Real-IP` is never taken for a local request. The shell's proxy sends none of them. |
 | S7 (Low) | Signing out or expiry did not close open event streams and terminal sockets. | The gate tracks the sockets of long-lived requests per session digest and destroys them when the session ends, also from a 30 s sweep for expiry. |
 | S8 (Low) | `X-Forwarded-Proto` used the first value, which a client can set when a proxy appends. | The last value counts. |
-
-### Not done
-
-See the report of the workstream. This section is completed when the work is ready.
