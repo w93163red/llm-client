@@ -5,11 +5,12 @@ description: Use after any change to Mishu's session event log, SSE stream or pe
 
 # Verify Mishu's server formally
 
-Tests check the cases someone wrote down. This check covers every order of steps inside a small model, and many random step sequences on the real code. It guards three promises:
+Tests check the cases someone wrote down. This check covers every order of steps inside a small model, and many random step sequences on the real code. It guards four promises:
 
 1. **SSE resume.** A browser that reconnects with its last event id, also after a server restart, gets every later event once and in order, never one from before its cursor, and gets `reset` when its cursor cannot be served. If this breaks, the chat shows duplicated, missing or foreign messages.
 2. **Crash recovery.** A crash or restart reopens every session with a prefix of its log. A damaged line inside the file is shown as one marker that keeps its seq, and every other event keeps its position; the session always opens. If this breaks, a session and its whole history vanish from the list, or a client's seq numbers shift.
 3. **Permission lifecycle.** Each request is resolved at most once, one prompt runs at a time, and no request stays open after its turn ends, for any reason; a request that arrives after Stop is answered cancelled at once, so Stop ends the turn without the user answering anything. If this breaks, an approval card hangs forever or Stop does not stop.
+4. **Sign-in gate.** With a password, a request is let through only when it carries a live session cookie and its Host and Origin fit; the only public routes are `GET /login`, `POST /login`, `GET /healthz`, `GET /api/auth/status` and `POST /api/auth/logout`; `X-Forwarded-Proto` and `X-Forwarded-For` from a peer that is not a trusted proxy change nothing. If this breaks, a stranger on the network, or a malicious page in the user's browser, can run agents as the user.
 
 ## Run
 
@@ -32,9 +33,12 @@ All files are in `scripts/verify/formal/server/`.
 | `PermissionLifecycle` | TLC on `PermissionLifecycle.tla`, agent may drop its requests once cancelled | `AnsweredAtMostOnce`, `OnePromptAtATime`, `StatusShowsPending`, `NoneLeftPending`, `StopEndsTurn` |
 | `PermissionCooperative` | agent always waits for its answers | the same five |
 | `resume.prop` | fast-check, real `createMishuServer`, `SessionStore`, `serveEvents` over HTTP, a browser stand-in | `GapFree`, `OneEpoch`, `Agrees`, `CaughtUp` |
+| `gate.prop` | fast-check on the real `judge` (`apps/server/src/auth/gate.ts`) against an oracle written without it: random method, path, Host, Origin, cookie name and value, peer, `X-Forwarded-*`, `Accept` and public URL set; then the real `createMishuServer` with a password over HTTP | `OnlyPublicRoutesAreOpen` (the verdict equals the oracle's), `ForwardedHeadersNeedATrustedPeer`, `ClientIsRightMostUntrustedHop`, `RealServerAgreesWithTheOracle` |
 | `survives.prop` | fast-check, real `SessionStore` on real files, crashes cut the file at a random byte, `corrupt` overwrites one line | `RestartKeepsPrefix` (a damaged line shows as `error`, seq stays `1..N`), the session is listed |
 
 The `--mutants` run copies a spec with one change (`mutate.ts`, which refuses unless the text occurs exactly once) and checks it against the one property that change should break. `torn-tail-kept` puts F1 back, `damaged-line-dropped` puts back the old behaviour of skipping a damaged line (every later record moves up), `damaged-line-uncounted` lets a marker appear without a corruption, and `late-request-stored` and `late-request-stored-and-kept` put F2 and F3 back; each must fail its property, which shows the checks can still see those five defects.
+
+`node .claude/skills/verify-mishu-formal-server/scripts/breaks-gate.ts` breaks 12 lines of the gate one at a time (skip the Host check, skip the Origin check, believe `X-Forwarded-Proto` from any peer, accept any cookie value, make every path under `/login` public, and so on) and expects `gate.prop` to go red for each. It needs a clean `git diff` of the files it touches.
 
 ## Known findings
 
@@ -75,6 +79,8 @@ Sync commit: `59c0583` (the models were rechecked against `recoverEvents`, `save
 | `plugins/acp-runtime/src/adapter.ts`: `lostReason`, the `requestPermission` handler | PermissionLifecycle `DeliverGone`, `DeliverPerm` |
 | `plugins/acp-runtime/src/status.ts`: `LIVE_TRANSITIONS`, `nextStatus` | PermissionLifecycle `status` |
 | `apps/web/src/conversation/reducer.ts`: `reset` | ServerEvents `Receive` |
+| `apps/server/src/auth/gate.ts`: `judge`, `publicRoute`, `clientAddress`, `safeTarget` | `gate.prop` |
+| `apps/server/src/auth/index.ts`: `AuthGate.handle`, `apps/server/src/server.ts`: the request and upgrade handlers that call it | `gate.prop` (`RealServerAgreesWithTheOracle`) |
 
 ## Bounds and assumptions
 
