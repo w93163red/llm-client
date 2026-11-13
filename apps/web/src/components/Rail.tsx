@@ -1,4 +1,4 @@
-import { MessageSquare, Monitor, Moon, Puzzle, Search, Settings, SquareTerminal, Sun } from 'lucide-react'
+import { LogOut, MessageSquare, Monitor, Moon, Puzzle, Search, Settings, SquareTerminal, Sun } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { cx } from '../lib/cx.ts'
 import type { ThemePreference } from '../state/theme.ts'
@@ -25,6 +25,7 @@ export function Rail({
   onOpenPlugins,
   terminalOpen,
   onToggleTerminal,
+  onSignOut,
 }: {
   theme: ThemePreference
   onCycleTheme: () => void
@@ -36,6 +37,7 @@ export function Rail({
   onOpenPlugins: () => void
   terminalOpen: boolean
   onToggleTerminal: () => void
+  onSignOut?: () => void
 }) {
   const ThemeIcon = THEME_ICONS[theme]
   return (
@@ -59,6 +61,7 @@ export function Rail({
         <ThemeIcon />
       </button>
       <RailButton icon={Settings} label="Settings" active={settingsOpen} testId="rail-settings" onClick={onOpenSettings} />
+      {onSignOut === undefined ? null : <RailButton icon={LogOut} label="Sign out" testId="rail-sign-out" onClick={onSignOut} />}
     </nav>
   )
 }

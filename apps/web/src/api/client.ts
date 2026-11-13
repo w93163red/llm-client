@@ -1,11 +1,14 @@
 import { AgentsResponse, ApiError, CommsMessagesResponse, CommsTeamsResponse, FolderListing, FolderPickResponse, ImageAttachment, SearchResponse, SessionsResponse, SessionView, SetConfigResponse, SlotResponse, TranscriptEvent } from '@mishu/protocol'
 import { createAppEvents } from './app-events.ts'
 import { ATTACHMENTS_PATH, attachmentUrl } from './attachment-url.ts'
+import { createHttpAuthApi } from './auth.ts'
+import type { AuthApi } from './auth.ts'
 import { createHttpPluginsApi } from './plugins.ts'
 import type { PluginsApi } from './plugins.ts'
 import { createHttpSkillReviewApi } from './skill-review.ts'
 import { createHttpTerminalApi } from './terminal.ts'
 import type { TerminalApi } from './terminal.ts'
+import { reportSessionEnded, sessionHasEnded } from '../state/session-guard.ts'
 import { parseJson } from './transport.ts'
 import type { SkillReviewApi } from './skill-review.ts'
 import type { AgentId, AgentInfo, ApiErrorCode, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, PermissionAnswerRequest, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
@@ -41,6 +44,7 @@ export interface Api {
   search(query: string, signal?: AbortSignal): Promise<SearchResponse>
   listFolders(path?: string, showHidden?: boolean): Promise<FolderListing>
   pickFolder(start?: string): Promise<NativeFolderChoice>
+  auth: AuthApi
   skillReview: SkillReviewApi
   terminals: TerminalApi
   plugins: PluginsApi
@@ -61,6 +65,7 @@ export class ApiRequestError extends Error {
   }
 }
 
+const LOGIN_CHECK_PATH = '/api/auth/status'
 const JSON_HEADERS = { 'content-type': 'application/json' }
 
 async function send(path: string, method: 'GET' | 'POST' | 'DELETE', body?: unknown, signal?: AbortSignal): Promise<unknown> {
@@ -75,6 +80,7 @@ async function read(path: string, method: string, response: Response): Promise<u
   const text = await response.text()
   if (!response.ok) {
     const failure = ApiError.safeParse(parseJson(text))
+    if (failure.success && failure.data.error.code === 'unauthorized' && path !== LOGIN_CHECK_PATH) reportSessionEnded()
     if (failure.success) throw new ApiRequestError(failure.data.error.message, response.status, failure.data.error.code, failure.data.error.dependents)
     throw new ApiRequestError(`${method} ${path} failed with ${String(response.status)}`, response.status, null)
   }
@@ -96,9 +102,20 @@ async function pickNativeFolder(start: string | undefined): Promise<NativeFolder
 
 const sessionPath = (id: string, tail: string) => `/api/sessions/${encodeURIComponent(id)}/${tail}`
 
+async function checkSession(): Promise<void> {
+  if (sessionHasEnded()) return
+  try {
+    const status = await send(LOGIN_CHECK_PATH, 'GET')
+    if (typeof status === 'object' && status !== null && 'required' in status && 'authenticated' in status && status.required === true && status.authenticated === false) reportSessionEnded()
+  } catch {
+    return
+  }
+}
+
 export function createHttpApi(): Api {
-  const events = createAppEvents(['plugins', 'skill-review'])
+  const events = createAppEvents(['plugins', 'skill-review'], undefined, () => { void checkSession() })
   return {
+    auth: createHttpAuthApi(send),
     listAgents: async () => AgentsResponse.parse(await send('/api/agents', 'GET')).agents,
     installAgent: async (id) => AgentsResponse.parse(await send(`/api/agents/${encodeURIComponent(id)}/install`, 'POST', {})).agents,
     listSessions: async () => SessionsResponse.parse(await send('/api/sessions', 'GET')).sessions,
@@ -132,7 +149,10 @@ export function createHttpApi(): Api {
       source.addEventListener('reset', () => { handlers.onReset() })
       source.addEventListener('synced', () => { handlers.onSynced() })
       source.addEventListener('error', () => {
-        if (source.readyState === EventSource.CLOSED) handlers.onProblem('The event stream closed.')
+        if (source.readyState === EventSource.CLOSED) {
+          handlers.onProblem('The event stream closed.')
+          void checkSession()
+        }
       })
       return () => { source.close() }
     },

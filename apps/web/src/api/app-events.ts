@@ -23,7 +23,7 @@ export const RECONNECT_MS = 1000
 
 const UNREACHABLE = 'Mishu could not reach the server. Showing the last data.'
 
-export function createAppEvents(topics: readonly string[], open: () => EventSource = () => new EventSource('/api/events')): AppEvents {
+export function createAppEvents(topics: readonly string[], open: () => EventSource = () => new EventSource('/api/events'), onClosed: () => void = () => undefined): AppEvents {
   const subscribers = new Set<Subscriber>()
   const latest = new Map<string, unknown>()
   let source: EventSource | null = null
@@ -47,6 +47,7 @@ export function createAppEvents(topics: readonly string[], open: () => EventSour
       // A failed connect (a 503 from the shell) closes an EventSource for good; the browser does not retry it.
       if (current.readyState !== current.CLOSED) return
       current.close()
+      onClosed()
       if (source === current) source = null
       if (subscribers.size > 0) timer = setTimeout(connect, RECONNECT_MS)
     })

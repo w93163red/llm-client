@@ -16,5 +16,8 @@ export function selectApi(): Api {
     restart: query.get('restart') === 'manual' ? 'manual' : 'shell',
     ...(query.get('startCrashes') === null ? {} : { startCrashes: Number(query.get('startCrashes')) }),
     ...(query.get('crashLoop') === '1' ? { crashLoop: { count: 3, windowSeconds: 300 } } : {}),
+  }, {
+    required: query.get('auth') === '1' || query.has('expire'),
+    ...(query.has('expire') ? { expireAfterMs: Number(query.get('expire')) } : {}),
   })
 }

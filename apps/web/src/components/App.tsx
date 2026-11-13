@@ -10,6 +10,8 @@ import { useRoute } from '../state/route.ts'
 import { useSessions } from '../state/useSessions.ts'
 import { useNow } from '../state/useNow.ts'
 import { useTheme } from '../state/theme.ts'
+import { useSessionEnded } from '../state/session-guard.ts'
+import { useAuth } from '../state/useAuth.ts'
 import { useComms } from '../state/useComms.ts'
 import { useConversation } from '../state/useConversation.ts'
 import { useDeleteSession } from '../state/useDeleteSession.ts'
@@ -22,6 +24,7 @@ import { MainHeader } from './MainHeader.tsx'
 import { NewSession } from './NewSession.tsx'
 import { PluginsPage } from './PluginsPage.tsx'
 import { Rail } from './Rail.tsx'
+import { SessionEnded } from './SessionEnded.tsx'
 import { SearchPalette } from './SearchPalette.tsx'
 import { SettingsDialog } from './settings/SettingsDialog.tsx'
 import { skillsPageId } from './settings/sections.ts'
@@ -37,6 +40,8 @@ const NO_ENTRIES: readonly SlotEntryView[] = []
 
 export function App({ api }: { api: Api }) {
   const [theme, cycleTheme] = useTheme()
+  const auth = useAuth(api)
+  const sessionEnded = useSessionEnded()
   const { sessions, loaded, error, refresh } = useSessions(api)
   const now = useNow(1000)
   const widgets = useSlot(api, 'sessions.widget', NO_ENTRIES)
@@ -143,7 +148,7 @@ export function App({ api }: { api: Api }) {
     <ApiProvider api={api}>
       <SkillsPageProvider page={skillsPageId(settingsSections)}>
         <div className={cx(styles['app'], !sidebarOpen && styles['noSidebar'], !(panelOpen && selected !== null && !pluginsOpen) && styles['noPanel'])}>
-          <Rail theme={theme} onCycleTheme={cycleTheme} settingsOpen={settings !== null} onOpenSettings={openSettings} searchOpen={searchOpen} onOpenSearch={() => { setSearchOpen(true) }} pluginsOpen={pluginsOpen} onOpenPlugins={openPlugins} terminalOpen={terminalOpen} onToggleTerminal={() => { setTerminalOpen(!terminalOpen) }} />
+          <Rail theme={theme} onCycleTheme={cycleTheme} settingsOpen={settings !== null} onOpenSettings={openSettings} searchOpen={searchOpen} onOpenSearch={() => { setSearchOpen(true) }} pluginsOpen={pluginsOpen} onOpenPlugins={openPlugins} terminalOpen={terminalOpen} onToggleTerminal={() => { setTerminalOpen(!terminalOpen) }} {...(auth.required ? { onSignOut: auth.signOut } : {})} />
           <Sidebar
             sessions={sessions}
             error={error}
@@ -209,6 +214,7 @@ export function App({ api }: { api: Api }) {
           {deletion.pending !== null && <DeleteSessionDialog session={deletion.pending} onConfirm={deletion.confirm} onCancel={deletion.cancel} />}
           {searchOpen && <SearchPalette api={api} onClose={() => { setSearchOpen(false) }} onPick={pickResult} />}
           {settings !== null && <SettingsDialog entries={settingsSections} route={settings} onClose={closeSettings} />}
+          {sessionEnded && <SessionEnded />}
         </div>
       </SkillsPageProvider>
     </ApiProvider>

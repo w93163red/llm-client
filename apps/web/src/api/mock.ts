@@ -2,6 +2,7 @@ import { AgentInfo, ImageAttachment, Session, SessionId, TranscriptEvent } from 
 import { MARK_CLOSE, MARK_OPEN, MAX_HITS_PER_GROUP } from '@mishu/protocol'
 import type { AgentId, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, LiveStatus, PermissionAnswerRequest, SearchGroup, SearchHit, SessionView, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
 import { attachmentUrl } from './attachment-url.ts'
+import { reportSessionEnded } from '../state/session-guard.ts'
 import { ApiRequestError } from './client.ts'
 import type { Api, EventStreamHandlers } from './client.ts'
 import { MOCK_DELEGATIONS, MOCK_MESSAGES, seedScenario } from './mock-scenario.ts'
@@ -64,7 +65,13 @@ export const realClock: MockClock = {
   later: (ms, task) => void setTimeout(task, ms),
 }
 
-export function createMockApi(clock: MockClock = realClock, plugins: MockPluginsOptions = {}): Api {
+export interface MockAuthOptions {
+  readonly required?: boolean
+  readonly expireAfterMs?: number
+}
+
+export function createMockApi(clock: MockClock = realClock, plugins: MockPluginsOptions = {}, auth: MockAuthOptions = {}): Api {
+  if (auth.expireAfterMs !== undefined) clock.later(auth.expireAfterMs, reportSessionEnded)
   const sessions = new Map<string, MockSession>()
   const images = new Map<string, { ref: ImageAttachment; url: string }>()
   let nextId = 1
@@ -323,6 +330,10 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
     search: (query) => Promise.resolve({ indexing: false, groups: search(query) }),
     ...createMockFolders(),
     pickFolder: () => Promise.resolve({ kind: 'unavailable' }),
+    auth: {
+      status: () => Promise.resolve({ required: auth.required === true, authenticated: true }),
+      logout: () => Promise.resolve(),
+    },
     skillReview: createMockSkillReview(clock.now()),
     terminals: createMockTerminals(),
     plugins: createMockPlugins(plugins),

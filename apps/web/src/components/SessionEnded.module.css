@@ -1,0 +1,7 @@
+.mask { position: fixed; inset: 0; z-index: 90; background: var(--bg-mask); display: flex; justify-content: center; align-items: flex-start; padding: 18vh 24px 24px; }
+.dialog { width: min(420px, 100%); padding: 20px; border-radius: var(--r-xl); background: var(--bg-layer-2); box-shadow: var(--elev-prominent); display: flex; flex-direction: column; gap: 10px; }
+.title { margin: 0; font-size: 16px; line-height: 22px; font-weight: 600; color: var(--label-primary); }
+.body { margin: 0; font-size: 13px; line-height: 19px; color: var(--label-secondary); }
+.actions { display: flex; justify-content: flex-end; margin-top: 6px; }
+.signin { display: inline-flex; align-items: center; height: 32px; padding: 0 14px; border-radius: var(--r-md); font-size: 13px; font-weight: 500; background: var(--ink); color: var(--label-on-ink); text-decoration: none; }
+.signin:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
