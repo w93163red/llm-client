@@ -110,7 +110,8 @@ export class ShellStandIn {
       res.end('Starting Mishu...')
       return
     }
-    const upstream = request({ host: '127.0.0.1', port: this.#current.port, method: req.method, path: req.url, headers: { ...req.headers, host: `127.0.0.1:${String(this.#current.port)}` } }, (answer) => {
+    const kept = Object.fromEntries(Object.entries(req.headers).filter(([name]) => name !== 'origin'))
+    const upstream = request({ host: '127.0.0.1', port: this.#current.port, method: req.method, path: req.url, headers: { ...kept, host: `127.0.0.1:${String(this.#current.port)}` } }, (answer) => {
       res.writeHead(answer.statusCode ?? 502, answer.headers)
       answer.pipe(res)
       res.on('close', () => { answer.destroy() })
