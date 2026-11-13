@@ -1,0 +1,144 @@
+# Running Mishu headless
+
+Mishu can run as a server only, with no desktop window, on a machine such as a Linux box. People reach it from a browser over HTTP. This page covers install, configuration, the password, a reverse proxy with TLS, and upgrades.
+
+The server is the same program the desktop app starts. Everything below is the `mishu-server` command (or `node apps/server/src/main.ts` in a checkout).
+
+## What it protects
+
+Anyone who can use Mishu can start an agent, and an agent runs code as the user that runs the server. So a server that listens beyond this machine needs a password, and it will not start without one.
+
+| Bind | Password | Result |
+|---|---|---|
+| `127.0.0.1` (default) | none | Works as the desktop app does. No sign-in. |
+| `127.0.0.1` | set | Sign-in is required. Use this behind a reverse proxy on the same machine. |
+| `0.0.0.0` or any other address | set | Sign-in is required. |
+| `0.0.0.0` or any other address | none | The server refuses to start (exit code 2). |
+| any | `MISHU_AUTH=none` | No sign-in, with a warning on every start. Only for a setup where something in front of Mishu already signs people in. The folder list, plugin manager and terminals stay closed to requests that do not come from this machine. |
+
+With a password, every route needs a session, including the web app files and the event streams. Only these are public: `GET /login`, `POST /login`, `GET /healthz`, `GET /api/auth/status` and `POST /api/auth/logout`.
+
+## Install
+
+Debian and Ubuntu: install the `.deb` package (see "Install from the Debian package" below). macOS: see "Run from Mishu.app". From a checkout:
+
+```bash
+npm ci
+npm -w apps/web run build
+MISHU_WEB_DIR=apps/web/dist MISHU_HOST=0.0.0.0 MISHU_HASHED_PASSWORD='...' node apps/server/src/main.ts
+```
+
+Node 24 or newer is needed. The agents you want to use (Claude Code, Codex, OpenCode) must be installed and logged in for the user that runs the server.
+
+## Set the password
+
+Make a hash. The password is read from the terminal without echo, or from stdin:
+
+```bash
+mishu-server hash-password
+printf '%s\n' "$PASSWORD" | mishu-server hash-password
+```
+
+It prints one line that starts with `scrypt:`. Put it in `MISHU_HASHED_PASSWORD`. The hash holds a random salt and costs about 100 ms and 32 MB per check. The password needs at least 8 characters. `MISHU_PASSWORD=<plain text>` also works and is hashed in memory at start, but it leaves the password in your environment file; prefer the hash. Setting both is an error.
+
+To change the password, make a new hash and restart. Every session ends on restart.
+
+## Configuration
+
+Flags win over environment variables.
+
+| Flag | Variable | Meaning |
+|---|---|---|
+| `--host` | `MISHU_HOST` | Address to listen on. Default `127.0.0.1`. |
+| `--port` | `MISHU_PORT` | Port. Default `4317`. |
+| `--data-dir` | `MISHU_DATA_DIR` | Where Mishu keeps sessions and settings. Default `~/.mishu`. |
+| `--web-dir` | `MISHU_WEB_DIR` | The built web app. Without it only the API is served. |
+| `--safe-mode` | `MISHU_SAFE_MODE=1` | Run only the core plugins. |
+| | `MISHU_HASHED_PASSWORD` | The hash from `hash-password`. |
+| | `MISHU_PASSWORD` | A plain password, hashed in memory. |
+| | `MISHU_AUTH` | `password` or `none`. Default: `password` when a password is set. |
+| | `MISHU_PUBLIC_URL` | The URL people type, for example `https://mishu.example.com`. Comma separated for more than one. |
+| | `MISHU_TRUSTED_PROXIES` | Addresses or CIDR ranges of reverse proxies, for example `127.0.0.1`. |
+| | `MISHU_TERMINALS` | `0` switches the terminal panel off. |
+| | `MISHU_LOGIN_ENV` | `1` runs the user's login shell once to get its `PATH` and variables for the agents. |
+
+### Sign-in details
+
+- A session lasts 7 days and lives in memory, so a restart signs everyone out. The cookie is `HttpOnly` and `SameSite=Strict`, and `Secure` (named `__Host-mishu_session`) when the request came over https.
+- Five wrong passwords in 15 minutes from one client address block that client for the rest of the window. 100 wrong passwords from all clients block everyone for the rest of the window, so a sprayed guess cannot run unbounded; an existing session keeps working.
+- Host and Origin: with `MISHU_PUBLIC_URL` set, the `Host` header must be one of those names (or a loopback name) and a browser `Origin` must be one of those URLs. Without it, a browser `Origin` must match the `Host` header. A mismatch is a 403. This stops cross-site requests and DNS rebinding.
+- `X-Forwarded-Proto` and `X-Forwarded-For` are believed only from an address in `MISHU_TRUSTED_PROXIES`. From anyone else they are ignored. If you serve https and do not list your proxy, the cookie is not marked `Secure`, and the server warns you at start.
+
+### What a signed-in browser may do
+
+A signed-in browser can use everything the desktop app offers, with one exception.
+
+- **Folder list.** Allowed. Choosing a working folder from a remote browser needs it, and it shows folder names only. The signed-in user can already run commands in any folder through an agent.
+- **Plugin manager.** Listing, enabling, disabling, retrying, uninstalling and safe mode are allowed. Adding a plugin from a folder path is not: it loads code into the server process, so it needs a request that comes from this machine (use SSH).
+- **Terminals.** Allowed for a signed-in browser, and closed on a server with no password. `MISHU_TERMINALS=0` closes them.
+- **Agent comms.** The agents talk to Mishu through their own listener on `127.0.0.1` with a token per session. It is never served on the public port.
+
+## Reverse proxy with TLS
+
+Mishu speaks plain HTTP. Terminate TLS in a proxy on the same machine, keep Mishu on `127.0.0.1`, and tell Mishu about the proxy:
+
+```bash
+MISHU_HOST=127.0.0.1
+MISHU_PUBLIC_URL=https://mishu.example.com
+MISHU_TRUSTED_PROXIES=127.0.0.1
+```
+
+Caddy (certificates are automatic):
+
+```
+mishu.example.com {
+    reverse_proxy 127.0.0.1:4317
+}
+```
+
+Caddy passes `Host` and sets `X-Forwarded-Proto` and `X-Forwarded-For` itself.
+
+nginx:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name mishu.example.com;
+    ssl_certificate     /etc/letsencrypt/live/mishu.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/mishu.example.com/privkey.pem;
+
+    location / {
+        proxy_pass http://127.0.0.1:4317;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+    }
+}
+map $http_upgrade $connection_upgrade { default upgrade; '' close; }
+```
+
+`proxy_buffering off` keeps the event streams live, and the `Upgrade` lines carry the terminal WebSocket. Without `proxy_set_header Host $host` nginx sends `Host: 127.0.0.1:4317`, and Mishu answers 403 with the reason in the body.
+
+## Upgrade
+
+Install the new package (or pull and rebuild a checkout) and restart the service. Sessions and settings live in the data dir and survive. Everyone has to sign in again. If a plugin stops the server from starting, start it once with `--safe-mode`.
+
+## Install from the Debian package
+
+The package comes from the `linux-deb` workstream. The section for the package and its systemd unit is filled in once that work is on the main branch.
+
+## Run from Mishu.app
+
+The installed app bundle holds its own Node and the server. `Contents/Resources/bin/mishu-server` starts the server alone, without the window:
+
+```bash
+MISHU_HASHED_PASSWORD='scrypt:...' MISHU_HOST=0.0.0.0 \
+  /Applications/Mishu.app/Contents/Resources/bin/mishu-server
+```
+
+It sets `MISHU_WEB_DIR` to the bundled web app and passes everything else through, so the flags and variables above all work. The server and the window do not share a data dir lock, so do not run both on the same `MISHU_DATA_DIR`: use `--data-dir` for the headless one. To start it at login, make a launchd agent that runs this command.

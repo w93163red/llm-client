@@ -1,11 +1,13 @@
+import { spawnSync } from 'node:child_process'
 import { chmod, mkdir, mkdtemp, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { bundleEntry } from '../scripts/package/bundle.ts'
 import { findMachO, makeHelpersExecutable } from '../scripts/package/macho.ts'
 import { nativeReport, productionClosure } from '../scripts/package/natives.ts'
 import { ChecksumError, NODE_SHA256, nodeTarball, verifyChecksum } from '../scripts/package/node-runtime.ts'
-import { infoPlist, parseArch, shellJson } from '../scripts/package/package.ts'
+import { infoPlist, parseArch, serverLauncher, shellJson } from '../scripts/package/package.ts'
 import { notarizationRequest, notarizeCommands, signPlan } from '../scripts/package/sign.ts'
 
 let dir = ''
@@ -164,5 +166,39 @@ describe('native packages', () => {
     await writeFile(join(dir, 'apps', 'server', 'package.json'), JSON.stringify({ name: '@mishu/server', dependencies: { zod: '1' } }))
     await pkg('zod', {})
     expect(await nativeReport(productionClosure(dir, join(dir, 'apps', 'server')))).toEqual({ externals: [], installRoots: [] })
+  })
+})
+
+const SCRATCH = join(import.meta.dirname, '..', '.scratch')
+
+describe('the headless launcher in the app bundle', () => {
+  let bundle = ''
+  beforeAll(async () => {
+    await mkdir(SCRATCH, { recursive: true })
+    bundle = await mkdtemp(join(SCRATCH, 'launcher-'))
+    await mkdir(join(bundle, 'bin'), { recursive: true })
+    await mkdir(join(bundle, 'runtime', 'node', 'bin'), { recursive: true })
+    await mkdir(join(bundle, 'server'), { recursive: true })
+    await writeFile(join(bundle, 'bin', 'mishu-server'), serverLauncher(), { mode: 0o755 })
+    await symlink(process.execPath, join(bundle, 'runtime', 'node', 'bin', 'node'))
+    await bundleEntry(join(import.meta.dirname, '..', 'apps', 'server', 'src', 'main.ts'), join(bundle, 'server', 'main.mjs'))
+  })
+  afterAll(async () => {
+    await rm(bundle, { recursive: true, force: true })
+  })
+
+  it('runs the bundled server with the bundled Node, passing the arguments on', () => {
+    const run = spawnSync(join(bundle, 'bin', 'mishu-server'), ['hash-password'], { input: 'a long enough password\n', encoding: 'utf8', env: { PATH: '/usr/bin:/bin' } })
+    expect(run.status).toBe(0)
+    expect(run.stdout).toMatch(/^scrypt:32768:8:1:/)
+  })
+
+  it('points the web app at the bundled folder unless the caller chose one', async () => {
+    await writeFile(join(bundle, 'server', 'main.mjs'), 'console.log(process.env.MISHU_WEB_DIR, process.argv.slice(2).join(" "))')
+    const launcher = join(bundle, 'bin', 'mishu-server')
+    const own = spawnSync(launcher, ['--port', '1'], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin' } })
+    expect(own.stdout.trim()).toBe(`${bundle}/web --port 1`)
+    const chosen = spawnSync(launcher, [], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', MISHU_WEB_DIR: '/srv/web' } })
+    expect(chosen.stdout.trim()).toBe('/srv/web')
   })
 })

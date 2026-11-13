@@ -53,6 +53,15 @@ export function shellJson(): string {
   })
 }
 
+export function serverLauncher(): string {
+  return `#!/bin/sh
+here=$(cd "$(dirname "$0")/.." && pwd)
+MISHU_WEB_DIR=\${MISHU_WEB_DIR:-$here/web}
+export MISHU_WEB_DIR
+exec "$here/runtime/node/bin/node" "$here/server/main.mjs" "$@"
+`
+}
+
 async function buildServer(stageResources: string, arch: Arch, cacheDir: string): Promise<void> {
   const closure = productionClosure(REPO, join(REPO, 'apps', 'server'))
   const { externals, installRoots } = await nativeReport(closure)
@@ -125,6 +134,8 @@ export async function packageMishu(arch: Arch, outDir: string, env: NodeJS.Proce
   await cp(join(REPO, 'apps', 'shell', 'assets', 'Mishu.icns'), join(resources, 'Mishu.icns'))
   await writeFile(join(app, 'Contents', 'Info.plist'), infoPlist(version))
   await writeFile(join(resources, 'shell.json'), shellJson())
+  await mkdir(join(resources, 'bin'), { recursive: true })
+  await writeFile(join(resources, 'bin', 'mishu-server'), serverLauncher(), { mode: 0o755 })
 
   await makeHelpersExecutable(await findMachO(app))
   const entitlements = join(dirname(fileURLToPath(import.meta.url)), 'entitlements.plist')
