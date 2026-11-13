@@ -2,6 +2,7 @@ package main
 
 import (
 	_ "embed"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -12,6 +13,11 @@ const linuxApplicationID = "app.mishu.shell"
 
 //go:embed assets/linux/mishu-256.png
 var linuxAppIcon []byte
+
+var quitWatchdogDelay = 3 * time.Second
+
+// A GTK dialog runs a nested main loop, so Quit cannot finish while the quit question is open. A termination signal must not wait for a person to answer it.
+func armQuitWatchdog(exit func()) { time.AfterFunc(quitWatchdogDelay, exit) }
 
 func platformOptions(options *application.Options) {
 	options.Icon = linuxAppIcon

@@ -52,7 +52,7 @@ func verifyHooksOn(env func(string) string) bool { return env(verifyHooksEnv) ==
 
 // Verify scripts use these signals in place of mouse and keyboard input, which need an Accessibility grant.
 func watchVerifySignals(quit, closeWindow, poke func()) {
-	routes := map[os.Signal]func(){syscall.SIGUSR1: quit, syscall.SIGUSR2: closeWindow}
+	routes := map[os.Signal]func(){verifyQuitSignal: quit, syscall.SIGUSR2: closeWindow}
 	if poke != nil {
 		routes[syscall.SIGWINCH] = poke
 	}

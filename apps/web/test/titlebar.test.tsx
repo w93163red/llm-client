@@ -48,7 +48,7 @@ describe('installTitlebar', () => {
     expect(post).not.toHaveBeenCalled()
   })
 
-  it('on Linux marks the page as a Linux shell and wires no drag, no double click and no full-screen padding', () => {
+  it('on Linux marks the page as a Linux shell and wires no drag, no double click and no full-screen padding, and still tells the shell it can take scripts', () => {
     enterShell(LINUX_AGENT)
     const bar = region('--wails-draggable: drag')
     fireEvent.mouseDown(bar, { button: 0, detail: 1, buttons: 1 })
@@ -58,7 +58,7 @@ describe('installTitlebar', () => {
 
     expect(document.documentElement.dataset['shell']).toBe('linux')
     expect(document.documentElement.dataset['fullscreen']).toBeUndefined()
-    expect(post).not.toHaveBeenCalled()
+    expect(post.mock.calls).toEqual([['wails:runtime:ready']])
     dispose()
     expect(document.documentElement.dataset['shell']).toBeUndefined()
   })

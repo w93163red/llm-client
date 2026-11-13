@@ -1,6 +1,6 @@
 ---
 name: verify-mishu-package
-description: Use to prove the packaged Mishu.app and its DMG work on a Mac that has no repo, no Node, no npm and no claude or codex on PATH. Builds the DMG with `npm run package`, mounts it, copies the app to a scratch folder, launches it through LaunchServices with a scratch HOME, and proves the bundled server and web UI answer, data lands in the scratch Application Support, a fake ACP agent completes a turn, the app survives a move, signing verifies (and Gatekeeper rejects ad hoc as expected), no file in the bundle names the checkout, and the terminal works inside the app (the pty files are executable and signed, a login shell starts and echoes a marker, its child dies with the session), the user's login-shell PATH reaches an agent's tool, and the first-use codex-acp install works against the real npm registry (the adapter answers initialize; a login is out of scope). Reach for it after any change under scripts/package, apps/shell config or build code, the server's agent install code (plugins/acp-runtime installer.ts, agents.ts), apps/server/src/login-env.ts, plugins/terminal, or when someone asks whether a DMG is shippable.
+description: Use to prove the packaged Mishu.app and its DMG work on a Mac that has no repo, no Node, no npm and no claude or codex on PATH. Builds the DMG with `npm run package`, mounts it, copies the app to a scratch folder, launches it through LaunchServices with a scratch HOME, and proves the bundled server and web UI answer, data lands in the scratch Application Support, a fake ACP agent completes a turn, the app survives a move, signing verifies (and Gatekeeper rejects ad hoc as expected), no file in the bundle names the checkout, and the terminal works inside the app (the pty files are executable and signed, a login shell starts and echoes a marker, its child dies with the session), the user's login-shell PATH reaches an agent's tool, and the first-use codex-acp install works against the real npm registry (the adapter answers initialize; a login is out of scope). Reach for it after any change under scripts/package, apps/shell config or build code, the server's agent install code (plugins/acp-runtime installer.ts, agents.ts), apps/server/src/login-env.ts, plugins/terminal, or when someone asks whether a DMG is shippable. The Debian package (`npm run package -- --target deb`) has its own part below: it installs the .deb in clean debian:bookworm and ubuntu:24.04 containers with `apt`, runs Mishu under Xvfb, and proves the install, the front door, a fake-agent turn, the window and its screenshots in light and dark, the folder chooser, the quit dialog, closing the window, a killed shell, the first-use adapter installs, and `apt purge`.
 ---
 
 # Verify the Mishu package
@@ -68,3 +68,41 @@ $S/cleanup.sh
 ```
 
 SIGTERMs the recorded shell pid only while it is still this copy's binary, SIGKILLs a leftover server group by recorded pid, detaches the DMG mount if one is left, removes the scratch folder (and with it the scratch HOME and any downloaded adapter), and keeps the evidence. Nothing is killed by name.
+
+## Debian package (Linux)
+
+`npm run package -- --target deb --arch arm64|x64` writes `dist/mishu_<version>_<arm64|amd64>.deb`. The target defaults to the host's native one, so on a Mac the old command still writes the DMG. The shell is built with cgo in a `debian:bookworm` container (`scripts/package/linux/Dockerfile`, image `mishu-linux-deb-builder:<arch>`), the Node runtime and the server's native packages are the linux ones (`--os=linux --cpu=<arch> --libc=glibc`), and `dpkg-shlibdeps` writes the `Depends` line from the binaries it links. Go and the Xcode tools are not needed for it; Docker is.
+
+The package is never installed on the host. Each distro gets a clean image (`scripts/linux/Dockerfile`): one `apt-get install` of the .deb with nothing else installed, then the test tools (Xvfb, openbox, xdotool, wmctrl, ImageMagick). The drive script runs as root in the container and starts Mishu as the user `tester`, with the `HOME`, `XDG_*`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `ZDOTDIR` that `scripts/verify/isolation.ts` defines for `/scratch/run`, so nothing reaches a real home folder. No Claude or Codex login exists in the containers and no real agent runs (except the opt-in adapter install below, which only downloads packages).
+
+```bash
+D=.claude/skills/verify-mishu-package/scripts/linux
+$D/deb.sh all                                        # build for the host arch, then both distros, evidence, cleanup
+ARCH=x64 $D/deb.sh all                               # amd64 through emulation on Apple silicon (slow, see the timings)
+SKIP_BUILD=1 DISTROS=debian:bookworm $D/deb.sh all   # reuse dist/*.deb, one distro
+SCENARIOS="install window" $D/deb.sh all             # a subset: install window quit-dialog dark close orphan adapter purge
+MISHU_PACKAGE_REAL_INSTALL=1 $D/deb.sh all           # also install the claude and codex adapters from the real npm registry
+$D/deb.sh break datadir|deps|purge-leftover          # one check with a deliberate fault; it must go red
+$D/deb.sh cleanup                                    # remove the test containers (mishu-linux-deb-run-*) and images
+```
+
+Exit 0 means every check passed. Scenarios:
+
+| scenario | proves |
+|---|---|
+| `install` | dpkg says installed and the architecture matches; `libwebkit2gtk-4.1-0` came in through `Depends`; `ldd` finds nothing missing for the shell, node and `pty.node`; `/usr/bin/mishu` links to `/opt/mishu/mishu`; the desktop entry passes `desktop-file-validate`; every icon size exists; `/opt/mishu` is not writable by a user; the bundled node is v24.22.3; node-pty runs a command on a pseudo terminal |
+| `window` | Xvfb plus openbox: the shell is `/opt/mishu/mishu`, the server is the bundled node on the bundled `main.mjs`; 403 without the cookie, 302 plus an HttpOnly cookie, 200 with it; `/api/agents`, the web app and a script load; the login-shell environment line is in `server.log`; data is in `$XDG_DATA_HOME/app.mishu.shell` and nothing at `~/.mishu`; the skill folders are in the scratch folder; a fake-agent session answers `pong` and a terminal is a child of the server; a window titled Mishu with a native title bar (non-zero `_NET_FRAME_EXTENTS`), `WM_CLASS` `app.mishu.shell` and an icon; the page reports `data-shell=linux`; a light screenshot; the folder chooser opens as a window titled "Choose a folder" and Escape answers `path: null`; a second `mishu` exits 3; SIGTERM leaves nothing |
+| `quit-dialog` | with a session running, a quit request opens the window "Quit Mishu?", the shell and the session stay; SIGTERM still ends the shell with the dialog open (the 3 s watchdog) |
+| `dark` | with `gtk-application-prefer-dark-theme=1` the web app paints dark |
+| `close` | closing the window through the window manager (`wmctrl -c`) quits the app, the server and the lock go too |
+| `orphan` | SIGKILL of the shell: the server notices and exits |
+| `adapter` | opt-in. Both adapters install through the front door from the real npm registry, hold a Linux ELF for this architecture, bring no Mach-O, and answer `initialize` |
+| `purge` | `/opt/mishu` holds exactly the files `dpkg -L` lists (the app wrote nothing there); `apt purge` removes every listed path and `/opt/mishu`; the user's data stays |
+
+The screenshots are `window-light.png`, `window-dark.png`, `folder-chooser.png` and `quit-dialog.png` in the evidence folder. Read them: the checks prove the app is on screen (a sidebar strip that differs from the page strip) and its brightness, not that the layout is right.
+
+Under `ARCH=x64` on an Apple silicon Mac the containers run through Docker's emulation. `docs/decisions.md` (Linux-deb workstream) records which scenarios ran and how long they took.
+
+Evidence goes to `<main checkout>/.work/verify-evidence/package/<timestamp>-deb-<arch>/<distro>/`: `drive.log`, `image-build.log` (the apt output of the install), `apt-new-packages.txt`, `dpkg-status.txt`, `depends.txt`, `dpkg-L-before.txt`, `purge.log`, `purge-left.txt`, the logs, the screenshots, `SUMMARY.md`, `timings.txt` and `checksums.txt`. Secrets in the logs are redacted.
+
+Not verified here: a real GNOME or KDE session (Wayland, a client-side title bar, the portal's folder chooser theme), a GPU, a tray, a real `.desktop` launch from a menu, and a real Claude or Codex turn.

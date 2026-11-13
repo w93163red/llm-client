@@ -1,6 +1,6 @@
 ---
 name: verify-mishu-shell
-description: Use to prove the Mishu macOS shell (apps/shell, Go + Wails v3) works. Launches the built Mishu.app binary headless or as the real app, checks the process, ports and flock, then drives the front door (no cookie refused, cookie URL gives 302 plus HttpOnly cookie), SSE flushing, the single-instance lock, kill -9 of Node (restart on a new port), quit and shell-killed cleanup, the real window, the tray item, the quit confirmation and hide on close. Reach for it after any change under apps/shell, apps/server/src/main.ts startup code, or the build:shell script.
+description: Use to prove the Mishu macOS shell (apps/shell, Go + Wails v3) works (the Linux build of the same shell is driven in containers by the Debian part of verify-mishu-package). Launches the built Mishu.app binary headless or as the real app, checks the process, ports and flock, then drives the front door (no cookie refused, cookie URL gives 302 plus HttpOnly cookie), SSE flushing, the single-instance lock, kill -9 of Node (restart on a new port), quit and shell-killed cleanup, the real window, the tray item, the quit confirmation and hide on close. Reach for it after any change under apps/shell, apps/server/src/main.ts startup code, or the build:shell script.
 ---
 
 # Verify the Mishu shell
@@ -12,6 +12,10 @@ Prerequisites: macOS, `go`, `node` 24 or newer, `npm`, `curl`, `jq`, `lsof`, `pe
 ```bash
 S=.claude/skills/verify-mishu-shell/scripts
 ```
+
+## Linux
+
+The shell also builds for Linux (GTK 3 and WebKitGTK 4.1, `-tags gtk3`). Everything below is macOS. The Linux scenarios (window, close, quit dialog, folder chooser, single instance, killed shell) run in `verify-mishu-package`'s Debian part. The Go tests run in a container: `docker run --rm --init -v "$PWD":/src:ro -w /src/apps/shell mishu-linux-deb-builder:arm64 go test -tags gtk3 ./...` (`--init` so orphaned grandchildren are reaped). On Linux the verify hooks quit on SIGHUP, not SIGUSR1, which WebKit owns.
 
 ## Isolation
 

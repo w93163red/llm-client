@@ -67,6 +67,10 @@ func runWindow(f *front, signals <-chan os.Signal) error {
 	go func() {
 		<-signals
 		gate.Force()
+		armQuitWatchdog(func() {
+			f.shutdown()
+			os.Exit(0)
+		})
 	}()
 	var poke func()
 	if verify {
