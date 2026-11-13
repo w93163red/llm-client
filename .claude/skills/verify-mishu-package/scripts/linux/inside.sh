@@ -7,6 +7,8 @@ set -uo pipefail
 : "${EVID:?}" "${HOME:?}" "${XDG_DATA_HOME:?}"
 SCENARIOS=${SCENARIOS:-"install window quit-dialog dark close orphan purge"}
 DATA=$XDG_DATA_HOME/app.mishu.shell
+RUN_DATA=$DATA
+[ "${BREAK:-}" = datadir ] && RUN_DATA=$(dirname "$HOME")/elsewhere
 SCRATCH=$(dirname "$HOME")
 FAKE_AGENT=/work/fake-agent.mjs
 DISPLAY_NUM=:99
@@ -38,7 +40,10 @@ wait_until() {
   return 1
 }
 
-state() { jq -r ".$1" "$DATA/shell-state.json" 2>/dev/null; }
+# Under emulation (Rosetta or qemu) /proc/<pid>/exe is the emulator and the program is the first argument.
+cmdline_of() { tr '\0' ' ' <"/proc/$1/cmdline" | sed -E 's#^/run/rosetta/rosetta ##; s#^[^ ]*/qemu-[^ /]* ##'; }
+
+state() { jq -r ".$1" "$RUN_DATA/shell-state.json" 2>/dev/null; }
 alive() { kill -0 "$1" 2>/dev/null; }
 gone() { ! alive "$1"; }
 base() { echo "http://127.0.0.1:$(state proxyPort)"; }
@@ -53,7 +58,7 @@ APP_ENV=(
   MISHU_DEV_FAKE_AGENT=1 "MISHU_FAKE_AGENT_ENTRY=$FAKE_AGENT" MISHU_VERIFY_HOOKS=1 MISHU_EXTRA_PATH_DIRS=/nonexistent
 )
 
-mkdir -p "$HOME" "$EVID"
+mkdir -p "$HOME" "$EVID" "$CODEX_HOME" "$CLAUDE_CONFIG_DIR"
 chown -R tester:tester "$SCRATCH"
 
 start_display() {
@@ -78,9 +83,9 @@ set_theme() {
 launch() {
   local tag=$1
   shift
-  rm -f "$DATA/shell-state.json" "$DATA/shell.log"
+  rm -f "$RUN_DATA/shell-state.json" "$RUN_DATA/shell.log"
   tester "$@" mishu >"$EVID/app-$tag.stdout" 2>"$EVID/app-$tag.stderr" &
-  ready() { [ -s "$DATA/shell-state.json" ] && [ "$(state serverPort)" != 0 ] && [ "$(state serverPort)" != null ]; }
+  ready() { [ -s "$RUN_DATA/shell-state.json" ] && [ "$(state serverPort)" != 0 ] && [ "$(state serverPort)" != null ]; }
   if ! wait_until 40 ready; then
     echo "mishu did not report a ready server within 40 s" >&2
     tail -20 "$EVID/app-$tag.stderr" >&2
@@ -146,10 +151,19 @@ serve_checks() {
   b=$(base)
   spid=$SERVER_PID
   # Root in a container has no CAP_SYS_PTRACE, so only the process's own user can read /proc/<pid>/exe.
-  runuser -u tester -- readlink "/proc/$PID/exe" >"$EVID/shell-exe.txt" 2>&1
+  local exe first
+  exe=$(runuser -u tester -- readlink "/proc/$PID/exe" 2>/dev/null)
+  case "$exe" in
+    */rosetta*|*/qemu-*)
+      first=$(cmdline_of "$PID" | cut -d' ' -f1)
+      exe=$(readlink -f "$(PATH=/usr/bin:/bin command -v "$first")")
+      ;;
+  esac
+  echo "$exe" >"$EVID/shell-exe.txt"
+  cmdline_of "$PID" >"$EVID/shell-cmdline.txt"
+  cmdline_of "$spid" >"$EVID/server-cmdline.txt"
   check "serve: the shell process is /opt/mishu/mishu" grep -qx /opt/mishu/mishu "$EVID/shell-exe.txt"
-  check "serve: the server is the bundled node running the bundled main.mjs" \
-    bash -c "[ \"\$(tr '\\0' ' ' </proc/$spid/cmdline)\" = '/opt/mishu/resources/runtime/node/bin/node /opt/mishu/resources/server/main.mjs ' ]"
+  check "serve: the server is the bundled node running the bundled main.mjs" grep -qx '/opt/mishu/resources/runtime/node/bin/node /opt/mishu/resources/server/main.mjs ' "$EVID/server-cmdline.txt"
   check "serve: a request without the cookie is refused (403)" test "$(curl -s -o /dev/null -w '%{http_code}' "$b/api/agents")" = 403
   curl -s -D "$EVID/enter.headers" -o /dev/null "$(state launchUrl)"
   check "serve: the launch URL answers 302 and sets an HttpOnly cookie" bash -c "grep -q '^HTTP/1.1 302' '$EVID/enter.headers' && grep -qi '^set-cookie:.*HttpOnly' '$EVID/enter.headers'"
@@ -161,8 +175,8 @@ serve_checks() {
   local asset
   asset=$(grep -o '/assets/[^"]*\.js' "$EVID/root.html" | head -1)
   check "serve: the script $asset loads from the install folder" bash -c "curl -fs -b '$EVID/cookies.txt' -o /dev/null '$b$asset'"
-  check "serve: the server reads the web app from /opt/mishu/resources/web" grep -qF 'web app from /opt/mishu/resources/web' "$DATA/server.log"
-  check "serve: the login shell environment was read (server.log has its line)" grep -Eq '^login shell environment: /[^ ]+ in [0-9]+ ms' "$DATA/server.log"
+  check "serve: the server reads the web app from /opt/mishu/resources/web" grep -qF 'web app from /opt/mishu/resources/web' "$RUN_DATA/server.log"
+  check "serve: the login shell environment was read (server.log has its line)" grep -Eq '^login shell environment: /[^ ]+ in [0-9]+ ms' "$RUN_DATA/server.log"
 }
 
 data_checks() {
@@ -206,7 +220,7 @@ window_scenario() {
   echo "== window, light"
   set_theme light
   start_display
-  [ "${BREAK:-}" = datadir ] && APP_ENV+=("MISHU_DATA_DIR=$SCRATCH/elsewhere")
+  [ "${BREAK:-}" = datadir ] && APP_ENV+=("MISHU_DATA_DIR=$RUN_DATA")
   launch light || { check "window: mishu starts" false; return; }
   serve_checks
   data_checks
@@ -221,11 +235,11 @@ window_scenario() {
     bash -c "grep '_NET_FRAME_EXTENTS' '$EVID/window-light-xprop.txt' | grep -Eq '= [0-9]+, [0-9]+, [1-9][0-9]*, [0-9]+'"
   check "window: its WM_CLASS carries the application id app.mishu.shell" grep -q 'WM_CLASS.*app.mishu.shell' "$EVID/window-light-xprop.txt"
   check "window: it carries an icon" grep -q '_NET_WM_ICON' "$EVID/window-light-xprop.txt"
-  check "window: the shell logged that the page loaded and the window was shown" grep -q 'page loaded" shown=true' "$DATA/shell.log"
-  echo report >"$DATA/verify-command"
+  check "window: the shell logged that the page loaded and the window was shown" grep -q 'page loaded" shown=true' "$RUN_DATA/shell.log"
+  echo report >"$RUN_DATA/verify-command"
   kill -WINCH "$PID"
-  check "window: the page reports data-shell=linux through the Wails bridge" wait_until 10 grep -qF 'shell\":\"linux' "$DATA/shell.log"
-  grep 'page report' "$DATA/shell.log" | tail -1 >"$EVID/page-report.txt"
+  check "window: the page reports data-shell=linux through the Wails bridge" wait_until 10 grep -qF 'shell\":\"linux' "$RUN_DATA/shell.log"
+  grep 'page report' "$RUN_DATA/shell.log" | tail -1 >"$EVID/page-report.txt"
   check "window: the page sees the bridge and no full-screen flag" bash -c "grep -qF 'bridge\\\":\\\"function' '$EVID/page-report.txt' && grep -qF 'fullscreen\\\":false' '$EVID/page-report.txt'"
   check "window: the web app has painted (the screenshot is not a flat colour)" wait_until 30 painted "$EVID/window-light.png"
   check "window: light mode is light (mean grey of the content area above 0.8)" bash -c "awk -v m=$(luminance "$EVID/window-light.png") 'BEGIN { exit !(m > 0.8) }'"
@@ -240,7 +254,7 @@ window_scenario() {
   x xdotool key Escape
   wait "$pick"
   check "folder chooser: cancelling answers path null" jq -e '.path == null' "$EVID/pick-folder.json"
-  check "folder chooser: the shell logged it opened and closed without a choice" grep -q 'folder chooser closed" chosen=false failed=false' "$DATA/shell.log"
+  check "folder chooser: the shell logged it opened and closed without a choice" grep -q 'folder chooser closed" chosen=false failed=false' "$RUN_DATA/shell.log"
   echo "== second instance"
   tester mishu >"$EVID/second.stdout" 2>"$EVID/second.stderr"
   local code=$?
@@ -249,8 +263,8 @@ window_scenario() {
   stop_app
   check "window: SIGTERM ends the shell" gone "$PID"
   check "window: the server is gone too" gone "$SERVER_PID"
-  cp "$DATA/shell.log" "$EVID/shell-light.log"
-  cp "$DATA/server.log" "$EVID/server-light.log"
+  cp "$RUN_DATA/shell.log" "$EVID/shell-light.log"
+  cp "$RUN_DATA/server.log" "$EVID/server-light.log"
   stop_display
 }
 
@@ -300,7 +314,7 @@ close_scenario() {
   check "close: closing the window with nothing running quits the app (no tray to restore it from)" wait_until 15 gone "$PID"
   check "close: the server is gone" gone "$SERVER_PID"
   check "close: no process of the app is left" bash -c "! pgrep -u tester -f /opt/mishu"
-  check "close: the single-instance lock is free again (the state file is gone)" test ! -e "$DATA/shell-state.json"
+  check "close: the single-instance lock is free again (the state file is gone)" test ! -e "$RUN_DATA/shell-state.json"
   stop_display
 }
 
@@ -370,7 +384,11 @@ adapter_scenario() {
     check "adapter: the $id install holds a Linux ELF binary for this architecture ($(wc -l <"$EVID/adapter-$id-elf.txt") found)" test -s "$EVID/adapter-$id-elf.txt"
     find "$DATA/agents/$id" -type f -exec sh -c 'head -c4 "$1" | od -An -tx1 | tr -d " \n" | grep -Eq "^(cffaedfe|cafebabe|feedfacf)" && echo "$1"' _ {} \; >"$EVID/adapter-$id-macho.txt"
     check "adapter: no macOS Mach-O file came with $id" test ! -s "$EVID/adapter-$id-macho.txt"
+    mkdir -p "$SCRATCH/work"
+    chown tester:tester "$SCRATCH/work"
     api -X POST -d "{\"agent\":\"$id\",\"cwd\":\"$SCRATCH/work\"}" -w '\n%{http_code}\n' "$b/api/sessions" >"$EVID/adapter-$id-session.txt"
+    check "adapter: a $id session starts, or the adapter itself says it needs a login (the scratch HOME has none)" \
+      bash -c "tail -1 '$EVID/adapter-$id-session.txt' | grep -qx 201 || grep -qi 'authentication required' '$EVID/adapter-$id-session.txt'"
   done
   check "adapter: both installed adapters answered initialize on the bundled node (capabilities recorded)" jq -e '.codex and .claude' "$DATA/agent-capabilities.json"
   stop_app
