@@ -2,14 +2,15 @@ import { cp, mkdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promi
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { bundleEntry } from './bundle.ts'
-import { makeHelpersExecutable, findMachO } from './macho.ts'
+import { APP_ID, controlFields, debArch, debFileName, desktopEntry, ICON_SIZES, iconPath, INSTALL_DIR } from './deb.ts'
+import { makeHelpersExecutable, findElf, findMachO } from './macho.ts'
 import { nativeReport, productionClosure } from './natives.ts'
 import { fetchNode } from './node-runtime.ts'
-import type { Arch } from './node-runtime.ts'
+import type { Arch, NodeOs } from './node-runtime.ts'
 import { run } from './run.ts'
 import { notarizationRequest, notarizeCommands, signApp } from './sign.ts'
 
-const BUNDLE_ID = 'app.mishu.shell'
+const BUNDLE_ID = APP_ID
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 
@@ -17,6 +18,16 @@ export function parseArch(argv: readonly string[]): Arch {
   const index = argv.indexOf('--arch')
   const value = index === -1 ? (process.arch === 'arm64' ? 'arm64' : 'x64') : argv[index + 1]
   if (value !== 'arm64' && value !== 'x64') throw new Error(`--arch must be arm64 or x64, got ${value ?? 'nothing'}`)
+  return value
+}
+
+export type Target = 'dmg' | 'deb'
+
+export function parseTarget(argv: readonly string[], platform: NodeJS.Platform = process.platform): Target {
+  const index = argv.indexOf('--target')
+  const value = index === -1 ? (platform === 'darwin' ? 'dmg' : 'deb') : argv[index + 1]
+  if (value !== 'dmg' && value !== 'deb') throw new Error(`--target must be dmg or deb, got ${value ?? 'nothing'}`)
+  if (value === 'dmg' && platform !== 'darwin') throw new Error('--target dmg needs a Mac: it uses codesign and hdiutil')
   return value
 }
 
@@ -53,14 +64,14 @@ export function shellJson(): string {
   })
 }
 
-async function buildServer(stageResources: string, arch: Arch, cacheDir: string): Promise<void> {
+async function buildServer(stageResources: string, os: NodeOs, arch: Arch, cacheDir: string): Promise<void> {
   const closure = productionClosure(REPO, join(REPO, 'apps', 'server'))
   const { externals, installRoots } = await nativeReport(closure)
   const out = join(stageResources, 'server')
   await mkdir(out, { recursive: true })
   await bundleEntry(join(REPO, 'apps', 'server', 'src', 'main.ts'), join(out, 'main.mjs'), externals)
   if (installRoots.length === 0) return
-  const stage = join(cacheDir, `native-${arch}`)
+  const stage = join(cacheDir, `native-${os}-${arch}`)
   await rm(stage, { recursive: true, force: true })
   await mkdir(stage, { recursive: true })
   await writeFile(join(stage, 'package.json'), '{"private":true}')
@@ -68,7 +79,7 @@ async function buildServer(stageResources: string, arch: Arch, cacheDir: string)
     const node = closure.get(name)
     return node ? [`${name}@${node.version}`] : []
   })
-  run(['npm', 'install', '--prefix', stage, '--os=darwin', `--cpu=${arch}`, '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund', ...pinned])
+  run(['npm', 'install', '--prefix', stage, `--os=${os}`, `--cpu=${arch}`, ...(os === 'linux' ? ['--libc=glibc'] : []), '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund', ...pinned])
   await cp(join(stage, 'node_modules'), join(out, 'node_modules'), { recursive: true, verbatimSymlinks: true })
 }
 
@@ -91,9 +102,33 @@ function buildShell(binary: string, arch: Arch): void {
   })
 }
 
+async function rootVersion(): Promise<string> {
+  return (JSON.parse(await readFile(join(REPO, 'package.json'), 'utf8')) as { version: string }).version
+}
+
+function packageCache(env: NodeJS.ProcessEnv): string {
+  return env['MISHU_PACKAGE_CACHE'] ?? join(REPO, '.scratch', 'package-cache')
+}
+
+async function stageResources(resources: string, os: NodeOs, arch: Arch, cacheDir: string): Promise<void> {
+  run(['npm', '-w', 'apps/web', 'run', 'build'], { cwd: REPO })
+  await cp(join(REPO, 'apps', 'web', 'dist'), join(resources, 'web'), { recursive: true })
+
+  const nodeDir = await fetchNode(arch, cacheDir, os)
+  const runtime = join(resources, 'runtime', 'node')
+  await mkdir(join(runtime, 'bin'), { recursive: true })
+  await cp(join(nodeDir, 'bin', 'node'), join(runtime, 'bin', 'node'))
+  await cp(join(nodeDir, 'lib', 'node_modules', 'npm'), join(runtime, 'lib', 'node_modules', 'npm'), { recursive: true, verbatimSymlinks: true })
+  await rm(join(runtime, 'lib', 'node_modules', 'npm', 'docs'), { recursive: true, force: true })
+  await rm(join(runtime, 'lib', 'node_modules', 'npm', 'man'), { recursive: true, force: true })
+  await cp(join(nodeDir, 'LICENSE'), join(runtime, 'LICENSE'))
+
+  await buildServer(resources, os, arch, cacheDir)
+}
+
 export async function packageMishu(arch: Arch, outDir: string, env: NodeJS.ProcessEnv): Promise<void> {
-  const version = (JSON.parse(await readFile(join(REPO, 'package.json'), 'utf8')) as { version: string }).version
-  const cacheDir = env['MISHU_PACKAGE_CACHE'] ?? join(REPO, '.scratch', 'package-cache')
+  const version = await rootVersion()
+  const cacheDir = packageCache(env)
   const identity = env['SIGN_IDENTITY']
   const notarize = notarizationRequest({ identity, keychainProfile: env['KEYCHAIN_PROFILE'] })
   const name = `Mishu-${version}-${arch}`
@@ -107,19 +142,7 @@ export async function packageMishu(arch: Arch, outDir: string, env: NodeJS.Proce
   await mkdir(join(app, 'Contents', 'MacOS'), { recursive: true })
   await mkdir(resources, { recursive: true })
 
-  run(['npm', '-w', 'apps/web', 'run', 'build'], { cwd: REPO })
-  await cp(join(REPO, 'apps', 'web', 'dist'), join(resources, 'web'), { recursive: true })
-
-  const nodeDir = await fetchNode(arch, cacheDir)
-  const runtime = join(resources, 'runtime', 'node')
-  await mkdir(join(runtime, 'bin'), { recursive: true })
-  await cp(join(nodeDir, 'bin', 'node'), join(runtime, 'bin', 'node'))
-  await cp(join(nodeDir, 'lib', 'node_modules', 'npm'), join(runtime, 'lib', 'node_modules', 'npm'), { recursive: true, verbatimSymlinks: true })
-  await rm(join(runtime, 'lib', 'node_modules', 'npm', 'docs'), { recursive: true, force: true })
-  await rm(join(runtime, 'lib', 'node_modules', 'npm', 'man'), { recursive: true, force: true })
-  await cp(join(nodeDir, 'LICENSE'), join(runtime, 'LICENSE'))
-
-  await buildServer(resources, arch, cacheDir)
+  await stageResources(resources, 'darwin', arch, cacheDir)
   buildShell(join(app, 'Contents', 'MacOS', 'Mishu'), arch)
 
   await cp(join(REPO, 'apps', 'shell', 'assets', 'Mishu.icns'), join(resources, 'Mishu.icns'))
@@ -147,7 +170,66 @@ export async function packageMishu(arch: Arch, outDir: string, env: NodeJS.Proce
   console.log(`built ${app}\nbuilt ${dmg} (${String(Math.round(size / 1e6))} MB)`)
 }
 
+// The shell needs GTK and WebKitGTK headers and cgo, so it is built in a Debian 12 container. Debian 12 is the oldest target, and a binary linked there runs on Ubuntu 24.04 too.
+export async function packageDeb(arch: Arch, outDir: string, env: NodeJS.ProcessEnv): Promise<void> {
+  const version = await rootVersion()
+  const cacheDir = packageCache(env)
+  const name = `mishu_${version}_${debArch(arch)}`
+  const root = join(outDir, name)
+  const pkg = join(root, 'pkg')
+  const install = join(pkg, INSTALL_DIR.slice(1))
+  const resources = join(install, 'resources')
+  const deb = join(outDir, debFileName(version, arch))
+
+  await rm(root, { recursive: true, force: true })
+  await rm(deb, { force: true })
+  await mkdir(resources, { recursive: true })
+
+  await stageResources(resources, 'linux', arch, cacheDir)
+  await writeFile(join(resources, 'shell.json'), shellJson())
+  await makeHelpersExecutable(await findElf(resources))
+
+  await mkdir(join(pkg, 'usr', 'bin'), { recursive: true })
+  await symlink(`${INSTALL_DIR}/mishu`, join(pkg, 'usr', 'bin', 'mishu'))
+  await mkdir(join(pkg, 'usr', 'share', 'applications'), { recursive: true })
+  await writeFile(join(pkg, 'usr', 'share', 'applications', `${APP_ID}.desktop`), desktopEntry())
+  const assets = join(REPO, 'apps', 'shell', 'assets')
+  for (const size of ICON_SIZES) {
+    await mkdir(join(pkg, dirname(iconPath(size))), { recursive: true })
+    await cp(join(assets, 'linux', `mishu-${String(size)}.png`), join(pkg, iconPath(size)))
+  }
+  await mkdir(join(pkg, 'usr', 'share', 'icons', 'hicolor', 'scalable', 'apps'), { recursive: true })
+  await cp(join(assets, 'app-icon.svg'), join(pkg, 'usr', 'share', 'icons', 'hicolor', 'scalable', 'apps', `${APP_ID}.svg`))
+  await mkdir(join(pkg, 'DEBIAN'), { recursive: true })
+  await writeFile(join(pkg, 'DEBIAN', 'control'), controlFields(version, arch))
+
+  const goCache = join(cacheDir, `go-${arch}`)
+  await mkdir(join(goCache, 'build'), { recursive: true })
+  await mkdir(join(goCache, 'mod'), { recursive: true })
+  const image = `mishu-linux-deb-builder:${arch}`
+  const platform = `linux/${arch === 'x64' ? 'amd64' : 'arm64'}`
+  const builder = join(dirname(fileURLToPath(import.meta.url)), 'linux')
+  run(['docker', 'build', '--quiet', '--platform', platform, '--tag', image, builder], { stdio: ['ignore', 'ignore', 'inherit'] })
+  const user = typeof process.getuid === 'function' && typeof process.getgid === 'function' ? ['--user', `${String(process.getuid())}:${String(process.getgid())}`] : []
+  run([
+    'docker', 'run', '--rm', '--init', '--platform', platform, '--name', `mishu-linux-deb-build-${arch}`,
+    ...user,
+    '-e', 'HOME=/tmp', '-e', 'GOCACHE=/cache/build', '-e', 'GOMODCACHE=/cache/mod', '-e', `DEB_NAME=${debFileName(version, arch)}`,
+    '-v', `${join(REPO, 'apps', 'shell')}:/src:ro`,
+    '-v', `${pkg}:/pkg`,
+    '-v', `${outDir}:/out`,
+    '-v', `${goCache}:/cache`,
+    '-v', `${join(builder, 'build-deb.sh')}:/build-deb.sh:ro`,
+    image, '/build-deb.sh',
+  ])
+  await rm(root, { recursive: true, force: true })
+  const size = (await stat(deb)).size
+  console.log(`built ${deb} (${String(Math.round(size / 1e6))} MB)`)
+}
+
 if (process.argv[1] !== undefined && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
-  const arch = parseArch(process.argv.slice(2))
-  await packageMishu(arch, join(REPO, 'dist'), process.env)
+  const args = process.argv.slice(2)
+  const arch = parseArch(args)
+  const target = parseTarget(args)
+  await (target === 'deb' ? packageDeb : packageMishu)(arch, join(REPO, 'dist'), process.env)
 }

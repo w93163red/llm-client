@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
-import { findMachO } from './macho.ts'
+import { findElf, findMachO } from './macho.ts'
 
 interface Manifest {
   readonly name?: string
@@ -44,10 +44,15 @@ export interface NativeReport {
   readonly installRoots: readonly string[]
 }
 
-export async function nativeReport(closure: ReadonlyMap<string, PackageNode>): Promise<NativeReport> {
+type FindNative = (dir: string) => Promise<string[]>
+
+// npm installs the files of the host it runs on, so the host's own format marks a package as native.
+const hostNative: FindNative = process.platform === 'darwin' ? findMachO : findElf
+
+export async function nativeReport(closure: ReadonlyMap<string, PackageNode>, findNative: FindNative = hostNative): Promise<NativeReport> {
   const native = new Set<string>()
   for (const node of closure.values()) {
-    if (!node.workspace && (await findMachO(node.dir)).length > 0) native.add(node.name)
+    if (!node.workspace && (await findNative(node.dir)).length > 0) native.add(node.name)
   }
   const external = new Set(native)
   for (let grew = true; grew; ) {

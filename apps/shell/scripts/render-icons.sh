@@ -19,4 +19,9 @@ for size in 16 32 128 256 512; do
   render "$ASSETS/app-icon.svg" "$SET/icon_${size}x${size}@2x.png" $((size * 2))
 done
 iconutil -c icns "$SET" -o "$ASSETS/Mishu.icns"
+
+mkdir -p "$ASSETS/linux"
+for size in 48 128 256 512; do
+  render "$ASSETS/app-icon.svg" "$ASSETS/linux/mishu-${size}.png" "$size"
+done
 echo "rendered $ASSETS"

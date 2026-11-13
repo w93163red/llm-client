@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -12,9 +11,6 @@ import (
 
 	"github.com/w93163red/llm-client/apps/shell/internal/sessions"
 )
-
-//go:embed assets/tray-template@2x.png
-var trayIcon []byte
 
 func runWindow(f *front, signals <-chan os.Signal) error {
 	var app *application.App
@@ -44,10 +40,11 @@ func runWindow(f *front, signals <-chan os.Signal) error {
 		reportPage = logPageReport(f.log)
 	}
 	options.RawMessageHandler = routeRawMessages(func() { go bar.DoubleClick() }, reportPage)
+	platformOptions(&options)
 	app = application.New(options)
 	dialog := wailsDialog{app: app, log: f.log}
 	gate.dialog = dialog
-	app.Menu.SetApplicationMenu(application.DefaultApplicationMenu())
+	installMenu(app)
 
 	window := app.Window.NewWithOptions(mainWindowOptions(f.launchURL))
 	dialog.window = window
@@ -58,21 +55,14 @@ func runWindow(f *front, signals <-chan os.Signal) error {
 		show:  func() { window.Show() },
 		focus: window.Focus,
 	}
-	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
-		e.Cancel()
-		windowVisibility.Hide()
-	})
-	window.OnWindowEvent(events.Mac.WebViewDidFinishNavigation, func(*application.WindowEvent) {
+	installPlatform(app, window, windowVisibility, func() {
 		f.log.Info("page loaded", "shown", windowVisibility.PageLoaded())
 	})
-	app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) { windowVisibility.Show() })
 
 	link := fullscreenNotice{run: window.ExecJS, fullscreen: window.IsFullscreen}
 	window.OnWindowEvent(events.Common.WindowFullscreen, func(*application.WindowEvent) { link.TellFullscreen() })
 	window.OnWindowEvent(events.Common.WindowUnFullscreen, func(*application.WindowEvent) { link.TellFullscreen() })
 	window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) { link.TellFullscreen() })
-
-	installTray(wailsTray{app, app.SystemTray.New()}, trayIcon, trayActions{show: windowVisibility.Show, quit: app.Quit})
 
 	go func() {
 		<-signals

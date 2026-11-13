@@ -2,10 +2,11 @@ import { chmod, mkdir, mkdtemp, rm, stat, symlink, writeFile } from 'node:fs/pro
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { findMachO, makeHelpersExecutable } from '../scripts/package/macho.ts'
+import { APP_ID, controlFields, debArch, debFileName, desktopEntry, iconPath } from '../scripts/package/deb.ts'
+import { findElf, findMachO, makeHelpersExecutable } from '../scripts/package/macho.ts'
 import { nativeReport, productionClosure } from '../scripts/package/natives.ts'
 import { ChecksumError, NODE_SHA256, nodeTarball, verifyChecksum } from '../scripts/package/node-runtime.ts'
-import { infoPlist, parseArch, shellJson } from '../scripts/package/package.ts'
+import { infoPlist, parseArch, parseTarget, shellJson } from '../scripts/package/package.ts'
 import { notarizationRequest, notarizeCommands, signPlan } from '../scripts/package/sign.ts'
 
 let dir = ''
@@ -111,8 +112,17 @@ describe('notarization', () => {
 describe('node runtime pin', () => {
   it('names the official tarball per arch and rejects bytes that do not match the pinned sha256', () => {
     expect(nodeTarball('arm64')).toBe('node-v24.22.3-darwin-arm64.tar.gz')
-    expect(NODE_SHA256.x64).toMatch(/^[0-9a-f]{64}$/)
-    expect(() => { verifyChecksum(Buffer.from('tampered'), NODE_SHA256.arm64, 'node.tar.gz') }).toThrow(ChecksumError)
+    expect(NODE_SHA256.darwin.x64).toMatch(/^[0-9a-f]{64}$/)
+    expect(() => { verifyChecksum(Buffer.from('tampered'), NODE_SHA256.darwin.arm64, 'node.tar.gz') }).toThrow(ChecksumError)
+  })
+
+  it('pins the Linux tarballs from the SHASUMS256.txt of the same release', () => {
+    expect(nodeTarball('x64', 'linux')).toBe('node-v24.22.3-linux-x64.tar.gz')
+    expect(nodeTarball('arm64', 'linux')).toBe('node-v24.22.3-linux-arm64.tar.gz')
+    expect(NODE_SHA256.linux).toEqual({
+      arm64: '261af2af250dfd7e9f25cf151d1b2713a0adf8f10a9ad116c4947f68627affe8',
+      x64: '061ec3e3062115705b56b51fa9cc330ab50d34b6969387d4e4b1a50c6809acc2',
+    })
   })
 })
 
@@ -164,5 +174,96 @@ describe('native packages', () => {
     await writeFile(join(dir, 'apps', 'server', 'package.json'), JSON.stringify({ name: '@mishu/server', dependencies: { zod: '1' } }))
     await pkg('zod', {})
     expect(await nativeReport(productionClosure(dir, join(dir, 'apps', 'server')))).toEqual({ externals: [], installRoots: [] })
+  })
+})
+
+const ELF = Buffer.from('7f454c460201010000000000', 'hex')
+
+describe('findElf', () => {
+  it('finds ELF files by content and leaves Mach-O files, scripts and symlinks out', async () => {
+    await mkdir(join(dir, 'prebuilds'), { recursive: true })
+    await writeFile(join(dir, 'prebuilds', 'pty.node'), Buffer.concat([ELF, Buffer.alloc(32)]))
+    await writeFile(join(dir, 'prebuilds', 'spawn-helper'), Buffer.concat([ELF, Buffer.alloc(32)]), { mode: 0o644 })
+    await machoAt(join(dir, 'prebuilds', 'mac.node'))
+    await writeFile(join(dir, 'run.sh'), '#!/bin/sh\n')
+    await symlink(join(dir, 'prebuilds', 'pty.node'), join(dir, 'link'))
+
+    expect((await findElf(dir)).map((path) => path.slice(dir.length + 1)).sort()).toEqual(['prebuilds/pty.node', 'prebuilds/spawn-helper'])
+  })
+
+  it('gives an ELF helper that shipped without the execute bit its mode back', async () => {
+    const helper = join(dir, 'spawn-helper')
+    await writeFile(helper, Buffer.concat([ELF, Buffer.alloc(32)]), { mode: 0o644 })
+    await chmod(helper, 0o644)
+    expect(await makeHelpersExecutable(await findElf(dir))).toEqual([helper])
+    expect((await stat(helper)).mode & 0o111).toBe(0o111)
+  })
+})
+
+describe('native packages on a Linux host', () => {
+  it('names a package that holds an ELF file when the finder reads ELF', async () => {
+    const root = join(dir, 'node_modules', '@lydell', 'node-pty-linux-arm64')
+    await mkdir(join(root, 'prebuilds'), { recursive: true })
+    await writeFile(join(root, 'package.json'), JSON.stringify({ name: '@lydell/node-pty-linux-arm64', version: '1.0.0' }))
+    await writeFile(join(root, 'prebuilds', 'pty.node'), Buffer.concat([ELF, Buffer.alloc(32)]))
+    await mkdir(join(dir, 'apps', 'server'), { recursive: true })
+    await writeFile(join(dir, 'apps', 'server', 'package.json'), JSON.stringify({ name: '@mishu/server', dependencies: { '@lydell/node-pty-linux-arm64': '1' } }))
+
+    const closure = productionClosure(dir, join(dir, 'apps', 'server'))
+    expect(await nativeReport(closure, findElf)).toEqual({ externals: ['@lydell/node-pty-linux-arm64'], installRoots: ['@lydell/node-pty-linux-arm64'] })
+    expect(await nativeReport(closure, findMachO)).toEqual({ externals: [], installRoots: [] })
+  })
+})
+
+describe('parseTarget', () => {
+  it('defaults to the native target of the host, so the existing macOS command is unchanged', () => {
+    expect(parseTarget([], 'darwin')).toBe('dmg')
+    expect(parseTarget(['--arch', 'x64'], 'darwin')).toBe('dmg')
+    expect(parseTarget([], 'linux')).toBe('deb')
+  })
+
+  it('builds a deb from a Mac when asked, and refuses a dmg anywhere else', () => {
+    expect(parseTarget(['--target', 'deb'], 'darwin')).toBe('deb')
+    expect(() => parseTarget(['--target', 'dmg'], 'linux')).toThrow('--target dmg needs a Mac')
+    expect(() => parseTarget(['--target', 'rpm'], 'darwin')).toThrow('--target must be dmg or deb, got rpm')
+  })
+})
+
+describe('deb metadata', () => {
+  it('names the file after the Debian architecture', () => {
+    expect(debArch('x64')).toBe('amd64')
+    expect(debArch('arm64')).toBe('arm64')
+    expect(debFileName('0.1.0', 'x64')).toBe('mishu_0.1.0_amd64.deb')
+    expect(debFileName('0.1.0', 'arm64')).toBe('mishu_0.1.0_arm64.deb')
+  })
+
+  it('writes the control fields the build container does not compute', () => {
+    expect(controlFields('0.1.0', 'x64')).toBe(`Package: mishu
+Version: 0.1.0
+Architecture: amd64
+Section: devel
+Priority: optional
+Maintainer: Mishu <noreply@mishu.invalid>
+Recommends: git
+Description: Desktop client for coding agents
+ Mishu drives Claude Code, Codex and other coding agents over the
+ Agent Client Protocol from one window. The package carries its own
+ Node.js runtime and needs no other tool.
+`)
+  })
+
+  it('ties the desktop entry to the application id the shell gives GTK', () => {
+    expect(APP_ID).toBe('app.mishu.shell')
+    expect(desktopEntry()).toBe(`[Desktop Entry]
+Type=Application
+Name=Mishu
+Comment=Drive coding agents from one window
+Exec=/usr/bin/mishu
+Icon=app.mishu.shell
+Terminal=false
+Categories=Development;
+StartupWMClass=app.mishu.shell
+`)
+    expect(iconPath(256)).toBe('usr/share/icons/hicolor/256x256/apps/app.mishu.shell.png')
   })
 })
