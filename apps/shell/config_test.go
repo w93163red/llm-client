@@ -69,9 +69,9 @@ func packagedBundle(t *testing.T, nodeVersion string) string {
 	return exe
 }
 
-func TestPackagedBundleResolvesEverythingFromItsOwnResourcesAndKeepsDataInApplicationSupport(t *testing.T) {
+func TestPackagedBundleResolvesEverythingFromItsOwnResourcesAndKeepsDataInThePlatformDataDir(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	isolateHome(t, home)
 	exe := packagedBundle(t, "v24.22.3")
 	resources := filepath.Join(filepath.Dir(filepath.Dir(exe)), "Resources")
 
@@ -84,7 +84,7 @@ func TestPackagedBundleResolvesEverythingFromItsOwnResourcesAndKeepsDataInApplic
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantData := filepath.Join(home, "Library", "Application Support", "app.mishu.shell")
+	wantData, wantCache := packagedDirs(home)
 	if cfg.dataDir != wantData {
 		t.Fatalf("dataDir %q, want %q", cfg.dataDir, wantData)
 	}
@@ -99,7 +99,7 @@ func TestPackagedBundleResolvesEverythingFromItsOwnResourcesAndKeepsDataInApplic
 	for _, want := range []string{
 		"MISHU_DATA_DIR=" + wantData,
 		"MISHU_AGENTS_DIR=" + filepath.Join(wantData, "agents"),
-		"MISHU_CACHE_DIR=" + filepath.Join(home, "Library", "Caches", "app.mishu.shell"),
+		"MISHU_CACHE_DIR=" + wantCache,
 		"MISHU_NPM_CLI=" + filepath.Join(resources, "runtime", "node", "lib", "node_modules", "npm", "bin", "npm-cli.js"),
 	} {
 		if !strings.Contains(env, want) {
@@ -109,7 +109,7 @@ func TestPackagedBundleResolvesEverythingFromItsOwnResourcesAndKeepsDataInApplic
 }
 
 func TestPackagedBundleIgnoresNodeAndServerOverridesAndNeverFallsBackToPath(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	isolateHome(t, t.TempDir())
 	exe := packagedBundle(t, "v20.0.0")
 	pathNode := filepath.Join(t.TempDir(), "node")
 	writeFakeNode(t, pathNode, "v25.0.0")
@@ -130,7 +130,7 @@ func TestPackagedBundleIgnoresNodeAndServerOverridesAndNeverFallsBackToPath(t *t
 
 func TestPackagedBundleHonoursMishuDataDirButDevBuildKeepsDotMishu(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	isolateHome(t, home)
 	exe := packagedBundle(t, "v24.0.0")
 	cfg, err := loadConfig(func(name string) string { return map[string]string{"MISHU_DATA_DIR": "/scratch/data"}[name] }, exe)
 	if err != nil || cfg.dataDir != "/scratch/data" {

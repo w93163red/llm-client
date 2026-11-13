@@ -20,13 +20,24 @@ function isDragRegion(win: ShellGlobal, target: EventTarget | null): boolean {
 
 const DOUBLE_CLICK_MESSAGE = 'mishu:titlebar:doubleclick'
 
+type ShellPlatform = 'macos' | 'linux'
+
+function platformOf(win: ShellGlobal): ShellPlatform {
+  return /Macintosh|Mac OS X/.test(win.navigator.userAgent) ? 'macos' : 'linux'
+}
+
 // The shell shows this page from its own server, so Wails' injected runtime is absent and the page speaks the runtime's wails:drag message itself.
 export function installTitlebar(win: ShellGlobal = window): () => void {
   const bridge = bridgeOf(win)
   if (bridge === null) return () => undefined
 
   const root = win.document.documentElement
-  root.dataset['shell'] = 'macos'
+  const platform = platformOf(win)
+  root.dataset['shell'] = platform
+  if (platform === 'linux') {
+    bridge.postMessage('wails:runtime:ready')
+    return () => { delete root.dataset['shell'] }
+  }
   const abort = new AbortController()
   const { signal } = abort
   let armed = false

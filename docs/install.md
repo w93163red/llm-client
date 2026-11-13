@@ -1,6 +1,8 @@
 # Installing Mishu
 
-Mishu is a Mac app. This build is signed ad hoc and not yet notarized, so macOS asks you to approve it once. It needs macOS 13 or newer. Pick the DMG that matches your Mac: `arm64` for Apple silicon (M1 and later), `x64` for Intel.
+Mishu runs on macOS and on Debian and Ubuntu. For Linux jump to [Install on Debian and Ubuntu](#install-on-debian-and-ubuntu).
+
+On a Mac, Mishu is an app. This build is signed ad hoc and not yet notarized, so macOS asks you to approve it once. It needs macOS 13 or newer. Pick the DMG that matches your Mac: `arm64` for Apple silicon (M1 and later), `x64` for Intel.
 
 You do not need Node, npm or any other tool. Mishu carries its own.
 
@@ -34,6 +36,28 @@ xattr -dr com.apple.quarantine /Applications/Mishu.app
 ```
 
 Then open Mishu as usual. Do this only for a DMG you got from someone you trust. The flag is what makes macOS check the app, and removing it skips that check.
+
+## Install on Debian and Ubuntu
+
+Mishu needs Debian 12 or newer, or Ubuntu 24.04 or newer, with a desktop session (X11 or Wayland). Pick the package that matches your machine: `mishu_<version>_amd64.deb` for Intel and AMD, `mishu_<version>_arm64.deb` for ARM.
+
+```bash
+sudo apt install ./mishu_<version>_amd64.deb
+```
+
+apt installs the GTK and WebKitGTK libraries Mishu needs. Mishu carries its own Node. Start it from the application menu, or run `mishu`. The window has the usual title bar of your desktop. Closing the window quits Mishu; if a session is still working, Mishu asks first.
+
+Your files:
+
+| What | Where |
+|---|---|
+| Sessions, settings, logs, locks | `~/.local/share/app.mishu.shell` (or `$XDG_DATA_HOME/app.mishu.shell`) |
+| Downloaded agent adapters | `~/.local/share/app.mishu.shell/agents` |
+| npm download cache | `~/.cache/app.mishu.shell` |
+
+The package installs only under `/opt/mishu`, `/usr/bin/mishu`, `/usr/share/applications` and `/usr/share/icons/hicolor`. Update with `sudo apt install ./mishu_<new version>_<arch>.deb`. Remove with `sudo apt purge mishu`; that never deletes the folders above.
+
+Build it yourself on a Mac or Linux machine with Docker: `npm run package -- --target deb --arch arm64` (or `x64`). The package lands in `dist/`.
 
 ## Agents
 

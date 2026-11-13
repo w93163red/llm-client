@@ -77,7 +77,7 @@ func packagedConfig(cfg config, bundled bundleConfig, env func(string) string) (
 	if bundled.Node == "" || bundled.ServerEntry == "" || bundled.BundleID == "" {
 		return cfg, errors.New("shell.json is marked packaged but lacks node, serverEntry or bundleId")
 	}
-	support, err := os.UserConfigDir()
+	support, err := userDataDir(env)
 	if err != nil {
 		return cfg, err
 	}
@@ -110,13 +110,17 @@ func firstNonEmpty(values ...string) string {
 	return ""
 }
 
+func resourcesDir(exe string) string {
+	dir := filepath.Dir(exe)
+	if filepath.Base(dir) == "MacOS" {
+		return filepath.Join(filepath.Dir(dir), "Resources")
+	}
+	return filepath.Join(dir, "resources")
+}
+
 func readBundleConfig(exe string) (bundleConfig, error) {
 	var out bundleConfig
-	macos := filepath.Dir(exe)
-	if filepath.Base(macos) != "MacOS" {
-		return out, nil
-	}
-	resources := filepath.Join(filepath.Dir(macos), "Resources")
+	resources := resourcesDir(exe)
 	path := filepath.Join(resources, "shell.json")
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {

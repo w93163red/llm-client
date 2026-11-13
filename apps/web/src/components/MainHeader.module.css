@@ -10,4 +10,4 @@
 @supports (corner-shape: round) { .tag { corner-shape: round; } }
 .parent { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: var(--r-md); color: var(--label-secondary); text-decoration: none; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 .parent:hover { background: var(--hover); color: var(--label-primary); }
-:global(:root[data-shell]:not([data-fullscreen])) .beneathLights { padding-left: calc(var(--lights-w) - var(--rail-w)); }
+:global(:root[data-shell="macos"]:not([data-fullscreen])) .beneathLights { padding-left: calc(var(--lights-w) - var(--rail-w)); }

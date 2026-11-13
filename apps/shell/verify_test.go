@@ -4,7 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"syscall"
 	"testing"
+	"time"
 )
 
 func TestPokeRunsTheCommandNamedInTheFile(t *testing.T) {
@@ -47,5 +49,20 @@ func TestVerifyHooksAreOffUnlessTheEnvironmentAsksForThem(t *testing.T) {
 func TestTheGestureIsADragInFullscreenAndADoubleClickOtherwise(t *testing.T) {
 	if gestureScript(true) != verifyDragScript || gestureScript(false) != verifyDoubleClickScript {
 		t.Error("gestureScript picked the wrong script")
+	}
+}
+
+func TestTheVerifyQuitSignalReachesTheQuitHandler(t *testing.T) {
+	quit := make(chan struct{})
+	go watchVerifySignals(func() { close(quit) }, func() {}, nil)
+	time.Sleep(100 * time.Millisecond)
+
+	if err := syscall.Kill(os.Getpid(), verifyQuitSignal); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-quit:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("signal %v did not reach the quit handler", verifyQuitSignal)
 	}
 }
