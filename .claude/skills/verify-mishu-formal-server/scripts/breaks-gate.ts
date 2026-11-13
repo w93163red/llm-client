@@ -8,7 +8,7 @@ const SERVER = 'apps/server/src/server.ts'
 const PROP = 'scripts/verify/formal/server/gate.prop.ts'
 
 const BREAKS: readonly Break[] = [
-  { name: 'the Host check is skipped', file: GATE, from: "if (hostRefusal !== null) return { kind: 'forbidden', reason: hostRefusal }", to: '', },
+  { name: 'the Host check is skipped', file: GATE, from: "if (hostRefusal !== null) return { kind: 'forbidden', reason: hostRefusal }", to: '' },
   { name: 'the Origin check is skipped', file: GATE, from: "if (originRefusal !== null) return { kind: 'forbidden', reason: originRefusal }", to: '' },
   { name: 'loopback names are refused in public mode', file: GATE, from: 'if (publicOrigins.length === 0 || LOOPBACK_NAMES.has(hostUrl.hostname)) return null', to: 'if (publicOrigins.length === 0) return null' },
   { name: 'the port is left out of the host key', file: GATE, from: "const port = url.port === '' || url.port === '80' || url.port === '443' ? '' : `:${url.port}`", to: "const port = ''" },
