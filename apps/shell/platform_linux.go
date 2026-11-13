@@ -2,7 +2,6 @@ package main
 
 import (
 	_ "embed"
-	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -14,11 +13,6 @@ const linuxApplicationID = "app.mishu.shell"
 //go:embed assets/linux/mishu-256.png
 var linuxAppIcon []byte
 
-var quitWatchdogDelay = 3 * time.Second
-
-// A GTK dialog runs a nested main loop, so Quit cannot finish while the quit question is open.
-func armQuitWatchdog(exit func()) { time.AfterFunc(quitWatchdogDelay, exit) }
-
 func platformOptions(options *application.Options) {
 	options.Icon = linuxAppIcon
 	options.Linux = application.LinuxOptions{ApplicationID: linuxApplicationID, ProgramName: linuxApplicationID}
@@ -26,7 +20,10 @@ func platformOptions(options *application.Options) {
 
 func installMenu(*application.App) {}
 
-// Most desktops have no tray to bring a hidden window back from, so closing the window quits through the same busy-session check as any quit.
-func installPlatform(_ *application.App, window *application.WebviewWindow, _ *visibility, pageLoaded func()) {
+func installPlatform(app *application.App, window *application.WebviewWindow, _ *visibility, pageLoaded func()) {
+	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		e.Cancel()
+		app.Quit()
+	})
 	window.OnWindowEvent(events.Linux.WindowLoadFinished, func(*application.WindowEvent) { pageLoaded() })
 }

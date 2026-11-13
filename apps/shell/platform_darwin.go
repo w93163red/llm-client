@@ -12,9 +12,6 @@ var trayIcon []byte
 
 func platformOptions(*application.Options) {}
 
-// An NSAlert does not block the run loop, so a termination signal always reaches Quit.
-func armQuitWatchdog(func()) {}
-
 func installMenu(app *application.App) {
 	app.Menu.SetApplicationMenu(application.DefaultApplicationMenu())
 }

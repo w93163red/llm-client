@@ -6,7 +6,6 @@ import (
 	"strings"
 	"syscall"
 	"testing"
-	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -78,19 +77,5 @@ func TestLinuxWindowIsIdentifiedByTheDesktopFileID(t *testing.T) {
 func TestTheVerifyQuitSignalIsNotTheOneWebKitTakesForItsGarbageCollector(t *testing.T) {
 	if verifyQuitSignal == syscall.SIGUSR1 {
 		t.Fatal("SIGUSR1 crashes the shell on Linux: WebKit's JavaScript engine owns it")
-	}
-}
-
-func TestAQuitStuckBehindADialogEndsTheShellAfterTheDelay(t *testing.T) {
-	old := quitWatchdogDelay
-	quitWatchdogDelay = 20 * time.Millisecond
-	defer func() { quitWatchdogDelay = old }()
-
-	exited := make(chan struct{})
-	armQuitWatchdog(func() { close(exited) })
-	select {
-	case <-exited:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the watchdog never ended the shell")
 	}
 }

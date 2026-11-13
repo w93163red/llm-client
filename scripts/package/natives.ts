@@ -46,10 +46,9 @@ export interface NativeReport {
 
 type FindNative = (dir: string) => Promise<string[]>
 
-// npm installs the files of the host it runs on, so the host's own format marks a package as native.
-const hostNative: FindNative = process.platform === 'darwin' ? findMachO : findElf
+const findHostInstalledBinaries: FindNative = process.platform === 'darwin' ? findMachO : findElf
 
-export async function nativeReport(closure: ReadonlyMap<string, PackageNode>, findNative: FindNative = hostNative): Promise<NativeReport> {
+export async function nativeReport(closure: ReadonlyMap<string, PackageNode>, findNative: FindNative = findHostInstalledBinaries): Promise<NativeReport> {
   const native = new Set<string>()
   for (const node of closure.values()) {
     if (!node.workspace && (await findNative(node.dir)).length > 0) native.add(node.name)

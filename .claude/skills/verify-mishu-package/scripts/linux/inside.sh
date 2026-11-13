@@ -277,6 +277,13 @@ quit_dialog_scenario() {
   api -X POST -d '{"text":"slow"}' -o /dev/null "$b/api/sessions/$id/prompt"
   running() { [ "$(api "$b/api/sessions" | jq '[.sessions[] | select(.status == "running")] | length')" = 1 ]; }
   check "quit dialog: one session is running" wait_until 15 running
+  local main
+  main=$(window_id Mishu)
+  check "quit dialog: the main window has an id" test -n "$main"
+  x wmctrl -i -c "$main"
+  check "quit dialog: closing the main window while a session runs asks the quit question" wait_until 15 bash -c "DISPLAY=$DISPLAY_NUM xdotool search --name '^Quit Mishu\\?\$' | grep -q ."
+  check "quit dialog: the main window is still there after the close" bash -c "DISPLAY=$DISPLAY_NUM xwininfo -id $main >/dev/null 2>&1"
+  check "quit dialog: the shell is still running after the window close" alive "$PID"
   kill -HUP "$PID"
   check "quit dialog: asking to quit while a session runs opens the window titled Quit Mishu?" wait_until 15 bash -c "DISPLAY=$DISPLAY_NUM xdotool search --name '^Quit Mishu\\?\$' | grep -q ."
   sleep 1
