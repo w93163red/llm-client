@@ -8,13 +8,13 @@ const SERVER = 'apps/server/src/server.ts'
 const PROP = 'scripts/verify/formal/server/gate.prop.ts'
 
 const BREAKS: readonly Break[] = [
-  { name: 'the Host check is skipped', file: GATE, from: "if (hostRefusal !== null) return { kind: 'forbidden', reason: hostRefusal }", to: '' },
-  { name: 'the Origin check is skipped', file: GATE, from: "if (originRefusal !== null) return { kind: 'forbidden', reason: originRefusal }", to: '' },
+  { name: 'the Host check is skipped', file: GATE, from: 'if (refusal !== null) return refusal', to: '' },
+  { name: 'the Origin check is skipped', file: GATE, from: 'return originProblem(origin, hostUrl, rules.publicOrigins)', to: 'return null' },
   { name: 'loopback names are refused in public mode', file: GATE, from: 'if (publicOrigins.length === 0 || LOOPBACK_NAMES.has(hostUrl.hostname)) return null', to: 'if (publicOrigins.length === 0) return null' },
   { name: 'the port is left out of the host key', file: GATE, from: "const port = url.port === '' || url.port === '80' || url.port === '443' ? '' : `:${url.port}`", to: "const port = ''" },
   { name: 'X-Forwarded-Proto is believed from any peer', file: GATE, from: "if (!trusted.trusts(facts.peer)) return 'http'", to: '' },
   { name: 'X-Forwarded-For is believed from any peer', file: GATE, from: 'if (!trusted.trusts(peer)) return clientKey(peer)', to: '' },
-  { name: 'every cookie value is a session', file: GATE, from: 'policy.validSession(token)', to: 'true' },
+  { name: 'every cookie value is a session', file: GATE, from: 'value !== \'\' && policy.validSession(value)', to: 'true' },
   { name: 'the cookie name ignores the secure flag', file: GATE, from: 'return secure ? `__Host-${SESSION_COOKIE}`', to: 'return false ? `__Host-${SESSION_COOKIE}`' },
   { name: 'the API redirects to the login page', file: GATE, from: "&& !facts.path.startsWith('/api/') && (facts.accept", to: "&& (facts.accept" },
   { name: 'every path under /login is public', file: GATE, from: "if (path === '/login') return read", to: "if (path.startsWith('/login')) return read" },
