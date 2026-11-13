@@ -1,4 +1,5 @@
 import { request } from 'node:http'
+import { dirname } from 'node:path'
 import fc from 'fast-check'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { judge } from '../../../../apps/server/src/auth/gate.ts'
@@ -7,6 +8,7 @@ import { TrustedProxies } from '../../../../apps/server/src/auth/network.ts'
 import { hashPassword } from '../../../../apps/server/src/auth/password.ts'
 import { createMishuServer } from '../../../../apps/server/src/index.ts'
 import type { MishuServer } from '../../../../apps/server/src/index.ts'
+import { isolationEnv } from '../../isolation.ts'
 import { freshDir, numRuns, removeDir, seed } from './harness.ts'
 
 const GOOD = 'good-token'
@@ -193,7 +195,7 @@ async function start(trustedProxies: string[]): Promise<void> {
     host: '127.0.0.1',
     port: 0,
     heartbeatMs: 3_600_000,
-    env: { ...process.env, MISHU_DEV_FAKE_AGENT: '1', HOME: dir },
+    env: { ...process.env, ...isolationEnv(dirname(dir)), MISHU_DEV_FAKE_AGENT: '1' },
     auth: { passwordHash: await hashPassword('formal formal'), trustedProxies },
   })
   const { port } = new URL(server.url)

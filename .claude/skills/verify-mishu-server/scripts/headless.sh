@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+set -uo pipefail
+. "$(dirname "$0")/lib.sh"
+need node curl jq lsof ps
+cd "$REPO"
+
+TS=$(date +%Y%m%d-%H%M%S)
+EVID=$EVIDENCE_ROOT/$TS-headless
+SCRATCH=$STATE_DIR/$TS-headless
+SUMMARY=$EVID/headless-summary.txt
+PASSWORD='verify headless 4242'
+FAILS=0
+mkdir -p "$EVID" "$SCRATCH/data"
+
+ok() { echo "PASS $*" | tee -a "$SUMMARY"; }
+bad() { echo "FAIL $*" | tee -a "$SUMMARY"; FAILS=$((FAILS + 1)); }
+check() { local what=$1; shift; if "$@" >/dev/null 2>&1; then ok "$what"; else bad "$what"; fi; }
+code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+
+PID=
+stop_server() {
+  [ -n "$PID" ] || return 0
+  if ps -o command= -p "$PID" 2>/dev/null | grep -q 'apps/server/src/main.ts'; then
+    kill -TERM "$PID" 2>/dev/null || true
+    for _ in $(seq 1 50); do kill -0 "$PID" 2>/dev/null || break; sleep 0.1; done
+    kill -KILL "$PID" 2>/dev/null || true
+  fi
+  PID=
+}
+cleanup() { stop_server; rm -rf "$SCRATCH"; echo "evidence kept at $EVID"; }
+trap cleanup EXIT
+
+LAN=$(node -e 'const a=Object.values(require("os").networkInterfaces()).flat().find((i)=>i&&i.family==="IPv4"&&!i.internal);if(a)console.log(a.address)')
+if [ -z "$LAN" ]; then
+  echo "SKIP no LAN address on this machine, so a bind beyond loopback cannot be reached from another address" | tee -a "$SUMMARY"
+  exit 0
+fi
+
+PORT=$(pick_ports 1)
+mkdir -p "$SCRATCH/web"
+echo '<!doctype html><title>Mishu</title>' >"$SCRATCH/web/index.html"
+
+MISHU_HOST=0.0.0.0 MISHU_PORT=0 MISHU_DATA_DIR="$SCRATCH/refused" node apps/server/src/main.ts >/dev/null 2>"$EVID/refused-start.txt"
+refused_status=$?
+check "0.0.0.0 without a password refuses to start with exit 2 and says why" sh -c "test $refused_status = 2 && grep -q 'without a password' '$EVID/refused-start.txt'"
+
+MISHU_HASHED_PASSWORD=$(printf '%s\n' "$PASSWORD" | node apps/server/src/main.ts hash-password)
+echo "$MISHU_HASHED_PASSWORD" | grep -q '^scrypt:' && ok "hash-password prints a scrypt hash (kept out of the evidence)" || bad "hash-password prints a scrypt hash"
+
+MISHU_HOST=0.0.0.0 MISHU_PORT="$PORT" MISHU_DATA_DIR="$SCRATCH/data" MISHU_WEB_DIR="$SCRATCH/web" MISHU_DEV_FAKE_AGENT=1 \
+  MISHU_HASHED_PASSWORD="$MISHU_HASHED_PASSWORD" isolated_run "$SCRATCH" node apps/server/src/main.ts >"$EVID/server.log" 2>&1 &
+PID=$!
+await_server "http://127.0.0.1:$PORT/healthz" "$PID" "$EVID/server.log" || { bad "the headless server did not come up"; exit 1; }
+check "the server log says sign-in is required and lists the LAN address" sh -c "grep -q 'sign-in required' '$EVID/server.log' && grep -q 'on the LAN: http://$LAN:$PORT' '$EVID/server.log'"
+check "the password is not in the server log" sh -c "! grep -qF '$PASSWORD' '$EVID/server.log'"
+
+LANURL=http://$LAN:$PORT
+echo "lan url: $LANURL" >>"$SUMMARY"
+check "listening on every interface (the LAN address answers)" test "$(code "$LANURL/healthz")" = 200
+check "from the LAN, GET /api/sessions without a session is 401" test "$(code "$LANURL/api/sessions")" = 401
+check "from the LAN, POST /api/sessions without a session is 401" test "$(code -X POST -H 'content-type: application/json' -d '{"agent":"fake","cwd":"/tmp"}' "$LANURL/api/sessions")" = 401
+check "from the LAN, the session event stream without a session is 401" test "$(code -m 2 "$LANURL/api/sessions/x/events")" = 401
+check "from the LAN, the folder list without a session is 401" test "$(code "$LANURL/api/folders")" = 401
+check "from the LAN, a page request is sent to /login" sh -c "curl -s -o /dev/null -D - -H 'Accept: text/html' '$LANURL/' | grep -iq '^location: /login?to=%2F'"
+check "from the LAN, the web app file is 401" test "$(code "$LANURL/index.html")" = 401
+check "the login page is public and says Mishu" sh -c "curl -s '$LANURL/login' | grep -q 'Sign in to Mishu'"
+check "an Origin that is not the Host is 403 even on the login page" test "$(code -X POST -H 'Origin: http://evil.example' -d "password=$PASSWORD" "$LANURL/login")" = 403
+
+JAR=$SCRATCH/jar.txt
+check "a wrong password is 401" test "$(code -c "$JAR" -X POST -H 'content-type: application/json' -d '{"password":"not the password"}' "$LANURL/login")" = 401
+check "the wrong password set no cookie" sh -c "! grep -q mishu_session '$JAR' 2>/dev/null"
+check "the right password is accepted over the LAN address" test "$(code -c "$JAR" -X POST -H 'content-type: application/json' -d "{\"password\":\"$PASSWORD\"}" "$LANURL/login")" = 200
+check "the cookie is HttpOnly (curl marks it #HttpOnly_)" grep -q '^#HttpOnly_' "$JAR"
+call() { curl -s -b "$JAR" -H 'content-type: application/json' "$@"; }
+check "with the cookie, /api/sessions answers 200" test "$(code -b "$JAR" "$LANURL/api/sessions")" = 200
+check "with the cookie, the web app is served" sh -c "curl -s -b '$JAR' '$LANURL/' | grep -q '<title>Mishu</title>'"
+check "the status route says required and authenticated" sh -c "curl -s -b '$JAR' '$LANURL/api/auth/status' | jq -e '.required and .authenticated'"
+
+ID=$(call -X POST -d '{"agent":"fake","cwd":"/tmp","title":"headless"}' "$LANURL/api/sessions" | jq -r .id)
+check "a fake-agent session is created over the LAN address" test -n "$ID" -a "$ID" != null
+call -X POST -d '{"text":"pong"}' "$LANURL/api/sessions/$ID/prompt" >"$EVID/prompt.json"
+for _ in $(seq 1 50); do
+  [ "$(call "$LANURL/api/sessions" | jq -r --arg id "$ID" '.sessions[] | select(.id==$id) | .status')" = idle ] && break
+  sleep 0.2
+done
+curl -sN -m 3 -b "$JAR" -D "$EVID/sse-pong.headers.txt" "$LANURL/api/sessions/$ID/events" >"$EVID/sse-pong.txt"
+check "the SSE stream carried the agent's pong" grep -q '"text":"pong"' "$EVID/sse-pong.txt"
+check "the SSE stream is event-stream" grep -qi '^content-type: text/event-stream' "$EVID/sse-pong.headers.txt"
+check "the folder list works for the signed-in browser by the LAN name" sh -c "curl -s -b '$JAR' '$LANURL/api/folders?path=/tmp' | jq -e '.path==\"/tmp\"'"
+check "adding a plugin from a folder is still refused from the LAN address" test "$(code -b "$JAR" -X POST -H 'content-type: application/json' -d '{"path":"/tmp"}' "$LANURL/api/plugins")" = 403
+check "the agent comms endpoint is not served on this port" test "$(code -b "$JAR" -X POST "$LANURL/mcp/x")" -ge 400
+
+cp "$JAR" "$SCRATCH/jar-before-logout.txt"
+check "logout answers 200" test "$(code -b "$JAR" -c "$JAR" -X POST "$LANURL/api/auth/logout")" = 200
+check "after logout the cookie that was saved before it is 401 again" test "$(code -b "$SCRATCH/jar-before-logout.txt" "$LANURL/api/sessions")" = 401
+
+for _ in $(seq 1 6); do code -X POST -H 'content-type: application/json' -d '{"password":"guess guess guess"}' "$LANURL/login" >>"$SCRATCH/guesses.txt"; echo >>"$SCRATCH/guesses.txt"; done
+check "six wrong passwords end in 429 (rate limit)" sh -c "grep -qx 429 '$SCRATCH/guesses.txt'"
+check "the right password is refused while the limit holds" test "$(code -X POST -H 'content-type: application/json' -d "{\"password\":\"$PASSWORD\"}" "$LANURL/login")" = 429
+cp "$SCRATCH/guesses.txt" "$EVID/guesses.txt"
+
+stop_server
+check "the server is stopped and the port is free" sh -c "! lsof -nP -iTCP:$PORT -sTCP:LISTEN >/dev/null 2>&1"
+echo "$FAILS check(s) failed" | tee -a "$SUMMARY"
+[ "$FAILS" = 0 ]

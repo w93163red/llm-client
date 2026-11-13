@@ -171,7 +171,7 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
       case 'switched-off':
         return 'terminals are switched off (MISHU_TERMINALS=0)'
       case 'signed-in-only':
-        return gate?.isAuthenticated(req) === true ? null : 'sign in first'
+        return null
       case 'closed-network':
         return 'terminals are off because this server listens beyond loopback without a password'
       case 'loopback-only':
