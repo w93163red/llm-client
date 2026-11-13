@@ -58,14 +58,13 @@ export const SANDBOX: readonly string[] = [
   'ProtectKernelModules=yes',
   'ProtectKernelLogs=yes',
   'ProtectControlGroups=yes',
-  'ProtectClock=yes',
+  'ProtectProc=invisible',
   'ProtectHostname=yes',
   'RestrictSUIDSGID=yes',
   'RestrictRealtime=yes',
   'LockPersonality=yes',
   'SystemCallArchitectures=native',
   'RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK',
-  'UMask=0077',
 ]
 
 export function systemdUnit(): string {
@@ -81,10 +80,12 @@ ExecStart=/usr/bin/mishu-server
 Environment=MISHU_DATA_DIR=/var/lib/mishu-server/%i
 Environment=MISHU_WEB_DIR=${INSTALL_DIR}/resources/web
 Environment=MISHU_LOGIN_ENV=1
-EnvironmentFile=-/etc/mishu/%i.env
+Environment=MISHU_REQUIRE_PASSWORD=1
+EnvironmentFile=/etc/mishu/%i.env
 StateDirectory=mishu-server/%i
 StateDirectoryMode=0700
 Restart=on-failure
+RestartPreventExitStatus=2 3
 RestartSec=3
 TimeoutStopSec=30
 ${SANDBOX.join('\n')}
@@ -98,9 +99,12 @@ export function serverEnvExample(): string {
   return `# Settings for mishu-server@<user>. Copy this file to /etc/mishu/<user>.env, set the mode to 0600
 # and owner root (systemd reads it as root), then: systemctl enable --now mishu-server@<user>
 # Make the hash with:  mishu-server hash-password
-MISHU_HOST=0.0.0.0
+MISHU_HOST=127.0.0.1
 MISHU_PORT=4317
 MISHU_HASHED_PASSWORD=
+# Listening beyond this machine sends the password and the session cookie in clear text unless TLS ends
+# in front of Mishu. Prefer a reverse proxy on this machine (docs: headless.md) over:
+#MISHU_HOST=0.0.0.0
 # The address people type, and the address of the reverse proxy in front (docs: headless.md)
 #MISHU_PUBLIC_URL=https://mishu.example.com
 #MISHU_TRUSTED_PROXIES=127.0.0.1

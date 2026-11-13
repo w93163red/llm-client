@@ -261,6 +261,8 @@ describe('resolving the auth settings', () => {
   it.each([
     [{ MISHU_AUTH: 'maybe' }, 'MISHU_AUTH must be "password" or "none"'],
     [{ MISHU_AUTH: 'password' }, 'MISHU_AUTH=password needs'],
+    [{ MISHU_REQUIRE_PASSWORD: '1' }, 'MISHU_REQUIRE_PASSWORD=1: set MISHU_HASHED_PASSWORD'],
+    [{ MISHU_REQUIRE_PASSWORD: '1', MISHU_AUTH: 'none' }, 'MISHU_REQUIRE_PASSWORD=1: set MISHU_HASHED_PASSWORD'],
     [{ MISHU_AUTH: 'none', MISHU_PASSWORD: 'hunter2hunter2' }, 'contradicts'],
     [{ MISHU_PASSWORD: 'short' }, 'at least 8 characters'],
     [{ MISHU_HASHED_PASSWORD: 'hunter2hunter2' }, 'not a hash made by'],

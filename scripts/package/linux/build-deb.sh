@@ -9,6 +9,7 @@ go build -tags gtk3,production -trimpath -buildvcs=false -ldflags='-s -w' -o /pk
 find /pkg -type d -exec chmod 0755 {} +
 find /pkg -type f -perm -u+x -exec chmod 0755 {} +
 find /pkg -type f ! -perm -u+x -exec chmod 0644 {} +
+chmod 0700 /pkg/etc/mishu
 
 is_elf() { [ "$(head -c4 "$1" | od -An -tx1 | tr -d ' \n')" = 7f454c46 ]; }
 

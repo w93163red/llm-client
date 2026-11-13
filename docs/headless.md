@@ -39,7 +39,7 @@ mishu-server hash-password
 printf '%s\n' "$PASSWORD" | mishu-server hash-password
 ```
 
-It prints one line that starts with `scrypt:`. Put it in `MISHU_HASHED_PASSWORD`. The hash holds a random salt and costs about 100 ms and 32 MB per check. The password needs at least 8 characters. `MISHU_PASSWORD=<plain text>` also works and is hashed in memory at start, but it leaves the password in your environment file; prefer the hash. Both variables are removed from the server's own environment after start and never passed to an agent or a terminal. Setting both is an error.
+It prints one line that starts with `scrypt:`. Put it in `MISHU_HASHED_PASSWORD`. The hash holds a random salt and costs about 100 ms and 32 MB per check. The password needs at least 8 characters. `MISHU_PASSWORD=<plain text>` also works and is hashed in memory at start, but it leaves the password in your environment file; prefer the hash. Both variables are removed from the server's own environment after start and never passed to an agent or a terminal. Linux still keeps the original text in `/proc/<pid>/environ`, which the user that runs the server can read, and so can an agent running as that user. So use a password you use nowhere else, and prefer the hash. Setting both is an error.
 
 To change the password, make a new hash and restart. Every session ends on restart.
 
@@ -136,7 +136,7 @@ sudo apt install ./mishu_0.1.0_amd64.deb
 
 It installs `/usr/bin/mishu-server`, the unit `mishu-server@.service`, an empty `/etc/mishu/` and an example environment file, `/usr/share/doc/mishu/mishu-server.env.example`. Nothing is enabled or started.
 
-The unit is a template, like code-server's: the instance name is the Linux user the server runs as, so `mishu-server@alice` runs as `alice`, with her home, her `claude` and `codex` logins and her folders. Mishu refuses to run as root (set `MISHU_ALLOW_ROOT=1` only inside a container), so `mishu-server@root` fails at start.
+The unit is a template, like code-server's: the instance name is the Linux user the server runs as, so `mishu-server@alice` runs as `alice`, with her home, her `claude` and `codex` logins and her folders. Mishu refuses to run as root (set `MISHU_ALLOW_ROOT=1` only inside a container), so `mishu-server@root` exits at once and is not restarted.
 
 ```bash
 mishu-server hash-password                       # as any user; prints a scrypt hash
@@ -146,15 +146,16 @@ sudo systemctl enable --now mishu-server@alice
 journalctl -u mishu-server@alice -f
 ```
 
-The file is read by systemd as root, so mode `0600` keeps the hash from other users. The unit sets `MISHU_DATA_DIR=/var/lib/mishu-server/alice` (owned by `alice`, mode 0700), `MISHU_WEB_DIR=/opt/mishu/resources/web` and `MISHU_LOGIN_ENV=1`, so agents installed in `~/.local/bin`, `nvm` or similar are found. Anything in `/etc/mishu/alice.env` overrides these.
+The file is read by systemd as root, so mode `0600` keeps the hash from other users, and `/etc/mishu` is `0700`. The unit sets `MISHU_REQUIRE_PASSWORD=1` and requires the file, so without a hash it fails at start instead of serving on loopback with no password. The example listens on `127.0.0.1`; use it behind a reverse proxy on the same machine. Listening on `0.0.0.0` sends the password and the cookie in clear text unless TLS ends in front of Mishu. The unit sets `MISHU_DATA_DIR=/var/lib/mishu-server/alice` (owned by `alice`, mode 0700), `MISHU_WEB_DIR=/opt/mishu/resources/web` and `MISHU_LOGIN_ENV=1`, so agents installed in `~/.local/bin`, `nvm` or similar are found. Anything in `/etc/mishu/alice.env` overrides these.
 
 What the unit's sandbox does, and does not do. It is the part of code-server's unit that is safe for something that runs arbitrary tools:
 
-- On: `NoNewPrivileges` (an agent cannot become root through a setuid program), `ProtectSystem=full` (`/usr`, `/boot` and `/etc` are read-only), `PrivateTmp`, the kernel and clock protections, `RestrictSUIDSGID`, `RestrictRealtime`, `LockPersonality`, native system calls only, address families limited to unix, IPv4, IPv6 and netlink, `UMask=0077`.
-- Off on purpose, because agents need them: `ProtectHome` and `ProtectSystem=strict` (agents write to the user's home and project folders anywhere), `PrivateDevices` (terminals need a pty and `/dev/shm`), `RestrictNamespaces` (the Codex sandbox and browsers use user namespaces), `MemoryDenyWriteExecute` (Node's JIT), a capability bound or a private network.
-- So the service can read and write everything the user can. The sandbox stops root escalation and system changes; it is not a boundary around the agents. Run `mishu-server@<user>` as a user that owns only what you are willing to let an agent change.
+- On: `NoNewPrivileges` (an agent cannot become root through a setuid program), `ProtectSystem=full` (`/usr`, `/boot` and `/etc` are read-only), `PrivateTmp`, the kernel protections, `ProtectProc=invisible` (an agent sees only its own processes), `RestrictSUIDSGID`, `RestrictRealtime`, `LockPersonality`, native system calls only, address families limited to unix, IPv4, IPv6 and netlink. `ProtectClock` and `UMask` are left out on purpose: `ProtectClock` turns on a device allow-list that removes `/dev/fuse`, `/dev/kvm` and `/dev/net/tun` from agents, and a `UMask` of `0077` breaks shared repositories.
+- Off on purpose, because agents need them: `ProtectHome` and `ProtectSystem=strict` (agents write to the user's home and project folders anywhere), `PrivateDevices` (it removes GPU, KVM and fuse devices), `RestrictNamespaces` (the Codex sandbox and browsers use user namespaces), `MemoryDenyWriteExecute` (Node's JIT), a private network.
+- So the service can read and write everything the user can, and the sandbox is not a boundary around the agents. It only blocks setuid programs and system changes from inside the service. The user's supplementary groups still apply, so a user in `docker`, `lxd`, `libvirt`, `sudo`, `disk` or `adm` gives an agent root through those. An agent can also plant code in `~/.bashrc` or `~/.config/systemd/user`, which runs later outside the unit. Run `mishu-server@<user>` as a user that is in none of those groups and owns only what you are willing to let an agent change.
+- The unit has been checked with `systemd-analyze verify` and `security`, and the server runs from the package in a container, but the unit itself has not been run under a real systemd here. Check a pty, `git`, `npm` and a Codex or Chromium sandbox on your host after enabling it; Ubuntu 24.04 restricts unprivileged user namespaces with AppArmor, which can interact with `NoNewPrivileges`.
 
-`systemd-analyze security mishu-server@alice.service` scores the unit (6.5, MEDIUM, in the container check) and lists each setting.
+`systemd-analyze security mishu-server@alice.service` scores the unit (about 6.5, MEDIUM, in the container check) and lists each setting.
 
 Remove the package with `sudo apt remove mishu`. Data under `/var/lib/mishu-server` is left; `apt purge` does not delete it.
 

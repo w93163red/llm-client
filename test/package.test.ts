@@ -322,16 +322,27 @@ describe('the systemd unit in the deb', () => {
     expect(unit).toContain('ExecStart=/usr/bin/mishu-server\n')
     expect(unit).toContain('Environment=MISHU_DATA_DIR=/var/lib/mishu-server/%i\n')
     expect(unit).toContain('Environment=MISHU_WEB_DIR=/opt/mishu/resources/web\n')
-    expect(unit).toContain('EnvironmentFile=-/etc/mishu/%i.env\n')
+    expect(unit).toContain('EnvironmentFile=/etc/mishu/%i.env\n')
+    expect(unit).toContain('Environment=MISHU_REQUIRE_PASSWORD=1\n')
     expect(unit).toContain('StateDirectory=mishu-server/%i\nStateDirectoryMode=0700\n')
     expect(unit).not.toMatch(/^User=root/m)
   })
 
   it('keeps the sandbox that still lets an agent run: its own home, any folder, a pty, user namespaces, a JIT, the network', () => {
-    for (const line of ['NoNewPrivileges=yes', 'ProtectSystem=full', 'PrivateTmp=yes', 'ProtectKernelTunables=yes', 'ProtectKernelModules=yes', 'ProtectKernelLogs=yes', 'ProtectControlGroups=yes', 'ProtectClock=yes', 'ProtectHostname=yes', 'RestrictSUIDSGID=yes', 'RestrictRealtime=yes', 'LockPersonality=yes', 'SystemCallArchitectures=native', 'RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK', 'UMask=0077']) expect(unit).toContain(`${line}\n`)
-    expect(SANDBOX).toHaveLength(15)
-    for (const missing of ['ProtectHome', 'PrivateDevices', 'RestrictNamespaces', 'MemoryDenyWriteExecute', 'ReadWritePaths', 'PrivateNetwork', 'CapabilityBoundingSet']) expect(unit).not.toContain(missing)
+    for (const line of ['NoNewPrivileges=yes', 'ProtectSystem=full', 'PrivateTmp=yes', 'ProtectKernelTunables=yes', 'ProtectKernelModules=yes', 'ProtectKernelLogs=yes', 'ProtectControlGroups=yes', 'ProtectProc=invisible', 'ProtectHostname=yes', 'RestrictSUIDSGID=yes', 'RestrictRealtime=yes', 'LockPersonality=yes', 'SystemCallArchitectures=native', 'RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK']) expect(unit).toContain(`${line}\n`)
+    expect(SANDBOX).toHaveLength(14)
+    for (const missing of ['ProtectClock', 'UMask', 'ProtectHome', 'PrivateDevices', 'RestrictNamespaces', 'MemoryDenyWriteExecute', 'ReadWritePaths', 'PrivateNetwork', 'CapabilityBoundingSet']) expect(unit).not.toContain(missing)
     expect(unit).not.toContain('ProtectSystem=strict')
+  })
+
+  it('does not restart for a configuration error or a locked data dir', () => {
+    expect(unit).toContain('Restart=on-failure\nRestartPreventExitStatus=2 3\n')
+  })
+
+  it('ships an example environment file that listens on loopback, with the open bind only as a warned comment', () => {
+    expect(serverEnvExample()).toMatch(/^MISHU_HOST=127\.0\.0\.1$/m)
+    expect(serverEnvExample()).toMatch(/^#MISHU_HOST=0\.0\.0\.0$/m)
+    expect(serverEnvExample()).toContain('clear text')
   })
 
   it('ships an example environment file that asks for a hash, not a plain password', () => {

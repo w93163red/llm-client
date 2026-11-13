@@ -25,6 +25,7 @@ export async function resolveAuth(env: NodeJS.ProcessEnv): Promise<ResolvedAuth>
   if (mode === 'none' && hasPassword) throw new Error('MISHU_AUTH=none contradicts the password that is set. Unset one of them.')
   if (mode === 'password' && !hasPassword) throw new Error('MISHU_AUTH=password needs MISHU_HASHED_PASSWORD (run "mishu-server hash-password") or MISHU_PASSWORD.')
 
+  if (!hasPassword && env['MISHU_REQUIRE_PASSWORD'] === '1') throw new Error('MISHU_REQUIRE_PASSWORD=1: set MISHU_HASHED_PASSWORD (run "mishu-server hash-password") before starting.')
   const terminals = env['MISHU_TERMINALS'] !== '0'
   const publicUrls = list(env['MISHU_PUBLIC_URL'])
   publicOriginsOf(publicUrls)

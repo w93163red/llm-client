@@ -68,7 +68,7 @@ The features cover: sessions, prompt streaming, permissions, SSE resume, agents 
 
 ## Headless server
 
-`$S/headless.sh` runs the headless feature end to end (read `features/headless.md`): it refuses to start on 0.0.0.0 without a password, then starts `node apps/server/src/main.ts` with a password hash under a scratch HOME, drives login, a fake-agent turn, SSE, logout, the rate limit and an unauthenticated attempt, and stops its own server when done. It needs no `launch.sh`. It binds 127.0.0.1 only, unless `MISHU_VERIFY_LAN=1` is set, which binds 0.0.0.0 and drives the machine's LAN address; leave that off unless the user agreed to a bind on the network. `node $S/breaks-auth.ts` breaks 32 lines of the sign-in code one at a time and expects the matching unit or API test to go red (it needs a clean `git diff` of the files it touches).
+`$S/headless.sh` runs the headless feature end to end (read `features/headless.md`): it refuses to start on 0.0.0.0 without a password, then starts `node apps/server/src/main.ts` with a password hash under a scratch HOME, drives login, a fake-agent turn, SSE, logout, the rate limit and an unauthenticated attempt, and stops its own server when done. It needs no `launch.sh`. It binds 127.0.0.1 only, unless `MISHU_VERIFY_LAN=1` is set, which binds 0.0.0.0 and drives the machine's LAN address; leave that off unless the user agreed to a bind on the network. `node $S/breaks-auth.ts` breaks 35 lines of the sign-in code one at a time and expects the matching unit or API test to go red (it needs a clean `git diff` of the files it touches).
 
 ## Codex failures and request size
 
