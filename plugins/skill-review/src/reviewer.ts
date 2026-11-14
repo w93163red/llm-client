@@ -5,8 +5,9 @@ import type { AgentRegistry, SessionService, SideTurn } from '@mishu/acp-runtime
 import { serialQueue } from '@mishu/plugin-host'
 import { supportsFork } from '@mishu/protocol'
 import type { PermissionOptionKind, SessionView, TranscriptEvent } from '@mishu/protocol'
+import { Git } from './git.ts'
 import { ReviewLogEntry } from './service.ts'
-import type { OutcomeKind, ReviewState, SkillReviewService, SkillRow, SkillSnapshot } from './service.ts'
+import type { AddSourceRequest, OutcomeKind, ReviewState, SkillReviewService, SkillRow, SkillSnapshot, SourceRow } from './service.ts'
 import { adopt, adoptedFrom, adoptedSkills, release } from './adopt.ts'
 import { judge, loadRegistry, loadUserRegistry, mergeRegistries, saveRegistry, skillOf, snapshot } from './library.ts'
 import type { Judgement, Registry, Snapshot } from './library.ts'
@@ -16,6 +17,7 @@ import { buildDigest, buildReviewPrompt, REVIEW_DISPLAY } from './prompt.ts'
 import type { Ownership, WritingSkill } from './prompt.ts'
 import { SkillReviewError } from './service.ts'
 import { SkillSnapshots } from './snapshots.ts'
+import { SkillSources } from './sources.ts'
 import { SessionTracker } from './tracker.ts'
 import type { TrackerConfig, TrackerSignal } from './tracker.ts'
 import { ReviewSettings, readJson, storedSettings, writeJson } from './settings.ts'
@@ -26,6 +28,9 @@ export interface ReviewerOptions {
   readonly agents: AgentRegistry
   readonly dir: string
   readonly snapshotsDir: string
+  readonly sourcesDir: string
+  readonly env?: NodeJS.ProcessEnv
+  readonly git?: Git
   readonly settings: ReviewSettings
   readonly idleFallbackMs: number
   readonly clock?: () => number
@@ -42,6 +47,7 @@ interface Job {
 interface Registries {
   readonly merged: Registry
   readonly user: Registry
+  readonly sources: ReadonlyMap<string, string>
 }
 
 interface Started {
@@ -131,6 +137,12 @@ export class Reviewer implements SkillReviewService {
   readonly #trackers = new Map<string, SessionTracker>()
   readonly #jobs = new Map<string, Job>()
   readonly #listeners = new Set<(entry: ReviewLogEntry) => void>()
+  readonly #sourceListeners = new Set<() => void>()
+  readonly #sources: SkillSources
+  #sourceWaiting = 0
+  #sourceBusy = false
+  #sourceWake: (() => void)[] = []
+  #readOnlyRoots: readonly string[] = []
   #settings: ReviewSettings
   #registry: Registry = {}
   #adoptedFolders: readonly string[] = []
@@ -152,11 +164,23 @@ export class Reviewer implements SkillReviewService {
     this.#snapshots = new SkillSnapshots(options.snapshotsDir, this.#clock)
     this.#onProblem = options.onProblem ?? ((message) => { console.error(message) })
     this.#onSettings = options.onSettings ?? (() => Promise.resolve())
+    this.#sources = new SkillSources({
+      file: join(options.dir, 'sources.json'),
+      root: options.sourcesDir,
+      library: () => this.#settings.library,
+      git: options.git ?? new Git({ env: options.env ?? process.env }),
+      pathEnv: (options.env ?? process.env)['PATH'],
+      clock: this.#clock,
+      exclusive: (work) => this.#exclusive(work),
+      changed: () => this.#sourcesChanged(),
+      onProblem: this.#onProblem,
+    })
   }
 
   async start(): Promise<void> {
     this.#registry = await loadRegistry(this.#path('provenance.json'))
     await this.#publish()
+    await this.#sources.start(this.#settings.sourceSyncHours)
     const stored = await readJson(this.#path('log.json'))
     const parsed = ReviewLogEntry.array().safeParse(stored)
     this.#log = parsed.success ? parsed.data : []
@@ -176,6 +200,7 @@ export class Reviewer implements SkillReviewService {
 
   close(): void {
     this.#closed = true
+    this.#sources.stop()
     this.#stopObserving?.()
     clearTimeout(this.#timer)
     void this.#stopForClose()
@@ -192,6 +217,7 @@ export class Reviewer implements SkillReviewService {
       await mkdir(merged.data.library, { recursive: true })
       this.#settings = merged.data
       await this.#persist('settings.json', storedSettings(merged.data))
+      this.#sources.schedule(merged.data.sourceSyncHours)
       await this.#publish()
       await this.#onSettings(merged.data)
       this.#pump()
@@ -227,6 +253,8 @@ export class Reviewer implements SkillReviewService {
     const files = await snapshot(this.#settings.library)
     if (!files.has(`${name}/SKILL.md`)) throw new SkillReviewError('not-found', `no skill ${name}`)
     const registry = await this.#registryNow()
+    const source = registry.sources.get(name)
+    if (source !== undefined) throw new SkillReviewError('bad-request', `${name} comes from the skill source ${source} and is read-only. Mishu only pulls it.`)
     if (name in registry.user) throw new SkillReviewError('bad-request', `${name} is set in ${this.#settings.userRegistry ?? 'your registry'}, which wins over this switch. Change it there.`)
     const entry = this.#registry[name] ?? { createdBy: 'user' as const, autoUpdate: false }
     this.#registry = { ...this.#registry, [name]: { ...entry, autoUpdate } }
@@ -243,6 +271,60 @@ export class Reviewer implements SkillReviewService {
   async release(name: string): Promise<void> {
     await release(this.#settings.library, name)
     await this.#publish()
+  }
+
+  sources(): Promise<SourceRow[]> {
+    return this.#sources.list()
+  }
+
+  addSource(request: AddSourceRequest): Promise<SourceRow> {
+    return this.#sources.add(request)
+  }
+
+  syncSource(name: string): Promise<SourceRow> {
+    return this.#sources.sync(name)
+  }
+
+  syncSources(): Promise<SourceRow[]> {
+    return this.#sources.syncAll()
+  }
+
+  resetSource(name: string): Promise<SourceRow> {
+    return this.#sources.reset(name)
+  }
+
+  removeSource(name: string): Promise<void> {
+    return this.#sources.remove(name)
+  }
+
+  subscribeSources(listener: () => void): () => void {
+    this.#sourceListeners.add(listener)
+    return () => {
+      this.#sourceListeners.delete(listener)
+    }
+  }
+
+  async #exclusive<T>(work: () => Promise<T>): Promise<T> {
+    this.#sourceWaiting++
+    while (this.#running !== null || this.#sourceBusy) await new Promise<void>((wake) => this.#sourceWake.push(wake))
+    this.#sourceWaiting--
+    this.#sourceBusy = true
+    try {
+      return await work()
+    } finally {
+      this.#sourceBusy = false
+      this.#wakeSources()
+      this.#pump()
+    }
+  }
+
+  #wakeSources(): void {
+    for (const wake of this.#sourceWake.splice(0)) wake()
+  }
+
+  async #sourcesChanged(): Promise<void> {
+    await this.#publish()
+    for (const listener of this.#sourceListeners) listener()
   }
 
   snapshots(): Promise<SkillSnapshot[]> {
@@ -290,7 +372,7 @@ export class Reviewer implements SkillReviewService {
     return this.#writes(() => saveRegistry(this.#path('provenance.json'), this.#registry))
   }
 
-  async #row(name: string, { occupied, unreadable }: Occupancy, { merged, user }: Registries): Promise<SkillRow> {
+  async #row(name: string, { occupied, unreadable }: Occupancy, { merged, user, sources }: Registries): Promise<SkillRow> {
     const entry = merged[name]
     const lastChange = entry?.lastChange ?? (await this.#fileTime(name))
     const blockedIn = occupied.filter((o) => o.skill === name).map((o) => o.folder)
@@ -302,7 +384,8 @@ export class Reviewer implements SkillReviewService {
       blockedIn,
       unreadableIn: unreadable.map((u) => u.folder),
       adoptedFrom: await adoptedFrom(this.#settings.library, name),
-      ownerFrom: name in user ? 'user-registry' : 'mishu',
+      ownerFrom: sources.has(name) ? 'source' : name in user ? 'user-registry' : 'mishu',
+      source: sources.get(name) ?? null,
     }
   }
 
@@ -312,7 +395,10 @@ export class Reviewer implements SkillReviewService {
       const { unreadable, unwritable } = await publish(library, publishTo)
       this.#report('read', unreadable)
       this.#report('link skills into', unwritable)
-      this.#adoptedFolders = (await adoptedSkills(library)).map((skill) => skill.path)
+      const adopted = await adoptedSkills(library)
+      this.#adoptedFolders = adopted.map((skill) => skill.path)
+      const owned = await this.#sources.owned()
+      this.#readOnlyRoots = [...owned.keys()].flatMap((name) => [join(library, name), ...adopted.filter((skill) => skill.name === name).map((skill) => skill.path)])
     })
   }
 
@@ -323,7 +409,10 @@ export class Reviewer implements SkillReviewService {
 
   async #registryNow(): Promise<Registries> {
     const user = await loadUserRegistry(this.#settings.userRegistry)
-    return { merged: mergeRegistries(this.#registry, user), user }
+    const sources = await this.#sources.owned()
+    const merged = mergeRegistries(this.#registry, user)
+    for (const name of sources.keys()) merged[name] = { ...merged[name], createdBy: 'user', autoUpdate: false }
+    return { merged, user, sources }
   }
 
   async #fileTime(name: string): Promise<SkillRow['lastChange']> {
@@ -368,7 +457,7 @@ export class Reviewer implements SkillReviewService {
   }
 
   #pump(): void {
-    if (this.#running !== null || this.#closed) return
+    if (this.#running !== null || this.#closed || this.#sourceBusy || this.#sourceWaiting > 0) return
     if (!this.#settings.enabled) {
       this.#jobs.clear()
       return
@@ -387,6 +476,7 @@ export class Reviewer implements SkillReviewService {
       this.#running = { session: job.session, toolCalls: job.toolCalls, phase: 'snapshot', side: null, interruption: null }
       void this.#execute(job).finally(() => {
         this.#running = null
+        this.#wakeSources()
         this.#pump()
       })
       return
@@ -418,12 +508,13 @@ export class Reviewer implements SkillReviewService {
     }
   }
 
-  static #ownership(registry: Registry): Ownership {
-    const entries = Object.entries(registry)
+  static #ownership(registry: Registry, sources: ReadonlyMap<string, string>): Ownership {
+    const entries = Object.entries(registry).filter(([name]) => !sources.has(name))
     return {
       agent: entries.filter(([, e]) => e.createdBy === 'agent').map(([name]) => name),
       user: entries.filter(([, e]) => e.createdBy === 'user' && !e.autoUpdate).map(([name]) => name),
       autoUpdate: entries.filter(([, e]) => e.createdBy === 'user' && e.autoUpdate).map(([name]) => name),
+      source: [...sources.keys()],
     }
   }
 
@@ -437,7 +528,7 @@ export class Reviewer implements SkillReviewService {
     const style: ReviewLogEntry['style'] = settings.style === 'inline' ? 'inline' : supportsFork(this.#agents.get(view.agent)?.capabilities) ? 'fork' : 'fresh'
     if (style !== 'inline') tracker.reset()
     const before = await snapshot(settings.library)
-    const { merged } = await this.#registryNow()
+    const { merged, sources } = await this.#registryNow()
     const marker = this.#sessions.events(job.session).length
     const taken: SkillSnapshot[] = []
     let failure: string | null = null
@@ -452,7 +543,7 @@ export class Reviewer implements SkillReviewService {
       library: settings.library,
       bodyLimit: settings.bodyLimit,
       refsLimit: settings.refsLimit,
-      ownership: Reviewer.#ownership(merged),
+      ownership: Reviewer.#ownership(merged, sources),
       ...(tracker.academicWriting ? this.#writingSkill(before, taken) : {}),
       ...(style === 'fresh' ? { digest: buildDigest(this.#sessions.events(job.session)) } : {}),
     })
@@ -495,6 +586,7 @@ export class Reviewer implements SkillReviewService {
   #decide(request: { toolKind: string | undefined; title: string; rawInput: unknown }): PermissionOptionKind {
     if (request.toolKind !== undefined && READ_ONLY_KINDS.has(request.toolKind)) return 'allow_once'
     const text = `${request.title}\n${JSON.stringify(request.rawInput ?? '')}`
+    if (this.#readOnlyRoots.some((root) => text.includes(`${root}/`))) return 'reject_once'
     return [this.#settings.library, ...this.#adoptedFolders].some((root) => text.includes(`${root}/`)) ? 'allow_once' : 'reject_once'
   }
 
