@@ -9,6 +9,7 @@ import { formatClock } from '../lib/format.ts'
 import { cx } from '../lib/cx.ts'
 import { ImageStrip } from './ImageStrip.tsx'
 import { Markdown } from './Markdown.tsx'
+import { MathText } from './MathText.tsx'
 import { PlanRow } from './PlanRow.tsx'
 import { ReasoningRow } from './ReasoningRow.tsx'
 import { ReviewMarker, ReviewRow } from './ReviewRow.tsx'
@@ -125,7 +126,7 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, o
             return (
               <div key={block.id} className={styles['turn']} data-anchor={`user:${block.id}`}>
                 {block.images !== undefined && <ImageStrip images={block.images} />}
-                {(block.text !== '' || block.images === undefined) && <div className={styles['bubble']} data-testid="user-bubble">{block.text}</div>}
+                {(block.text !== '' || block.images === undefined) && <div className={styles['bubble']} data-testid="user-bubble"><MathText text={block.text} /></div>}
                 <div className={styles['meta']}>{formatClock(block.at)}</div>
               </div>
             )

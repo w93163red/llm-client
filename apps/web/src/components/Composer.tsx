@@ -1,10 +1,11 @@
 import { ArrowUp } from 'lucide-react'
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import type { ConfigChoice, SessionView } from '@mishu/protocol'
 import type { PromptOutcome } from '../attachments/outcome.ts'
 import { useAttachments } from '../attachments/useAttachments.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
+import { useWritingUi } from '../state/writing.tsx'
 import { AgentTile } from './AgentTile.tsx'
 import { AttachButton, AttachDropZone, AttachmentTray } from './Attachments.tsx'
 import { ConfigSettings } from './ConfigSettings.tsx'
@@ -45,6 +46,13 @@ export interface ComposerProps {
 export function Composer({ session, usage, running, onSend, onStop, onConfig, outcome }: ComposerProps) {
   const [text, setText] = useState('')
   const [failure, setFailure] = useState<string | null>(null)
+  const { quoted } = useWritingUi()
+  const quotedSeen = useRef(quoted?.nonce ?? 0)
+  useEffect(() => {
+    if (quoted === null || quoted.nonce === quotedSeen.current) return
+    quotedSeen.current = quoted.nonce
+    setText((current) => (current === '' || /\s$/.test(current) ? `${current}${quoted.text}` : `${current} ${quoted.text}`))
+  }, [quoted])
   const meter = usage ?? session.usage ?? null
   const onRejected = useCallback((original: string, reason: string) => {
     setText((current) => (current === '' ? original : current))

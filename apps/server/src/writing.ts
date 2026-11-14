@@ -1,7 +1,7 @@
 import { createReadStream } from 'node:fs'
 import { basename } from 'node:path'
 import { LatexBuildRequest, SynctexQuery, WritingSettingsPatch } from '@mishu/protocol'
-import type { LatexState, OkResponse, PdfListResponse, SourcePeek, WritingSettingsResponse } from '@mishu/protocol'
+import type { LatexState, OkResponse, PdfFile, PdfListResponse, SourcePeek, WritingSettingsResponse } from '@mishu/protocol'
 import { WritingError } from '@mishu/writing'
 import type { WritingService } from '@mishu/writing'
 import { z } from 'zod'
@@ -39,6 +39,11 @@ export function registerWritingRoutes(router: Router, writing: () => WritingServ
   })
   router.add('GET', '/api/sessions/:id/pdfs', async ({ params }, res) => {
     const body: PdfListResponse = await guarded(() => writing().pdfs(params['id'] ?? ''))
+    sendJson(res, 200, body)
+  })
+  router.add('GET', '/api/sessions/:id/pdfinfo', async ({ url, params }, res) => {
+    const { path } = query(PathQuery, url)
+    const body: PdfFile = await guarded(() => writing().pdfInfo(params['id'] ?? '', path))
     sendJson(res, 200, body)
   })
   router.add('GET', '/api/sessions/:id/pdf', async ({ url, params }, res) => {

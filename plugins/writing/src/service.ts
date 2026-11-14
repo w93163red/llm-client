@@ -93,8 +93,13 @@ export class WritingService {
     return listPdfs(this.#cwd(sessionId))
   }
 
-  async pdfFile(sessionId: string, path: string): Promise<{ readonly real: string; readonly size: number; readonly mtimeMs: number }> {
+  async pdfFile(sessionId: string, path: string): Promise<{ readonly real: string; readonly relative: string; readonly size: number; readonly mtimeMs: number }> {
     return openablePdf(this.#cwd(sessionId), path).catch((error: unknown) => { throw toWritingError(error) })
+  }
+
+  async pdfInfo(sessionId: string, path: string): Promise<PdfFile> {
+    const file = await this.pdfFile(sessionId, path)
+    return { path: file.relative, size: file.size, mtimeMs: file.mtimeMs }
   }
 
   async source(sessionId: string, path: string, line: number): Promise<SourcePeek> {

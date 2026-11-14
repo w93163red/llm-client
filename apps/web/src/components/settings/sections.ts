@@ -1,9 +1,10 @@
-import { BookOpen, Plug } from 'lucide-react'
+import { BookOpen, PenLine, Plug } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { ComponentType } from 'react'
 import type { SlotEntryView } from '@mishu/protocol'
 import { z } from 'zod'
 import { SkillsSettings } from './SkillsSettings.tsx'
+import { WritingSettings } from './WritingSettings.tsx'
 
 export interface SectionProps {
   readonly entry: SlotEntryView
@@ -22,10 +23,12 @@ const SKILLS_SECTION = 'skill-review/self-improvement'
 
 const SECTIONS: Readonly<Record<string, ComponentType<SectionProps>>> = {
   [SKILLS_SECTION]: SkillsSettings,
+  'writing/settings': WritingSettings,
 }
 
 const ICONS: Readonly<Record<string, LucideIcon>> = {
   'book-open': BookOpen,
+  'pen-line': PenLine,
 }
 
 const PageField = z.object({ page: z.object({ id: z.string().min(1), label: z.string().min(1), icon: z.string().optional() }) })

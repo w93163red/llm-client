@@ -8,6 +8,8 @@ import type { PluginsApi } from './plugins.ts'
 import { createHttpSkillReviewApi } from './skill-review.ts'
 import { createHttpTerminalApi } from './terminal.ts'
 import type { TerminalApi } from './terminal.ts'
+import { createHttpWritingApi } from './writing.ts'
+import type { WritingApi } from './writing.ts'
 import { reportSessionEnded, sessionHasEnded } from '../state/session-guard.ts'
 import { parseJson } from './transport.ts'
 import type { SkillReviewApi } from './skill-review.ts'
@@ -47,6 +49,7 @@ export interface Api {
   auth: AuthApi
   skillReview: SkillReviewApi
   terminals: TerminalApi
+  writing: WritingApi
   plugins: PluginsApi
   openEvents(sessionId: string, handlers: EventStreamHandlers): () => void
 }
@@ -138,6 +141,7 @@ export function createHttpApi(): Api {
     pickFolder: pickNativeFolder,
     skillReview: createHttpSkillReviewApi(send, events),
     terminals: createHttpTerminalApi(send),
+    writing: createHttpWritingApi(send),
     plugins: createHttpPluginsApi(send, events),
     openEvents(id, handlers) {
       const source = new EventSource(sessionPath(id, 'events'))
