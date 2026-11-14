@@ -58,16 +58,16 @@ const created = await fetch(`${base}api/sessions`, { method: 'POST', headers: { 
 const { id } = (await created.json()) as { id: string }
 const sessionUrl = (theme: string) => `${base}?theme=${theme}#/sessions/${encodeURIComponent(id)}`
 
-const confirmWithEnter = [`focus:${BOX}`, 'mark:ni', 'mark:nihao', 'commit:你好', 'key:enter', 'wait:300']
+const confirmWithEnter = (box: string) => [`focus:${box}`, 'mark:ni', 'mark:nihao', 'commit:你好', 'key:enter', 'wait:300']
 const record = (label: string, run: Run) => { writeFileSync(join(dir, `${label}.json`), JSON.stringify({ ...Object.fromEntries(run.output), stderr: run.stderr }, null, 2)) }
 
-const baseline = webkit(`data:text/html,<textarea id=t autofocus></textarea>`, 'textarea', RECORDER, [...confirmWithEnter, `eval:value=document.querySelector("textarea").value`, 'eval:events=window.__keys'])
+const baseline = webkit(`data:text/html,<textarea id=t autofocus></textarea>`, 'textarea', RECORDER, [...confirmWithEnter('textarea'), `eval:value=document.querySelector("textarea").value`, 'eval:events=window.__keys'])
 record('baseline-plain-textarea', baseline)
 check('the helper drives real marked text: WebKit fires compositionstart, then compositionend before the confirming Enter keydown', JSON.stringify(baseline.output.get('events')) === JSON.stringify(['compositionstart', 'compositionend', 'keydown:Enter:13:false:false']), baseline.output.get('events'))
 check('a plain textarea gets a new line from that Enter, so the hazard is real', baseline.output.get('value') === '你好\n', baseline.output.get('value'))
 
 const enterMode = webkit(sessionUrl('light'), BOX, `${RECORDER}${STORE_ENTER}`, [
-  ...confirmWithEnter,
+  ...confirmWithEnter(BOX),
   `eval:valueAfterConfirm=${value}`, `eval:bubblesAfterConfirm=${bubbles}`, 'eval:events=window.__keys',
   'key:shift-enter', 'wait:100', `eval:valueAfterShift=${value}`, `eval:bubblesAfterShift=${bubbles}`,
   `focus:${BOX}`, 'key:enter', 'wait:200', 'key:enter', 'wait:1500',
@@ -80,7 +80,7 @@ check('Enter mode: Shift+Enter makes a new line and sends nothing', enterMode.ou
 check('Enter mode: the next Enter sends the confirmed text', enterMode.output.get('bubblesAfterEnter') === 1 && JSON.stringify(enterMode.output.get('texts')).includes('你好'), [enterMode.output.get('bubblesAfterEnter'), enterMode.output.get('texts'), enterMode.stderr])
 
 const modifierMode = webkit(sessionUrl('light'), BOX, `${RECORDER}${STORE_MODIFIER}`, [
-  ...confirmWithEnter,
+  ...confirmWithEnter(BOX),
   `eval:valueAfterConfirm=${value}`, `eval:bubblesAfterConfirm=${bubbles}`,
   'wait:200', 'key:enter', 'wait:200', `eval:valueAfterEnter=${value}`, `eval:bubblesAfterEnter=${bubbles}`,
   'key:cmd-enter', 'wait:1500', `eval:bubblesAfterCmd=${bubbles}`, `eval:texts=${bubbleTexts}`, 'eval:events=window.__keys',
