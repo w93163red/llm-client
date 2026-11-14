@@ -20,8 +20,9 @@ afterEach(async () => {
 
 const LOGS = join(import.meta.dirname, 'fixtures', 'logs')
 
-async function open(cwd: string, env: NodeJS.ProcessEnv, extra: { debounceMs?: number; platform?: NodeJS.Platform } = {}): Promise<WritingService> {
-  service = await WritingService.open({ sessions: { get: (id) => (id === 's1' || id === 's2' ? { cwd } : undefined) }, settingsPath: join(dir, 'data', 'settings.json'), env, debounceMs: 50, ...extra })
+async function open(cwd: string, env: NodeJS.ProcessEnv, extra: { debounceMs?: number; platform?: NodeJS.Platform; auto?: boolean } = {}): Promise<WritingService> {
+  service = await WritingService.open({ sessions: { get: (id) => (id === 's1' || id === 's2' ? { cwd } : undefined) }, settingsPath: join(dir, 'data', 'settings.json'), env, debounceMs: extra.debounceMs ?? 50, ...(extra.platform === undefined ? {} : { platform: extra.platform }) })
+  if (extra.auto !== true) await service.updateSettings({ autoBuild: false })
   return service
 }
 
@@ -174,7 +175,7 @@ describe('auto build', () => {
   it('rebuilds once after a burst of edits to .tex, .bib, .sty and .cls files, and not for other files or the build folder', async () => {
     const paper = await copyPaper('clean', dir)
     const { env, calls } = await failingLatexmk()
-    const writing = await open(paper, env)
+    const writing = await open(paper, env, { auto: true })
     await writing.state('s1')
     await new Promise((resolve) => setTimeout(resolve, 900))
     const before = await readFile(calls, 'utf8').catch(() => '')
@@ -194,7 +195,7 @@ describe('auto build', () => {
   it('waits for a quiet moment: a second edit before the pause ends moves the build back', async () => {
     const paper = await copyPaper('clean', dir)
     const { env, calls } = await failingLatexmk()
-    const writing = await open(paper, env, { debounceMs: 400 })
+    const writing = await open(paper, env, { debounceMs: 400, auto: true })
     await writing.state('s1')
 
     await new Promise((resolve) => setTimeout(resolve, 900))
@@ -212,7 +213,7 @@ describe('auto build', () => {
   it('does not build for a .tex file written inside the build folder', async () => {
     const paper = await copyPaper('clean', dir)
     const { env, calls } = await failingLatexmk()
-    const writing = await open(paper, env)
+    const writing = await open(paper, env, { auto: true })
     await writing.state('s1')
 
     await new Promise((resolve) => setTimeout(resolve, 900))
@@ -226,7 +227,7 @@ describe('auto build', () => {
   it('does nothing when auto build is off', async () => {
     const paper = await copyPaper('clean', dir)
     const { env, calls } = await failingLatexmk()
-    const writing = await open(paper, env)
+    const writing = await open(paper, env, { auto: true })
     await writing.updateSettings({ autoBuild: false })
     await writing.state('s1')
 
