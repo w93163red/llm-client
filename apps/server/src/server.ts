@@ -21,7 +21,7 @@ import {
   SafeModeRequest,
   SetConfigRequest,
 } from '@mishu/protocol'
-import { AutoUpdateRequest, ReviewSettingsPatch, SkillReviewError, SkillReviewKey } from '@mishu/skill-review'
+import { AdoptRequest, AutoUpdateRequest, RestoreRequest, ReviewSettingsPatch, SkillReviewError, SkillReviewKey } from '@mishu/skill-review'
 import { TerminalsService } from '@mishu/terminal'
 import type { AgentsResponse, ApiErrorCode, AuthStatus, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, PluginsFrame, SearchResponse, SessionsResponse, SetConfigResponse, SlotResponse } from '@mishu/protocol'
 import { serveAppEvents } from './app-events.ts'
@@ -342,6 +342,26 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     const skill = await skillReview().setAutoUpdate(params['name'] ?? '', autoUpdate)
     await skillReviewTopic.poke()
     sendJson(res, 200, { skill })
+  })
+  router.add('POST', '/api/skill-review/adopt', async ({ req }, res) => {
+    const { path, name } = await readJson(req, AdoptRequest)
+    const skill = await skillReview().adopt(path, name)
+    await skillReviewTopic.poke()
+    sendJson(res, 200, { skill })
+  })
+  router.add('DELETE', '/api/skill-review/adopted/:name', async ({ params }, res) => {
+    await skillReview().release(params['name'] ?? '')
+    await skillReviewTopic.poke()
+    sendJson(res, 200, { released: params['name'] ?? '' })
+  })
+  router.add('GET', '/api/skill-review/snapshots', async (_ctx, res) => {
+    sendJson(res, 200, { snapshots: await skillReview().snapshots() })
+  })
+  router.add('POST', '/api/skill-review/snapshots/restore', async ({ req }, res) => {
+    const { skill, id } = await readJson(req, RestoreRequest)
+    const result = await skillReview().restore(skill, id)
+    await skillReviewTopic.poke()
+    sendJson(res, 200, result)
   })
 
   router.add('GET', '/api/events', ({ req }, res) => {
