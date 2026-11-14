@@ -3,7 +3,7 @@
 .bg { font-size: 11px; color: var(--label-tertiary); margin-right: 4px; }
 .output {
   margin: 0; padding: 12px 16px; max-height: 150px; overflow: auto; border-radius: var(--r-lg); background: var(--code-bg);
-  box-shadow: inset 0 0 0 .5px var(--border-l1); font: 11px/16px var(--font-mono); color: var(--label-secondary); white-space: pre-wrap;
+  box-shadow: inset 0 0 0 var(--hairline) var(--border-l1); font: 11px/16px var(--font-mono); color: var(--label-secondary); white-space: pre-wrap;
 }
 .plan { list-style: none; margin: 0; padding: 0 0 0 4px; font-size: 13px; line-height: 22px; color: var(--label-secondary); }
 .child { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 7px; border-radius: var(--r-sm); font-size: 12px; color: var(--label-secondary); text-decoration: none; white-space: nowrap; }
