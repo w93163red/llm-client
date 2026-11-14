@@ -2343,3 +2343,6 @@ The new break is one atomic call whichever side wins. A write that was already o
 | 19:44 | `breaks.ts harness` | RED, the example fails with `unknown calling session` without the guard; with it removed by hand the property fails 4 of 4 runs |
 | 19:46 | 20 runs in a row, 12 cases each, random seeds, 10 busy loops on 10 cores | 20 of 20 pass |
 | 19:51 | `npm run verify:formal:comms` | exit 0: all 29 TLC lines and `durable.prop` hold, no MISMATCH |
+| 20:12 | the old two-call break on a session with a live writer, 300 tries | `EEXIST` 145 times; the one-call break, same writer: 300 of 300 read-only, no error |
+| 20:20 | `breaks.ts harness` | 2 of 2 RED |
+| 23:04 | 20 runs in a row of the full `npm run verify:formal:comms`, 10 busy loops on 10 cores, merged with origin/main eda155b | 20 of 20 exit 0, about 8 minutes each, all 29 TLC lines and `durable.prop` hold |
