@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { AgentId, AgentInfo, SessionView } from '@mishu/protocol'
 import type { Api } from '../api/client.ts'
 import { useAttachments } from '../attachments/useAttachments.ts'
-import { sendKeyLabel } from '../composer/sendKey.ts'
+import { placeholderFor, sendKeyLabel } from '../composer/sendKey.ts'
 import { useComposerKeys } from '../composer/useComposerKeys.ts'
 import { cx } from '../lib/cx.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
@@ -125,7 +125,7 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
           <textarea
             className={styles['editor']}
             aria-label="Message"
-            placeholder="Describe the task"
+            placeholder={placeholderFor('Describe the task', keys.mode)}
             rows={2}
             value={text}
             onChange={(event) => { setText(event.target.value) }}

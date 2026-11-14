@@ -73,6 +73,6 @@ export function sendKeyLabel(mode: SendKeyMode, mac: boolean = isMac()): string 
   return mode === 'enter' ? 'Enter' : modifierEnterLabel(mac)
 }
 
-export function newlineKeyLabel(mode: SendKeyMode): string {
-  return mode === 'enter' ? 'Shift+Enter' : 'Enter'
+export function placeholderFor(base: string, mode: SendKeyMode, mac: boolean = isMac()): string {
+  return mode === 'enter' ? base : `${base} (${modifierEnterLabel(mac)} to send)`
 }

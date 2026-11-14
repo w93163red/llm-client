@@ -38,6 +38,7 @@ describe('the composer in Enter mode', () => {
   it('sends on Enter, keeps Shift+Enter as a new line and says so in the button title', () => {
     const { onSend, box } = composer()
     expect(screen.getByTestId('send-button').getAttribute('title')).toBe('Send (Enter)')
+    expect(box.placeholder).toBe('Ask anything…')
     expect(enter(box, { shiftKey: true })).toBe(true)
     expect(onSend).not.toHaveBeenCalled()
     expect(enter(box)).toBe(false)
@@ -98,6 +99,7 @@ describe('the composer in ⌘Enter mode', () => {
   it('lets Enter make a new line, sends on ⌘Enter and Ctrl+Enter, and says so in the button title', () => {
     const { onSend, box } = composer()
     expect(screen.getByTestId('send-button').getAttribute('title')).toMatch(/^Send \((⌘Enter|Ctrl\+Enter)\)$/)
+    expect(box.placeholder).toMatch(/^Ask anything… \((⌘Enter|Ctrl\+Enter) to send\)$/)
     expect(enter(box)).toBe(true)
     expect(onSend).not.toHaveBeenCalled()
     expect(enter(box, { metaKey: true })).toBe(false)

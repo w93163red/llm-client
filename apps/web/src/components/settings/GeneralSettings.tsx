@@ -20,9 +20,7 @@ export function GeneralSettings() {
         </div>
         <Row
           title="Send key"
-          hint={mode === 'enter'
-            ? <>Press <code>Shift+Enter</code> for a new line. <code>{modifierEnterLabel(mac)}</code> sends too.</>
-            : <>Press <code>Enter</code> for a new line. Typing with an input method (Chinese, Japanese, Korean) never sends while a candidate is open.</>}
+          hint={<>{mode === 'enter' ? <><code>Shift+Enter</code> makes a new line. <code>{modifierEnterLabel(mac)}</code> sends too.</> : <><code>Enter</code> makes a new line.</>} The key that confirms an input-method candidate never sends.</>}
         >
           <Segmented label="Send key" value={mode} choices={choices} onChange={setSendKey} />
         </Row>

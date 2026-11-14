@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ConfigChoice, SessionView } from '@mishu/protocol'
 import type { PromptOutcome } from '../attachments/outcome.ts'
 import { useAttachments } from '../attachments/useAttachments.ts'
-import { sendKeyLabel } from '../composer/sendKey.ts'
+import { placeholderFor, sendKeyLabel } from '../composer/sendKey.ts'
 import { useComposerKeys } from '../composer/useComposerKeys.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
 import { useWritingUi } from '../state/writing.tsx'
@@ -87,7 +87,7 @@ export function Composer({ session, usage, running, onSend, onStop, onConfig, ou
       <textarea
         className={styles['editor']}
         aria-label="Message"
-        placeholder="Ask anything…"
+        placeholder={placeholderFor('Ask anything…', keys.mode)}
         rows={1}
         value={text}
         onChange={(event) => { setText(event.target.value) }}

@@ -37,6 +37,7 @@ const BREAKS: readonly Break[] = [
   { name: 'the default is ⌘Enter', file: STORE, from: "export const DEFAULT_SEND_KEY: SendKeyMode = 'enter'", to: "export const DEFAULT_SEND_KEY: SendKeyMode = 'modifier'" },
   { name: 'a garbage stored value is accepted', file: STORE, from: "return value === 'enter' || value === 'modifier'", to: "return typeof value === 'string'" },
   { name: 'a Mac names the key Ctrl+Enter', file: STORE, from: "return mac ? '⌘Enter' : 'Ctrl+Enter'", to: "return 'Ctrl+Enter'" },
+  { name: 'the placeholder does not name the key', file: STORE, from: "return mode === 'enter' ? base :", to: 'return true ? base :' },
   { name: 'the button title does not name the key', file: 'apps/web/src/components/Composer.tsx', from: '`Send (${sendKeyLabel(keys.mode)})`', to: "'Send'" },
   { name: 'the new-session composer has its own Enter', file: 'apps/web/src/components/NewSession.tsx', from: '            {...keys.props}\n', to: "            onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send() } }}\n" },
 ]

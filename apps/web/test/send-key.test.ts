@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CompositionTracker, decideKey } from '../src/composer/keys.ts'
 import type { KeyAction, KeyFacts } from '../src/composer/keys.ts'
-import { isMac, modifierEnterLabel, newlineKeyLabel, sendKeyLabel } from '../src/composer/sendKey.ts'
+import { isMac, modifierEnterLabel, placeholderFor, sendKeyLabel } from '../src/composer/sendKey.ts'
 import type { SendKeyMode } from '../src/composer/sendKey.ts'
 
 const press = (over: Partial<KeyFacts> = {}): KeyFacts => ({
@@ -148,6 +148,6 @@ describe('the names of the keys', () => {
     expect(isMac('Mozilla/5.0 (X11; Linux x86_64) Chrome/130.0')).toBe(false)
     expect([modifierEnterLabel(true), modifierEnterLabel(false)]).toEqual(['⌘Enter', 'Ctrl+Enter'])
     expect([sendKeyLabel('enter', true), sendKeyLabel('modifier', true), sendKeyLabel('modifier', false)]).toEqual(['Enter', '⌘Enter', 'Ctrl+Enter'])
-    expect([newlineKeyLabel('enter'), newlineKeyLabel('modifier')]).toEqual(['Shift+Enter', 'Enter'])
+    expect([placeholderFor('Ask anything…', 'enter', true), placeholderFor('Ask anything…', 'modifier', true), placeholderFor('Describe the task', 'modifier', false)]).toEqual(['Ask anything…', 'Ask anything… (⌘Enter to send)', 'Describe the task (Ctrl+Enter to send)'])
   })
 })
