@@ -2180,3 +2180,17 @@ Read through `gh api` and WebFetch on 2026-11-13.
 | AV2 | `breaks-edges.ts` | Both breaks red (28 and 16 FAIL). |
 | AV3 | `drive.ts agent-marks` (mock) and `real-agent-marks` (real) | Every place, both themes: size, name, fill, no text, shapes differ, ink between 8% and 85% of a 16 px box. Screenshots read. |
 | AV4 | Breaks by hand | `fill="#000"` instead of `currentColor`: 2 red. One path for every agent: 1 red. Hairline back to `.5px`: 1 red. Restored. |
+
+### Log
+
+| Unit | Result |
+|---|---|
+| Comment Sicko (opus, high) over `git diff main...HEAD` | 2 findings, 1 comment line deleted, 1 shortened, both applied. The deleted comment hid a coupling (the path data assumes a 24 by 24 box while `AgentTile` hard-coded the same box): `AGENT_MARK_VIEW_BOX` is now exported next to the paths and used by `AgentTile`. The attribution comment no longer relies on the order of the entries. |
+| Merge `origin/main` | Already up to date (f7e80a2). |
+| Final checks | `npm test` 1215 passed, typecheck, lint and the web build clean. Doctor on a mock and a real run; `agent-marks`, `shell-layout`, `plugins-page`, `real-agent-marks`, `real-pong` all PASS; `edges.ts` 60 PASS; `breaks-edges.ts` 2 of 2 caught. |
+
+### Not done
+
+- The desktop app was not built or launched: the card edge bug was reproduced and fixed in a real WKWebView through `webkit-snap.swift` (the same WebKit, off screen), not in `Mishu.app`.
+- Anthropic's page needs written permission for logo use beyond plain text and OpenAI's brand page could not be read (see AI4); the user decides whether to ask.
+- On a Retina display (device scale 2) the WebKit edge check cannot show the old bug.
