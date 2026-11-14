@@ -1,6 +1,6 @@
 ---
 name: verify-mishu-web
-description: Drive the Mishu web UI (apps/web, Vite + React) in headless Chrome, against the in-browser mock or the real apps/server with the fake ACP agent, to prove shell layout, the Active list, streaming chat, the approval card, right-panel tabs, the theme toggle, the new-session screen, agent-to-agent delegation (Active children, child chip, Tasks and Messages tabs) and reload replay, the Settings dialog with the Skills page, the skill review rows in the transcript, global search (rail button and Cmd+K) with a jump to the matched event, and the Terminal panel (a shell in the session folder, reload replay, resize, kill on close) with the display terminal of a tool call, the settings control in the composer and the new-session bar (model, effort, mode, fast mode, agent, ask first) with their restore after the agent restarts, the sign-in flow (the login page, sign out, the session-ended dialog) and the Plugins page (list, switches, the dependents dialog, adding and uninstalling a local folder, a failed plugin and Retry, choices kept across a server restart). Use after any change under apps/web, apps/server's HTTP or SSE routes, or the protocol API types, or when asked to show the web UI working, before claiming a UI change is done.
+description: Drive the Mishu web UI (apps/web, Vite + React) in headless Chrome, against the in-browser mock or the real apps/server with the fake ACP agent, to prove shell layout, the Active list, streaming chat, the approval card, right-panel tabs, the theme toggle, the new-session screen, agent-to-agent delegation (Active children, child chip, Tasks and Messages tabs) and reload replay, the Settings dialog with the Skills page, the skill review rows in the transcript, global search (rail button and Cmd+K) with a jump to the matched event, and the Terminal panel (a shell in the session folder, reload replay, resize, kill on close) with the display terminal of a tool call, the settings control in the composer and the new-session bar (model, effort, mode, fast mode, agent, ask first) with their restore after the agent restarts, the sign-in flow (the login page, sign out, the session-ended dialog) and the Plugins page (list, switches, the dependents dialog, adding and uninstalling a local folder, a failed plugin and Retry, choices kept across a server restart), the agent marks that replace the letters (every place, light and dark, legible at 16 and 13 px) and the card outlines as WebKit paints them (`edges.ts`). Use after any change under apps/web, apps/server's HTTP or SSE routes, or the protocol API types, or when asked to show the web UI working, before claiming a UI change is done.
 ---
 
 # Verify the Mishu web UI
@@ -56,6 +56,9 @@ MISHU_REAL_CODEX=1 MISHU_REAL_CLAUDE=1 node .claude/skills/verify-mishu-web/scri
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-handoff real-assign real-queue real-blocked
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-search
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" plugins-page plugins-safe-mode plugins-restart
+node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" agent-marks
+node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-agent-marks
+node .claude/skills/verify-mishu-web/scripts/edges.ts "$RUN"
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" folder-picker
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" session-ended
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-login
@@ -63,7 +66,7 @@ node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-folder-picker
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-plugins real-plugins-restart real-plugins-live real-plugins-safe-mode real-plugins-hung real-plugins-restart-server real-plugins-manual
 ```
 
-The first line is for a mock run, and so is `plugins-page`, `folder-picker` and `session-ended`. `real-login` starts its own server with a password (loopback only) and needs a real or built run and `apps/web/dist`. `real-folder-picker` starts its own server behind a stand-in for the shell, with a fixture HOME, and needs a real or built run and `apps/web/dist`. `real-plugins` needs a real or built run, and `real-plugins-restart`, `real-plugins-live`, `real-plugins-safe-mode`, `real-plugins-hung`, `real-plugins-restart-server` and `real-plugins-manual` start their own server and need `apps/web/dist` (run `npm -w apps/web run build`). `titlebar` runs in a mock run and registers its own stand-in for the shell bridge. `failed-turn` runs in a mock, real or built run. `stop-during-permission`, `attachments` and `real-terminal` need a real or built run; `attach-gating` runs in a mock run. The `real-*` scenarios need a real or built run and throw at once in a mock run. The mock scenarios still work in a real run because `?mock=1` selects the mock, but they prove nothing about the server.
+The first line is for a mock run, and so is `agent-marks`, `edges.ts` (it loads the page in WebKit and reads the pixels of the card edges; macOS only) and `plugins-page`, `folder-picker` and `session-ended`. `real-login` starts its own server with a password (loopback only) and needs a real or built run and `apps/web/dist`. `real-folder-picker` starts its own server behind a stand-in for the shell, with a fixture HOME, and needs a real or built run and `apps/web/dist`. `real-plugins` needs a real or built run, and `real-plugins-restart`, `real-plugins-live`, `real-plugins-safe-mode`, `real-plugins-hung`, `real-plugins-restart-server` and `real-plugins-manual` start their own server and need `apps/web/dist` (run `npm -w apps/web run build`). `titlebar` runs in a mock run and registers its own stand-in for the shell bridge. `failed-turn` runs in a mock, real or built run. `stop-during-permission`, `attachments` and `real-terminal` need a real or built run; `attach-gating` runs in a mock run. The `real-*` scenarios need a real or built run and throw at once in a mock run. The mock scenarios still work in a real run because `?mock=1` selects the mock, but they prove nothing about the server.
 
 `drive.ts` starts its own headless Chrome (`--remote-debugging-port` on a free port, a throwaway profile), talks Chrome DevTools Protocol over Node's built-in `WebSocket`, and runs each named scenario from `scripts/scenarios/`. No Playwright. Real mouse events (`Input.dispatchMouseEvent`) and real text input are used for clicks and typing. Each scenario prints `PASS` or `FAIL` lines, or one `SKIP` line when its module says the run's mode cannot hold it (`real-bfcache` under Vite), saves screenshots under `$RUN/<scenario>/`, and `$RUN/result.json` holds every check. Exit 1 when any check failed.
 
@@ -93,6 +96,14 @@ RUN_MOCK=<mock run dir> RUN_REAL=<real run dir> node .claude/skills/verify-mishu
 ```
 
 It applies one hand break at a time to the page, the rail or the server's manager, runs the scenario that guards it, restores the file in `finally`, and prints `RED`, `GREEN` or `MISSING`. It holds `.scratch/breaks.lock` (shared with the plugin-host and formal break scripts) and refuses to start on a dirty diff of the files it breaks. Expect every break caught; run `git status` afterwards. A break in the web source that an own-server scenario guards rebuilds `apps/web/dist` before the scenario and once more at the end. The run is long, so launch both runs first and expect the tool timeout to move it to the background.
+
+## Break each card edge check once
+
+```bash
+RUN_MOCK=<mock run dir> node .claude/skills/verify-mishu-web/scripts/breaks-edges.ts [word...]
+```
+
+Same runner as the Plugins breaks. One break turns the one pixel hairline off below 2x, the other puts the half pixel ring back on the plugin card. Expect `2 of 2 breaks caught`. The agent mark checks are broken by hand against `apps/web/test/agent-tile.test.tsx` (a colour instead of `currentColor`, one path for every agent, a size set in a class).
 
 ## Break each folder picker check once
 
