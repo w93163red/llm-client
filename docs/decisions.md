@@ -2239,3 +2239,36 @@ Read through `gh api` and WebFetch on 2026-11-13.
 - The desktop app was not built or launched: the card edge bug was reproduced and fixed in a real WKWebView through `webkit-snap.swift` (the same WebKit, off screen), not in `Mishu.app`.
 - Anthropic's page needs written permission for logo use beyond plain text and OpenAI's brand page could not be read (see AI4); the user decides whether to ask.
 - On a Retina display (device scale 2) the WebKit edge check cannot show the old bug.
+
+## Durable-cex workstream
+
+Topic `durable-cex`, branch `durable-cex`, cut from origin/main at f13bcc0. The formal comms check (`verify-mishu-formal-comms`, the property `durable.prop.ts`) failed on seed -1594619051 with `unknown calling session <id>` at the first `send`, on f7e80a2, 37d3fb7 and f13bcc0, and passed in about 2 of 3 random runs. Question: a bug in `plugins/agent-comms` (the durable queue after two failed transcript writes and a restart), or an error in the harness?
+
+Prior art (read this session): fast-check's model-based testing page, `https://fast-check.dev/docs/advanced/model-based-testing/`. A command has `check(model)`, "Ensure that the model is in the appropriate state to execute the action"; a command whose precondition fails is not run. `breakDisk` had no such precondition. The fix borrows that mechanism in its smallest form, a guard at the top of the fault command.
+
+### Decisions
+| # | Decision | Why | Alternative |
+|---|---|---|---|
+| DC1 | The failure is a harness error. `plugins/agent-comms` and the session store behave as designed. | Proof below: the failing session is not lost by the queue, the store skips it on the restart because its events path is a directory. | Add a guard in `Comms.sendMessage` or make the store tolerate a directory at the events path. That would hide a corrupt disk the harness made by mistake. |
+| DC2 | `breakDisk` returns at once when the session's events path is already a directory. | A second break is not a second fault. It was a different fault: see the proof. | A `breakDisk` precondition in the command generator (a command list that never repeats a break between restarts). The shrinker and hand-written scripts would still reach the second call. |
+| DC3 | The shrunk script is kept as a fixed example in `REGRESSIONS`, and the seed is listed in the skill (Regression seeds). | The example runs before the random cases, so the failure shows on every run, not on 1 of 3. | Seed only. A seed replays the same case only while the generator stays the same. |
+| DC4 | `breaks.ts` gets a guard kind `{ property: 'durable' }` and one break that removes the `breakDisk` guard. | Break-by-hand must prove that the regression example fails without the fix. | A vitest unit test: there is none to write, the code under test is the harness. |
+| DC5 | No change to the TLA+ models and no move of the sync commit. | The change touches `durable.prop.ts`, `breaks.ts` and `SKILL.md` only. None of the covered files (`plugins/agent-comms/src`, `plugins/acp-runtime/src/{sessions,status,jsonl,store}.ts`, `apps/server/src/server.ts`) changed. Since the skill's last model edit, `server.ts` and `tools.ts` changed only in auth routes, skill-review routes and a type, not in the prompt or permission routes the models cover. | |
+
+### Why the old harness was wrong
+`breakDisk` stands for a transcript that refuses writes: it renames `<id>.events.jsonl` to `<id>.events.jsonl.aside` and puts a directory at the events path. `repairDisk` removes that directory and renames the aside file back before the next restart.
+
+Right after `SessionService.create`, the store's write queue has not yet created the events file, so the first `breakDisk` finds no file: the rename fails with ENOENT (swallowed) and the directory is made. The second `breakDisk` on the same session then renames that directory to the aside path, which does not exist, so the rename succeeds, and makes a new directory. `repairDisk` removes the new directory and renames the aside path back, which restores the old directory as `<id>.events.jsonl`. `SessionStore.open` calls `recoverEvents` on it, gets EISDIR, and skips the session (`skipped .../<id>.json: EISDIR`). Session b is then unknown, so `Comms.sendMessage` refuses with `unknown calling session`, and the assertion at `durable.prop.ts:202` (`expect(outcome.ok, outcome.text).toBe(true)`) fails. The queue was never reached. With the file already there, the second rename of a directory over a file fails with ENOTDIR and nothing breaks, which is why random runs passed when the queue had flushed first or when the script drew no double break.
+
+Minimal repro (`.scratch/repro/repro.prop.ts`, not kept): create root, a, b; `breakDisk(b)` twice; `sessions.close()`; `repairDisk(b)`; `SessionStore.open`. Output: `P2 skipped .../<b>.json: EISDIR: illegal operation on a directory, read` and `listed [ 'a', 'root' ]`. After the fix the seed passes (7 s), and with the guard removed the fixed example fails 4 of 4 runs with the same message, so the example is deterministic.
+
+The old oracle was not wrong about the promises. Its precondition was wrong: it let a fault command run twice on one session, and the second run was an injected disk fault the real server never meets (a directory at an events path that survives a repair). The product behaviour for such a disk, skipping the session and telling `onProblem`, is unchanged and not part of the comms promises.
+
+### Log
+| Time | Unit | Result |
+|---|---|---|
+| 19:40 | seed -1594619051 on f13bcc0 | fails: `unknown calling session`, 8 shrinks to the 6-command script |
+| 19:42 | `.scratch/repro/repro.prop.ts` | the events path is a directory after break, break, repair, so `SessionStore.open` skips session b |
+| 19:42 | seed -1594619051 after the `breakDisk` guard | passes |
+| 19:44 | `breaks.ts harness` | RED, the example fails with `unknown calling session` without the guard; with it removed by hand the property fails 4 of 4 runs |
+| 20:08 | 20 runs in a row, 12 cases each, random seeds, 10 busy loops on 10 cores | 20 of 20 pass |

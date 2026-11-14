@@ -22,6 +22,12 @@ npm run verify:formal:comms -- durable            # only the fast-check property
 - Exit 1. A line is marked `MISMATCH`. Either a rule that held now breaks (a new bug or a model that no longer fits the code) or a rule recorded as `breaks` now holds (the code was fixed, so change its line to `holds`).
 - Exit 2. TLC did not finish. The log path is printed.
 
+Regression seeds. Each seed below once failed and is also kept as a script in `REGRESSIONS` in `durable.prop.ts`, which runs before the random cases. Replay one with `MISHU_FORMAL_SEED=<seed> npm run verify:formal:comms -- durable`.
+
+| Seed | Script | Cause |
+|---|---|---|
+| -1594619051 | `breakDisk` b twice, restart, send b to root, send root to a, re-apply | A harness error. The second `breakDisk` moved the first one's directory to the aside path and `repairDisk` restored that directory as the events file, so the store skipped session b on the restart (`unknown calling session`). `breakDisk` now does nothing on a path that is already broken. |
+
 TLC output goes to `.scratch/formal-comms/run-<time>/<Cfg>-<Rule>.out` (gitignored), or to `--out DIR`.
 
 ## The rules
@@ -75,7 +81,7 @@ The model's `UserPrompts` action (`userBusy` is `live.promptsWaiting > 0`) stand
 node .claude/skills/verify-mishu-formal-comms/scripts/breaks.ts [word...]
 ```
 
-It runs the shared runner `scripts/verify/breaks.ts`. It applies one hand break at a time to the real code or to a model. Then it runs the vitest case or the single TLC rule that guards the break, restores the file in `finally`, and prints `RED`, `GREEN` or `MISSING`. It holds the exclusive lock `.scratch/breaks.lock`. It refuses to start while `git diff` shows changes in a file it breaks, and it checks that diff again at the end. A word filters breaks by name or guard. The table covers the durable-queue-2 fixes: the failed write, the `in-transcript` offer, the re-apply (the queue hand-over, child adoption and the late spawn's hand-over, the in-process close text, refresh, teardown, in-flight work), the unsaved event kept out of the transcript, the startup lanes and fsync (`MessageQueue.#makeDurable`, the one helper that fsyncs the log). It also has seven model breaks. The `EveryCallAnswers` break takes a few minutes. Run `git status` afterwards.
+It runs the shared runner `scripts/verify/breaks.ts`. It applies one hand break at a time to the real code or to a model. Then it runs the vitest case or the single TLC rule that guards the break, restores the file in `finally`, and prints `RED`, `GREEN` or `MISSING`. It holds the exclusive lock `.scratch/breaks.lock`. It refuses to start while `git diff` shows changes in a file it breaks, and it checks that diff again at the end. A word filters breaks by name or guard. The table covers the durable-queue-2 fixes: the failed write, the `in-transcript` offer, the re-apply (the queue hand-over, child adoption and the late spawn's hand-over, the in-process close text, refresh, teardown, in-flight work), the unsaved event kept out of the transcript, the startup lanes and fsync (`MessageQueue.#makeDurable`, the one helper that fsyncs the log). It also has seven model breaks and one break of the property harness (`breakDisk` guard). The `EveryCallAnswers` break takes a few minutes. Run `git status` afterwards.
 
 ## Read a result
 
