@@ -4,24 +4,55 @@ export type TrackerSignal = 'due' | 'review-ended' | null
 
 const WRITING_KINDS = new Set(['edit', 'delete', 'move', 'execute', 'other'])
 
-function touchesLibrary(text: string, library: string): boolean {
-  return text.includes(`${library}/`)
+export interface TrackerConfig {
+  readonly roots: readonly string[]
+  readonly threshold: number
+  readonly writingSkill: string | null
 }
 
-export function isSkillWrite(event: TranscriptEvent, library: string): boolean {
+const touches = (text: string, roots: readonly string[]): boolean => roots.some((root) => text.includes(`${root}/`))
+
+export function isSkillWrite(event: TranscriptEvent, roots: readonly string[]): boolean {
   if (event.kind === 'tool.start') {
     if (!WRITING_KINDS.has(event.toolKind)) return false
-    return touchesLibrary(`${event.title}\n${JSON.stringify(event.rawInput ?? '')}`, library)
+    return touches(`${event.title}\n${JSON.stringify(event.rawInput ?? '')}`, roots)
   }
   if (event.kind === 'tool.update') {
-    return event.content.some((part) => part.type === 'diff' && touchesLibrary(part.path, library))
+    return event.content.some((part) => part.type === 'diff' && touches(part.path, roots))
   }
   return false
+}
+
+const PAPER_FILE = /\.(?:tex|bib)\b/
+const EDITING_KINDS = new Set(['edit', 'delete', 'move'])
+
+function escaped(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+export function isAcademicWritingEvent(event: TranscriptEvent, skill: string | null): boolean {
+  switch (event.kind) {
+    case 'user':
+      return skill !== null && new RegExp(`(?:^|\\s)[/$]${escaped(skill)}(?:\\s|$)`).test(event.text)
+    case 'tool.start': {
+      const text = `${event.title}\n${JSON.stringify(event.rawInput ?? '')}`
+      return (skill !== null && text.includes(skill)) || (EDITING_KINDS.has(event.toolKind) && PAPER_FILE.test(text))
+    }
+    case 'tool.update':
+      return event.content.some((part) => part.type === 'diff' && PAPER_FILE.test(part.path))
+    default:
+      return false
+  }
 }
 
 export class SessionTracker {
   #count = 0
   #inReview = false
+  #academicWriting = false
+
+  get academicWriting(): boolean {
+    return this.#academicWriting
+  }
 
   get count(): number {
     return this.#count
@@ -39,16 +70,18 @@ export class SessionTracker {
     this.#count = 0
   }
 
-  feed(event: TranscriptEvent, library: string, threshold: number): TrackerSignal {
+  feed(event: TranscriptEvent, { roots, threshold, writingSkill }: TrackerConfig): TrackerSignal {
     switch (event.kind) {
       case 'user':
         this.#inReview = event.origin === 'skill-review'
         if (this.#inReview) this.#count = 0
+        else if (isAcademicWritingEvent(event, writingSkill)) this.#academicWriting = true
         return null
       case 'tool.start':
       case 'tool.update':
         if (this.#inReview) return null
-        if (isSkillWrite(event, library)) this.#count = 0
+        if (isAcademicWritingEvent(event, writingSkill)) this.#academicWriting = true
+        if (isSkillWrite(event, roots)) this.#count = 0
         else if (event.kind === 'tool.start') this.#count++
         return null
       case 'status': {

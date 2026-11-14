@@ -97,3 +97,43 @@ export function Row({ title, hint, strong = false, sub = false, stack = false, c
     </div>
   )
 }
+
+export interface TextFieldProps {
+  readonly value: string | null
+  readonly label: string
+  readonly placeholder?: string
+  readonly absolute?: boolean
+  readonly onCommit: (next: string | null) => void
+}
+
+export function TextField({ value, label, placeholder, absolute = false, onCommit }: TextFieldProps) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const shown = draft ?? value ?? ''
+  const next = shown.trim() === '' ? null : shown.trim()
+  const invalid = absolute && next !== null && !next.startsWith('/')
+  const commit = () => {
+    if (draft !== null && !invalid && next !== value) onCommit(next)
+    setDraft(null)
+  }
+  return (
+    <input
+      type="text"
+      spellCheck={false}
+      className={styles['text']}
+      value={shown}
+      aria-label={label}
+      aria-invalid={invalid}
+      placeholder={placeholder}
+      title={invalid ? 'Enter an absolute path.' : undefined}
+      onChange={(event) => { setDraft(event.target.value) }}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') event.currentTarget.blur()
+        if (event.key === 'Escape' && draft !== null) {
+          event.stopPropagation()
+          setDraft(null)
+        }
+      }}
+    />
+  )
+}

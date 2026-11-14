@@ -46,7 +46,7 @@ export const run: Scenario = async (context) => {
   await page.waitFor(`location.hash === "#/sessions/${childId}"`)
   await page.waitFor('(document.querySelector("[data-testid=parent-link]")?.textContent ?? "") !== ""')
   const header = (await page.text('[data-testid="parent-link"]')) ?? ''
-  check('clicking the Active row opens the child transcript, whose header says "from" the parent', header === `Ffrom ${TITLE}`, header)
+  check('clicking the Active row opens the child transcript, whose header says "from" the parent', header === `from ${TITLE}`, header)
   await page.waitFor('(document.querySelector("[data-testid=user-bubble]")?.textContent ?? "") !== ""')
   const bubble = (await page.text('[data-testid="user-bubble"]')) ?? ''
   check('the child transcript starts with the framed task', bubble.startsWith(`Task from agent session ${parent.id} (fake)`) && bubble.endsWith('pong'), bubble)

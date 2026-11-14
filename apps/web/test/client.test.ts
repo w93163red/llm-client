@@ -179,6 +179,43 @@ describe('plugin state stream', () => {
   })
 })
 
+describe('skill-review adoption routes', () => {
+  const row = { name: 'paper-writing', owner: 'user', autoUpdate: false, lastChange: null, blockedIn: [], unreadableIn: [], adoptedFrom: '/z/paper-writing', ownerFrom: 'mishu' }
+  const snapshot = (id: string, reason: string) => ({ skill: 'paper-writing', id, at: '2026-11-13T10:00:00.000Z', session: null, reason, files: 3 })
+
+  it('posts the folder, and the name only when one is given', async () => {
+    const fetchStub = stubFetch({ skill: row })
+    const api = createHttpApi()
+    await api.skillReview.adopt('/z/paper-writing')
+    await api.skillReview.adopt('/z/paper-writing', 'prose')
+    expect(fetchStub.mock.calls.map(([url, init]) => [url, init?.method, init?.body])).toEqual([
+      ['/api/skill-review/adopt', 'POST', '{"path":"/z/paper-writing"}'],
+      ['/api/skill-review/adopt', 'POST', '{"path":"/z/paper-writing","name":"prose"}'],
+    ])
+  })
+
+  it('returns the row the server describes, and refuses an answer with no adoptedFrom', async () => {
+    stubFetch({ skill: row })
+    expect(await createHttpApi().skillReview.adopt('/z/paper-writing')).toEqual(row)
+    stubFetch({ skill: { ...row, adoptedFrom: undefined } })
+    await expect(createHttpApi().skillReview.adopt('/z/paper-writing')).rejects.toThrow()
+  })
+
+  it('stops using a skill with DELETE on its own route', async () => {
+    const fetchStub = stubFetch({ released: 'a b' })
+    await createHttpApi().skillReview.release('a b')
+    expect(fetchStub).toHaveBeenCalledExactlyOnceWith('/api/skill-review/adopted/a%20b', { method: 'DELETE' })
+  })
+
+  it('posts the restore and returns both copies', async () => {
+    const fetchStub = stubFetch({ restored: snapshot('20261113T100000000Z', 'review'), backup: snapshot('20261113T110000000Z', 'before-restore') })
+    const result = await createHttpApi().skillReview.restore('paper-writing', '20261113T100000000Z')
+    expect(fetchStub.mock.calls[0]?.[0]).toBe('/api/skill-review/snapshots/restore')
+    expect(fetchStub.mock.calls[0]?.[1]?.body).toBe('{"skill":"paper-writing","id":"20261113T100000000Z"}')
+    expect([result.restored.id, result.backup.reason]).toEqual(['20261113T100000000Z', 'before-restore'])
+  })
+})
+
 describe('plugin and skill-review state share one stream', () => {
   it('opens /api/events once for both topics and keeps it open until the last watcher stops', () => {
     vi.stubGlobal('EventSource', FakeEventSource)

@@ -7,8 +7,8 @@ import type { SkillReviewService } from './service.ts'
 import { agentHomes, loadSettings } from './settings.ts'
 import type { ReviewSettings } from './settings.ts'
 
-export { AutoUpdateRequest, SkillReviewError } from './service.ts'
-export type { OutcomeKind, ReviewLogEntry, ReviewState, SkillReviewService, SkillRow } from './service.ts'
+export { AdoptRequest, AutoUpdateRequest, RestoreRequest, SkillReviewError } from './service.ts'
+export type { OutcomeKind, ReviewLogEntry, ReviewState, SkillReviewService, SkillRow, SkillSnapshot } from './service.ts'
 export { DEFAULT_PROMPT } from './prompt.ts'
 export { ReviewSettings, ReviewSettingsPatch } from './settings.ts'
 
@@ -32,6 +32,7 @@ function sectionPayload(settings: ReviewSettings) {
     routes: {
       settings: SETTINGS_ROUTE,
       skills: '/api/skill-review/skills',
+      snapshots: '/api/skill-review/snapshots',
       log: '/api/skill-review/log',
       state: '/api/skill-review/state',
     },
@@ -58,6 +59,7 @@ export function skillReview({ dataDir, env = process.env, idleFallbackMs }: Skil
         sessions: ctx.use(SessionsService),
         agents: ctx.use(AgentsService),
         dir,
+        snapshotsDir: join(dataDir, 'skill-snapshots'),
         settings,
         idleFallbackMs: fallback,
         onSettings: publish,

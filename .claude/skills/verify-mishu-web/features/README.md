@@ -29,6 +29,8 @@ Each feature file starts with an H1 and one paragraph. It then uses exactly four
 ## Features
 
 - [Shell layout](./shell-layout.md) covers the rail, sessions sidebar, folder groups, child-count chip, the flat search field, the Agent bridge status row, header and composer chrome. Scenario `shell-layout`, and `flat-sidebar` for the flat look in light and dark.
+- [Agent marks](./agent-marks.md) covers the agent logos that replace the letters, in every place they appear, in light and dark, and that each is legible at 16 and 13 px. Scenarios `agent-marks` (mock) and `real-agent-marks` (real).
+- [Card edges in WebKit](./card-edges.md) covers the outline of the Plugins cards and of the Settings fields as WebKit paints it. Script `edges.ts`, not a drive.ts scenario.
 - [Active list](./active-list.md) covers ordering, the second line and opening a session from a row.
 - [Failed turn](./failed-turn.md) covers the `Turn failed.` row, the idle composer, the `Failed` marker, reload replay and recovery, in mock and real runs.
 - [Stop during a permission request](./stop-during-permission.md) covers Stop on the approval card, a request that arrives after Stop and reload, against the real server.

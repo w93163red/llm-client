@@ -1,8 +1,9 @@
+import { createHash } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import { DEFAULT_PROMPT } from './prompt.ts'
+import { DEFAULT_PROMPT, OLD_DEFAULT_PROMPT_SHA256S } from './prompt.ts'
 
 export const RunStyle = z.enum(['inline', 'fork'])
 export type RunStyle = z.infer<typeof RunStyle>
@@ -25,6 +26,8 @@ export const ReviewSettings = z.object({
   refsLimit: limit,
   library: z.string().regex(/^\//, 'must be an absolute path'),
   publishTo: z.array(z.string().regex(/^\//, 'must be an absolute path')),
+  userRegistry: z.string().regex(/^\//, 'must be an absolute path').nullable(),
+  writingSkill: z.string().min(1).nullable(),
   prompt: z.string().min(1),
 })
 export type ReviewSettings = z.infer<typeof ReviewSettings>
@@ -42,6 +45,8 @@ export function agentHomes(env: NodeJS.ProcessEnv): AgentHomes {
   return { home, claudeConfig: env['CLAUDE_CONFIG_DIR'] ?? join(home, '.claude') }
 }
 
+export const userRegistryPath = ({ home }: AgentHomes): string => join(home, '.claude', 'state', 'skill-provenance.json')
+
 export const publishFolders = ({ home, claudeConfig }: AgentHomes): string[] => [join(claudeConfig, 'skills'), join(home, '.agents', 'skills')]
 
 export function defaultSettings(dataDir: string, homes: AgentHomes): ReviewSettings {
@@ -57,6 +62,8 @@ export function defaultSettings(dataDir: string, homes: AgentHomes): ReviewSetti
     refsLimit: DEFAULT_REFS_LIMIT,
     library: join(dataDir, 'skills'),
     publishTo: publishFolders(homes),
+    userRegistry: userRegistryPath(homes),
+    writingSkill: 'paper-writing',
     prompt: DEFAULT_PROMPT,
   }
 }
@@ -75,9 +82,17 @@ export async function readJson(path: string): Promise<unknown> {
   }
 }
 
+const isOldDefaultPrompt = (prompt: string): boolean => OLD_DEFAULT_PROMPT_SHA256S.includes(createHash('sha256').update(prompt).digest('hex'))
+
+export function storedSettings(settings: ReviewSettings): ReviewSettingsPatch {
+  const { prompt, ...rest } = settings
+  return prompt === DEFAULT_PROMPT ? rest : settings
+}
+
 export async function loadSettings(path: string, dataDir: string, homes: AgentHomes): Promise<ReviewSettings> {
   const defaults = defaultSettings(dataDir, homes)
   const stored = ReviewSettingsPatch.safeParse(await readJson(path))
   const merged = ReviewSettings.safeParse({ ...defaults, ...(stored.success ? stored.data : {}) })
-  return merged.success ? merged.data : defaults
+  if (!merged.success) return defaults
+  return isOldDefaultPrompt(merged.data.prompt) ? { ...merged.data, prompt: DEFAULT_PROMPT } : merged.data
 }

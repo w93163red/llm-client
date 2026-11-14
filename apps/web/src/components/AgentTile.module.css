@@ -1,8 +1,1 @@
-.tile {
-  display: inline-grid; place-items: center; flex: none;
-  width: 16px; height: 16px; border-radius: 5px;
-  font: 600 9.5px/1 var(--font-mono);
-  color: var(--label-secondary); background: var(--bg-layer-1);
-  box-shadow: inset 0 0 0 .5px var(--border-l4);
-}
-.sm { width: 13px; height: 13px; font-size: 8px; border-radius: 4px; }
+.mark { display: inline-block; flex: none; color: var(--label-secondary); }

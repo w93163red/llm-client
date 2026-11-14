@@ -125,3 +125,14 @@ export async function seedSession(dir: string, { id, parent, appMode = 'default'
   )
   await writeText(join(dir, 'fake-agent', `${agentSessionId}.json`), JSON.stringify({ cwd: '/work', model: 'fake-fast', updates: [] }))
 }
+
+export const PAPER_FILES: Readonly<Record<string, string>> = {
+  'SKILL.md': '---\nname: paper-writing\ndescription: Write research papers in the author voice.\n---\nRead author_profile/voice.md first.\n',
+  'author_profile/voice.md': 'Short sentences. No hedging.\n',
+  'writing_checklists/intro.md': '- State the gap in the first paragraph.\n',
+}
+
+export async function makePaperSkill(root: string, files: Readonly<Record<string, string>> = PAPER_FILES): Promise<string> {
+  for (const [path, content] of Object.entries(files)) await writeText(join(root, path), content)
+  return root
+}

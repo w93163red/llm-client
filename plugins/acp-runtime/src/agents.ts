@@ -10,7 +10,7 @@ import type { ManagedPackage } from './installer.ts'
 
 const SERVER_SECRETS = ['MISHU_PASSWORD', 'MISHU_HASHED_PASSWORD']
 
-const CLAUDE_ENV_DROP = ['CLAUDECODE', 'CLAUDE_CODE_*']
+const CLAUDE_ENV_DROP = ['CLAUDECODE', 'CLAUDE_CODE_*', 'CLAUDE_SKILL_REVIEW']
 
 const CLAUDE_ADAPTER: ManagedPackage = { name: '@agentclientprotocol/claude-agent-acp', version: '0.106.0', cli: { command: 'claude', env: 'CLAUDE_CODE_EXECUTABLE' } }
 const CODEX_ADAPTER: ManagedPackage = { name: '@agentclientprotocol/codex-acp', version: '2.6.0', cli: { command: 'codex', env: 'CODEX_PATH' } }

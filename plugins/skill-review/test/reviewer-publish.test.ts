@@ -45,6 +45,7 @@ function reviewerFor(rig: Rig, lib: string, publishTo: string[]) {
     sessions: rig.sessions,
     agents,
     dir: join(rig.dir, 'own-reviewer'),
+    snapshotsDir: join(rig.dir, 'own-snapshots'),
     settings: { ...rig.review.settings(), library: lib, publishTo },
     idleFallbackMs: 60_000,
     onProblem: (message) => problems.push(message),

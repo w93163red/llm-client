@@ -19,6 +19,8 @@ export function isolationEnv(scratch: string): Record<string, string> {
   }
 }
 
+export const scratchUserRegistry = (scratch: string): string => join(scratch, HOME_DIR, '.claude', 'state', 'skill-provenance.json')
+
 export const agentSkillFolders = (scratch: string): string[] => [join(scratch, HOME_DIR, '.claude', 'skills'), join(scratch, HOME_DIR, '.agents', 'skills')]
 
 const realFolders = (env: NodeJS.ProcessEnv): string[] => {
@@ -37,7 +39,7 @@ export function seedSkillReview(dataDir: string, scratch: string, env: NodeJS.Pr
     stored = {}
   }
   mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(path, JSON.stringify({ ...stored, library: join(dataDir, 'skills'), publishTo: wantsRealFolders(env) ? realFolders(env) : agentSkillFolders(scratch) }, null, 2))
+  writeFileSync(path, JSON.stringify({ ...stored, library: join(dataDir, 'skills'), publishTo: wantsRealFolders(env) ? realFolders(env) : agentSkillFolders(scratch), userRegistry: scratchUserRegistry(scratch) }, null, 2))
 }
 
 function inside(parent: string, child: string): boolean {
@@ -57,7 +59,7 @@ export function outside(scratch: string, paths: Readonly<Record<string, string>>
 }
 
 interface SettingsBody {
-  readonly settings?: { readonly library?: string; readonly publishTo?: readonly string[] }
+  readonly settings?: { readonly library?: string; readonly publishTo?: readonly string[]; readonly userRegistry?: string | null }
 }
 
 export async function isolationProblems(url: string, scratch: string, dataDir: string, env: NodeJS.ProcessEnv = process.env): Promise<string[]> {
@@ -66,6 +68,7 @@ export async function isolationProblems(url: string, scratch: string, dataDir: s
   if (response.ok) {
     const { settings } = (await response.json()) as SettingsBody
     if (settings?.library !== undefined) paths['skill-review library'] = settings.library
+    if (typeof settings?.userRegistry === 'string') paths['skill-review userRegistry'] = settings.userRegistry
     const allowed = wantsRealFolders(env) ? realFolders(env) : []
     settings?.publishTo?.forEach((folder, index) => {
       if (!allowed.includes(folder)) paths[`skill-review publishTo[${String(index)}]`] = folder

@@ -30,6 +30,17 @@ export const ReviewLogEntry = z.object({
 export type ReviewLogEntry = z.infer<typeof ReviewLogEntry>
 
 export const AutoUpdateRequest = z.object({ autoUpdate: z.boolean() })
+export const AdoptRequest = z.object({ path: z.string().min(1), name: z.string().min(1).optional() })
+export const RestoreRequest = z.object({ skill: z.string().min(1), id: z.string().min(1) })
+
+export interface SkillSnapshot {
+  readonly skill: string
+  readonly id: string
+  readonly at: string
+  readonly session: string | null
+  readonly reason: 'review' | 'before-restore'
+  readonly files: number
+}
 
 export interface SkillRow {
   readonly name: string
@@ -38,6 +49,8 @@ export interface SkillRow {
   readonly lastChange: { readonly at: string; readonly summary: string; readonly session?: string } | null
   readonly blockedIn: readonly string[]
   readonly unreadableIn: readonly string[]
+  readonly adoptedFrom: string | null
+  readonly ownerFrom: 'mishu' | 'user-registry'
 }
 
 export interface ReviewState {
@@ -50,6 +63,10 @@ export interface SkillReviewService {
   update(patch: ReviewSettingsPatch): Promise<ReviewSettings>
   skills(): Promise<SkillRow[]>
   setAutoUpdate(name: string, autoUpdate: boolean): Promise<SkillRow>
+  adopt(path: string, name?: string): Promise<SkillRow>
+  release(name: string): Promise<void>
+  snapshots(): Promise<SkillSnapshot[]>
+  restore(skill: string, id: string): Promise<{ readonly restored: SkillSnapshot; readonly backup: SkillSnapshot }>
   log(session?: string): readonly ReviewLogEntry[]
   state(): ReviewState
   subscribe(listener: (entry: ReviewLogEntry) => void): () => void

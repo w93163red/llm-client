@@ -23,6 +23,9 @@ settings_has() { printf '%s' "$settings" | jq -e "$@"; }
 check "defaults are on, 15 calls, inline" settings_has '.settings | .enabled == true and .threshold == 15 and .style == "inline"'
 check "library lives under our data dir" settings_has --arg lib "$MISHU_VERIFY_DATA/skills" '.settings.library == $lib'
 check "publishTo names two agent folders" settings_has '.settings.publishTo | length == 2'
+check "the ownership registry of the user is the scratch one, not the real one" settings_has --arg reg "$MISHU_VERIFY_SCRATCH/home/.claude/state/skill-provenance.json" '.settings.userRegistry == $reg'
+check "the writing skill is paper-writing" settings_has '.settings.writingSkill == "paper-writing"'
+check "GET /api/skill-review/snapshots answers" sh -c "curl -fsS $MISHU_VERIFY_URL/api/skill-review/snapshots | jq -e '.snapshots | type == \"array\"'"
 check "the data dir, the skill library and every skill publish folder are inside the scratch folder (or the real folders MISHU_VERIFY_REAL_FOLDERS=1 asked for)" \
   node "$REPO/scripts/verify/isolation.ts" check "$MISHU_VERIFY_URL" "$MISHU_VERIFY_SCRATCH" "$MISHU_VERIFY_DATA"
 check "skill-review plugin is active in the settings.section slot" sh -c "curl -fsS $MISHU_VERIFY_URL/api/slots/settings.section | jq -e '.entries[0].plugin == \"skill-review\"'"

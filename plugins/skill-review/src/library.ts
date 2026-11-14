@@ -1,16 +1,27 @@
-import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import type { Stats } from 'node:fs'
+import { lstat, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, sep } from 'node:path'
 import { z } from 'zod'
 import { readJson, writeJson } from './settings.ts'
 
-const NAME = /^[a-z][a-z0-9-]{0,63}$/
+export const SKILL_NAME = /^[a-z][a-z0-9-]{0,63}$/
 const MAX_TRACKED_BYTES = 1_000_000
 
 export type Snapshot = ReadonlyMap<string, string>
 
+async function entryStats(path: string, followLink: boolean): Promise<Stats | null> {
+  try {
+    const info = await lstat(path)
+    if (!info.isSymbolicLink()) return info
+    return followLink ? await stat(path) : null
+  } catch {
+    return null
+  }
+}
+
 export async function snapshot(root: string): Promise<Snapshot> {
   const files = new Map<string, string>()
-  async function walk(dir: string): Promise<void> {
+  async function walk(dir: string, linksAreAdoptedSkills: boolean): Promise<void> {
     let names: string[]
     try {
       names = await readdir(dir)
@@ -20,12 +31,13 @@ export async function snapshot(root: string): Promise<Snapshot> {
     for (const name of names) {
       if (name.startsWith('.')) continue
       const path = join(dir, name)
-      const info = await stat(path)
-      if (info.isDirectory()) await walk(path)
+      const info = await entryStats(path, linksAreAdoptedSkills)
+      if (info === null) continue
+      if (info.isDirectory()) await walk(path, false)
       else if (info.isFile() && info.size <= MAX_TRACKED_BYTES) files.set(relative(root, path).split(sep).join('/'), await readFile(path, 'utf8'))
     }
   }
-  await walk(root)
+  await walk(root, true)
   return files
 }
 
@@ -46,6 +58,26 @@ export type Registry = z.infer<typeof Registry>
 export async function loadRegistry(path: string): Promise<Registry> {
   const parsed = Registry.safeParse(await readJson(path))
   return parsed.success ? parsed.data : {}
+}
+
+const UserEntry = z.object({ created_by: z.enum(['agent', 'user']), auto_update: z.boolean().optional() })
+
+export async function loadUserRegistry(path: string | null): Promise<Registry> {
+  if (path === null) return {}
+  const raw = await readJson(path)
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {}
+  const registry: Registry = {}
+  for (const [name, value] of Object.entries(raw)) {
+    const entry = UserEntry.safeParse(value)
+    if (entry.success) registry[name] = { createdBy: entry.data.created_by, autoUpdate: entry.data.auto_update ?? false }
+  }
+  return registry
+}
+
+export function mergeRegistries(own: Registry, user: Registry): Registry {
+  const merged: Registry = { ...own }
+  for (const [name, entry] of Object.entries(user)) merged[name] = { ...own[name], ...entry }
+  return merged
 }
 
 export const saveRegistry = (path: string, registry: Registry): Promise<void> => writeJson(path, Object.fromEntries(Object.entries(registry).sort(([a], [b]) => a.localeCompare(b))))
@@ -110,7 +142,7 @@ export async function judge(root: string, before: Snapshot, after: Snapshot, reg
       }
       reverted.push({ skill, why })
     }
-    if (!NAME.test(skill)) {
+    if (!SKILL_NAME.test(skill)) {
       await revertAll('name')
       continue
     }

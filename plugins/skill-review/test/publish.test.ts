@@ -1,4 +1,4 @@
-import { chmod, lstat, mkdir, readlink, rm, symlink } from 'node:fs/promises'
+import { chmod, lstat, mkdir, readlink, realpath, rm, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { occupiedFolders, publish, skillNames } from '../src/publish.ts'
@@ -187,5 +187,79 @@ describe('occupiedFolders', () => {
     expect(occupancy.unreadable.map((f) => f.folder)).toEqual([library])
     expect(publication).toMatchObject({ occupied: [], unwritable: [] })
     expect(publication.unreadable.map((f) => f.folder)).toEqual([library])
+  })
+})
+
+describe('publish with a skill adopted from another folder', () => {
+  async function adopted() {
+    const setupResult = await setup()
+    const folder = join(setupResult.dir, 'zcode', 'paper-writing')
+    await writeText(join(folder, 'SKILL.md'), '---\nname: paper-writing\n---\nbody\n')
+    await mkdir(setupResult.library, { recursive: true })
+    await symlink(folder, join(setupResult.library, 'paper-writing'))
+    return { ...setupResult, folder }
+  }
+
+  it('links it into every folder, so each agent reads the real folder', async () => {
+    const { library, claude, agents, folder } = await adopted()
+
+    const result = await publish(library, [claude, agents])
+
+    expect(result).toEqual({ occupied: [], unreadable: [], unwritable: [] })
+    for (const target of [claude, agents]) expect(await realpath(join(target, 'paper-writing'))).toBe(await realpath(folder))
+  })
+
+  it('counts a link that already resolves to the same folder as linked, and leaves it as it is', async () => {
+    const { library, claude, agents, folder } = await adopted()
+    await mkdir(claude, { recursive: true })
+    await symlink(folder, join(claude, 'paper-writing'))
+
+    const result = await publish(library, [claude, agents])
+
+    expect(result.occupied).toEqual([])
+    expect(await readlink(join(claude, 'paper-writing'))).toBe(folder)
+    expect((await occupiedFolders(library, [claude, agents])).occupied).toEqual([])
+  })
+
+  it('counts the real folder itself as linked when it sits in an agent folder', async () => {
+    const { dir, library, claude } = await setup()
+    const folder = join(claude, 'paper-writing')
+    await writeText(join(folder, 'SKILL.md'), '---\nname: paper-writing\n---\nbody\n')
+    await mkdir(library, { recursive: true })
+    await symlink(folder, join(library, 'paper-writing'))
+
+    const result = await publish(library, [claude, join(dir, 'agents', 'skills')])
+
+    expect(result.occupied).toEqual([])
+    expect((await lstat(folder)).isDirectory()).toBe(true)
+    expect((await lstat(folder)).isSymbolicLink()).toBe(false)
+  })
+
+  it('never replaces a different skill of the same name', async () => {
+    const { dir, library, claude, agents } = await adopted()
+    await writeText(join(claude, 'paper-writing', 'SKILL.md'), '---\nname: paper-writing\n---\nthe user own\n')
+    await mkdir(join(dir, 'else'), { recursive: true })
+    await mkdir(agents, { recursive: true })
+    await symlink(join(dir, 'else'), join(agents, 'paper-writing'))
+
+    const result = await publish(library, [claude, agents])
+
+    expect(result.occupied).toEqual([{ folder: claude, skill: 'paper-writing' }, { folder: agents, skill: 'paper-writing' }])
+    expect((await lstat(join(claude, 'paper-writing'))).isSymbolicLink()).toBe(false)
+    expect(await readlink(join(agents, 'paper-writing'))).toBe(join(dir, 'else'))
+  })
+
+  it('removes the link it made after the skill is released, and keeps the user own link to the folder', async () => {
+    const { library, claude, agents, folder } = await adopted()
+    await mkdir(claude, { recursive: true })
+    await symlink(folder, join(claude, 'paper-writing'))
+    await publish(library, [claude, agents])
+    expect(await readlink(join(agents, 'paper-writing'))).toBe(join(library, 'paper-writing'))
+
+    await rm(join(library, 'paper-writing'))
+    await publish(library, [claude, agents])
+
+    await expect(lstat(join(agents, 'paper-writing'))).rejects.toThrow('ENOENT')
+    expect(await readlink(join(claude, 'paper-writing'))).toBe(folder)
   })
 })
