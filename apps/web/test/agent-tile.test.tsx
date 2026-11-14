@@ -1,0 +1,45 @@
+import { render, screen } from '@testing-library/react'
+import { AgentId } from '@mishu/protocol'
+import { describe, expect, it } from 'vitest'
+import { AgentTile } from '../src/components/AgentTile.tsx'
+
+const NAMES = {
+  claude: 'Claude Code',
+  codex: 'Codex',
+  opencode: 'OpenCode',
+  dsh: 'DeepSeek Harness',
+  fake: 'Fake agent',
+} as const
+
+describe('AgentTile', () => {
+  it.each(AgentId.options)('draws %s as an image with its name and no letter', (agent) => {
+    render(<AgentTile agent={agent} />)
+    const mark = screen.getByRole('img', { name: NAMES[agent] })
+    expect(mark.tagName.toLowerCase()).toBe('svg')
+    expect(mark.textContent).toBe('')
+    expect(mark.getAttribute('fill')).toBe('currentColor')
+    expect(mark.getAttribute('viewBox')).toBe('0 0 24 24')
+    expect(mark.querySelectorAll('path')).toHaveLength(1)
+    expect(mark.querySelector('path')?.getAttribute('d')?.length).toBeGreaterThan(20)
+  })
+
+  it('gives each agent its own shape', () => {
+    const shapes = AgentId.options.map((agent) => {
+      const { container, unmount } = render(<AgentTile agent={agent} />)
+      const d = container.querySelector('path')?.getAttribute('d')
+      unmount()
+      return d
+    })
+    expect(new Set(shapes).size).toBe(AgentId.options.length)
+  })
+
+  it('starts the OpenCode mark with its square outline', () => {
+    const { container } = render(<AgentTile agent="opencode" />)
+    expect(container.querySelector('path')?.getAttribute('d')).toBe('M16 6H8v12h8V6zm4 16H4V2h16v20z')
+  })
+
+  it('takes the small size for the dense rows', () => {
+    const { container } = render(<AgentTile agent="claude" size="sm" />)
+    expect(container.querySelector('svg')?.getAttribute('class')).toMatch(/sm/)
+  })
+})
