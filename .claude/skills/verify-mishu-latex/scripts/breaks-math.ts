@@ -40,6 +40,7 @@ const BREAKS: readonly Break[] = [
   { name: 'a plan entry is shown without math', file: `${WEB}/components/PlanRow.tsx`, from: '<MathText text={entry.content} inline />', to: '{entry.content}', test: PLACES },
   { name: 'display math in a plan entry takes its own line', file: `${WEB}/components/PlanRow.tsx`, from: '<MathText text={entry.content} inline />', to: '<MathText text={entry.content} />', test: PLACES },
   { name: 'the stylesheet does not restart the equation numbers', file: `${WEB}/math/math.css`, from: '.math-scope { counter-reset: katexEqnNo; }\n', to: '', test: PLACES },
+  { name: 'pipe tables are not drawn as tables', file: `${WEB}/conversation/markdown.ts`, from: 'extensions: [gfmTable()], htmlExtensions: [gfmTableHtml()]', to: 'extensions: [], htmlExtensions: []', test: MD_TEST },
   { name: 'a message does not take the equation-number scope', file: `${WEB}/components/Markdown.tsx`, from: "className={cx(styles['md'], 'math-scope')}", to: "className={styles['md']}", test: PLACES },
   { name: 'a thinking text does not take the equation-number scope', file: `${WEB}/components/ReasoningRow.tsx`, from: "cx(styles['output'], 'math-scope')", to: "styles['output']", test: PLACES },
   { name: '\\label breaks the formula', file: `${WEB}/math/macros.ts`, from: "'\\\\label': ignoreArgument,", to: '', test: MACROS_TEST },

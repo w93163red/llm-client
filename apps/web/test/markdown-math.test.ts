@@ -99,9 +99,9 @@ describe('bare display environments in markdown', () => {
     )
   })
 
-  it('keeps a pipe inside math out of a table row', () => {
-    expect(render('| a | b |\n|---|---|\n| $|x|$ | 1 |')).toBe(
-      '<p>| a | b |\n|---|---|\n| <span class="math math-inline" data-math="$|x|$"><i>|x|</i></span> | 1 |</p>',
+  it('draws math in a table cell, and keeps a pipe inside the math from splitting the cell', () => {
+    expect(render('| a | $\\alpha$ |\n|---|---|\n| $|x|$ | 1 |')).toBe(
+      '<table>\n<thead>\n<tr>\n<th>a</th>\n<th><span class="math math-inline" data-math="$\\alpha$"><i>\\alpha</i></span></th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td><span class="math math-inline" data-math="$|x|$"><i>|x|</i></span></td>\n<td>1</td>\n</tr>\n</tbody>\n</table>',
     )
   })
 })

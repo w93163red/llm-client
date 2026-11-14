@@ -75,7 +75,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   check('blocks that were two or more places before the end were never touched again while streaming', samples.every((sample) => sample.touched === 0), samples.filter((sample) => sample.touched > 0).length)
   check('the message split into several independent blocks', samples.some((sample) => sample.blocks >= 8), Math.max(...samples.map((sample) => sample.blocks)))
 
-  const final = await page.eval<{ formulas: string[]; display: number; errors: string[]; code: string[]; text: string; li: number; quote: number; heading: number; link: number; linkHref: string | null; fonts: boolean; pending: number }>(`(() => {
+  const final = await page.eval<{ formulas: string[]; display: number; errors: string[]; code: string[]; text: string; li: number; quote: number; heading: number; link: number; cell: number; headers: number; linkHref: string | null; fonts: boolean; pending: number }>(`(() => {
     const all = [...document.querySelectorAll('[data-testid="assistant-text"]')]
     const text = all[all.length - 1]
     return {
@@ -88,6 +88,8 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
       quote: text.querySelectorAll('blockquote .katex').length,
       heading: text.querySelectorAll('h2 .katex').length,
       link: text.querySelectorAll('a .katex').length,
+      cell: text.querySelectorAll('td .katex').length,
+      headers: text.querySelectorAll('th').length,
       linkHref: text.querySelector('a')?.getAttribute('href') ?? null,
       fonts: document.fonts.check('16px KaTeX_Main') && document.fonts.check('16px KaTeX_Math'),
       pending: text.querySelectorAll('.math-pending').length,
@@ -99,6 +101,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   check('inline code and the fenced block stay raw', final.text.includes('$not\\ math$ \\begin{align} nor this \\end{align}') && final.code.includes('$x$'), final.code)
   check('a price stays a price', final.text.includes('It costs $5 or $10 for the'))
   check('math draws in a list item, a block quote, a heading and a link, and the link keeps its address', final.li === 1 && final.quote === 1 && final.heading === 1 && final.link === 1 && final.linkHref === 'https://example.com/paper', final)
+  check('a pipe table is a table, and its cell draws math although the formula holds pipes', final.headers === 2 && final.cell === 1, final)
   check('the KaTeX fonts are loaded', final.fonts)
   check('no pending block is left', final.pending === 0)
 

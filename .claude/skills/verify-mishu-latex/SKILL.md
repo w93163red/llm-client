@@ -33,13 +33,17 @@ Read-only. Checks the server pid and port group, loopback binding, the built pag
 ## Drive
 
 ```bash
-node .claude/skills/verify-mishu-latex/scripts/drive.ts "$RUN" latex-build math-messages pdf-viewer writing-settings headless-gate
+node .claude/skills/verify-mishu-latex/scripts/drive.ts "$RUN" latex-build math-messages math-stream pdf-viewer writing-settings headless-gate
 node .claude/skills/verify-mishu-latex/scripts/drive.ts "$RUN_NOTEX" no-tex
 ```
 
-`drive.ts` reuses the CDP helpers and scenario helpers of `verify-mishu-web` (`scripts/cdp.ts`, `scripts/scenario.ts`) and runs the scenarios in `scripts/scenarios/`. Each scenario prints `PASS` or `FAIL` lines, saves screenshots under `$RUN/<scenario>/` (light and dark where the UI matters) and `$RUN/result.json` holds every check. `no-tex` prints `SKIP` on a run with TeX. A scenario resets the paper first, so it can run again on the same run. The feature map in `features/README.md` lists what each scenario covers.
+`math-stream` streams one fake-agent message (thinking, plan and text) in 5-character chunks and samples the DOM on every update. `drive.ts` reuses the CDP helpers and scenario helpers of `verify-mishu-web` (`scripts/cdp.ts`, `scripts/scenario.ts`) and runs the scenarios in `scripts/scenarios/`. Each scenario prints `PASS` or `FAIL` lines, saves screenshots under `$RUN/<scenario>/` (light and dark where the UI matters) and `$RUN/result.json` holds every check. `no-tex` prints `SKIP` on a run with TeX. A scenario resets the paper first, so it can run again on the same run. The feature map in `features/README.md` lists what each scenario covers.
 
 Stable handles: `panel-tab-pdf`, `panel-tab-latex`, `latex-panel`, `latex-root-name`, `latex-root`, `latex-engine`, `latex-build`, `latex-cancel`, `latex-show-pdf`, `latex-status` (with `data-state`), `latex-issue` (with `data-level`, `data-file`, `data-line`), `latex-boxes`, `latex-output`, `tex-missing`, `latex-no-project`, `source-peek`, `source-reference`, `quote-reference`, `pdf-panel`, `pdf-viewport`, `pdf-file`, `pdf-page`, `pdf-pages`, `pdf-zoom`, `pdf-find`, `pdf-find-count`, `pdf-problem`, `pdf-empty`, `synctex-hit`, `synctex-reference`, `synctex-show`, `synctex-quote`, `synctex-none`, `math` (a formula in a user bubble), `writing-settings`, and the class `md-pdf` on a `.pdf` code span in the transcript.
+
+### WebKit
+
+The desktop app serves the page through the shell's proxy in a WKWebView. `scripts/webkit-math.ts` proves the math there: start the shell with `.claude/skills/verify-mishu-shell/scripts/launch.sh` (it builds `apps/shell/build/Mishu.app` of this worktree when needed, never the main checkout's), run `node .claude/skills/verify-mishu-latex/scripts/webkit-math.ts`, and stop the shell with `.claude/skills/verify-mishu-shell/scripts/cleanup.sh`. Evidence goes to `<evidence root>/<timestamp>-webkit/`. The details are in `features/math-messages.md`.
 
 ## Evidence
 
@@ -49,6 +53,8 @@ Stable handles: `panel-tab-pdf`, `panel-tab-latex`, `latex-panel`, `latex-root-n
 - Screenshots are 1440x900 with the Mishu brand visible. Look at the light and dark pair of each UI scenario.
 
 ## Break each guard once
+
+`node .claude/skills/verify-mishu-latex/scripts/breaks-math.ts [name-or-test]` does it for the math code (find.ts, render.ts, macros, copy, the blocks and the rows) with one break at a time. It needs the files it touches committed.
 
 The unit tests under `plugins/writing/test`, `apps/server/test/writing.test.ts` and `apps/web/test` guard the parser, the path gate, the math rules and the panels. After changing them, break the guarded line by hand, confirm the test goes red, and restore it (skill `break-by-hand-check`).
 

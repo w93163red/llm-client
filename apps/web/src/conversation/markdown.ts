@@ -1,7 +1,10 @@
 import { micromark } from 'micromark'
+import { gfmTable, gfmTableHtml } from 'micromark-extension-gfm-table'
 import { fencedRanges } from '../math/find.ts'
 import { maskMath, restoreMath } from '../math/render.ts'
 import type { MathRender } from '../math/render.ts'
+
+const OPTIONS = { extensions: [gfmTable()], htmlExtensions: [gfmTableHtml()] }
 
 const PDF_CODE = /<code>([^<>\n]*?\.pdf)<\/code>/gi
 
@@ -11,7 +14,7 @@ function linkPdfPaths(html: string): string {
 
 export function renderMarkdown(source: string, streaming: boolean, math: MathRender | null = null): string {
   const masked = math === null ? null : maskMath(source, streaming)
-  const html = linkPdfPaths(masked === null || math === null ? micromark(source) : restoreMath(micromark(masked.text), masked, math))
+  const html = linkPdfPaths(masked === null || math === null ? micromark(source, OPTIONS) : restoreMath(micromark(masked.text, OPTIONS), masked, math))
   if (!streaming) return html
   const caret = '<span class="md-caret"></span>'
   const trimmed = html.trimEnd()

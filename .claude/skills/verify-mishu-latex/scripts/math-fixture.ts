@@ -51,7 +51,7 @@ export const BODY = [
 export const CHUNK_SIZE = 5
 export const CHUNK_PAUSE_MS = 40
 
-export const directive = (kinds: string): string => `stream-chunks ${String(CHUNK_SIZE)} ${String(CHUNK_PAUSE_MS)} ${kinds}\n${BODY}`
+export const directive = (kinds: string, size = CHUNK_SIZE, pauseMs = CHUNK_PAUSE_MS): string => `stream-chunks ${String(size)} ${String(pauseMs)} ${kinds}\n${BODY}`
 
 export const FORMULAS = [
   'e^{i\\pi}+1=0',

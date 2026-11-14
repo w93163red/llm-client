@@ -29,7 +29,7 @@ Each feature file starts with an H1 and one paragraph. It then uses exactly four
 
 - [LaTeX build and rebuild](./latex-build.md) covers project detection, Build, the parsed log with file and line, the source line of an error, Send to composer, the fake-agent edit that rebuilds by itself and the PDF that reloads. Scenario `latex-build`.
 - [PDF viewer](./pdf-viewer.md) covers opening a PDF from the transcript or a tool row, zoom, page navigation, search, text selection and SyncTeX. Scenarios `pdf-viewer` and `latex-build`.
-- [Math in messages](./math-messages.md) covers KaTeX in user and assistant messages, currency dollars, code and unreadable formulas. Scenario `math-messages`.
+- [Math in messages](./math-messages.md) covers KaTeX in user and assistant messages, the thinking and plan rows, bare environments, streaming, copy, macros, currency dollars, code, unreadable formulas and WebKit. Scenarios `math-messages` and `math-stream`, scripts `webkit-math.ts` and `breaks-math.ts`.
 - [Writing settings](./writing-settings.md) covers the five settings and their effect. Scenario `writing-settings`.
 - [No TeX installed](./no-tex.md) covers the install hint with the viewer still working. Scenario `no-tex` on a hidden-TeX run.
 - [File gate](./file-gate.md) covers the rule that no route serves a file outside the session folder, with and without a password and a session. Scenario `headless-gate`.
