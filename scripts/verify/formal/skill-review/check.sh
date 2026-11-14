@@ -23,6 +23,8 @@ expect() {
     break-inline-starts-while-busy) echo NoRepeatReview ;;
     break-keep-timer-on-close) echo CloseClearsTimer ;;
     break-no-timer) echo QueuedJobStarts ;;
+    break-source-ignores-running | break-pump-ignores-source) echo SourceExcludesReview ;;
+    break-snapshot-fail-not-restored) echo ReviewNeverLost ;;
     *) echo unknown ;;
   esac
 }
