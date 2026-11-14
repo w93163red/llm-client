@@ -79,6 +79,18 @@ describe('math in every place of a transcript', () => {
     expect(tex(row)).toEqual(['x^2\\ge0'])
   })
 
+  it('keeps display math in a plan entry on its line with the bullet', () => {
+    const plan = conversationOf({ kind: 'plan', entries: [{ content: 'Show \\[ x^2 \\] and $$y$$', priority: 'high', status: 'pending' }, { content: 'Align \\begin{align} a &= b \\end{align}', priority: 'high', status: 'pending' }] })
+    shown(<Transcript state={plan} agent="claude" now={0} onOpenShells={() => undefined} />)
+
+    const row = screen.getByTestId('plan-row')
+    fireEvent.click(within(row).getAllByRole('button')[0] as HTMLElement)
+    expect(tex(row)).toEqual(['x^2', 'y', '\\begin{align} a &= b \\end{align}'])
+    expect(row.querySelectorAll('.math-inline')).toHaveLength(3)
+    expect(row.querySelectorAll('.math-error')).toHaveLength(0)
+    expect(row.querySelectorAll('.katex-display')).toHaveLength(1)
+  })
+
   it('opens a long thinking text and draws the display math in it', () => {
     const long = conversationOf({ kind: 'reasoning.delta', messageId: 'r2', text: `${'word '.repeat(40)}\n\n$$\\int_0^1 f$$\n\nend` })
     shown(<Transcript state={long} agent="claude" now={0} onOpenShells={() => undefined} />)

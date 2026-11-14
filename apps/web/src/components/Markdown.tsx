@@ -1,6 +1,7 @@
 import { memo, useMemo } from 'react'
 import type { KeyboardEvent, MouseEvent } from 'react'
 import { renderMarkdown, splitBlocks } from '../conversation/markdown.ts'
+import { cx } from '../lib/cx.ts'
 import { useMathRender } from '../math/useMath.ts'
 import type { MathRender } from '../math/render.ts'
 import { useWritingUi } from '../state/writing.tsx'
@@ -29,7 +30,7 @@ export function Markdown({ text, streaming, anchor }: { text: string; streaming:
   }
   return (
     <div
-      className={styles['md']}
+      className={cx(styles['md'], 'math-scope')}
       data-testid="assistant-text"
       data-anchor={anchor}
       onClick={open}

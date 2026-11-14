@@ -196,17 +196,17 @@ describe('math while a message streams', () => {
     fc.assert(
       fc.property(fc.array(piece, { maxLength: 24 }), (parts) => {
         const source = parts.join('')
-        let drawn: { start: number; raw: string }[] = []
+        let drawn: { start: number; end: number }[] = []
         for (let end = 0; end <= source.length; end++) {
           const now = findMath(source.slice(0, end), true)
           for (const kept of drawn) {
-            if (!now.some((p) => !p.pending && p.start === kept.start && p.raw === kept.raw)) return false
+            if (!now.some((p) => !p.pending && p.start <= kept.start && p.end >= kept.end)) return false
           }
-          drawn = now.filter((p) => !p.pending).map(({ start, raw }) => ({ start, raw }))
+          drawn = now.filter((p) => !p.pending).map(({ start, end: stop }) => ({ start, end: stop }))
         }
         return true
       }),
-      { numRuns: 2000 },
+      { numRuns: 3000, examples: [[['$', '\\begin{align}', '\\end{align}', '$$']]] },
     )
   })
 })

@@ -1,6 +1,7 @@
 import { ListChecks } from 'lucide-react'
 import { useState } from 'react'
 import type { PlanBlock } from '../conversation/reducer.ts'
+import { cx } from '../lib/cx.ts'
 import { Disclosure } from './Disclosure.tsx'
 import { MathText } from './MathText.tsx'
 import styles from './ToolRow.module.css'
@@ -18,10 +19,10 @@ export function PlanRow({ plan }: { plan: PlanBlock }) {
       onToggle={() => { setOpen(!open) }}
       expandable
     >
-      <ul className={styles['plan']}>
+      <ul className={cx(styles['plan'], 'math-scope')}>
         {plan.entries.map((entry) => (
           <li key={entry.content} data-status={entry.status}>
-            {entry.status === 'completed' ? '✓' : entry.status === 'in_progress' ? '•' : '○'} <MathText text={entry.content} />
+            {entry.status === 'completed' ? '✓' : entry.status === 'in_progress' ? '•' : '○'} <MathText text={entry.content} inline />
           </li>
         ))}
       </ul>

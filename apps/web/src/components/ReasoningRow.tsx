@@ -1,5 +1,6 @@
 import { Brain } from 'lucide-react'
 import { useState } from 'react'
+import { cx } from '../lib/cx.ts'
 import { findMath } from '../math/find.ts'
 import { Disclosure } from './Disclosure.tsx'
 import { MathText } from './MathText.tsx'
@@ -27,7 +28,7 @@ export function ReasoningRow({ text, streaming }: { text: string; streaming: boo
       tone={streaming ? 'running' : undefined}
       expandable={flat.length > SUMMARY_CHARS}
     >
-      <pre className={styles['output']}><MathText text={text} streaming={streaming} /></pre>
+      <pre className={cx(styles['output'], 'math-scope')}><MathText text={text} streaming={streaming} /></pre>
     </Disclosure>
   )
 }

@@ -128,7 +128,7 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, o
             return (
               <div key={block.id} className={styles['turn']} data-anchor={`user:${block.id}`}>
                 {block.images !== undefined && <ImageStrip images={block.images} />}
-                {(block.text !== '' || block.images === undefined) && <div className={styles['bubble']} data-testid="user-bubble"><MathText text={block.text} /></div>}
+                {(block.text !== '' || block.images === undefined) && <div className={cx(styles['bubble'], 'math-scope')} data-testid="user-bubble"><MathText text={block.text} /></div>}
                 <div className={styles['meta']}>{formatClock(block.at)}</div>
               </div>
             )

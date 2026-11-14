@@ -42,7 +42,7 @@ export function mathMark(piece: MathPiece, render: MathRender, inline = false): 
   const display = piece.display && !inline
   const kind = display ? 'math-block' : 'math-inline'
   if (piece.pending) return { className: `math ${kind} math-pending`, html: escapeHtml(piece.raw), title: undefined }
-  const html = render(piece.tex, display)
+  const html = render(piece.tex, display) ?? (inline && piece.display ? render(piece.tex, true) : null)
   if (html === null) return { className: `math ${kind} math-error`, html: escapeHtml(piece.raw), title: MATH_ERROR_TITLE }
   return { className: `math ${kind}`, html, title: undefined }
 }
