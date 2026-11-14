@@ -169,8 +169,6 @@ feature_idle_fallback() {
 }
 
 HOME_DIR=$MISHU_VERIFY_SCRATCH/home
-PAPER_SRC=${MISHU_PAPER_WRITING_SRC:-$HOME/.zcode/skills/paper-writing}
-PAPER_BACKUP=${MISHU_PAPER_WRITING_BACKUP:-$EVIDENCE_ROOT/../../skill-backups/paper-writing-20261113}
 
 seed_paper() {
   mkdir -p "$(dirname "$1")"
@@ -286,12 +284,11 @@ feature_adopt() {
   fi
 }
 
-feature_lists() {
-  echo "== Claude and Codex list the adopted skill"
-  local base=$MISHU_VERIFY_SCRATCH out seen_file project
+agents_list() {
+  local skill=$1 base=$MISHU_VERIFY_SCRATCH out seen_file project
   project=$base/project
   mkdir -p "$project" "$HOME_DIR/Library" "$HOME_DIR/.codex"
-  git -C "$project" init -q
+  [ -d "$project/.git" ] || git -C "$project" init -q
   [ -e "$HOME_DIR/Library/Keychains" ] || { [ -e "$HOME/Library/Keychains" ] && ln -s "$HOME/Library/Keychains" "$HOME_DIR/Library/Keychains"; }
   [ -e "$HOME_DIR/.codex/auth.json" ] || { [ -e "$HOME/.codex/auth.json" ] && ln -s "$HOME/.codex/auth.json" "$HOME_DIR/.codex/auth.json"; }
   local pairs=() pair
@@ -299,10 +296,121 @@ feature_lists() {
   seen_file=$MISHU_VERIFY_EVID/agents-seen.jsonl
   local agent
   for agent in claude codex; do
-    out=$(cd "$REPO" && env "${pairs[@]}" npm_config_cache="$REPO/.scratch/npm-cache" node .claude/skills/verify-mishu-skill-review/scripts/skills-seen.ts "$agent" "$project" paper-writing 2>/dev/null)
+    out=$(cd "$REPO" && env "${pairs[@]}" npm_config_cache="$REPO/.scratch/npm-cache" node .claude/skills/verify-mishu-skill-review/scripts/skills-seen.ts "$agent" "$project" "$skill" 2>/dev/null)
     echo "$out" >>"$seen_file"
-    expect "$agent lists paper-writing from the folder the app linked" '.seen | length >= 1' "$out"
+    expect "$agent lists $skill from the folder the app linked" '.seen | length >= 1' "$out"
   done
+}
+
+feature_lists() {
+  echo "== Claude and Codex list the adopted skill"
+  agents_list paper-writing
+}
+
+ugit() {
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_AUTHOR_NAME=Upstream GIT_AUTHOR_EMAIL=upstream@example.test GIT_COMMITTER_NAME=Upstream GIT_COMMITTER_EMAIL=upstream@example.test git "$@"
+}
+
+skill_md() { printf -- '---\nname: %s\ndescription: %s skill.\n%s---\n%s\n' "$1" "$1" "${3:-}" "$2"; }
+
+upstream_push() {
+  ugit -C "$WORK" add -A && ugit -C "$WORK" commit -q -m "$1" && ugit -C "$WORK" push -q origin HEAD:main && ugit -C "$WORK" rev-parse HEAD
+}
+
+feature_sources() {
+  echo "== skill sources: pull only"
+  local base=$MISHU_VERIFY_SCRATCH remote clone head got id before
+  remote=$base/remote/upstream.git
+  WORK=$base/remote/work
+  clone=$MISHU_VERIFY_DATA/skill-sources/upstream
+  guard_user_folders before
+  ugit init -q --bare --initial-branch=main "$remote"
+  ugit clone -q "$remote" "$WORK" 2>/dev/null
+  mkdir -p "$WORK/skills/alpha-skill" "$WORK/skills/beta-skill"
+  skill_md alpha-skill 'Alpha v1.' >"$WORK/skills/alpha-skill/SKILL.md"
+  skill_md beta-skill 'Beta v1.' $'requires: [sh, no-such-tool-xyz]\n' >"$WORK/skills/beta-skill/SKILL.md"
+  printf '# Pack\n\n## Requirements\n\n- Python 3\n' >"$WORK/README.md"
+  head=$(upstream_push first)
+  echo "keep" >"$MISHU_VERIFY_DATA/sentinel.txt"
+  call POST /api/skill-review/settings '{"threshold":2}' >/dev/null
+
+  got=$(call POST /api/skill-review/sources "$(jq -n --arg u "$remote" '{url: $u, name: "upstream"}')")
+  expect "adding a source clones it, links both skills and reports the commit" --arg h "$head" '.source | .name == "upstream" and .status == "current" and .commit == $h and .branch == null and .subfolder == "skills" and (.skills | length == 2) and ([.skills[].linked] | all)' "$got"
+  expect "its requirements show python and sh found and the made-up tool missing, with who needs them" '.source.requirements | map({(.tool): .found}) | add == {"no-such-tool-xyz": false, "python": true, "sh": true}' "$got"
+  case "$(git -C "$clone" config remote.origin.pushurl)" in disabled://*) ok "git config remote.origin.pushurl of the clone is disabled" ;; *) bad "pushurl of the clone" "$(git -C "$clone" config remote.origin.pushurl)" ;; esac
+  [ "$(readlink "$LIB/alpha-skill")" = "$(cd "$clone/skills/alpha-skill" && pwd -P)" ] && ok "the library entry is a link into Mishu's clone" || bad "library link" "$(ls -l "$LIB" | head -5)"
+  local folder
+  for folder in "$HOME_DIR/.claude/skills" "$HOME_DIR/.agents/skills"; do
+    grep -q 'Alpha v1' "$folder/alpha-skill/SKILL.md" && ok "$(basename "$(dirname "$folder")")/skills/alpha-skill reads the source's file" || bad "no link in $folder" "$(ls -l "$folder" | head -5)"
+  done
+  [ "${1:-}" = lists ] && agents_list alpha-skill
+  expect "the skill table shows it as the source's, read-only" '.skills | map(select(.name=="alpha-skill"))[0] | .ownerFrom == "source" and .source == "upstream" and .owner == "user" and (.autoUpdate | not)' "$(call GET /api/skill-review/skills)"
+  got=$(EXPECT=400 call POST /api/skill-review/skills/alpha-skill '{"autoUpdate":true}')
+  expect "auto-update cannot be switched on for a source skill" '.error.code == "bad-request"' "$got"
+  got=$(EXPECT=400 call POST /api/skill-review/sources "$(jq -n '{url: "https://ghp_secret@github.com/a/b.git"}')")
+  expect "a URL with a token in it is refused" '.error.message | test("password or token")' "$got"
+
+  skill_md alpha-skill 'Alpha v2.' >"$WORK/skills/alpha-skill/SKILL.md"
+  mkdir -p "$WORK/skills/gamma-skill"; skill_md gamma-skill 'Gamma v1.' >"$WORK/skills/gamma-skill/SKILL.md"
+  head=$(upstream_push second)
+  got=$(call POST /api/skill-review/sources/upstream/sync)
+  expect "Sync fast-forwards to the new commit" --arg h "$head" '.source | .commit == $h and .status == "current" and (.skills | map(.name) == ["alpha-skill","beta-skill","gamma-skill"])' "$got"
+  for folder in "$HOME_DIR/.claude/skills" "$HOME_DIR/.agents/skills"; do
+    grep -q 'Alpha v2' "$folder/alpha-skill/SKILL.md" && [ -f "$folder/gamma-skill/SKILL.md" ] && ok "$(basename "$(dirname "$folder")")/skills holds the edited skill and the new one" || bad "agent folder after the sync" "$folder"
+  done
+  rm -rf "$WORK/skills/beta-skill"
+  head=$(upstream_push 'remove beta')
+  call POST /api/skill-review/sources/upstream/sync >/dev/null
+  [ ! -e "$LIB/beta-skill" ] && [ ! -e "$HOME_DIR/.claude/skills/beta-skill" ] && [ ! -e "$HOME_DIR/.agents/skills/beta-skill" ] && ok "a skill removed upstream is unlinked from the library and from both agent folders" || bad "beta-skill is still linked" "$(ls -l "$LIB" | head -8)"
+
+  mkdir -p "$LIB/own-skill"; skill_md own-skill 'Mine.' >"$LIB/own-skill/SKILL.md"
+  mkdir -p "$WORK/skills/own-skill"; skill_md own-skill 'Theirs.' >"$WORK/skills/own-skill/SKILL.md"
+  head=$(upstream_push 'add own-skill')
+  got=$(call POST /api/skill-review/sources/upstream/sync)
+  expect "a skill of the same name that the user already has is shown as a conflict" '.source.skills | map(select(.name=="own-skill"))[0] | .linked == false and (.conflict | test("already a skill in your library"))' "$got"
+  grep -q Mine "$LIB/own-skill/SKILL.md" && [ ! -L "$LIB/own-skill" ] && ok "the user's own skill was not replaced" || bad "own-skill was replaced" ""
+
+  echo 'my local line' >>"$clone/skills/alpha-skill/SKILL.md"
+  skill_md alpha-skill 'Alpha v3.' >"$WORK/skills/alpha-skill/SKILL.md"
+  head=$(upstream_push third)
+  got=$(call POST /api/skill-review/sources/upstream/sync)
+  expect "a clone with local changes is not touched and shows dirty and behind" '.source | .status == "dirty" and .behind == 1' "$got"
+  grep -q 'my local line' "$clone/skills/alpha-skill/SKILL.md" && ! grep -q 'Alpha v3' "$clone/skills/alpha-skill/SKILL.md" && ok "the local change is still there and the new commit is not applied" || bad "dirty clone was touched" ""
+  got=$(EXPECT=400 call POST /api/skill-review/sources/upstream/reset '{}')
+  expect "Reset without the confirm is refused" '.error.code == "bad-request"' "$got"
+  got=$(call POST /api/skill-review/sources/upstream/reset '{"confirm":true}')
+  expect "Reset to remote, confirmed, returns the clone to the remote commit" --arg h "$head" '.source | .status == "current" and .commit == $h' "$got"
+  grep -q 'Alpha v3' "$clone/skills/alpha-skill/SKILL.md" && ! grep -q 'my local line' "$clone/skills/alpha-skill/SKILL.md" && ok "the clone holds the remote's file" || bad "reset left the local line" ""
+
+  ugit -C "$clone" commit -q --allow-empty -m 'a local commit'
+  skill_md alpha-skill 'Alpha v4.' >"$WORK/skills/alpha-skill/SKILL.md"
+  head=$(upstream_push fourth)
+  got=$(call POST /api/skill-review/sources/upstream/sync)
+  expect "a diverged clone is not touched and shows diverged, one ahead and one behind" '.source | .status == "diverged" and .ahead == 1 and .behind == 1' "$got"
+  [ "$(ugit -C "$remote" rev-parse main)" = "$head" ] && ok "the upstream branch is still the commit the harness pushed: Mishu pushed nothing" || bad "upstream main moved" "$(ugit -C "$remote" rev-parse main)"
+  call POST /api/skill-review/sources/upstream/reset '{"confirm":true}' >/dev/null
+  [ "$(ugit -C "$clone" rev-parse HEAD)" = "$head" ] && ok "after Reset the clone is at the remote commit and the local commit is gone" || bad "clone head" "$(ugit -C "$clone" rev-parse HEAD)"
+
+  local id before_head sum_before
+  id=$(new_session); before=$(log_len); before_head=$(ugit -C "$clone" rev-parse HEAD)
+  sum_before=$(shasum -a 256 "$clone/skills/alpha-skill/SKILL.md")
+  "$S/plan.sh" alpha-skill/SKILL.md $'---\nname: alpha-skill\n---\nthe review rewrote this\n' >/dev/null
+  turn "$id" 'tools 3'
+  "$S/wait-log.sh" $((before + 1)) 25 >/dev/null
+  expect "a review that writes into a source skill anyway is refused and proposed" '.entries[-1] | .outcome.kind == "proposed" and .outcome.skills == ["alpha-skill"]' "$(log)"
+  [ -z "$(ugit -C "$clone" status --porcelain)" ] && [ "$(ugit -C "$clone" rev-parse HEAD)" = "$before_head" ] && [ "$(shasum -a 256 "$clone/skills/alpha-skill/SKILL.md")" = "$sum_before" ] && ok "after the review the clone is clean, at the same commit, with the same file" || bad "the review touched the source" "$(ugit -C "$clone" status --porcelain)"
+  [ "$(ugit -C "$clone" rev-list --count HEAD)" = "$(ugit -C "$remote" rev-list --count main)" ] && ok "the clone holds no commit that the remote lacks: Mishu committed nothing" || bad "commit counts differ" ""
+  "$S/plan.sh" clear >/dev/null
+
+  mkdir -p "$base/data-outside"; echo "keep" >"$base/data-outside/file.txt"
+  got=$(call DELETE /api/skill-review/sources/upstream)
+  expect "Remove answers removed" '.removed == "upstream"' "$got"
+  [ ! -e "$clone" ] && [ -z "$(ls -A "$MISHU_VERIFY_DATA/skill-sources")" ] && ok "Mishu's clone is deleted" || bad "clone still there" "$(ls "$MISHU_VERIFY_DATA/skill-sources")"
+  [ ! -e "$LIB/alpha-skill" ] && [ ! -e "$HOME_DIR/.claude/skills/alpha-skill" ] && [ ! -e "$HOME_DIR/.agents/skills/gamma-skill" ] && ok "its skills are unlinked from the library and both agent folders" || bad "links remain" "$(ls -l "$LIB")"
+  grep -q Mine "$LIB/own-skill/SKILL.md" && [ -f "$MISHU_VERIFY_DATA/sentinel.txt" ] && [ -f "$base/data-outside/file.txt" ] && ok "the user's skill and files outside the source folder are intact" || bad "something outside was deleted" ""
+  [ -d "$remote" ] && [ "$(ugit -C "$remote" rev-parse main)" = "$head" ] && ok "the remote repository is untouched" || bad "remote changed" ""
+  expect "no sources are listed" '.sources == []' "$(call GET /api/skill-review/sources)"
+  guard_user_folders after
 }
 
 case "${1:-}" in
@@ -311,7 +419,9 @@ case "${1:-}" in
   fallback) feature_idle_fallback ;;
   adopt) feature_adopt ;;
   lists) feature_adopt; feature_lists ;;
-  *) echo "usage: drive.sh basic|fork|fallback|adopt|lists" >&2; exit 2 ;;
+  sources) feature_sources ;;
+  sources-lists) feature_sources lists ;;
+  *) echo "usage: drive.sh basic|fork|fallback|adopt|lists|sources|sources-lists" >&2; exit 2 ;;
 esac
 echo "$pass passed, $failed failed" | tee "$MISHU_VERIFY_EVID/drive-$1.txt"
 [ "$failed" = 0 ]

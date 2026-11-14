@@ -24,6 +24,8 @@ check "defaults are on, 15 calls, inline" settings_has '.settings | .enabled == 
 check "library lives under our data dir" settings_has --arg lib "$MISHU_VERIFY_DATA/skills" '.settings.library == $lib'
 check "publishTo names two agent folders" settings_has '.settings.publishTo | length == 2'
 check "the ownership registry of the user is the scratch one, not the real one" settings_has --arg reg "$MISHU_VERIFY_SCRATCH/home/.claude/state/skill-provenance.json" '.settings.userRegistry == $reg'
+check "the skill sources sync every 6 hours by default" settings_has '.settings.sourceSyncHours == 6'
+check "GET /api/skill-review/sources answers with a list" sh -c "curl -fsS $MISHU_VERIFY_URL/api/skill-review/sources | jq -e '.sources | type == \"array\"'"
 check "the writing skill is paper-writing" settings_has '.settings.writingSkill == "paper-writing"'
 check "GET /api/skill-review/snapshots answers" sh -c "curl -fsS $MISHU_VERIFY_URL/api/skill-review/snapshots | jq -e '.snapshots | type == \"array\"'"
 check "the data dir, the skill library and every skill publish folder are inside the scratch folder (or the real folders MISHU_VERIFY_REAL_FOLDERS=1 asked for)" \
