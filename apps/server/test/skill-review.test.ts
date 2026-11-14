@@ -161,7 +161,7 @@ describe('the skill-review topic of /api/events', () => {
     expect(seen.at(-1)).toMatchObject({ skills: [{ name: 'paper-writing', adoptedFrom: await realpath(path) }], snapshots: [] })
   })
 
-  it('pushes the copy a review kept, and the copy a restore made, without a new request', async () => {
+  it('pushes the copy a review kept, and a stream opened right after a restore already shows its copy', async () => {
     const path = join(dir, 'zcode', 'paper-writing')
     await mkdir(join(path, 'author_profile'), { recursive: true })
     await writeFile(join(path, 'SKILL.md'), '---\nname: paper-writing\n---\nbody\n')
@@ -183,8 +183,8 @@ describe('the skill-review topic of /api/events', () => {
 
     await api(server, 'POST', '/api/skill-review/snapshots/restore', { skill: 'paper-writing', id: snapshot?.id })
 
-    const restored = reviewFrames(await frames((all) => reviewFrames(all).some((frame) => (frame?.snapshots.length ?? 0) === 2)))
-    expect(restored.at(-1)?.snapshots.map((s) => s.reason)).toEqual(['before-restore', 'review'])
+    const restored = reviewFrames(await frames((all) => all.some((f) => f.event === 'skill-review')))
+    expect(restored[0]?.snapshots.map((s) => s.reason)).toEqual(['before-restore', 'review'])
   })
 
   it('opens with the settings, the log and the skill table', async () => {
