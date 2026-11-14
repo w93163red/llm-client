@@ -32,7 +32,7 @@ export const run: Scenario = async (context) => {
 
   await page.waitForSelector('[data-testid="panel-tab-tasks"]')
   const tabs = await page.texts('[data-testid="side-panel"] [role=tab]')
-  check('Tasks and Messages tabs appear once the team has two members', tabs.join('|') === 'Shells|Review|Files|Tasks1|Messages', tabs)
+  check('Tasks and Messages tabs appear once the team has two members', tabs.join('|') === 'Shells|Review|Files|PDF|LaTeX|Tasks1|Messages', tabs)
   await page.click('[data-testid="panel-tab-tasks"]')
   await page.waitForSelector('[data-testid="task-row"]')
   const task = (await page.text('[data-testid="task-row"]')) ?? ''

@@ -22,8 +22,10 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   const sessionHash = await page.eval<string>('location.hash')
 
   await page.click('[data-testid="rail-settings"]')
+  await page.waitForSelector('nav[aria-label="Settings pages"]')
+  check('the rail Settings button opens General, and the settings.section slot adds Skills and Writing', (await page.texts('nav[aria-label="Settings pages"] a')).join(',') === 'General,Skills,Writing')
+  await page.click('nav[aria-label="Settings pages"] a[href="#/settings/skills"]')
   await page.waitForSelector(THRESHOLD)
-  check('the rail Settings button opens the Skills page from the settings.section slot', (await page.texts('nav[aria-label="Settings pages"] a')).join(',') === 'Skills,Writing')
   check('the threshold starts at the default 15', (await page.eval<string>(`document.querySelector('${THRESHOLD}').value`)) === '15')
   const forkOff = await page.eval<boolean>('[...document.querySelectorAll("[role=radio]")].find((e) => e.textContent === "Background fork").disabled')
   check('Background fork is disabled when no installed agent supports fork', forkOff)

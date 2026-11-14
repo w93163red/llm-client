@@ -63,6 +63,8 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   await page.goto(mockUrl(base, '&theme=light', '#/sessions/s-fix-flaky'))
   await page.waitForSelector('[data-testid="rail-settings"]')
   await page.click('[data-testid="rail-settings"]')
+  await page.waitForSelector('nav[aria-label="Settings pages"] a[href="#/settings/skills"]')
+  await page.click('nav[aria-label="Settings pages"] a[href="#/settings/skills"]')
   await page.waitForSelector('[data-testid="skill-row"]')
   wellFormedHere('Skills settings', await marks('[data-testid="settings"]'), 13)
   await page.eval('document.querySelector("[data-testid=skill-row]").scrollIntoView({ block: "center" })')

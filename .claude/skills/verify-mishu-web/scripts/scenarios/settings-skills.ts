@@ -17,7 +17,8 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
   await page.waitForSelector('[data-testid="settings"]')
   check('the rail Settings button opens a dialog named Settings', (await page.eval<string>('document.querySelector("[data-testid=settings]").getAttribute("aria-label")')) === 'Settings')
   const nav = await page.texts('nav[aria-label="Settings pages"] a')
-  check('the nav lists what plugins contribute: Skills only', nav.join(',') === 'Skills', nav)
+  check('the nav lists General, then what plugins contribute: Skills', nav.join(',') === 'General,Skills', nav)
+  await page.click('nav[aria-label="Settings pages"] a[href="#/settings/skills"]')
   await page.waitForSelector('[data-testid="skill-row"]')
   const controls = await page.eval<string[]>(`[...document.querySelectorAll('[data-testid="settings"] [role="switch"], [data-testid="settings"] input[type="text"], [data-testid="settings"] [role="radio"]')].map((e) => e.getAttribute('aria-label') ?? e.textContent)`)
   for (const label of ['Review the skill library during sessions', 'Tool calls before a review', 'Inline', 'Background fork', 'Also review subagent sessions']) {
