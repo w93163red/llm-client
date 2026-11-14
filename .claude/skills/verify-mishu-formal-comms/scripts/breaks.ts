@@ -29,10 +29,10 @@ const BREAKS: readonly Break[] = [
     guard: { property: 'durable' },
   },
   {
-    name: 'the property harness leaves a missing events file uncreated',
+    name: 'the property harness opens the events file instead of creating it',
     file: `${MODELS}/durable.prop.ts`,
-    from: "      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error\n",
-    to: "      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') return undefined\n",
+    from: "await openFile(path, 'wx', READ_ONLY)",
+    to: "await openFile(path, 'r')",
     guard: { property: 'durable' },
   },
   {
