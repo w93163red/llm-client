@@ -59,7 +59,7 @@ const { id } = (await created.json()) as { id: string }
 const sessionUrl = (theme: string) => `${base}?theme=${theme}#/sessions/${encodeURIComponent(id)}`
 
 const confirmWithEnter = [`focus:${BOX}`, 'mark:ni', 'mark:nihao', 'commit:你好', 'key:enter', 'wait:300']
-const record = (label: string, run: Run) => writeFileSync(join(dir, `${label}.json`), JSON.stringify({ ...Object.fromEntries(run.output), stderr: run.stderr }, null, 2))
+const record = (label: string, run: Run) => { writeFileSync(join(dir, `${label}.json`), JSON.stringify({ ...Object.fromEntries(run.output), stderr: run.stderr }, null, 2)) }
 
 const baseline = webkit(`data:text/html,<textarea id=t autofocus></textarea>`, 'textarea', RECORDER, [...confirmWithEnter, `eval:value=document.querySelector("textarea").value`, 'eval:events=window.__keys'])
 record('baseline-plain-textarea', baseline)
