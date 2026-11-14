@@ -103,6 +103,24 @@ describe('math in every place of a transcript', () => {
     expect(tex(row.querySelector('pre') as HTMLElement)).toEqual(['\\int_0^1 f'])
   })
 
+  it('holds an open $$ in a thinking row that is still streaming as pending source, and draws it once it closes', () => {
+    const open = { kind: 'reasoning.delta', messageId: 'r4', text: 'Compute $$ x_1 + ' }
+    const view = shown(<Transcript state={conversationOf(open)} agent="claude" now={0} onOpenShells={() => undefined} />)
+    expect(screen.getByTestId('reasoning-row').querySelector('.math-pending')?.textContent).toBe('$$ x_1 +')
+
+    view.rerender(
+      <ApiProvider api={createMockApi()}>
+        <WritingSettingsProvider>
+          <WritingUiProvider value={{ pdf: null, openPdf: () => undefined, quote: () => undefined, quoted: null }}>
+            <Transcript state={conversationOf(open, { kind: 'reasoning.delta', messageId: 'r4', text: 'y$$ done' })} agent="claude" now={0} onOpenShells={() => undefined} />
+          </WritingUiProvider>
+        </WritingSettingsProvider>
+      </ApiProvider>,
+    )
+    expect(screen.getByTestId('reasoning-row').querySelector('.math-pending')).toBeNull()
+    expect(tex(screen.getByTestId('reasoning-row'))).toEqual(['x_1 + y'])
+  })
+
   it('does not cut the summary of a thinking row inside a formula', () => {
     const text = `${'a'.repeat(130)} $x_{1234567890}$ tail`
     shown(<Transcript state={conversationOf({ kind: 'reasoning.delta', messageId: 'r3', text })} agent="claude" now={0} onOpenShells={() => undefined} />)

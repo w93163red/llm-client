@@ -37,6 +37,7 @@ const BREAKS: readonly Break[] = [
   { name: 'copy is not installed by the transcript', file: `${WEB}/components/Transcript.tsx`, from: '  useMathCopy()\n', to: '', test: PLACES },
   { name: 'the thinking text is shown without math', file: `${WEB}/components/ReasoningRow.tsx`, from: '<MathText text={text} streaming={streaming} />', to: '{text}', test: PLACES },
   { name: 'the thinking summary is cut inside a formula', file: `${WEB}/components/ReasoningRow.tsx`, from: '(piece) => piece.start < SUMMARY_CHARS && piece.end > SUMMARY_CHARS', to: '() => false', test: PLACES },
+  { name: 'the thinking summary does not know the row is streaming', file: `${WEB}/components/ReasoningRow.tsx`, from: 'summary={<MathText text={summarize(flat)} streaming={streaming} inline />}', to: 'summary={<MathText text={summarize(flat)} inline />}', test: PLACES },
   { name: 'a plan entry is shown without math', file: `${WEB}/components/PlanRow.tsx`, from: '<MathText text={entry.content} inline />', to: '{entry.content}', test: PLACES },
   { name: 'display math in a plan entry takes its own line', file: `${WEB}/components/PlanRow.tsx`, from: '<MathText text={entry.content} inline />', to: '<MathText text={entry.content} />', test: PLACES },
   { name: 'the stylesheet does not restart the equation numbers', file: `${WEB}/math/math.css`, from: '.math-scope { counter-reset: katexEqnNo; }\n', to: '', test: PLACES },
