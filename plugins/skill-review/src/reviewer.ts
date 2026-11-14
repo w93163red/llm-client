@@ -269,6 +269,8 @@ export class Reviewer implements SkillReviewService {
   }
 
   async release(name: string): Promise<void> {
+    const source = (await this.#sources.owned()).get(name)
+    if (source !== undefined) throw new SkillReviewError('bad-request', `${name} comes from the skill source ${source}. Remove the source to stop using it; the next sync would link it again.`)
     await release(this.#settings.library, name)
     await this.#publish()
   }

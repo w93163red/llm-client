@@ -69,6 +69,7 @@ const BREAKS: readonly Break[] = [
   { name: 'a source skill can be switched to auto-update', file: REVIEWER, from: "for (const name of sources.keys()) merged[name] = { ...merged[name], createdBy: 'user', autoUpdate: false }", to: '', test: `${T}/reviewer-sources.test.ts` },
   { name: 'the review prompt leaves out the source skills', file: PROMPT, from: '...(source.length === 0 ? []', to: '...(true ? []', test: `${T}/settings.test.ts` },
   { name: 'a fork review may write into a source skill', file: REVIEWER, from: "    if (this.#readOnlyRoots.some((root) => text.includes(`${root}/`))) return 'reject_once'\n", to: '', test: `${T}/reviewer-sources.test.ts` },
+  { name: 'a source skill can be released', file: REVIEWER, from: "    if (source !== undefined) throw new SkillReviewError('bad-request', `${name} comes from the skill source ${source}. Remove the source to stop using it; the next sync would link it again.`)\n", to: '', test: `${T}/reviewer-sources.test.ts` },
   { name: 'a pull is applied while a review runs', file: REVIEWER, from: 'while (this.#running !== null || this.#sourceBusy)', to: 'while (this.#sourceBusy)', test: `${T}/reviewer-sources.test.ts` },
   { name: 'a review starts while a pull is applied', file: REVIEWER, from: 'this.#closed || this.#sourceBusy || this.#sourceWaiting > 0', to: 'this.#closed', test: `${T}/reviewer-sources.test.ts` },
   { name: 'the interval of the settings is not scheduled', file: REVIEWER, from: '      this.#sources.schedule(merged.data.sourceSyncHours)\n', to: '', test: `${T}/reviewer-sources.test.ts` },

@@ -93,6 +93,14 @@ describe('skills from a source in the library', () => {
     expect(await lstat(clone).catch(() => null)).toBeNull()
   })
 
+  it('refuses to release a source skill, since the next sync would link it again', async () => {
+    const { r, upstream } = await rig()
+    await r.review.addSource({ url: upstream.bare, name: 'upstream' })
+
+    await expect(r.review.release('scholar-peer')).rejects.toThrow('comes from the skill source upstream. Remove the source to stop using it')
+    expect((await readdir(r.library)).sort()).toEqual(['paper-orchestra', 'scholar-peer'])
+  })
+
   it('refuses to flip auto-update for a source skill', async () => {
     const { r, upstream } = await rig()
     await r.review.addSource({ url: upstream.bare, name: 'upstream' })
