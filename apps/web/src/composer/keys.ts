@@ -62,7 +62,7 @@ export class CompositionTracker {
 }
 
 function ownedByInputMethod(facts: KeyFacts, tracker: CompositionTracker): boolean {
-  return tracker.composing || facts.isComposing || facts.keyCode === IME_KEY_CODE || facts.key === 'Process'
+  return tracker.composing || facts.isComposing || facts.keyCode === IME_KEY_CODE
 }
 
 function isEnter(facts: KeyFacts): boolean {

@@ -63,6 +63,19 @@ describe('the composer in Enter mode', () => {
     expect(onSend).toHaveBeenCalledExactlyOnceWith('你好', [])
   })
 
+  it('leaves Enter alone while a composition is open and the event itself does not say so', () => {
+    const { onSend, box } = composer()
+    fireEvent.compositionStart(box)
+    expect(enter(box)).toBe(true)
+    expect(onSend).not.toHaveBeenCalled()
+  })
+
+  it('leaves a key with keyCode 229 alone when nothing else says it is composing', () => {
+    const { onSend, box } = composer()
+    expect(enter(box, { keyCode: 229 })).toBe(true)
+    expect(onSend).not.toHaveBeenCalled()
+  })
+
   it('forgets a composition that lost focus before it ended, so the next Enter sends', () => {
     const { onSend, box } = composer()
     fireEvent.compositionStart(box)

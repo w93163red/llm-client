@@ -47,7 +47,7 @@ describe.each<SendKeyMode>(['enter', 'modifier'])('an input method in %s mode', 
     expect(decide(mode, { ...confirm, isComposing: true })).toBe('leave')
   })
 
-  it('leaves keyCode 229 and key Process to the input method', () => {
+  it('leaves keyCode 229 to the input method', () => {
     expect(decide(mode, { ...confirm, keyCode: 229 })).toBe('leave')
     expect(decide(mode, { ...confirm, key: 'Process', keyCode: 229 })).toBe('leave')
   })
@@ -71,6 +71,13 @@ describe.each<SendKeyMode>(['enter', 'modifier'])('an input method in %s mode', 
     const tracker = new CompositionTracker()
     tracker.end(100)
     expect(decideKey(press({ ...confirm, timeStamp: 5000 }), mode, tracker)).toBe('swallow')
+  })
+
+  it('swallows one Enter per compositionend, even inside the same turn', () => {
+    const tracker = new CompositionTracker()
+    tracker.end(100)
+    expect(decideKey(press({ ...confirm, timeStamp: 5000 }), mode, tracker)).toBe('swallow')
+    expect(decideKey(press({ ...confirm, timeStamp: 5000 }), mode, tracker)).toBe('send')
   })
 
   it('does not swallow an Enter pressed after the composition was confirmed another way', () => {
