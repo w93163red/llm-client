@@ -2438,6 +2438,17 @@ Read on 2026-11-14 from the repositories' raw source (`gh api .../contents/<path
 | SV3 | `breaks-send-key.ts` | 31 of 31 breaks red. The first run had 27 of 31: a `Process` key check that no test could observe (removed, K5 explains `keyCode` 229 covers it), a confirm that was not consumed, an unobserved compositionstart wiring and an unobserved keyCode read each got a test |
 | SV4 | `drive.ts send-key` (Chrome, built run, fake agent) | the default is Enter, Shift+Enter breaks the line, Enter sends, Chrome's own order for a confirming Enter is keydown 229 while composing then compositionend (recorded), it sends nothing and adds no line, the next Enter sends; after choosing ⌘Enter in Settings the title and placeholder name it, Enter breaks the line, ⌘Enter sends, the same for a Chinese candidate, and on `#/new` Enter starts nothing and ⌘Enter starts the session |
 | SV5 | `ime-webkit.ts` (WebKit, the real built page through the fake agent) | the page saw `compositionstart`, `compositionend`, `keydown Enter 13 false` in that order; in Enter mode the confirming Enter sent nothing and the value stayed `你好`, Shift+Enter broke the line, the next Enter sent it; in ⌘Enter mode the confirming Enter did nothing, the next Enter broke the line, ⌘Enter sent (the page saw `metaKey`); General and the composer drawn in WebKit at 1x in light and dark |
+| SV6 | Comment Sicko (opus, high) on `git diff origin/main...HEAD`, 49 files | 1 finding, 1 comment line deleted (the comment on `legacyKeyCode`; the function is now named `deprecatedKeyCode`, which says why the property goes through `Reflect.get`). Fixed as written, nothing fixed another way. Commit 7bc13dd |
+| SV7 | After merging origin/main (already up to date at d9f6750): `npm ci`, `npm test` 1638 pass and 2 skipped, `npm run typecheck`, `npm run lint`, `npm -w apps/web run build`; a fresh built run with `doctor.sh`, `drive.ts send-key` (14 PASS), `ime-webkit.ts` (13 PASS, three runs in a row after a flaky baseline was fixed), `breaks-send-key.ts` 31 of 31. The one full-run failure seen, `plugins/agent-comms/test/durable.test.ts` (a transcript write that fails), passed alone and in the next full run; this branch does not touch agent-comms | pass |
+| SV8 | Evidence | `/Users/ling/code/llm-client/.work/verify-evidence/web/20261114-131126-built-81594/` (`send-key/`, `ime-webkit/`, kept after `cleanup.sh`) |
+
+### Not done (send key)
+
+- No real input method was selected. Choosing a system input source changes the user's global keyboard while they type, and installing an input method writes to `~/Library`. The helper calls the NSTextInputClient methods an input method calls and sends real key events, so the compositionstart, compositionend, Enter order is WebKit's own, but the order after a real Pinyin or Korean Enter was not recorded from one.
+- Korean on Chrome (Enter reported twice) is covered by a unit test only.
+- The send key is stored per browser profile or app window origin, not in the data folder, so a second device chooses again.
+- The global search box keeps its own `isComposing` check (K9).
+- The page was not driven in the real desktop window of the app.
 
 ### Part B: LaTeX formulas in messages
 
