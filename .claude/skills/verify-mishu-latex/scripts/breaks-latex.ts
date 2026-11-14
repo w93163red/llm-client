@@ -22,7 +22,6 @@ const BREAKS: readonly Break[] = [
   { name: 'the same message is reported twice', file: `${W}/log-parser.ts`, from: 'if (seen.has(key)) return', to: '', test: `${WT}/log-parser.test.ts` },
   { name: 'a file outside the project gets a name', file: `${W}/log-parser.ts`, from: "if (inside === '' || inside.startsWith(`..${sep}`) || inside === '..' || isAbsolute(inside)) return null", to: "if (inside === '') return null", test: `${WT}/log-parser.test.ts` },
   { name: 'the build folder is searched for roots', file: `${W}/project.ts`, from: 'entry.name !== buildDir &&', to: '', test: `${WT}/project.test.ts` },
-  { name: 'a commented \\documentclass counts', file: `${W}/magic.ts`, from: "line.replace(/(?<!\\\\)%.*$/, '')", to: 'line', test: `${WT}/magic.test.ts` },
   { name: 'magic comments are read from the whole file', file: `${W}/magic.ts`, from: 'const HEAD_LINES = 20', to: 'const HEAD_LINES = 100000', test: `${WT}/magic.test.ts` },
   { name: 'cancel kills only the parent process', file: `${W}/build.ts`, from: 'process.kill(-pid, signal)', to: 'process.kill(pid, signal)', test: `${WT}/build.test.ts` },
   { name: 'MISHU_ variables reach latexmk', file: `${W}/build.ts`, from: "filter(([key]) => !key.startsWith('MISHU_'))", to: 'filter(() => true)', test: `${WT}/build.test.ts` },

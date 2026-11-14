@@ -20,8 +20,8 @@ describe('the production bundle with PDF.js and KaTeX', () => {
       const holding = (marker: string) => lazy.filter((name) => readFileSync(join(assets, name), 'utf8').includes(marker))
 
       expect(entry).not.toBe('')
-      expect(entrySource).not.toContain('KaTeX parse error')
-      expect(entrySource).not.toContain('pagesinit')
+      expect(entrySource.includes('KaTeX parse error')).toBe(false)
+      expect(entrySource.includes('pagesinit')).toBe(false)
       expect(holding('KaTeX parse error')).toHaveLength(1)
       expect(holding('pagesinit')).toHaveLength(1)
       expect(lazy.some((name) => name.startsWith('pdf.worker') && statSync(join(assets, name)).size > 500_000)).toBe(true)

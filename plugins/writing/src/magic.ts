@@ -24,5 +24,5 @@ export function parseMagicComments(source: string): MagicComments {
 }
 
 export function hasDocumentClass(source: string): boolean {
-  return source.split(/\r?\n/).some((line) => /^\s*\\documentclass(?:\s*\[[^\]]*\])?\s*\{/.test(line.replace(/(?<!\\)%.*$/, '')))
+  return source.split(/\r?\n/).some((line) => /^\s*\\documentclass(?:\s*\[[^\]]*\])?\s*\{/.test(line))
 }

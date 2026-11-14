@@ -176,6 +176,8 @@ describe('auto build', () => {
     const { env, calls } = await failingLatexmk()
     const writing = await open(paper, env)
     await writing.state('s1')
+    await new Promise((resolve) => setTimeout(resolve, 900))
+    const before = await readFile(calls, 'utf8').catch(() => '')
 
     await appendFile(join(paper, 'main.tex'), '% 1\n')
     await appendFile(join(paper, 'refs.bib'), '% 2\n')
@@ -183,10 +185,42 @@ describe('auto build', () => {
     await writeFile(join(paper, 'y.cls'), '% 4\n')
     await writeFile(join(paper, 'figure2.png'), 'png')
     await writeFiles(paper, { 'build/main.aux': 'aux', 'build/ignored.tex': 'tex' })
-    await waitFor(async () => (await readFile(calls, 'utf8').catch(() => '')) || undefined, 'the rebuild')
+    await waitFor(async () => ((await readFile(calls, 'utf8').catch(() => '')) !== before ? true : undefined), 'the rebuild')
     await new Promise((resolve) => setTimeout(resolve, 400))
 
-    expect((await readFile(calls, 'utf8')).split('\n').filter(Boolean)).toHaveLength(1)
+    expect((await readFile(calls, 'utf8')).split('\n').filter(Boolean)).toHaveLength(before.split('\n').filter(Boolean).length + 1)
+  })
+
+  it('waits for a quiet moment: a second edit before the pause ends moves the build back', async () => {
+    const paper = await copyPaper('clean', dir)
+    const { env, calls } = await failingLatexmk()
+    const writing = await open(paper, env, { debounceMs: 400 })
+    await writing.state('s1')
+
+    await new Promise((resolve) => setTimeout(resolve, 900))
+    const before = await readFile(calls, 'utf8').catch(() => '')
+    await appendFile(join(paper, 'main.tex'), '% first\n')
+    await new Promise((resolve) => setTimeout(resolve, 250))
+    await appendFile(join(paper, 'main.tex'), '% second\n')
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(await readFile(calls, 'utf8').catch(() => '')).toBe(before)
+    await waitFor(async () => ((await readFile(calls, 'utf8').catch(() => '')) !== before ? true : undefined), 'the build after the quiet moment')
+
+    expect((await readFile(calls, 'utf8')).split('\n').filter(Boolean)).toHaveLength(before.split('\n').filter(Boolean).length + 1)
+  })
+
+  it('does not build for a .tex file written inside the build folder', async () => {
+    const paper = await copyPaper('clean', dir)
+    const { env, calls } = await failingLatexmk()
+    const writing = await open(paper, env)
+    await writing.state('s1')
+
+    await new Promise((resolve) => setTimeout(resolve, 900))
+    const before = await readFile(calls, 'utf8').catch(() => '')
+    await writeFiles(paper, { 'build/generated.tex': 'tex', 'node_modules/pkg/x.tex': 'tex' })
+    await new Promise((resolve) => setTimeout(resolve, 600))
+
+    expect(await readFile(calls, 'utf8').catch(() => '')).toBe(before)
   })
 
   it('does nothing when auto build is off', async () => {
