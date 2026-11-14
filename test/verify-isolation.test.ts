@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { agentSkillFolders, isolationEnv, isolationProblems, outside, seedSkillReview } from '../scripts/verify/isolation.ts'
+import { agentSkillFolders, isolationEnv, isolationProblems, outside, scratchUserRegistry, seedSkillReview } from '../scripts/verify/isolation.ts'
 
 const root = join(import.meta.dirname, '..')
 const common = join(root, 'scripts', 'verify', 'common.sh')
@@ -118,6 +118,7 @@ describe('the isolation helper', () => {
     expect(JSON.parse(readFileSync(join(data, 'skill-review', 'settings.json'), 'utf8'))).toEqual({
       library: join(data, 'skills'),
       publishTo: [join(scratch, 'home', '.claude', 'skills'), join(scratch, 'home', '.agents', 'skills')],
+      userRegistry: scratchUserRegistry(scratch),
     })
   })
 
@@ -127,7 +128,7 @@ describe('the isolation helper', () => {
     const stale = JSON.parse(readFileSync(join(data, 'skill-review', 'settings.json'), 'utf8')) as Record<string, unknown>
     expect(stale['publishTo']).toEqual(agentSkillFolders('/some/earlier/run'))
     seedSkillReview(data, scratch, {})
-    expect(JSON.parse(readFileSync(join(data, 'skill-review', 'settings.json'), 'utf8'))).toMatchObject({ publishTo: agentSkillFolders(scratch), library: join(data, 'skills') })
+    expect(JSON.parse(readFileSync(join(data, 'skill-review', 'settings.json'), 'utf8'))).toMatchObject({ publishTo: agentSkillFolders(scratch), library: join(data, 'skills'), userRegistry: scratchUserRegistry(scratch) })
   })
 
   it('refuses to start without a data dir', () => {
@@ -175,6 +176,15 @@ describe('the isolation helper', () => {
     it('passes when the library and every publish folder are in the scratch folder', async () => {
       await serve({ library: join(data, 'skills'), publishTo: agentSkillFolders(scratch) }, async (url) => {
         expect(await isolationProblems(url, scratch, data, {})).toEqual([])
+      })
+    })
+
+    it('passes a registry path inside the scratch folder and fails the user registry of a server that kept the real HOME', async () => {
+      await serve({ library: join(data, 'skills'), publishTo: agentSkillFolders(scratch), userRegistry: scratchUserRegistry(scratch) }, async (url) => {
+        expect(await isolationProblems(url, scratch, data, {})).toEqual([])
+      })
+      await serve({ library: join(data, 'skills'), publishTo: agentSkillFolders(scratch), userRegistry: '/real/home/.claude/state/skill-provenance.json' }, async (url) => {
+        expect(await isolationProblems(url, scratch, data, {})).toEqual([`skill-review userRegistry is /real/home/.claude/state/skill-provenance.json, outside the scratch folder ${scratch}`])
       })
     })
 

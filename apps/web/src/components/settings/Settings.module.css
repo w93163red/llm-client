@@ -136,3 +136,5 @@
 .rowAction { margin-top: 4px; display: flex; align-items: center; gap: 8px; }
 .snap { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 8px; border-bottom: .5px solid var(--border-l2); }
 .snap:last-child { border-bottom: 0; }
+.nameCell { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.inlineLink { margin-left: 8px; background: none; padding: 0; }

@@ -6,6 +6,7 @@ Reviews patch agent-owned skills freely. A skill the user owns, or one missing f
 
 - `own-readonly` undoes a change to a user-owned skill, keeps it as a proposal and logs `proposed`.
 - `own-autoupdate` applies it after `POST /api/skill-review/skills/<name>` with `autoUpdate` true.
+- `own-registry` reads the user's registry file (see [Adopted skills](./adopted-skills.md)): its owner and auto-update win over the app's switch, which then refuses to change that skill.
 - `own-new` saves a new skill as agent-owned with auto-update on.
 - `limit-body` refuses a SKILL.md body over `bodyLimit` and logs `blocked`; an oversized file may only shrink.
 - `limit-refs` does the same for a references file over `refsLimit`.

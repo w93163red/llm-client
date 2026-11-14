@@ -71,6 +71,8 @@ To tell a real bug from a modeling error, replay the trace against the code, ste
 
 Sync commit: `4a1e8a2` (fix-server-findings, merged with main at 4d52fdf, which holds the fix-review-findings branch). The covered code last changed in fix-review-findings (7a9d629): the `phase` of a running review, the `closed` interruption, `shouldRestoreToolCalls(interruption, failed)`, the inline job that waits for its session, and `#failTurn` setting the failed status before it appends the idle event. At that commit the model describes the code. Move it forward only after you have checked that the model still describes the code at the new commit, and after `npm run verify:formal:skill-review` has passed there.
 
+Since paper-skills, `#execute` has more awaits between `await snapshot(library)` and the prompt (`#registryNow`, `#snapshotAdopted`), all still in phase `snapshot`, and a failed copy of an adopted skill ends the review as a failed turn without prompting, so the count is restored as for `inline-failure`. `SessionTracker.feed` takes a config object and also tracks a `writing` flag that never changes a signal. The check passes unchanged.
+
 `SessionTracker.feed` also names `failed` next to `cancelled` since fix-server-findings: a failed turn reports `stopReason` `failed`, and the tracker treats it as it treated `cancelled`.
 
 | Model action or operator | Code |

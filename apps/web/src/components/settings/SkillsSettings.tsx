@@ -196,23 +196,25 @@ function SkillTable({ skills, focus, toggle, release, now }: { skills: readonly 
           {skills.map((skill) => (
             <div key={skill.name} role="row" className={styles['rowGroup']} data-testid="skill-row" data-skill={skill.name} data-focused={skill.name === focus}>
               <div role="cell" ref={skill.name === focus ? focused : undefined} className={styles['td']}>
-                <span className={styles['mono']}>{skill.name}</span>
-                {skill.adoptedFrom !== null && (
-                  <div className={cx(styles['when'], styles['path'])} data-testid="skill-adopted">
-                    Adopted from {skill.adoptedFrom}
-                    <button type="button" className={cx(styles['link'], styles['headLink'])} aria-label={`Stop using ${skill.name}`} onClick={() => { release(skill.name) }}>Stop using</button>
-                  </div>
-                )}
-                {skill.blockedIn.map((folder) => (
-                  <div key={folder} className={cx(styles['when'], styles['path'])} data-testid="skill-blocked">Not loaded from {folder}: a skill of yours has this name.</div>
-                ))}
-                {skill.unreadableIn.map((folder) => (
-                  <div key={folder} className={cx(styles['when'], styles['path'])} data-testid="skill-unreadable">Could not read {folder}: it may or may not load this skill.</div>
-                ))}
+                <div className={styles['nameCell']}>
+                  <span className={styles['mono']}>{skill.name}</span>
+                  {skill.adoptedFrom !== null && (
+                    <div className={cx(styles['when'], styles['path'])} data-testid="skill-adopted">
+                      Adopted from {skill.adoptedFrom}
+                      <button type="button" className={cx(styles['link'], styles['inlineLink'])} aria-label={`Stop using ${skill.name}`} onClick={() => { release(skill.name) }}>Stop using</button>
+                    </div>
+                  )}
+                  {skill.ownerFrom === 'user-registry' && <div className={styles['when']} data-testid="skill-registry">Set in your registry</div>}
+                  {skill.blockedIn.map((folder) => (
+                    <div key={folder} className={cx(styles['when'], styles['path'])} data-testid="skill-blocked">Not loaded from {folder}: a skill of yours has this name.</div>
+                  ))}
+                  {skill.unreadableIn.map((folder) => (
+                    <div key={folder} className={cx(styles['when'], styles['path'])} data-testid="skill-unreadable">Could not read {folder}: it may or may not load this skill.</div>
+                  ))}
+                </div>
               </div>
               <div role="cell" className={styles['td']}>
                 <span className={cx(styles['tag'], skill.owner === 'agent' ? styles['tagNeutral'] : styles['tagOutline'])}>{skill.owner === 'agent' ? 'Agent' : 'You'}</span>
-                {skill.ownerFrom === 'user-registry' && <span className={styles['when']} data-testid="skill-registry">Set in your registry</span>}
               </div>
               <div role="cell" className={styles['td']}>
                 {skill.owner === 'agent' ? (
