@@ -1,4 +1,4 @@
-import { FileText, GitCompare, Files, ListChecks, MessagesSquare, SquareTerminal } from 'lucide-react'
+import { BookOpen, FileText, GitCompare, Files, ListChecks, MessagesSquare, Sigma, SquareTerminal } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
@@ -12,10 +12,13 @@ import { AgentTile } from './AgentTile.tsx'
 import { MessagesView, TasksView } from './CommsViews.tsx'
 import type { CommsContext } from './CommsViews.tsx'
 import { DiffCard } from './DiffCard.tsx'
+import { LatexPanel } from './LatexPanel.tsx'
+import { PdfPanel } from './PdfPanel.tsx'
 import { StateDot } from './StateDot.tsx'
 import styles from './PanelViews.module.css'
 
 export interface PanelContext {
+  sessionId: string
   blocks: readonly Block[]
   agent: AgentId
   now: number
@@ -132,6 +135,8 @@ export const PANEL_VIEWS: Readonly<Record<string, PanelView>> = {
   'core/shells': { icon: SquareTerminal, count: ({ blocks }) => backgroundShells(blocks).length, View: ShellsView },
   'core/review': { icon: GitCompare, count: ({ blocks }) => changedFiles(blocks).length, View: ReviewView },
   'core/files': { icon: Files, count: () => null, View: FilesView },
+  'writing/pdf': { icon: BookOpen, count: () => null, View: ({ sessionId }) => <PdfPanel sessionId={sessionId} /> },
+  'writing/latex': { icon: Sigma, count: () => null, View: ({ sessionId }) => <LatexPanel sessionId={sessionId} /> },
   'agent-comms/tasks': {
     icon: ListChecks,
     visible: inATeam,

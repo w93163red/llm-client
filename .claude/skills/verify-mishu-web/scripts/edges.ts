@@ -28,7 +28,7 @@ interface Case {
 
 const CASES: readonly Case[] = [
   { name: 'plugins', hash: '#/plugins', wait: '[data-testid="plugin-row"]', click: '-', boxes: '[data-testid="plugin-row"]' },
-  { name: 'settings-skills', hash: '#/sessions/s-fix-flaky', wait: '[data-testid="rail-settings"]', click: '[data-testid="rail-settings"]', boxes: '[data-testid="settings"] input[type="text"]' },
+  { name: 'settings-skills', hash: '#/sessions/s-fix-flaky', wait: '[data-testid="rail-settings"]', click: '[data-testid="rail-settings"]', boxes: '[data-testid="settings"] input[inputmode="numeric"]' },
 ]
 
 const MIN_DIFFERENCE = 12

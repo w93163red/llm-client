@@ -1,0 +1,20 @@
+\documentclass{article}
+\usepackage{graphicx}
+\title{A Broken Paper}
+\author{Ada Writer}
+\date{}
+\begin{document}
+\maketitle
+\section{Introduction}
+Literate programming~\cite{knuth84} and \cite{nobody99} are cited here.
+A very long unbreakable token follows: \texttt{aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}.
+See Section~\ref{sec:missing}.
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.4\linewidth]{figure.png}
+  \caption{A gradient.}
+\end{figure}
+This line has a deliberate mistake: \undefinedmacro{oops}.
+\bibliographystyle{plain}
+\bibliography{refs}
+\end{document}

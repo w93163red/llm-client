@@ -68,6 +68,17 @@ export function summarizeTool(tool: ToolBlock): ToolSummary {
   return text === null ? { kind: 'none' } : { kind: 'text', text }
 }
 
+const PDF_TOKEN = /(?:^|[\s"'=(])((?:\.{0,2}\/)?[\w@%+~./-]+\.pdf)(?=$|[\s"')])/i
+const LATEX_OUTPUT = /Output written on (\S+\.pdf)/
+
+export function pdfPathOf(tool: ToolBlock): string | null {
+  const summary = summarizeTool(tool)
+  if (summary.kind === 'path') return /\.pdf$/i.test(summary.text) ? summary.text : null
+  const written = LATEX_OUTPUT.exec(tool.output)?.[1]
+  if (written !== undefined) return written
+  return summary.kind === 'command' ? (PDF_TOKEN.exec(summary.text)?.[1] ?? null) : null
+}
+
 export function isRunning(tool: ToolBlock): boolean {
   return tool.status === 'pending' || tool.status === 'in_progress'
 }
