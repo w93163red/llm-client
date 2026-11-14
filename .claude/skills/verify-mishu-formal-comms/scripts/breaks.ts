@@ -24,7 +24,7 @@ const BREAKS: readonly Break[] = [
   {
     name: 'the property harness breaks a disk that is already broken',
     file: `${MODELS}/durable.prop.ts`,
-    from: "  if ((await stat(eventsPath(dir, id)).catch(() => null))?.isDirectory()) return\n",
+    from: '  if (await isBroken(dir, id)) return\n',
     to: '',
     guard: { property: 'durable' },
   },

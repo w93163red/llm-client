@@ -73,9 +73,10 @@ async function crash({ sessions, comms, disposing }: Stack): Promise<void> {
 
 const eventsPath = (dir: string, id: string) => join(dir, 'sessions', `${id}.events.jsonl`)
 
+const isBroken = async (dir: string, id: string) => (await stat(eventsPath(dir, id)).catch(() => null))?.isDirectory() === true
+
 async function breakDisk(dir: string, id: string): Promise<void> {
-  // A second break would move the directory of the first one to the aside path, and repairDisk would then restore that directory as the events file.
-  if ((await stat(eventsPath(dir, id)).catch(() => null))?.isDirectory()) return
+  if (await isBroken(dir, id)) return
   await rename(eventsPath(dir, id), `${eventsPath(dir, id)}.aside`).catch(() => undefined)
   await mkdir(eventsPath(dir, id), { recursive: true })
 }
