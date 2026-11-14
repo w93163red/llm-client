@@ -1,0 +1,16 @@
+{
+  "name": "@mishu/writing",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@mishu/acp-fake-agent": "*",
+    "@mishu/acp-runtime": "*",
+    "@mishu/plugin-host": "*",
+    "@mishu/protocol": "*",
+    "zod": "4.6.7"
+  }
+}

@@ -23,6 +23,7 @@ import {
 } from '@mishu/protocol'
 import { AutoUpdateRequest, ReviewSettingsPatch, SkillReviewError, SkillReviewKey } from '@mishu/skill-review'
 import { TerminalsService } from '@mishu/terminal'
+import { WritingKey } from '@mishu/writing'
 import type { AgentsResponse, ApiErrorCode, AuthStatus, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, PluginsFrame, SearchResponse, SessionsResponse, SetConfigResponse, SlotResponse } from '@mishu/protocol'
 import { serveAppEvents } from './app-events.ts'
 import { AuthGate, publicOriginsOf } from './auth/index.ts'
@@ -41,6 +42,7 @@ import { SkillReviewTopic } from './skill-review-topic.ts'
 import { serveEvents } from './sse.ts'
 import { serveStatic } from './static.ts'
 import { registerTerminalRoutes } from './terminals.ts'
+import { registerWritingRoutes } from './writing.ts'
 
 export interface MishuServerOptions {
   readonly dataDir: string
@@ -342,6 +344,12 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     const skill = await skillReview().setAutoUpdate(params['name'] ?? '', autoUpdate)
     await skillReviewTopic.poke()
     sendJson(res, 200, { skill })
+  })
+
+  registerWritingRoutes(router, () => {
+    const service = pluginHost.service(WritingKey)
+    if (!service) throw new HttpError('not-found', 'the writing plugin is not running')
+    return service
   })
 
   router.add('GET', '/api/events', ({ req }, res) => {

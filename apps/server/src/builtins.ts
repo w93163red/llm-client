@@ -3,6 +3,7 @@ import { agentComms } from '@mishu/agent-comms'
 import type { BuiltinRegistry } from '@mishu/plugin-host'
 import { skillReview } from '@mishu/skill-review'
 import { terminals } from '@mishu/terminal'
+import { writing } from '@mishu/writing'
 
 export function builtins(options: { dataDir: string; env: NodeJS.ProcessEnv }): BuiltinRegistry {
   return {
@@ -10,5 +11,6 @@ export function builtins(options: { dataDir: string; env: NodeJS.ProcessEnv }): 
     'agent-comms': agentComms({ dataDir: options.dataDir }),
     'skill-review': skillReview(options),
     terminal: terminals({ env: options.env }),
+    writing: writing({ dataDir: options.dataDir, env: options.env }),
   }
 }

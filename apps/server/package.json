@@ -13,6 +13,7 @@
     "@mishu/protocol": "*",
     "@mishu/skill-review": "*",
     "@mishu/terminal": "*",
+    "@mishu/writing": "*",
     "ws": "8.22.2"
   },
   "devDependencies": {
