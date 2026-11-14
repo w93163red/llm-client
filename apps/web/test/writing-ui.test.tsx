@@ -4,6 +4,7 @@ import { LatexBuild } from '@mishu/protocol'
 import type { LatexState, SlotEntryView } from '@mishu/protocol'
 import { createMockApi } from '../src/api/mock.ts'
 import type { Api } from '../src/api/client.ts'
+import { Composer } from '../src/components/Composer.tsx'
 import { LatexPanel } from '../src/components/LatexPanel.tsx'
 import { Markdown } from '../src/components/Markdown.tsx'
 import { MathText } from '../src/components/MathText.tsx'
@@ -11,6 +12,7 @@ import { SettingsDialog } from '../src/components/settings/SettingsDialog.tsx'
 import { ApiProvider } from '../src/state/api-context.tsx'
 import { WritingSettingsProvider, WritingUiProvider } from '../src/state/writing.tsx'
 import type { WritingUi } from '../src/state/writing.tsx'
+import { summary } from './fixtures.ts'
 
 const ui = (over: Partial<WritingUi> = {}): WritingUi => ({ pdf: null, openPdf: () => undefined, quote: () => undefined, quoted: null, ...over })
 
@@ -183,5 +185,29 @@ describe('the Writing settings page', () => {
     fireEvent.change(field, { target: { value: 'out' } })
     fireEvent.blur(field)
     await waitFor(() => { expect(update).toHaveBeenCalledWith({ buildDir: 'out' }) })
+  })
+})
+
+describe('quoting a source line into the composer', () => {
+  it('appends the reference to what is typed, with one space between, and takes each quote once', async () => {
+    const send = () => Promise.resolve()
+    const session = summary('s1', 'Paper', 'idle')
+    const view = (quoted: WritingUi['quoted']) => (
+      <ApiProvider api={createMockApi()}>
+        <WritingUiProvider value={ui({ quoted })}>
+          <Composer session={session} usage={null} running={false} onSend={send} onStop={() => undefined} />
+        </WritingUiProvider>
+      </ApiProvider>
+    )
+    const first = render(view(null))
+    const box = screen.getByLabelText<HTMLTextAreaElement>('Message')
+    fireEvent.change(box, { target: { value: 'fix this' } })
+
+    first.rerender(view({ text: 'main.tex:18 ', nonce: 1 }))
+    await waitFor(() => { expect(box.value).toBe('fix this main.tex:18 ') })
+    first.rerender(view({ text: 'main.tex:18 ', nonce: 1 }))
+    first.rerender(view({ text: 'main.tex:9 ', nonce: 2 }))
+
+    await waitFor(() => { expect(box.value).toBe('fix this main.tex:18 main.tex:9 ') })
   })
 })
