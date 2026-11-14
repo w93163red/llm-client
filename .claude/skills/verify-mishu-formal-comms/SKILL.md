@@ -29,7 +29,7 @@ Regression seeds. Each seed below once failed and is also kept as a script in `R
 | -1594619051 | `breakDisk` b twice, restart, send b to root, send root to a, re-apply | A harness error. The second `breakDisk` moved the first one's directory to the aside path and `repairDisk` restored that directory as the events file, so the store skipped session b on the restart (`unknown calling session`). |
 | -1630323882 | send root to b, send root to a, `busy` b, re-apply (awaited), `breakDisk` b | A harness error. `breakDisk` renamed the events file and then made a directory, and the store's queued append recreated the file between the two calls (`EEXIST`). |
 
-`breakDisk` no longer moves anything. It makes the events file read-only (created empty and read-only when the writer has not made it yet), asserts that the file refuses writes, and `repairDisk` makes it writable again. Each step is one atomic call, so no writer of the store can slip in between.
+`breakDisk` makes the events file read-only (created empty and read-only when the writer has not made it yet), asserts that the file refuses writes, and `repairDisk` makes it writable again. Each step is one atomic call, so no writer of the store can slip in between.
 
 TLC output goes to `.scratch/formal-comms/run-<time>/<Cfg>-<Rule>.out` (gitignored), or to `--out DIR`.
 
