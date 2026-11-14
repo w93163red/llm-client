@@ -2,6 +2,7 @@
   color-scheme: light dark;
   --rail-w: 56px;
   --lights-w: 78px;
+  --hairline: .5px;
   --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --font-mono: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace;
 
@@ -102,10 +103,10 @@
   --r-xl: 20px;
   --r-panel: 28px;
 
-  --elev-panel: 0 0 0 .5px var(--border-l4), 0 3px 8px light-dark(rgba(0, 0, 0, .03), rgba(0, 0, 0, .2)), 0 0 16px light-dark(rgba(0, 0, 0, .02), rgba(0, 0, 0, .12));
-  --elev-prominent: 0 0 0 .5px light-dark(var(--border-l4), var(--border-l3)), 0 3px 8px light-dark(rgba(0, 0, 0, .04), rgba(0, 0, 0, .24)), 0 0 20px light-dark(rgba(0, 0, 0, .05), rgba(0, 0, 0, .2));
-  --elev-menu: 0 0 0 .5px light-dark(var(--border-l1), var(--border-l3)), 0 3px 8px light-dark(rgba(0, 0, 0, .04), rgba(0, 0, 0, .24)), 0 0 20px light-dark(rgba(0, 0, 0, .05), rgba(0, 0, 0, .2));
-  --elev-soft: 0 0 0 .5px var(--border-l2), 0 4px 16px light-dark(rgba(0, 0, 0, .03), rgba(0, 0, 0, .18)), 0 0 24px light-dark(rgba(0, 0, 0, .03), rgba(0, 0, 0, .12));
+  --elev-panel: 0 0 0 var(--hairline) var(--border-l4), 0 3px 8px light-dark(rgba(0, 0, 0, .03), rgba(0, 0, 0, .2)), 0 0 16px light-dark(rgba(0, 0, 0, .02), rgba(0, 0, 0, .12));
+  --elev-prominent: 0 0 0 var(--hairline) light-dark(var(--border-l4), var(--border-l3)), 0 3px 8px light-dark(rgba(0, 0, 0, .04), rgba(0, 0, 0, .24)), 0 0 20px light-dark(rgba(0, 0, 0, .05), rgba(0, 0, 0, .2));
+  --elev-menu: 0 0 0 var(--hairline) light-dark(var(--border-l1), var(--border-l3)), 0 3px 8px light-dark(rgba(0, 0, 0, .04), rgba(0, 0, 0, .24)), 0 0 20px light-dark(rgba(0, 0, 0, .05), rgba(0, 0, 0, .2));
+  --elev-soft: 0 0 0 var(--hairline) var(--border-l2), 0 4px 16px light-dark(rgba(0, 0, 0, .03), rgba(0, 0, 0, .18)), 0 0 24px light-dark(rgba(0, 0, 0, .03), rgba(0, 0, 0, .12));
   --shadow-lv1: 0 2px 4px rgba(0, 0, 0, .05);
   --shadow-lv2: 0 4px 12px rgba(0, 0, 0, .02), 0 2px 8px rgba(0, 0, 0, .04);
   --shadow-lv3: 0 0 1px rgba(0, 0, 0, .2), 0 0 4px rgba(0, 0, 0, .02), 0 12px 32px rgba(0, 0, 0, .08);
@@ -115,6 +116,10 @@
   --t: .2s;
   --t-slow: .3s;
   --ease: cubic-bezier(.4, 0, .2, 1);
+}
+
+@media (max-resolution: 1.5dppx) {
+  :root { --hairline: 1px; }
 }
 
 :root[data-theme="light"] {

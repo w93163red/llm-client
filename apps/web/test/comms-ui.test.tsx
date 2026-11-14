@@ -26,10 +26,11 @@ describe('agent-comms in the app, against the mock backend', () => {
 
     const rows = await screen.findAllByTestId('task-row')
     expect(rows.map((row) => row.textContent)).toEqual([
-      expect.stringMatching(/^Review the retry patchhandoffXCodex, from Fix flaky retry testrunning20m \d+s$/) as unknown,
-      'Find other real-timer testsassignOOpenCode, from Fix flaky retry testdone',
-      'Reproduce in the CI imageassignXCodex, from Fix flaky retry testfailed',
+      expect.stringMatching(/^Review the retry patchhandoffCodex, from Fix flaky retry testrunning20m \d+s$/) as unknown,
+      'Find other real-timer testsassignOpenCode, from Fix flaky retry testdone',
+      'Reproduce in the CI imageassignCodex, from Fix flaky retry testfailed',
     ])
+    expect(rows.map((row) => row.querySelector('svg[role="img"]')?.getAttribute('data-agent'))).toEqual(['codex', 'opencode', 'codex'])
     expect(rows.map((row) => row.getAttribute('href'))).toEqual(['#/sessions/s-review', '#/sessions/s-timers', '#/sessions/s-ci'])
     expect(screen.getByTestId('tasks-view').textContent).toContain('1 running, 1 failed, 1 done')
   })
@@ -53,9 +54,10 @@ describe('agent-comms in the app, against the mock backend', () => {
 
     const rows = await screen.findAllByTestId('message-row')
     expect(rows.map((row) => [row.getAttribute('data-state'), row.textContent])).toEqual([
-      ['queued', expect.stringMatching(/^CFix flaky retry testXReview the retry patch\d\d:\d\dAlso check packages\/client\/test\/poll\.test\.ts before you finish\.Queued until Review the retry patch is idle$/) as unknown],
-      ['delivered', expect.stringMatching(/^OFind other real-timer testsCFix flaky retry test\d\d:\d\dTwo other tests wait on real timers: pool\.test\.ts and stream\.test\.ts\.Delivered$/) as unknown],
+      ['queued', expect.stringMatching(/^Fix flaky retry testReview the retry patch\d\d:\d\dAlso check packages\/client\/test\/poll\.test\.ts before you finish\.Queued until Review the retry patch is idle$/) as unknown],
+      ['delivered', expect.stringMatching(/^Find other real-timer testsFix flaky retry test\d\d:\d\dTwo other tests wait on real timers: pool\.test\.ts and stream\.test\.ts\.Delivered$/) as unknown],
     ])
+    expect(rows.map((row) => [...row.querySelectorAll('svg[role="img"]')].map((mark) => mark.getAttribute('data-agent')))).toEqual([['claude', 'codex'], ['opencode', 'claude']])
   })
 
   it('links a handoff row to the child session and the child back to its parent', async () => {
@@ -69,7 +71,8 @@ describe('agent-comms in the app, against the mock backend', () => {
 
     act(() => { window.location.hash = '#/sessions/s-review' })
     const back = await screen.findByTestId('parent-link')
-    expect(back.textContent).toBe('Cfrom Fix flaky retry test')
+    expect(back.textContent).toBe('from Fix flaky retry test')
+    expect(back.querySelector('svg[role="img"]')?.getAttribute('data-agent')).toBe('claude')
     expect(back.getAttribute('href')).toBe('#/sessions/s-fix-flaky')
     expect(screen.getByTestId('session-title').textContent).toBe('Review the retry patch')
   })
@@ -100,7 +103,8 @@ describe('MainHeader', () => {
     expect(screen.queryByTestId('parent-link')).toBeNull()
     expect(screen.getByText('relay-sdk')).toBeTruthy()
     rerender(<MainHeader session={child} parent={parent} {...props} />)
-    expect(screen.getByTestId('parent-link').textContent).toBe('Cfrom Fix flaky retry test')
+    expect(screen.getByTestId('parent-link').textContent).toBe('from Fix flaky retry test')
+    expect(screen.getByTestId('parent-link').querySelector('svg[role="img"]')?.getAttribute('data-agent')).toBe('claude')
   })
 })
 

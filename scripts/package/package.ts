@@ -129,6 +129,7 @@ async function stageResources(resources: string, os: NodeOs, arch: Arch, cacheDi
   await rm(join(runtime, 'lib', 'node_modules', 'npm', 'docs'), { recursive: true, force: true })
   await rm(join(runtime, 'lib', 'node_modules', 'npm', 'man'), { recursive: true, force: true })
   await cp(join(nodeDir, 'LICENSE'), join(runtime, 'LICENSE'))
+  await cp(join(REPO, 'THIRD_PARTY_NOTICES.md'), join(resources, 'THIRD_PARTY_NOTICES.md'))
 
   await buildServer(resources, os, arch, cacheDir)
 }

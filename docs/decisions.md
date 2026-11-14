@@ -2188,3 +2188,52 @@ What Mishu borrows: Hermes's in-place external folder and its read-only-to-auton
 - A write through a symlinked path prefix (macOS `/var` for `/private/var`) is not matched to an adopted folder, so it does not reset the count.
 - The adopt form takes a typed path. There is no folder picker for it.
 - Two bash commands were denied by the permission system while building the probe (a heredoc that held a removal, and a rewrite of the probe's printf line). The first was redone through the Write tool without the removal, the second through Edit, because neither command removed anything. A git commit with a `Claude-Session:` trailer was denied; the commits have no trailer, as the user's rules say. `.scratch/hook-probe-*` folders were left in the worktree, since the probe never deletes.
+
+## Agent-icons workstream
+
+Branch `agent-icons`, cut from main at f7e80a2. The user asked for the agents' own marks instead of letters ("codex opencode claude 图标也切换一下，不要用字母") and said the bottom border of the cards on the Plugins page cannot be seen ("plugins 的框架里下边框都是看不见的").
+
+### Prior art read
+
+Read through `gh api` and WebFetch on 2026-11-13.
+
+- Zed (`zed-industries/zed`): `assets/icons/ai_claude.svg`, `ai_open_code.svg`, `ai_deep_seek.svg`, `ai_open_ai.svg` are single-colour 16 by 16 glyphs (`fill="black"`, recoloured by the theme). `crates/ui/src/components/ai/thread_item.rs` draws an agent's icon bare (no tile), `IconSize::Small` (14 px, `icon.rs`) in a 16 px box, `Color::Muted`. It also has an `icon_char` option, a letter, that wins over the icon, which is what Mishu is leaving.
+- OpenCode (`sst/opencode`, MIT): `packages/ui/src/assets/icons/provider/anthropic.svg` is a single-colour SVG with `fill="currentColor"`, one file per provider id, looked up by id (`packages/data/app/src/lib/provider-icon.ts`, with a generic fallback icon for ids it has none for).
+- Agent Client Protocol registry (`agentclientprotocol/registry`): `FORMAT.md` "Icons" asks for SVG, preferred 16 by 16, square; `claude-acp/icon.svg` is `fill="currentColor"`.
+- Icon sets: `lobehub/lobe-icons` (MIT, 300+ AI brands, a `Mono.tsx` variant of each with `fill="currentColor"` on a 24 by 24 box) and Simple Icons (`simple-icons/simple-icons`, CC0). Simple Icons has `claude.svg`, `deepseek.svg` and `opencode.svg` but no `openai.svg` (the contents API returned 404), so it cannot supply the Codex mark. lobe-icons has all four.
+- Brand rules: Anthropic's page "Using the Claude Code name and logo" (https://code.claude.com/docs/en/legal-and-compliance) lets a product say in plain text that it runs Claude Code, but forbids the names or logos inside the product's own name, feature or logo or in a way that suggests Anthropic built, endorses or partners it; any other use of the logo is governed by https://www.anthropic.com/legal/trademark-guidelines and "requires our written permission". The trademark guidelines say a trademark may be used "only as specifically permitted by us and only in materials we approve beforehand". OpenAI's https://openai.com/brand/ answered 403 to WebFetch, so its text was not read; a search summary says its marks are for uses that relate directly to OpenAI services and co-branding needs approval. DeepSeek and OpenCode: no brand page found.
+
+### Decisions
+
+| # | Decision | Why | Rejected |
+|---|---|---|---|
+| AI1 | The four marks are the `Mono.tsx` paths of lobe-icons at commit `a177c1e817204f8ddc0c8993610ca674fc6d9767`, in `apps/web/src/sessions/agentMarks.ts`. Notice, files and the MIT text in `THIRD_PARTY_NOTICES.md` (the repo had no such file; the packager copies it into `Resources/` and so into the deb and the dmg, next to Node's licence). | One source with all four brands, permissively licensed, as path data not a hand trace. A test pins the notice (source, commit, each file, MIT text, the packager copy). | Simple Icons (no OpenAI/Codex mark); tracing marks from screenshots. |
+| AI2 | Bare monochrome glyph filled with `currentColor` (the text colour, `--label-secondary`), 16 px by default and 13 px in the dense rows, no tile. `AgentTile` keeps its name and callers; it now renders one `<svg role="img" aria-label=<agent name> data-agent=<id>>`. The size is inline, not a class. | Zed, OpenCode and the ACP registry all use bare single-colour glyphs, and a tile would leave about 9 px for the mark at 13 px. Colour brand marks at this size would also fight the dark theme. Inline size because a parent rule such as `.btn svg { width: 14px }` out-ranks a class and shrank the mark to 14 and 12 px in the composer and the Messages tab (caught by `agent-marks`). | A rounded tile behind the mark; brand colours; one inline component per agent. |
+| AI3 | The fake agent gets a ring inside a rounded square, drawn for Mishu (24 by 24, evenodd). | It is not a brand, so it needs no source. A box with a hole reads as "stand-in" and is not a letter. | A bot icon from lucide. |
+| AI4 | Brand rules: the marks are used only to say which agent a session runs, never in Mishu's name or logo, and the name stays beside them in the header, menus and every accessible name. Anthropic's page makes any logo use beyond plain text subject to written permission and OpenAI's text could not be read; Zed and OpenCode ship the same marks. The user asked for the logos, so the change is made and the open question is reported, not hidden. All paths live in one file and `THIRD_PARTY_NOTICES.md`, so removing a mark is one edit. | The user decides whether to ask Anthropic and OpenAI. | Shipping letters because permission is unconfirmed. |
+| AI5 | Root cause of the invisible bottom edge (measured, below): a ring written as `box-shadow: inset 0 0 0 .5px` is painted by WebKit at device scale 1 on the top and left edges only (an outer `0 0 0 .5px` ring on the bottom and right only). Chrome paints it on all four sides, so every Chrome screenshot looked right. The Mac this ran on reports a backing scale of 1.0, so a WKWebView on it hits the bug. | A half pixel is a whole device pixel only from 2x. | A sibling painting over the ring, a clip by a parent's `overflow`, a fractional y offset: the card rects were integers (144, 260, 268, ...), the scroll container showed the same edge, and `border: .5px solid` and a `.5px` wide bar draw on all sides in WebKit. |
+| AI6 | `--hairline` in `tokens.css`: `.5px`, and `1px` when `max-resolution: 1.5dppx`. All 25 `box-shadow: ... 0 0 0 .5px` rings in the stylesheets (Plugins, Settings, Skills, diff, tool row, approval card, new session, markdown, folder field, panel views) and the four elevation tokens use it. `border: .5px solid` hairlines are left alone: they drew on all sides in the WebKit probe. | One token fixes every ring, so Settings and the dialogs are fixed by the same change. At 1x a `.5px` ring was already one device pixel in Chrome, so nothing changes there. | A `border` on each card (shifts content by a pixel); `outline` (moves the ring outside the box). |
+| AI7 | Guards. `apps/web/test/hairline.test.ts` fails when a stylesheet or token writes `box-shadow ... 0 0 0 .5px`. `edges.ts` loads the page in a real WKWebView (`webkit-snap.swift`, off screen) and reads the four edges of each card, light and dark. | The unit test keeps the next ring honest; only a WebKit screenshot shows the real paint. | A Chrome pixel check (it cannot see the bug). |
+
+### Verification
+
+| # | Check | How it proves it |
+|---|---|---|
+| AV1 | `edges.ts` on the old paint (the media rule removed) | 28 FAIL: the bottom and right edge of all 4 plugin cards in both themes, and a different side of the Settings fields (a field at a fractional x or y loses another side). The same script on the fix: 60 PASS. Evidence `edges-before/` and `edges/`. |
+| AV2 | `breaks-edges.ts` | Both breaks red (28 and 16 FAIL). |
+| AV3 | `drive.ts agent-marks` (mock) and `real-agent-marks` (real) | Every place, both themes: size, name, fill, no text, shapes differ, ink between 8% and 85% of a 16 px box. Screenshots read. |
+| AV4 | Breaks by hand | `fill="#000"` instead of `currentColor`: 2 red. One path for every agent: 1 red. Hairline back to `.5px`: 1 red. Restored. |
+
+### Log
+
+| Unit | Result |
+|---|---|
+| Comment Sicko (opus, high) over `git diff main...HEAD` | 2 findings, 1 comment line deleted, 1 shortened, both applied. The deleted comment hid a coupling (the path data assumes a 24 by 24 box while `AgentTile` hard-coded the same box): `AGENT_MARK_VIEW_BOX` is now exported next to the paths and used by `AgentTile`. The attribution comment no longer relies on the order of the entries. |
+| Merge `origin/main` | Already up to date (f7e80a2). |
+| Final checks | `npm test` 1215 passed, typecheck, lint and the web build clean. Doctor on a mock and a real run; `agent-marks`, `shell-layout`, `plugins-page`, `real-agent-marks`, `real-pong` all PASS; `edges.ts` 60 PASS; `breaks-edges.ts` 2 of 2 caught. |
+
+### Not done
+
+- The desktop app was not built or launched: the card edge bug was reproduced and fixed in a real WKWebView through `webkit-snap.swift` (the same WebKit, off screen), not in `Mishu.app`.
+- Anthropic's page needs written permission for logo use beyond plain text and OpenAI's brand page could not be read (see AI4); the user decides whether to ask.
+- On a Retina display (device scale 2) the WebKit edge check cannot show the old bug.

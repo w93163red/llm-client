@@ -15,7 +15,7 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
   check('the parent row carries a child-count chip of 3 and no nested rows', chip.length === 1 && chip[0] === '3', chip)
   check('the Agent bridge widget is in the sidebar', (await page.text('[data-testid="bridge-widget"]'))?.startsWith('Agent bridge') === true)
   check('header crumbs show folder and session title', (await page.text('header'))?.includes('relay-sdk/Fix flaky retry test') === true)
-  check('header has the agent chip', (await page.text('[data-testid="agent-chip"]')) === 'CClaude Code')
+  check('header has the agent chip with the Claude mark and no letter', (await page.text('[data-testid="agent-chip"]')) === 'Claude Code' && (await page.count('[data-testid="agent-chip"] svg[role="img"][data-agent="claude"]')) === 1)
   check('composer shows context meter and one settings control that names the model', (await page.text('[data-testid="context-meter"]')) === 'Context 14%' && (await page.text('[data-testid="config-settings"]'))?.startsWith('claude-opus-5-5') === true)
   check('the composer shows no other option control until the settings open', (await page.count('[data-testid^="config-row-"]')) === 0 && (await page.count('[data-testid="config-settings"]')) === 1)
   await shot('chat-light')
