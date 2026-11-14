@@ -26,7 +26,7 @@ feature_settings() {
   got=$(call POST /api/skill-review/settings '{"threshold":3}')
   expect "update threshold to 3" '.settings.threshold == 3' "$got"
   got=$(curl -fsS "$MISHU_VERIFY_URL/api/slots/settings.section")
-  expect "settings.section slot carries the new value" '.entries | length == 1 and .[0].payload.settings.threshold == 3 and .[0].payload.title == "Self-improvement"' "$got"
+  expect "settings.section slot carries the new value" '[.entries[] | select(.plugin == "skill-review")] | length == 1 and .[0].payload.settings.threshold == 3 and .[0].payload.title == "Self-improvement"' "$got"
   got=$(EXPECT=400 call POST /api/skill-review/settings '{"threshold":0}')
   expect "threshold 0 is refused with 400" '.error.code == "bad-request"' "$got"
 }
