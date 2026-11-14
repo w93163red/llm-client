@@ -15,7 +15,7 @@
 .stage { position: relative; flex: 1; min-height: 0; background: var(--bg-module); }
 .viewport { position: absolute; inset: 0; overflow: auto; }
 .viewport :global(.pdfViewer) { padding: 8px 0; }
-.viewport :global(.pdfViewer .page) { box-shadow: 0 0 0 .5px var(--border-l4), 0 2px 8px rgba(0, 0, 0, .12); margin: 0 auto 8px; }
+.viewport :global(.pdfViewer .page) { box-shadow: 0 0 0 var(--hairline) var(--border-l4), 0 2px 8px rgba(0, 0, 0, .12); margin: 0 auto 8px; }
 .empty { padding: 24px 20px; font-size: 13px; line-height: 20px; color: var(--label-tertiary); }
 .empty b { color: var(--label-secondary); font-weight: 600; }
 .notice { position: absolute; left: 8px; right: 8px; top: 8px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--warn-tertiary); color: var(--label-primary); font-size: 12px; line-height: 18px; box-shadow: var(--elev-soft); }
