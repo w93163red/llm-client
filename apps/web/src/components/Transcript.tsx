@@ -7,6 +7,7 @@ import type { TimelineBlock } from '../conversation/reviews.ts'
 import type { ReviewLogEntry } from '../api/skill-review.ts'
 import { formatClock } from '../lib/format.ts'
 import { cx } from '../lib/cx.ts'
+import { useMathCopy } from '../math/copy.ts'
 import { ImageStrip } from './ImageStrip.tsx'
 import { Markdown } from './Markdown.tsx'
 import { MathText } from './MathText.tsx'
@@ -61,6 +62,7 @@ export interface TranscriptJump {
 const NO_REVIEWS: readonly ReviewLogEntry[] = []
 
 export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, onOpenShells, onPickModel, sessionId, jump }: TranscriptProps) {
+  useMathCopy()
   const scroller = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   const lastJumpNonce = useRef(0)

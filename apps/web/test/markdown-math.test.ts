@@ -1,24 +1,30 @@
 import katex from 'katex'
 import { describe, expect, it } from 'vitest'
-import { renderMarkdown } from '../src/conversation/markdown.ts'
+import { renderMarkdown, splitBlocks } from '../src/conversation/markdown.ts'
 import type { MathRender } from '../src/math/render.ts'
 
-const stub: MathRender = (source, display) => `<math-${display ? 'block' : 'inline'}>${source}</math-${display ? 'block' : 'inline'}>`
+const stub: MathRender = (source, display) => (display ? `<b>${source}</b>` : `<i>${source}</i>`)
 const render = (source: string): string => renderMarkdown(source, false, stub).trim()
 
 describe('math in markdown', () => {
   it('renders inline and display math inside paragraphs, with markdown around it intact', () => {
-    expect(render('Euler: $e^{i\\pi}+1=0$ is **famous**.')).toBe('<p>Euler: <math-inline>e^{i\\pi}+1=0</math-inline> is <strong>famous</strong>.</p>')
-    expect(render('$$\n\\sum_i x_i\n$$')).toBe('<p><math-block>\\sum_i x_i</math-block></p>')
-    expect(render('\\(a\\) and \\[b\\]')).toBe('<p><math-inline>a</math-inline> and <math-block>b</math-block></p>')
+    expect(render('Euler: $e^{i\\pi}+1=0$ is **famous**.')).toBe(
+      '<p>Euler: <span class="math math-inline" data-math="$e^{i\\pi}+1=0$"><i>e^{i\\pi}+1=0</i></span> is <strong>famous</strong>.</p>',
+    )
+    expect(render('$$\n\\sum_i x_i\n$$')).toBe('<p><span class="math math-block" data-math="$$\n\\sum_i x_i\n$$"><b>\\sum_i x_i</b></span></p>')
+    expect(render('\\(a\\) and \\[b\\]')).toBe(
+      '<p><span class="math math-inline" data-math="\\(a\\)"><i>a</i></span> and <span class="math math-block" data-math="\\[b\\]"><b>b</b></span></p>',
+    )
   })
 
   it('keeps underscores and asterisks inside math from becoming emphasis', () => {
-    expect(render('$a_b c_d$ and $x*y*z$')).toBe('<p><math-inline>a_b c_d</math-inline> and <math-inline>x*y*z</math-inline></p>')
+    expect(render('$a_b c_d$ and $x*y*z$')).toBe(
+      '<p><span class="math math-inline" data-math="$a_b c_d$"><i>a_b c_d</i></span> and <span class="math math-inline" data-math="$x*y*z$"><i>x*y*z</i></span></p>',
+    )
   })
 
   it('keeps display math whose lines start like markdown (a dash, an equals sign) as one block', () => {
-    expect(render('$$\na\n=\nb\n- c\n$$')).toBe('<p><math-block>a\n=\nb\n- c</math-block></p>')
+    expect(render('$$\na\n=\nb\n- c\n$$')).toBe('<p><span class="math math-block" data-math="$$\na\n=\nb\n- c\n$$"><b>a\n=\nb\n- c</b></span></p>')
   })
 
   it('leaves code raw: inline code, a fenced block and an indented block', () => {
@@ -28,7 +34,7 @@ describe('math in markdown', () => {
   })
 
   it('renders math next to code in the same message', () => {
-    expect(render('`a` then $b$ then `c$d`')).toBe('<p><code>a</code> then <math-inline>b</math-inline> then <code>c$d</code></p>')
+    expect(render('`a` then $b$ then `c$d`')).toBe('<p><code>a</code> then <span class="math math-inline" data-math="$b$"><i>b</i></span> then <code>c$d</code></p>')
   })
 
   it('leaves a currency dollar alone', () => {
@@ -39,8 +45,13 @@ describe('math in markdown', () => {
     expect(render('[doc](http://example.com/$a$)')).toBe('<p><a href="http://example.com/$a$">doc</a></p>')
   })
 
-  it('falls back to the source text when the renderer cannot draw a formula', () => {
-    expect(renderMarkdown('bad $\\notamacro$ here', false, () => null).trim()).toBe('<p>bad $\\notamacro$ here</p>')
+  it('shows the source of a formula the renderer cannot draw, with a quiet error mark and no red block', () => {
+    expect(renderMarkdown('bad $\\notamacro$ here', false, () => null).trim()).toBe(
+      '<p>bad <span class="math math-inline math-error" data-math="$\\notamacro$" title="KaTeX could not draw this formula">$\\notamacro$</span> here</p>',
+    )
+    expect(renderMarkdown('$$\n\\bad\n$$', false, () => null).trim()).toBe(
+      '<p><span class="math math-block math-error" data-math="$$\n\\bad\n$$" title="KaTeX could not draw this formula">$$\n\\bad\n$$</span></p>',
+    )
   })
 
   it('changes nothing when there is no renderer', () => {
@@ -52,11 +63,109 @@ describe('math in markdown', () => {
 
     expect(html).toContain('<span class="katex">')
     expect(html).toContain('<annotation encoding="application/x-tex">x^2</annotation>')
-    expect(html.startsWith('<p>so <span class="katex">')).toBe(true)
+    expect(html.startsWith('<p>so <span class="math math-inline" data-math="$x^2$"><span class="katex">')).toBe(true)
   })
 
-  it('keeps the streaming caret after math', () => {
-    expect(renderMarkdown('so $x$', true, stub)).toBe('<p>so <math-inline>x</math-inline><span class="md-caret"></span></p>')
+  it('keeps the streaming caret after math that is closed and followed by a character', () => {
+    expect(renderMarkdown('so $x$ and', true, stub)).toBe('<p>so <span class="math math-inline" data-math="$x$"><i>x</i></span> and<span class="md-caret"></span></p>')
+  })
+})
+
+describe('bare display environments in markdown', () => {
+  it('draws an equation, an align and a matrix written without $$ as display math', () => {
+    expect(render('\\begin{equation}\nE=mc^2\n\\end{equation}')).toBe(
+      '<p><span class="math math-block" data-math="\\begin{equation}\nE=mc^2\n\\end{equation}"><b>\\begin{equation}\nE=mc^2\n\\end{equation}</b></span></p>',
+    )
+    expect(render('Then\n\n\\begin{align*}\na &= b \\\\\nc &= d\n\\end{align*}\n\nso.')).toBe(
+      '<p>Then</p>\n<p><span class="math math-block" data-math="\\begin{align*}\na &amp;= b \\\\\nc &amp;= d\n\\end{align*}"><b>\\begin{align*}\na &= b \\\\\nc &= d\n\\end{align*}</b></span></p>\n<p>so.</p>',
+    )
+  })
+
+  it('leaves an environment inside inline code or a fenced block as written', () => {
+    expect(render('Wrap it in `\\begin{equation} x \\end{equation}`.')).toBe('<p>Wrap it in <code>\\begin{equation} x \\end{equation}</code>.</p>')
+    expect(render('```latex\n\\begin{align}\na\n\\end{align}\n```')).toBe('<pre><code class="language-latex">\\begin{align}\na\n\\end{align}\n</code></pre>')
+  })
+
+  it('draws math in a list item, a block quote, a heading and a link', () => {
+    expect(render('- item $a$\n- \\begin{pmatrix} 1 \\\\ 2 \\end{pmatrix}')).toBe(
+      '<ul>\n<li>item <span class="math math-inline" data-math="$a$"><i>a</i></span></li>\n<li><span class="math math-block" data-math="\\begin{pmatrix} 1 \\\\ 2 \\end{pmatrix}"><b>\\begin{pmatrix} 1 \\\\ 2 \\end{pmatrix}</b></span></li>\n</ul>',
+    )
+    expect(render('> Note $x^2$\n> and \\[y\\]')).toBe(
+      '<blockquote>\n<p>Note <span class="math math-inline" data-math="$x^2$"><i>x^2</i></span>\nand <span class="math math-block" data-math="\\[y\\]"><b>y</b></span></p>\n</blockquote>',
+    )
+    expect(render('## On $\\alpha$ decay')).toBe('<h2>On <span class="math math-inline" data-math="$\\alpha$"><i>\\alpha</i></span> decay</h2>')
+    expect(render('[the $\\beta$ paper](https://example.com/p)')).toBe(
+      '<p><a href="https://example.com/p">the <span class="math math-inline" data-math="$\\beta$"><i>\\beta</i></span> paper</a></p>',
+    )
+  })
+
+  it('keeps a pipe inside math out of a table row', () => {
+    expect(render('| a | b |\n|---|---|\n| $|x|$ | 1 |')).toBe(
+      '<p>| a | b |\n|---|---|\n| <span class="math math-inline" data-math="$|x|$"><i>|x|</i></span> | 1 |</p>',
+    )
+  })
+})
+
+describe('streaming math in markdown', () => {
+  it('holds an unclosed display delimiter as a pending block instead of letting markdown mangle it', () => {
+    expect(renderMarkdown('so\n\n$$\na_b c_d', true, stub)).toBe(
+      '<p>so</p>\n<p><span class="math math-block math-pending" data-math="$$\na_b c_d">$$\na_b c_d</span><span class="md-caret"></span></p>',
+    )
+    expect(renderMarkdown('\\[ x', true, stub)).toBe('<p><span class="math math-block math-pending" data-math="\\[ x">\\[ x</span><span class="md-caret"></span></p>')
+    expect(renderMarkdown('a \\(x', true, stub)).toBe('<p>a <span class="math math-inline math-pending" data-math="\\(x">\\(x</span><span class="md-caret"></span></p>')
+    expect(renderMarkdown('\\begin{align}\na &= b', true, stub)).toBe(
+      '<p><span class="math math-block math-pending" data-math="\\begin{align}\na &amp;= b">\\begin{align}\na &amp;= b</span><span class="md-caret"></span></p>',
+    )
+  })
+
+  it('leaves an unclosed single dollar as text, since it may be a price', () => {
+    expect(renderMarkdown('it costs $5 and then $x', true, stub)).toBe('<p>it costs $5 and then $x<span class="md-caret"></span></p>')
+  })
+
+  it('draws the display block once it closes', () => {
+    expect(renderMarkdown('$$\na\n$$', true, stub)).toBe('<p><span class="math math-block" data-math="$$\na\n$$"><b>a</b></span><span class="md-caret"></span></p>')
+  })
+
+  it('does not hold a delimiter for pending math once the message is final', () => {
+    expect(renderMarkdown('$$\na_b', false, stub)).toBe('<p>$$\na_b</p>')
+  })
+})
+
+describe('splitBlocks', () => {
+  it('splits at blank lines between top-level blocks', () => {
+    expect(splitBlocks('one\n\ntwo\n\n\nthree')).toEqual(['one\n\n', 'two\n\n\n', 'three'])
+  })
+
+  it('does not split inside a fenced block, a list, an indented block or a quote of one block', () => {
+    expect(splitBlocks('```\na\n\nb\n```\n\nafter')).toEqual(['```\na\n\nb\n```\n\n', 'after'])
+    expect(splitBlocks('- a\n\n- b\n\n  more\n\ntext')).toEqual(['- a\n\n- b\n\n  more\n\n', 'text'])
+    expect(splitBlocks('1. a\n\n2. b')).toEqual(['1. a\n\n2. b'])
+    expect(splitBlocks('    code\n\n    more\n\ntext')).toEqual(['    code\n\n    more\n\n', 'text'])
+  })
+
+  it('keeps the whole message as one block when a link definition or an HTML block could reach across', () => {
+    expect(splitBlocks('[a][1]\n\nx\n\n[1]: http://example.com')).toEqual(['[a][1]\n\nx\n\n[1]: http://example.com'])
+    expect(splitBlocks('<details>\n\nx\n\n</details>\n\ny')).toEqual(['<details>\n\nx\n\n</details>\n\ny'])
+  })
+
+  it('renders the pieces to the same HTML as the whole message', () => {
+    const documents = [
+      '# Title\n\nPara one\nstill one\n\n- a\n- b\n\n- c\n\n```\ncode\n\nmore\n```\n\n> quote\n\n    indented\n\n1. x\n\n   y\n\n2. z\n\nend',
+      'Intro $a$\n\n$$\nb\n$$\n\n\\begin{align}\nc\n\\end{align}\n\nlast',
+      'one\n\n\n\ntwo\n\n',
+    ]
+    for (const source of documents) {
+      const pieces = splitBlocks(source).map((block) => renderMarkdown(block, false, stub).trim())
+      expect(pieces.join('\n')).toBe(renderMarkdown(source, false, stub).trim())
+    }
+  })
+
+  it('splits a long message so that appending text only changes the last block', () => {
+    const before = splitBlocks('first $a$\n\nsecond\n\nthi')
+    const after = splitBlocks('first $a$\n\nsecond\n\nthird')
+
+    expect(before.slice(0, -1)).toEqual(after.slice(0, -1))
+    expect(after).toEqual(['first $a$\n\n', 'second\n\n', 'third'])
   })
 })
 

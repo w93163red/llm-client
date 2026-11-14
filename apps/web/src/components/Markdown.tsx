@@ -1,17 +1,23 @@
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import type { KeyboardEvent, MouseEvent } from 'react'
-import { renderMarkdown } from '../conversation/markdown.ts'
+import { renderMarkdown, splitBlocks } from '../conversation/markdown.ts'
 import { useMathRender } from '../math/useMath.ts'
+import type { MathRender } from '../math/render.ts'
 import { useWritingUi } from '../state/writing.tsx'
 import styles from './Markdown.module.css'
 
 export const PDF_PATH_ATTRIBUTE = 'data-pdf'
 const LOCAL_PDF_LINK = /^(?![a-z][a-z0-9+.-]*:|\/\/)[^?#]*\.pdf$/i
 
+const Block = memo(function Block({ source, streaming, math }: { source: string; streaming: boolean; math: MathRender | null }) {
+  const html = useMemo(() => renderMarkdown(source, streaming, math), [source, streaming, math])
+  return <div className={styles['block']} dangerouslySetInnerHTML={{ __html: html }} />
+})
+
 export function Markdown({ text, streaming, anchor }: { text: string; streaming: boolean; anchor?: string }) {
   const math = useMathRender(text)
   const { openPdf } = useWritingUi()
-  const html = useMemo(() => renderMarkdown(text, streaming, math), [text, streaming, math])
+  const blocks = useMemo(() => splitBlocks(text), [text])
   const open = (event: MouseEvent<HTMLDivElement> | KeyboardEvent<HTMLDivElement>) => {
     if (!(event.target instanceof Element)) return
     const code = event.target.closest(`[${PDF_PATH_ATTRIBUTE}]`)?.getAttribute(PDF_PATH_ATTRIBUTE)
@@ -28,7 +34,10 @@ export function Markdown({ text, streaming, anchor }: { text: string; streaming:
       data-anchor={anchor}
       onClick={open}
       onKeyDown={(event) => { if (event.key === 'Enter') open(event) }}
-      dangerouslySetInnerHTML={{ __html: html }}
-    />
+    >
+      {blocks.map((source, index) => (
+        <Block key={index} source={source} streaming={streaming && index === blocks.length - 1} math={math} />
+      ))}
+    </div>
   )
 }

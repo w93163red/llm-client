@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useWritingSettings } from '../state/writing.tsx'
+import { MAY_HAVE_MATH } from './find.ts'
 import { loadedMath, loadMath } from './katex.ts'
 import type { MathRender } from './render.ts'
-
-const MAY_HAVE_MATH = /\$|\\[([]/
 
 export function useMathRender(text: string): MathRender | null {
   const { math } = useWritingSettings()

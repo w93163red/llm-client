@@ -17,8 +17,8 @@ function freshMarker(source: string): string {
   return marker
 }
 
-export function maskMath(source: string): MaskedMarkdown | null {
-  const pieces = findMath(source)
+export function maskMath(source: string, streaming = false): MaskedMarkdown | null {
+  const pieces = findMath(source, streaming)
   if (pieces.length === 0) return null
   const marker = freshMarker(source)
   let text = ''
@@ -28,6 +28,23 @@ export function maskMath(source: string): MaskedMarkdown | null {
     at = piece.end
   }
   return { text: text + source.slice(at), pieces, marker }
+}
+
+export const MATH_ERROR_TITLE = 'KaTeX could not draw this formula'
+
+export interface MathMark {
+  readonly className: string
+  readonly html: string
+  readonly title: string | undefined
+}
+
+export function mathMark(piece: MathPiece, render: MathRender, inline = false): MathMark {
+  const display = piece.display && !inline
+  const kind = display ? 'math-block' : 'math-inline'
+  if (piece.pending) return { className: `math ${kind} math-pending`, html: escapeHtml(piece.raw), title: undefined }
+  const html = render(piece.tex, display)
+  if (html === null) return { className: `math ${kind} math-error`, html: escapeHtml(piece.raw), title: MATH_ERROR_TITLE }
+  return { className: `math ${kind}`, html, title: undefined }
 }
 
 export function restoreMath(html: string, masked: MaskedMarkdown, render: MathRender): string {
@@ -44,6 +61,8 @@ export function restoreMath(html: string, masked: MaskedMarkdown, render: MathRe
     const piece = masked.pieces[Number(index)]
     if (piece === undefined) return match
     if (codeDepth > 0) return escapeHtml(piece.raw)
-    return render(piece.tex, piece.display) ?? escapeHtml(piece.raw)
+    const mark = mathMark(piece, render)
+    const title = mark.title === undefined ? '' : ` title="${mark.title}"`
+    return `<span class="${mark.className}" data-math="${escapeHtml(piece.raw)}"${title}>${mark.html}</span>`
   })
 }

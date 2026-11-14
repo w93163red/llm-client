@@ -1,9 +1,17 @@
 import { Brain } from 'lucide-react'
 import { useState } from 'react'
+import { findMath } from '../math/find.ts'
 import { Disclosure } from './Disclosure.tsx'
+import { MathText } from './MathText.tsx'
 import styles from './ToolRow.module.css'
 
 const SUMMARY_CHARS = 140
+
+function summarize(flat: string): string {
+  if (flat.length <= SUMMARY_CHARS) return flat
+  const cut = findMath(flat).find((piece) => piece.start < SUMMARY_CHARS && piece.end > SUMMARY_CHARS)?.start ?? SUMMARY_CHARS
+  return `${flat.slice(0, cut)}…`
+}
 
 export function ReasoningRow({ text, streaming }: { text: string; streaming: boolean }) {
   const [open, setOpen] = useState(false)
@@ -13,13 +21,13 @@ export function ReasoningRow({ text, streaming }: { text: string; streaming: boo
       testId="reasoning-row"
       icon={Brain}
       title={streaming ? 'Thinking' : 'Thought'}
-      summary={flat.length > SUMMARY_CHARS ? `${flat.slice(0, SUMMARY_CHARS)}…` : flat}
+      summary={<MathText text={summarize(flat)} streaming={streaming} inline />}
       open={open}
       onToggle={() => { setOpen(!open) }}
       tone={streaming ? 'running' : undefined}
       expandable={flat.length > SUMMARY_CHARS}
     >
-      <pre className={styles['output']}>{text}</pre>
+      <pre className={styles['output']}><MathText text={text} streaming={streaming} /></pre>
     </Disclosure>
   )
 }

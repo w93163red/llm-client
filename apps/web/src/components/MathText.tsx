@@ -1,14 +1,15 @@
 import { useMemo } from 'react'
 import { splitMath } from '../math/find.ts'
+import { mathMark } from '../math/render.ts'
 import { useMathRender } from '../math/useMath.ts'
 
-export function MathText({ text }: { text: string }) {
+export function MathText({ text, streaming = false, inline = false }: { text: string; streaming?: boolean; inline?: boolean }) {
   const render = useMathRender(text)
-  const parts = useMemo(() => (render === null ? null : splitMath(text)), [render, text])
+  const parts = useMemo(() => (render === null ? null : splitMath(text, streaming)), [render, text, streaming])
   if (render === null || parts === null) return text
   return parts.map((part, index) => {
     if (part.kind === 'text') return part.value
-    const html = render(part.piece.tex, part.piece.display)
-    return html === null ? part.piece.raw : <span key={index} data-testid="math" dangerouslySetInnerHTML={{ __html: html }} />
+    const mark = mathMark(part.piece, render, inline)
+    return <span key={index} data-testid="math" className={mark.className} data-math={part.piece.raw} title={mark.title} dangerouslySetInnerHTML={{ __html: mark.html }} />
   })
 }
