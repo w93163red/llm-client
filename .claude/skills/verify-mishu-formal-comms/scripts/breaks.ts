@@ -214,7 +214,7 @@ function property(): Verdict {
     env: { ...process.env, MISHU_FORMAL_RUNS: '1' },
   })
   const out = `${run.stdout}${run.stderr}`
-  return { red: run.status !== 0 && / {5}× /.test(out), line: firstLine(out, /AssertionError|Error:/) }
+  return { red: run.status !== 0 && /Property failed/.test(out), line: firstLine(out, /Caused by: /) }
 }
 
 function tlc(spec: string, rule: string): Verdict {
