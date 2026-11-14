@@ -23,7 +23,7 @@ const config = { roots: [LIBRARY], threshold: 3, writingSkill: 'paper-writing' }
 const start = (title: string, toolKind: 'read' | 'edit' | 'execute', rawInput: unknown = {}): TranscriptEvent => ({ seq: 1, ts, kind: 'tool.start', toolCallId: 't', title, toolKind, rawInput })
 const user = (text: string): TranscriptEvent => ({ seq: 1, ts, kind: 'user', id: 'u', text, images: [] })
 
-describe('SessionTracker.writing', () => {
+describe('SessionTracker.academicWriting', () => {
   it.each([
     ['a .tex edit', start('Edit main.tex', 'edit', { file_path: '/p/main.tex' })],
     ['a .bib edit', start('Write refs.bib', 'edit')],
@@ -34,7 +34,7 @@ describe('SessionTracker.writing', () => {
   ])('turns on for %s', (_label, event) => {
     const tracker = new SessionTracker()
     tracker.feed(event, config)
-    expect(tracker.writing).toBe(true)
+    expect(tracker.academicWriting).toBe(true)
   })
 
   it.each([
@@ -45,22 +45,22 @@ describe('SessionTracker.writing', () => {
   ])('stays off for %s', (_label, event) => {
     const tracker = new SessionTracker()
     tracker.feed(event, config)
-    expect(tracker.writing).toBe(false)
+    expect(tracker.academicWriting).toBe(false)
   })
 
   it('does not look for the skill name when none is set, but still sees a .tex edit', () => {
     const tracker = new SessionTracker()
     tracker.feed(start('Read /s/paper-writing/SKILL.md', 'read'), { ...config, writingSkill: null })
-    expect(tracker.writing).toBe(false)
+    expect(tracker.academicWriting).toBe(false)
     tracker.feed(start('Edit main.tex', 'edit'), { ...config, writingSkill: null })
-    expect(tracker.writing).toBe(true)
+    expect(tracker.academicWriting).toBe(true)
   })
 
   it('does not turn on inside a review turn', () => {
     const tracker = new SessionTracker()
     tracker.feed({ seq: 1, ts, kind: 'user', id: 'r', text: 'Skill review (automatic)', images: [], origin: 'skill-review' }, config)
     tracker.feed(start('Edit main.tex', 'edit'), config)
-    expect(tracker.writing).toBe(false)
+    expect(tracker.academicWriting).toBe(false)
   })
 })
 

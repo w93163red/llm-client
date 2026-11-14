@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import { DEFAULT_PROMPT, LEGACY_PROMPT_HASHES } from './prompt.ts'
+import { DEFAULT_PROMPT, OLD_DEFAULT_PROMPT_SHA256S } from './prompt.ts'
 
 export const RunStyle = z.enum(['inline', 'fork'])
 export type RunStyle = z.infer<typeof RunStyle>
@@ -82,12 +82,17 @@ export async function readJson(path: string): Promise<unknown> {
   }
 }
 
+const isOldDefaultPrompt = (prompt: string): boolean => OLD_DEFAULT_PROMPT_SHA256S.includes(createHash('sha256').update(prompt).digest('hex'))
+
+export function storedSettings(settings: ReviewSettings): ReviewSettingsPatch {
+  const { prompt, ...rest } = settings
+  return prompt === DEFAULT_PROMPT ? rest : settings
+}
+
 export async function loadSettings(path: string, dataDir: string, homes: AgentHomes): Promise<ReviewSettings> {
   const defaults = defaultSettings(dataDir, homes)
   const stored = ReviewSettingsPatch.safeParse(await readJson(path))
   const merged = ReviewSettings.safeParse({ ...defaults, ...(stored.success ? stored.data : {}) })
   if (!merged.success) return defaults
-  // Any settings save used to freeze the default prompt into settings.json, so an unedited old default is replaced by the current one.
-  const frozen = LEGACY_PROMPT_HASHES.includes(createHash('sha256').update(merged.data.prompt).digest('hex'))
-  return frozen ? { ...merged.data, prompt: DEFAULT_PROMPT } : merged.data
+  return isOldDefaultPrompt(merged.data.prompt) ? { ...merged.data, prompt: DEFAULT_PROMPT } : merged.data
 }

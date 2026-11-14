@@ -1,5 +1,6 @@
-import { lstat, mkdir, readdir, readlink, realpath, rm, stat, symlink } from 'node:fs/promises'
+import { lstat, mkdir, readdir, readlink, rm, stat, symlink } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
+import { hasCode, realPathOf } from './fs-codes.ts'
 
 export type Occupied = { readonly folder: string; readonly skill: string }
 
@@ -18,17 +19,6 @@ export interface Publication extends Occupancy {
 }
 
 type LinkState = 'ours' | 'same-folder' | 'missing' | 'occupied'
-
-const hasCode = (error: unknown, ...codes: readonly string[]): boolean => error instanceof Error && 'code' in error && typeof error.code === 'string' && codes.includes(error.code)
-
-async function realPathOf(path: string): Promise<string | null> {
-  try {
-    return await realpath(path)
-  } catch (error) {
-    if (hasCode(error, 'ENOENT', 'ENOTDIR', 'ELOOP')) return null
-    throw error
-  }
-}
 
 async function linkState(link: string, target: string): Promise<LinkState> {
   try {

@@ -331,8 +331,12 @@ export function SkillsSettings({ entry, focusSkill }: SectionProps) {
       {streamProblem !== null && <div className={styles['quiet']} role="status">Could not refresh. Showing what was loaded last.</div>}
       <ReviewList entries={frame?.log ?? []} now={now} />
       <SkillTable skills={frame?.skills ?? []} focus={focusSkill} toggle={toggle} release={release} now={now} />
-      {frame !== null && frame !== undefined && <AdoptBlock api={api} />}
-      {frame !== null && frame !== undefined && <SnapshotList snapshots={frame.snapshots} now={now} api={api} />}
+      {frame !== null && frame !== undefined && (
+        <>
+          <AdoptBlock api={api} />
+          <SnapshotList snapshots={frame.snapshots} now={now} api={api} />
+        </>
+      )}
     </section>
   )
 }

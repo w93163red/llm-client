@@ -1,11 +1,9 @@
-import { lstat, mkdir, realpath, rm, stat, symlink } from 'node:fs/promises'
+import { lstat, mkdir, readdir, realpath, rm, stat, symlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { hasCode, realPathOf } from './fs-codes.ts'
+import { SKILL_NAME } from './library.ts'
 import { SkillReviewError } from './service.ts'
-
-const NAME = /^[a-z][a-z0-9-]{0,63}$/
-
-const hasCode = (error: unknown, ...codes: readonly string[]): boolean => error instanceof Error && 'code' in error && typeof error.code === 'string' && codes.includes(error.code)
 
 function inside(parent: string, child: string): boolean {
   const path = relative(parent, child)
@@ -42,8 +40,7 @@ async function entryAt(path: string): Promise<Entry> {
     throw error
   }
   if (!info.isSymbolicLink()) return { kind: 'folder' }
-  const target = await realpath(path).catch((error: unknown) => (hasCode(error, 'ENOENT', 'ELOOP') ? null : Promise.reject(error as Error)))
-  return { kind: 'link', target }
+  return { kind: 'link', target: await realPathOf(path) }
 }
 
 export async function adoptedFrom(library: string, name: string): Promise<string | null> {
@@ -56,12 +53,21 @@ export interface Adopted {
   readonly path: string
 }
 
+export async function adoptedSkills(library: string): Promise<Adopted[]> {
+  const found: Adopted[] = []
+  for (const name of await readdir(library).catch(() => [])) {
+    const path = await adoptedFrom(library, name)
+    if (path !== null) found.push({ name, path })
+  }
+  return found
+}
+
 export async function adopt(library: string, input: string, name?: string): Promise<Adopted> {
   const real = await realSkillFolder(expandHome(input))
   const realLibrary = await realpath(library).catch(() => resolve(library))
   if (inside(realLibrary, real) || inside(real, realLibrary)) throw new SkillReviewError('bad-request', `${real} and the skill library ${library} contain each other`)
   const chosen = name ?? basename(real)
-  if (!NAME.test(chosen)) throw new SkillReviewError('bad-request', `${chosen} is not a skill name: use lowercase letters, digits and hyphens, starting with a letter, up to 64 characters`)
+  if (!SKILL_NAME.test(chosen)) throw new SkillReviewError('bad-request', `${chosen} is not a skill name: use lowercase letters, digits and hyphens, starting with a letter, up to 64 characters`)
   const link = join(library, chosen)
   const entry = await entryAt(link)
   if (entry.kind === 'link' && entry.target === real) return { name: chosen, path: real }

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readdir, stat, writeFile } from 'node:fs/promises'
+import { mkdir, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AgentRegistry, SessionService, SideTurn } from '@mishu/acp-runtime'
 import { serialQueue } from '@mishu/plugin-host'
@@ -7,9 +7,9 @@ import { supportsFork } from '@mishu/protocol'
 import type { PermissionOptionKind, SessionView, TranscriptEvent } from '@mishu/protocol'
 import { ReviewLogEntry } from './service.ts'
 import type { OutcomeKind, ReviewState, SkillReviewService, SkillRow, SkillSnapshot } from './service.ts'
-import { adopt, adoptedFrom, release } from './adopt.ts'
+import { adopt, adoptedFrom, adoptedSkills, release } from './adopt.ts'
 import { judge, loadRegistry, loadUserRegistry, mergeRegistries, saveRegistry, skillOf, snapshot } from './library.ts'
-import type { Judgement, Registry } from './library.ts'
+import type { Judgement, Registry, Snapshot } from './library.ts'
 import { occupiedFolders, publish } from './publish.ts'
 import type { Failure, Occupancy } from './publish.ts'
 import { buildDigest, buildReviewPrompt, REVIEW_DISPLAY } from './prompt.ts'
@@ -18,7 +18,7 @@ import { SkillReviewError } from './service.ts'
 import { SkillSnapshots } from './snapshots.ts'
 import { SessionTracker } from './tracker.ts'
 import type { TrackerConfig, TrackerSignal } from './tracker.ts'
-import { ReviewSettings, readJson, writeJson } from './settings.ts'
+import { ReviewSettings, readJson, storedSettings, writeJson } from './settings.ts'
 import type { ReviewSettingsPatch } from './settings.ts'
 
 export interface ReviewerOptions {
@@ -39,8 +39,13 @@ interface Job {
   readonly queuedAt: number
 }
 
+interface Registries {
+  readonly merged: Registry
+  readonly user: Registry
+}
+
 interface Started {
-  readonly before: Awaited<ReturnType<typeof snapshot>>
+  readonly before: Snapshot
   readonly taken: readonly SkillSnapshot[]
   readonly registry: Registry
 }
@@ -128,7 +133,7 @@ export class Reviewer implements SkillReviewService {
   readonly #listeners = new Set<(entry: ReviewLogEntry) => void>()
   #settings: ReviewSettings
   #registry: Registry = {}
-  #adopted: readonly string[] = []
+  #adoptedFolders: readonly string[] = []
   #log: ReviewLogEntry[] = []
   #running: Running | null = null
   #timer: NodeJS.Timeout | undefined
@@ -186,7 +191,7 @@ export class Reviewer implements SkillReviewService {
       if (!merged.success) throw new SkillReviewError('bad-request', merged.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '))
       await mkdir(merged.data.library, { recursive: true })
       this.#settings = merged.data
-      await this.#persist('settings.json', merged.data)
+      await this.#persist('settings.json', storedSettings(merged.data))
       await this.#publish()
       await this.#onSettings(merged.data)
       this.#pump()
@@ -285,7 +290,7 @@ export class Reviewer implements SkillReviewService {
     return this.#writes(() => saveRegistry(this.#path('provenance.json'), this.#registry))
   }
 
-  async #row(name: string, { occupied, unreadable }: Occupancy, { merged, user }: { readonly merged: Registry; readonly user: Registry }): Promise<SkillRow> {
+  async #row(name: string, { occupied, unreadable }: Occupancy, { merged, user }: Registries): Promise<SkillRow> {
     const entry = merged[name]
     const lastChange = entry?.lastChange ?? (await this.#fileTime(name))
     const blockedIn = occupied.filter((o) => o.skill === name).map((o) => o.folder)
@@ -307,26 +312,16 @@ export class Reviewer implements SkillReviewService {
       const { unreadable, unwritable } = await publish(library, publishTo)
       this.#report('read', unreadable)
       this.#report('link skills into', unwritable)
-      this.#adopted = await this.#adoptedFolders()
+      this.#adoptedFolders = (await adoptedSkills(library)).map((skill) => skill.path)
     })
-  }
-
-  async #adoptedFolders(): Promise<string[]> {
-    const { library } = this.#settings
-    const found: string[] = []
-    for (const name of await readdir(library).catch(() => [])) {
-      const from = await adoptedFrom(library, name)
-      if (from !== null) found.push(from)
-    }
-    return found
   }
 
   #trackerConfig(): TrackerConfig {
     const { library, publishTo, threshold, writingSkill } = this.#settings
-    return { roots: [library, ...publishTo, ...this.#adopted], threshold, writingSkill }
+    return { roots: [library, ...publishTo, ...this.#adoptedFolders], threshold, writingSkill }
   }
 
-  async #registryNow(): Promise<{ readonly merged: Registry; readonly user: Registry }> {
+  async #registryNow(): Promise<Registries> {
     const user = await loadUserRegistry(this.#settings.userRegistry)
     return { merged: mergeRegistries(this.#registry, user), user }
   }
@@ -458,7 +453,7 @@ export class Reviewer implements SkillReviewService {
       bodyLimit: settings.bodyLimit,
       refsLimit: settings.refsLimit,
       ownership: Reviewer.#ownership(merged),
-      ...(tracker.writing ? this.#writingSkill(before, taken) : {}),
+      ...(tracker.academicWriting ? this.#writingSkill(before, taken) : {}),
       ...(style === 'fresh' ? { digest: buildDigest(this.#sessions.events(job.session)) } : {}),
     })
     let reply = ''
@@ -500,23 +495,21 @@ export class Reviewer implements SkillReviewService {
   #decide(request: { toolKind: string | undefined; title: string; rawInput: unknown }): PermissionOptionKind {
     if (request.toolKind !== undefined && READ_ONLY_KINDS.has(request.toolKind)) return 'allow_once'
     const text = `${request.title}\n${JSON.stringify(request.rawInput ?? '')}`
-    return [this.#settings.library, ...this.#adopted].some((root) => text.includes(`${root}/`)) ? 'allow_once' : 'reject_once'
+    return [this.#settings.library, ...this.#adoptedFolders].some((root) => text.includes(`${root}/`)) ? 'allow_once' : 'reject_once'
   }
 
   async #snapshotAdopted(session: string, registry: Registry): Promise<SkillSnapshot[]> {
-    const { library } = this.#settings
     const taken: SkillSnapshot[] = []
-    for (const name of await readdir(library).catch(() => [])) {
+    for (const { name, path } of await adoptedSkills(this.#settings.library)) {
       const entry = registry[name]
       if (entry === undefined || (entry.createdBy === 'user' && !entry.autoUpdate)) continue
-      const from = await adoptedFrom(library, name)
-      if (from === null || (await this.#snapshots.hasReviewSnapshot(name, session))) continue
-      taken.push(await this.#snapshots.take(name, from, { session, reason: 'review' }))
+      if (await this.#snapshots.hasReviewSnapshot(name, session)) continue
+      taken.push(await this.#snapshots.take(name, path, { session, reason: 'review' }))
     }
     return taken
   }
 
-  #writingSkill(before: Awaited<ReturnType<typeof snapshot>>, taken: readonly SkillSnapshot[]): { readonly writing: WritingSkill } | Record<string, never> {
+  #writingSkill(before: Snapshot, taken: readonly SkillSnapshot[]): { readonly writing: WritingSkill } | Record<string, never> {
     const { writingSkill, library } = this.#settings
     if (writingSkill === null || !before.has(`${writingSkill}/SKILL.md`)) return {}
     return { writing: { name: writingSkill, path: join(library, writingSkill), snapshotKept: taken.some((snapshot) => snapshot.skill === writingSkill) } }

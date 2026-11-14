@@ -30,8 +30,7 @@ function escaped(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-// A session is academic writing when the user asks for the writing skill, a tool call names it, or a .tex or .bib file is edited.
-export function isWritingEvent(event: TranscriptEvent, skill: string | null): boolean {
+export function isAcademicWritingEvent(event: TranscriptEvent, skill: string | null): boolean {
   switch (event.kind) {
     case 'user':
       return skill !== null && new RegExp(`(?:^|\\s)[/$]${escaped(skill)}(?:\\s|$)`).test(event.text)
@@ -49,10 +48,10 @@ export function isWritingEvent(event: TranscriptEvent, skill: string | null): bo
 export class SessionTracker {
   #count = 0
   #inReview = false
-  #writing = false
+  #academicWriting = false
 
-  get writing(): boolean {
-    return this.#writing
+  get academicWriting(): boolean {
+    return this.#academicWriting
   }
 
   get count(): number {
@@ -76,12 +75,12 @@ export class SessionTracker {
       case 'user':
         this.#inReview = event.origin === 'skill-review'
         if (this.#inReview) this.#count = 0
-        else if (isWritingEvent(event, writingSkill)) this.#writing = true
+        else if (isAcademicWritingEvent(event, writingSkill)) this.#academicWriting = true
         return null
       case 'tool.start':
       case 'tool.update':
         if (this.#inReview) return null
-        if (isWritingEvent(event, writingSkill)) this.#writing = true
+        if (isAcademicWritingEvent(event, writingSkill)) this.#academicWriting = true
         if (isSkillWrite(event, roots)) this.#count = 0
         else if (event.kind === 'tool.start') this.#count++
         return null

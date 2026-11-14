@@ -34,7 +34,7 @@ Size limits: a SKILL.md body may not exceed {bodyLimit} characters and a referen
 
 End with one short line saying what you saved, or that nothing was worth saving. Nothing worth saving is a valid answer, though not the usual one.`
 
-export const LEGACY_PROMPT_HASHES: readonly string[] = ['ffabab666b59d25ecb2cf1bd4a8270c8d0903ac47fdf350ed321f0ddda4eee6a']
+export const OLD_DEFAULT_PROMPT_SHA256S: readonly string[] = ['ffabab666b59d25ecb2cf1bd4a8270c8d0903ac47fdf350ed321f0ddda4eee6a']
 
 export interface Ownership {
   readonly agent: readonly string[]

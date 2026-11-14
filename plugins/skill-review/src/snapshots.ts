@@ -1,14 +1,15 @@
 import { cp, lstat, mkdir, readdir, rm } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import { z } from 'zod'
+import { hasCode } from './fs-codes.ts'
+import { SKILL_NAME } from './library.ts'
 import { readJson, writeJson } from './settings.ts'
 import { SkillReviewError } from './service.ts'
 import type { SkillSnapshot } from './service.ts'
 
-const NAME = /^[a-z][a-z0-9-]{0,63}$/
 const ID = /^\d{8}T\d{9}Z(-\d+)?$/
 const KEPT_PER_SKILL = 20
-const FOLDER = 'skill'
+const COPY_DIR = 'skill'
 
 const Meta = z.object({
   at: z.iso.datetime(),
@@ -56,7 +57,7 @@ export class SkillSnapshots {
   }
 
   #folder(skill: string, id: string): string {
-    if (!NAME.test(skill)) throw new SkillReviewError('bad-request', `${skill} is not a skill name`)
+    if (!SKILL_NAME.test(skill)) throw new SkillReviewError('bad-request', `${skill} is not a skill name`)
     if (!ID.test(id)) throw new SkillReviewError('bad-request', `${id} is not a snapshot id`)
     return join(this.#root, skill, id)
   }
@@ -68,14 +69,15 @@ export class SkillSnapshots {
   }
 
   async #write(skill: string, source: string, { session, reason }: TakeOptions): Promise<SkillSnapshot> {
-    const base = stamp(new Date(this.#clock()))
+    const now = new Date(this.#clock())
+    const base = stamp(now)
     let id = base
     for (let n = 2; await lstat(this.#folder(skill, id)).then(() => true, () => false); n++) id = `${base}-${String(n)}`
     const folder = this.#folder(skill, id)
     await mkdir(folder, { recursive: true })
-    await cp(source, join(folder, FOLDER), { recursive: true, verbatimSymlinks: true })
-    const files = [...(await entriesOf(join(folder, FOLDER))).values()].filter((kind) => kind !== 'dir').length
-    const meta = { at: new Date(this.#clock()).toISOString(), session, reason, files }
+    await cp(source, join(folder, COPY_DIR), { recursive: true, verbatimSymlinks: true })
+    const files = [...(await entriesOf(join(folder, COPY_DIR))).values()].filter((kind) => kind !== 'dir').length
+    const meta = { at: now.toISOString(), session, reason, files }
     await writeJson(join(folder, 'meta.json'), meta)
     return { skill, id, ...meta }
   }
@@ -83,7 +85,7 @@ export class SkillSnapshots {
   async list(): Promise<SkillSnapshot[]> {
     const all: SkillSnapshot[] = []
     for (const skill of await this.#names(this.#root)) {
-      if (!NAME.test(skill)) continue
+      if (!SKILL_NAME.test(skill)) continue
       for (const id of await this.#names(join(this.#root, skill))) {
         const meta = Meta.safeParse(await readJson(join(this.#root, skill, id, 'meta.json')))
         if (meta.success && ID.test(id)) all.push({ skill, id, ...meta.data })
@@ -93,7 +95,7 @@ export class SkillSnapshots {
   }
 
   async #names(dir: string): Promise<string[]> {
-    return readdir(dir).catch((error: unknown) => (error instanceof Error && 'code' in error && error.code === 'ENOENT' ? [] : Promise.reject(error as Error)))
+    return readdir(dir).catch((error: unknown) => (hasCode(error, 'ENOENT') ? [] : Promise.reject(error as Error)))
   }
 
   async hasReviewSnapshot(skill: string, session: string): Promise<boolean> {
@@ -114,7 +116,7 @@ export class SkillSnapshots {
     const meta = Meta.safeParse(await readJson(join(folder, 'meta.json')))
     if (!meta.success) throw new SkillReviewError('not-found', `no snapshot ${id} of ${skill}`)
     const backup = await this.#write(skill, target, { session: null, reason: 'before-restore' })
-    const source = join(folder, FOLDER)
+    const source = join(folder, COPY_DIR)
     const wanted = await entriesOf(source)
     const present = await entriesOf(target)
     const stale = [...present].filter(([path, kind]) => wanted.get(path) !== kind).map(([path]) => path)

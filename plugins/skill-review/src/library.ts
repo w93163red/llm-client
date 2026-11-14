@@ -4,12 +4,12 @@ import { dirname, join, relative, sep } from 'node:path'
 import { z } from 'zod'
 import { readJson, writeJson } from './settings.ts'
 
-const NAME = /^[a-z][a-z0-9-]{0,63}$/
+export const SKILL_NAME = /^[a-z][a-z0-9-]{0,63}$/
 const MAX_TRACKED_BYTES = 1_000_000
 
 export type Snapshot = ReadonlyMap<string, string>
 
-async function fileInfo(path: string, followLink: boolean): Promise<Stats | null> {
+async function entryStats(path: string, followLink: boolean): Promise<Stats | null> {
   try {
     const info = await lstat(path)
     if (!info.isSymbolicLink()) return info
@@ -19,10 +19,9 @@ async function fileInfo(path: string, followLink: boolean): Promise<Stats | null
   }
 }
 
-// Only a library entry may be a link (an adopted folder). A link deeper down could point back up and loop.
 export async function snapshot(root: string): Promise<Snapshot> {
   const files = new Map<string, string>()
-  async function walk(dir: string, isRoot: boolean): Promise<void> {
+  async function walk(dir: string, linksAreAdoptedSkills: boolean): Promise<void> {
     let names: string[]
     try {
       names = await readdir(dir)
@@ -32,7 +31,7 @@ export async function snapshot(root: string): Promise<Snapshot> {
     for (const name of names) {
       if (name.startsWith('.')) continue
       const path = join(dir, name)
-      const info = await fileInfo(path, isRoot)
+      const info = await entryStats(path, linksAreAdoptedSkills)
       if (info === null) continue
       if (info.isDirectory()) await walk(path, false)
       else if (info.isFile() && info.size <= MAX_TRACKED_BYTES) files.set(relative(root, path).split(sep).join('/'), await readFile(path, 'utf8'))
@@ -63,7 +62,6 @@ export async function loadRegistry(path: string): Promise<Registry> {
 
 const UserEntry = z.object({ created_by: z.enum(['agent', 'user']), auto_update: z.boolean().optional() })
 
-// The user's own registry (a Claude Code hook writes it) keeps snake_case keys. A broken entry is skipped, not fatal.
 export async function loadUserRegistry(path: string | null): Promise<Registry> {
   if (path === null) return {}
   const raw = await readJson(path)
@@ -144,7 +142,7 @@ export async function judge(root: string, before: Snapshot, after: Snapshot, reg
       }
       reverted.push({ skill, why })
     }
-    if (!NAME.test(skill)) {
+    if (!SKILL_NAME.test(skill)) {
       await revertAll('name')
       continue
     }

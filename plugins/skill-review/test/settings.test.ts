@@ -76,6 +76,15 @@ describe('settings', () => {
     expect(stored).toMatchObject({ threshold: 11, style: 'fork' })
   })
 
+  it('stores no prompt while it is the default, and stores a prompt the user wrote', async () => {
+    const r = await rig()
+    const path = join(r.dir, 'skill-review', 'settings.json')
+    await r.review.update({ threshold: 7 })
+    expect(Object.keys(JSON.parse(await readFile(path, 'utf8')) as object)).not.toContain('prompt')
+    await r.review.update({ prompt: 'Save nothing.' })
+    expect((JSON.parse(await readFile(path, 'utf8')) as { prompt: string }).prompt).toBe('Save nothing.')
+  })
+
   it('keeps updated values across a restart', async () => {
     const first = await rig()
     await first.review.update({ threshold: 3, includeSubagents: true, reviewModel: 'fake-smart' })
