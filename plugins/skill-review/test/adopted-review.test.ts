@@ -91,6 +91,18 @@ describe('ownership merged from the user registry', () => {
     expect(await r.review.snapshots()).toEqual([])
   })
 
+  it('treats a registry entry with no auto_update key as read-only', async () => {
+    const r = await rig()
+    const folder = await adoptPaperSkill(r)
+    await writeRegistry(r, { 'paper-writing': { created_by: 'user' } })
+    await r.plan([{ path: join(r.library, 'paper-writing', 'author_profile', 'voice.md'), content: NEW_VOICE }])
+
+    await review(r, await newSession(r))
+
+    expect(await voice(folder)).toBe(VOICE)
+    expect(r.review.log()[0]).toMatchObject({ outcome: { kind: 'proposed' } })
+  })
+
   it('keeps a skill that is in no registry read-only', async () => {
     const r = await rig()
     const folder = await adoptPaperSkill(r, 'scratch-notes')

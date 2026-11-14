@@ -148,7 +148,7 @@ describe('adopting a skill folder and restoring it', () => {
 
 describe('the skill-review topic of /api/events', () => {
   const frames = (until: (seen: readonly { event?: string; data?: string }[]) => boolean) => readFrames(server, '/api/events', until)
-  const reviewFrames = (seen: readonly { event?: string; data?: string }[]) => seen.filter((f) => f.event === 'skill-review').map((f) => JSON.parse(f.data ?? 'null') as { settings: { threshold: number }; skills: { name: string; autoUpdate: boolean }[] } | null)
+  const reviewFrames = (seen: readonly { event?: string; data?: string }[]) => seen.filter((f) => f.event === 'skill-review').map((f) => JSON.parse(f.data ?? 'null') as { settings: { threshold: number }; skills: { name: string; autoUpdate: boolean }[]; snapshots: { id: string; skill: string; session: string | null; reason: string }[] } | null)
 
   it('pushes an adopted skill and a copy kept for it', async () => {
     const path = join(dir, 'zcode', 'paper-writing')
@@ -159,6 +159,32 @@ describe('the skill-review topic of /api/events', () => {
     const seen = reviewFrames(await frames((all) => all.some((f) => f.event === 'skill-review' && (f.data ?? '').includes('paper-writing'))))
 
     expect(seen.at(-1)).toMatchObject({ skills: [{ name: 'paper-writing', adoptedFrom: await realpath(path) }], snapshots: [] })
+  })
+
+  it('pushes the copy a review kept, and the copy a restore made, without a new request', async () => {
+    const path = join(dir, 'zcode', 'paper-writing')
+    await mkdir(join(path, 'author_profile'), { recursive: true })
+    await writeFile(join(path, 'SKILL.md'), '---\nname: paper-writing\n---\nbody\n')
+    await writeFile(join(path, 'author_profile', 'voice.md'), 'Short sentences.\n')
+    const planFile = join(dir, 'plan.json')
+    await writeFile(planFile, JSON.stringify([{ path: join(dir, 'skills', 'paper-writing', 'author_profile', 'voice.md'), content: 'Changed.\n' }]))
+    await server.close()
+    server = await startServer(dir, { env: { ...process.env, HOME: join(dir, 'home'), CLAUDE_CONFIG_DIR: join(dir, 'home', '.claude'), MISHU_DEV_FAKE_AGENT: '1', MISHU_FAKE_REVIEW_PLAN: planFile } })
+    await api(server, 'POST', '/api/skill-review/adopt', { path })
+    await api(server, 'POST', '/api/skill-review/skills/paper-writing', { autoUpdate: true })
+    await api(server, 'POST', '/api/skill-review/settings', { threshold: 2 })
+    const { id } = SessionView.parse((await api(server, 'POST', '/api/sessions', { agent: 'fake', cwd: dir })).json)
+    await api(server, 'POST', `/api/sessions/${id}/prompt`, { text: 'tools 3' })
+
+    const kept = reviewFrames(await frames((all) => reviewFrames(all).some((frame) => (frame?.snapshots.length ?? 0) === 1)))
+    const snapshot = kept.at(-1)?.snapshots[0]
+    expect(snapshot).toMatchObject({ skill: 'paper-writing', session: id, reason: 'review' })
+    await waitFor(async () => ((await api(server, 'GET', '/api/skill-review/state')).json as { running: string | null }).running === null, 'the runner to be free')
+
+    await api(server, 'POST', '/api/skill-review/snapshots/restore', { skill: 'paper-writing', id: snapshot?.id })
+
+    const restored = reviewFrames(await frames((all) => reviewFrames(all).some((frame) => (frame?.snapshots.length ?? 0) === 2)))
+    expect(restored.at(-1)?.snapshots.map((s) => s.reason)).toEqual(['before-restore', 'review'])
   })
 
   it('opens with the settings, the log and the skill table', async () => {
