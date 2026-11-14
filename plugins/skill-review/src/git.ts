@@ -60,7 +60,7 @@ function run(binary: string, args: readonly string[], cwd: string | undefined, e
       if (error === null) {
         resolve({ code: 0, out, err })
       } else if (error.killed === true) {
-        reject(new Error(`git ${args[0] ?? ''} took longer than ${String(Math.round(timeout / 1000))} s and was stopped`))
+        reject(new Error(`git ${args[0] ?? ''} took longer than ${timeout >= 1000 ? `${String(Math.round(timeout / 1000))} s` : `${String(timeout)} ms`} and was stopped`))
       } else if (typeof error.code === 'number') {
         resolve({ code: error.code, out, err })
       } else {
