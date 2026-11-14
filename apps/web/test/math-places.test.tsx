@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { TranscriptEvent } from '@mishu/protocol'
@@ -124,7 +125,7 @@ describe('equation numbers', () => {
 
     const scopes = Array.from(document.querySelectorAll('.math-scope'), (element) => element.tagName + ':' + (element.getAttribute('data-testid') ?? ''))
     expect(scopes).toEqual(['DIV:user-bubble', 'PRE:', 'UL:', 'DIV:assistant-text'])
-    expect(readFileSync(new URL('../src/math/math.css', import.meta.url), 'utf8')).toContain('.math-scope { counter-reset: katexEqnNo; }')
+    expect(readFileSync(join(import.meta.dirname, '../src/math/math.css'), 'utf8')).toContain('.math-scope { counter-reset: katexEqnNo; }')
   })
 })
 
