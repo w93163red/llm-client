@@ -1,0 +1,23 @@
+\documentclass{article}
+\usepackage{graphicx}
+\title{A Tiny Paper}
+\author{Ada Writer}
+\date{}
+\begin{document}
+\maketitle
+\begin{abstract}
+We typeset one paragraph, one figure and one citation.
+\end{abstract}
+\section{Introduction}
+\label{sec:intro}
+Literate programming~\cite{knuth84} treats a program as literature. Section~\ref{sec:intro} is this one.
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.4\linewidth]{figure.png}
+  \caption{A gradient.}
+  \label{fig:grad}
+\end{figure}
+Figure~\ref{fig:grad} shows a gradient.
+\bibliographystyle{plain}
+\bibliography{refs}
+\end{document}

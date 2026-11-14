@@ -224,6 +224,8 @@ describe('GET /api/slots/:slot', () => {
         entries: [
           { plugin: 'review', id: 'files', order: 1, payload: { label: 'Files', widthRem: 28 } },
           { plugin: 'review', id: 'review', order: 2, payload: { label: 'Review' } },
+          { plugin: 'writing', id: 'pdf', order: 4, payload: { label: 'PDF' } },
+          { plugin: 'writing', id: 'latex', order: 5, payload: { label: 'LaTeX' } },
           { plugin: 'agent-comms', id: 'tasks', order: 10, payload: { label: 'Tasks' } },
           { plugin: 'agent-comms', id: 'messages', order: 11, payload: { label: 'Messages' } },
         ],

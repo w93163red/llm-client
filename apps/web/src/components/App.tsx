@@ -6,6 +6,8 @@ import { defaultSession } from '../sessions/active.ts'
 import { childLinks, parentOf } from '../sessions/comms.ts'
 import { ApiProvider } from '../state/api-context.tsx'
 import { SkillsPageProvider } from '../state/skills-page.tsx'
+import { WritingSettingsProvider, WritingUiProvider } from '../state/writing.tsx'
+import type { Quoted, WritingUi } from '../state/writing.tsx'
 import { useRoute } from '../state/route.ts'
 import { useSessions } from '../state/useSessions.ts'
 import { useNow } from '../state/useNow.ts'
@@ -52,6 +54,8 @@ export function App({ api }: { api: Api }) {
   const [jump, setJump] = useState<(TranscriptJump & { readonly sessionId: string }) | null>(null)
   const openTerminals = useOpenTerminals()
   const [panelTab, setPanelTab] = useState('core/shells')
+  const [pdfBySession, setPdfBySession] = useState<Readonly<Record<string, string>>>({})
+  const [quoted, setQuoted] = useState<Quoted | null>(null)
   const panelTabs = useSlot(api, 'panel.tab', BUILTIN_PANEL_TABS)
   const childrenSlot = useSlot(api, 'sessions.children', NO_ENTRIES)
   const opensOnChip = childrenSlot[0]?.payload['opens']
@@ -109,6 +113,16 @@ export function App({ api }: { api: Api }) {
     setPanelOpen(true)
   }, [])
 
+  const writingUi = useMemo<WritingUi>(() => ({
+    pdf: selectedId === null ? null : (pdfBySession[selectedId] ?? null),
+    openPdf: (path) => {
+      if (selectedId !== null) setPdfBySession((current) => ({ ...current, [selectedId]: path }))
+      showTab('writing/pdf')
+    },
+    quote: (text) => { setQuoted((previous) => ({ text, nonce: (previous?.nonce ?? 0) + 1 })) },
+    quoted,
+  }), [selectedId, pdfBySession, quoted, showTab])
+
   const openChildren = useCallback((parent: SessionView) => {
     select(parent.id)
     if (typeof opensOnChip === 'string') showTab(opensOnChip)
@@ -146,6 +160,8 @@ export function App({ api }: { api: Api }) {
 
   return (
     <ApiProvider api={api}>
+      <WritingSettingsProvider>
+      <WritingUiProvider value={writingUi}>
       <SkillsPageProvider page={skillsPageId(settingsSections)}>
         <div className={cx(styles['app'], !sidebarOpen && styles['noSidebar'], !(panelOpen && selected !== null && !pluginsOpen) && styles['noPanel'])}>
           <Rail theme={theme} onCycleTheme={cycleTheme} settingsOpen={settings !== null} onOpenSettings={openSettings} searchOpen={searchOpen} onOpenSearch={() => { setSearchOpen(true) }} pluginsOpen={pluginsOpen} onOpenPlugins={openPlugins} terminalOpen={terminalOpen} onToggleTerminal={() => { setTerminalOpen(!terminalOpen) }} {...(auth.required ? { onSignOut: auth.signOut } : {})} />
@@ -201,6 +217,7 @@ export function App({ api }: { api: Api }) {
           </main>
           {panelOpen && selected !== null && !pluginsOpen && (
             <SidePanel
+              sessionId={selected.id}
               tabs={panelTabs}
               activeTab={panelTab}
               conversation={conversation}
@@ -217,6 +234,8 @@ export function App({ api }: { api: Api }) {
           {sessionEnded && <SessionEnded />}
         </div>
       </SkillsPageProvider>
+      </WritingUiProvider>
+      </WritingSettingsProvider>
     </ApiProvider>
   )
 }

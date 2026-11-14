@@ -11,6 +11,7 @@ import { createMockPlugins } from './mock-plugins.ts'
 import type { MockPluginsOptions } from './mock-plugins.ts'
 import { createMockSkillReview } from './mock-skill-review.ts'
 import { createMockTerminals } from './mock-terminal.ts'
+import { createMockWriting } from './mock-writing.ts'
 import type { NewEvent, ScriptControls, SessionSeed } from './mock-scenario.ts'
 
 export interface MockSession {
@@ -336,6 +337,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
     },
     skillReview: createMockSkillReview(() => clock.now()),
     terminals: createMockTerminals(),
+    writing: createMockWriting(),
     plugins: createMockPlugins(plugins),
     openEvents(id, handlers) {
       const m = get(id)

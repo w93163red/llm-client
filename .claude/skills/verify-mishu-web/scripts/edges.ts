@@ -29,8 +29,7 @@ interface Case {
 const CASES: readonly Case[] = [
   { name: 'plugins', hash: '#/plugins', wait: '[data-testid="plugin-row"]', click: '-', boxes: '[data-testid="plugin-row"]' },
   { name: 'settings-skills', hash: '#/settings/skills', wait: '[data-testid="skill-sources"]', click: 'scroll:input[aria-label="Tool calls before a review"]', boxes: 'input[aria-label="Tool calls before a review"], input[aria-label="SKILL.md body limit"], input[aria-label="References file limit"]' },
-  { name: 'settings-skill-fields', hash: '#/settings/skills', wait: '[data-testid="skill-sources"]', click: 'scroll:input[aria-label="Ownership registry path"]', boxes: 'input[aria-label="Ownership registry path"], input[aria-label="Writing skill name"]' },
-  { name: 'settings-sources', hash: '#/settings/skills', wait: '[data-testid="skill-sources"]', click: 'scroll:[data-testid="source-form"]', boxes: '[data-testid="source-form"] input[type="text"], input[aria-label="Sync every N hours"]' },
+  { name: 'settings-sources', hash: '#/settings/skills', wait: '[data-testid="skill-sources"]', click: 'scroll:input[aria-label="Sync every N hours"]', boxes: 'input[aria-label="Sync every N hours"]' },
 ]
 
 const MIN_DIFFERENCE = 12

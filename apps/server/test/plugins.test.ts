@@ -48,8 +48,9 @@ describe('GET /api/plugins', () => {
       ['agent-comms', 'builtin', 'active', false],
       ['skill-review', 'builtin', 'active', false],
       ['terminal', 'builtin', 'active', false],
+      ['writing', 'builtin', 'active', false],
     ])
-    expect(plugins[0]).toMatchObject({ provides: ['agents', 'sessions', 'mcpServers', 'attachments'], injects: [], dependents: ['terminal', 'skill-review', 'agent-comms'] })
+    expect(plugins[0]).toMatchObject({ provides: ['agents', 'sessions', 'mcpServers', 'attachments'], injects: [], dependents: ['writing', 'terminal', 'skill-review', 'agent-comms'] })
     expect(plugins[1]).toMatchObject({ provides: ['agentComms'], injects: ['sessions', 'agents', 'mcpServers'], dependents: [] })
   })
 })
@@ -67,7 +68,7 @@ describe('enable, disable and retry', () => {
     const off = await api(s, 'POST', '/api/plugins/agent-comms/disable')
     expect([off.status, PluginView.parse(off.json).state, PluginView.parse(off.json).disabledReason]).toEqual([200, 'disabled', 'user'])
     expect((await api(s, 'GET', '/api/comms/teams')).status).toBe(404)
-    expect((await api(s, 'GET', '/api/slots/panel.tab')).json).toEqual({ slot: 'panel.tab', entries: [] })
+    expect(SlotResponse.parse((await api(s, 'GET', '/api/slots/panel.tab')).json).entries.map((tab) => tab.plugin)).toEqual(['writing', 'writing'])
     expect((await api(s, 'POST', '/api/plugins/agent-comms/disable')).status).toBe(409)
 
     const on = await api(s, 'POST', '/api/plugins/agent-comms/enable')
@@ -124,7 +125,7 @@ describe('local plugins', () => {
       expect(added.status).toBe(201)
       expect(PluginView.parse(added.json)).toMatchObject({ name: 'mine', source: 'local', path: folder, state: 'active', version: '0.1.0' })
       const tabs = SlotResponse.parse((await api(s, 'GET', '/api/slots/panel.tab')).json).entries
-      expect(tabs.map((tab) => `${tab.plugin}/${tab.id}`)).toEqual(['mine/mine', 'agent-comms/tasks', 'agent-comms/messages'])
+      expect(tabs.map((tab) => `${tab.plugin}/${tab.id}`)).toEqual(['mine/mine', 'writing/pdf', 'writing/latex', 'agent-comms/tasks', 'agent-comms/messages'])
 
       await server?.close()
       server = null

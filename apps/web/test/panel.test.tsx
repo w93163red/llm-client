@@ -23,6 +23,7 @@ const withShellsAndEdit = stateFrom([
 function panel(activeTab: string, over: Partial<Parameters<typeof SidePanel>[0]> = {}) {
   return render(
     <SidePanel
+      sessionId="main"
       tabs={BUILTIN_PANEL_TABS}
       activeTab={activeTab}
       conversation={withShellsAndEdit}

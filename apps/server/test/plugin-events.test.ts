@@ -85,6 +85,7 @@ describe('safe mode', () => {
       'agent-comms:disabled:safe-mode',
       'skill-review:disabled:safe-mode',
       'terminal:disabled:user',
+      'writing:disabled:safe-mode',
     ])
     expect(JSON.parse(await readFile(join(dir, 'plugins.json'), 'utf8'))).toEqual({ version: 1, disabled: ['terminal'], local: [] })
     expect((await api(s, 'GET', '/api/comms/teams')).status).toBe(404)
@@ -93,10 +94,10 @@ describe('safe mode', () => {
   it('POST /api/plugins/safe-mode switches at run time in both directions', async () => {
     const s = await start()
     const on = PluginsResponse.parse((await api(s, 'POST', '/api/plugins/safe-mode', { on: true })).json)
-    expect([on.safeMode, on.plugins.map((p) => p.state).join()]).toEqual([true, 'active,disabled,disabled,disabled'])
+    expect([on.safeMode, on.plugins.map((p) => p.state).join()]).toEqual([true, 'active,disabled,disabled,disabled,disabled'])
     expect((await api(s, 'POST', '/api/plugins/agent-comms/enable', {})).status).toBe(409)
     const off = PluginsResponse.parse((await api(s, 'POST', '/api/plugins/safe-mode', { on: false })).json)
-    expect([off.safeMode, off.plugins.map((p) => p.state).join()]).toEqual([false, 'active,active,active,active'])
+    expect([off.safeMode, off.plugins.map((p) => p.state).join()]).toEqual([false, 'active,active,active,active,active'])
     expect((await api(s, 'POST', '/api/plugins/safe-mode', { on: 'yes' })).status).toBe(400)
   })
 

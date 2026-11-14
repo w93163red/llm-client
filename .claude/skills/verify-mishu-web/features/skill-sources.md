@@ -25,7 +25,7 @@ Preconditions: a mock run. The mock keeps its state in the page, so every page l
 
 - **Run.** `node scripts/drive.ts "$RUN" settings-sources`. It walks the page twice, light then dark, and prints 40 checks.
 - **What it does.** Reads the chips, the missing `latexmk`, the conflict, the error and which cards offer Reset. Types a URL and a branch and presses Add, so a `field-notes` card with branch `release` appears together with a `field-notes-starter` row in the skill table. Adds a URL with `unreachable` and reads the refusal. Presses Sync on `paper-auto-research` (commit `c7577f8` becomes `e07b3a9`, chip `current`, `Fetched just now`). Opens the Reset confirm on `team-skills`, cancels, opens it again and confirms. Opens the Remove confirm on `field-notes`, cancels, confirms, and checks that the card and the skill row are gone. Types 12 into Sync every N hours. Checks that `scholar-peer` names its source and has a disabled switch.
-- **Edges in WebKit.** `node scripts/edges.ts "$RUN"` reads the four edges of the number fields, the path fields and the add-form inputs of this page in light and dark (cases `settings-skills`, `settings-skill-fields`, `settings-sources`).
+- **Edges in WebKit.** `node scripts/edges.ts "$RUN"` reads the four edges of the number fields of this page, the sync-hours field included, in light and dark (cases `settings-skills`, `settings-sources`). The add-form text inputs are plain fills like the Adopt form's, so edges.ts leaves them out on purpose; they have no ring to lose.
 - **Proof.** `settings-sources/sources-light.png`, `sources-dark.png`, `add-form-*.png`, `add-refused-*.png`, `synced-*.png`, `reset-confirm-*.png`, `remove-confirm-*.png`, `source-skill-row-*.png`, `sources-after-*.png`.
 
 ## Gotchas

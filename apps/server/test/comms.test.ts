@@ -53,6 +53,8 @@ describe('agent-comms over the HTTP API', () => {
     expect(tabs.json).toEqual({
       slot: 'panel.tab',
       entries: [
+        { plugin: 'writing', id: 'pdf', order: 4, payload: { label: 'PDF' } },
+        { plugin: 'writing', id: 'latex', order: 5, payload: { label: 'LaTeX' } },
         { plugin: 'agent-comms', id: 'tasks', order: 10, payload: { label: 'Tasks' } },
         { plugin: 'agent-comms', id: 'messages', order: 11, payload: { label: 'Messages' } },
       ],

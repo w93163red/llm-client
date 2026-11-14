@@ -9,6 +9,7 @@ import { slotKey } from './slots.tsx'
 import styles from './SidePanel.module.css'
 
 export interface SidePanelProps {
+  sessionId: string
   tabs: readonly SlotEntryView[]
   activeTab: string
   conversation: ConversationState
@@ -26,8 +27,8 @@ function labelOf(entry: SlotEntryView): string {
 
 const COMPACT_TAB_COUNT = 5
 
-export function SidePanel({ tabs, activeTab, conversation, agent, comms, now, onSelectTab, onClose }: SidePanelProps) {
-  const context: PanelContext = { blocks: conversation.blocks, agent, now, comms }
+export function SidePanel({ sessionId, tabs, activeTab, conversation, agent, comms, now, onSelectTab, onClose }: SidePanelProps) {
+  const context: PanelContext = { sessionId, blocks: conversation.blocks, agent, now, comms }
   const shown = tabs.filter((entry) => PANEL_VIEWS[slotKey(entry)]?.visible?.(context) ?? true)
   const activeEntry = shown.find((entry) => slotKey(entry) === activeTab) ?? shown[0]
   const compact = shown.length >= COMPACT_TAB_COUNT

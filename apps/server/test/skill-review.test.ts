@@ -29,7 +29,7 @@ describe('skill review routes', () => {
     expect(updated.json).toMatchObject({ settings: { threshold: 4, style: 'fork', enabled: true } })
 
     const slot = SlotResponse.parse((await api(server, 'GET', '/api/slots/settings.section')).json)
-    expect(slot.entries).toHaveLength(1)
+    expect(slot.entries.map((entry) => entry.plugin)).toEqual(['skill-review', 'writing'])
     expect(slot.entries[0]).toMatchObject({ plugin: 'skill-review', id: 'self-improvement', payload: { settings: { threshold: 4 } } })
 
     const bad = await api(server, 'POST', '/api/skill-review/settings', { threshold: 0 })

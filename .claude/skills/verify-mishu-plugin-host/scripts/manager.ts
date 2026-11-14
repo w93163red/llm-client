@@ -195,12 +195,14 @@ const withSecondServer = async (name: string, server: VerifyServer, options: { e
   }
 }
 
+const settingsOwners = (slot: Reply): string => (field(slot, 'entries') as { plugin: string }[]).map((entry) => entry.plugin).sort().join()
+
 const SCENARIOS: Record<string, () => Promise<number>> = {
   'manager-toggle': () =>
     withServer('manager-toggle', async (s, server) => {
       const listed = await s.plugins(server)
-      s.check('the four built-in plugins are listed', listed.map((p) => `${p.name}:${p.source}:${p.state}`).join() === 'acp-runtime:builtin:active,agent-comms:builtin:active,skill-review:builtin:active,terminal:builtin:active', listed)
-      s.check('acp-runtime is essential and the others are not', listed.map((p) => String(p.essential)).join() === 'true,false,false,false', listed)
+      s.check('the five built-in plugins are listed', listed.map((p) => `${p.name}:${p.source}:${p.state}`).join() === 'acp-runtime:builtin:active,agent-comms:builtin:active,skill-review:builtin:active,terminal:builtin:active,writing:builtin:active', listed)
+      s.check('acp-runtime is essential and the others are not', listed.map((p) => String(p.essential)).join() === 'true,false,false,false,false', listed)
 
       const core = await s.call(server, 'POST', '/api/plugins/acp-runtime/disable', {})
       s.check('disabling the essential plugin is 409 with a reason', core.status === 409 && field(core, 'error.message') === 'acp-runtime is essential and cannot be disabled', core)
@@ -209,13 +211,13 @@ const SCENARIOS: Record<string, () => Promise<number>> = {
       const off = await s.call(server, 'POST', '/api/plugins/skill-review/disable')
       s.check('disable answers 200 with state disabled and reason user', off.status === 200 && field(off, 'state') === 'disabled' && field(off, 'disabledReason') === 'user', off)
       s.check('the skill-review route is gone while it is disabled', (await s.call(server, 'GET', '/api/skill-review/settings')).status === 404)
-      s.check('its settings page slot is gone', same(field(await s.call(server, 'GET', '/api/slots/settings.section'), 'entries'), []))
+      s.check('its settings page slot is gone', settingsOwners(await s.call(server, 'GET', '/api/slots/settings.section')) === 'writing')
       s.check('disabling it again is 409 naming the state', field(await s.call(server, 'POST', '/api/plugins/skill-review/disable'), 'error.message') === 'cannot disable skill-review while it is disabled')
 
       const on = await s.call(server, 'POST', '/api/plugins/skill-review/enable')
       s.check('enable answers 200 with state active', on.status === 200 && field(on, 'state') === 'active', on)
       s.check('the skill-review route answers again', (await s.call(server, 'GET', '/api/skill-review/settings')).status === 200)
-      s.check('its settings page slot is back', (field(await s.call(server, 'GET', '/api/slots/settings.section'), 'entries') as Json[]).length === 1)
+      s.check('its settings page slot is back', settingsOwners(await s.call(server, 'GET', '/api/slots/settings.section')) === 'skill-review,writing')
       s.check('enabling an unknown plugin is 404', (await s.call(server, 'POST', '/api/plugins/ghost/enable', {})).status === 404)
     }),
 
@@ -321,7 +323,7 @@ const SCENARIOS: Record<string, () => Promise<number>> = {
       const unreadable = await s.call(server, 'GET', '/api/plugins')
       const states = (await s.plugins(server)).map((p) => `${p.name}:${p.state}:${p.disabledReason ?? ''}`).join()
       s.check('a corrupt plugins.json reports why', field(unreadable, 'configError') === 'not valid JSON', unreadable)
-      s.check('only the essential plugin runs', states === 'acp-runtime:active:,agent-comms:disabled:config-unreadable,skill-review:disabled:config-unreadable,terminal:disabled:config-unreadable', states)
+      s.check('only the essential plugin runs', states === 'acp-runtime:active:,agent-comms:disabled:config-unreadable,skill-review:disabled:config-unreadable,terminal:disabled:config-unreadable,writing:disabled:config-unreadable', states)
       const refused = await s.call(server, 'POST', '/api/plugins/skill-review/enable', {})
       s.check('changes are refused with 409 and the file is untouched', refused.status === 409 && readFileSync(file, 'utf8') === corrupt, refused)
     }),
@@ -339,7 +341,7 @@ const SCENARIOS: Record<string, () => Promise<number>> = {
       s.check('entering safe mode answers 200 with safeMode true', on.status === 200 && field(on, 'safeMode') === true, on)
       s.check(
         'only the core plugin runs; the user choice keeps its reason and the rest say safe-mode',
-        summary(await s.plugins(server)) === 'acp-runtime:active:,agent-comms:disabled:safe-mode,skill-review:disabled:user,terminal:disabled:safe-mode,greeter:disabled:safe-mode',
+        summary(await s.plugins(server)) === 'acp-runtime:active:,agent-comms:disabled:safe-mode,skill-review:disabled:user,terminal:disabled:safe-mode,writing:disabled:safe-mode,greeter:disabled:safe-mode',
         summary(await s.plugins(server)),
       )
       s.check('the routes of the stopped plugins are gone', (await s.call(server, 'GET', '/api/comms/teams')).status === 404 && !(await s.tabs(server)).includes('greeter/greeter'))
@@ -352,7 +354,7 @@ const SCENARIOS: Record<string, () => Promise<number>> = {
       s.check('Restart normally answers 200 with safeMode false', off.status === 200 && field(off, 'safeMode') === false, off)
       s.check(
         'everything safe mode stopped runs again and the user choice is still off',
-        summary(await s.plugins(server)) === 'acp-runtime:active:,agent-comms:active:,skill-review:disabled:user,terminal:active:,greeter:active:',
+        summary(await s.plugins(server)) === 'acp-runtime:active:,agent-comms:active:,skill-review:disabled:user,terminal:active:,writing:active:,greeter:active:',
         summary(await s.plugins(server)),
       )
       s.check('the comms route and the local tab are back', (await s.call(server, 'GET', '/api/comms/teams')).status === 200 && (await s.tabs(server)).includes('greeter/greeter'))
@@ -362,7 +364,7 @@ const SCENARIOS: Record<string, () => Promise<number>> = {
 
       await withSecondServer('manager-safe-mode', server, { env: { MISHU_SAFE_MODE: '1' } }, async (second) => {
         const list = await s.plugins(second)
-        s.check('MISHU_SAFE_MODE=1 starts the server with only the core plugin', summary(list) === 'acp-runtime:active:,agent-comms:disabled:safe-mode,skill-review:disabled:user,terminal:disabled:safe-mode,greeter:disabled:safe-mode', summary(list))
+        s.check('MISHU_SAFE_MODE=1 starts the server with only the core plugin', summary(list) === 'acp-runtime:active:,agent-comms:disabled:safe-mode,skill-review:disabled:user,terminal:disabled:safe-mode,writing:disabled:safe-mode,greeter:disabled:safe-mode', summary(list))
         s.check('and the saved choices are untouched by that start', readFileSync(file, 'utf8') === saved)
         s.check('the page can read that it is in safe mode', field(await s.call(second, 'GET', '/api/plugins'), 'safeMode') === true)
         await s.call(second, 'POST', '/api/plugins/safe-mode', { on: false })
