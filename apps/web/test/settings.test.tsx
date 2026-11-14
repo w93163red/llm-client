@@ -149,7 +149,7 @@ describe('Skills page', () => {
     const api = createMockApi()
     open(api)
     const rows = await screen.findAllByTestId('skill-row')
-    expect(rows.map((row) => row.getAttribute('data-skill'))).toEqual(['rebuild-app-from-spec-document', 'vitest-fake-timers', 'dotfiles', 'release-checklist', 'paper-writing'])
+    expect(rows.map((row) => row.getAttribute('data-skill'))).toEqual(['rebuild-app-from-spec-document', 'vitest-fake-timers', 'dotfiles', 'release-checklist', 'paper-writing', 'paper-orchestra', 'peer-review-drafting', 'scholar-peer', 'lint-triage', 'commit-style'])
     expect(within(rows[0] as HTMLElement).getByText('Agent')).toBeTruthy()
     expect(within(rows[0] as HTMLElement).queryByRole('switch')).toBeNull()
     const mine = within(rows[3] as HTMLElement)
@@ -195,11 +195,11 @@ describe('Skills page', () => {
       return base.skillReview.watch(handlers)
     }
     open({ ...base, skillReview: { ...base.skillReview, watch } })
-    expect(await screen.findAllByTestId('skill-row')).toHaveLength(5)
+    expect(await screen.findAllByTestId('skill-row')).toHaveLength(10)
     expect(screen.queryByRole('status')).toBeNull()
     act(() => { problem?.('offline') })
     expect(screen.getByText('Could not refresh. Showing what was loaded last.')).toBeTruthy()
-    expect(screen.getAllByTestId('skill-row')).toHaveLength(5)
+    expect(screen.getAllByTestId('skill-row')).toHaveLength(10)
     act(() => { state?.({ ...fixtureFrame, skills: fixtureFrame.skills.slice(0, 1) }) })
     expect(screen.queryByText('Could not refresh. Showing what was loaded last.')).toBeNull()
     expect(screen.getAllByTestId('skill-row')).toHaveLength(1)
@@ -213,10 +213,10 @@ describe('Skills page', () => {
       return base.skillReview.watch(handlers)
     }
     open({ ...base, skillReview: { ...base.skillReview, watch } })
-    expect(await screen.findAllByTestId('skill-row')).toHaveLength(5)
-    const extra = { name: 'from-disk', owner: 'user' as const, autoUpdate: false, lastChange: null, blockedIn: [], unreadableIn: [], adoptedFrom: null, ownerFrom: 'mishu' as const }
+    expect(await screen.findAllByTestId('skill-row')).toHaveLength(10)
+    const extra = { name: 'from-disk', owner: 'user' as const, autoUpdate: false, lastChange: null, blockedIn: [], unreadableIn: [], adoptedFrom: null, ownerFrom: 'mishu' as const, source: null }
     const review = { id: 'r-9', at: new Date().toISOString(), session: 's-new', agent: 'claude', title: 'New work', toolCalls: 20, style: 'inline' as const, outcome: { kind: 'saved' as const, skills: ['from-disk'] }, line: 'Skill review: saved from-disk', reply: '' }
-    act(() => { push?.({ settings: { ...fixtureFrame.settings, threshold: 33 }, log: [...fixtureFrame.log, review], skills: [...fixtureFrame.skills, extra], snapshots: fixtureFrame.snapshots }) })
+    act(() => { push?.({ settings: { ...fixtureFrame.settings, threshold: 33 }, log: [...fixtureFrame.log, review], skills: [...fixtureFrame.skills, extra], sources: fixtureFrame.sources, snapshots: fixtureFrame.snapshots }) })
     expect(screen.getAllByTestId('skill-row').map((row) => row.getAttribute('data-skill'))).toContain('from-disk')
     expect(screen.getAllByTestId('review-line').map((line) => line.textContent)[0]).toBe('saved from-disk')
     expect(screen.getByLabelText<HTMLInputElement>('Tool calls before a review').value).toBe('33')
@@ -235,7 +235,7 @@ describe('Skills page', () => {
   it('marks the skill named by the route', async () => {
     open(createMockApi(), { page: 'skills', skill: 'dotfiles' })
     const rows = await screen.findAllByTestId('skill-row')
-    expect(rows.map((row) => row.getAttribute('data-focused'))).toEqual(['false', 'false', 'true', 'false', 'false'])
+    expect(rows.map((row) => row.getAttribute('data-focused'))).toEqual(['false', 'false', 'true', 'false', 'false', 'false', 'false', 'false', 'false', 'false'])
   })
 
   it('shows the newest reviews first, each skill linking to its row, and a link to the session', async () => {

@@ -334,7 +334,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
       status: () => Promise.resolve({ required: auth.required === true, authenticated: true }),
       logout: () => Promise.resolve(),
     },
-    skillReview: createMockSkillReview(clock.now()),
+    skillReview: createMockSkillReview(() => clock.now()),
     terminals: createMockTerminals(),
     plugins: createMockPlugins(plugins),
     openEvents(id, handlers) {

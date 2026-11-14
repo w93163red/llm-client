@@ -5,7 +5,7 @@ The desktop app shows the page in a WKWebView. At a device scale below 2 WebKit 
 ## Sub-features
 
 - `plugin-cards` reads the four edges of every plugin card on the Plugins page, in light and dark.
-- `settings-fields` reads the four edges of the number fields in the Skills settings dialog, in light and dark.
+- `settings-fields` reads the four edges of the number fields, the path fields and the Skill sources add form in the Skills settings dialog, in light and dark. The case first scrolls the field to the middle of the dialog (a click selector that starts with `scroll:`), because a field below the fold has no pixels to read.
 - `no-half-pixel-ring` is a unit test (`apps/web/test/hairline.test.ts`): no stylesheet or token draws a ring with `0 0 0 .5px`.
 
 ## How to get to it (user POV)
