@@ -4,10 +4,13 @@ import { AGENT_NAMES } from '../sessions/agents.ts'
 import { AGENT_MARKS } from '../sessions/agentMarks.ts'
 import styles from './AgentTile.module.css'
 
+const PIXELS = { sm: 13, md: 16 } as const
+
 export function AgentTile({ agent, size = 'md', className }: { agent: AgentId; size?: 'sm' | 'md'; className?: string }) {
   return (
     <svg
-      className={cx(styles['mark'], size === 'sm' && styles['sm'], className)}
+      className={cx(styles['mark'], className)}
+      style={{ width: PIXELS[size], height: PIXELS[size] }}
       viewBox="0 0 24 24"
       fill="currentColor"
       fillRule="evenodd"

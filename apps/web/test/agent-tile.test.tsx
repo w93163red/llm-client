@@ -38,8 +38,14 @@ describe('AgentTile', () => {
     expect(container.querySelector('path')?.getAttribute('d')).toBe('M16 6H8v12h8V6zm4 16H4V2h16v20z')
   })
 
-  it('takes the small size for the dense rows', () => {
-    const { container } = render(<AgentTile agent="claude" size="sm" />)
-    expect(container.querySelector('svg')?.getAttribute('class')).toMatch(/sm/)
+  it('is 16px by default and 13px in the dense rows, whatever a parent sets for its svg', () => {
+    const { container } = render(
+      <>
+        <AgentTile agent="claude" />
+        <AgentTile agent="claude" size="sm" />
+      </>,
+    )
+    const sizes = [...container.querySelectorAll('svg')].map((svg) => [svg.style.width, svg.style.height])
+    expect(sizes).toEqual([['16px', '16px'], ['13px', '13px']])
   })
 })

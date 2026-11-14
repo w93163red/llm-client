@@ -1,2 +1,1 @@
-.mark { display: inline-block; flex: none; width: 16px; height: 16px; color: var(--label-secondary); }
-.sm { width: 13px; height: 13px; }
+.mark { display: inline-block; flex: none; color: var(--label-secondary); }

@@ -16,11 +16,12 @@ describe('ActiveList', () => {
     render(<ActiveList sessions={sessions} selectedId="main" now={NOW} onSelect={() => undefined} />)
     const rows = screen.getAllByTestId('active-row')
     expect(rows.map((row) => row.textContent)).toEqual([
-      'Add request tracing hooksneeds youCClaude Code, relay-sdk',
-      'Fix flaky retry test3mCClaude Code, relay-sdk',
-      'Reproduce in the CI imagefailedXCodex, from Fix flaky retry test',
-      'Find other real-timer testsdoneOOpenCode, from Fix flaky retry test',
+      'Add request tracing hooksneeds youClaude Code, relay-sdk',
+      'Fix flaky retry test3mClaude Code, relay-sdk',
+      'Reproduce in the CI imagefailedCodex, from Fix flaky retry test',
+      'Find other real-timer testsdoneOpenCode, from Fix flaky retry test',
     ])
+    expect(rows.map((row) => row.querySelector('svg[role="img"]')?.getAttribute('data-agent'))).toEqual(['claude', 'claude', 'codex', 'opencode'])
     expect(screen.getByRole('region', { name: 'Active' }).textContent).toContain('Active4')
   })
 
