@@ -27,6 +27,7 @@ const execFileAsync = promisify(execFile)
 const TPM_ERROR =
   'rate limit exceeded: Request too large for gpt-6.1-sol in organization org-PLACEHOLDER on tokens per min (TPM): Limit 10000, Requested 18451. The input or output tokens must be reduced in order to run successfully.'
 const SHELL_PROMPT = /^[ \t]*run-shell[ \t]+(.+)$/im
+const STREAM_PROMPT = /^[ \t]*stream-chunks[ \t]+(\d+)[ \t]+(\d+)[ \t]+((?:message|thought|plan)(?:,(?:message|thought|plan))*)[ \t]*\n([\s\S]*)$/
 
 const ForkParams = z.object({ sessionId: z.string().min(1), cwd: z.string().min(1) })
 
@@ -432,7 +433,29 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     return 'end_turn'
   }
 
+  async function streamFlow(client: AgentContext, sessionId: string, size: number, pauseMs: number, kinds: readonly string[], body: string, signal: AbortSignal): Promise<StopReason> {
+    for (const kind of kinds) {
+      if (kind === 'plan') {
+        const entries = body.split('\n').filter((line) => line.trim() !== '').map((content) => ({ content, priority: 'medium' as const, status: 'pending' as const }))
+        await emit(client, sessionId, { sessionUpdate: 'plan', entries }, true)
+        continue
+      }
+      const sessionUpdate = kind === 'thought' ? 'agent_thought_chunk' : 'agent_message_chunk'
+      const messageId = `m-${randomUUID()}`
+      for (let at = 0; at < body.length; at += size) {
+        await sleep(pauseMs, signal)
+        if (signal.aborted) return 'cancelled'
+        await emit(client, sessionId, { sessionUpdate, messageId, content: { type: 'text', text: body.slice(at, at + size) } }, true)
+      }
+    }
+    return 'end_turn'
+  }
+
   async function runPrompt(client: AgentContext, sessionId: string, text: string, signal: AbortSignal): Promise<StopReason> {
+    const stream = STREAM_PROMPT.exec(text)
+    if (stream?.[1] !== undefined && stream[2] !== undefined && stream[3] !== undefined && stream[4] !== undefined) {
+      return streamFlow(client, sessionId, Math.max(1, Number(stream[1])), Number(stream[2]), stream[3].split(','), stream[4], signal)
+    }
     const ask = /\bask (now|after-stop) (wait|abandon)\b/.exec(text)
     if (ask) return askFlow(client, sessionId, ask[1] === 'now' ? 'now' : 'after-stop', ask[2] === 'wait', signal)
     const directive = parseToolDirective(text)

@@ -219,6 +219,45 @@ describe('fake agent', () => {
     expect(Date.now() - started).toBeGreaterThanOrEqual(2900)
   })
 
+  it('streams the body of a stream-chunks prompt in chunks of the asked size, as one message', async () => {
+    const h = start()
+    const id = await h.newSession()
+
+    const stop = await h.prompt(id, 'stream-chunks 4 1 message\nabcdefghij')
+
+    expect(stop).toBe('end_turn')
+    const chunks = h.updates.flatMap((u) => (u.sessionUpdate === 'agent_message_chunk' && u.content.type === 'text' ? [{ id: u.messageId, text: u.content.text }] : []))
+    expect(chunks.map((chunk) => chunk.text)).toEqual(['abcd', 'efgh', 'ij'])
+    expect(new Set(chunks.map((chunk) => chunk.id)).size).toBe(1)
+  })
+
+  it('streams the same body as thinking and as a plan before the message when asked for all three', async () => {
+    const h = start()
+    const id = await h.newSession()
+
+    await h.prompt(id, 'stream-chunks 5 1 thought,plan,message\nstep one\nstep two')
+
+    expect(h.updates.map((u) => u.sessionUpdate).filter((kind) => kind !== 'usage_update')).toEqual([
+      ...Array<string>(4).fill('agent_thought_chunk'),
+      'plan',
+      ...Array<string>(4).fill('agent_message_chunk'),
+    ])
+    const plan = h.updates.find((u) => u.sessionUpdate === 'plan')
+    expect(plan?.entries.map((entry) => entry.content)).toEqual(['step one', 'step two'])
+  })
+
+  it('stops a stream-chunks prompt when session/cancel arrives', async () => {
+    const h = start()
+    const id = await h.newSession()
+
+    const pending = h.prompt(id, 'stream-chunks 1 200 message\nabcdefghijklmnopqrstuvwxyz')
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    await h.connection.agent.notify(methods.agent.session.cancel, { sessionId: id })
+
+    expect(await pending).toBe('cancelled')
+    expect(textOf(h.updates, 'agent_message_chunk').length).toBeLessThan(5)
+  })
+
   it('replays history with the original message ids when a new process loads the session', async () => {
     const dir = await stateDir()
     const first = start(dir)
