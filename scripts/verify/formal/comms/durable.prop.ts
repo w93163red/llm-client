@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import fc from 'fast-check'
 import { expect, it } from 'vitest'
@@ -74,6 +74,8 @@ async function crash({ sessions, comms, disposing }: Stack): Promise<void> {
 const eventsPath = (dir: string, id: string) => join(dir, 'sessions', `${id}.events.jsonl`)
 
 async function breakDisk(dir: string, id: string): Promise<void> {
+  // A second break would move the directory of the first one to the aside path, and repairDisk would then restore that directory as the events file.
+  if ((await stat(eventsPath(dir, id)).catch(() => null))?.isDirectory()) return
   await rename(eventsPath(dir, id), `${eventsPath(dir, id)}.aside`).catch(() => undefined)
   await mkdir(eventsPath(dir, id), { recursive: true })
 }
@@ -114,6 +116,14 @@ async function agentReceipts(dir: string): Promise<string[]> {
 const userEvents = (events: readonly TranscriptEvent[]) => events.flatMap((e) => (e.kind === 'user' ? [e] : []))
 
 const REGRESSIONS: Command[][] = [
+  [
+    { op: 'breakDisk', who: 2 },
+    { op: 'breakDisk', who: 2 },
+    { op: 'restart', lostSettles: 0, torn: false, remove: null },
+    { op: 'send', pair: [2, 0] },
+    { op: 'send', pair: [0, 1] },
+    { op: 'reapply', awaitDispose: false },
+  ],
   [
     { op: 'send', pair: [0, 1], slow: true },
     { op: 'reapply', awaitDispose: false },

@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { runBreaks } from '../../../../scripts/verify/breaks.ts'
 import type { Break as BaseBreak, Verdict } from '../../../../scripts/verify/breaks.ts'
 
-type Guard = { readonly test: string; readonly name: string } | { readonly spec: 'CommsDelivery' | 'CommsDelegation' | 'CommsStartup'; readonly rule: string }
+type Guard = { readonly test: string; readonly name: string } | { readonly property: 'durable' } | { readonly spec: 'CommsDelivery' | 'CommsDelegation' | 'CommsStartup'; readonly rule: string }
 
 interface Break extends BaseBreak {
   readonly guard: Guard
@@ -21,6 +21,13 @@ const RUNTIME_TEST = 'plugins/acp-runtime/test/sessions.test.ts'
 const COMMS_TEST = 'plugins/agent-comms/test/durable.test.ts'
 
 const BREAKS: readonly Break[] = [
+  {
+    name: 'the property harness breaks a disk that is already broken',
+    file: `${MODELS}/durable.prop.ts`,
+    from: "  if ((await stat(eventsPath(dir, id)).catch(() => null))?.isDirectory()) return\n",
+    to: '',
+    guard: { property: 'durable' },
+  },
   {
     name: 'a failed transcript write still prompts',
     file: SESSIONS,
@@ -199,6 +206,17 @@ function vitest(test: string, name: string): Verdict {
   return { red: run.status !== 0 && / {5}× /.test(out), line: firstLine(out, / {5}× /) }
 }
 
+function property(): Verdict {
+  const run = spawnSync('npx', ['vitest', 'run', '--config', join(MODELS, 'vitest.config.ts')], {
+    cwd: repo,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+    env: { ...process.env, MISHU_FORMAL_RUNS: '1' },
+  })
+  const out = `${run.stdout}${run.stderr}`
+  return { red: run.status !== 0 && / {5}× /.test(out), line: firstLine(out, /AssertionError|Error:/) }
+}
+
 function tlc(spec: string, rule: string): Verdict {
   const dir = join(repo, '.scratch/formal-comms/breaks')
   mkdirSync(dir, { recursive: true })
@@ -211,7 +229,7 @@ function tlc(spec: string, rule: string): Verdict {
   return { red: /is violated|Temporal properties were violated/.test(out), line: firstLine(out, /is violated|Temporal properties were violated/) }
 }
 
-const key = (b: Break) => ('test' in b.guard ? b.guard.name : `${b.guard.spec} ${b.guard.rule}`)
-const test = (b: Break) => ('test' in b.guard ? vitest(b.guard.test, b.guard.name) : tlc(b.guard.spec, b.guard.rule))
+const key = (b: Break) => ('test' in b.guard ? b.guard.name : 'property' in b.guard ? `${b.guard.property}.prop` : `${b.guard.spec} ${b.guard.rule}`)
+const test = (b: Break) => ('test' in b.guard ? vitest(b.guard.test, b.guard.name) : 'property' in b.guard ? property() : tlc(b.guard.spec, b.guard.rule))
 
 process.exitCode = await runBreaks({ repo, breaks: BREAKS, filter: process.argv.slice(2), key, test })
