@@ -195,15 +195,15 @@ describe('auto build', () => {
   it('waits for a quiet moment: a second edit before the pause ends moves the build back', async () => {
     const paper = await copyPaper('clean', dir)
     const { env, calls } = await failingLatexmk()
-    const writing = await open(paper, env, { debounceMs: 400, auto: true })
+    const writing = await open(paper, env, { debounceMs: 600, auto: true })
     await writing.state('s1')
 
     await new Promise((resolve) => setTimeout(resolve, 900))
     const before = await readFile(calls, 'utf8').catch(() => '')
     await appendFile(join(paper, 'main.tex'), '% first\n')
-    await new Promise((resolve) => setTimeout(resolve, 250))
+    await new Promise((resolve) => setTimeout(resolve, 400))
     await appendFile(join(paper, 'main.tex'), '% second\n')
-    await new Promise((resolve) => setTimeout(resolve, 300))
+    await new Promise((resolve) => setTimeout(resolve, 450))
     expect(await readFile(calls, 'utf8').catch(() => '')).toBe(before)
     await waitFor(async () => ((await readFile(calls, 'utf8').catch(() => '')) !== before ? true : undefined), 'the build after the quiet moment')
 
