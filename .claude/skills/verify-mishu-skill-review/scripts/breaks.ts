@@ -76,7 +76,7 @@ const BREAKS: readonly Break[] = [
   { name: 'the server resets without the confirm', file: 'apps/server/src/server.ts', from: '    await readJson(req, ResetSourceRequest)\n', to: '', test: 'apps/server/test/skill-sources.test.ts' },
   { name: 'the frame carries no sources', file: 'apps/server/src/skill-review-topic.ts', from: ', sources: await service.sources() }', to: ' }', test: 'apps/server/test/skill-sources.test.ts' },
   { name: 'the Claude adapter keeps CLAUDE_SKILL_REVIEW', file: 'plugins/acp-runtime/src/agents.ts', from: ", 'CLAUDE_SKILL_REVIEW']", to: ']', test: 'plugins/acp-runtime/test/child-env.test.ts' },
-  { name: 'the switch stays usable for a registry skill', file: SKILLS_UI, from: "disabled={skill.ownerFrom === 'user-registry'}", to: 'disabled={false}', test: 'apps/web/test/settings.test.tsx' },
+  { name: 'the switch stays usable for a registry skill', file: SKILLS_UI, from: "disabled={skill.ownerFrom !== 'mishu'}", to: 'disabled={false}', test: 'apps/web/test/settings.test.tsx' },
   { name: 'Stop using does nothing', file: SKILLS_UI, from: 'api.skillReview.release(name).catch', to: 'Promise.resolve().catch', test: 'apps/web/test/settings.test.tsx' },
   { name: 'Adopt drops the name', file: ADOPT_UI, from: "api.skillReview.adopt(path.trim(), name.trim() === '' ? undefined : name.trim())", to: 'api.skillReview.adopt(path.trim(), undefined)', test: 'apps/web/test/settings.test.tsx' },
   { name: 'Restore asks for no confirmation', file: ADOPT_UI, from: "onClick={() => { setRestored(false); setAsking(true) }}", to: 'onClick={restore}', test: 'apps/web/test/settings.test.tsx' },

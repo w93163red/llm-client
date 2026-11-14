@@ -231,7 +231,7 @@ describe('syncing', () => {
 
     const row = await r.sources.sync('upstream')
 
-    expect(row).toMatchObject({ status: 'diverged', ahead: 1, behind: 1, commit: local })
+    expect(row).toMatchObject({ status: 'diverged', ahead: 1, behind: 1, commit: local, error: null })
     expect(await readFile(join(r.library, 'beta', 'SKILL.md'), 'utf8')).toBe(skillFile('beta', 'Beta v1.'))
   })
 

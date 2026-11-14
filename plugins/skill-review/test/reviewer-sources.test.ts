@@ -1,6 +1,9 @@
-import { lstat, readFile, readdir } from 'node:fs/promises'
+import { chmod, lstat, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AgentsService } from '@mishu/acp-runtime'
+import { Git } from '../src/git.ts'
+import { Reviewer } from '../src/reviewer.ts'
 import { git, makeUpstream, skillFile } from './git-fixture.ts'
 import type { Upstream } from './git-fixture.ts'
 import { removeDir, startRig, waitFor, writeText } from './helpers.ts'
@@ -141,17 +144,26 @@ describe('a review of a source skill', () => {
     expect(await r.review.snapshots()).toEqual([])
   })
 
-  it('refuses a fork review its write into a source skill, so the clone never even holds the edit', async () => {
+  it('has the permission check of a fork review refuse a write into a source skill and allow one into another skill', async () => {
     const { r, upstream, clone } = await rig({ fork: true })
     await r.review.update({ style: 'fork' })
     await r.review.addSource({ url: upstream.bare, name: 'upstream' })
+    const sideTurn = r.sessions.sideTurn.bind(r.sessions)
+    let decide: ((request: { toolKind: string | undefined; title: string; rawInput: unknown }) => string) | undefined
+    vi.spyOn(r.sessions, 'sideTurn').mockImplementation((id, options) => {
+      decide = options.decide
+      return sideTurn(id, options)
+    })
     await r.plan([{ path: join(r.library, 'scholar-peer', 'SKILL.md'), content: 'the agent rewrote this\n' }])
 
     await review(r, await newSession(r))
 
-    expect(await readFile(join(clone, 'skills', 'scholar-peer', 'SKILL.md'), 'utf8')).toBe(skillFile('scholar-peer', 'Peer v1.'))
+    const write = (path: string) => decide?.({ toolKind: 'edit', title: `Write ${path}`, rawInput: { file_path: path } })
+    expect(write(join(r.library, 'scholar-peer', 'SKILL.md'))).toBe('reject_once')
+    expect(write(join(clone, 'skills', 'scholar-peer', 'SKILL.md'))).toBe('reject_once')
+    expect(write(join(r.library, 'my-own-skill', 'SKILL.md'))).toBe('allow_once')
+    expect(decide?.({ toolKind: 'read', title: 'Read it', rawInput: { file_path: join(r.library, 'scholar-peer', 'SKILL.md') } })).toBe('allow_once')
     expect(await git(clone, 'status', '--porcelain')).toBe('')
-    expect(r.review.log()[0]?.outcome.kind).not.toBe('patched')
   })
 
   it('waits for a running review before it applies a pull, so the review is not blamed for the upstream change', async () => {
@@ -190,6 +202,47 @@ describe('a review of a source skill', () => {
   })
 })
 
+describe('a pull and a review take turns', () => {
+  it('holds a due review while a pull is applied, and runs it right after', async () => {
+    const { r, upstream, clone } = await rig()
+    await r.review.update({ enabled: false })
+    const log = join(r.dir, 'git-calls.log')
+    const wrapper = join(r.dir, 'slow-merge.sh')
+    await writeFile(wrapper, `#!/bin/sh\nif [ "$1" = merge ]; then echo started >> '${log}'; sleep 1; fi\nexec git "$@"\n`)
+    await chmod(wrapper, 0o755)
+    const agents = r.host.service(AgentsService)
+    if (!agents) throw new Error('no agents service')
+    const reviewer = new Reviewer({
+      sessions: r.sessions,
+      agents,
+      dir: join(r.dir, 'own-reviewer'),
+      snapshotsDir: join(r.dir, 'own-snapshots'),
+      sourcesDir: join(r.dir, 'own-sources'),
+      git: new Git({ binary: wrapper, env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' } }),
+      settings: { ...r.review.settings(), enabled: true, threshold: 2, sourceSyncHours: 0, library: join(r.dir, 'own-library'), publishTo: [] },
+      idleFallbackMs: 60_000,
+    })
+    await reviewer.start()
+    await reviewer.addSource({ url: upstream.bare, name: 'upstream' })
+    await upstream.commit({ 'skills/scholar-peer/SKILL.md': skillFile('scholar-peer', 'Peer v2.') })
+    const pulling = reviewer.syncSource('upstream')
+    await vi.waitFor(async () => {
+      expect(await readFile(log, 'utf8')).toBe('started\n')
+    })
+
+    await (await r.sessions.prompt(await newSession(r), 'tools 3')).done
+    await new Promise((resolve) => setTimeout(resolve, 300))
+
+    expect(reviewer.state().running).toBeNull()
+    expect(reviewer.log()).toEqual([])
+    await pulling
+    await waitFor(() => reviewer.log().length === 1, 'the review after the pull')
+    expect(await readFile(join(r.dir, 'own-sources', 'upstream', 'skills', 'scholar-peer', 'SKILL.md'), 'utf8')).toBe(skillFile('scholar-peer', 'Peer v2.'))
+    expect(clone).toContain('skill-sources')
+    reviewer.close()
+  })
+})
+
 describe('settings of the sources', () => {
   it('keeps the sync interval, six hours by default, and rejects a negative or absurd one', async () => {
     const { r } = await rig()
@@ -201,6 +254,25 @@ describe('settings of the sources', () => {
     expect(r.review.settings().sourceSyncHours).toBe(0)
     await expect(r.review.update({ sourceSyncHours: -1 })).rejects.toMatchObject({ code: 'bad-request' })
     await expect(r.review.update({ sourceSyncHours: 500 })).rejects.toMatchObject({ code: 'bad-request' })
+  })
+
+  it('syncs the sources every N hours once the setting says so', async () => {
+    const { r, upstream, clone } = await rig()
+    await r.review.update({ sourceSyncHours: 0 })
+    await r.review.addSource({ url: upstream.bare, name: 'upstream' })
+    const head = await upstream.commit({ 'skills/scholar-peer/SKILL.md': skillFile('scholar-peer', 'Peer v2.') })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await r.review.update({ sourceSyncHours: 1 })
+      await vi.advanceTimersByTimeAsync(3_600_000)
+    } finally {
+      vi.useRealTimers()
+    }
+
+    await vi.waitFor(async () => {
+      expect(await git(clone, 'rev-parse', 'HEAD')).toBe(head)
+    })
+    await r.review.syncSource('upstream')
   })
 
   it('tells the listener when a source changes', async () => {
