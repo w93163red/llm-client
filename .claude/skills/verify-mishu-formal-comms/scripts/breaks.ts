@@ -22,10 +22,17 @@ const COMMS_TEST = 'plugins/agent-comms/test/durable.test.ts'
 
 const BREAKS: readonly Break[] = [
   {
-    name: 'the property harness breaks a disk that is already broken',
+    name: 'the property harness leaves an existing events file writable',
     file: `${MODELS}/durable.prop.ts`,
-    from: '  if (await isBroken(dir, id)) return\n',
-    to: '',
+    from: '      return chmod(path, READ_ONLY)\n',
+    to: '      return undefined\n',
+    guard: { property: 'durable' },
+  },
+  {
+    name: 'the property harness leaves a missing events file uncreated',
+    file: `${MODELS}/durable.prop.ts`,
+    from: "      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error\n",
+    to: "      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') return undefined\n",
     guard: { property: 'durable' },
   },
   {

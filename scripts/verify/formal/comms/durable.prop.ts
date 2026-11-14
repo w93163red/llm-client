@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { access, chmod, mkdir, open as openFile, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import fc from 'fast-check'
 import { expect, it } from 'vitest'
@@ -73,17 +74,24 @@ async function crash({ sessions, comms, disposing }: Stack): Promise<void> {
 
 const eventsPath = (dir: string, id: string) => join(dir, 'sessions', `${id}.events.jsonl`)
 
-const isBroken = async (dir: string, id: string) => (await stat(eventsPath(dir, id)).catch(() => null))?.isDirectory() === true
+const READ_ONLY = 0o444
+const READ_WRITE = 0o644
 
 async function breakDisk(dir: string, id: string): Promise<void> {
-  if (await isBroken(dir, id)) return
-  await rename(eventsPath(dir, id), `${eventsPath(dir, id)}.aside`).catch(() => undefined)
-  await mkdir(eventsPath(dir, id), { recursive: true })
+  const path = eventsPath(dir, id)
+  await openFile(path, 'wx', READ_ONLY).then(
+    (file) => file.close(),
+    (error: unknown) => {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+      return chmod(path, READ_ONLY)
+    },
+  )
+  await stat(path)
+  await expect(access(path, constants.W_OK), `the events file of ${id} refuses writes`).rejects.toThrow()
 }
 
 async function repairDisk(dir: string, id: string): Promise<void> {
-  await rm(eventsPath(dir, id), { recursive: true, force: true })
-  await rename(`${eventsPath(dir, id)}.aside`, eventsPath(dir, id)).catch(() => undefined)
+  await chmod(eventsPath(dir, id), READ_WRITE)
 }
 
 const WRITE_FAILED = /^the transcript write failed: /
@@ -117,6 +125,13 @@ async function agentReceipts(dir: string): Promise<string[]> {
 const userEvents = (events: readonly TranscriptEvent[]) => events.flatMap((e) => (e.kind === 'user' ? [e] : []))
 
 const REGRESSIONS: Command[][] = [
+  [
+    { op: 'send', pair: [0, 2] },
+    { op: 'send', pair: [0, 1] },
+    { op: 'busy', who: 2 },
+    { op: 'reapply', awaitDispose: true },
+    { op: 'breakDisk', who: 2 },
+  ],
   [
     { op: 'breakDisk', who: 2 },
     { op: 'breakDisk', who: 2 },
