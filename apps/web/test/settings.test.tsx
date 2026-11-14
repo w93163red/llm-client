@@ -149,7 +149,7 @@ describe('Skills page', () => {
     const api = createMockApi()
     open(api)
     const rows = await screen.findAllByTestId('skill-row')
-    expect(rows.map((row) => row.getAttribute('data-skill'))).toEqual(['rebuild-app-from-spec-document', 'vitest-fake-timers', 'dotfiles', 'release-checklist'])
+    expect(rows.map((row) => row.getAttribute('data-skill'))).toEqual(['rebuild-app-from-spec-document', 'vitest-fake-timers', 'dotfiles', 'release-checklist', 'paper-writing'])
     expect(within(rows[0] as HTMLElement).getByText('Agent')).toBeTruthy()
     expect(within(rows[0] as HTMLElement).queryByRole('switch')).toBeNull()
     const mine = within(rows[3] as HTMLElement)
@@ -195,11 +195,11 @@ describe('Skills page', () => {
       return base.skillReview.watch(handlers)
     }
     open({ ...base, skillReview: { ...base.skillReview, watch } })
-    expect(await screen.findAllByTestId('skill-row')).toHaveLength(4)
+    expect(await screen.findAllByTestId('skill-row')).toHaveLength(5)
     expect(screen.queryByRole('status')).toBeNull()
     act(() => { problem?.('offline') })
     expect(screen.getByText('Could not refresh. Showing what was loaded last.')).toBeTruthy()
-    expect(screen.getAllByTestId('skill-row')).toHaveLength(4)
+    expect(screen.getAllByTestId('skill-row')).toHaveLength(5)
     act(() => { state?.({ ...fixtureFrame, skills: fixtureFrame.skills.slice(0, 1) }) })
     expect(screen.queryByText('Could not refresh. Showing what was loaded last.')).toBeNull()
     expect(screen.getAllByTestId('skill-row')).toHaveLength(1)
@@ -213,10 +213,10 @@ describe('Skills page', () => {
       return base.skillReview.watch(handlers)
     }
     open({ ...base, skillReview: { ...base.skillReview, watch } })
-    expect(await screen.findAllByTestId('skill-row')).toHaveLength(4)
-    const extra = { name: 'from-disk', owner: 'user' as const, autoUpdate: false, lastChange: null, blockedIn: [], unreadableIn: [] }
+    expect(await screen.findAllByTestId('skill-row')).toHaveLength(5)
+    const extra = { name: 'from-disk', owner: 'user' as const, autoUpdate: false, lastChange: null, blockedIn: [], unreadableIn: [], adoptedFrom: null, ownerFrom: 'mishu' as const }
     const review = { id: 'r-9', at: new Date().toISOString(), session: 's-new', agent: 'claude', title: 'New work', toolCalls: 20, style: 'inline' as const, outcome: { kind: 'saved' as const, skills: ['from-disk'] }, line: 'Skill review: saved from-disk', reply: '' }
-    act(() => { push?.({ settings: { ...fixtureFrame.settings, threshold: 33 }, log: [...fixtureFrame.log, review], skills: [...fixtureFrame.skills, extra] }) })
+    act(() => { push?.({ settings: { ...fixtureFrame.settings, threshold: 33 }, log: [...fixtureFrame.log, review], skills: [...fixtureFrame.skills, extra], snapshots: fixtureFrame.snapshots }) })
     expect(screen.getAllByTestId('skill-row').map((row) => row.getAttribute('data-skill'))).toContain('from-disk')
     expect(screen.getAllByTestId('review-line').map((line) => line.textContent)[0]).toBe('saved from-disk')
     expect(screen.getByLabelText<HTMLInputElement>('Tool calls before a review').value).toBe('33')
@@ -235,7 +235,7 @@ describe('Skills page', () => {
   it('marks the skill named by the route', async () => {
     open(createMockApi(), { page: 'skills', skill: 'dotfiles' })
     const rows = await screen.findAllByTestId('skill-row')
-    expect(rows.map((row) => row.getAttribute('data-focused'))).toEqual(['false', 'false', 'true', 'false'])
+    expect(rows.map((row) => row.getAttribute('data-focused'))).toEqual(['false', 'false', 'true', 'false', 'false'])
   })
 
   it('shows the newest reviews first, each skill linking to its row, and a link to the session', async () => {
@@ -266,6 +266,109 @@ describe('Skills page', () => {
     fireEvent.click(await screen.findByRole('switch', { name: 'Skip non-interactive sessions' }))
     expect((await screen.findByRole('alert')).textContent).toBe('threshold must be at most 10000')
     await waitFor(() => { expect(screen.getByRole<HTMLInputElement>('switch', { name: 'Skip non-interactive sessions' }).checked).toBe(true) })
+  })
+})
+
+describe('Skills page, adopted skills and copies', () => {
+  it('shows an adopted skill with its real path and says its owner comes from your registry, with the switch locked', async () => {
+    open(createMockApi())
+    const rows = await screen.findAllByTestId('skill-row')
+    const paper = within(rows.find((row) => row.getAttribute('data-skill') === 'paper-writing') as HTMLElement)
+    expect(paper.getByTestId('skill-adopted').textContent).toContain('Adopted from /Users/demo/.zcode/skills/paper-writing')
+    expect(paper.getByTestId('skill-registry').textContent).toBe('Set in your registry')
+    expect(paper.getByRole<HTMLInputElement>('switch', { name: 'Auto-update paper-writing' }).disabled).toBe(true)
+    expect(paper.getByRole<HTMLInputElement>('switch', { name: 'Auto-update paper-writing' }).checked).toBe(true)
+    const own = within(rows.find((row) => row.getAttribute('data-skill') === 'release-checklist') as HTMLElement)
+    expect(own.queryByTestId('skill-adopted')).toBeNull()
+    expect(own.getByRole<HTMLInputElement>('switch', { name: 'Auto-update release-checklist' }).disabled).toBe(false)
+  })
+
+  it('adopts a folder by path and shows it in the table with the path it came from', async () => {
+    const api = createMockApi()
+    open(api)
+    fireEvent.change(await screen.findByLabelText('Skill folder path'), { target: { value: '/Users/demo/.zcode/skills/research-paper-writing' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Adopt' }))
+    expect((await screen.findByRole('status')).textContent).toBe('Adopted research-paper-writing.')
+    const row = (await screen.findAllByTestId('skill-row')).find((r) => r.getAttribute('data-skill') === 'research-paper-writing')
+    expect(within(row as HTMLElement).getByTestId('skill-adopted').textContent).toContain('/Users/demo/.zcode/skills/research-paper-writing')
+    expect(screen.getByLabelText<HTMLInputElement>('Skill folder path').value).toBe('')
+  })
+
+  it('sends the chosen name, keeps Adopt off while the path is empty, and shows the refusal', async () => {
+    const api = createMockApi()
+    const adopt = vi.fn<Api['skillReview']['adopt']>(() => Promise.reject(new Error('/x has no SKILL.md, so it is not a skill folder')))
+    open({ ...api, skillReview: { ...api.skillReview, adopt } })
+    expect((await screen.findByRole<HTMLButtonElement>('button', { name: 'Adopt' })).disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText('Skill folder path'), { target: { value: ' /x ' } })
+    fireEvent.change(screen.getByLabelText('Skill name (optional)'), { target: { value: 'prose' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Adopt' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('/x has no SKILL.md, so it is not a skill folder')
+    expect(adopt).toHaveBeenCalledWith('/x', 'prose')
+  })
+
+  it('stops using an adopted skill', async () => {
+    const api = createMockApi()
+    open(api)
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop using paper-writing' }))
+    await waitFor(async () => { expect((await frameOf(api)).skills.map((skill) => skill.name)).not.toContain('paper-writing') })
+  })
+
+  it('lists the copies, asks before restoring, and says what happened', async () => {
+    const api = createMockApi()
+    open(api)
+    const list = within(await screen.findByTestId('snapshots'))
+    const row = within(list.getByTestId('snapshot-row'))
+    expect(row.getByText('before a review, 34 files')).toBeTruthy()
+    expect(row.getByRole('link', { name: 'Open session' }).getAttribute('href')).toBe('#/sessions/s-abstract')
+    fireEvent.click(row.getByRole('button', { name: 'Restore paper-writing from 20261113T100000000Z' }))
+    fireEvent.click(row.getByRole('button', { name: 'Cancel' }))
+    expect(row.queryByRole('button', { name: 'Restore now' })).toBeNull()
+    fireEvent.click(row.getByRole('button', { name: 'Restore paper-writing from 20261113T100000000Z' }))
+    fireEvent.click(row.getByRole('button', { name: 'Restore now' }))
+    expect((await within(list.getAllByTestId('snapshot-row').at(-1) as HTMLElement).findByRole('status')).textContent).toContain('Restored.')
+    await waitFor(async () => { expect((await frameOf(api)).snapshots.map((snapshot) => snapshot.reason)).toEqual(['before-restore', 'review']) })
+  })
+
+  it('shows the refusal of a restore and keeps the copy', async () => {
+    const api = createMockApi()
+    open({ ...api, skillReview: { ...api.skillReview, restore: () => Promise.reject(new Error('A review is running. Restore after it ends.')) } })
+    const row = within(await screen.findByTestId('snapshot-row'))
+    fireEvent.click(row.getByRole('button', { name: /^Restore paper-writing/ }))
+    fireEvent.click(row.getByRole('button', { name: 'Restore now' }))
+    expect((await row.findByRole('alert')).textContent).toBe('A review is running. Restore after it ends.')
+  })
+
+  it('says there are no copies yet', async () => {
+    const base = createMockApi()
+    const watch: Api['skillReview']['watch'] = (handlers) => base.skillReview.watch({ ...handlers, onState: (frame) => { handlers.onState(frame && { ...frame, snapshots: [] }) } })
+    open({ ...base, skillReview: { ...base.skillReview, watch } })
+    expect(await screen.findByText('No copies yet.')).toBeTruthy()
+  })
+
+  it('saves the registry path and the writing skill, and an empty field turns each off', async () => {
+    const api = createMockApi()
+    open(api)
+    const registry = await screen.findByLabelText('Ownership registry path')
+    expect((registry as HTMLInputElement).value).toBe('/Users/demo/.claude/state/skill-provenance.json')
+    fireEvent.change(registry, { target: { value: '/Users/demo/other.json' } })
+    fireEvent.blur(registry)
+    await waitFor(async () => { expect((await frameOf(api)).settings.userRegistry).toBe('/Users/demo/other.json') })
+    const writing = screen.getByLabelText('Writing skill name')
+    fireEvent.change(writing, { target: { value: '' } })
+    fireEvent.blur(writing)
+    await waitFor(async () => { expect((await frameOf(api)).settings.writingSkill).toBeNull() })
+  })
+
+  it('does not save a registry path that is not absolute', async () => {
+    const api = createMockApi()
+    const update = vi.spyOn(api.skillReview, 'updateSettings')
+    open(api)
+    const registry = await screen.findByLabelText('Ownership registry path')
+    fireEvent.change(registry, { target: { value: 'relative.json' } })
+    expect(registry.getAttribute('aria-invalid')).toBe('true')
+    fireEvent.blur(registry)
+    expect(update).not.toHaveBeenCalled()
+    expect((registry as HTMLInputElement).value).toBe('/Users/demo/.claude/state/skill-provenance.json')
   })
 })
 

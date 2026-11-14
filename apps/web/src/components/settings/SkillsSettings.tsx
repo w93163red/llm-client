@@ -8,7 +8,8 @@ import { cx } from '../../lib/cx.ts'
 import { useApi } from '../../state/api-context.tsx'
 import { SkillLink } from '../../state/skills-page.tsx'
 import { AgentTile } from '../AgentTile.tsx'
-import { NumberField, Row, Segmented, Switch } from './Controls.tsx'
+import { AdoptBlock, SnapshotList } from './AdoptedSkills.tsx'
+import { NumberField, Row, Segmented, Switch, TextField } from './Controls.tsx'
 import type { SectionProps } from './sections.ts'
 import styles from './Settings.module.css'
 import { useSkillReviewSettings } from './useSkillReviewSettings.ts'
@@ -168,7 +169,7 @@ function ReviewList({ entries, now }: { entries: readonly ReviewLogEntry[]; now:
   )
 }
 
-function SkillTable({ skills, focus, toggle, now }: { skills: readonly SkillRow[]; focus: string | null; toggle: (name: string, next: boolean) => void; now: number }) {
+function SkillTable({ skills, focus, toggle, release, now }: { skills: readonly SkillRow[]; focus: string | null; toggle: (name: string, next: boolean) => void; release: (name: string) => void; now: number }) {
   const focused = useRef<HTMLDivElement>(null)
   const count = skills.length
   useEffect(() => {
@@ -180,7 +181,7 @@ function SkillTable({ skills, focus, toggle, now }: { skills: readonly SkillRow[
         <span className={styles['blkTitle']}>Who owns each skill</span>
       </div>
       <div className={cx(styles['lead'], styles['d'])} style={{ marginTop: 8 }}>
-        Reviews patch agent-owned skills freely. Yours stay read-only unless you turn on auto-update. A skill that is not listed counts as yours.
+        Reviews patch agent-owned skills freely. Yours stay read-only unless you turn on auto-update. A skill that is not listed counts as yours. A skill your own registry lists keeps the owner and auto-update set there.
       </div>
       {count === 0 ? (
         <div className={styles['empty']}>No skills in the library yet.</div>
@@ -196,6 +197,12 @@ function SkillTable({ skills, focus, toggle, now }: { skills: readonly SkillRow[
             <div key={skill.name} role="row" className={styles['rowGroup']} data-testid="skill-row" data-skill={skill.name} data-focused={skill.name === focus}>
               <div role="cell" ref={skill.name === focus ? focused : undefined} className={styles['td']}>
                 <span className={styles['mono']}>{skill.name}</span>
+                {skill.adoptedFrom !== null && (
+                  <div className={cx(styles['when'], styles['path'])} data-testid="skill-adopted">
+                    Adopted from {skill.adoptedFrom}
+                    <button type="button" className={cx(styles['link'], styles['headLink'])} aria-label={`Stop using ${skill.name}`} onClick={() => { release(skill.name) }}>Stop using</button>
+                  </div>
+                )}
                 {skill.blockedIn.map((folder) => (
                   <div key={folder} className={cx(styles['when'], styles['path'])} data-testid="skill-blocked">Not loaded from {folder}: a skill of yours has this name.</div>
                 ))}
@@ -205,12 +212,13 @@ function SkillTable({ skills, focus, toggle, now }: { skills: readonly SkillRow[
               </div>
               <div role="cell" className={styles['td']}>
                 <span className={cx(styles['tag'], skill.owner === 'agent' ? styles['tagNeutral'] : styles['tagOutline'])}>{skill.owner === 'agent' ? 'Agent' : 'You'}</span>
+                {skill.ownerFrom === 'user-registry' && <span className={styles['when']} data-testid="skill-registry">Set in your registry</span>}
               </div>
               <div role="cell" className={styles['td']}>
                 {skill.owner === 'agent' ? (
                   <span className={styles['muted']}>Always</span>
                 ) : (
-                  <Switch checked={skill.autoUpdate} label={`Auto-update ${skill.name}`} onChange={(next) => { toggle(skill.name, next) }} />
+                  <Switch checked={skill.autoUpdate} label={`Auto-update ${skill.name}`} disabled={skill.ownerFrom === 'user-registry'} onChange={(next) => { toggle(skill.name, next) }} />
                 )}
               </div>
               <div role="cell" className={styles['td']}>
@@ -246,6 +254,9 @@ export function SkillsSettings({ entry, focusSkill }: SectionProps) {
 
   const toggle = (name: string, autoUpdate: boolean) => {
     api.skillReview.setAutoUpdate(name, autoUpdate).catch((failure: unknown) => { console.error('could not change auto-update', failure) })
+  }
+  const release = (name: string) => {
+    api.skillReview.release(name).catch((failure: unknown) => { console.error('could not stop using the skill', failure) })
   }
 
   return (
@@ -292,6 +303,12 @@ export function SkillsSettings({ entry, focusSkill }: SectionProps) {
                 <span className={styles['unit']}>characters</span>
               </div>
             </Row>
+            <Row stack title="Your ownership registry" hint="A JSON file of skill owners. A skill listed there keeps the owner and auto-update you set in it, and wins over the switch below. It is read again at every review and never written. Leave it empty to use only the switches here.">
+              <TextField value={settings.userRegistry} label="Ownership registry path" placeholder="/Users/you/.claude/state/skill-provenance.json" absolute onCommit={(userRegistry) => { update({ userRegistry }) }} />
+            </Row>
+            <Row stack title="Skill for writing papers" hint="When a session edits .tex or .bib files, or uses this skill, the review saves a correction of your prose as an edit to it. Leave it empty to turn that off.">
+              <TextField value={settings.writingSkill} label="Writing skill name" placeholder="paper-writing" onCommit={(writingSkill) => { update({ writingSkill }) }} />
+            </Row>
             <Row stack title="Skill library" hint="Reviews write only to this folder.">
               <div className={styles['path']} data-testid="library-path">{settings.library}</div>
             </Row>
@@ -311,7 +328,9 @@ export function SkillsSettings({ entry, focusSkill }: SectionProps) {
 
       {streamProblem !== null && <div className={styles['quiet']} role="status">Could not refresh. Showing what was loaded last.</div>}
       <ReviewList entries={frame?.log ?? []} now={now} />
-      <SkillTable skills={frame?.skills ?? []} focus={focusSkill} toggle={toggle} now={now} />
+      <SkillTable skills={frame?.skills ?? []} focus={focusSkill} toggle={toggle} release={release} now={now} />
+      {frame !== null && frame !== undefined && <AdoptBlock api={api} />}
+      {frame !== null && frame !== undefined && <SnapshotList snapshots={frame.snapshots} now={now} api={api} />}
     </section>
   )
 }

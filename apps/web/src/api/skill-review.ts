@@ -17,6 +17,8 @@ export const ReviewSettings = z.object({
   refsLimit: z.number().int(),
   library: z.string(),
   publishTo: z.array(z.string()),
+  userRegistry: z.string().nullable(),
+  writingSkill: z.string().nullable(),
   prompt: z.string(),
 })
 export type ReviewSettings = z.infer<typeof ReviewSettings>
@@ -46,19 +48,35 @@ export const SkillRow = z.object({
   lastChange: z.object({ at: z.string(), summary: z.string(), session: z.string().optional() }).nullable(),
   blockedIn: z.array(z.string()),
   unreadableIn: z.array(z.string()),
+  adoptedFrom: z.string().nullable(),
+  ownerFrom: z.enum(['mishu', 'user-registry']),
 })
 export type SkillRow = z.infer<typeof SkillRow>
 
-export const SkillReviewFrame = z.object({ settings: ReviewSettings, log: z.array(ReviewLogEntry), skills: z.array(SkillRow) }).nullable()
+export const SkillSnapshot = z.object({
+  skill: z.string(),
+  id: z.string(),
+  at: z.string(),
+  session: z.string().nullable(),
+  reason: z.enum(['review', 'before-restore']),
+  files: z.number().int(),
+})
+export type SkillSnapshot = z.infer<typeof SkillSnapshot>
+
+export const SkillReviewFrame = z.object({ settings: ReviewSettings, log: z.array(ReviewLogEntry), skills: z.array(SkillRow), snapshots: z.array(SkillSnapshot) }).nullable()
 export type SkillReviewFrame = z.infer<typeof SkillReviewFrame>
 
 const SettingsResponse = z.object({ settings: ReviewSettings })
 const SkillResponse = z.object({ skill: SkillRow })
+const RestoreResponse = z.object({ restored: SkillSnapshot, backup: SkillSnapshot })
 
 export interface SkillReviewApi {
   watch(handlers: TopicHandlers<SkillReviewFrame>): () => void
   updateSettings(patch: ReviewSettingsPatch): Promise<ReviewSettings>
   setAutoUpdate(name: string, autoUpdate: boolean): Promise<SkillRow>
+  adopt(path: string, name?: string): Promise<SkillRow>
+  release(name: string): Promise<void>
+  restore(skill: string, id: string): Promise<{ restored: SkillSnapshot; backup: SkillSnapshot }>
 }
 
 const BASE = '/api/skill-review'
@@ -69,5 +87,10 @@ export function createHttpSkillReviewApi(send: Transport, events: AppEvents): Sk
     updateSettings: async (patch) => SettingsResponse.parse(await send(`${BASE}/settings`, 'POST', patch)).settings,
     setAutoUpdate: async (name, autoUpdate) =>
       SkillResponse.parse(await send(`${BASE}/skills/${encodeURIComponent(name)}`, 'POST', { autoUpdate })).skill,
+    adopt: async (path, name) => SkillResponse.parse(await send(`${BASE}/adopt`, 'POST', name === undefined ? { path } : { path, name })).skill,
+    release: async (name) => {
+      await send(`${BASE}/adopted/${encodeURIComponent(name)}`, 'DELETE')
+    },
+    restore: async (skill, id) => RestoreResponse.parse(await send(`${BASE}/snapshots/restore`, 'POST', { skill, id })),
   }
 }
