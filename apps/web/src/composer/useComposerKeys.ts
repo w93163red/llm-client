@@ -14,8 +14,7 @@ export interface ComposerKeys {
   }
 }
 
-// keyCode 229 is the one signal WebKit gives for a key an input method consumed. The DOM types call it deprecated, the engines still ship it.
-function legacyKeyCode(event: KeyboardEvent['nativeEvent']): number {
+function deprecatedKeyCode(event: KeyboardEvent['nativeEvent']): number {
   const code: unknown = Reflect.get(event, 'keyCode')
   return typeof code === 'number' ? code : 0
 }
@@ -30,7 +29,7 @@ export function useComposerKeys(onSend: () => void): ComposerKeys {
         const { nativeEvent } = event
         const action = decideKey({
           key: nativeEvent.key,
-          keyCode: legacyKeyCode(nativeEvent),
+          keyCode: deprecatedKeyCode(nativeEvent),
           shiftKey: nativeEvent.shiftKey,
           ctrlKey: nativeEvent.ctrlKey,
           metaKey: nativeEvent.metaKey,

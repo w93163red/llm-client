@@ -32,7 +32,7 @@ const BREAKS: readonly Break[] = [
   { name: 'the composer ignores compositionend', file: HOOK, from: 'tracker.end(event.nativeEvent.timeStamp)', to: 'undefined' },
   { name: 'the composer ignores compositionstart', file: HOOK, from: 'onCompositionStart: () => { tracker.start() }', to: 'onCompositionStart: () => undefined' },
   { name: 'the composer keeps a composition across a blur', file: HOOK, from: 'onBlur: () => { tracker.reset() }', to: 'onBlur: () => undefined' },
-  { name: 'keyCode is not read from the event', file: HOOK, from: 'keyCode: legacyKeyCode(nativeEvent),', to: 'keyCode: 0,' },
+  { name: 'keyCode is not read from the event', file: HOOK, from: 'keyCode: deprecatedKeyCode(nativeEvent),', to: 'keyCode: 0,' },
   { name: 'a stored ⌘Enter choice is forgotten', file: STORE, from: 'window.localStorage.setItem(KEY, mode)', to: 'undefined' },
   { name: 'the default is ⌘Enter', file: STORE, from: "export const DEFAULT_SEND_KEY: SendKeyMode = 'enter'", to: "export const DEFAULT_SEND_KEY: SendKeyMode = 'modifier'" },
   { name: 'a garbage stored value is accepted', file: STORE, from: "return value === 'enter' || value === 'modifier'", to: "return typeof value === 'string'" },
