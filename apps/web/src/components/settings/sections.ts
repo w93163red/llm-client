@@ -1,8 +1,9 @@
-import { BookOpen, PenLine, Plug } from 'lucide-react'
+import { BookOpen, PenLine, Plug, SlidersHorizontal } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { ComponentType } from 'react'
 import type { SlotEntryView } from '@mishu/protocol'
 import { z } from 'zod'
+import { GeneralSettings } from './GeneralSettings.tsx'
 import { SkillsSettings } from './SkillsSettings.tsx'
 import { WritingSettings } from './WritingSettings.tsx'
 
@@ -17,6 +18,14 @@ export interface SettingsPage {
   readonly icon: LucideIcon
   readonly entry: SlotEntryView
   readonly Section: ComponentType<SectionProps>
+}
+
+export const GENERAL_PAGE: SettingsPage = {
+  id: 'general',
+  label: 'General',
+  icon: SlidersHorizontal,
+  entry: { plugin: 'mishu', id: 'general', order: -1, payload: {} },
+  Section: GeneralSettings,
 }
 
 const SKILLS_SECTION = 'skill-review/self-improvement'
@@ -38,11 +47,12 @@ export function skillsPageId(entries: readonly SlotEntryView[]): string | null {
 }
 
 export function settingsPages(entries: readonly SlotEntryView[]): SettingsPage[] {
-  return entries.flatMap((entry) => {
+  const fromPlugins = entries.flatMap((entry) => {
     const Section = SECTIONS[`${entry.plugin}/${entry.id}`]
     const parsed = PageField.safeParse(entry.payload)
     if (Section === undefined || !parsed.success) return []
     const { id, label, icon } = parsed.data.page
     return [{ id, label, icon: ICONS[icon ?? ''] ?? Plug, entry, Section }]
   }).sort((a, b) => a.entry.order - b.entry.order)
+  return [GENERAL_PAGE, ...fromPlugins]
 }

@@ -56,7 +56,7 @@ describe('settings pages', () => {
       { plugin: 'skill-review', id: 'other', order: 2, payload: { page: { id: 'y', label: 'Y' } } },
       { plugin: 'agent-comms', id: 'bridge', order: 3, payload: {} },
     ]
-    expect(settingsPages(entries).map((page) => [page.id, page.label])).toEqual([['skills', 'Skills']])
+    expect(settingsPages(entries).map((page) => [page.id, page.label])).toEqual([['general', 'General'], ['skills', 'Skills']])
   })
 
   it('names the skills page by what the plugin payload says, or null when no plugin offers one', () => {
@@ -71,14 +71,15 @@ describe('settings pages', () => {
     expect((await screen.findAllByRole('link', { name: 'rebuild-app-from-spec-document' })).map((link) => link.getAttribute('href'))).toContain('#/settings/learning/rebuild-app-from-spec-document')
   })
 
-  it('shows the Skills page in the nav and says so when no plugin adds a page', async () => {
+  it('shows the Skills page in the nav, and only General when no plugin adds a page', async () => {
     const { unmount } = open(createMockApi())
     const nav = screen.getByRole('navigation', { name: 'Settings pages' })
     expect(within(nav).getByRole('link', { name: 'Skills' }).getAttribute('aria-current')).toBe('page')
     await screen.findByLabelText('Review the skill library during sessions')
     unmount()
     open(createMockApi(), { page: null, skill: null }, [])
-    expect(screen.getByText('No plugin has added settings.')).toBeTruthy()
+    expect(within(screen.getByRole('navigation', { name: 'Settings pages' })).getAllByRole('link').map((link) => link.textContent)).toEqual(['General'])
+    expect(screen.getByTestId('general-settings')).toBeTruthy()
   })
 })
 

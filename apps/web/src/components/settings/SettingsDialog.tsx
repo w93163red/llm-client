@@ -5,7 +5,7 @@ import { cx } from '../../lib/cx.ts'
 import { settingsHash } from '../../state/route.ts'
 import type { SettingsRoute } from '../../state/route.ts'
 import { IconButton } from '../IconButton.tsx'
-import { settingsPages } from './sections.ts'
+import { GENERAL_PAGE, settingsPages } from './sections.ts'
 import styles from './Settings.module.css'
 
 export interface SettingsDialogProps {
@@ -16,7 +16,7 @@ export interface SettingsDialogProps {
 
 export function SettingsDialog({ entries, route, onClose }: SettingsDialogProps) {
   const pages = settingsPages(entries)
-  const current = pages.find((page) => page.id === route.page) ?? pages[0]
+  const current = pages.find((page) => page.id === route.page) ?? GENERAL_PAGE
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
@@ -44,11 +44,7 @@ export function SettingsDialog({ entries, route, onClose }: SettingsDialogProps)
         <div className={styles['col']}>
           <IconButton icon={X} label="Close" className={styles['close']} onClick={onClose} />
           <div className={cx(styles['body'], 'scroll')}>
-            {current === undefined ? (
-              <div className={styles['empty']}>No plugin has added settings.</div>
-            ) : (
-              <current.Section key={current.id} entry={current.entry} focusSkill={current.id === route.page ? route.skill : null} />
-            )}
+            <current.Section key={current.id} entry={current.entry} focusSkill={current.id === route.page ? route.skill : null} />
           </div>
         </div>
       </div>

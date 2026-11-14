@@ -1,9 +1,10 @@
 import { ArrowUp } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { KeyboardEvent } from 'react'
 import type { ConfigChoice, SessionView } from '@mishu/protocol'
 import type { PromptOutcome } from '../attachments/outcome.ts'
 import { useAttachments } from '../attachments/useAttachments.ts'
+import { sendKeyLabel } from '../composer/sendKey.ts'
+import { useComposerKeys } from '../composer/useComposerKeys.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
 import { useWritingUi } from '../state/writing.tsx'
 import { AgentTile } from './AgentTile.tsx'
@@ -78,12 +79,7 @@ export function Composer({ session, usage, running, onSend, onStop, onConfig, ou
     }
   }
 
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault()
-      void send()
-    }
-  }
+  const keys = useComposerKeys(() => { void send() })
 
   return (
     <AttachDropZone attachments={attachments} className={styles['composer']} data-testid="composer">
@@ -95,7 +91,7 @@ export function Composer({ session, usage, running, onSend, onStop, onConfig, ou
         rows={1}
         value={text}
         onChange={(event) => { setText(event.target.value) }}
-        onKeyDown={onKeyDown}
+        {...keys.props}
       />
       {failure !== null && <div className={styles['failure']} role="alert">{failure}</div>}
       <div className={styles['bar']}>
@@ -111,8 +107,9 @@ export function Composer({ session, usage, running, onSend, onStop, onConfig, ou
           type="button"
           className={styles['send']}
           aria-label={stopping ? 'Stop' : 'Send'}
-          title={stopping ? 'Stop' : 'Send'}
+          title={stopping ? 'Stop' : `Send (${sendKeyLabel(keys.mode)})`}
           data-testid={stopping ? 'stop-button' : 'send-button'}
+          data-send-key={keys.mode}
           disabled={!stopping && !canSend}
           onClick={stopping ? onStop : () => void send()}
         >

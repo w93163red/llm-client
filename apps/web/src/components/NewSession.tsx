@@ -1,9 +1,10 @@
 import { ArrowUp, Bot, Check, ChevronDown, ShieldCheck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { KeyboardEvent } from 'react'
 import type { AgentId, AgentInfo, SessionView } from '@mishu/protocol'
 import type { Api } from '../api/client.ts'
 import { useAttachments } from '../attachments/useAttachments.ts'
+import { sendKeyLabel } from '../composer/sendKey.ts'
+import { useComposerKeys } from '../composer/useComposerKeys.ts'
 import { cx } from '../lib/cx.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
 import { agentDetail, canInstall, cwdProblem, installTag, isInstalling, newSessionDefaults, recentFolders } from '../sessions/newSession.ts'
@@ -101,12 +102,7 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
     }
   }
 
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault()
-      void send()
-    }
-  }
+  const keys = useComposerKeys(() => { void send() })
 
   return (
     <div className={styles['stage']} data-testid="new-session">
@@ -133,7 +129,7 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
             rows={2}
             value={text}
             onChange={(event) => { setText(event.target.value) }}
-            onKeyDown={onKeyDown}
+            {...keys.props}
           />
           {(failure ?? loadError) !== null && <div className={styles['failure']} role="alert">{failure ?? loadError}</div>}
           {strandedReason !== null && <div className={styles['failure']} role="alert">{`${strandedReason}. Remove the images to send.`}</div>}
@@ -225,7 +221,7 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
               }
             </SettingsPopover>
             <span className={styles['spacer']} />
-            <button type="button" className={styles['send']} aria-label="Send" title="Send" data-testid="start-button" disabled={!canSend} onClick={() => void send()}>
+            <button type="button" className={styles['send']} aria-label="Send" title={`Send (${sendKeyLabel(keys.mode)})`} data-testid="start-button" data-send-key={keys.mode} disabled={!canSend} onClick={() => void send()}>
               <ArrowUp />
             </button>
           </div>
