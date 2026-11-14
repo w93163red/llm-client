@@ -2193,7 +2193,7 @@ The user writes papers with coding agents in Mishu and asked for PDF and LaTeX p
 |---|---|
 | Server | `plugins/writing` (confine, magic comments, project detection, log parser, latexmk runner, SyncTeX, settings, service) and `apps/server/src/writing.ts` routes. |
 | Web | `PdfPanel`, `PdfViewerHost` (lazy), `LatexPanel`, `SourcePeek`, `MathText`, the Writing settings page, the math scanner, the Composer reference quote. |
-| Tests | 57 tests in `plugins/writing`, 12 route tests including the password gate, 5 web test files. `breaks-latex.ts` applies 36 hand breaks one at a time; 36 of 36 went red after the strengthened tests (a dead comment strip and a redundant backtick check were removed instead of tested). |
+| Tests | 56 tests in `plugins/writing`, 12 route tests including the password gate, 5 web test files, and the Comment Sicko pass found nothing to delete (the branch adds no comments). `breaks-latex.ts` applies 36 hand breaks one at a time; 36 of 36 went red after the strengthened tests (a dead comment strip and a redundant backtick check were removed instead of tested). |
 | Verification | `.claude/skills/verify-mishu-latex` (launch, doctor, drive, cleanup, feature map, six scenarios). |
 | Found by the verify run | Two sessions on one folder wrote the same build files; builds are now queued per folder. The source lines of an error were out of view in the panel; the box now scrolls to the marked line. The disabled Build button looked enabled in dark mode. |
 | Shared code | `packages/protocol` (new file `writing.ts` and its exports), `apps/server` (builtins, one route registration, one dependency), `Api` gets `writing`, `PanelContext` and `SidePanel` get `sessionId`, `Composer` reads one context value, `ToolRow` gets one button, `Transcript` renders the user text through `MathText`, `sections.ts` gets one page, five existing server tests count the new plugin and its slots. |
@@ -2204,5 +2204,5 @@ The user writes papers with coding agents in Mishu and asked for PDF and LaTeX p
 - Forward SyncTeX (source line to PDF position) and a PDF dark mode (inverted pages) are not built.
 - Bibliography messages of bibtex and biber (`.blg`) are not parsed; a failed run shows latexmk's own lines.
 - A session that opened the LaTeX tab once keeps watching its folder until it is deleted.
-- Indented code blocks inside a list are not seen by the math scanner; a formula in one is put back as text only when it sits in a block markdown calls code.
+- The math scanner does not see indented code blocks. Markdown decides there: a formula inside one is put back as written, which is tested.
 - The desktop app was not rebuilt: the web bundle and the server are the same code the shell serves, and the headless server was not touched.
