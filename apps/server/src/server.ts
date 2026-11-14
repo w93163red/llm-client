@@ -21,7 +21,7 @@ import {
   SafeModeRequest,
   SetConfigRequest,
 } from '@mishu/protocol'
-import { AdoptRequest, AutoUpdateRequest, RestoreRequest, ReviewSettingsPatch, SkillReviewError, SkillReviewKey } from '@mishu/skill-review'
+import { AddSourceRequest, AdoptRequest, AutoUpdateRequest, ResetSourceRequest, RestoreRequest, ReviewSettingsPatch, SkillReviewError, SkillReviewKey } from '@mishu/skill-review'
 import { TerminalsService } from '@mishu/terminal'
 import { WritingKey } from '@mishu/writing'
 import type { AgentsResponse, ApiErrorCode, AuthStatus, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, PluginsFrame, SearchResponse, SessionsResponse, SetConfigResponse, SlotResponse } from '@mishu/protocol'
@@ -355,6 +355,40 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     await skillReview().release(params['name'] ?? '')
     await skillReviewTopic.poke()
     sendJson(res, 200, { released: params['name'] ?? '' })
+  })
+  router.add('GET', '/api/skill-review/sources', async (_ctx, res) => {
+    sendJson(res, 200, { sources: await skillReview().sources() })
+  })
+  router.add('POST', '/api/skill-review/sources', async ({ req }, res) => {
+    requireOperator(req)
+    const source = await skillReview().addSource(await readJson(req, AddSourceRequest))
+    await skillReviewTopic.poke()
+    sendJson(res, 200, { source })
+  })
+  router.add('POST', '/api/skill-review/sources/sync', async ({ req }, res) => {
+    requireOperator(req)
+    const sources = await skillReview().syncSources()
+    await skillReviewTopic.poke()
+    sendJson(res, 200, { sources })
+  })
+  router.add('POST', '/api/skill-review/sources/:name/sync', async ({ req, params }, res) => {
+    requireOperator(req)
+    const source = await skillReview().syncSource(params['name'] ?? '')
+    await skillReviewTopic.poke()
+    sendJson(res, 200, { source })
+  })
+  router.add('POST', '/api/skill-review/sources/:name/reset', async ({ req, params }, res) => {
+    requireOperator(req)
+    await readJson(req, ResetSourceRequest)
+    const source = await skillReview().resetSource(params['name'] ?? '')
+    await skillReviewTopic.poke()
+    sendJson(res, 200, { source })
+  })
+  router.add('DELETE', '/api/skill-review/sources/:name', async ({ req, params }, res) => {
+    requireOperator(req)
+    await skillReview().removeSource(params['name'] ?? '')
+    await skillReviewTopic.poke()
+    sendJson(res, 200, { removed: params['name'] ?? '' })
   })
   router.add('GET', '/api/skill-review/snapshots', async (_ctx, res) => {
     sendJson(res, 200, { snapshots: await skillReview().snapshots() })

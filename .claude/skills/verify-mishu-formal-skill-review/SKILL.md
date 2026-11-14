@@ -1,6 +1,6 @@
 ---
 name: verify-mishu-formal-skill-review
-description: Model-check Mishu's skill-review runner (plugins/skill-review/src/reviewer.ts and tracker.ts, and the side turn in plugins/acp-runtime/src/side-turn.ts) with TLA+ and TLC. It checks every interleaving of user messages, turn ends, review awaits, settings changes, timers and Reviewer.close within small bounds. Use it after any change to Reviewer #pump, #observe, #execute, #cancelRunning, close or update, to SessionTracker, to SideTurn.cancel, or to how SessionService.prompt appends events, and when asked whether a due review can be lost, run twice, or survive a user message or close.
+description: Model-check Mishu's skill-review runner (plugins/skill-review/src/reviewer.ts and tracker.ts, and the side turn in plugins/acp-runtime/src/side-turn.ts) with TLA+ and TLC. It checks every interleaving of user messages, turn ends, review awaits, settings changes, timers and Reviewer.close within small bounds. Use it after any change to Reviewer #pump, #observe, #execute, #exclusive, #cancelRunning, close or update, to SessionTracker, to SideTurn.cancel, or to how SessionService.prompt appends events, and when asked whether a due review can be lost, run twice, or survive a user message or close, or whether a pull of a skill source can overlap a review.
 ---
 
 # Verify the skill-review runner formally
@@ -31,6 +31,7 @@ Files, all in `scripts/verify/formal/skill-review/`: `SkillReview.tla` (the mode
 | `ReviewNeverLost` | Tool calls that no review covered keep the tracker at the threshold or keep a job queued, unless a review of the session that may still run is in flight. | A due review silently never runs (the SR13 bug). |
 | `NoRepeatReview` | A review starts only when tool calls that no review covered reach the threshold. | The agent reviews the same work twice. |
 | `UserMessageWins` | Once a user message interrupts a review, its side turn has been sent `session/cancel`, and no inline review turn of it runs. A user message while the review is concluding is not an interruption (the review ran). | The review keeps the agent busy after the user spoke. |
+| `SourceExcludesReview` | While Mishu applies a pull to a skill source (fast-forward, reset, link, remove), no review runs, and a pull waits for a running review before it starts (SS5). | The snapshot diff of `#conclude` blames the agent for the upstream change and writes the old content back into the clone. |
 | `CloseClearsTimer` | After `Reviewer.close` no `#pump` timer is armed. | A timer fires into a closed reviewer. |
 | `CloseCancelsSideTurn` | After `Reviewer.close` every live side turn has been sent `session/cancel`. | A review runs on after the plugin stopped. |
 | `QueuedJobStarts` (liveness) | A queued job starts, unless reviews are switched off, the reviewer closes, or the job is an inline job that waits for its own session's running turn (`WaitsForItsSession`). The idle event of that session wakes it. | A job waits forever, for example a lost timer wake-up. |
@@ -41,7 +42,7 @@ Files, all in `scripts/verify/formal/skill-review/`: `SkillReview.tla` (the mode
 
 - `regression`: Sessions `{s1, s2}`, threshold 1, counts up to 1. `regression-threshold-2`: one session, threshold 2, counts up to 2. Both must pass all properties, including the liveness one. `failed-turn-is-due` is `regression` with one session and `FailedTurnCountsAsDue = TRUE` (see below).
 - `<finding>` (`inline-runs-after-interruption`, `inline-failure`, `message-during-conclude`, `job-queued-during-review`, `close-before-side-turn`): one session and the one property the finding broke. Each passes.
-- `break-<name>`: one edit of the code (constant `Break`), which must violate the property it names in `check.sh`. Each shows that a property can fail. Five of them revert exactly one of the five fixes: `inline-ignores-interruption`, `inline-failure-not-restored`, `cancel-in-conclude`, `inline-starts-while-busy`, `close-ignores-starting-side`.
+- `break-<name>`: one edit of the code (constant `Break`), which must violate the property it names in `check.sh`. Each shows that a property can fail. Five of them revert exactly one of the five fixes: `inline-ignores-interruption`, `inline-failure-not-restored`, `cancel-in-conclude`, `inline-starts-while-busy`, `close-ignores-starting-side`. Two revert the source gate: `source-ignores-running` (a pull is applied while a review runs) and `pump-ignores-source` (a review starts while a pull is applied); both violate `SourceExcludesReview`. One reverts the failed-copy path: `snapshot-fail-not-restored` (a failed copy ends the review without giving the count back) violates `ReviewNeverLost`.
 
 `FailedTurnCountsAsDue` says whether the tracker queues a review at a failed turn. The code says no (a failed turn ends with `status idle` and stop reason `cancelled`, which the tracker does not count as due). If a new stop reason for failure is counted as due, set it to TRUE in every config.
 
@@ -69,9 +70,11 @@ To tell a real bug from a modeling error, replay the trace against the code, ste
 
 ## Coverage record
 
-Sync commit: `4a1e8a2` (fix-server-findings, merged with main at 4d52fdf, which holds the fix-review-findings branch). The covered code last changed in fix-review-findings (7a9d629): the `phase` of a running review, the `closed` interruption, `shouldRestoreToolCalls(interruption, failed)`, the inline job that waits for its session, and `#failTurn` setting the failed status before it appends the idle event. At that commit the model describes the code. Move it forward only after you have checked that the model still describes the code at the new commit, and after `npm run verify:formal:skill-review` has passed there.
+Sync commit: `eed9ec1` (skill-sources, merged with origin/main at eda155b). The covered code last changed in skill-sources (the source gate `#exclusive`, the `#pump` guard, the release refusal, the extra await of `#registryNow`) and before it in paper-skills and fix-review-findings (7a9d629): the `phase` of a running review, the `closed` interruption, `shouldRestoreToolCalls(interruption, failed)`, the inline job that waits for its session, and `#failTurn` setting the failed status before it appends the idle event. At that commit the model describes the code and `npm run verify:formal:skill-review` passes all 23 configs. Move it forward only after you have checked that the model still describes the code at the new commit, and after the check has passed there.
 
-Since paper-skills, `#execute` has more awaits between `await snapshot(library)` and the prompt (`#registryNow`, `#snapshotAdopted`), all still in phase `snapshot`, and a failed copy of an adopted skill ends the review as a failed turn without prompting, so the count is restored as for `inline-failure`. `SessionTracker.feed` takes a config object and also tracks a `writing` flag that never changes a signal. The check passes unchanged.
+Since paper-skills, `#execute` has more awaits between `await snapshot(library)` and the prompt (`#registryNow`, which since skill-sources also reads `SkillSources.owned()`, and `#snapshotAdopted`), all still in phase `snapshot`, and a failed copy of an adopted skill ends the review as a failed turn without prompting, so the count is restored as for `inline-failure`. The model now has that edge as `SnapshotFail` (pc `snapshot` straight to `conclude` with `failure`), checked by every config. `SessionTracker.feed` takes a config object and also tracks an `academicWriting` flag that never changes a signal, so no model change.
+
+Since skill-sources, `Reviewer.#exclusive(work)` runs the apply step of a pull (fast-forward, reset, link, remove) alone: it counts a waiting pull in `#sourceWaiting`, waits while `#running !== null` or `#sourceBusy`, sets `#sourceBusy` for the work, and pumps at the end. `#pump` returns early while `#sourceBusy` or a pull waits, and the `.finally` of an `#execute` wakes a waiting pull before it pumps. The model has `SourceWant`, `SourceTake`, `SourceDone` and the guard in `Pump`. The fetch of a pull runs outside the gate and is not modeled.
 
 `SessionTracker.feed` also names `failed` next to `cancelled` since fix-server-findings: a failed turn reports `stopReason` `failed`, and the tracker treats it as it treated `cancelled`.
 
@@ -88,6 +91,8 @@ Since paper-skills, `#execute` has more awaits between `await snapshot(library)`
 | `UserSend`, `ToolCall`, `TurnEnd`, `TurnFail` | `SessionService.prompt`, `#onUpdate`, `#finishTurn` (idle status), `#failTurn` (status `failed`, then `error` and `status idle` with stop reason `failed` through `UpdateMapper.failTurn`; the idle event pumps the reviewer and the tracker returns `review-ended` or `null`, never `due`). `FailedTurnCountsAsDue` is the tracker's rule for it |
 | `Update`, `UpdatePump` | `Reviewer.update` (settings assigned after `await mkdir`, `#pump` after `await #persist` and `await onSettings`) |
 | `TimerFire`, `Expire` | the `setTimeout` in `#pump`; `job.queuedAt + idleFallbackMs` |
+| `SourceWant`, `SourceTake`, `SourceDone` | `Reviewer.#exclusive` in `plugins/skill-review/src/reviewer.ts` (`#sourceWaiting++`, the wait loop, `#sourceBusy = true`, then in `finally` `#sourceBusy = false`, `#wakeSources`, `#pump`), called by `SkillSources` in `plugins/skill-review/src/sources.ts` around the apply step of sync, reset and remove |
+| `SnapshotFail` | the `failure` set in `#execute` when `#snapshotAdopted` throws: the prompt is skipped and `phase` goes to `concluding` with `failure !== null` |
 | `Close` | `Reviewer.close` (`#closed`, `#stopObserving`, `clearTimeout`, `#stopForClose`: sets `interruption = 'closed'` and cancels the side turn, but only for a review in `snapshot` or a side review in `prompting`) |
 | `sideCancel` | `SideTurn.cancel` sending `session/cancel`. Its error handling (`Adapter.lostReason`, which reads the SDK connection's close signal) is not modeled; `#cancelSide` reports any rejection |
 
@@ -95,6 +100,7 @@ A change to any function in this table needs a look at the model, even when the 
 
 ## Bounds and assumptions
 
+- One pull at a time (`SkillSources` serializes its operations), modeled as one `sourceWaiting` and one `sourceBusy` flag. The close of the reviewer does not stop a pull that waits or runs.
 - At most two sessions, threshold 1 or 2, tool-call counts capped at 2, and one `#execute` slot (`ExecuteSlots`; two under `break-no-running-guard`, so that a second review can start).
 - `waitUntilIdle` is on, and `enabled` and `style` change through `update`. `threshold`, `includeSubagents`, `skipNonInteractive` and the session kinds are fixed. One `update` is in flight at a time.
 - The session status `"busy"` is the code's `running` or `needs-permission`, which `Reviewer.#busy` also treats as one. Skill writes that reset the count, the restart replay in `Reviewer.start`, the library judge, and the log and registry writes are left out.

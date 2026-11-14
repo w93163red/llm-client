@@ -24,12 +24,12 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
     check(`the page has the control "${label}"`, controls.includes(label), controls)
   }
   check('the review log lists three reviews', (await page.count('[data-testid="review-entry"]')) === 3)
-  check('the skill table lists five skills', (await page.count('[data-testid="skill-row"]')) === 5)
+  check('the skill table lists ten skills: five of the library and five pulled from sources', (await page.count('[data-testid="skill-row"]')) === 10)
   const adopted = (await page.text('[data-testid="skill-adopted"]')) ?? ''
   check('an adopted skill shows the real folder it came from', adopted.includes('Adopted from ') && adopted.includes('.zcode/skills/paper-writing'), adopted)
   check('a skill the user registry sets says so and its auto-update switch is locked', (await page.text('[data-testid="skill-registry"]')) === 'Set in your registry' && (await page.eval<boolean>('document.querySelector(\'[aria-label="Auto-update paper-writing"]\').disabled')))
   await page.type('input[aria-label="Skill folder path"]', '/home/demo/.zcode/skills/research-paper-writing')
-  await page.click('button[type="submit"]')
+  await page.click('form:has(input[aria-label="Skill folder path"]) button[type="submit"]')
   await page.waitFor('document.querySelector(\'[data-testid="skill-row"][data-skill="research-paper-writing"]\') !== null')
   check('adopting a folder by path adds it to the table with its path', ((await page.text('[data-testid="skill-row"][data-skill="research-paper-writing"] [data-testid="skill-adopted"]')) ?? '').includes('/home/demo/.zcode/skills/research-paper-writing'))
   await page.eval('document.querySelector(\'[data-testid="snapshots"]\').scrollIntoView({ block: "center" })')

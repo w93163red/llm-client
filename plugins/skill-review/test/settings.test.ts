@@ -35,6 +35,7 @@ describe('settings', () => {
       skipNonInteractive: true,
       bodyLimit: 24000,
       refsLimit: 40000,
+      sourceSyncHours: 6,
       library: r.library,
       publishTo: [r.claudeSkills, r.agentsSkills],
       userRegistry: join(r.dir, 'home', '.claude', 'state', 'skill-provenance.json'),
@@ -121,7 +122,7 @@ describe('review prompt', () => {
       library: '/lib',
       bodyLimit: 24000,
       refsLimit: 40000,
-      ownership: { agent: ['a', 'b'], user: ['c'], autoUpdate: [] },
+      ownership: { agent: ['a', 'b'], user: ['c'], autoUpdate: [], source: [] },
     })
     expect(prompt).toBe(
       [
@@ -132,6 +133,18 @@ describe('review prompt', () => {
         'User-owned, read-only: c.',
       ].join('\n'),
     )
+  })
+
+  it('names the skills synced from a git source as read-only and says to describe the change in the reply', () => {
+    const prompt = buildReviewPrompt({
+      template: '{ownership}',
+      toolCalls: 1,
+      library: '/lib',
+      bodyLimit: 1,
+      refsLimit: 1,
+      ownership: { agent: [], user: [], autoUpdate: [], source: ['paper-orchestra', 'scholar-peer'] },
+    })
+    expect(prompt.split('\n').at(-1)).toBe('Synced from a git source, read-only: paper-orchestra, scholar-peer. Mishu pulls these from upstream and never pushes. Do not edit them. Describe the change you would make in your reply instead.')
   })
 
   it('appends a digest of the newest turns that fits the budget', () => {

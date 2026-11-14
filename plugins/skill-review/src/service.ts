@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { Requirement } from './requirements.ts'
 import type { ReviewSettings, ReviewSettingsPatch } from './settings.ts'
 
 export class SkillReviewError extends Error {
@@ -32,6 +33,14 @@ export type ReviewLogEntry = z.infer<typeof ReviewLogEntry>
 export const AutoUpdateRequest = z.object({ autoUpdate: z.boolean() })
 export const AdoptRequest = z.object({ path: z.string().min(1), name: z.string().min(1).optional() })
 export const RestoreRequest = z.object({ skill: z.string().min(1), id: z.string().min(1) })
+export const AddSourceRequest = z.object({
+  url: z.string().min(1),
+  branch: z.string().min(1).optional(),
+  subfolder: z.string().min(1).optional(),
+  name: z.string().min(1).optional(),
+})
+export type AddSourceRequest = z.infer<typeof AddSourceRequest>
+export const ResetSourceRequest = z.object({ confirm: z.literal(true) })
 
 export interface SkillSnapshot {
   readonly skill: string
@@ -50,7 +59,34 @@ export interface SkillRow {
   readonly blockedIn: readonly string[]
   readonly unreadableIn: readonly string[]
   readonly adoptedFrom: string | null
-  readonly ownerFrom: 'mishu' | 'user-registry'
+  readonly ownerFrom: 'mishu' | 'user-registry' | 'source'
+  readonly source: string | null
+}
+
+export type SourceStatus = 'current' | 'behind' | 'ahead' | 'diverged' | 'dirty' | 'detached' | 'missing' | 'unreadable'
+
+export interface SourceSkill {
+  readonly name: string
+  readonly linked: boolean
+  readonly conflict: string | null
+}
+
+export interface SourceRow {
+  readonly name: string
+  readonly url: string
+  readonly branch: string | null
+  readonly subfolder: string
+  readonly checkedOut: string | null
+  readonly commit: string | null
+  readonly status: SourceStatus
+  readonly ahead: number
+  readonly behind: number
+  readonly lastFetchAt: string | null
+  readonly error: string | null
+  readonly syncing: boolean
+  readonly skills: readonly SourceSkill[]
+  readonly skipped: readonly { readonly folder: string; readonly why: string }[]
+  readonly requirements: readonly Requirement[]
 }
 
 export interface ReviewState {
@@ -65,6 +101,13 @@ export interface SkillReviewService {
   setAutoUpdate(name: string, autoUpdate: boolean): Promise<SkillRow>
   adopt(path: string, name?: string): Promise<SkillRow>
   release(name: string): Promise<void>
+  sources(): Promise<SourceRow[]>
+  addSource(request: AddSourceRequest): Promise<SourceRow>
+  syncSource(name: string): Promise<SourceRow>
+  syncSources(): Promise<SourceRow[]>
+  resetSource(name: string): Promise<SourceRow>
+  removeSource(name: string): Promise<void>
+  subscribeSources(listener: () => void): () => void
   snapshots(): Promise<SkillSnapshot[]>
   restore(skill: string, id: string): Promise<{ readonly restored: SkillSnapshot; readonly backup: SkillSnapshot }>
   log(session?: string): readonly ReviewLogEntry[]

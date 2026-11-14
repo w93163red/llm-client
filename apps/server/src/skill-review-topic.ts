@@ -4,7 +4,7 @@ import type { FSWatcher } from 'node:fs'
 import { messageOf } from '@mishu/protocol'
 import type { PluginManager } from '@mishu/plugin-host'
 import { SkillReviewKey } from '@mishu/skill-review'
-import type { ReviewLogEntry, ReviewSettings, SkillReviewService, SkillRow, SkillSnapshot } from '@mishu/skill-review'
+import type { ReviewLogEntry, ReviewSettings, SkillReviewService, SkillRow, SkillSnapshot, SourceRow } from '@mishu/skill-review'
 import type { AppTopic } from './app-events.ts'
 
 export interface SkillReviewFrame {
@@ -12,6 +12,7 @@ export interface SkillReviewFrame {
   readonly log: readonly ReviewLogEntry[]
   readonly skills: readonly SkillRow[]
   readonly snapshots: readonly SkillSnapshot[]
+  readonly sources: readonly SourceRow[]
 }
 
 const LIBRARY_QUIET_MS = 150
@@ -25,6 +26,7 @@ export class SkillReviewTopic implements AppTopic {
   #current: SkillReviewFrame | null = null
   #service: SkillReviewService | undefined
   #unsubscribe: (() => void) | undefined
+  #unsubscribeSources: (() => void) | undefined
   #watcher: FSWatcher | undefined
   #watched: string | undefined
   #quiet: NodeJS.Timeout | undefined
@@ -60,6 +62,7 @@ export class SkillReviewTopic implements AppTopic {
     this.#closed = true
     this.#stopFollowingPlugins()
     this.#unsubscribe?.()
+    this.#unsubscribeSources?.()
     this.#watcher?.close()
     clearTimeout(this.#quiet)
     this.#listeners.clear()
@@ -84,7 +87,7 @@ export class SkillReviewTopic implements AppTopic {
     if (service) {
       try {
         const settings = service.settings()
-        next = { settings, log: service.log(), skills: await service.skills(), snapshots: await service.snapshots() }
+        next = { settings, log: service.log(), skills: await service.skills(), snapshots: await service.snapshots(), sources: await service.sources() }
         await this.#watchLibrary(settings.library)
       } catch (error) {
         this.#report(`skill-review frame: ${messageOf(error)}`)
@@ -101,8 +104,10 @@ export class SkillReviewTopic implements AppTopic {
   #follow(service: SkillReviewService | undefined): void {
     if (service === this.#service) return
     this.#unsubscribe?.()
+    this.#unsubscribeSources?.()
     this.#service = service
     this.#unsubscribe = service?.subscribe(() => { void this.poke() })
+    this.#unsubscribeSources = service?.subscribeSources(() => { void this.poke() })
     if (!service) this.#unwatch()
   }
 

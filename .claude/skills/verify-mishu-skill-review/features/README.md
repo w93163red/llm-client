@@ -33,4 +33,5 @@ Each feature file starts with an H1 and one paragraph, then exactly four H2 sect
 - [Run styles](./run-styles.md): inline, fork, the fresh-session fallback, wait until idle, idle fallback, cancel by a new message (basic, fork, fallback).
 - [Ownership and limits](./ownership-and-limits.md): agent-owned versus user-owned skills, auto-update, size limits (basic).
 - [Adopted skills](./adopted-skills.md): an external skill folder linked into the library and every agent home, the user's ownership registry, a copy kept before an edit and its restore, the writing-session prompt (basic offline `drive.sh adopt`, `drive.sh lists`).
+- [Skill sources](./sources.md): skills pulled from a git repository into the library, fast-forward only, never pushed, read-only for the review, and the one real clone (offline `drive.sh sources`, `drive.sh sources-lists`, gated `real-source.sh`).
 - [Double review](./double-review.md): whether the user's own Stop hook also runs under the Claude adapter, measured with a probe hook (`hook-probe.ts`, gated by `MISHU_REAL_REVIEW=1`).

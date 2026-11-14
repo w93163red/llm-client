@@ -1,6 +1,6 @@
 ---
 name: verify-mishu-skill-review
-description: Use to prove Mishu's self-improving skills feature (plugins/skill-review) through the real server and the fake ACP agent. Launches `npm run dev:server` with a throwaway data dir, drives the settings routes, the tool-call threshold, reset on a skill write, inline and fork runs, wait-until-idle, ownership and size limits, an external skill folder adopted into the library and linked into Claude and Codex (a copy of the user's paper-writing, never the real folder), the user's ownership registry, the copy kept before an edit and its restore, saves evidence and cleans up. Reach for it after any change under plugins/skill-review, the session observer or side turns in plugins/acp-runtime, the fake agent's review hooks, or the skill-review routes in apps/server.
+description: Use to prove Mishu's self-improving skills feature (plugins/skill-review) through the real server and the fake ACP agent. Launches `npm run dev:server` with a throwaway data dir, drives the settings routes, the tool-call threshold, reset on a skill write, inline and fork runs, wait-until-idle, ownership and size limits, an external skill folder adopted into the library and linked into Claude and Codex (a copy of the user's paper-writing, never the real folder), the user's ownership registry, the copy kept before an edit and its restore, skills pulled from a git repository into the library (a local bare repository in the scratch folder: add, Sync, a skill added and removed upstream, local changes, divergence, a conflict with a user skill, Reset, Remove, no push and no commit, a review that leaves the source untouched), saves evidence and cleans up. Reach for it after any change under plugins/skill-review (the git runner, the sources, the requirement scan included), the session observer or side turns in plugins/acp-runtime, the fake agent's review hooks, or the skill-review routes in apps/server.
 ---
 
 # Verify Mishu skill review
@@ -50,6 +50,11 @@ $S/launch.sh --fork --idle-ms 1000 && $S/drive.sh fallback && $S/evidence.sh && 
 $S/launch.sh && $S/drive.sh lists && $S/evidence.sh && $S/cleanup.sh   # adopt, registry, copy and restore, then Claude and Codex list the skill
 ```
 
+```bash
+$S/launch.sh && $S/doctor.sh && $S/drive.sh sources && $S/evidence.sh && $S/cleanup.sh         # skill sources from a local bare repo, offline
+$S/launch.sh && $S/drive.sh sources-lists && $S/evidence.sh && $S/cleanup.sh                    # the same, and Claude and Codex list the source's skill
+```
+
 `drive.sh adopt` is the same without the two adapter launches (offline). It copies `~/.zcode/skills/paper-writing` into the scratch folder (`MISHU_PAPER_WRITING_SRC` overrides it; a fixture is used when it is absent), and when `MISHU_PAPER_WRITING_BACKUP` exists it proves the real folder is byte-identical to that backup before and after. `hook-probe.ts` measures whether the user's own Stop hook also runs under the Claude adapter (see `features/double-review.md`).
 
 Helpers for hand driving: `call.sh METHOD PATH [JSON]` (saves request, status, body), `wait-status.sh ID STATUS [SECONDS]`, `wait-log.sh N [SECONDS]` (waits for N review log entries), `plan.sh REL CONTENT` (the fake agent writes `<library>/REL` in its next review; `plan.sh clear` makes it save nothing).
@@ -67,6 +72,8 @@ $S/launch.sh --real --fork && $S/real-review.sh codex && $S/evidence.sh && $S/cl
 ```
 
 See `features/agent-folders.md` and `features/real-agents.md`.
+
+The one real source check, gated by `MISHU_VERIFY_REAL_SKILL_SOURCE=1` and needing no server: `$S/real-source.sh` clones `git@github.com:ying-selab/paper-auto-research.git` read only into a scratch folder with the user's own git setup (`MISHU_REAL_SKILL_SOURCE_URL` overrides the URL, for a machine where port 22 is closed), lists its three skills and their tools, and diffs the user's `~/code/paper-auto-research` and `~/.zcode/skills/paper-writing` before and after. See `features/sources.md`.
 
 ## Evidence
 
@@ -89,4 +96,4 @@ Kills the recorded pid and its descendants (never by name), confirms the port is
 
 ## Helpers
 
-`launch.sh`, `doctor.sh`, `drive.sh`, `evidence.sh`, `cleanup.sh`, `call.sh`, `wait-status.sh`, `wait-log.sh`, `plan.sh`, `skill-folders.sh` and `skills-seen.ts`, `real-review.sh`, `hook-probe.ts`, `breaks.ts` (hand breaks of the adopt, registry, copy and restore guards, one vitest file each); `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.
+`launch.sh`, `doctor.sh`, `drive.sh`, `evidence.sh`, `cleanup.sh`, `call.sh`, `wait-status.sh`, `wait-log.sh`, `plan.sh`, `skill-folders.sh` and `skills-seen.ts`, `real-review.sh`, `real-source.sh` and `real-source.ts`, `hook-probe.ts`, `breaks.ts` (hand breaks of the adopt, registry, copy and restore guards, one vitest file each); `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.

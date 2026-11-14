@@ -5,7 +5,7 @@ import { hasCode, realPathOf } from './fs-codes.ts'
 import { SKILL_NAME } from './library.ts'
 import { SkillReviewError } from './service.ts'
 
-function inside(parent: string, child: string): boolean {
+export function inside(parent: string, child: string): boolean {
   const path = relative(parent, child)
   return path === '' || (!path.startsWith('..') && !isAbsolute(path))
 }

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { cx } from '../../lib/cx.ts'
 import styles from './Settings.module.css'
 
-export function Switch({ checked, label, onChange, disabled = false }: { checked: boolean; label: string; onChange: (next: boolean) => void; disabled?: boolean }) {
+export function Switch({ checked, label, onChange, disabled = false, title }: { checked: boolean; label: string; onChange: (next: boolean) => void; disabled?: boolean; title?: string | undefined }) {
   return (
     <input
       type="checkbox"
@@ -12,6 +12,7 @@ export function Switch({ checked, label, onChange, disabled = false }: { checked
       checked={checked}
       disabled={disabled}
       aria-label={label}
+      title={title}
       onChange={(event) => { onChange(event.target.checked) }}
     />
   )

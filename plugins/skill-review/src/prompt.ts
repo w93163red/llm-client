@@ -40,6 +40,7 @@ export interface Ownership {
   readonly agent: readonly string[]
   readonly user: readonly string[]
   readonly autoUpdate: readonly string[]
+  readonly source: readonly string[]
 }
 
 export interface WritingSkill {
@@ -63,12 +64,13 @@ function list(names: readonly string[]): string {
   return names.length === 0 ? 'none' : names.join(', ')
 }
 
-function ownershipText({ agent, user, autoUpdate }: Ownership): string {
+function ownershipText({ agent, user, autoUpdate, source }: Ownership): string {
   return [
     'Ownership: patch agent-owned skills freely. A skill the user owns is read-only: describe the change you would make in your reply instead, unless it allows auto-update. A skill missing from this list counts as the user\'s.',
     `Agent-owned: ${list(agent)}.`,
     `User-owned with auto-update: ${list(autoUpdate)}.`,
     `User-owned, read-only: ${list(user)}.`,
+    ...(source.length === 0 ? [] : [`Synced from a git source, read-only: ${list(source)}. Mishu pulls these from upstream and never pushes. Do not edit them. Describe the change you would make in your reply instead.`]),
   ].join('\n')
 }
 

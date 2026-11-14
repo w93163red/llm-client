@@ -1,3 +1,4 @@
+import { createMockSources } from './mock-skill-sources.ts'
 import type { ReviewLogEntry, ReviewSettings, SkillReviewApi, SkillReviewFrame, SkillRow, SkillSnapshot } from './skill-review.ts'
 
 const MINUTE = 60_000
@@ -16,6 +17,7 @@ const DEFAULT_SETTINGS: ReviewSettings = {
   library: '/Users/demo/Library/Application Support/Mishu/skills',
   publishTo: ['/Users/demo/.claude/skills', '/Users/demo/.agents/skills'],
   userRegistry: '/Users/demo/.claude/state/skill-provenance.json',
+  sourceSyncHours: 6,
   writingSkill: 'paper-writing',
   prompt: 'Review this session for anything worth keeping in the skill library.\nEnd with one short line saying what you saved, or that nothing was worth saving.',
 }
@@ -43,11 +45,11 @@ function seedLog(now: number): ReviewLogEntry[] {
 function seedSkills(now: number): SkillRow[] {
   const change = (summary: string, agoMs: number): SkillRow['lastChange'] => ({ at: new Date(now - agoMs).toISOString(), summary })
   return [
-    { name: 'rebuild-app-from-spec-document', owner: 'agent', autoUpdate: true, lastChange: change('Fix flaky retry test', 9 * MINUTE), blockedIn: [], unreadableIn: [], adoptedFrom: null, ownerFrom: 'mishu' },
-    { name: 'vitest-fake-timers', owner: 'agent', autoUpdate: true, lastChange: change('Add backoff jitter option', 3 * HOUR), blockedIn: ['/Users/demo/.claude/skills'], unreadableIn: [], adoptedFrom: null, ownerFrom: 'mishu' },
-    { name: 'dotfiles', owner: 'user', autoUpdate: true, lastChange: null, blockedIn: [], unreadableIn: [], adoptedFrom: null, ownerFrom: 'mishu' },
-    { name: 'release-checklist', owner: 'user', autoUpdate: false, lastChange: null, blockedIn: [], unreadableIn: [], adoptedFrom: null, ownerFrom: 'mishu' },
-    { name: 'paper-writing', owner: 'user', autoUpdate: true, lastChange: change('Tighten the abstract', 2 * HOUR), blockedIn: [], unreadableIn: [], adoptedFrom: '/Users/demo/.zcode/skills/paper-writing', ownerFrom: 'user-registry' },
+    { name: 'rebuild-app-from-spec-document', owner: 'agent', autoUpdate: true, lastChange: change('Fix flaky retry test', 9 * MINUTE), blockedIn: [], unreadableIn: [], adoptedFrom: null, ownerFrom: 'mishu', source: null },
+    { name: 'vitest-fake-timers', owner: 'agent', autoUpdate: true, lastChange: change('Add backoff jitter option', 3 * HOUR), blockedIn: ['/Users/demo/.claude/skills'], unreadableIn: [], adoptedFrom: null, ownerFrom: 'mishu', source: null },
+    { name: 'dotfiles', owner: 'user', autoUpdate: true, lastChange: null, blockedIn: [], unreadableIn: [], adoptedFrom: null, ownerFrom: 'mishu', source: null },
+    { name: 'release-checklist', owner: 'user', autoUpdate: false, lastChange: null, blockedIn: [], unreadableIn: [], adoptedFrom: null, ownerFrom: 'mishu', source: null },
+    { name: 'paper-writing', owner: 'user', autoUpdate: true, lastChange: change('Tighten the abstract', 2 * HOUR), blockedIn: [], unreadableIn: [], adoptedFrom: '/Users/demo/.zcode/skills/paper-writing', ownerFrom: 'user-registry', source: null },
   ]
 }
 
@@ -55,14 +57,16 @@ function seedSnapshots(now: number): SkillSnapshot[] {
   return [{ skill: 'paper-writing', id: '20261113T100000000Z', at: new Date(now - 2 * HOUR).toISOString(), session: 's-abstract', reason: 'review', files: 34 }]
 }
 
-export function createMockSkillReview(now: number): SkillReviewApi {
+export function createMockSkillReview(clock: () => number): SkillReviewApi {
+  const now = clock()
   let settings = DEFAULT_SETTINGS
   let skills = seedSkills(now)
   let snapshots = seedSnapshots(now)
   const log = seedLog(now)
   const watchers = new Set<{ onState(frame: SkillReviewFrame): void }>()
-  const frame = (): SkillReviewFrame => ({ settings, log, skills, snapshots })
-  const announce = () => {
+  const sources = createMockSources(clock, () => { announce() })
+  const frame = (): SkillReviewFrame => ({ settings, log, skills: [...skills, ...sources.skillRows()], sources: sources.list(), snapshots })
+  function announce() {
     for (const watcher of watchers) watcher.onState(frame())
   }
   return {
@@ -87,7 +91,7 @@ export function createMockSkillReview(now: number): SkillReviewApi {
     adopt(path, name) {
       const chosen = name ?? path.split('/').filter((part) => part !== '').at(-1) ?? ''
       if (skills.some((skill) => skill.name === chosen)) return Promise.reject(new Error(`mock: ${chosen} is already taken by a different skill`))
-      const row: SkillRow = { name: chosen, owner: 'user', autoUpdate: false, lastChange: null, blockedIn: [], unreadableIn: [], adoptedFrom: path, ownerFrom: 'mishu' }
+      const row: SkillRow = { name: chosen, owner: 'user', autoUpdate: false, lastChange: null, blockedIn: [], unreadableIn: [], adoptedFrom: path, ownerFrom: 'mishu', source: null }
       skills = [...skills, row]
       announce()
       return Promise.resolve(row)
@@ -97,6 +101,11 @@ export function createMockSkillReview(now: number): SkillReviewApi {
       announce()
       return Promise.resolve()
     },
+    addSource: (request) => sources.add(request),
+    syncSource: (name) => sources.sync(name),
+    syncSources: () => sources.syncAll(),
+    resetSource: (name) => sources.reset(name),
+    removeSource: (name) => sources.remove(name),
     restore(skill, id) {
       const restored = snapshots.find((snapshot) => snapshot.skill === skill && snapshot.id === id)
       if (restored === undefined) return Promise.reject(new Error(`mock: no snapshot ${id} of ${skill}`))

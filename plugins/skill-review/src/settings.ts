@@ -11,6 +11,7 @@ export type RunStyle = z.infer<typeof RunStyle>
 export const DEFAULT_THRESHOLD = 15
 export const DEFAULT_BODY_LIMIT = 24_000
 export const DEFAULT_REFS_LIMIT = 40_000
+export const DEFAULT_SOURCE_SYNC_HOURS = 6
 
 const limit = z.number().int().min(1000).max(1_000_000)
 
@@ -24,6 +25,7 @@ export const ReviewSettings = z.object({
   skipNonInteractive: z.boolean(),
   bodyLimit: limit,
   refsLimit: limit,
+  sourceSyncHours: z.number().int().min(0).max(168),
   library: z.string().regex(/^\//, 'must be an absolute path'),
   publishTo: z.array(z.string().regex(/^\//, 'must be an absolute path')),
   userRegistry: z.string().regex(/^\//, 'must be an absolute path').nullable(),
@@ -60,6 +62,7 @@ export function defaultSettings(dataDir: string, homes: AgentHomes): ReviewSetti
     skipNonInteractive: true,
     bodyLimit: DEFAULT_BODY_LIMIT,
     refsLimit: DEFAULT_REFS_LIMIT,
+    sourceSyncHours: DEFAULT_SOURCE_SYNC_HOURS,
     library: join(dataDir, 'skills'),
     publishTo: publishFolders(homes),
     userRegistry: userRegistryPath(homes),

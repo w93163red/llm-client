@@ -16,6 +16,10 @@ const REVIEWER = 'plugins/skill-review/src/reviewer.ts'
 const SETTINGS = 'plugins/skill-review/src/settings.ts'
 const SKILLS_UI = 'apps/web/src/components/settings/SkillsSettings.tsx'
 const ADOPT_UI = 'apps/web/src/components/settings/AdoptedSkills.tsx'
+const SOURCES = 'plugins/skill-review/src/sources.ts'
+const GIT = 'plugins/skill-review/src/git.ts'
+const PROMPT = 'plugins/skill-review/src/prompt.ts'
+const REQUIREMENTS = 'plugins/skill-review/src/requirements.ts'
 const T = 'plugins/skill-review/test'
 
 const BREAKS: readonly Break[] = [
@@ -47,15 +51,43 @@ const BREAKS: readonly Break[] = [
   { name: 'a write under an agent folder does not reset the count', file: TRACKER, from: 'roots.some((root) => text.includes(`${root}/`))', to: 'roots.slice(0, 1).some((root) => text.includes(`${root}/`))', test: `${T}/tracker.test.ts` },
   { name: 'an unedited older prompt is kept', file: SETTINGS, from: 'OLD_DEFAULT_PROMPT_SHA256S.includes(', to: 'false && OLD_DEFAULT_PROMPT_SHA256S.includes(', test: `${T}/settings.test.ts` },
   { name: 'a settings save stores the default prompt', file: SETTINGS, from: 'return prompt === DEFAULT_PROMPT ? rest : settings', to: 'return settings', test: `${T}/settings.test.ts` },
+  { name: 'a pull fast-forwards a clone with local changes', file: SOURCES, from: 'inspection.branch === null || inspection.dirty || inspection.ahead > 0 || inspection.behind === 0', to: 'inspection.branch === null || inspection.behind === 0', test: `${T}/sources.test.ts` },
+  { name: 'a pull merges a clone that has local commits', file: SOURCES, from: 'inspection.branch === null || inspection.dirty || inspection.ahead > 0 || inspection.behind === 0', to: 'inspection.branch === null || inspection.dirty || inspection.behind === 0', test: `${T}/sources.test.ts` },
+  { name: 'a skill that vanished upstream stays linked', file: SOURCES, from: 'if (path === undefined || resolve(link.target) !== path) await rm(join(library, link.name))', to: 'if (false) await rm(join(library, link.name))', test: `${T}/sources.test.ts` },
+  { name: 'a sync removes links that belong to the user', file: SOURCES, from: "if (link.source !== record.name) continue\n      const path", to: 'const path', test: `${T}/sources.test.ts` },
+  { name: 'removing a source unlinks every skill', file: SOURCES, from: 'if (link.source === name) await rm(join(library, link.name))', to: 'await rm(join(library, link.name))', test: `${T}/sources.test.ts` },
+  { name: 'a URL with a token is accepted', file: SOURCES, from: "if (parsed.password !== '' || (web && parsed.username !== ''))", to: 'if (false)', test: `${T}/sources.test.ts` },
+  { name: 'a subfolder may leave the repository', file: SOURCES, from: "cleaned.split(/[/\\\\]/).includes('..')", to: 'false', test: `${T}/sources.test.ts` },
+  { name: 'the server does not sync when it starts', file: SOURCES, from: '    void this.syncAll().catch((error: unknown) => {\n      this.#options.onProblem(`skill-review: could not sync the skill sources: ${errorText(error)}`)\n    })\n  }\n\n  schedule', to: '  }\n\n  schedule', test: `${T}/sources.test.ts` },
+  { name: 'the interval counts minutes, not hours', file: SOURCES, from: 'hours * 3_600_000', to: 'hours * 60_000', test: `${T}/sources.test.ts` },
+  { name: 'git may push', file: GIT, from: "  clean: exactly(['clean', '-fd']),\n", to: "  clean: exactly(['clean', '-fd']),\n  push: () => true,\n", test: `${T}/sources.test.ts` },
+  { name: 'git may merge without ff-only', file: GIT, from: "merge: (args) => args[1] === '--ff-only' && args.length === 3,", to: "merge: () => true,", test: `${T}/sources.test.ts` },
+  { name: 'the clone keeps a push address that works', file: GIT, from: "'-c', `remote.origin.pushurl=${NO_PUSH_URL}`, ", to: '', test: `${T}/sources.test.ts` },
+  { name: 'git may ask for a password on a terminal', file: GIT, from: "GIT_TERMINAL_PROMPT: '0',", to: "GIT_TERMINAL_PROMPT: '1',", test: `${T}/git.test.ts` },
+  { name: 'ssh may prompt', file: GIT, from: '-o BatchMode=yes', to: '-o BatchMode=no', test: `${T}/git.test.ts` },
+  { name: 'a tool that is not executable counts as found', file: REQUIREMENTS, from: 'await access(candidate, constants.X_OK)', to: 'await Promise.resolve()', test: `${T}/sources.test.ts` },
+  { name: 'a source skill can be switched to auto-update', file: REVIEWER, from: "for (const name of sources.keys()) merged[name] = { ...merged[name], createdBy: 'user', autoUpdate: false }", to: '', test: `${T}/reviewer-sources.test.ts` },
+  { name: 'the review prompt leaves out the source skills', file: PROMPT, from: '...(source.length === 0 ? []', to: '...(true ? []', test: `${T}/settings.test.ts` },
+  { name: 'a fork review may write into a source skill', file: REVIEWER, from: "    if (this.#readOnlyRoots.some((root) => text.includes(`${root}/`))) return 'reject_once'\n", to: '', test: `${T}/reviewer-sources.test.ts` },
+  { name: 'a source skill can be released', file: REVIEWER, from: "    if (source !== undefined) throw new SkillReviewError('bad-request', `${name} comes from the skill source ${source}. Remove the source to stop using it; the next sync would link it again.`)\n", to: '', test: `${T}/reviewer-sources.test.ts` },
+  { name: 'a pull is applied while a review runs', file: REVIEWER, from: 'while (this.#running !== null || this.#sourceBusy)', to: 'while (this.#sourceBusy)', test: `${T}/reviewer-sources.test.ts` },
+  { name: 'a review starts while a pull is applied', file: REVIEWER, from: 'this.#closed || this.#sourceBusy || this.#sourceWaiting > 0', to: 'this.#closed', test: `${T}/reviewer-sources.test.ts` },
+  { name: 'the interval of the settings is not scheduled', file: REVIEWER, from: '      this.#sources.schedule(merged.data.sourceSyncHours)\n', to: '', test: `${T}/reviewer-sources.test.ts` },
+  { name: 'the server resets without the confirm', file: 'apps/server/src/server.ts', from: '    await readJson(req, ResetSourceRequest)\n', to: '', test: 'apps/server/test/skill-sources.test.ts' },
+  { name: 'the frame carries no sources', file: 'apps/server/src/skill-review-topic.ts', from: ', sources: await service.sources() }', to: ' }', test: 'apps/server/test/skill-sources.test.ts' },
+  { name: 'the source card offers Reset for a current source', file: 'apps/web/src/components/settings/SourceCard.tsx', from: "const RESETTABLE: readonly SourceStatus[] = ['dirty', 'diverged', 'ahead']", to: "const RESETTABLE: readonly SourceStatus[] = ['dirty', 'diverged', 'ahead', 'current']", test: 'apps/web/test/skill-sources.test.tsx' },
+  { name: 'the source card shows a long commit', file: 'apps/web/src/components/settings/SourceCard.tsx', from: 'source.commit.slice(0, SHORT_COMMIT)', to: 'source.commit', test: 'apps/web/test/skill-sources.test.tsx' },
+  { name: 'the client posts a reset without the confirm', file: 'apps/web/src/api/skill-review.ts', from: "/reset`, 'POST', { confirm: true })", to: "/reset`, 'POST', {})", test: 'apps/web/test/skill-sources-api.test.ts' },
+  { name: 'the client syncs one source with the route of all', file: 'apps/web/src/api/skill-review.ts', from: "`${BASE}/sources/${encodeURIComponent(name)}/sync`", to: '`${BASE}/sources/sync`', test: 'apps/web/test/skill-sources-api.test.ts' },
   { name: 'the Claude adapter keeps CLAUDE_SKILL_REVIEW', file: 'plugins/acp-runtime/src/agents.ts', from: ", 'CLAUDE_SKILL_REVIEW']", to: ']', test: 'plugins/acp-runtime/test/child-env.test.ts' },
-  { name: 'the switch stays usable for a registry skill', file: SKILLS_UI, from: "disabled={skill.ownerFrom === 'user-registry'}", to: 'disabled={false}', test: 'apps/web/test/settings.test.tsx' },
+  { name: 'the switch stays usable for a registry skill', file: SKILLS_UI, from: "disabled={skill.ownerFrom !== 'mishu'}", to: 'disabled={false}', test: 'apps/web/test/settings.test.tsx' },
   { name: 'Stop using does nothing', file: SKILLS_UI, from: 'api.skillReview.release(name).catch', to: 'Promise.resolve().catch', test: 'apps/web/test/settings.test.tsx' },
   { name: 'Adopt drops the name', file: ADOPT_UI, from: "api.skillReview.adopt(path.trim(), name.trim() === '' ? undefined : name.trim())", to: 'api.skillReview.adopt(path.trim(), undefined)', test: 'apps/web/test/settings.test.tsx' },
   { name: 'Restore asks for no confirmation', file: ADOPT_UI, from: "onClick={() => { setRestored(false); setAsking(true) }}", to: 'onClick={restore}', test: 'apps/web/test/settings.test.tsx' },
   { name: 'the registry path may be relative', file: 'apps/web/src/components/settings/Controls.tsx', from: "const invalid = absolute && next !== null && !next.startsWith('/')", to: 'const invalid = false', test: 'apps/web/test/settings.test.tsx' },
   { name: 'the client posts the restore to the wrong route', file: 'apps/web/src/api/skill-review.ts', from: '`${BASE}/snapshots/restore`', to: '`${BASE}/snapshot/restore`', test: 'apps/web/test/client.test.ts' },
   { name: 'the server restores without refreshing the page', file: 'apps/server/src/server.ts', from: "    const result = await skillReview().restore(skill, id)\n    await skillReviewTopic.poke()", to: "    const result = await skillReview().restore(skill, id)", test: 'apps/server/test/skill-review.test.ts' },
-  { name: 'the frame carries no snapshots', file: 'apps/server/src/skill-review-topic.ts', from: 'snapshots: await service.snapshots() }', to: 'snapshots: [] }', test: 'apps/server/test/skill-review.test.ts' },
+  { name: 'the frame carries no snapshots', file: 'apps/server/src/skill-review-topic.ts', from: 'snapshots: await service.snapshots(), sources', to: 'snapshots: [], sources', test: 'apps/server/test/skill-review.test.ts' },
 ]
 
 const root = resolve(import.meta.dirname, '../../../..')

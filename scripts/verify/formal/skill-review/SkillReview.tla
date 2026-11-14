@@ -7,7 +7,7 @@ Breaks == {"none", "reset-after-snapshot", "restore-at-end", "no-cancel-after-st
            "no-restore-agent-cancel", "no-running-guard", "no-timer", "keep-timer-on-close",
            "cancel-in-conclude", "inline-ignores-interruption",
            "close-ignores-starting-side", "inline-failure-not-restored",
-           "inline-starts-while-busy"}
+           "inline-starts-while-busy", "source-ignores-running", "pump-ignores-source", "snapshot-fail-not-restored"}
 
 ASSUME Break \in Breaks /\ Threshold \in 1..MaxCount /\ FailedTurnCountsAsDue \in BOOLEAN
 
@@ -39,6 +39,7 @@ TypeOK ==
   /\ x.sideLive \in [ExecuteSlots -> BOOLEAN] /\ x.sideCancel \in [ExecuteSlots -> BOOLEAN]
   /\ x.timer \in BOOLEAN /\ x.enabled \in BOOLEAN /\ x.style \in {"inline", "side"}
   /\ x.updating \in BOOLEAN /\ x.closed \in BOOLEAN
+  /\ x.sourceWaiting \in BOOLEAN /\ x.sourceBusy \in BOOLEAN
   /\ x.callsNoLoggedReviewCovered \in [Sessions -> Counts] /\ x.callsSinceLatestReviewBegan \in [Sessions -> Counts]
 
 Init ==
@@ -48,7 +49,7 @@ Init ==
          deadlinePassed |-> [s \in Sessions |-> FALSE], run |-> [r \in ExecuteSlots |-> NoneRun], running |-> NoSlot,
          sideLive |-> [r \in ExecuteSlots |-> FALSE], sideCancel |-> [r \in ExecuteSlots |-> FALSE],
          timer |-> FALSE, enabled |-> TRUE, style |-> st, updating |-> FALSE,
-         closed |-> FALSE, callsNoLoggedReviewCovered |-> [s \in Sessions |-> 0], callsSinceLatestReviewBegan |-> [s \in Sessions |-> 0]]
+         closed |-> FALSE, sourceWaiting |-> FALSE, sourceBusy |-> FALSE, callsNoLoggedReviewCovered |-> [s \in Sessions |-> 0], callsSinceLatestReviewBegan |-> [s \in Sessions |-> 0]]
 
 Busy(y) == \E s \in Sessions : y.status[s] = "busy"
 WaitsForItsSession(y, s) == y.style = "inline" /\ y.status[s] = "busy"
@@ -63,7 +64,8 @@ Begin(y, i, r) ==
        ELSE y1
 
 Pump(y) ==
-  IF (y.running # NoSlot /\ Break # "no-running-guard") \/ y.closed THEN y
+  IF (y.running # NoSlot /\ Break # "no-running-guard") \/ y.closed
+     \/ (Break # "pump-ignores-source" /\ (y.sourceBusy \/ y.sourceWaiting)) THEN y
   ELSE IF ~y.enabled THEN [y EXCEPT !.queue = <<>>, !.deadlinePassed = [s \in Sessions |-> FALSE]]
   ELSE LET waitsForIdle == y.style = "side" /\ Busy(y)
            waitsForItsSession(s) == WaitsForItsSession(y, s) /\ Break # "inline-starts-while-busy"
@@ -131,6 +133,9 @@ AfterSnapshot(r) ==
      IN x' = IF R.style = "side" /\ Break = "reset-after-snapshot"
                THEN [y EXCEPT !.count[R.s] = 0, !.callsSinceLatestReviewBegan[R.s] = 0]
                ELSE y
+SnapshotFail(r) ==
+  /\ x.run[r].pc = "snapshot"
+  /\ x' = IF Break = "snapshot-fail-not-restored" THEN [x EXCEPT !.run[r].pc = "conclude"] ELSE Settle(x, r, TRUE)
 InlinePrompt(r) ==
   /\ x.run[r].pc = "inlinePrompt"
   /\ LET s == x.run[r].s IN
@@ -178,6 +183,16 @@ Close ==
          y1 == IF stoppable THEN [y EXCEPT !.run[r].interruption = IF @ = "none" THEN "closed" ELSE @] ELSE y
      IN x' = IF r # NoSlot /\ x.run[r].hasSide THEN [y1 EXCEPT !.sideCancel[r] = x.sideLive[r] \/ @] ELSE y1
 
+SourceWant ==
+  /\ ~x.sourceWaiting /\ ~x.sourceBusy
+  /\ x' = [x EXCEPT !.sourceWaiting = TRUE]
+SourceTake ==
+  /\ x.sourceWaiting /\ ~x.sourceBusy /\ (x.running = NoSlot \/ Break = "source-ignores-running")
+  /\ x' = [x EXCEPT !.sourceWaiting = FALSE, !.sourceBusy = TRUE]
+SourceDone ==
+  /\ x.sourceBusy
+  /\ x' = Pump([x EXCEPT !.sourceBusy = FALSE])
+
 UserActions ==
   \/ \E s \in Sessions : UserSend(s) \/ ToolCall(s) \/ TurnFail(s)
   \/ \E s \in Sessions, reason \in {"end_turn", "cancelled"} : TurnEnd(s, reason)
@@ -185,7 +200,7 @@ UserActions ==
   \/ Close
 
 RunnerStep(r) ==
-  \/ AfterSnapshot(r) \/ InlinePrompt(r) \/ SideStart(r) \/ SideStartFail(r) \/ Finish(r)
+  \/ AfterSnapshot(r) \/ SnapshotFail(r) \/ InlinePrompt(r) \/ SideStart(r) \/ SideStartFail(r) \/ Finish(r)
   \/ \E reason \in {"end_turn", "cancelled", "failed"} : SideFinish(r, reason)
 ReviewTurnEnds == \E s \in Sessions : x.reviewTurn[s] /\ (TurnEnd(s, "end_turn") \/ TurnFail(s))
 
@@ -193,9 +208,10 @@ Next ==
   \/ UserActions
   \/ \E r \in ExecuteSlots : RunnerStep(r)
   \/ UpdatePump \/ TimerFire \/ \E s \in Sessions : Expire(s)
+  \/ SourceWant \/ SourceTake \/ SourceDone
 Fairness ==
   /\ \A r \in ExecuteSlots : WF_x(RunnerStep(r))
-  /\ WF_x(ReviewTurnEnds) /\ WF_x(UpdatePump) /\ WF_x(TimerFire)
+  /\ WF_x(ReviewTurnEnds) /\ WF_x(UpdatePump) /\ WF_x(TimerFire) /\ WF_x(SourceTake) /\ WF_x(SourceDone)
   /\ \A s \in Sessions : WF_x(Expire(s))
 
 Spec == Init /\ [][Next]_x /\ Fairness
@@ -212,6 +228,8 @@ UserMessageWins ==
   \A r \in ExecuteSlots : x.run[r].interruption = "user" =>
     /\ x.sideLive[r] => x.sideCancel[r]
     /\ x.run[r].pc # "inlineDone"
+
+SourceExcludesReview == x.sourceBusy => x.running = NoSlot
 
 CloseClearsTimer == x.closed => ~x.timer
 

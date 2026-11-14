@@ -180,7 +180,7 @@ describe('plugin state stream', () => {
 })
 
 describe('skill-review adoption routes', () => {
-  const row = { name: 'paper-writing', owner: 'user', autoUpdate: false, lastChange: null, blockedIn: [], unreadableIn: [], adoptedFrom: '/z/paper-writing', ownerFrom: 'mishu' }
+  const row = { name: 'paper-writing', owner: 'user', autoUpdate: false, lastChange: null, blockedIn: [], unreadableIn: [], adoptedFrom: '/z/paper-writing', ownerFrom: 'mishu', source: null }
   const snapshot = (id: string, reason: string) => ({ skill: 'paper-writing', id, at: '2026-11-13T10:00:00.000Z', session: null, reason, files: 3 })
 
   it('posts the folder, and the name only when one is given', async () => {

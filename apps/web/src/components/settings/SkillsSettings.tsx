@@ -11,6 +11,7 @@ import { AgentTile } from '../AgentTile.tsx'
 import { AdoptBlock, SnapshotList } from './AdoptedSkills.tsx'
 import { NumberField, Row, Segmented, Switch, TextField } from './Controls.tsx'
 import type { SectionProps } from './sections.ts'
+import { SkillSources } from './SkillSources.tsx'
 import styles from './Settings.module.css'
 import { useSkillReviewSettings } from './useSkillReviewSettings.ts'
 import { formatWhen } from './when.ts'
@@ -169,6 +170,11 @@ function ReviewList({ entries, now }: { entries: readonly ReviewLogEntry[]; now:
   )
 }
 
+function autoUpdateReason(skill: SkillRow): string | undefined {
+  if (skill.ownerFrom === 'source') return `Pulled from the source ${skill.source ?? ''}, so a review never edits it.`
+  return skill.ownerFrom === 'user-registry' ? 'Set in your ownership registry.' : undefined
+}
+
 function SkillTable({ skills, focus, toggle, release, now }: { skills: readonly SkillRow[]; focus: string | null; toggle: (name: string, next: boolean) => void; release: (name: string) => void; now: number }) {
   const focused = useRef<HTMLDivElement>(null)
   const count = skills.length
@@ -198,7 +204,10 @@ function SkillTable({ skills, focus, toggle, release, now }: { skills: readonly 
               <div role="cell" ref={skill.name === focus ? focused : undefined} className={styles['td']}>
                 <div className={styles['nameCell']}>
                   <span className={styles['mono']}>{skill.name}</span>
-                  {skill.adoptedFrom !== null && (
+                  {skill.source !== null && (
+                    <div className={styles['when']} data-testid="skill-source">source: {skill.source}. Pulled from git, so a review never edits it.</div>
+                  )}
+                  {skill.adoptedFrom !== null && skill.source === null && (
                     <div className={cx(styles['when'], styles['path'])} data-testid="skill-adopted">
                       Adopted from {skill.adoptedFrom}
                       <button type="button" className={cx(styles['link'], styles['inlineLink'])} aria-label={`Stop using ${skill.name}`} onClick={() => { release(skill.name) }}>Stop using</button>
@@ -220,13 +229,13 @@ function SkillTable({ skills, focus, toggle, release, now }: { skills: readonly 
                 {skill.owner === 'agent' ? (
                   <span className={styles['muted']}>Always</span>
                 ) : (
-                  <Switch checked={skill.autoUpdate} label={`Auto-update ${skill.name}`} disabled={skill.ownerFrom === 'user-registry'} onChange={(next) => { toggle(skill.name, next) }} />
+                  <Switch checked={skill.autoUpdate} label={`Auto-update ${skill.name}`} disabled={skill.ownerFrom !== 'mishu'} title={autoUpdateReason(skill)} onChange={(next) => { toggle(skill.name, next) }} />
                 )}
               </div>
               <div role="cell" className={styles['td']}>
                 <div className={styles['lc']}>
                   {skill.lastChange === null ? (
-                    <div className={cx(styles['ell'], styles['muted'])}>Edited by you</div>
+                    <div className={cx(styles['ell'], styles['muted'])}>{skill.source === null ? 'Edited by you' : 'Updated by Sync'}</div>
                   ) : (
                     <>
                       <div className={styles['ell']}>{skill.lastChange.summary}</div>
@@ -333,6 +342,7 @@ export function SkillsSettings({ entry, focusSkill }: SectionProps) {
       <SkillTable skills={frame?.skills ?? []} focus={focusSkill} toggle={toggle} release={release} now={now} />
       {frame !== null && frame !== undefined && (
         <>
+          <SkillSources api={api} list={frame.sources} settings={settings} update={update} now={now} />
           <AdoptBlock api={api} />
           <SnapshotList snapshots={frame.snapshots} now={now} api={api} />
         </>
