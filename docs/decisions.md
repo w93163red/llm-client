@@ -1050,8 +1050,8 @@ Branch `tray`, cut from main at 9afcc55. It gives Mishu a real menu-bar icon and
 ### Log
 | Time | Unit | Result |
 |---|---|---|
-| 19:46 | `drive.sh tray` | 8 PASS, 0 FAIL. New item layer 25, 38 x 30, owner Control Center |
-| 19:46 | `drive.sh hide-on-close` first version | 11 PASS, 1 FAIL (a newline in an empty window list made `-s` true). Fixed with `grep -q .` |
+| 20:08 | `drive.sh tray` | 8 PASS, 0 FAIL. New item layer 25, 38 x 30, owner Control Center |
+| 20:08 | `drive.sh hide-on-close` first version | 11 PASS, 1 FAIL (a newline in an empty window list made `-s` true). Fixed with `grep -q .` |
 | 20:09 | `drive.sh quit-dialog` | 9 PASS, 0 FAIL. Alert 298 x 289, layer 8 |
 | 20:15 | Break: `installTray` replaced by a no-op, app rebuilt | `tray` FAIL "a new status-bar item appears". Restored |
 | 20:16 | Break: `ShouldQuit` returns true first | `quit-dialog` 4 FAIL (no window, the app quit, session gone). Restored |
@@ -1130,7 +1130,7 @@ Sources read this session. Claude Code docs, https://code.claude.com/docs/en/ski
 | Time | Unit | Result |
 |---|---|---|
 | 20:05 | `skill-folders.sh all` | Claude lists user, project and symlinked user skills. Codex lists `~/.agents`, `$CODEX_HOME`, project `.agents`, project `.codex` and the symlink. Probes removed afterwards |
-| 19:46 | Tests | `publish.test.ts` 8 tests, 2 review tests for the links and the occupied name, 1 web test. Hand breaks: stale removal off (red), occupied entry replaced (red, 2 tests), no publish after a review (red, 2 tests), `blockedIn` ignored (red). All restored |
+| 20:08 | Tests | `publish.test.ts` 8 tests, 2 review tests for the links and the occupied name, 1 web test. Hand breaks: stale removal off (red), occupied entry replaced (red, 2 tests), no publish after a review (red, 2 tests), `blockedIn` ignored (red). All restored |
 | 20:11 | Rehearsal | `real-review.sh fake` 10 PASS, 0 FAIL |
 | 20:12 | Real Claude, 4 turns | 13 PASS, 0 FAIL. Inline review saved `mishu-rr-claude-inline-*`, the review row is in the same session. A new session answered `zq2006214278`, the codeword only the skill file holds, after a `Load skill` tool call. The fork review saved the second skill and left no row in the session. A third session listed it. Evidence `.work/verify-evidence/skill-review/20261111-201141/` |
 | 20:16 | Real Codex, 4 turns | 13 PASS, 0 FAIL, same checks. Evidence `.work/verify-evidence/skill-review/20261111-201222/`. While it ran, this agent's own Claude Code session listed `mishu-rr-codex-inline-*` in its skill list: a link made in `~/.claude/skills` is live in an open Claude Code session |
