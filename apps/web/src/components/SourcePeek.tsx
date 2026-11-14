@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { messageOf } from '@mishu/protocol'
 import type { SourcePeek as Peek } from '@mishu/protocol'
 import { useApi } from '../state/api-context.tsx'
@@ -19,6 +19,7 @@ export function SourcePeek({ sessionId, target, onClose }: { sessionId: string; 
   const { quote } = useWritingUi()
   const [peek, setPeek] = useState<Peek | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const box = useRef<HTMLPreElement>(null)
 
   useEffect(() => {
     let live = true
@@ -31,6 +32,12 @@ export function SourcePeek({ sessionId, target, onClose }: { sessionId: string; 
     return () => { live = false }
   }, [api, sessionId, target.path, target.line])
 
+  useEffect(() => {
+    const pre = box.current
+    const mark = pre?.querySelector<HTMLElement>('[data-marked]')
+    if (pre && mark) pre.scrollTop = Math.max(0, mark.offsetTop - pre.clientHeight / 2 + mark.offsetHeight / 2)
+  }, [peek])
+
   return (
     <div data-testid="source-peek">
       <div className={styles['hit']}>
@@ -40,11 +47,11 @@ export function SourcePeek({ sessionId, target, onClose }: { sessionId: string; 
       </div>
       {error !== null && <div className={styles['empty']} role="alert">{error}</div>}
       {peek !== null && (
-        <pre className={styles['peek']}>
+        <pre ref={box} className={styles['peek']}>
           {peek.lines.map((text, index) => {
             const number = peek.first + index
             return (
-              <span key={number} className={number === peek.line ? styles['mark'] : undefined} data-line={number}>
+              <span key={number} className={number === peek.line ? styles['mark'] : undefined} data-line={number} {...(number === peek.line ? { 'data-marked': '' } : {})}>
                 <span className={styles['num']}>{number}</span>
                 {text}
               </span>

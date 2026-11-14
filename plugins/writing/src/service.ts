@@ -63,6 +63,7 @@ function toWritingError(error: unknown): unknown {
 export class WritingService {
   readonly #options: WritingServiceOptions
   readonly #entries = new Map<string, Entry>()
+  readonly #folderTails = new Map<string, Promise<unknown>>()
   readonly #now: () => number
   #settings: WritingSettings
   #tex: { readonly at: number; readonly value: TexPaths | null } | undefined
@@ -255,8 +256,9 @@ export class WritingService {
     const base = { startedAt: this.#now(), root, engine: spec.engine, engineSource, run }
     entry.project = undefined
     entry.build = { ...base, state: 'building', finishedAt: null, pdf: entry.build?.pdf ?? null, synctex: false, issues: [], output: '' }
-    entry.current = (async () => {
-      await previous
+    const folderTail = this.#folderTails.get(spec.rootDir) ?? Promise.resolve()
+    const mine = (async () => {
+      await Promise.all([previous, folderTail])
       if (entry.run !== run) return
       try {
         const outcome = await runLatexmk(tex.latexmk, spec, this.#options.env, controller.signal)
@@ -279,6 +281,9 @@ export class WritingService {
         entry.build = { ...base, state: 'failed', finishedAt: this.#now(), pdf: entry.build?.pdf ?? null, synctex: false, issues: [{ level: 'error', message, file: null, line: null }], output: '' }
       }
     })()
+    entry.current = mine
+    this.#folderTails.set(spec.rootDir, mine)
+    void mine.finally(() => { if (this.#folderTails.get(spec.rootDir) === mine) this.#folderTails.delete(spec.rootDir) })
   }
 
   #issues(log: string | null, output: string, failed: boolean, spec: BuildSpec, projectDir: string): LatexIssue[] {

@@ -21,7 +21,7 @@ afterEach(async () => {
 const LOGS = join(import.meta.dirname, 'fixtures', 'logs')
 
 async function open(cwd: string, env: NodeJS.ProcessEnv, extra: { debounceMs?: number; platform?: NodeJS.Platform } = {}): Promise<WritingService> {
-  service = await WritingService.open({ sessions: { get: (id) => (id === 's1' ? { cwd } : undefined) }, settingsPath: join(dir, 'data', 'settings.json'), env, debounceMs: 50, ...extra })
+  service = await WritingService.open({ sessions: { get: (id) => (id === 's1' || id === 's2' ? { cwd } : undefined) }, settingsPath: join(dir, 'data', 'settings.json'), env, debounceMs: 50, ...extra })
   return service
 }
 
@@ -139,6 +139,20 @@ describe('building', () => {
 
     expect(done.build).toMatchObject({ state: 'ok', run: 2 })
     expect(() => process.kill(firstPid, 0)).toThrow()
+  })
+
+  it('runs the builds of two sessions in the same folder one after the other, so they never write the same files at once', async () => {
+    const paper = await copyPaper('clean', dir)
+    const bin = join(dir, 'bin')
+    await fakeLatexmk(bin, script([OUT_DIR, 'echo "start $$" >> "$ORDER"', 'sleep 0.4', 'echo "end $$" >> "$ORDER"', 'printf "%%PDF-1.4" > "$out/main.pdf"', 'echo "(./main.tex" > "$out/main.log"']))
+    const order = join(dir, 'order.txt')
+    const writing = await open(paper, { PATH: `${bin}${delimiter}/usr/bin${delimiter}/bin`, ORDER: order })
+
+    await Promise.all([writing.build('s1', {}), writing.build('s2', {})])
+    await finished('s1', () => writing.state('s1'))
+    await finished('s2', () => writing.state('s2'))
+
+    expect((await readFile(order, 'utf8')).split('\n').filter(Boolean).map((line) => line.split(' ')[0])).toEqual(['start', 'end', 'start', 'end'])
   })
 
   it('cancels on request and reports the cancelled state', async () => {

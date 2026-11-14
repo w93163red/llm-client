@@ -28,9 +28,9 @@ export async function findTex(env: NodeJS.ProcessEnv): Promise<TexPaths | null> 
 }
 
 export function installHint(platform: NodeJS.Platform): string {
-  const mac = 'No TeX distribution was found on PATH. Install one, for example `brew install --cask basictex` (small) or `brew install --cask mactex-no-gui` (full), then make sure `/Library/TeX/texbin` is on PATH and restart Mishu.'
-  const linux = 'No TeX distribution was found on PATH. Install one, for example `sudo apt install latexmk texlive-latex-recommended texlive-latex-extra texlive-xetex texlive-luatex` (Debian, Ubuntu) or `sudo dnf install latexmk texlive-scheme-medium` (Fedora), then restart Mishu.'
-  const other = 'No TeX distribution was found on PATH. Install TeX Live or MiKTeX so that `latexmk` is on PATH, then restart Mishu.'
+  const mac = 'No TeX distribution was found on PATH. Install one, for example "brew install --cask basictex" (small) or "brew install --cask mactex-no-gui" (full), then make sure "/Library/TeX/texbin" is on PATH and restart Mishu.'
+  const linux = 'No TeX distribution was found on PATH. Install one, for example "sudo apt install latexmk texlive-latex-recommended texlive-latex-extra texlive-xetex texlive-luatex" (Debian, Ubuntu) or "sudo dnf install latexmk texlive-scheme-medium" (Fedora), then restart Mishu.'
+  const other = 'No TeX distribution was found on PATH. Install TeX Live or MiKTeX so that "latexmk" is on PATH, then restart Mishu.'
   return platform === 'darwin' ? mac : platform === 'linux' ? linux : other
 }
 

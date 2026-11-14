@@ -34,8 +34,8 @@ export function writing({ dataDir, env = process.env, debounceMs }: WritingPlugi
         ...(debounceMs === undefined ? {} : { debounceMs }),
       })
       ctx.provide(WritingKey, service)
-      ctx.contribute('panel.tab', { id: 'pdf', order: 30, payload: { label: 'PDF' } })
-      ctx.contribute('panel.tab', { id: 'latex', order: 31, payload: { label: 'LaTeX' } })
+      ctx.contribute('panel.tab', { id: 'pdf', order: 4, payload: { label: 'PDF' } })
+      ctx.contribute('panel.tab', { id: 'latex', order: 5, payload: { label: 'LaTeX' } })
       ctx.contribute('settings.section', {
         id: 'settings',
         order: 30,

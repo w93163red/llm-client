@@ -10,7 +10,8 @@
   height: 28px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: var(--ink); color: var(--label-on-ink);
   font: 500 13px/20px var(--font-ui); cursor: pointer;
 }
-.primary:hover { background: var(--ink-hover); }
+.primary:hover:not(:disabled) { background: var(--ink-hover); }
+.primary:disabled { opacity: .4; cursor: default; }
 .primary:focus-visible { outline: 2px solid var(--focus-halo); outline-offset: 2px; }
 .plain {
   height: 28px; padding: 0 10px; border: 0; border-radius: var(--r-sm); background: var(--field-fill); color: var(--label-primary);

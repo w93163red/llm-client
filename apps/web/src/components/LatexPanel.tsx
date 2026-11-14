@@ -111,7 +111,7 @@ export function LatexPanel({ sessionId }: { sessionId: string }) {
             ) : current.state === 'cancelled' ? (
               'Build cancelled'
             ) : (
-              state.settings.autoBuild ? 'Not built yet. It builds when a .tex, .bib, .sty or .cls file changes.' : 'Not built yet. Auto build is off in Settings, Writing.'
+              !tools.available ? 'Not built yet.' : state.settings.autoBuild ? 'Not built yet. It builds when a .tex, .bib, .sty or .cls file changes.' : 'Not built yet. Auto build is off in Settings, Writing.'
             )}
           </div>
           {errors.length > 0 && <div className={styles['group']}>Errors</div>}
