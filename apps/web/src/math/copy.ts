@@ -24,9 +24,7 @@ export function copyMathAsTex(event: ClipboardEvent): void {
   if (selection === null || selection.isCollapsed || selection.rangeCount === 0 || event.clipboardData === null) return
   const range = selection.getRangeAt(0).cloneRange()
   const first = closestMath(range.startContainer)
-  const last = closestMath(range.endContainer)
   if (first !== null) range.setStartBefore(first)
-  if (last !== null) range.setEndAfter(last)
   const fragment = range.cloneContents()
   if (fragment.querySelector('[data-math]') === null) return
   event.clipboardData.setData('text/plain', mathSourceText(fragment))

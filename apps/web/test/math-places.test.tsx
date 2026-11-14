@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { TranscriptEvent } from '@mishu/protocol'
@@ -107,6 +108,23 @@ describe('math in every place of a transcript', () => {
 
     const summary = screen.getByTestId('reasoning-row').querySelector('[class*="summary"]') as HTMLElement
     expect(summary.textContent).toBe(`${'a'.repeat(130)} …`)
+  })
+})
+
+describe('equation numbers', () => {
+  it('restart in every message, bubble, thinking text and plan', () => {
+    const state = conversationOf(
+      { kind: 'user', id: 'u1', text: 'a $x$', images: [] },
+      { kind: 'reasoning.delta', messageId: 'r1', text: `b $y$ ${'word '.repeat(40)}` },
+      { kind: 'plan', entries: [{ content: 'c $z$', priority: 'high', status: 'pending' }] },
+      { kind: 'assistant', messageId: 'a1', text: 'd $w$' },
+    )
+    shown(<Transcript state={state} agent="claude" now={0} onOpenShells={() => undefined} />)
+    for (const row of ['reasoning-row', 'plan-row']) fireEvent.click(within(screen.getByTestId(row)).getAllByRole('button')[0] as HTMLElement)
+
+    const scopes = Array.from(document.querySelectorAll('.math-scope'), (element) => element.tagName + ':' + (element.getAttribute('data-testid') ?? ''))
+    expect(scopes).toEqual(['DIV:user-bubble', 'PRE:', 'UL:', 'DIV:assistant-text'])
+    expect(readFileSync(new URL('../src/math/math.css', import.meta.url), 'utf8')).toContain('.math-scope { counter-reset: katexEqnNo; }')
   })
 })
 
@@ -229,7 +247,20 @@ describe('copying math', () => {
     expect(copy.text).toBe('Area $\\pi r^2$ and \\(x\\)\n\n\\begin{equation}\na=b\n\\end{equation}\n\nend')
   })
 
-  it('widens a selection that starts or ends inside a formula to the whole formula', () => {
+  it('gives the whole formula when the selection lies inside one formula', () => {
+    shown(<Transcript state={conversationOf({ kind: 'assistant', messageId: 'a1', text: 'one $x^2+y^2$ two' })} agent="claude" now={0} onOpenShells={() => undefined} />)
+    const glyphs = document.querySelector('.katex-html .mord') as HTMLElement
+
+    const copy = copyOf(() => {
+      const range = document.createRange()
+      range.selectNodeContents(glyphs)
+      return range
+    })
+
+    expect(copy.text).toBe('$x^2+y^2$')
+  })
+
+  it('widens a selection that starts inside a formula to the whole formula', () => {
     shown(<Transcript state={conversationOf({ kind: 'assistant', messageId: 'a1', text: 'one $x^2+y^2$ two' })} agent="claude" now={0} onOpenShells={() => undefined} />)
     const formula = document.querySelector('.katex-html') as HTMLElement
     const after = screen.getByTestId('assistant-text').querySelector('p')?.lastChild as Text
