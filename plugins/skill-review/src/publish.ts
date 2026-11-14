@@ -1,4 +1,4 @@
-import { lstat, mkdir, readdir, readlink, rm, stat, symlink } from 'node:fs/promises'
+import { lstat, mkdir, readdir, readlink, realpath, rm, stat, symlink } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 
 export type Occupied = { readonly folder: string; readonly skill: string }
@@ -17,19 +17,29 @@ export interface Publication extends Occupancy {
   readonly unwritable: readonly Failure[]
 }
 
-type LinkState = 'linked' | 'missing' | 'occupied'
+type LinkState = 'ours' | 'same-folder' | 'missing' | 'occupied'
 
 const hasCode = (error: unknown, ...codes: readonly string[]): boolean => error instanceof Error && 'code' in error && typeof error.code === 'string' && codes.includes(error.code)
+
+async function realPathOf(path: string): Promise<string | null> {
+  try {
+    return await realpath(path)
+  } catch (error) {
+    if (hasCode(error, 'ENOENT', 'ENOTDIR', 'ELOOP')) return null
+    throw error
+  }
+}
 
 async function linkState(link: string, target: string): Promise<LinkState> {
   try {
     const info = await lstat(link)
-    if (!info.isSymbolicLink()) return 'occupied'
-    return resolve(dirname(link), await readlink(link)) === target ? 'linked' : 'occupied'
+    if (info.isSymbolicLink() && resolve(dirname(link), await readlink(link)) === target) return 'ours'
   } catch (error) {
     if (hasCode(error, 'ENOENT')) return 'missing'
     throw error
   }
+  const [there, wanted] = await Promise.all([realPathOf(link), realPathOf(target)])
+  return there !== null && there === wanted ? 'same-folder' : 'occupied'
 }
 
 async function entries(dir: string): Promise<string[]> {
@@ -111,7 +121,7 @@ async function linkInto(library: string, folder: string, names: readonly string[
   for (const name of await entries(folder)) {
     if (names.includes(name)) continue
     const link = join(folder, name)
-    if ((await linkState(link, join(library, name))) === 'linked') await rm(link)
+    if ((await linkState(link, join(library, name))) === 'ours') await rm(link)
   }
   return occupied
 }

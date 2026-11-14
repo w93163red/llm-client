@@ -4,7 +4,7 @@ import { TranscriptEvent } from '@mishu/protocol'
 import { afterEach, describe, expect, it } from 'vitest'
 import { SkillReviewError } from '../src/index.ts'
 import { buildDigest, buildReviewPrompt, DEFAULT_PROMPT } from '../src/prompt.ts'
-import { removeDir, startRig, waitFor } from './helpers.ts'
+import { removeDir, startRig, tempDir, waitFor, writeText } from './helpers.ts'
 import type { Rig } from './helpers.ts'
 
 const rigs: Rig[] = []
@@ -37,6 +37,8 @@ describe('settings', () => {
       refsLimit: 40000,
       library: r.library,
       publishTo: [r.claudeSkills, r.agentsSkills],
+      userRegistry: join(r.dir, 'home', '.claude', 'state', 'skill-provenance.json'),
+      writingSkill: 'paper-writing',
       prompt: DEFAULT_PROMPT,
     })
   })
@@ -131,5 +133,53 @@ describe('review prompt', () => {
       { seq: 3, ts, kind: 'assistant', messageId: 'm', text: 'fixed' },
     ])
     expect(buildDigest(events)).toBe('User: fix the build\nTool: Run npm test\nAgent: fixed')
+  })
+})
+
+describe('stored settings from an older version', () => {
+  const OLDER_DEFAULT = `Review this session for anything worth keeping in the skill library. You have run {toolCalls} tool calls since the library last changed.
+
+The skill library is {library}. Write only there. Each skill is a folder with a SKILL.md and optional references/<topic>.md files.
+
+Act when you see any of these:
+- The user corrected your approach, or the order you did things in. Put the correction into the skill that governs that kind of task, as a step or a pitfall.
+- The user corrected your style, format, verbosity or language. That belongs in the skill body.
+- A non-trivial technique, fix or debugging path came up that a later session would have to rediscover.
+- A skill you loaded turned out wrong, incomplete or stale. Patch it.
+
+Write to the earliest fit: patch the skill in play, patch the skill that owns the topic, add a references/<topic>.md plus a one-line pointer from its SKILL.md, and only then create a new skill. Name a new skill after the class of task, never after a ticket, an error string or today's job.
+
+Do not record broken environments (a missing binary, an unset credential, a stale path), claims that a tool cannot do something, transient errors that a retry fixed, one-off stories, or attempts that did not work.
+
+Size limits: a SKILL.md body may not exceed {bodyLimit} characters and a references file may not exceed {refsLimit}. A file already over its limit may only shrink. Edits past a limit are undone.
+
+{ownership}
+
+End with one short line saying what you saved, or that nothing was worth saving. Nothing worth saving is a valid answer.`
+
+  async function started(prompt: string): Promise<Rig> {
+    const dir = await tempDir()
+    dirs.push(dir)
+    await writeText(join(dir, 'skill-review', 'settings.json'), JSON.stringify({ prompt, threshold: 9 }))
+    return rig(dir)
+  }
+
+  it('replaces an unedited older default prompt with the current default and keeps the other values', async () => {
+    const r = await started(OLDER_DEFAULT)
+    expect(r.review.settings().prompt).toBe(DEFAULT_PROMPT)
+    expect(r.review.settings().threshold).toBe(9)
+  })
+
+  it('keeps a prompt the user edited', async () => {
+    const r = await started(`${OLDER_DEFAULT}\nAlways answer in French.`)
+    expect(r.review.settings().prompt).toBe(`${OLDER_DEFAULT}\nAlways answer in French.`)
+  })
+
+  it('has the rules of the user hook in the current default', () => {
+    expect(DEFAULT_PROMPT).toContain('Be active.')
+    expect(DEFAULT_PROMPT).toContain('Memory records who the user is. A skill records how this kind of task is done for them.')
+    expect(DEFAULT_PROMPT).toContain('1. Patch a skill that was in play in this session.')
+    expect(DEFAULT_PROMPT).toContain('If a retry worked, the retry is the lesson.')
+    expect(DEFAULT_PROMPT).toContain('Never write dead ends up as guidance.')
   })
 })

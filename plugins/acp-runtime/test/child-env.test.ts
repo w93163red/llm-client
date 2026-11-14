@@ -12,6 +12,11 @@ describe('childEnv', () => {
     expect(childEnv(claude, env)).toEqual({ PATH: '/bin', CLAUDECODEX: 'kept', HOME: '/home/me' })
   })
 
+  it('keeps the switch that forces the user\'s own skill-review hook on out of Claude, so only the app reviews', () => {
+    if (claude === undefined) throw new Error('no claude entry')
+    expect(childEnv(claude, { PATH: '/bin', CLAUDE_SKILL_REVIEW: '1', CLAUDE_SKILL_REVIEW_INTERVAL: '5' })).toEqual({ PATH: '/bin', CLAUDE_SKILL_REVIEW_INTERVAL: '5' })
+  })
+
   it('lets the entry env win over the inherited value of the same name', () => {
     const entry: AgentRegistryEntry = { id: 'fake', command: 'x', args: [], envDropPatterns: ['SECRET'], env: { MODE: 'fake', PATH: '/entry' }, strictMode: { via: 'agent-config' } }
 

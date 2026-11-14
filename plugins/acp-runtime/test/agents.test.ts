@@ -78,7 +78,7 @@ describe('AgentRegistry', () => {
     const claude = registry.get('claude')
     if (!claude) throw new Error('registry is missing claude')
 
-    expect(claude.envDropPatterns).toEqual(['CLAUDECODE', 'CLAUDE_CODE_*'])
+    expect(claude.envDropPatterns).toEqual(['CLAUDECODE', 'CLAUDE_CODE_*', 'CLAUDE_SKILL_REVIEW'])
     expect(registry.childEnv(claude)).toEqual({ CLAUDECODE_X: '2', CLAUDE_CODE: '3' })
   })
 
