@@ -70,7 +70,7 @@ See `features/agent-folders.md` and `features/real-agents.md`.
 
 ## Evidence
 
-Evidence goes to `<main checkout>/.work/verify-evidence/skill-review/<timestamp>/` (override the root with `MISHU_VERIFY_EVIDENCE_ROOT`): every `call.sh` request, status and response, `drive-<mode>.txt`, and from `evidence.sh` the final settings, log, skill table, slot payload, a copy of the library and the provenance file, `SUMMARY.md` and `checksums.txt`.
+Evidence goes to `<main checkout>/.work/verify-evidence/skill-review/<timestamp>/` (override the root with `MISHU_VERIFY_EVIDENCE_ROOT`): every `call.sh` request, status and response, `drive-<mode>.txt`, and from `evidence.sh` the final settings, log, skill table, slot payload, a copy of the library and the provenance file, the snapshots kept before edits, `SUMMARY.md` and `checksums.txt` (not `server.log`, which the server still writes while it stops).
 
 Proof standards:
 

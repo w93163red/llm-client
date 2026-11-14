@@ -21,5 +21,5 @@ cp "$MISHU_VERIFY_DATA/skill-review/provenance.json" "$MISHU_VERIFY_EVID/provena
   echo "reviews logged: $(jq '.entries | length' "$MISHU_VERIFY_EVID/final-log.json")"
   jq -r '.entries[] | "  \(.style)\t\(.outcome.kind)\t\(.line)"' "$MISHU_VERIFY_EVID/final-log.json"
 } >"$MISHU_VERIFY_EVID/SUMMARY.md"
-(cd "$MISHU_VERIFY_EVID" && find . -type f ! -name checksums.txt | sort | xargs shasum -a 256 >checksums.txt)
+(cd "$MISHU_VERIFY_EVID" && find . -type f ! -name checksums.txt ! -name server.log | sort | xargs shasum -a 256 >checksums.txt)
 cat "$MISHU_VERIFY_EVID/SUMMARY.md"
