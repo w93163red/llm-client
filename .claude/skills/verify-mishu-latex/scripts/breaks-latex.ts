@@ -37,7 +37,7 @@ const BREAKS: readonly Break[] = [
   { name: 'the PDF is served without nosniff', file: 'apps/server/src/writing.ts', from: "      'x-content-type-options': 'nosniff',\n", to: '', test: SERVER_TEST },
   { name: 'a single dollar closes before a digit', file: `${WEB}/math/find.ts`, from: '!SPACE.test(before) && !DIGIT.test(after)', to: '!SPACE.test(before)', test: 'apps/web/test/math-find.test.ts' },
   { name: 'a single dollar closes after a space', file: `${WEB}/math/find.ts`, from: '!SPACE.test(before) && !DIGIT.test(after)', to: '!DIGIT.test(after)', test: 'apps/web/test/math-find.test.ts' },
-  { name: 'a formula may contain a backtick', file: `${WEB}/math/find.ts`, from: "inner.trim() === '' || inner.includes('`') ||", to: "inner.trim() === '' ||", test: 'apps/web/test/math-find.test.ts' },
+  { name: 'a formula may overlap inline code', file: `${WEB}/math/find.ts`, from: "inner.trim() === '' || overlaps(code, start, end)", to: "inner.trim() === ''", test: 'apps/web/test/math-find.test.ts' },
   { name: 'math inside a fenced block is drawn', file: `${WEB}/math/find.ts`, from: 'return [...fenced, ...inlineRanges(source, fenced)]', to: 'return [...inlineRanges(source, fenced)]', test: 'apps/web/test/math-find.test.ts' },
   { name: 'math inside an indented code block is drawn', file: `${WEB}/math/render.ts`, from: 'if (codeDepth > 0) return escapeHtml(piece.raw)', to: '', test: 'apps/web/test/markdown-math.test.ts' },
   { name: 'math in a link address is drawn', file: `${WEB}/math/render.ts`, from: "return match.replace(inTag, (_found, k: string) => escapeHtml(masked.pieces[Number(k)]?.raw ?? ''))", to: 'return match', test: 'apps/web/test/markdown-math.test.ts' },

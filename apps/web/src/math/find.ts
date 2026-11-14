@@ -143,7 +143,7 @@ export function findMath(source: string): MathPiece[] {
   const pieces: MathPiece[] = []
   const take = (start: number, end: number, innerStart: number, innerEnd: number, display: boolean): boolean => {
     const inner = source.slice(innerStart, innerEnd)
-    if (inner.trim() === '' || inner.includes('`') || overlaps(code, start, end)) return false
+    if (inner.trim() === '' || overlaps(code, start, end)) return false
     pieces.push({ start, end, raw: source.slice(start, end), tex: stripQuoteMarks(inner).trim(), display })
     return true
   }
