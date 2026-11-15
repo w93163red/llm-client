@@ -139,6 +139,7 @@ const FENCE_FACTS = `JSON.stringify((() => {
     code: [...text.querySelectorAll('pre code')].map((c) => c.className),
     sourceHidden: getComputedStyle(fence.querySelector('.math-fence-source')).display === 'none',
     ring,
+    hairline: (() => { const probe = document.createElement('div'); probe.style.cssText = 'border: var(--hairline) solid'; document.body.append(probe); const width = getComputedStyle(probe).borderTopWidth; probe.remove(); return width })(),
     buttonFont: getComputedStyle(fence.querySelector('.math-fence-button')).fontFamily,
     scrollWidth: document.documentElement.scrollWidth,
     clientWidth: document.documentElement.clientWidth,
@@ -151,14 +152,14 @@ const fenceRun = spawnSync(helper, [shell.launchUrl, origin, fenced.id, fenceEvi
 if (fenceRun.status !== 0) {
   check('WebKit drove the fence page', false, fenceRun.stderr)
 } else {
-  interface FenceFacts { fences: number; formulas: string[]; code: string[]; sourceHidden: boolean; ring: string; buttonFont: string; scrollWidth: number; clientWidth: number; agent: string }
+  interface FenceFacts { fences: number; formulas: string[]; code: string[]; sourceHidden: boolean; ring: string; hairline: string; buttonFont: string; scrollWidth: number; clientWidth: number; agent: string }
   const fenceThemes = JSON.parse(fenceRun.stdout) as { theme: string; pixelsWide: number; width: number; facts: FenceFacts }[]
   writeFileSync(join(fenceEvidence, 'facts.json'), JSON.stringify(fenceThemes, null, 2))
   for (const { theme, pixelsWide, width, facts } of fenceThemes) {
     const where = `WebKit ${theme} fences`
     check(`${where}: the screenshots are at 1x and the engine is WebKit`, pixelsWide === width && facts.agent.includes('AppleWebKit') && !facts.agent.includes('Chrome'), { pixelsWide, width, agent: facts.agent })
     check(`${where}: three fences are drawn, in order, and the document, the unreadable formula and the python block stay code`, facts.fences === FENCE_COUNT && JSON.stringify(facts.formulas) === JSON.stringify(FENCE_FORMULAS) && JSON.stringify(facts.code) === JSON.stringify(CODE_FENCES.map((code) => code.language)), facts)
-    check(`${where}: the source is hidden at first, the ring is one hairline wide and the page does not scroll sideways`, facts.sourceHidden && /0\.5px/.test(facts.ring) && facts.scrollWidth <= facts.clientWidth, facts)
+    check(`${where}: the source is hidden at first, the ring is as wide as --hairline resolves to here and the page does not scroll sideways`, facts.sourceHidden && facts.ring.endsWith(`0px 0px 0px ${facts.hairline} inset`) && facts.scrollWidth <= facts.clientWidth, facts)
   }
 }
 
