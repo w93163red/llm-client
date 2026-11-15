@@ -29,7 +29,7 @@ describe('math in markdown', () => {
 
   it('leaves code raw: inline code, a fenced block and an indented block', () => {
     expect(render('Write `$x$` for math.')).toBe('<p>Write <code>$x$</code> for math.</p>')
-    expect(render('```tex\n$$a < b$$\n```')).toBe('<pre><code class="language-tex">$$a &lt; b$$\n</code></pre>')
+    expect(render('```python\n$$a < b$$\n```')).toBe('<pre><code class="language-python">$$a &lt; b$$\n</code></pre>')
     expect(render('text\n\n    $x$ and \\(y\\)\n')).toBe('<p>text</p>\n<pre><code>$x$ and \\(y\\)\n</code></pre>')
   })
 
@@ -83,7 +83,7 @@ describe('bare display environments in markdown', () => {
 
   it('leaves an environment inside inline code or a fenced block as written', () => {
     expect(render('Wrap it in `\\begin{equation} x \\end{equation}`.')).toBe('<p>Wrap it in <code>\\begin{equation} x \\end{equation}</code>.</p>')
-    expect(render('```latex\n\\begin{align}\na\n\\end{align}\n```')).toBe('<pre><code class="language-latex">\\begin{align}\na\n\\end{align}\n</code></pre>')
+    expect(render('```python\n\\begin{align}\na\n\\end{align}\n```')).toBe('<pre><code class="language-python">\\begin{align}\na\n\\end{align}\n</code></pre>')
   })
 
   it('draws math in a list item, a block quote, a heading and a link', () => {

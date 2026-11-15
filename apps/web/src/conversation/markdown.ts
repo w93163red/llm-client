@@ -13,7 +13,7 @@ function linkPdfPaths(html: string): string {
 }
 
 export function renderMarkdown(source: string, streaming: boolean, math: MathRender | null = null): string {
-  const masked = math === null ? null : maskMath(source, streaming)
+  const masked = math === null ? null : maskMath(source, streaming, math)
   const html = linkPdfPaths(masked === null || math === null ? micromark(source, OPTIONS) : restoreMath(micromark(masked.text, OPTIONS), masked, math))
   if (!streaming) return html
   const caret = '<span class="md-caret"></span>'

@@ -8,6 +8,7 @@ import type { ReviewLogEntry } from '../api/skill-review.ts'
 import { formatClock } from '../lib/format.ts'
 import { cx } from '../lib/cx.ts'
 import { useMathCopy } from '../math/copy.ts'
+import { useMathFences } from '../math/fences.ts'
 import { ImageStrip } from './ImageStrip.tsx'
 import { Markdown } from './Markdown.tsx'
 import { MathText } from './MathText.tsx'
@@ -63,6 +64,7 @@ const NO_REVIEWS: readonly ReviewLogEntry[] = []
 
 export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, onOpenShells, onPickModel, sessionId, jump }: TranscriptProps) {
   useMathCopy()
+  useMathFences()
   const scroller = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   const lastJumpNonce = useRef(0)

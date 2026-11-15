@@ -17,14 +17,17 @@ function freshMarker(source: string): string {
   return marker
 }
 
-export function maskMath(source: string, streaming = false): MaskedMarkdown | null {
-  const pieces = findMath(source, streaming)
+export const canDraw = (piece: MathPiece, render: MathRender): boolean => piece.fence === null || piece.fence.every((tex) => render(tex, true) !== null)
+
+export function maskMath(source: string, streaming: boolean, render: MathRender): MaskedMarkdown | null {
+  const pieces = findMath(source, streaming).filter((piece) => canDraw(piece, render))
   if (pieces.length === 0) return null
   const marker = freshMarker(source)
   let text = ''
   let at = 0
   for (const [index, piece] of pieces.entries()) {
-    text += `${source.slice(at, piece.start)}${marker}${String(index)}x`
+    const gap = piece.fence === null ? '' : '\n\n'
+    text += `${source.slice(at, piece.start)}${gap}${marker}${String(index)}x${gap}`
     at = piece.end
   }
   return { text: text + source.slice(at), pieces, marker }
@@ -38,7 +41,21 @@ export interface MathMark {
   readonly title: string | undefined
 }
 
+export const FENCE_BUTTON_ATTRIBUTE = 'data-math-fence'
+
+function fenceMark(piece: MathPiece, render: MathRender): MathMark {
+  const drawn = (piece.fence ?? []).map((tex) => render(tex, true) ?? '').join('')
+  const toggle = `<button type="button" class="math-fence-button" ${FENCE_BUTTON_ATTRIBUTE}="toggle" aria-pressed="false"><span class="math-fence-to-source">Source</span><span class="math-fence-to-formula">Formula</span></button>`
+  const copy = `<button type="button" class="math-fence-button" ${FENCE_BUTTON_ATTRIBUTE}="copy">Copy</button>`
+  return {
+    className: 'math math-fence',
+    html: `<span class="math-fence-bar">${toggle}${copy}</span><span class="math-fence-view">${drawn}</span><code class="math-fence-source">${escapeHtml(piece.tex)}</code>`,
+    title: undefined,
+  }
+}
+
 export function mathMark(piece: MathPiece, render: MathRender, inline = false): MathMark {
+  if (piece.fence !== null) return fenceMark(piece, render)
   const display = piece.display && !inline
   const kind = display ? 'math-block' : 'math-inline'
   if (piece.pending) return { className: `math ${kind} math-pending`, html: escapeHtml(piece.raw), title: undefined }

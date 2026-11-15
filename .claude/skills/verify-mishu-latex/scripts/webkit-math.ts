@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { isolationEnv } from '../../../../scripts/verify/isolation.ts'
+import { CODE_FENCES, FENCE_COUNT, FENCE_FORMULAS, fenceDirective } from './fence-fixture.ts'
 import { directive, DISPLAY_COUNT, FORMULAS } from './math-fixture.ts'
 
 const WIDTH = 1440
@@ -39,17 +40,23 @@ const cookie = (entered.headers.getSetCookie()[0] ?? '').split(';')[0] ?? ''
 check('the front door set the shell cookie', cookie.startsWith('mishu_shell='))
 const api = (path: string, init: RequestInit = {}) => fetch(`${origin}${path}`, { ...init, headers: { cookie, 'content-type': 'application/json' } })
 
-const created = (await (await api('/api/sessions', { method: 'POST', body: JSON.stringify({ agent: 'fake', cwd: join(scratch, 'paper') }) })).json()) as { id: string }
-await api(`/api/sessions/${created.id}/prompt`, { method: 'POST', body: JSON.stringify({ text: directive('thought,plan,message', 50, 1) }) })
-const settled = Date.now() + 1500
-const deadline = Date.now() + 60_000
-for (;;) {
-  const { sessions } = (await (await api('/api/sessions')).json()) as { sessions: { id: string; status: string }[] }
-  const mine = sessions.find((session) => session.id === created.id)
-  if (mine?.status === 'idle' && Date.now() > settled) break
-  if (Date.now() > deadline) throw new Error('the fake agent did not finish the stream')
-  await new Promise((done) => { setTimeout(done, 300) })
+async function streamMessage(text: string): Promise<string> {
+  const created = (await (await api('/api/sessions', { method: 'POST', body: JSON.stringify({ agent: 'fake', cwd: join(scratch, 'paper') }) })).json()) as { id: string }
+  await api(`/api/sessions/${created.id}/prompt`, { method: 'POST', body: JSON.stringify({ text }) })
+  const settled = Date.now() + 1500
+  const deadline = Date.now() + 60_000
+  for (;;) {
+    const { sessions } = (await (await api('/api/sessions')).json()) as { sessions: { id: string; status: string }[] }
+    const mine = sessions.find((session) => session.id === created.id)
+    if (mine?.status === 'idle' && Date.now() > settled) break
+    if (Date.now() > deadline) throw new Error('the fake agent did not finish the stream')
+    await new Promise((done) => { setTimeout(done, 300) })
+  }
+  return created.id
 }
+
+const mathSession = await streamMessage(directive('thought,plan,message', 50, 1))
+const fenceSession = await streamMessage(fenceDirective('thought,message', 50, 1))
 
 const WAIT = `document.querySelectorAll('[data-testid="assistant-text"] .katex').length >= ${String(FORMULAS.length)}`
 const FACTS = `JSON.stringify((() => {
@@ -81,7 +88,7 @@ if (compiled.status !== 0) {
   console.error(compiled.stderr)
   process.exit(2)
 }
-const run = spawnSync(helper, [shell.launchUrl, origin, created.id, evidence, String(WIDTH), String(HEIGHT), WAIT, FACTS], { encoding: 'utf8', env: { ...process.env, ...isolationEnv(scratch) }, timeout: 120_000 })
+const run = spawnSync(helper, [shell.launchUrl, origin, mathSession, evidence, String(WIDTH), String(HEIGHT), WAIT, FACTS], { encoding: 'utf8', env: { ...process.env, ...isolationEnv(scratch) }, timeout: 120_000 })
 if (run.status !== 0) {
   check('WebKit drove the page', false, run.stderr)
   writeFileSync(join(evidence, 'result.json'), JSON.stringify(results, null, 2))
@@ -118,6 +125,42 @@ for (const { theme, pixelsWide, width, facts } of themes) {
   check(`${where}: the glyphs use a KaTeX font`, facts.glyphFont.includes('KaTeX'), facts.glyphFont)
   check(`${where}: the woff2 files were requested from the shell's proxy (this WebKit reports no status, so "loaded" faces above are the proof of a 200)`, facts.woff2.length >= 3 && facts.woff2.every((font) => font.url.startsWith(`${origin}/`) && (font.status === undefined || font.status === 200)), facts.woff2)
   check(`${where}: no formula is wider than the text column and the page does not scroll sideways`, facts.widest <= facts.column + 1 && facts.scrollWidth <= facts.clientWidth, { widest: facts.widest, column: facts.column, scrollWidth: facts.scrollWidth, clientWidth: facts.clientWidth })
+}
+
+const FENCE_WAIT = `document.querySelectorAll('[data-testid="assistant-text"] .math-fence .katex').length >= ${String(FENCE_FORMULAS.length)}`
+const FENCE_FACTS = `JSON.stringify((() => {
+  const all = document.querySelectorAll('[data-testid="assistant-text"]')
+  const text = all[all.length - 1]
+  const fence = text.querySelector('.math-fence')
+  const ring = getComputedStyle(fence).boxShadow
+  return {
+    fences: text.querySelectorAll('.math-fence').length,
+    formulas: [...text.querySelectorAll('.math-fence annotation')].map((a) => a.textContent),
+    code: [...text.querySelectorAll('pre code')].map((c) => c.className),
+    sourceHidden: getComputedStyle(fence.querySelector('.math-fence-source')).display === 'none',
+    ring,
+    hairline: (() => { const probe = document.createElement('div'); probe.style.cssText = 'border: var(--hairline) solid'; document.body.append(probe); const width = getComputedStyle(probe).borderTopWidth; probe.remove(); return width })(),
+    buttonFont: getComputedStyle(fence.querySelector('.math-fence-button')).fontFamily,
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+    agent: navigator.userAgent,
+  }
+})())`
+const fenceEvidence = join(evidence, 'fence')
+mkdirSync(fenceEvidence, { recursive: true })
+const fenceRun = spawnSync(helper, [shell.launchUrl, origin, fenceSession, fenceEvidence, String(WIDTH), String(HEIGHT), FENCE_WAIT, FENCE_FACTS], { encoding: 'utf8', env: { ...process.env, ...isolationEnv(scratch) }, timeout: 120_000 })
+if (fenceRun.status !== 0) {
+  check('WebKit drove the fence page', false, fenceRun.stderr)
+} else {
+  interface FenceFacts { fences: number; formulas: string[]; code: string[]; sourceHidden: boolean; ring: string; hairline: string; buttonFont: string; scrollWidth: number; clientWidth: number; agent: string }
+  const fenceThemes = JSON.parse(fenceRun.stdout) as { theme: string; pixelsWide: number; width: number; facts: FenceFacts }[]
+  writeFileSync(join(fenceEvidence, 'facts.json'), JSON.stringify(fenceThemes, null, 2))
+  for (const { theme, pixelsWide, width, facts } of fenceThemes) {
+    const where = `WebKit ${theme} fences`
+    check(`${where}: the screenshots are at 1x and the engine is WebKit`, pixelsWide === width && facts.agent.includes('AppleWebKit') && !facts.agent.includes('Chrome'), { pixelsWide, width, agent: facts.agent })
+    check(`${where}: three fences are drawn, in order, and the document, the unreadable formula and the python block stay code`, facts.fences === FENCE_COUNT && JSON.stringify(facts.formulas) === JSON.stringify(FENCE_FORMULAS) && JSON.stringify(facts.code) === JSON.stringify(CODE_FENCES.map((code) => code.language)), facts)
+    check(`${where}: the source is hidden at first, the ring is as wide as --hairline resolves to here and the page does not scroll sideways`, facts.sourceHidden && facts.ring.endsWith(`0px 0px 0px ${facts.hairline} inset`) && facts.scrollWidth <= facts.clientWidth, facts)
+  }
 }
 
 const first = themes[0]?.facts.woff2[0]?.url

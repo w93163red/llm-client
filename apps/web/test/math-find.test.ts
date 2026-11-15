@@ -50,7 +50,7 @@ describe('math delimiters', () => {
     expect(tex('use `$x$` here')).toEqual([])
     expect(tex('use ``a $x$ b`` and $y$')).toEqual(['y'])
     expect(tex('```\n$x$ and \\(y\\)\n```\nthen $z$')).toEqual(['z'])
-    expect(tex('~~~tex\n$$a$$\n~~~')).toEqual([])
+    expect(tex('~~~python\n$$a$$\n~~~')).toEqual([])
     expect(tex('```\n$x$\n')).toEqual([])
   })
 
@@ -112,7 +112,7 @@ describe('bare display environments', () => {
 
   it('never finds one inside inline code, a fenced block or an indented-by-backticks span', () => {
     expect(tex('use `\\begin{equation} x \\end{equation}` here')).toEqual([])
-    expect(tex('```latex\n\\begin{align}\na\n\\end{align}\n```')).toEqual([])
+    expect(tex('```python\n\\begin{align}\na\n\\end{align}\n```')).toEqual([])
     expect(tex('~~~\n\\begin{matrix}1\\end{matrix}\n~~~')).toEqual([])
   })
 
