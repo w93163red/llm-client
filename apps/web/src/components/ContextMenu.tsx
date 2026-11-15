@@ -52,6 +52,7 @@ function MenuPanel({ entries, label, depth, place, focusFirst, controls, onLeave
   const typed = useRef({ text: '', at: 0 })
   const [placement, setPlacement] = useState<Placement | null>(null)
   const [opened, setOpened] = useState<{ index: number; byKey: boolean } | null>(null)
+  const [active, setActive] = useState<number | null>(null)
   const indexes = itemIndexes(entries)
 
   const placeNow = useRef(place)
@@ -183,6 +184,9 @@ function MenuPanel({ entries, label, depth, place, focusFirst, controls, onLeave
               aria-expanded={entry.submenu === undefined ? undefined : opened?.index === index}
               data-testid={`menu-item-${entry.id}`}
               data-open={opened?.index === index ? 'true' : undefined}
+              data-active={active === index ? 'true' : undefined}
+              onFocus={() => { setActive(index) }}
+              onBlur={() => { setActive((current) => (current === index ? null : current)) }}
               onPointerEnter={() => {
                 focusIndex(index)
                 if (entry.submenu !== undefined && !disabled) setOpened({ index, byKey: false })
