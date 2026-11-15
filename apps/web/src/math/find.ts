@@ -5,11 +5,12 @@ export interface MathPiece {
   readonly tex: string
   readonly display: boolean
   readonly pending: boolean
+  readonly fence: readonly string[] | null
 }
 
 const INLINE_LIMIT = 2000
 const DISPLAY_LIMIT = 20_000
-export const MAY_HAVE_MATH = /\$|\\[([]|\\begin\{/
+export const MAY_HAVE_MATH = /\$|\\[([]|\\begin\{|^(?:`{3,}|~{3,})[ \t]*(?:math|latex|tex)\b/im
 const BLANK_LINE = /\n[ \t]*\n/
 const OPEN_FENCE = /^( {0,3})((?:>[ \t]?)*)( {0,3})(`{3,}|~{3,})(.*)$/
 const SPACE = /\s/
@@ -22,27 +23,49 @@ const LINE_START = /^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)?$/
 
 type Range = readonly [start: number, end: number]
 
-export function fencedRanges(source: string): Range[] {
-  const ranges: Range[] = []
+interface Fence {
+  readonly start: number
+  readonly rangeEnd: number
+  readonly end: number
+  readonly bodyStart: number
+  readonly bodyEnd: number
+  readonly info: string
+  readonly closed: boolean
+  readonly flush: boolean
+  readonly terminated: boolean
+}
+
+function scanFences(source: string): Fence[] {
+  const fences: Fence[] = []
   let at = 0
-  let open: { readonly start: number; readonly mark: string } | null = null
+  let open: { readonly start: number; readonly mark: string; readonly info: string; readonly flush: boolean } | null = null
   for (const line of source.split('\n')) {
     const next = at + line.length + 1
     if (open === null) {
       const fence = OPEN_FENCE.exec(line)
       const mark = fence?.[4]
-      if (mark !== undefined && !(mark.startsWith('`') && (fence?.[5] ?? '').includes('`'))) open = { start: at, mark }
+      if (mark !== undefined && !(mark.startsWith('`') && (fence?.[5] ?? '').includes('`'))) {
+        open = { start: at, mark, info: (fence?.[5] ?? '').trim(), flush: fence?.[1] === '' && fence[2] === '' && fence[3] === '' }
+      }
     } else {
       const close = new RegExp(`^ {0,3}(?:>[ \\t]?)*[ ]{0,3}${open.mark[0] === '`' ? '`' : '~'}{${String(open.mark.length)},}[ \\t]*$`).exec(line)
       if (close !== null) {
-        ranges.push([open.start, Math.min(next, source.length)])
+        const bodyStart = source.indexOf('\n', open.start) + 1
+        fences.push({ ...open, rangeEnd: Math.min(next, source.length), end: at + line.length, bodyStart, bodyEnd: Math.max(bodyStart, at - 1), closed: true, terminated: at + line.length < source.length })
         open = null
       }
     }
     at = next
   }
-  if (open !== null) ranges.push([open.start, source.length])
-  return ranges
+  if (open !== null) {
+    const bodyStart = Math.min(source.length, source.indexOf('\n', open.start) + 1 || source.length)
+    fences.push({ ...open, rangeEnd: source.length, end: source.length, bodyStart, bodyEnd: source.length, closed: false, terminated: false })
+  }
+  return fences
+}
+
+export function fencedRanges(source: string): Range[] {
+  return scanFences(source).map((fence) => [fence.start, fence.rangeEnd])
 }
 
 function inlineRanges(source: string, fenced: readonly Range[], streaming: boolean): Range[] {
@@ -163,19 +186,18 @@ function canStillClose(source: string, from: number): boolean {
   return source.length - from <= DISPLAY_LIMIT && !BLANK_LINE.test(source.slice(from))
 }
 
-export function findMath(source: string, streaming = false): MathPiece[] {
-  if (!MAY_HAVE_MATH.test(source)) return []
+function findBareMath(source: string, streaming: boolean): MathPiece[] {
   const code = codeRanges(source, streaming)
   const pieces: MathPiece[] = []
   const take = (start: number, end: number, innerStart: number, innerEnd: number, display: boolean): boolean => {
     const inner = source.slice(innerStart, innerEnd)
     if (inner.trim() === '' || overlaps(code, start, end)) return false
-    pieces.push({ start, end, raw: source.slice(start, end), tex: stripQuoteMarks(inner).trim(), display, pending: false })
+    pieces.push({ start, end, raw: source.slice(start, end), tex: stripQuoteMarks(inner).trim(), display, pending: false, fence: null })
     return true
   }
   const hold = (start: number, bodyStart: number, display: boolean): boolean => {
     if (!streaming || !canStillClose(source, bodyStart) || overlaps(code, start, source.length)) return false
-    pieces.push({ start, end: source.length, raw: source.slice(start), tex: stripQuoteMarks(source.slice(bodyStart)).trim(), display, pending: true })
+    pieces.push({ start, end: source.length, raw: source.slice(start), tex: stripQuoteMarks(source.slice(bodyStart)).trim(), display, pending: true, fence: null })
     return true
   }
   let i = 0
@@ -237,12 +259,44 @@ export function findMath(source: string, streaming = false): MathPiece[] {
   return pieces
 }
 
+const FENCE_LANGUAGES = new Set(['math', 'latex', 'tex'])
+
+function displayFormulas(body: string): string[] | null {
+  const pieces = findBareMath(body, false)
+  let at = 0
+  for (const piece of pieces) {
+    if (!piece.display || body.slice(at, piece.start).trim() !== '') return null
+    at = piece.end
+  }
+  return pieces.length > 0 && body.slice(at).trim() === '' ? pieces.map((piece) => piece.tex) : null
+}
+
+function findFenceMath(source: string, streaming: boolean): MathPiece[] {
+  const pieces: MathPiece[] = []
+  for (const fence of scanFences(source)) {
+    const language = fence.info.split(/\s+/)[0]?.toLowerCase() ?? ''
+    if (!fence.closed || !fence.flush || !FENCE_LANGUAGES.has(language) || (streaming && !fence.terminated)) continue
+    const body = source.slice(fence.bodyStart, fence.bodyEnd).trim()
+    if (body === '' || body.length > DISPLAY_LIMIT) continue
+    const formulas = language === 'math' ? [body] : displayFormulas(body)
+    if (formulas === null) continue
+    pieces.push({ start: fence.start, end: fence.end, raw: source.slice(fence.start, fence.end), tex: body, display: true, pending: false, fence: formulas })
+  }
+  return pieces
+}
+
+export function findMath(source: string, streaming = false, fences = true): MathPiece[] {
+  if (!MAY_HAVE_MATH.test(source)) return []
+  const bare = findBareMath(source, streaming)
+  return fences ? [...bare, ...findFenceMath(source, streaming)].sort((a, b) => a.start - b.start) : bare
+}
+
 export type TextPart = { readonly kind: 'text'; readonly value: string } | { readonly kind: 'math'; readonly piece: MathPiece }
 
-export function splitMath(text: string, streaming = false): TextPart[] {
+export function splitMath(text: string, streaming = false, accept: (piece: MathPiece) => boolean = () => true): TextPart[] {
   const parts: TextPart[] = []
   let at = 0
-  for (const piece of findMath(text, streaming)) {
+  for (const piece of findMath(text, streaming).filter(accept)) {
     if (piece.start > at) parts.push({ kind: 'text', value: text.slice(at, piece.start) })
     parts.push({ kind: 'math', piece })
     at = piece.end

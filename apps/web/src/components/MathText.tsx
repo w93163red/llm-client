@@ -1,11 +1,11 @@
 import { useMemo } from 'react'
 import { splitMath } from '../math/find.ts'
-import { mathMark } from '../math/render.ts'
+import { canDraw, mathMark } from '../math/render.ts'
 import { useMathRender } from '../math/useMath.ts'
 
 export function MathText({ text, streaming = false, inline = false }: { text: string; streaming?: boolean; inline?: boolean }) {
   const render = useMathRender(text)
-  const parts = useMemo(() => (render === null ? null : splitMath(text, streaming)), [render, text, streaming])
+  const parts = useMemo(() => (render === null ? null : splitMath(text, streaming, (piece) => (inline ? piece.fence === null : canDraw(piece, render)))), [render, text, streaming, inline])
   if (render === null || parts === null) return text
   return parts.map((part, index) => {
     if (part.kind === 'text') return part.value
