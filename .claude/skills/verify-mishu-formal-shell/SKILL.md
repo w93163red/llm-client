@@ -66,7 +66,7 @@ Sync commit: `db0b6e0`. The model and the fuzz harness were checked against the 
 | `NodeSeesLifelineEOF`, `NodeFinishesClose` | `main.ts` `onShellGone` and the SIGTERM handler (`server.close()`, `process.exit(0)`) |
 | `NodeCrashes` | environment: `kill -9` of Node, a crash, a failed bind |
 
-The lock is held by a node in state `locked`, `ready` or `closing`, so it is released by every way a Node dies. That mirrors the kernel dropping the byte-range lock with the process. `server.close()` releases it after `pluginHost.dispose()`, which is the last flush.
+The lock is held by a node in state `locked`, `ready` or `closing`, so it is released by every way a Node dies. That mirrors the kernel dropping the byte-range lock with the process. `server.close()` releases it after `sessions.close()`, which runs after `pluginManager.dispose()` and flushes the session store last.
 
 `FuzzGate` covers `internal/proxy/proxy.go` `New`, `WithFolderPicker`, `gate.ServeHTTP`, `requestPick`, `requestRestart`, `matches`, `loopbackHost`, `loopbackOrigin`, `enter`, `rewrite` and Go's own `net/http` request parsing in front of them. It passes a counting chooser and a counting restart to `New`, so it sees whether a request ran the action, not only whether it reached Node. The model leaves the chooser's own dialog (`wailsDialog.ChooseFolder`, the panel, `startFolder`) out; `folderdialog_test.go` covers `startFolder` and `folderPicker`. The native panel is checked by `verify-mishu-shell` `dialog`.
 
