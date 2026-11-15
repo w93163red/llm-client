@@ -55,8 +55,8 @@ async function streamMessage(text: string): Promise<string> {
   return created.id
 }
 
-const created = { id: await streamMessage(directive('thought,plan,message', 50, 1)) }
-const fenced = { id: await streamMessage(fenceDirective('thought,message', 50, 1)) }
+const mathSession = await streamMessage(directive('thought,plan,message', 50, 1))
+const fenceSession = await streamMessage(fenceDirective('thought,message', 50, 1))
 
 const WAIT = `document.querySelectorAll('[data-testid="assistant-text"] .katex').length >= ${String(FORMULAS.length)}`
 const FACTS = `JSON.stringify((() => {
@@ -88,7 +88,7 @@ if (compiled.status !== 0) {
   console.error(compiled.stderr)
   process.exit(2)
 }
-const run = spawnSync(helper, [shell.launchUrl, origin, created.id, evidence, String(WIDTH), String(HEIGHT), WAIT, FACTS], { encoding: 'utf8', env: { ...process.env, ...isolationEnv(scratch) }, timeout: 120_000 })
+const run = spawnSync(helper, [shell.launchUrl, origin, mathSession, evidence, String(WIDTH), String(HEIGHT), WAIT, FACTS], { encoding: 'utf8', env: { ...process.env, ...isolationEnv(scratch) }, timeout: 120_000 })
 if (run.status !== 0) {
   check('WebKit drove the page', false, run.stderr)
   writeFileSync(join(evidence, 'result.json'), JSON.stringify(results, null, 2))
@@ -148,7 +148,7 @@ const FENCE_FACTS = `JSON.stringify((() => {
 })())`
 const fenceEvidence = join(evidence, 'fence')
 mkdirSync(fenceEvidence, { recursive: true })
-const fenceRun = spawnSync(helper, [shell.launchUrl, origin, fenced.id, fenceEvidence, String(WIDTH), String(HEIGHT), FENCE_WAIT, FENCE_FACTS], { encoding: 'utf8', env: { ...process.env, ...isolationEnv(scratch) }, timeout: 120_000 })
+const fenceRun = spawnSync(helper, [shell.launchUrl, origin, fenceSession, fenceEvidence, String(WIDTH), String(HEIGHT), FENCE_WAIT, FENCE_FACTS], { encoding: 'utf8', env: { ...process.env, ...isolationEnv(scratch) }, timeout: 120_000 })
 if (fenceRun.status !== 0) {
   check('WebKit drove the fence page', false, fenceRun.stderr)
 } else {

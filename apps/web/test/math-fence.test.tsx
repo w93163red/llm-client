@@ -75,7 +75,6 @@ describe('finding math in fenced blocks', () => {
     expect(formulas('```math\nx\n')).toEqual([])
     expect(formulas('$a$\n\n- item\n\n  ```math\n  x\n  ```')).toEqual([])
     expect(formulas('$a$\n\n> ```math\n> x\n> ```')).toEqual([])
-    expect(findMath('```math\nx\n```', false, false)).toEqual([])
   })
 
   it('finds the fence among the other math of a message, in order', () => {
@@ -219,6 +218,19 @@ describe('a drawn math fence on the page', () => {
 
     expect(writeText).toHaveBeenCalledExactlyOnceWith(CODEX_BODY)
     await waitFor(() => { expect(copy.textContent).toBe('Copied') })
+    Reflect.deleteProperty(navigator, 'clipboard')
+  })
+
+  it('goes back to Copy after a second click inside the Copied window', async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.resolve() }, configurable: true })
+    await shown(<Markdown text={'```math\nx\n```'} streaming={false} />)
+    const copy = (await screen.findByTestId('assistant-text')).querySelector('[data-math-fence="copy"]') as HTMLElement
+
+    fireEvent.click(copy)
+    await waitFor(() => { expect(copy.textContent).toBe('Copied') })
+    fireEvent.click(copy)
+    await waitFor(() => { expect(copy.textContent).toBe('Copy') }, { timeout: 3000 })
+
     Reflect.deleteProperty(navigator, 'clipboard')
   })
 

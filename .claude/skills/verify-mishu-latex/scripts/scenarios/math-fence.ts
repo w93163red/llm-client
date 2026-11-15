@@ -88,11 +88,10 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   check('the toggle brings the formula back', back)
 
   await page.click('[data-testid="assistant-text"] .math-fence [data-math-fence="copy"]')
-  await page.waitFor(`${LAST_TEXT}.querySelector('[data-math-fence="copy"]').textContent === 'Copied'`, 5000).catch(() => undefined)
+  const copied = await page.waitFor(`${LAST_TEXT}.querySelector('[data-math-fence="copy"]').textContent === 'Copied'`, 5000).then(() => true, () => false)
   const clipboard = await page.eval<string>('navigator.clipboard.readText()').catch((error: unknown) => `read failed: ${String(error)}`)
   check('Copy puts the LaTeX source on the clipboard, without the markdown fence', clipboard === CODEX_FENCE_BODY, clipboard)
-  const label = await page.eval<string>(`${LAST_TEXT}.querySelector('[data-math-fence="copy"]').textContent`)
-  check('the Copy button says Copied', label === 'Copied', label)
+  check('the Copy button says Copied', copied)
 
   await page.click('[data-testid="reasoning-row"] button')
   await page.waitFor('document.querySelector("[data-testid=reasoning-row] pre") !== null', 5000)

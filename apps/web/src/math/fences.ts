@@ -3,17 +3,21 @@ import { FENCE_BUTTON_ATTRIBUTE } from './render.ts'
 
 const FEEDBACK_MS = 1500
 
+const COPY_LABEL = 'Copy'
+const timers = new WeakMap<Element, number>()
+
 function flash(button: Element, text: string): void {
-  const before = button.innerHTML
+  window.clearTimeout(timers.get(button))
   button.textContent = text
-  window.setTimeout(() => { button.innerHTML = before }, FEEDBACK_MS)
+  timers.set(button, window.setTimeout(() => { button.textContent = COPY_LABEL }, FEEDBACK_MS))
 }
 
 export function onFenceClick(event: MouseEvent): void {
   if (!(event.target instanceof Element)) return
   const button = event.target.closest(`[${FENCE_BUTTON_ATTRIBUTE}]`)
-  const fence = button?.closest('.math-fence')
-  if (button === null || fence === null || fence === undefined) return
+  if (button === null) return
+  const fence = button.closest('.math-fence')
+  if (fence === null) return
   if (button.getAttribute(FENCE_BUTTON_ATTRIBUTE) === 'toggle') {
     const showSource = fence.getAttribute('data-view') !== 'source'
     if (showSource) fence.setAttribute('data-view', 'source')

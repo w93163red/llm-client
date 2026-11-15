@@ -58,7 +58,7 @@ function scanFences(source: string): Fence[] {
     at = next
   }
   if (open !== null) {
-    const bodyStart = Math.min(source.length, source.indexOf('\n', open.start) + 1 || source.length)
+    const bodyStart = source.indexOf('\n', open.start) + 1 || source.length
     fences.push({ ...open, rangeEnd: source.length, end: source.length, bodyStart, bodyEnd: source.length, closed: false, terminated: false })
   }
   return fences
@@ -285,10 +285,9 @@ function findFenceMath(source: string, streaming: boolean): MathPiece[] {
   return pieces
 }
 
-export function findMath(source: string, streaming = false, fences = true): MathPiece[] {
+export function findMath(source: string, streaming = false): MathPiece[] {
   if (!MAY_HAVE_MATH.test(source)) return []
-  const bare = findBareMath(source, streaming)
-  return fences ? [...bare, ...findFenceMath(source, streaming)].sort((a, b) => a.start - b.start) : bare
+  return [...findBareMath(source, streaming), ...findFenceMath(source, streaming)].sort((a, b) => a.start - b.start)
 }
 
 export type TextPart = { readonly kind: 'text'; readonly value: string } | { readonly kind: 'math'; readonly piece: MathPiece }

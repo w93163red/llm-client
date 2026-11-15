@@ -19,8 +19,8 @@ function freshMarker(source: string): string {
 
 export const canDraw = (piece: MathPiece, render: MathRender): boolean => piece.fence === null || piece.fence.every((tex) => render(tex, true) !== null)
 
-export function maskMath(source: string, streaming = false, render: MathRender | null = null): MaskedMarkdown | null {
-  const pieces = findMath(source, streaming).filter((piece) => render === null || canDraw(piece, render))
+export function maskMath(source: string, streaming: boolean, render: MathRender): MaskedMarkdown | null {
+  const pieces = findMath(source, streaming).filter((piece) => canDraw(piece, render))
   if (pieces.length === 0) return null
   const marker = freshMarker(source)
   let text = ''
