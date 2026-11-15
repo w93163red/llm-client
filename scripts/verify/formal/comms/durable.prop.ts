@@ -224,8 +224,9 @@ it('NeverDuplicated, NeverDeliveredTwice, OldestFirst, NeverLost and EveryMessag
           if (command.op === 'send') {
             const [from, to] = command.pair.map((i) => ids[i])
             if (from === undefined || to === undefined || removed.has(from) || removed.has(to)) continue
-            const outcome = await stack.comms.sendMessage(from, { to, message: `${command.slow ? 'slow ' : ''}m${String(sent++)}` })
-            expect(outcome.ok, outcome.text).toBe(true)
+            const message = `${command.slow ? 'slow ' : ''}m${String(sent)}`
+            const outcome = sent++ % 2 === 1 ? await stack.comms.sendFromUser(from, { to, message }) : await stack.comms.sendMessage(from, { to, message })
+            expect(outcome.ok, outcome.ok ? '' : outcome.text).toBe(true)
           }
           if (command.op === 'busy') {
             const id = ids[command.who]

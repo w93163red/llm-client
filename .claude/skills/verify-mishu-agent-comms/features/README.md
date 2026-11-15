@@ -28,4 +28,5 @@ Each feature file starts with an H1 and one paragraph on the user-visible behavi
 - [Guards](./guards.md) covers the depth cap, the allow-list and the loopback Host and Origin check.
 - [Permissions](./permissions.md) covers child requests staying on the child and a message never counting as consent.
 - [Disable and enable](./reapply.md) covers agent comms turned off and on inside one running server: a message that waited through it and an assign child that kept running.
+- [User-started assign and send message](./user-actions.md) covers the routes behind the context menus: a sub-session started by the user, a user message to a session that S may address, their guards and the durable queue, and rename.
 - [Restart](./restart.md) covers the durable queue: a SIGKILL before delivery, a kill between the transcript write and the prompt, an assign result lost in a restart, and a receiver deleted while the server is down.
