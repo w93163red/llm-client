@@ -10,8 +10,18 @@ const running: Runtime[] = []
 beforeEach(async () => {
   dir = await tempDir()
 })
+async function untilQuiet(runtime: Runtime): Promise<void> {
+  const deadline = Date.now() + 10_000
+  let quietSince = Date.now()
+  while (Date.now() - quietSince < 400 && Date.now() < deadline) {
+    if (runtime.sessions.list().some((session) => session.status === 'running' || session.status === 'needs-permission')) quietSince = Date.now()
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+}
+
 afterEach(async () => {
   for (const runtime of running.splice(0)) {
+    await untilQuiet(runtime)
     await runtime.host.dispose()
     await runtime.sessions.close()
   }

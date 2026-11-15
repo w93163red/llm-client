@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { SessionsService } from '@mishu/acp-runtime'
 import { hashPassword } from '../src/auth/password.ts'
 import type { MishuServer } from '../src/index.ts'
 import { cookieOf, formBody, hostOf, raw } from './auth-helpers.ts'
@@ -15,7 +16,18 @@ beforeAll(async () => {
 beforeEach(async () => {
   dir = await tempDir()
 })
+async function untilQuiet(running: MishuServer): Promise<void> {
+  const sessions = running.pluginHost.service(SessionsService)
+  const deadline = Date.now() + 10_000
+  let quietSince = Date.now()
+  while (Date.now() - quietSince < 400 && Date.now() < deadline) {
+    if (sessions?.list().some((session) => session.status === 'running' || session.status === 'needs-permission') === true) quietSince = Date.now()
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+}
+
 afterEach(async () => {
+  if (server) await untilQuiet(server)
   await server?.close()
   server = undefined
   await removeDir(dir)
