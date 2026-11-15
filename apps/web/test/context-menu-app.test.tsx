@@ -246,6 +246,23 @@ describe('right-clicking a message', () => {
     expect(itemNamed('Ask another agent…').getAttribute('aria-disabled')).toBeNull()
   })
 
+  it('copies a tool call as its title, command and output, and offers the sub-session a delegation row started', async () => {
+    await openApp('#/sessions/s-fix-flaky')
+    const rows = await screen.findAllByTestId('tool-row')
+    const run = rows.find((candidate) => candidate.textContent.includes('pnpm tsc --noEmit')) as HTMLElement
+    expect(fireEvent.contextMenu(run)).toBe(false)
+    expect(labels()).toEqual(['Copy tool call', 'Quote in the composer', 'Ask another agent…', 'Send message…'])
+    fireEvent.click(itemNamed('Copy tool call'))
+    expect(writes).toHaveLength(1)
+    expect(writes[0]?.split('\n').slice(0, 2)).toEqual(['Run', '$ pnpm tsc --noEmit -p packages/client'])
+
+    const assign = rows.find((candidate) => candidate.textContent.includes('Assign to OpenCode')) as HTMLElement
+    fireEvent.contextMenu(assign)
+    expect(labels()).toContain('Open sub-session "Find other real-timer tests"')
+    fireEvent.click(itemNamed('Open sub-session "Find other real-timer tests"'))
+    expect(window.location.hash).toBe('#/sessions/s-timers')
+  })
+
   it('lets a sub-session message its parent: the parent is in the receiver list', async () => {
     await openApp('#/sessions/s-review')
     fireEvent.contextMenu(await screen.findByTestId('user-bubble'))
