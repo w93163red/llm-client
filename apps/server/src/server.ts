@@ -10,6 +10,7 @@ import type { BuiltinRegistry, PluginHost, PluginOpErrorCode } from '@mishu/plug
 import {
   AddPluginRequest,
   AgentId,
+  AskAgentRequest,
   CreateSessionRequest,
   IMAGE_LIMITS,
   isSlotName,
@@ -18,13 +19,15 @@ import {
   PermissionAnswerRequest,
   PluginToggleRequest,
   PromptRequest,
+  RenameSessionRequest,
   SafeModeRequest,
+  SendCommsMessageRequest,
   SetConfigRequest,
 } from '@mishu/protocol'
 import { AddSourceRequest, AdoptRequest, AutoUpdateRequest, ResetSourceRequest, RestoreRequest, ReviewSettingsPatch, SkillReviewError, SkillReviewKey } from '@mishu/skill-review'
 import { TerminalsService } from '@mishu/terminal'
 import { WritingKey } from '@mishu/writing'
-import type { AgentsResponse, ApiErrorCode, AuthStatus, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, PluginsFrame, SearchResponse, SessionsResponse, SetConfigResponse, SlotResponse } from '@mishu/protocol'
+import type { AgentsResponse, ApiErrorCode, AskAgentResponse, AuthStatus, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, PluginsFrame, SearchResponse, SendCommsMessageResponse, SessionsResponse, SetConfigResponse, SlotResponse } from '@mishu/protocol'
 import { serveAppEvents } from './app-events.ts'
 import { AuthGate, publicOriginsOf } from './auth/index.ts'
 import type { AuthOptions } from './auth/index.ts'
@@ -248,6 +251,11 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     await sessions.cancel(params['id'] ?? '')
     sendJson(res, 200, OK)
   })
+  router.add('POST', '/api/sessions/:id/rename', async ({ req, params }, res) => {
+    const { title } = await readJson(req, RenameSessionRequest)
+    sessions.rename(params['id'] ?? '', title)
+    sendJson(res, 200, OK)
+  })
   router.add('POST', '/api/sessions/:id/permission', async ({ req, params }, res) => {
     const { requestId, kind } = await readJson(req, PermissionAnswerRequest)
     sessions.answerPermission(params['id'] ?? '', requestId, kind)
@@ -305,6 +313,20 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   router.add('GET', '/api/comms/teams', (_ctx, res) => {
     const body: CommsTeamsResponse = { teams: comms().teams() }
     sendJson(res, 200, body)
+  })
+  router.add('POST', '/api/comms/sessions/:id/assign', async ({ req, params }, res) => {
+    const request = await readJson(req, AskAgentRequest)
+    const outcome = await comms().askAgent(params['id'] ?? '', request)
+    if (!outcome.ok) throw new HttpError(outcome.code, outcome.text)
+    const body: AskAgentResponse = { session: outcome.value }
+    sendJson(res, 201, body)
+  })
+  router.add('POST', '/api/comms/sessions/:id/messages', async ({ req, params }, res) => {
+    const request = await readJson(req, SendCommsMessageRequest)
+    const outcome = await comms().sendFromUser(params['id'] ?? '', request)
+    if (!outcome.ok) throw new HttpError(outcome.code, outcome.text)
+    const body: SendCommsMessageResponse = { message: outcome.value }
+    sendJson(res, 202, body)
   })
   router.add('GET', '/api/slots/:slot', ({ params }, res) => {
     const slot = params['slot'] ?? ''

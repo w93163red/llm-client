@@ -40,6 +40,9 @@ export const PromptRequest = z
   .refine((prompt) => prompt.text.trim() !== '' || prompt.images.length > 0, 'a prompt needs text or an image')
 export type PromptRequest = z.infer<typeof PromptRequest>
 
+export const RenameSessionRequest = z.object({ title: z.string().trim().min(1).max(200) })
+export type RenameSessionRequest = z.infer<typeof RenameSessionRequest>
+
 export const PermissionAnswerRequest = z.object({ requestId: z.string().min(1), kind: PermissionOptionKind })
 export type PermissionAnswerRequest = z.infer<typeof PermissionAnswerRequest>
 

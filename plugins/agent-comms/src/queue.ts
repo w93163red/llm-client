@@ -16,6 +16,7 @@ const LogRecord = z.discriminatedUnion('op', [
     from: SessionId,
     to: SessionId,
     kind: CommsMessage.shape.kind,
+    origin: CommsMessage.shape.origin,
     text: z.string(),
     createdAt: IsoTime,
     key: z.string().min(1).optional(),
@@ -29,6 +30,7 @@ export interface NewMessage {
   readonly from: SessionId
   readonly to: SessionId
   readonly kind: CommsMessage['kind']
+  readonly origin?: CommsMessage['origin']
   readonly text: string
   readonly key?: string
 }
@@ -52,8 +54,8 @@ function isWaiting(message: CommsMessage): boolean {
 }
 
 function recordsOf({ message, key }: Stored): LogRecord[] {
-  const { id, from, to, kind, text, createdAt } = message
-  const sent: LogRecord = { op: 'sent', id, from, to, kind, text, createdAt, ...(key === undefined ? {} : { key }) }
+  const { id, from, to, kind, origin, text, createdAt } = message
+  const sent: LogRecord = { op: 'sent', id, from, to, kind, ...(origin === undefined ? {} : { origin }), text, createdAt, ...(key === undefined ? {} : { key }) }
   if (message.state === 'delivered') return [sent, { op: 'delivered', id, at: message.deliveredAt ?? createdAt }]
   if (message.state === 'failed') return [sent, { op: 'failed', id, at: createdAt, reason: message.reason ?? '' }]
   return [sent]
@@ -213,8 +215,8 @@ export class MessageQueue {
   #apply(record: LogRecord): void {
     if (record.op === 'sent') {
       if (this.#messages.has(record.id)) return
-      const { id, from, to, kind, text, createdAt, key } = record
-      this.#messages.set(id, { message: { id, from, to, kind, text, createdAt, state: 'queued' }, key })
+      const { id, from, to, kind, origin, text, createdAt, key } = record
+      this.#messages.set(id, { message: { id, from, to, kind, ...(origin === undefined ? {} : { origin }), text, createdAt, state: 'queued' }, key })
       if (key !== undefined) this.#keys.add(key)
       return
     }

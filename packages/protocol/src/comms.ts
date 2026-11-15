@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { AgentId } from './agents.ts'
-import { LiveStatus } from './api.ts'
-import { DelegationKind, IsoTime, SessionId } from './session.ts'
+import { LiveStatus, SessionView } from './api.ts'
+import { AbsolutePath, DelegationKind, IsoTime, SessionId } from './session.ts'
 
 export const CommsMessageState = z.enum(['queued', 'blocked', 'delivered', 'failed'])
 export type CommsMessageState = z.infer<typeof CommsMessageState>
@@ -11,6 +11,7 @@ export const CommsMessage = z.object({
   from: SessionId,
   to: SessionId,
   kind: z.enum(['message', 'result']),
+  origin: z.literal('user').optional(),
   text: z.string(),
   state: CommsMessageState,
   createdAt: IsoTime,
@@ -52,3 +53,19 @@ export const TeamNode: z.ZodType<TeamNode> = z.object({
 
 export const CommsTeamsResponse = z.object({ teams: z.array(TeamNode) })
 export type CommsTeamsResponse = z.infer<typeof CommsTeamsResponse>
+
+export const AskAgentRequest = z.object({
+  agent: AgentId,
+  prompt: z.string().trim().min(1),
+  cwd: AbsolutePath.optional(),
+})
+export type AskAgentRequest = z.infer<typeof AskAgentRequest>
+
+export const AskAgentResponse = z.object({ session: SessionView })
+export type AskAgentResponse = z.infer<typeof AskAgentResponse>
+
+export const SendCommsMessageRequest = z.object({ to: SessionId, message: z.string().trim().min(1) })
+export type SendCommsMessageRequest = z.infer<typeof SendCommsMessageRequest>
+
+export const SendCommsMessageResponse = z.object({ message: CommsMessage })
+export type SendCommsMessageResponse = z.infer<typeof SendCommsMessageResponse>

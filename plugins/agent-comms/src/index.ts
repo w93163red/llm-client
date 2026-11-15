@@ -1,18 +1,22 @@
 import { AgentsService, McpServersService, SessionsService } from '@mishu/acp-runtime'
 import { defineService } from '@mishu/plugin-host'
 import type { BuiltinPlugin } from '@mishu/plugin-host'
-import type { CommsMessage, TeamNode } from '@mishu/protocol'
+import type { CommsMessage, SessionView, TeamNode } from '@mishu/protocol'
 import { Comms } from './comms.ts'
+import type { Outcome } from './comms.ts'
 import { LoopbackServer } from './loopback.ts'
 import { createCommsServer } from './tools.ts'
 import type { AllowPolicy } from './team.ts'
 
 export { callerAndChildren, MAX_DEPTH } from './team.ts'
 export type { AllowPolicy } from './team.ts'
+export type { Outcome, Refusal } from './comms.ts'
 
 export interface CommsState {
   messages(session?: string): CommsMessage[]
   teams(): TeamNode[]
+  askAgent(sessionId: string, request: { readonly agent: string; readonly prompt: string; readonly cwd?: string | undefined }): Promise<Outcome<SessionView>>
+  sendFromUser(sessionId: string, request: { readonly to: string; readonly message: string }): Promise<Outcome<CommsMessage>>
   dispose(): Promise<void>
 }
 
