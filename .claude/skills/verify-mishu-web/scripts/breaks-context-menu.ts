@@ -14,6 +14,9 @@ const COMMS = 'plugins/agent-comms/src/comms.ts'
 const QUEUE = 'plugins/agent-comms/src/queue.ts'
 const SESSIONS = 'plugins/acp-runtime/src/sessions.ts'
 const PROTOCOL = 'packages/protocol/src/comms.ts'
+const SERVER_CLOSE = 'apps/server/src/server.ts'
+const MENUS = 'apps/web/src/state/useSessionMenus.ts'
+const DIALOGS = 'apps/web/src/components/SessionDialogs.tsx'
 
 const WEB = ['apps/web/test/context-menu.test.tsx', 'apps/web/test/context-menu-app.test.tsx', 'apps/web/test/menu-place.test.ts']
 const SERVER = ['plugins/agent-comms/test/user-actions.test.ts', 'apps/server/test/comms-user.test.ts', 'plugins/acp-runtime/test/sessions.test.ts']
@@ -59,6 +62,8 @@ const BREAKS: readonly MenuBreak[] = [
   web('the parent is not an addressable relative', RELATIONS, 'other.id === session.parent || other.parent === session.id', 'other.parent === session.id'),
   web('a message to a sub-session is sent from the sub-session', BUILDERS, "deps.message(parent, [session], '')", "deps.message(session, [parent], '')"),
   web('a quote loses its marker', BUILDERS, "line === '' ? '>' : `> ${line}`", 'line'),
+  web('a refused clipboard says nothing', MENUS, "copyText(text).catch(() => { setDialog({ kind: 'copy-failed', text }) })", 'copyText(text).catch(() => undefined)'),
+  web('agents that cannot be loaded say nothing', DIALOGS, "        setLoadError(failureText(error, 'The agents could not be loaded.'))\n", ''),
   web('no message is reachable by keyboard', ROVING, 'anchor.tabIndex = anchor === current ? 0 : -1', 'anchor.tabIndex = -1'),
   server('the user route skips the allow policy', COMMS, 'if (!this.#allow(caller, target)) {', 'if (this.#allow === undefined) {'),
   server('the depth cap is off by one', COMMS, 'if (depth >= MAX_DEPTH) return refused(', 'if (depth > MAX_DEPTH) return refused('),
@@ -67,6 +72,7 @@ const BREAKS: readonly MenuBreak[] = [
   server('the origin is lost after a restart', QUEUE, "...(origin === undefined ? {} : { origin }), text, createdAt, state: 'queued' }", "text, createdAt, state: 'queued' }"),
   server('a rename does not lock the title', SESSIONS, 'this.#update(id, { title, titleLocked: true })', 'this.#update(id, { title })'),
   server('a rename writes no title event', SESSIONS, "    this.#append(id, [{ kind: 'title', text: title }])\n", ''),
+  server('the server closes the sessions before agent comms', SERVER_CLOSE, '      await pluginManager.dispose()\n      await sessions.close()\n    },', '      await sessions.close()\n      await pluginManager.dispose()\n    },'),
   server('the prompt is not trimmed', PROTOCOL, 'prompt: z.string().trim().min(1),', 'prompt: z.string().min(1),'),
 ]
 

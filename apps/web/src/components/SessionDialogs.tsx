@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type { AgentId, AgentInfo, SessionView } from '@mishu/protocol'
 import type { Api } from '../api/client.ts'
+import { MESSAGES_TAB, TASKS_TAB } from '../state/useSessionMenus.ts'
 import type { SessionMenusState } from '../state/useSessionMenus.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
 import { Dialog, dialogStyles as styles } from './Dialog.tsx'
@@ -99,12 +100,13 @@ export interface AskAgentDialogProps {
   api: Api
   from: SessionView
   prompt: string
-  onDone: (child: SessionView) => void
+  onDone: () => void
   onCancel: () => void
 }
 
 export function AskAgentDialog({ api, from, prompt: initial, onDone, onCancel }: AskAgentDialogProps) {
   const [agents, setAgents] = useState<readonly AgentInfo[] | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [agent, setAgent] = useState<AgentId | ''>('')
   const [prompt, setPrompt] = useState(initial)
   const id = useId()
@@ -115,15 +117,20 @@ export function AskAgentDialog({ api, from, prompt: initial, onDone, onCancel }:
         if (!live) return
         const installed = all.filter((candidate) => candidate.installed)
         setAgents(installed)
-        setAgent((chosen) => chosen || (installed.find((candidate) => candidate.id !== from.agent) ?? installed[0])?.id || '')
+        setAgent((installed.find((candidate) => candidate.id !== from.agent) ?? installed[0])?.id ?? '')
       },
-      () => { if (live) setAgents([]) },
+      (error: unknown) => {
+        if (!live) return
+        setAgents([])
+        setLoadError(failureText(error, 'The agents could not be loaded.'))
+      },
     )
     return () => { live = false }
   }, [api, from.agent])
   const { busy, failure, submit } = useSubmit(async () => {
     if (agent === '') return
-    onDone(await api.askAgent(from.id, { agent, prompt }))
+    await api.askAgent(from.id, { agent, prompt })
+    onDone()
   }, 'The sub-session could not be started.')
   const canSubmit = agent !== '' && prompt.trim() !== ''
   return (
@@ -149,7 +156,7 @@ export function AskAgentDialog({ api, from, prompt: initial, onDone, onCancel }:
           onKeyDown={(event) => { if (canSubmit && !busy) sendsOnModifiedEnter(event, submit) }}
         />
       </label>
-      <Actions busy={busy} failure={failure} confirm="Start" canSubmit={canSubmit} onCancel={onCancel} onSubmit={submit} />
+      <Actions busy={busy} failure={failure ?? loadError} confirm="Start" canSubmit={canSubmit} onCancel={onCancel} onSubmit={submit} />
     </Dialog>
   )
 }
@@ -200,6 +207,19 @@ export function SendMessageDialog({ api, from, to, text: initial, onDone, onCanc
   )
 }
 
+export function CopyFailedDialog({ text, onClose }: { text: string; onClose: () => void }) {
+  const id = useId()
+  return (
+    <Dialog title="Copy failed" titleId={`${id}-title`} testId="copy-failed-dialog" busy={false} onClose={onClose}>
+      <p className={styles['sub']}>The browser did not let Mishu write to the clipboard. The text is selected below, so you can copy it yourself.</p>
+      <textarea className={styles['area']} data-autofocus data-testid="copy-failed-text" readOnly value={text} onFocus={(event) => { event.target.select() }} />
+      <div className={styles['actions']}>
+        <button type="button" className={styles['confirm']} data-testid="dialog-confirm" onClick={onClose}>Close</button>
+      </div>
+    </Dialog>
+  )
+}
+
 export function SessionDialogHost({ api, talk }: { api: Api; talk: SessionMenusState }) {
   const { dialog } = talk
   if (dialog === null) return null
@@ -207,8 +227,10 @@ export function SessionDialogHost({ api, talk }: { api: Api; talk: SessionMenusS
     case 'rename':
       return <RenameDialog api={api} session={dialog.session} onDone={talk.renamed} onCancel={talk.closeDialog} />
     case 'ask':
-      return <AskAgentDialog api={api} from={dialog.from} prompt={dialog.prompt} onDone={() => { talk.asked(dialog.from) }} onCancel={talk.closeDialog} />
+      return <AskAgentDialog api={api} from={dialog.from} prompt={dialog.prompt} onDone={() => { talk.talked(dialog.from, TASKS_TAB) }} onCancel={talk.closeDialog} />
     case 'message':
-      return <SendMessageDialog api={api} from={dialog.from} to={dialog.to} text={dialog.text} onDone={() => { talk.sent(dialog.from) }} onCancel={talk.closeDialog} />
+      return <SendMessageDialog api={api} from={dialog.from} to={dialog.to} text={dialog.text} onDone={() => { talk.talked(dialog.from, MESSAGES_TAB) }} onCancel={talk.closeDialog} />
+    case 'copy-failed':
+      return <CopyFailedDialog text={dialog.text} onClose={talk.closeDialog} />
   }
 }

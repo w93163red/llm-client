@@ -530,8 +530,8 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
       server.closeAllConnections()
       await new Promise<void>((resolve) => server.close(() => { resolve() }))
       await search.close()
-      await sessions.close()
       await pluginManager.dispose()
+      await sessions.close()
     },
   }
 }

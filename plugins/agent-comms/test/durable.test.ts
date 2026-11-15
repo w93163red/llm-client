@@ -121,7 +121,7 @@ describe('a restart of the server', () => {
     first.sessions.prompt = () => Promise.reject(new SessionError('agent-unavailable', 'scripted prompt failure'))
 
     const answer = await comms.assign(root.id, { agent: 'fake', prompt: 'pong' })
-    expect(answer).toEqual({ ok: false, text: 'could not start fake: scripted prompt failure' })
+    expect(answer).toEqual({ ok: false, code: 'agent-unavailable', text: 'could not start fake: scripted prompt failure' })
     const child = childrenOf(first.sessions, root.id)[0]
     expect(child?.delegation?.endedAt).toBeDefined()
     await crash(first)

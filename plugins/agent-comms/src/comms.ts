@@ -28,7 +28,6 @@ type Origin = 'agent' | 'user'
 
 const ok = (text: string): ToolOutcome => ({ ok: true, text })
 const refused = (text: string, code: ApiErrorCode = 'conflict'): Refusal => ({ ok: false, text, code })
-const asTool = ({ ok: succeeded, text }: ToolOutcome): ToolOutcome => ({ ok: succeeded, text })
 
 export interface CommsOptions {
   readonly sessions: SessionService
@@ -194,7 +193,7 @@ export class Comms {
 
   async handoff(callerId: string, request: HandoffRequest, signal: AbortSignal): Promise<ToolOutcome> {
     const spawned = await this.#track(this.#spawn(callerId, request, 'handoff', 'agent'))
-    if (!('turn' in spawned)) return asTool(spawned)
+    if (!('turn' in spawned)) return spawned
     const { child, turn, baseline } = spawned
     const timeoutMs = request.timeoutSeconds * 1000
     let stopWaiting = (): void => undefined
@@ -224,7 +223,7 @@ export class Comms {
 
   async assign(callerId: string, request: DelegationRequest): Promise<ToolOutcome> {
     const started = await this.#startAssigned(callerId, request, 'agent')
-    if (!started.ok) return asTool(started)
+    if (!started.ok) return started
     return ok(`Assigned to session ${started.value.id} (${started.value.agent}). Its final answer will arrive here as a message when it finishes.`)
   }
 
@@ -252,7 +251,7 @@ export class Comms {
 
   async sendMessage(callerId: string, request: SendRequest): Promise<ToolOutcome> {
     const sent = await this.#send(callerId, request, 'agent')
-    if (!sent.ok) return asTool(sent)
+    if (!sent.ok) return sent
     const { id, state, to } = sent.value
     return ok(`Message ${id} is ${state} for session ${to}. It is delivered, oldest first, when that session is idle.`)
   }

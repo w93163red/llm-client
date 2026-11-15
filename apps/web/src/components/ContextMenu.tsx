@@ -10,7 +10,6 @@ import { cx } from '../lib/cx.ts'
 import styles from './ContextMenu.module.css'
 
 const TYPEAHEAD_RESET_MS = 600
-export const PANEL_ATTRIBUTE = 'data-menu-panel'
 
 export interface MenuClose {
   readonly restoreFocus: boolean
@@ -145,7 +144,7 @@ function MenuPanel({ entries, label, depth, place, focusFirst, controls, onLeave
 
   const style = placement === null ? undefined : { left: placement.left, top: placement.top }
   const openedEntry = opened === null ? undefined : entries[opened.index]
-  const openedBox = (): Box | null => buttons.current.get(opened?.index ?? -1)?.getBoundingClientRect() ?? null
+  const openedBox: Box | undefined = opened === null ? undefined : buttons.current.get(opened.index)?.getBoundingClientRect()
 
   return createPortal(
     <>
@@ -156,7 +155,7 @@ function MenuPanel({ entries, label, depth, place, focusFirst, controls, onLeave
         role="menu"
         aria-label={label}
         tabIndex={-1}
-        {...{ [PANEL_ATTRIBUTE]: depth }}
+        data-menu-panel={depth}
         data-testid="context-menu"
         data-flipped-x={placement?.flippedX === true ? 'true' : undefined}
         data-flipped-y={placement?.flippedY === true ? 'true' : undefined}
@@ -200,13 +199,13 @@ function MenuPanel({ entries, label, depth, place, focusFirst, controls, onLeave
           )
         })}
       </div>
-      {openedEntry?.kind === 'item' && openedEntry.submenu !== undefined && opened !== null && openedBox() !== null && (
+      {openedEntry?.kind === 'item' && openedEntry.submenu !== undefined && opened !== null && openedBox !== undefined && (
         <MenuPanel
           key={openedEntry.id}
           entries={openedEntry.submenu}
           label={openedEntry.label}
           depth={depth + 1}
-          place={(size) => placeSubmenu(openedBox() ?? { left: 0, top: 0, right: 0, bottom: 0 }, size, viewportSize())}
+          place={(size) => placeSubmenu(openedBox, size, viewportSize())}
           focusFirst={opened.byKey}
           controls={controls}
           onLeave={() => {
@@ -222,18 +221,10 @@ function MenuPanel({ entries, label, depth, place, focusFirst, controls, onLeave
 }
 
 export function ContextMenu({ entries, anchor, source, label, onClose, onChoose }: ContextMenuProps) {
-  const latest = useRef({ onClose, onChoose })
-  latest.current = { onClose, onChoose }
-  const controls = useMemo<Controls>(
-    () => ({
-      closeAll: (how) => { latest.current.onClose(how) },
-      choose: (chosen) => { latest.current.onChoose(chosen) },
-    }),
-    [],
-  )
+  const controls = useMemo<Controls>(() => ({ closeAll: onClose, choose: onChoose }), [onClose, onChoose])
 
   useEffect(() => {
-    const inside = (target: EventTarget | null) => target instanceof Element && target.closest(`[${PANEL_ATTRIBUTE}]`) !== null
+    const inside = (target: EventTarget | null) => target instanceof Element && target.closest('[data-menu-panel]') !== null
     const away = (event: Event) => {
       if (!inside(event.target)) controls.closeAll({ restoreFocus: false })
     }

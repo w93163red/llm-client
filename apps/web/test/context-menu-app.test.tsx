@@ -59,6 +59,20 @@ describe('right-clicking a session row', () => {
     expect(window.location.hash).toBe('#/sessions/s-jitter')
   })
 
+  it('shows the id selected in a dialog when the browser refuses the clipboard', async () => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined })
+    await openApp('#/sessions/s-vitest')
+    fireEvent.contextMenu(rowOf('s-jitter'))
+    fireEvent.click(itemNamed('Copy session ID'))
+
+    const text = await screen.findByTestId<HTMLTextAreaElement>('copy-failed-text')
+    expect(within(screen.getByTestId('copy-failed-dialog')).getByRole('heading').textContent).toBe('Copy failed')
+    expect(text.value).toBe('s-jitter')
+    expect(document.activeElement).toBe(text)
+    fireEvent.click(screen.getByTestId('dialog-confirm'))
+    expect(screen.queryByTestId('copy-failed-dialog')).toBeNull()
+  })
+
   it('stops a running turn through the menu', async () => {
     const cancel = vi.fn<Api['cancel']>(() => Promise.resolve())
     await openApp('#/sessions/s-vitest', { ...createMockApi(), cancel })
@@ -226,6 +240,17 @@ describe('right-clicking a message', () => {
     await waitFor(() => { expect(screen.getAllByTestId('task-row')).toHaveLength(4) })
     expect(screen.getByTestId('panel-tab-tasks').getAttribute('aria-selected')).toBe('true')
     expect(screen.queryByTestId('ask-dialog')).toBeNull()
+  })
+
+  it('says so in the ask dialog when the agents cannot be loaded, and keeps Start off', async () => {
+    const api = createMockApi()
+    vi.spyOn(api, 'listAgents').mockRejectedValue(new Error('agents unavailable'))
+    await openApp('#/sessions/s-fix-flaky', api)
+    fireEvent.contextMenu(rowOf('s-fix-flaky'))
+    fireEvent.click(itemNamed('Ask another agent…'))
+
+    expect((await screen.findByTestId('dialog-error')).textContent).toBe('agents unavailable')
+    expect(screen.getByTestId<HTMLButtonElement>('dialog-confirm').disabled).toBe(true)
   })
 
   it('shows the depth cap: a session two levels down cannot ask another agent, one level down can', async () => {

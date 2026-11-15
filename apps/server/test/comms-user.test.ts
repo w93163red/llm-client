@@ -1,5 +1,6 @@
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { SessionsService } from '@mishu/acp-runtime'
 import { hashPassword } from '../src/auth/password.ts'
 import type { MishuServer } from '../src/index.ts'
 import { cookieOf, formBody, hostOf, raw } from './auth-helpers.ts'
@@ -16,18 +17,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   dir = await tempDir()
 })
-async function untilQuiet(running: MishuServer): Promise<void> {
-  const sessions = running.pluginHost.service(SessionsService)
-  const deadline = Date.now() + 10_000
-  let quietSince = Date.now()
-  while (Date.now() - quietSince < 400 && Date.now() < deadline) {
-    if (sessions?.list().some((session) => session.status === 'running' || session.status === 'needs-permission') === true) quietSince = Date.now()
-    await new Promise((resolve) => setTimeout(resolve, 25))
-  }
-}
-
 afterEach(async () => {
-  if (server) await untilQuiet(server)
   await server?.close()
   server = undefined
   await removeDir(dir)
@@ -140,6 +130,22 @@ describe('POST /api/sessions/:id/rename', () => {
     expect(((await api(running, 'GET', '/api/sessions')).json as { sessions: { title: string }[] }).sessions[0]?.title).toBe('Release notes')
     expect((await api(running, 'POST', '/api/sessions/nobody/rename', { title: 'x' })).status).toBe(404)
     expect((await api(running, 'POST', `/api/sessions/${id}/rename`, { title: '   ' })).status).toBe(400)
+  })
+})
+
+describe('closing the server', () => {
+  it('stops agent comms before the sessions, so a child cut off by the shutdown queues no result until the next start, and then exactly one', async () => {
+    const first = await launch()
+    const lead = await newSession(first, 'lead')
+    const child = await newSession(first, 'slow', lead)
+
+    await first.close()
+    server = undefined
+
+    expect(await readFile(join(dir, 'comms', 'messages.jsonl'), 'utf8').catch(() => 'no log')).toBe('no log')
+    const second = await launch()
+    await waitFor(async () => (await messagesOf(second, lead)).length > 0, 'the result to be queued after the restart')
+    expect(await messagesOf(second, lead)).toMatchObject([{ from: child, to: lead, kind: 'result' }])
   })
 })
 

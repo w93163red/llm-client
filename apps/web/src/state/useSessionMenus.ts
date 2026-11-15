@@ -10,6 +10,7 @@ export type SessionDialogState =
   | { readonly kind: 'rename'; readonly session: SessionView }
   | { readonly kind: 'ask'; readonly from: SessionView; readonly prompt: string }
   | { readonly kind: 'message'; readonly from: SessionView; readonly to: readonly SessionView[]; readonly text: string }
+  | { readonly kind: 'copy-failed'; readonly text: string }
 
 export interface SessionMenusOptions {
   readonly api: Api
@@ -29,8 +30,7 @@ export interface SessionMenusState {
   readonly dialog: SessionDialogState | null
   readonly closeDialog: () => void
   readonly renamed: () => void
-  readonly asked: (from: SessionView) => void
-  readonly sent: (from: SessionView) => void
+  readonly talked: (from: SessionView, tab: string) => void
 }
 
 export const TASKS_TAB = 'agent-comms/tasks'
@@ -47,7 +47,7 @@ export function useSessionMenus(options: SessionMenusOptions): SessionMenusState
       commsEnabled,
       open: select,
       rename: (session) => { setDialog({ kind: 'rename', session }) },
-      copy: (text) => { void copyText(text) },
+      copy: (text) => { copyText(text).catch(() => { setDialog({ kind: 'copy-failed', text }) }) },
       stop: (session) => { void api.cancel(session.id).then(refresh) },
       remove: requestDelete,
       ask: (from, prompt) => { setDialog({ kind: 'ask', from, prompt }) },
@@ -69,20 +69,13 @@ export function useSessionMenus(options: SessionMenusOptions): SessionMenusState
     setDialog(null)
     void refresh()
   }, [refresh])
-  const asked = useCallback((from: SessionView) => {
+  const talked = useCallback((from: SessionView, tab: string) => {
     setDialog(null)
     select(from.id)
-    showTab(TASKS_TAB)
-    onTalked()
-    void refresh()
-  }, [select, showTab, onTalked, refresh])
-  const sent = useCallback((from: SessionView) => {
-    setDialog(null)
-    select(from.id)
-    showTab(MESSAGES_TAB)
+    showTab(tab)
     onTalked()
     void refresh()
   }, [select, showTab, onTalked, refresh])
 
-  return { menus, dialog, closeDialog, renamed, asked, sent }
+  return { menus, dialog, closeDialog, renamed, talked }
 }
