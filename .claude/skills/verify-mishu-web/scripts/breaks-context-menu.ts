@@ -52,7 +52,6 @@ const BREAKS: readonly MenuBreak[] = [
   web('ArrowLeft does not close a submenu', MENU, "      case 'ArrowLeft':\n        handled()\n        if (depth > 0) onLeave()\n        return", "      case 'ArrowLeft':\n        handled()\n        return"),
   web('handled keys reach the rest of the page', MENU, '      event.preventDefault()\n      event.stopPropagation()\n    }\n    switch', '      event.preventDefault()\n    }\n    switch'),
   web('a press outside does not close the menu', MENU, 'if (!inside(event.target)) controls.closeAll({ restoreFocus: false })', 'if (inside(event.target)) controls.closeAll({ restoreFocus: false })'),
-  web('the menu shows the browser menu on itself', MENU, 'onContextMenu={(event) => { event.preventDefault() }}', 'onContextMenu={undefined}'),
   web('a hover-opened submenu takes focus', MENU, 'if (!placed || (depth > 0 && !focusFirst)) return', 'if (!placed) return'),
   web('Delete is enabled while the session runs', BUILDERS, 'disabledReason: deleteBlocker(session) ?? undefined,', 'disabledReason: undefined,'),
   web('the depth cap is off by one in the menu', BUILDERS, 'delegationDepth(session, deps.sessions) >= MAX_DELEGATION_DEPTH', 'delegationDepth(session, deps.sessions) > MAX_DELEGATION_DEPTH'),

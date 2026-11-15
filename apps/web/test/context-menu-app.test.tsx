@@ -246,6 +246,14 @@ describe('right-clicking a message', () => {
     expect(itemNamed('Ask another agent…').getAttribute('aria-disabled')).toBeNull()
   })
 
+  it('lets a sub-session message its parent: the parent is in the receiver list', async () => {
+    await openApp('#/sessions/s-review')
+    fireEvent.contextMenu(await screen.findByTestId('user-bubble'))
+    fireEvent.click(itemNamed('Send message…'))
+    const to = await screen.findByTestId<HTMLSelectElement>('message-to')
+    expect([...to.options].map((option) => [option.value, option.textContent])).toEqual([['s-fix-flaky', 'Fix flaky retry test (Claude Code)']])
+  })
+
   it('shows an error row from the server in the dialog when the depth cap is hit after all', async () => {
     const askAgent = vi.fn<Api['askAgent']>(() => Promise.reject(new Error('refused: this session is at depth 2 and the cap is 2, so it cannot start another session')))
     await openApp('#/sessions/s-fix-flaky', { ...createMockApi(), askAgent })

@@ -126,11 +126,15 @@ describe('keyboard use', () => {
     expect(document.activeElement).toBe(itemNamed('Open'))
   })
 
-  it('leaves Shift+F10 alone inside a text field', () => {
+  it('leaves Shift+F10 alone inside a text field: no menu, and the key is not cancelled', () => {
     setup()
-    screen.getByTestId('field').focus()
-    press('F10', { shiftKey: true })
+    const field = screen.getByTestId('field')
+    field.focus()
+    expect(fireEvent.keyDown(field, { key: 'F10', shiftKey: true })).toBe(true)
     expect(screen.queryByRole('menu')).toBeNull()
+    screen.getByTestId('blank').setAttribute('tabindex', '0')
+    screen.getByTestId('blank').focus()
+    expect(fireEvent.keyDown(screen.getByTestId('blank'), { key: 'F10', shiftKey: true })).toBe(false)
   })
 
   it('anchors a keyboard menu at the bottom left of the focused element', () => {
@@ -297,6 +301,7 @@ describe('pointer use', () => {
     fireEvent.pointerDown(itemNamed('Open'))
     expect(screen.getByRole('menu')).toBeTruthy()
     expect(fireEvent.contextMenu(itemNamed('Open'))).toBe(false)
+    expect(screen.getByRole('menu')).toBeTruthy()
   })
 
   it('opens the submenu on hover and focuses the hovered item', () => {

@@ -161,7 +161,6 @@ function MenuPanel({ entries, label, depth, place, focusFirst, controls, onLeave
         data-flipped-x={placement?.flippedX === true ? 'true' : undefined}
         data-flipped-y={placement?.flippedY === true ? 'true' : undefined}
         onKeyDown={onKeyDown}
-        onContextMenu={(event) => { event.preventDefault() }}
       >
         {entries.map((entry, index) => {
           if (entry.kind === 'separator') return <div key={`sep-${String(index)}`} className={styles['separator']} role="separator" />
