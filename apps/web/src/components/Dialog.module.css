@@ -1,0 +1,14 @@
+.mask { position: fixed; inset: 0; z-index: 70; background: var(--bg-mask); display: flex; justify-content: center; align-items: flex-start; padding: 12vh 24px 24px; }
+.dialog { width: min(520px, 100%); max-height: 76vh; overflow-y: auto; padding: 20px; border-radius: var(--r-xl); background: var(--bg-layer-2); box-shadow: var(--elev-prominent); display: flex; flex-direction: column; gap: 10px; }
+.title { margin: 0; font-size: 16px; line-height: 22px; font-weight: 600; color: var(--label-primary); overflow-wrap: anywhere; }
+.sub { margin: 0; font-size: 12px; line-height: 17px; color: var(--label-secondary); overflow-wrap: anywhere; }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 500; color: var(--label-secondary); }
+.input, .select, .area { width: 100%; padding: 7px 10px; border-radius: var(--r-md); background: var(--field-fill); color: var(--label-primary); font: inherit; font-size: 13px; line-height: 19px; }
+.input:focus-visible, .select:focus-visible, .area:focus-visible { outline: 2px solid var(--focus-halo); }
+.area { min-height: 140px; resize: vertical; font-family: var(--font-ui); }
+.failure { padding: 8px 10px; border-radius: var(--r-md); font-size: 12px; line-height: 17px; color: var(--error); background: var(--error-tertiary); }
+.actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+.cancel, .confirm { height: 32px; padding: 0 14px; border-radius: var(--r-md); font-size: 13px; font-weight: 500; }
+.cancel { background: var(--bg-module); color: var(--label-primary); }
+.confirm { background: var(--ink); color: var(--label-on-ink); }
+.cancel:disabled, .confirm:disabled { opacity: .55; cursor: not-allowed; }

@@ -29,6 +29,8 @@ Regression seeds. Each seed below once failed and is also kept as a script in `R
 | -1594619051 | `breakDisk` b twice, restart, send b to root, send root to a, re-apply | A harness error. The second `breakDisk` moved the first one's directory to the aside path and `repairDisk` restored that directory as the events file, so the store skipped session b on the restart (`unknown calling session`). |
 | -1630323882 | send root to b, send root to a, `busy` b, re-apply (awaited), `breakDisk` b | A harness error. `breakDisk` renamed the events file and then made a directory, and the store's queued append recreated the file between the two calls (`EEXIST`). |
 
+The context menus add two entry points, `Comms.askAgent` and `Comms.sendFromUser`. They run the same private steps as the agent tools (`#startAssigned` behind `assign`, `#send` behind `send_message`), so the `Assign` and `SendMessage` actions of the models stand for both callers. The only difference is the `origin` field of a message and the framing text, which no model rule reads. A change that gives the user routes their own queue, depth or allow-list code needs a model change.
+
 `breakDisk` makes the events file read-only (created empty and read-only when the writer has not made it yet), asserts that the file refuses writes, and `repairDisk` makes it writable again. Each step is one atomic call, so no writer of the store can slip in between.
 
 TLC output goes to `.scratch/formal-comms/run-<time>/<Cfg>-<Rule>.out` (gitignored), or to `--out DIR`.
@@ -52,7 +54,7 @@ TLC output goes to `.scratch/formal-comms/run-<time>/<Cfg>-<Rule>.out` (gitignor
 | CommsDelegation | OnlyTheUserConsents | A child's permission is allowed only by the user; a caller's cancel only denies it. | A parent agent approves its child's actions. |
 | CommsDelegation | AllowListHolds | Every `send_message` goes between a session and its parent or child. | Sessions message strangers. |
 | CommsDelegation | EveryCallAnswers | Every tool call eventually returns unless a restart cut it (`lost`), and every assign eventually sends its result message, restart or not. | A caller waits forever. |
-| durable.prop | the same promises | NeverDuplicated, NeverDeliveredTwice (counted in the fake agent's own record of the prompts it got), OldestFirst, NeverLost and EveryMessageSettles on the real code after each restart and each re-apply and at the end. | |
+| durable.prop | the same promises, with every second send made through `sendFromUser` (the route behind the context menus) instead of `sendMessage` | NeverDuplicated, NeverDeliveredTwice (counted in the fake agent's own record of the prompts it got), OldestFirst, NeverLost and EveryMessageSettles on the real code after each restart and each re-apply and at the end. | |
 | CommsStartup | AtMostLanesOpening | The startup pump opens at most `STARTUP_DELIVERY_LANES` (2) receivers' sessions at once. | A restart with many waiting receivers starts every agent and `session/load` at once. |
 | CommsStartup | LaneHoldsOnlyAnOpening | A lane waits only while its receiver opens, never for a whole turn. | One long turn holds back every other receiver. |
 | CommsStartup | EveryReceiverGetsItsMessage | Every receiver with a waiting message at startup gets it, also one that was busy when its lane came. | A message waits until the next restart. |

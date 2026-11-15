@@ -402,6 +402,12 @@ export class SessionService {
     if (session.unseen) this.#update(id, { unseen: false })
   }
 
+  rename(id: string, title: string): void {
+    this.#find(id)
+    this.#update(id, { title, titleLocked: true })
+    this.#append(id, [{ kind: 'title', text: title }])
+  }
+
   async close(): Promise<void> {
     for (const live of this.#live.values()) {
       for (const pending of live.pending.values()) pending.resolve(CANCELLED)

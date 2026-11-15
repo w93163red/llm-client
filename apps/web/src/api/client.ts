@@ -1,4 +1,4 @@
-import { AgentsResponse, ApiError, AuthStatus, CommsMessagesResponse, CommsTeamsResponse, FolderListing, FolderPickResponse, ImageAttachment, SearchResponse, SessionsResponse, SessionView, SetConfigResponse, SlotResponse, TranscriptEvent } from '@mishu/protocol'
+import { AgentsResponse, ApiError, AskAgentResponse, AuthStatus, CommsMessagesResponse, CommsTeamsResponse, FolderListing, FolderPickResponse, ImageAttachment, SearchResponse, SendCommsMessageResponse, SessionsResponse, SessionView, SetConfigResponse, SlotResponse, TranscriptEvent } from '@mishu/protocol'
 import { createAppEvents } from './app-events.ts'
 import { ATTACHMENTS_PATH, attachmentUrl } from './attachment-url.ts'
 import { createHttpAuthApi } from './auth.ts'
@@ -13,7 +13,7 @@ import type { WritingApi } from './writing.ts'
 import { reportSessionEnded, sessionHasEnded } from '../state/session-guard.ts'
 import { parseJson } from './transport.ts'
 import type { SkillReviewApi } from './skill-review.ts'
-import type { AgentId, AgentInfo, ApiErrorCode, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, PermissionAnswerRequest, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
+import type { AgentId, AgentInfo, ApiErrorCode, AskAgentRequest, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, PermissionAnswerRequest, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
 
 export interface EventStreamHandlers {
   onEvent(event: TranscriptEvent): void
@@ -33,6 +33,7 @@ export interface Api {
   listSessions(): Promise<SessionView[]>
   createSession(request: CreateSessionRequest): Promise<SessionView>
   deleteSession(sessionId: string): Promise<void>
+  renameSession(sessionId: string, title: string): Promise<void>
   prompt(sessionId: string, text: string, images?: readonly string[]): Promise<void>
   uploadImage(image: Blob): Promise<ImageAttachment>
   imageUrl(imageId: string): string
@@ -43,6 +44,8 @@ export interface Api {
   slot(name: SlotName): Promise<SlotEntryView[]>
   commsTeams(): Promise<TeamNode[]>
   commsMessages(sessionId: string): Promise<CommsMessage[]>
+  askAgent(sessionId: string, request: AskAgentRequest): Promise<SessionView>
+  sendCommsMessage(sessionId: string, to: string, message: string): Promise<CommsMessage>
   search(query: string, signal?: AbortSignal): Promise<SearchResponse>
   listFolders(path?: string, showHidden?: boolean): Promise<FolderListing>
   pickFolder(start?: string): Promise<NativeFolderChoice>
@@ -124,6 +127,7 @@ export function createHttpApi(): Api {
     listSessions: async () => SessionsResponse.parse(await send('/api/sessions', 'GET')).sessions,
     createSession: async (request) => SessionView.parse(await send('/api/sessions', 'POST', request)),
     deleteSession: async (id) => { await send(`/api/sessions/${encodeURIComponent(id)}`, 'DELETE') },
+    renameSession: async (id, title) => { await send(sessionPath(id, 'rename'), 'POST', { title }) },
     prompt: async (id, text, images = []) => { await send(sessionPath(id, 'prompt'), 'POST', { text, ...(images.length > 0 ? { images } : {}) }) },
     uploadImage: async (image) =>
       ImageAttachment.parse(await read(ATTACHMENTS_PATH, 'POST', await fetch(ATTACHMENTS_PATH, { method: 'POST', headers: { 'content-type': image.type }, body: image }))),
@@ -135,6 +139,9 @@ export function createHttpApi(): Api {
     slot: async (name) => SlotResponse.parse(await send(`/api/slots/${name}`, 'GET')).entries,
     commsTeams: async () => CommsTeamsResponse.parse(await send('/api/comms/teams', 'GET')).teams,
     commsMessages: async (id) => CommsMessagesResponse.parse(await send(`/api/comms/messages?session=${encodeURIComponent(id)}`, 'GET')).messages,
+    askAgent: async (id, request) => AskAgentResponse.parse(await send(`/api/comms/sessions/${encodeURIComponent(id)}/assign`, 'POST', request)).session,
+    sendCommsMessage: async (id, to, message) =>
+      SendCommsMessageResponse.parse(await send(`/api/comms/sessions/${encodeURIComponent(id)}/messages`, 'POST', { to, message })).message,
     search: async (query, signal) => SearchResponse.parse(await send(`/api/search?q=${encodeURIComponent(query)}`, 'GET', undefined, signal)),
     listFolders: async (path, showHidden = false) =>
       FolderListing.parse(await send(`/api/folders?${new URLSearchParams({ ...(path === undefined ? {} : { path }), ...(showHidden ? { hidden: '1' } : {}) }).toString()}`, 'GET')),

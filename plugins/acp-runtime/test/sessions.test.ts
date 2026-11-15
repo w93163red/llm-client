@@ -65,6 +65,23 @@ describe('removing a session', () => {
   })
 })
 
+describe('renaming a session', () => {
+  it('sets the title, writes a title event for the open transcript, keeps it across the first prompt and a restart, and refuses an unknown id', async () => {
+    const runtime = await start()
+    const { id } = await newFake(runtime)
+
+    runtime.sessions.rename(id, 'Release notes')
+    await (await runtime.sessions.prompt(id, 'pong')).done
+
+    expect(runtime.sessions.get(id)).toMatchObject({ title: 'Release notes', titleLocked: true })
+    expect(runtime.sessions.events(id).filter((e) => e.kind === 'title')).toMatchObject([{ text: 'Release notes' }])
+    expect(() => { runtime.sessions.rename('nobody', 'x') }).toThrow(/no session/)
+    await stop(runtime)
+    const again = await start()
+    expect(again.sessions.get(id)?.title).toBe('Release notes')
+  })
+})
+
 describe('prompting a fake agent session', () => {
   it('turns "pong" into an assistant event with text "pong" and a final idle status with end_turn', async () => {
     const runtime = await start()

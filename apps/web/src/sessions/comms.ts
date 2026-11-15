@@ -88,3 +88,15 @@ export function waitingCount(messages: readonly CommsMessage[]): number {
 export function parentOf(session: SessionView, all: readonly SessionView[]): SessionView | null {
   return session.parent === undefined ? null : (all.find((candidate) => candidate.id === session.parent) ?? null)
 }
+
+export const MAX_DELEGATION_DEPTH = 2
+
+export function delegationDepth(session: SessionView, all: readonly SessionView[]): number {
+  let depth = 0
+  for (let at = parentOf(session, all); at !== null; at = parentOf(at, all)) depth += 1
+  return depth
+}
+
+export function relativesOf(session: SessionView, all: readonly SessionView[]): SessionView[] {
+  return all.filter((other) => other.id !== session.id && (other.id === session.parent || other.parent === session.id))
+}

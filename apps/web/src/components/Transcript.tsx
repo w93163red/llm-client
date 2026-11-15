@@ -9,6 +9,9 @@ import { formatClock } from '../lib/format.ts'
 import { cx } from '../lib/cx.ts'
 import { useMathCopy } from '../math/copy.ts'
 import { useMathFences } from '../math/fences.ts'
+import { linkOf, mathOf, toolCopyText } from '../menu/targets.ts'
+import { useRovingAnchors } from '../menu/useRovingAnchors.ts'
+import { useSurfaceMenus } from '../state/session-menus.tsx'
 import { ImageStrip } from './ImageStrip.tsx'
 import { Markdown } from './Markdown.tsx'
 import { MathText } from './MathText.tsx'
@@ -66,6 +69,8 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, o
   useMathCopy()
   useMathFences()
   const scroller = useRef<HTMLDivElement>(null)
+  const { onMessage } = useSurfaceMenus()
+  useRovingAnchors(scroller)
   const pinned = useRef(true)
   const lastJumpNonce = useRef(0)
   const lastSessionId = useRef(sessionId)
@@ -112,7 +117,14 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, o
                 {segment.blocks.map((block, i) => {
                   if (block.type === 'tool') {
                     return (
-                      <div key={block.toolCallId} data-anchor={`tool:${block.toolCallId}`}>
+                      <div
+                        key={block.toolCallId}
+                        data-anchor={`tool:${block.toolCallId}`}
+                        onContextMenu={(event) => {
+                          const child = childOf?.(block.toolCallId)
+                          onMessage(event, { kind: 'tool', text: toolCopyText(block), ...(child === undefined ? {} : { child }) })
+                        }}
+                      >
                         <ToolRow tool={block} child={childOf?.(block.toolCallId)} waitingForApproval={waiting.has(block.toolCallId)} now={now} onOpenShells={onOpenShells} />
                       </div>
                     )
@@ -128,7 +140,12 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, o
           if (block.type === 'user' && block.origin === 'skill-review') return <ReviewMarker key={block.id} text={block.text} />
           if (block.type === 'user') {
             return (
-              <div key={block.id} className={styles['turn']} data-anchor={`user:${block.id}`}>
+              <div
+                key={block.id}
+                className={styles['turn']}
+                data-anchor={`user:${block.id}`}
+                onContextMenu={(event) => { onMessage(event, { kind: 'user', text: block.text, math: mathOf(event.target), link: linkOf(event.target) }) }}
+              >
                 {block.images !== undefined && <ImageStrip images={block.images} />}
                 {(block.text !== '' || block.images === undefined) && <div className={cx(styles['bubble'], 'math-scope')} data-testid="user-bubble"><MathText text={block.text} /></div>}
                 <div className={styles['meta']}>{formatClock(block.at)}</div>

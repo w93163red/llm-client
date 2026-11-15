@@ -1,6 +1,6 @@
 ---
 name: verify-mishu-agent-comms
-description: Use to prove that agents talk to each other through Mishu. Launches the real dev server with the fake ACP agent, then drives handoff, assign, send_message, the depth cap, the allow-list, the permission rule, the loopback Host and Origin guard, the durable queue across SIGKILL restarts, and agent comms disabled and enabled again through /api/plugins through the public HTTP API, using two fake agents. Reach for it after any change under plugins/agent-comms, the MCP hook in plugins/acp-runtime, the fake agent's tool directive, or the /api/comms routes.
+description: Use to prove that agents talk to each other through Mishu. Launches the real dev server with the fake ACP agent, then drives handoff, assign, send_message, the depth cap, the allow-list, the permission rule, the loopback Host and Origin guard, the durable queue across SIGKILL restarts, the routes the context menus use (user-started assign and send message, with the same depth cap, allow-list and durable queue, and rename), and agent comms disabled and enabled again through /api/plugins through the public HTTP API, using two fake agents. Reach for it after any change under plugins/agent-comms, the MCP hook in plugins/acp-runtime, the fake agent's tool directive, or the /api/comms routes.
 ---
 
 # Verify Mishu agent-to-agent communication
@@ -49,6 +49,8 @@ Each flow creates its own sessions through `POST /api/sessions`, prompts them th
 - `$S/loopback-port.sh` prints the loopback MCP port of our server.
 - `$S/crash.sh` sends SIGKILL to our node server and every process below it, and waits until the port is free.
 - `$S/relaunch.sh [--expect-exit] [NAME=value ...]` starts the server again on the same data dir and port. With `--expect-exit` it waits for the server to die, for a run with a failpoint.
+
+The `user` flows (`user-assign`, `user-message`, `user-guards`, `user-rename`, and `user-restart` which kills the server) prove the routes behind the context menus. See `features/user-actions.md`.
 
 The `reapply` flows (`reapply-queued`, `reapply-assign`) disable and enable agent comms through `/api/plugins` without stopping the server. See `features/reapply.md`. The `restart` flows (`restart-queued`, `restart-commit`, `restart-assign`, `restart-gone`) kill and relaunch the server, so `all` runs them last. See `features/restart.md`.
 

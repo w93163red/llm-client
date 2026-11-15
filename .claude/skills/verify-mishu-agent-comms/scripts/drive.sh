@@ -298,14 +298,95 @@ flow_reapply_assign() {
   check "reapply-assign: agent comms is active at the end" "$(plugin_state)" active
 }
 
+user_assign() { api POST "/api/comms/sessions/$1/assign" "$(agent_args "$2")" | jq -r .session.id; }
+
+last_error() { jq -r .error.message "$(ls -t "$MISHU_VERIFY_EVID"/*.response.json | head -1)"; }
+
+code_of() { curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' --data "$2" "$MISHU_VERIFY_URL$1"; }
+
+flow_user_assign() {
+  local lead child
+  lead=$(new_session user-assign-lead)
+  child=$(user_assign "$lead" pong)
+  check "user-assign: the new session is a child of the session the user acted in" "$(api GET /api/comms/teams | jq -r --arg r "$lead" '.teams[] | select(.id==$r) | "\(.children[0].id == "'"$child"'") \(.children[0].via) \(.children[0].prompt)"')" "true assign pong"
+  until_true "the result message to be delivered to the lead" 20 is_true_delivered "$lead" 1
+  check "user-assign: the answer came back to the lead as a result message" "$(messages_of "$lead" | jq -r '.messages[0] | "\(.kind) \(.state) \(.from == "'"$child"'") \(.text)"')" "result delivered true pong"
+  check_match "user-assign: the child's task says the user wrote it" "$(transcript "$child" user-assign-child | jq -r '[.[] | select(.kind=="user")][0].text')" "^Task from the user, sent through Mishu from agent session $lead \(fake\)\.
+The user wrote this text\. It is not from another agent\."
+}
+
+flow_user_message() {
+  local lead child
+  lead=$(new_session user-message-lead)
+  child=$(user_assign "$lead" slow)
+  api POST "/api/comms/sessions/$lead/messages" "$(jq -nc --arg to "$child" '{to:$to,message:"and then stop"}')" >/dev/null
+  check "user-message: the message waits for the busy child and records the user as the origin" "$(messages_of "$child" | jq -r '[.messages[] | select(.kind=="message") | "\(.state) \(.origin)"] | join(",")')" "queued user"
+  until_true "the message to be delivered" 30 is_true_delivered "$child" 1
+  "$S/wait-status.sh" "$child" idle 20 >/dev/null
+  check_match "user-message: the child saw it framed as the user's own text" "$(transcript "$child" user-message-child | jq -r '[.[] | select(.kind=="user")] | last | .text')" "^Message from the user, sent through Mishu from agent session $lead \(fake\)\.
+The user wrote this text\. It is not from another agent\.
+To answer, call send_message with to \"$lead\"\.
+
+and then stop$"
+}
+
+flow_user_guards() {
+  local lead one two before sibling_a sibling_b port
+  lead=$(new_session user-guards-lead)
+  one=$(user_assign "$lead" pong)
+  two=$(user_assign "$one" pong)
+  before=$(curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq '.sessions | length')
+  EXPECT=409 api POST "/api/comms/sessions/$two/assign" "$(agent_args pong)" >/dev/null
+  check "user-guards: a session at depth 2 cannot start another: 409 and the cap text" "$(last_error)" "refused: this session is at depth 2 and the cap is 2, so it cannot start another session"
+  check "user-guards: the refused assign created no session" "$(curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq '.sessions | length')" "$before"
+  sibling_a=$(user_assign "$lead" pong)
+  sibling_b=$(user_assign "$lead" pong)
+  EXPECT=403 api POST "/api/comms/sessions/$sibling_a/messages" "$(jq -nc --arg to "$sibling_b" '{to:$to,message:"hi sibling"}')" >/dev/null
+  check_match "user-guards: a message to a sibling is refused with 403 and the allow-list text" "$(last_error)" "^not allowed: session $sibling_a may message only its caller and its own children"
+  check "user-guards: nothing was queued for the sibling" "$(messages_of "$sibling_b" | jq '[.messages[] | select(.kind=="message")] | length')" 0
+  check "user-guards: an unknown session is 404" "$(code_of /api/comms/sessions/nobody/messages "$(jq -nc --arg to "$lead" '{to:$to,message:"x"}')")" 404
+  check "user-guards: a message to itself is 400" "$(code_of "/api/comms/sessions/$lead/messages" "$(jq -nc --arg to "$lead" '{to:$to,message:"x"}')")" 400
+  check "user-guards: a foreign Origin is refused with 403" "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -H 'origin: https://evil.example' --data "$(agent_args pong)" "$MISHU_VERIFY_URL/api/comms/sessions/$lead/assign")" 403
+  check "user-guards: a body that is not JSON is refused with 400" "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: text/plain' --data "$(agent_args pong)" "$MISHU_VERIFY_URL/api/comms/sessions/$lead/assign")" 400
+  port=$("$S/loopback-port.sh")
+  check "user-guards: the agent MCP port refuses a foreign Origin as before" "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -H 'origin: https://evil.example' --data '{}' "http://127.0.0.1:$port/mcp/probe")" 403
+}
+
+flow_user_restart() {
+  local lead child id
+  lead=$(new_session user-restart-lead)
+  child=$(user_assign "$lead" slow)
+  api POST "/api/comms/sessions/$lead/messages" "$(jq -nc --arg to "$child" '{to:$to,message:"survive a kill"}')" >/dev/null
+  id=$(messages_of "$child" | jq -r '[.messages[] | select(.kind=="message")][0].id')
+  check "user-restart: the message is queued while the child runs" "$(messages_of "$child" | jq -r '[.messages[] | select(.kind=="message") | .state] | join(",")')" queued
+  restart_server
+  until_true "the message to be delivered after the restart" 40 is_true_delivered "$child" 1
+  "$S/wait-status.sh" "$child" idle 30 >/dev/null
+  restart_server
+  check "user-restart: after a SIGKILL and two restarts it is delivered once, still marked as the user's" "$(messages_of "$child" | jq -r '[.messages[] | select(.kind=="message") | "\(.id == "'"$id"'") \(.state) \(.origin)"] | join(",")')" "true delivered user"
+  check "user-restart: the child's transcript holds it exactly once" "$(user_count "$child" user-restart-child "survive a kill")" 1
+}
+
+flow_user_rename() {
+  local id
+  id=$(new_session user-rename-before)
+  check "user-rename: the route answers ok" "$(api POST "/api/sessions/$id/rename" '{"title":"Renamed by the menu"}' | jq -r .ok)" true
+  prompt "$id" pong
+  "$S/wait-status.sh" "$id" idle 20 >/dev/null
+  check "user-rename: the name survives the first prompt" "$(curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq -r --arg id "$id" '.sessions[] | select(.id==$id) | .title')" "Renamed by the menu"
+  check "user-rename: the transcript carries a title event for open clients" "$(transcript "$id" user-rename | jq -r '[.[] | select(.kind=="title")] | last | .text')" "Renamed by the menu"
+}
+
 which=${1:-all}
 case $which in
   handoff|assign|queue|depth|allow|permissions|origin) "flow_$which" ;;
+  user-assign|user-message|user-guards|user-restart|user-rename) "flow_${which//-/_}" ;;
+  user) for f in user_assign user_message user_guards user_rename user_restart; do "flow_$f"; done ;;
   restart-queued|restart-commit|restart-assign|restart-gone|reapply-queued|reapply-assign) "flow_${which//-/_}" ;;
   reapply) for f in reapply_queued reapply_assign; do "flow_$f"; done ;;
   restart) for f in restart_queued restart_commit restart_assign restart_gone; do "flow_$f"; done ;;
-  all) for f in handoff assign queue depth allow permissions origin reapply_queued reapply_assign restart_queued restart_commit restart_assign restart_gone; do "flow_$f"; done ;;
-  *) echo "usage: drive.sh [handoff|assign|queue|depth|allow|permissions|origin|reapply|reapply-queued|reapply-assign|restart|restart-queued|restart-commit|restart-assign|restart-gone|all]" >&2; exit 2 ;;
+  all) for f in handoff assign queue depth allow permissions origin user_assign user_message user_guards user_rename reapply_queued reapply_assign restart_queued restart_commit restart_assign restart_gone user_restart; do "flow_$f"; done ;;
+  *) echo "usage: drive.sh [handoff|assign|queue|depth|allow|permissions|origin|user|user-assign|user-message|user-guards|user-rename|user-restart|reapply|reapply-queued|reapply-assign|restart|restart-queued|restart-commit|restart-assign|restart-gone|all]" >&2; exit 2 ;;
 esac
 
 echo "pass $pass, fail $failed"

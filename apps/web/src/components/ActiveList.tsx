@@ -4,6 +4,7 @@ import { cx } from '../lib/cx.ts'
 import { activeGroup, activeSessions, activeSubtitle } from '../sessions/active.ts'
 import type { ActiveGroup } from '../sessions/active.ts'
 import { dotKind } from '../sessions/dots.ts'
+import { useSurfaceMenus } from '../state/session-menus.tsx'
 import { AgentTile } from './AgentTile.tsx'
 import { StateDot } from './StateDot.tsx'
 import styles from './ActiveList.module.css'
@@ -31,6 +32,7 @@ export interface ActiveListProps {
 
 export function ActiveList({ sessions, selectedId, now, onSelect }: ActiveListProps) {
   const active = activeSessions(sessions)
+  const { onSession } = useSurfaceMenus()
   return (
     <section className={styles['section']} aria-label="Active" data-testid="active-list">
       <div className={styles['head']}>
@@ -52,6 +54,7 @@ export function ActiveList({ sessions, selectedId, now, onSelect }: ActiveListPr
               data-session-id={session.id}
               data-group={group}
               onClick={() => { onSelect(session.id) }}
+              onContextMenu={(event) => { onSession(event, session) }}
             >
               <StateDot kind={dotKind(session)} />
               <span className={styles['l1']}>{session.title}</span>

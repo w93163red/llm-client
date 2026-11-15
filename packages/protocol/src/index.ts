@@ -12,6 +12,7 @@ export {
   OkResponse,
   PermissionAnswerRequest,
   PromptRequest,
+  RenameSessionRequest,
   ResetFrame,
   SessionsResponse,
   SessionView,
@@ -42,7 +43,7 @@ export {
   UserOrigin,
 } from './transcript.ts'
 export type { EventDraft, TranscriptEventKind, TranscriptEventOf } from './transcript.ts'
-export { CommsMessage, CommsMessageState, CommsMessagesResponse, CommsTeamsResponse, TeamNode } from './comms.ts'
+export { AskAgentRequest, AskAgentResponse, CommsMessage, CommsMessageState, CommsMessagesResponse, CommsTeamsResponse, SendCommsMessageRequest, SendCommsMessageResponse, TeamNode } from './comms.ts'
 export { messageOf } from './errors.ts'
 export {
   AddPluginRequest,

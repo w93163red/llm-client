@@ -2,6 +2,7 @@ import { ArrowRight } from 'lucide-react'
 import type { CommsMessage, SessionView, TeamNode } from '@mishu/protocol'
 import { formatClock, formatElapsed } from '../lib/format.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
+import { useSurfaceMenus } from '../state/session-menus.tsx'
 import { callerOf, taskElapsedSeconds, taskState, taskSummary, tasksOf, teamOf } from '../sessions/comms.ts'
 import type { TaskState } from '../sessions/comms.ts'
 import type { DotKind } from '../sessions/dots.ts'
@@ -24,6 +25,7 @@ export const sessionHref = (id: string) => `#/sessions/${encodeURIComponent(id)}
 export function TasksView({ comms, now }: { comms: CommsContext; now: number }) {
   const team = teamOf(comms.teams, comms.sessionId)
   const tasks = team === null ? [] : tasksOf(team)
+  const { onSession } = useSurfaceMenus()
   return (
     <div className={styles['body']} data-testid="tasks-view">
       <div className={styles['sec']}>
@@ -37,7 +39,7 @@ export function TasksView({ comms, now }: { comms: CommsContext; now: number }) 
         const caller = team === null ? undefined : callerOf(team, task.id)
         const seconds = taskElapsedSeconds(task, now)
         return (
-          <a key={task.id} className={styles['task']} href={sessionHref(task.id)} data-testid="task-row" data-session-id={task.id} data-state={state}>
+          <a key={task.id} className={styles['task']} href={sessionHref(task.id)} data-testid="task-row" data-session-id={task.id} data-state={state} onContextMenu={(event) => { const session = comms.sessions.find((candidate) => candidate.id === task.id); if (session !== undefined) onSession(event, session) }}>
             <span className={styles['t1']}>
               <StateDot kind={TASK_DOT[state]} />
               <span className={styles['title']}>{task.title}</span>
