@@ -135,6 +135,24 @@ export class Page {
     await this.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: box.x, y: box.y, button: 'left', clickCount: 1 })
   }
 
+  async rightClickAt(x: number, y: number): Promise<void> {
+    await this.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+    await this.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'right', buttons: 2, clickCount: 1 })
+    await this.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'right', buttons: 0, clickCount: 1 })
+  }
+
+  async rightClick(selector: string, within?: { dx: number; dy: number }): Promise<void> {
+    const box = await this.eval<{ x: number; y: number } | null>(`(() => {
+      const el = document.querySelector(${JSON.stringify(selector)})
+      if (!el) return null
+      el.scrollIntoView({ block: 'center' })
+      const r = el.getBoundingClientRect()
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+    })()`)
+    if (!box) throw new Error(`rightClick: no element for ${selector}`)
+    await this.rightClickAt(box.x + (within?.dx ?? 0), box.y + (within?.dy ?? 0))
+  }
+
   async type(selector: string, text: string): Promise<void> {
     await this.click(selector)
     await this.send('Input.insertText', { text })

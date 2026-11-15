@@ -3,6 +3,7 @@ import type { SessionView } from '@mishu/protocol'
 import { formatCompact, secondsBetween } from '../lib/format.ts'
 import { cx } from '../lib/cx.ts'
 import { dotKind } from '../sessions/dots.ts'
+import { useSurfaceMenus } from '../state/session-menus.tsx'
 import { AgentTile } from './AgentTile.tsx'
 import { DeleteSessionButton } from './DeleteSessionButton.tsx'
 import { StateDot } from './StateDot.tsx'
@@ -27,8 +28,9 @@ export interface SessionRowProps {
 }
 
 export function SessionRow({ session, selected, subagents, now, onSelect, onOpenChildren, onDelete }: SessionRowProps) {
+  const { onSession } = useSurfaceMenus()
   return (
-    <div className={cx(styles['row'], selected && styles['selected'])} data-testid="session-row" data-session-id={session.id}>
+    <div className={cx(styles['row'], selected && styles['selected'])} data-testid="session-row" data-session-id={session.id} onContextMenu={(event) => { onSession(event, session) }}>
       <button
         type="button"
         className={styles['main']}

@@ -1,6 +1,6 @@
 import { AgentInfo, ImageAttachment, Session, SessionId, TranscriptEvent } from '@mishu/protocol'
 import { MARK_CLOSE, MARK_OPEN, MAX_HITS_PER_GROUP } from '@mishu/protocol'
-import type { AgentId, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, LiveStatus, PermissionAnswerRequest, SearchGroup, SearchHit, SessionView, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
+import type { AgentId, AskAgentRequest, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, LiveStatus, PermissionAnswerRequest, SearchGroup, SearchHit, SessionView, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
 import { attachmentUrl } from './attachment-url.ts'
 import { reportSessionEnded } from '../state/session-guard.ts'
 import { ApiRequestError } from './client.ts'
@@ -75,6 +75,8 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
   if (auth.expireAfterMs !== undefined) clock.later(auth.expireAfterMs, reportSessionEnded)
   const sessions = new Map<string, MockSession>()
   const images = new Map<string, { ref: ImageAttachment; url: string }>()
+  const startedDelegations = new Map<string, { via: 'assign'; prompt: string }>()
+  const sentMessages: CommsMessage[] = []
   let nextId = 1
 
   const iso = (ms: number) => new Date(ms).toISOString()
@@ -231,13 +233,75 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
       status: view.status,
       depth,
       createdAt: view.createdAt,
-      ...MOCK_DELEGATIONS[view.id],
+      ...(startedDelegations.get(view.id) ?? MOCK_DELEGATIONS[view.id]),
       children: views.filter((child) => child.parent === view.id).map((child) => node(child, depth + 1)),
     })
     return views.filter((view) => view.parent === undefined && views.some((child) => child.parent === view.id)).map((root) => node(root, 0))
   }
 
+  function depthOf(id: string): number {
+    let depth = 0
+    for (let at = sessions.get(id)?.base.parent; at !== undefined; at = sessions.get(at)?.base.parent) depth += 1
+    return depth
+  }
+
+  function askAgent(id: string, request: AskAgentRequest): Promise<SessionView> {
+    const parent = sessions.get(id)
+    if (parent === undefined) return Promise.reject(new ApiRequestError(`unknown calling session ${id}`, 404, 'not-found'))
+    if (depthOf(id) >= 2) return Promise.reject(new ApiRequestError('refused: this session is at depth 2 and the cap is 2, so it cannot start another session', 409, 'conflict'))
+    const childId = SessionId.parse(`s-new-${String(nextId++)}`)
+    const title = `Assignment: ${request.prompt.replace(/\s+/g, ' ').slice(0, 48)}`
+    const base = Session.parse({ ...newSession(childId, request.agent, request.cwd ?? parent.base.cwd, title, iso(clock.now())), parent: id, titleLocked: true })
+    startedDelegations.set(childId, { via: 'assign', prompt: request.prompt })
+    const child = add({ session: base, history: [], unseen: false })
+    push(child, { kind: 'user', id: `u-${String(child.events.length)}`, text: request.prompt, images: [] })
+    reply(child, request.prompt)
+    clock.later(2000, () => {
+      sentMessages.push({ id: `mock-sent-${String(sentMessages.length)}`, from: childId, to: SessionId.parse(id), kind: 'result', text: `You asked: "${request.prompt}".`, state: 'delivered', createdAt: iso(clock.now()), deliveredAt: iso(clock.now()) })
+    })
+    return Promise.resolve(summarize(child))
+  }
+
+  function sendMessage(id: string, to: string, message: string): Promise<CommsMessage> {
+    const from = sessions.get(id)
+    const target = sessions.get(to)
+    if (from === undefined || target === undefined) return Promise.reject(new ApiRequestError(`no session ${from === undefined ? id : to}`, 404, 'not-found'))
+    if (from === target) return Promise.reject(new ApiRequestError('a session cannot message itself', 400, 'bad-request'))
+    if (from.base.parent !== to && target.base.parent !== id) {
+      return Promise.reject(new ApiRequestError(`not allowed: session ${id} may message only its caller and its own children (see list_agents)`, 403, 'forbidden'))
+    }
+    const busy = target.running || target.pending.size > 0
+    const sent: CommsMessage = {
+      id: `mock-sent-${String(sentMessages.length)}`,
+      from: SessionId.parse(id),
+      to: SessionId.parse(to),
+      kind: 'message',
+      origin: 'user',
+      text: message,
+      state: busy ? 'queued' : 'delivered',
+      createdAt: iso(clock.now()),
+      ...(busy ? {} : { deliveredAt: iso(clock.now()) }),
+    }
+    sentMessages.push(sent)
+    if (!busy) {
+      push(target, { kind: 'user', id: `u-${String(target.events.length)}`, text: message, images: [] })
+      reply(target, message)
+    }
+    return Promise.resolve(sent)
+  }
+
+  function renameSession(id: string, title: string): Promise<void> {
+    const m = get(id)
+    m.title = title
+    push(m, { kind: 'title', text: title })
+    return Promise.resolve()
+  }
+
   function messagesOf(id: string): CommsMessage[] {
+    return [...scriptedMessagesOf(id), ...sentMessages.filter((m) => m.from === id || m.to === id)]
+  }
+
+  function scriptedMessagesOf(id: string): CommsMessage[] {
     return MOCK_MESSAGES.filter((m) => m.from === id || m.to === id).map((m, index) => ({
       id: `mock-message-${String(index)}`,
       from: SessionId.parse(m.from),
@@ -328,6 +392,9 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
     slot: (name) => Promise.resolve(SLOT_TABLE[name] ?? []),
     commsTeams: () => Promise.resolve(teams()),
     commsMessages: (id) => Promise.resolve(messagesOf(id)),
+    askAgent,
+    sendCommsMessage: sendMessage,
+    renameSession,
     search: (query) => Promise.resolve({ indexing: false, groups: search(query) }),
     ...createMockFolders(),
     pickFolder: () => Promise.resolve({ kind: 'unavailable' }),

@@ -20,6 +20,9 @@ import { useDeleteSession } from '../state/useDeleteSession.ts'
 import { useOpenTerminals } from '../state/terminalOpen.ts'
 import { useReviewLog } from '../state/useReviewLog.ts'
 import { useSlot } from '../state/useSlot.ts'
+import { MenuProvider } from '../menu/MenuProvider.tsx'
+import { SessionMenusProvider } from '../state/session-menus.tsx'
+import { useSessionMenus } from '../state/useSessionMenus.ts'
 import { Conversation } from './Conversation.tsx'
 import { DeleteSessionDialog } from './DeleteSessionDialog.tsx'
 import { MainHeader } from './MainHeader.tsx'
@@ -28,6 +31,7 @@ import { PluginsPage } from './PluginsPage.tsx'
 import { Rail } from './Rail.tsx'
 import { SessionEnded } from './SessionEnded.tsx'
 import { SearchPalette } from './SearchPalette.tsx'
+import { SessionDialogHost } from './SessionDialogs.tsx'
 import { SettingsDialog } from './settings/SettingsDialog.tsx'
 import { skillsPageId } from './settings/sections.ts'
 import { Sidebar } from './Sidebar.tsx'
@@ -56,6 +60,7 @@ export function App({ api }: { api: Api }) {
   const [panelTab, setPanelTab] = useState('core/shells')
   const [pdfBySession, setPdfBySession] = useState<Readonly<Record<string, string>>>({})
   const [quoted, setQuoted] = useState<Quoted | null>(null)
+  const [commsNonce, setCommsNonce] = useState(0)
   const panelTabs = useSlot(api, 'panel.tab', BUILTIN_PANEL_TABS)
   const childrenSlot = useSlot(api, 'sessions.children', NO_ENTRIES)
   const opensOnChip = childrenSlot[0]?.payload['opens']
@@ -113,23 +118,38 @@ export function App({ api }: { api: Api }) {
     setPanelOpen(true)
   }, [])
 
+  const quote = useCallback((text: string) => { setQuoted((previous) => ({ text, nonce: (previous?.nonce ?? 0) + 1 })) }, [])
+
   const writingUi = useMemo<WritingUi>(() => ({
     pdf: selectedId === null ? null : (pdfBySession[selectedId] ?? null),
     openPdf: (path) => {
       if (selectedId !== null) setPdfBySession((current) => ({ ...current, [selectedId]: path }))
       showTab('writing/pdf')
     },
-    quote: (text) => { setQuoted((previous) => ({ text, nonce: (previous?.nonce ?? 0) + 1 })) },
+    quote,
     quoted,
-  }), [selectedId, pdfBySession, quoted, showTab])
+  }), [selectedId, pdfBySession, quoted, quote, showTab])
 
   const openChildren = useCallback((parent: SessionView) => {
     select(parent.id)
     if (typeof opensOnChip === 'string') showTab(opensOnChip)
   }, [select, showTab, opensOnChip])
 
+  const talk = useSessionMenus({
+    api,
+    sessions,
+    selected,
+    commsEnabled: typeof opensOnChip === 'string',
+    select,
+    refresh,
+    requestDelete: deletion.request,
+    quote,
+    showTab,
+    onTalked: () => { setCommsNonce((nonce) => nonce + 1) },
+  })
+
   const sessionsKey = sessions.map((session) => `${session.id}:${session.status}:${session.runningSince ?? ''}`).join('|')
-  const comms = useComms(api, selectedId, `${sessionsKey}#${String(conversation.lastSeq)}`)
+  const comms = useComms(api, selectedId, `${sessionsKey}#${String(conversation.lastSeq)}#${String(commsNonce)}`)
   const links = useMemo(
     () => (selectedId === null ? new Map<string, string>() : childLinks(conversation.blocks, selectedId, comms.teams)),
     [conversation.blocks, selectedId, comms.teams],
@@ -160,6 +180,8 @@ export function App({ api }: { api: Api }) {
 
   return (
     <ApiProvider api={api}>
+      <MenuProvider>
+      <SessionMenusProvider value={talk.menus}>
       <WritingSettingsProvider>
       <WritingUiProvider value={writingUi}>
       <SkillsPageProvider page={skillsPageId(settingsSections)}>
@@ -228,6 +250,7 @@ export function App({ api }: { api: Api }) {
               onClose={() => { setPanelOpen(false) }}
             />
           )}
+          <SessionDialogHost api={api} talk={talk} />
           {deletion.pending !== null && <DeleteSessionDialog session={deletion.pending} onConfirm={deletion.confirm} onCancel={deletion.cancel} />}
           {searchOpen && <SearchPalette api={api} onClose={() => { setSearchOpen(false) }} onPick={pickResult} />}
           {settings !== null && <SettingsDialog entries={settingsSections} route={settings} onClose={closeSettings} />}
@@ -236,6 +259,8 @@ export function App({ api }: { api: Api }) {
       </SkillsPageProvider>
       </WritingUiProvider>
       </WritingSettingsProvider>
+      </SessionMenusProvider>
+      </MenuProvider>
     </ApiProvider>
   )
 }

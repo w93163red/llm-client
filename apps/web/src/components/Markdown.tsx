@@ -2,7 +2,9 @@ import { memo, useMemo } from 'react'
 import type { KeyboardEvent, MouseEvent } from 'react'
 import { renderMarkdown, splitBlocks } from '../conversation/markdown.ts'
 import { cx } from '../lib/cx.ts'
+import { linkOf, mathOf } from '../menu/targets.ts'
 import { useMathRender } from '../math/useMath.ts'
+import { useSurfaceMenus } from '../state/session-menus.tsx'
 import type { MathRender } from '../math/render.ts'
 import { useWritingUi } from '../state/writing.tsx'
 import styles from './Markdown.module.css'
@@ -18,6 +20,7 @@ const Block = memo(function Block({ source, streaming, math }: { source: string;
 export function Markdown({ text, streaming, anchor }: { text: string; streaming: boolean; anchor?: string }) {
   const math = useMathRender(text)
   const { openPdf } = useWritingUi()
+  const { onMessage } = useSurfaceMenus()
   const blocks = useMemo(() => splitBlocks(text), [text])
   const open = (event: MouseEvent<HTMLDivElement> | KeyboardEvent<HTMLDivElement>) => {
     if (!(event.target instanceof Element)) return
@@ -35,6 +38,7 @@ export function Markdown({ text, streaming, anchor }: { text: string; streaming:
       data-anchor={anchor}
       onClick={open}
       onKeyDown={(event) => { if (event.key === 'Enter') open(event) }}
+      onContextMenu={(event) => { onMessage(event, { kind: 'assistant', text, math: mathOf(event.target), link: linkOf(event.target) }) }}
     >
       {blocks.map((source, index) => (
         <Block key={index} source={source} streaming={streaming && index === blocks.length - 1} math={math} />
