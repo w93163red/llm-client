@@ -73,8 +73,8 @@ describe('finding math in fenced blocks', () => {
     expect(formulas('```python\nx = 1\n```')).toEqual([])
     expect(formulas('```mathematica\nx\n```')).toEqual([])
     expect(formulas('```math\nx\n')).toEqual([])
-    expect(formulas('- item\n\n  ```math\n  x\n  ```')).toEqual([])
-    expect(formulas('> ```math\n> x\n> ```')).toEqual([])
+    expect(formulas('$a$\n\n- item\n\n  ```math\n  x\n  ```')).toEqual([])
+    expect(formulas('$a$\n\n> ```math\n> x\n> ```')).toEqual([])
     expect(findMath('```math\nx\n```', false, false)).toEqual([])
   })
 
@@ -228,6 +228,15 @@ describe('a drawn math fence on the page', () => {
     expect((await screen.findByTestId('bubble')).querySelectorAll('.math-fence')).toHaveLength(1)
     expect(screen.getByTestId('summary').querySelector('.math-fence')).toBeNull()
     expect(screen.getByTestId('summary').textContent).toBe('```math\nx\n```')
+  })
+
+  it('keeps a fence KaTeX cannot draw as text in a user bubble', async () => {
+    await shown(<div data-testid="bubble"><MathText text={'```math\n\\undefinedcmd{x}\n```'} /></div>)
+    const bubble = await screen.findByTestId('bubble')
+    await waitFor(() => { expect(document.querySelector('style[data-mishu-style="katex"]')).not.toBeNull() })
+
+    expect(bubble.querySelector('.math-fence')).toBeNull()
+    expect(bubble.textContent).toBe('```math\n\\undefinedcmd{x}\n```')
   })
 
   it('keeps the fence as code when the Writing setting for math is off', async () => {

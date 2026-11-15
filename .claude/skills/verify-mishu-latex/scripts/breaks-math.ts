@@ -50,7 +50,7 @@ const BREAKS: readonly Break[] = [
   { name: '\\eqref loses its parentheses', file: `${WEB}/math/macros.ts`, from: "'\\\\eqref': reference('(', ')'),", to: "'\\\\eqref': reference('', ''),", test: MACROS_TEST },
   { name: 'multline is not renamed to an environment KaTeX has', file: `${WEB}/math/macros.ts`, from: "{ multline: 'gathered', flalign: 'align', eqnarray: 'align' }", to: '{}', test: MACROS_TEST },
   { name: 'a latex or tex fence is not drawn, only math', file: FIND, from: "new Set(['math', 'latex', 'tex'])", to: "new Set(['math'])", test: FENCE_TEST },
-  { name: 'the language of a fence is matched with its case', file: FIND, from: ".toLowerCase() ?? ''", to: " ?? ''", test: FENCE_TEST },
+  { name: 'the language of a fence is matched with its case', file: FIND, from: "?.toLowerCase() ?? ''", to: "?.trim() ?? ''", test: FENCE_TEST },
   { name: 'a full document is drawn when text comes before a formula (preamble, section, prose)', file: FIND, from: "if (!piece.display || body.slice(at, piece.start).trim() !== '') return null", to: 'if (!piece.display) return null', test: FENCE_TEST },
   { name: 'a full document is drawn when text comes after the last formula', file: FIND, from: "return pieces.length > 0 && body.slice(at).trim() === '' ? pieces.map((piece) => piece.tex) : null", to: 'return pieces.length > 0 ? pieces.map((piece) => piece.tex) : null', test: FENCE_TEST },
   { name: 'a latex fence with inline math only is drawn as display math', file: FIND, from: 'if (!piece.display || body.slice', to: 'if (body.slice', test: FENCE_TEST },
