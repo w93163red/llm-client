@@ -309,6 +309,16 @@ describe('pointer use', () => {
     expect(document.activeElement).toBe(itemNamed('Open'))
   })
 
+  it('keeps focus on the parent item while a submenu opens on hover, so Escape closes the whole menu', () => {
+    setup()
+    rightClick(screen.getByTestId('surface'))
+    fireEvent.pointerEnter(itemNamed('Sub-sessions'))
+    expect(screen.getByRole('menu', { name: 'Sub-sessions' })).toBeTruthy()
+    expect(document.activeElement).toBe(itemNamed('Sub-sessions'))
+    press('Escape')
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
   it('opens a second menu at the new point when the surface is right-clicked again', () => {
     setup()
     rightClick(screen.getByTestId('surface'), { clientX: 10, clientY: 10 })
