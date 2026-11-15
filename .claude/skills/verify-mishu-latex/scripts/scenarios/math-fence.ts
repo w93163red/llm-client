@@ -106,6 +106,8 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
 
   const user = await page.eval<{ fences: number }>(`(() => { const bubbles = [...document.querySelectorAll('[data-testid="user-bubble"]')]; return { fences: bubbles[bubbles.length - 1].querySelectorAll('.math-fence').length } })()`)
   check('the user bubble holding the directive draws its fences too', user.fences === FENCE_COUNT, user)
+  await page.eval(`(() => { const bubbles = [...document.querySelectorAll('[data-testid="user-bubble"]')]; bubbles[bubbles.length - 1].querySelector('.math-fence').scrollIntoView({ block: 'center' }) })()`)
+  await inBothThemes({ page, shot }, 'math-fence-user-bubble')
   await page.eval(`${LAST_TEXT}.scrollIntoView({ block: 'start' })`)
   await inBothThemes({ page, shot }, 'math-fence-message-top')
   await page.eval('document.querySelector("[data-testid=transcript]").scrollTop += 640')

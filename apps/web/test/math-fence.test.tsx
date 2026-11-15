@@ -1,8 +1,11 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { TranscriptEvent } from '@mishu/protocol'
 import { createMockApi } from '../src/api/mock.ts'
 import { Markdown } from '../src/components/Markdown.tsx'
 import { MathText } from '../src/components/MathText.tsx'
+import { Transcript } from '../src/components/Transcript.tsx'
+import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
 import { renderMarkdown } from '../src/conversation/markdown.ts'
 import { findMath, MAY_HAVE_MATH } from '../src/math/find.ts'
 import { useMathFences } from '../src/math/fences.ts'
@@ -59,6 +62,11 @@ describe('finding math in fenced blocks', () => {
     expect(formulas('```latex\n\\(x\\)\n```')).toEqual([])
     expect(formulas('```latex\n\\frac{a}{b}\n```')).toEqual([])
     expect(formulas('```latex\n```')).toEqual([])
+  })
+
+  it('keeps a body longer than a display formula may be as a code block', () => {
+    expect(formulas(`\`\`\`math\n${'x+'.repeat(10_001)}1\n\`\`\``)).toEqual([])
+    expect(formulas(`\`\`\`math\n${'x+'.repeat(9_000)}1\n\`\`\``)).toHaveLength(1)
   })
 
   it('leaves other languages, an unclosed fence, and fences inside a list item or a quote alone', () => {
@@ -228,5 +236,28 @@ describe('a drawn math fence on the page', () => {
 
     await waitFor(() => { expect(text.querySelector('pre code.language-latex')).not.toBeNull() })
     expect(text.querySelector('.math-fence')).toBeNull()
+  })
+})
+
+describe('a math fence in a transcript', () => {
+  it('draws the Codex answer and lets the formula and the source be toggled with no extra setup', async () => {
+    const synced = conversationReducer(initialConversation, { type: 'event', event: TranscriptEvent.parse({ seq: 0, ts: '2026-11-14T10:00:00.000Z', kind: 'assistant', messageId: 'a1', text: CODEX_MESSAGE }) })
+    const state = conversationReducer(synced, { type: 'synced' })
+    const api = createMockApi()
+    render(
+      <ApiProvider api={api}>
+        <WritingSettingsProvider>
+          <WritingUiProvider value={{ pdf: null, openPdf: () => undefined, quote: () => undefined, quoted: null }}>
+            <Transcript state={state} agent="claude" now={0} onOpenShells={() => undefined} />
+          </WritingUiProvider>
+        </WritingSettingsProvider>
+      </ApiProvider>,
+    )
+    const fence = (await screen.findByTestId('assistant-text')).querySelector('.math-fence') as HTMLElement
+    await waitFor(() => { expect(fence.querySelector('.katex-display')).not.toBeNull() })
+
+    fireEvent.click(fence.querySelector('[data-math-fence="toggle"]') as HTMLElement)
+
+    expect(fence.getAttribute('data-view')).toBe('source')
   })
 })
