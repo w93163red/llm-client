@@ -2603,3 +2603,44 @@ Not read: LobeChat, Jan and opcode. Not run: WebKitGTK (the Linux shell). The pa
 #### Shared files touched (additive)
 
 `packages/protocol` (`comms.ts`: `origin`, the four request and response schemas; `api.ts`: `RenameSessionRequest`); `plugins/acp-runtime/src/sessions.ts` (`rename`); `plugins/agent-comms/src/comms.ts`, `queue.ts`, `index.ts` (typed refusals, `askAgent`, `sendFromUser`, origin; tool results unchanged); `apps/server/src/server.ts` (three routes, and `close()` disposes the plugins before the sessions); `apps/web` (new `menu/`, `components/ContextMenu`, `Dialog`, `SessionDialogs`, surfaces in `SessionRow`, `ActiveList`, `CommsViews`, `Markdown`, `Transcript`, `App`, the mock API); `.claude/skills/verify-mishu-web` (scenarios `context-menu`, `real-context-menu`, `webkit-menu.ts` and `.swift`, `breaks-context-menu.ts`, `rightClick` in `cdp.ts`, feature map), `verify-mishu-agent-comms` (the `user` flows and feature file), `verify-mishu-formal-comms` (a note and the `durable.prop` send).
+
+## Verify-loopback workstream
+
+Goal: the user wants every verification launch to stay on loopback, with plain `npm run dev` still serving on all interfaces for their own use. Phase 4 todos F15 (Vite), F16 (TLC's RMI port) and F7 (formal shell sync note). Decisions below, 2026-11-16.
+
+#### Prior art (read this session)
+
+| # | Source read | What it says | Borrowed |
+|---|---|---|---|
+| VL-P1 | Vite, https://vite.dev/config/server-options.html (`server.host`) | The default is `localhost`. `--host 0.0.0.0` or `true` listens on all addresses, including LAN and public ones. | The host is a config value, so one environment variable (`MISHU_WEB_HOST`) feeds `server.host` and the CLI flag goes away. A CLI flag would override the config and hide the variable. |
+| VL-P2 | JDK 21 `java.rmi.server.RMISocketFactory`, https://docs.oracle.com/en/java/javase/21/docs/api/java.rmi/java/rmi/server/RMISocketFactory.html | The default factory creates server sockets bound to the wildcard address. `setSocketFactory` sets the global factory, once, and the page's own `LoopbackSocketFactory` example binds `new ServerSocket(port, 5, InetAddress.getByName("127.0.0.1"))`. It also says to set `java.rmi.server.hostname` to `127.0.0.1` so stubs connect to the right interface. | `scripts/verify/formal/LoopbackTlc.java` is that example, then `tlc2.TLC.main`. `tlc.sh` also passes the hostname property. |
+| VL-P3 | JDK 21 `UnicastRemoteObject.exportObject`, https://docs.oracle.com/en/java/javase/21/docs/api/java.rmi/java/rmi/server/UnicastRemoteObject.html | An object is exported with a server socket created by `RMISocketFactory`. TLC's `FPSet` extends `UnicastRemoteObject`, so every TLC run exports one. | Explains why the factory, not the property, is what binds the listener. |
+
+#### Decisions
+
+| # | Decision | Why |
+|---|---|---|
+| VL1 | `apps/web/vite.config.ts` reads `MISHU_WEB_HOST` (default `0.0.0.0`). The `--host` flag is removed from `apps/web/package.json` and `scripts/dev.ts`. Plain `npm run dev` is unchanged. | The user's preference stays. Only verify launches set the variable. |
+| VL2 | `verify-mishu-web` `launch.sh` sets `MISHU_WEB_HOST=127.0.0.1`, or `0.0.0.0` only with `MISHU_VERIFY_LAN=1`. The LAN address and URL are written only in that case. | One switch, the same name `verify-mishu-server` headless already uses. |
+| VL3 | `scripts/verify/loopback.ts` is the one classifier. It parses `lsof -Fpn`, takes the process tree or group of a launch, and fails on any listener whose host is not `127.x`, `::1`, `::ffff:127.x` or `localhost`. The lsof runner is injectable, and `fields -` reads recorded lsof output on stdin, so the classifier is tested on fixtures and never needs a wide bind. | Measured, not assumed: a test that binds `0.0.0.0` would itself break the rule it guards. |
+| VL4 | The guard runs where a launch becomes ready: `await_server` (server, agent-comms, skill-review, `restart.sh`, `relaunch.sh`, headless), the web and latex `launch.sh`, the shell `launch.sh` and `start_app`, `VerifyServer.start`, and the doctor of verify-mishu-web. A violation kills the launch and exits non-zero. `test/verify-loopback.test.ts` fails when a launcher that starts `npm run dev*|start` or spawns `apps/server/src/main.ts` asynchronously has no guard. | A rule that lives in the launchers rather than in a reader's memory. A `spawnSync` is exempt because the process has exited when control returns. |
+| VL5 | F16, measured with lsof before the no-wide-bind rule: stock TLC 1.7.4 listened on `*:53768`. With only `-Djava.rmi.server.hostname=127.0.0.1` it still listened on `*:54371`. With `LoopbackTlc.java` it listened on `127.0.0.1:54174`. `tlc.sh` runs the wrapper and starts a watcher that polls `loopback.ts tree <java pid>` every 0.5 s and stops TLC with exit 3 on a wider listener. | The property only changes the stubs. The factory binds the listener. `java File.java` source launch needs no compile step and no committed class file. |
+| VL6 | F7: the SIGTERM watchdog path (`app.go` `runWindow` arms `watchdog.go` `armQuitWatchdog`; after 3 s `f.shutdown()` then `os.Exit(0)`) does not change the model. `shutdown` is behind a `sync.Once`, and `Do` makes a second caller wait for the first, so the lock is released before the process exits on either route. The `ShellQuits` row now says so, and that the quit-question dialog is not modeled. The sync commit moved to `769ba01`. | The model abstracts who calls `shutdown`. `watchdog_test.go` covers the delay. |
+| VL7 | Only four formal skills run TLC (server, comms, skill-review, shell). The plugin-host and web formal skills run vitest and fast-check. All six were run. | |
+
+#### Verification
+
+| # | Check | Result |
+|---|---|---|
+| VLV1 | Classifier tests on recorded lsof lines (`*`, `0.0.0.0`, `[::]`, `127.x`, `[::1]`, mapped forms, `MISHU_VERIFY_LAN=1`), the CLI, the process lookups and one real loopback listener | 27 pass |
+| VLV2 | Hand breaks of the classifier: accept everything, wildcard counted as loopback, mapped form dropped, LAN allowance ignored, exit code inverted, brackets not stripped, pid attribution dropped | 7 of 7 RED, restored |
+| VLV3 | Hand breaks of the wiring on real loopback launches: classifier flags everything, and `launch.sh` `\|\|` turned into `&&` | the mock launch exited 4 with the group killed both times, restored |
+| VLV4 | Hand break of `tlc.sh`: classifier flags everything, then a real skill-review TLC run | stopped by the watcher, exit 3, "TLC listened beyond loopback and was stopped", restored |
+| VLV5 | lsof recorder (every listener, once a second, with the owner's working folder) over all six formal runs | 479 TLC java samples, all `127.0.0.1`. No wide listener belonged to a process started from this worktree |
+| VLV6 | `verify-mishu-web` mock and real launches, doctor (12 checks incl. the new one) and `real-welcome real-pong real-reload` | all pass, listeners `127.0.0.1` only |
+| VLV7 | `verify:formal:{comms,server,skill-review,plugin-host,web,shell}` | all exit 0 |
+
+#### Not done
+
+- The shell, latex, server, agent-comms and skill-review launchers were not run with the new guard. The hygiene test and shellcheck cover them.
+- The guard polls: a listener that opens and closes between two polls (0.5 s for TLC) is not seen. A listener that stays open is.
