@@ -2603,3 +2603,39 @@ Not read: LobeChat, Jan and opcode. Not run: WebKitGTK (the Linux shell). The pa
 #### Shared files touched (additive)
 
 `packages/protocol` (`comms.ts`: `origin`, the four request and response schemas; `api.ts`: `RenameSessionRequest`); `plugins/acp-runtime/src/sessions.ts` (`rename`); `plugins/agent-comms/src/comms.ts`, `queue.ts`, `index.ts` (typed refusals, `askAgent`, `sendFromUser`, origin; tool results unchanged); `apps/server/src/server.ts` (three routes, and `close()` disposes the plugins before the sessions); `apps/web` (new `menu/`, `components/ContextMenu`, `Dialog`, `SessionDialogs`, surfaces in `SessionRow`, `ActiveList`, `CommsViews`, `Markdown`, `Transcript`, `App`, the mock API); `.claude/skills/verify-mishu-web` (scenarios `context-menu`, `real-context-menu`, `webkit-menu.ts` and `.swift`, `breaks-context-menu.ts`, `rightClick` in `cdp.ts`, feature map), `verify-mishu-agent-comms` (the `user` flows and feature file), `verify-mishu-formal-comms` (a note and the `durable.prop` send).
+
+## Settings-close workstream
+
+Branch `settings-close`, worktree `~/.worktrees/llm-client-settings-close`, cut from main at 769ba01. Todo F12: the Settings Close button covers content.
+
+### Prior art read
+
+| # | Source | Mechanism borrowed |
+|---|---|---|
+| P1 | Primer React, https://github.com/primer/react @1f17521b, `packages/react/src/Dialog/Dialog.module.css` (`.Header` with `flex-shrink: 0`, `.Body` with `overflow: auto; flex-grow: 1`) and `Dialog.tsx` (`DefaultHeader` renders `Dialog.CloseButton` inside `Dialog.Header`) | The close control lives in a header that is a sibling of the scrolling body in a flex column, so the body can never scroll under it. |
+| P2 | Mantine, https://github.com/mantinedev/mantine @bec03a1f, `packages/@mantine/core/src/components/ModalBase/ModalBase.module.css` (`.header`: `position: sticky; top: 0; background-color; z-index: 1000; min-height: 60px`, `.close { margin-inline-start: auto }`) | Same idea with a sticky opaque header when the whole modal scrolls. Not used: the Settings page column already scrolls inside the dialog, so a plain non-scrolling bar is enough. |
+| P3 | VS Code and Zed | Not applicable: the settings editor is a tab and the Zed settings window uses the window's own close control. Neither floats a button over scrolling content. |
+
+### Decisions
+
+| # | Decision | Why | Alternative |
+|---|---|---|---|
+| SC1 | The cause, measured: `.close` was `position: absolute; top: 12px; right: 14px` over `.col`, and `.body` is the scroller, so the button stays put while the page scrolls under it. At scrollTop 0 the 56 px top padding keeps the page clear (no overlap on any page at five sizes), and the overlap starts once content scrolls: Sync all (Skill sources) at scrollTop 2440 of 4210, Background fork, Edit prompt, Source git URL and Add on Skills, and the engine buttons on Writing at 640 and 480 px wide. | Chrome sweep in 24 px steps, 5 sizes, every page. | |
+| SC2 | The Close button sits in `.bar`, a non-scrolling flex row (`flex: none`) above `.body`, as in Primer. `.body` top padding went from 56 to 16 so the first line of each page is at the same y as before (12 + 28 + 16 = 56). | The button's box and the scroller's box are disjoint, so no scroll position can bring a control under the button. A fix by raising the top padding or by a sticky gradient would cover the symptom at scroll 0 only. | Sticky header (P2); a right gutter for the button. Both cost width or need an opaque fill that fights the dialog fill in dark. |
+| SC3 | `data-testid="settings-page"` on the scroller and `data-testid="sync-all"` on Sync all. | Stable handles for the scenario and the WebKit script. | |
+| SC4 | `webkit-snap.swift` gets a `start:` click prefix next to `scroll:`: `scrollIntoView({ block: 'start' })`, so Sync all can be put at the top edge in WebKit. | Additive. | |
+
+### Verification
+
+| # | Check | Result |
+|---|---|---|
+| SCV1 | `drive.ts settings-close real-settings-close` on a built run: 5 sizes x every page, Close box against every interactive element at every scroll stop, `elementFromPoint` at the Close centre, Sync all at the top edge in light and dark | Before the fix 12 FAIL (Skills at all 5 sizes, Writing at 640 and 480, Sync all in light and dark); after it 0 FAIL, 85 PASS |
+| SCV2 | `settings-close-webkit.ts`: WKWebView at 1x, light and dark, General, Skills, Skills with Sync all at the top edge, Writing | 26 PASS, 0 FAIL |
+| SCV3 | Hand breaks, `breaks-settings-close.ts`: Close floating over the page again, Close moved into the scrolling page | 2 of 2 RED (the first in all three guards, the second in `settings.test.tsx`) |
+| SCV4 | Screenshots I looked at | Chrome and WebKit, light and dark: Skills with Sync all at the top edge before and after, General, Writing, Skills at the top |
+| SCV5 | `npm test` | 5 timeouts under load from other owners' runs (`context-menu-app`, fake agent image, `login-env`, two in `reviewer-sources`); the four files pass when run alone |
+| SCV6 | Comment Sicko (opus high) | 0 comment lines to delete. Four smells, all fixed in "Apply Comment Sicko findings": a `=== undefined` guard on a `querySelector` result, a fake passing result when the web build failed in the break script (and one build per guard), a prefix length computed with arithmetic in the Swift helper (now a table), a branch on a case name in the WebKit script. |
+
+#### Shared files touched
+
+None outside `apps/web` settings and `.claude/skills/verify-mishu-web`.

@@ -49,6 +49,16 @@ function open(api: Api, route: { page: string | null; skill: string | null } = {
 }
 
 describe('settings pages', () => {
+  it('puts Close in a bar above the scrolling page, never inside it or over it', () => {
+    open(createMockApi())
+    const dialog = screen.getByTestId('settings')
+    const page = within(dialog).getByTestId('settings-page')
+    const close = within(dialog).getByRole('button', { name: 'Close' })
+    expect(page.contains(close)).toBe(false)
+    expect(close.parentElement?.parentElement).toBe(page.parentElement)
+    expect(close.compareDocumentPosition(page) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('lists only slot contributions that carry a page descriptor and a registered component', () => {
     const entries: SlotEntryView[] = [
       SKILL_REVIEW,
