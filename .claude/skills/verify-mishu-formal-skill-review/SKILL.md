@@ -13,7 +13,7 @@ The skill-review plugin counts tool calls per session. When a turn ends at or pa
 npm run verify:formal:skill-review
 ```
 
-It needs java 11 or newer (`MISHU_JAVA` overrides the path) and runs in about a minute. `scripts/verify/formal/tlc.sh` downloads tla2tools 1.7.4 once, checks its sha256 and caches it in `~/.cache/mishu-formal`. The script prints one line per TLC config and exits non-zero if any result differs from the expected one. Each config's full TLC output, and the commit it ran on, go to `.work/verify-evidence/formal-skill-review/<timestamp>/` in the main checkout (`MISHU_VERIFY_EVIDENCE_ROOT` overrides the root).
+It needs java 11 or newer (`MISHU_JAVA` overrides the path) and runs in about a minute. `scripts/verify/formal/tlc.sh` downloads tla2tools 1.7.4 once, checks its sha256 and caches it in `~/.cache/mishu-formal`. The script prints one line per TLC config and exits non-zero if any result differs from the expected one. Each config's full TLC output, and the commit it ran on, go to `.work/verify-evidence/formal-skill-review/<timestamp>/` in the main checkout (`MISHU_VERIFY_EVIDENCE_ROOT` overrides the root). TLC's RMI port binds loopback only and a watcher stops the run if it does not; the details are in `verify-mishu-formal-shell`.
 
 ```
 ok    regression                                 pass

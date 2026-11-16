@@ -20,7 +20,7 @@ export default defineConfig({
   plugins: [react(), katexWoff2Only()],
   build: { cssTarget: ['chrome123', 'safari17.5'] },
   server: {
-    host: '0.0.0.0',
+    host: process.env['MISHU_WEB_HOST'] ?? '0.0.0.0',
     proxy: { '/api': { target: API_TARGET, changeOrigin: false, ws: true } },
   },
 })

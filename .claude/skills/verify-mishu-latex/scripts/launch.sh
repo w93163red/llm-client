@@ -49,7 +49,10 @@ start_run() {
   set +m
   for _ in $(seq 1 120); do
     kill -0 "$pid" 2>/dev/null || break
-    if curl -fs "http://127.0.0.1:$port/" >/dev/null 2>&1; then return 0; fi
+    if curl -fs "http://127.0.0.1:$port/" >/dev/null 2>&1; then
+      assert_loopback_or_stop group "$pid" || return 4
+      return 0
+    fi
     sleep 0.5
   done
   kill -- "-$pid" 2>/dev/null || true

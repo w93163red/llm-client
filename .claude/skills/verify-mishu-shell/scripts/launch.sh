@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
-need curl jq lsof
+need curl jq lsof node
 MODE=${1:-headless}
 
 refuse_if_active VERIFY_PID
@@ -51,6 +51,7 @@ if ! wait_until 30 ready; then
 fi
 PID=$(jq -r .pid "$SCRATCH/data/shell-state.json")
 write_state "$PID"
+assert_loopback tree "$PID" || { echo "the shell or its server listens beyond loopback; run cleanup.sh (set MISHU_VERIFY_LAN=1 to allow that)" >&2; exit 1; }
 
 echo "ready: mode $MODE, shell pid $PID, proxy port $(jq -r .proxyPort "$SCRATCH/data/shell-state.json"), server port $(jq -r .serverPort "$SCRATCH/data/shell-state.json")"
 echo "evidence: $EVID"

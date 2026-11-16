@@ -18,18 +18,35 @@ fi
 SPEC=$1; shift
 CFG="${SPEC%.tla}.cfg"
 case "${1:-}" in *.cfg) CFG=$1; shift ;; esac
+HERE=$(cd "$(dirname "$0")" && pwd)
 META=$(mktemp -d)
 pid=
+watcher=
 cleanup() {
+  [ -z "$watcher" ] || { kill "$watcher" 2>/dev/null || true; wait "$watcher" 2>/dev/null || true; }
   [ -z "$pid" ] || { kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; }
   rm -rf "$META"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-"$JAVA" -XX:+UseParallelGC -cp "$JAR" tlc2.TLC -metadir "$META" -workers auto -config "$CFG" "$@" "$SPEC" &
+stop_tlc_if_wide() {
+  while kill -0 "$1" 2>/dev/null; do
+    node "$HERE/../loopback.ts" tree "$1" 2>"$META/wide.new" || { mv "$META/wide.new" "$META/wide"; kill "$1" 2>/dev/null; return 0; }
+    sleep 0.5
+  done
+}
+
+"$JAVA" -XX:+UseParallelGC -Djava.rmi.server.hostname=127.0.0.1 -cp "$JAR" "$HERE/LoopbackTlc.java" -metadir "$META" -workers auto -config "$CFG" "$@" "$SPEC" &
 pid=$!
+stop_tlc_if_wide "$pid" &
+watcher=$!
 status=0
 wait "$pid" || status=$?
 pid=
+if [ -s "$META/wide" ]; then
+  cat "$META/wide" >&2
+  echo "tlc.sh: TLC listened beyond loopback and was stopped" >&2
+  exit 3
+fi
 exit "$status"

@@ -20,13 +20,5 @@ MISHU_DATA_DIR="$MISHU_VERIFY_DATA" MISHU_PORT="$MISHU_VERIFY_PORT" isolated_run
 pid=$!
 sed -i '' "s/^export MISHU_VERIFY_PID=.*/export MISHU_VERIFY_PID=$pid/" "$STATE_DIR/current.env"
 
-for _ in $(seq 1 100); do
-  if curl -fsS "$MISHU_VERIFY_URL/api/agents" >/dev/null 2>&1; then
-    echo "restarted: $MISHU_VERIFY_URL (pid $pid), log $log"
-    exit 0
-  fi
-  kill -0 "$pid" 2>/dev/null || { echo "new server exited; log:" >&2; cat "$log" >&2; exit 1; }
-  sleep 0.2
-done
-echo "new server did not answer within 20 s" >&2
-exit 1
+await_server "$MISHU_VERIFY_URL/api/agents" "$pid" "$log"
+echo "restarted: $MISHU_VERIFY_URL (pid $pid), log $log"
