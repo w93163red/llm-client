@@ -116,7 +116,10 @@ stop_tree() {
 await_server() {
   local url=$1 pid=$2 log=$3
   for _ in $(seq 1 100); do
-    if curl -fsS "$url" >/dev/null 2>&1; then return 0; fi
+    if curl -fsS "$url" >/dev/null 2>&1; then
+      assert_loopback tree "$pid" || { for victim in $(descendants "$pid") "$pid"; do kill "$victim" 2>/dev/null || true; done; echo "the server listens beyond loopback; stopped it (set MISHU_VERIFY_LAN=1 to allow that)" >&2; return 1; }
+      return 0
+    fi
     if ! kill -0 "$pid" 2>/dev/null; then
       if grep -qE 'EADDRINUSE|already in use' "$log"; then return "$PORT_TAKEN"; fi
       echo "server exited before it answered; log follows" >&2
@@ -130,3 +133,5 @@ await_server() {
   stop_tree "$pid" >/dev/null
   return 1
 }
+
+assert_loopback() { node "$VERIFY_LIB_DIR/loopback.ts" "$@"; }

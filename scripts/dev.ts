@@ -43,12 +43,15 @@ run('server', ['apps/server/src/main.ts'], root, {
   MISHU_PORT: apiPort,
   MISHU_DATA_DIR: process.env['MISHU_DATA_DIR'] ?? join(root, '.dev-data'),
 })
-run('web', [join(root, 'node_modules/vite/bin/vite.js'), '--host', '0.0.0.0', '--port', webPort, '--strictPort'], join(root, 'apps/web'), {
+run('web', [join(root, 'node_modules/vite/bin/vite.js'), '--port', webPort, '--strictPort'], join(root, 'apps/web'), {
   MISHU_PORT: apiPort,
 })
 
-const lan = Object.values(networkInterfaces())
-  .flatMap((addresses) => addresses ?? [])
-  .filter((address) => address.family === 'IPv4' && !address.internal)
-  .map((address) => `http://${address.address}:${webPort}/`)
+const loopbackOnly = process.env['MISHU_WEB_HOST'] === '127.0.0.1'
+const lan = loopbackOnly
+  ? []
+  : Object.values(networkInterfaces())
+      .flatMap((addresses) => addresses ?? [])
+      .filter((address) => address.family === 'IPv4' && !address.internal)
+      .map((address) => `http://${address.address}:${webPort}/`)
 console.log(`Mishu dev: open http://127.0.0.1:${webPort}/ (LAN: ${lan.join(', ') || 'none'}). API on 127.0.0.1:${apiPort} with the fake agent. Ctrl+C stops both.`)
