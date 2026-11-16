@@ -14,9 +14,9 @@
 .item:hover { background: var(--hover); }
 .current { background: var(--nav-active); }
 .current svg { color: var(--label-primary); }
-.col { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.close { position: absolute; top: 12px; right: 14px; z-index: 1; }
-.body { flex: 1; min-height: 0; padding: 56px 28px 28px 24px; }
+.col { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.bar { flex: none; display: flex; justify-content: flex-end; padding: 12px 14px 0; }
+.body { flex: 1; min-height: 0; padding: 16px 28px 28px 24px; }
 .quiet { margin-top: 12px; font-size: 12px; color: var(--label-tertiary); }
 .empty { padding: 24px 0; color: var(--label-tertiary); font-size: 13px; }
 
