@@ -96,7 +96,7 @@ export async function settingsClose(context: ScenarioContext, mocked: boolean): 
     await page.waitForSelector('[data-testid="skill-sources"]')
     const syncAll = await page.eval<boolean>(`(() => {
       const target = document.querySelector('[data-testid="sync-all"]')
-      if (target === undefined) return false
+      if (target === null) return false
       target.scrollIntoView({ block: 'start' })
       return true
     })()`)

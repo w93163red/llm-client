@@ -28,6 +28,7 @@ const CLOSE = 'button[aria-label="Close"]'
 const INTERACTIVE = '[data-testid="settings-page"] :is(button, a[href], input, select, textarea, [role="switch"], [role="radio"])'
 const PAGE = '[data-testid="settings-page"]'
 const SYNC_ALL = '[data-testid="sync-all"]'
+const SYNC_ALL_TO_TOP = `start:${SYNC_ALL}`
 
 const [runDir] = process.argv.slice(2)
 if (runDir === undefined) {
@@ -39,7 +40,7 @@ const { port, mode } = JSON.parse(readFileSync(join(runDir, 'run.json'), 'utf8')
 const CASES: readonly Case[] = [
   { name: 'general-top', mocked: true, hash: '#/settings/general', wait: PAGE, click: '-' },
   { name: 'skills-top', mocked: true, hash: '#/settings/skills', wait: PAGE, click: '-' },
-  { name: 'skills-sync-all-at-top', mocked: true, hash: '#/settings/skills', wait: '[data-testid="sync-all"]', click: 'start:[data-testid="sync-all"]' },
+  { name: 'skills-sync-all-at-top', mocked: true, hash: '#/settings/skills', wait: SYNC_ALL, click: SYNC_ALL_TO_TOP },
   ...(mode === 'mock' ? [] : [{ name: 'writing-top', mocked: false, hash: '#/settings/writing', wait: PAGE, click: '-' }]),
 ]
 
@@ -73,7 +74,7 @@ for (const theme of ['light', 'dark']) {
     const close = snapshot.rects.find((rect) => rect.selector === CLOSE)
     const others = snapshot.rects.filter((rect) => rect.selector === INTERACTIVE)
     check(`${c.name} ${theme}: found the Close button and ${String(others.length)} controls`, close !== undefined && others.length > 0, snapshot.rects.length)
-    if (c.name === 'skills-sync-all-at-top') {
+    if (c.click === SYNC_ALL_TO_TOP) {
       const sync = snapshot.rects.find((rect) => rect.selector === SYNC_ALL)
       const gap = sync === undefined || close === undefined ? undefined : sync.top - close.bottom
       check(`${c.name} ${theme}: Sync all sits at the top edge of the page, just under the Close button row`, gap !== undefined && gap >= 0 && gap < 40, gap)

@@ -31,7 +31,7 @@ const BREAKS: readonly SettingsBreak[] = [
   { name: 'the Close button moves into the scrolling page', file: DIALOG, from: IN_BAR, to: IN_BODY, guards: ['apps/web/test/settings.test.tsx'] },
 ]
 
-const sh = (command: string, args: readonly string[]) => spawnSync(command, args, { cwd: root, encoding: 'utf8', env: { ...process.env } })
+const sh = (command: string, args: readonly string[]) => spawnSync(command, args, { cwd: root, encoding: 'utf8' })
 const build = () => sh('npm', ['-w', 'apps/web', 'run', 'build'])
 
 try {
@@ -41,12 +41,16 @@ try {
     filter: process.argv.slice(2),
     key: (b: SettingsBreak) => b.guards.join(' + '),
     test: (b: SettingsBreak) => {
+      if (b.guards.some((guard) => !guard.endsWith('.test.tsx'))) {
+        const built = build()
+        if (built.status !== 0) return { red: false, line: `apps/web did not build: ${built.stderr.slice(-200)}` }
+      }
       const failed: string[] = []
       for (const guard of b.guards) {
         const result =
           guard.endsWith('.test.tsx') ? sh('npx', ['vitest', 'run', guard])
-          : guard.endsWith('.ts') ? (build().status === 0 ? sh('node', [`.claude/skills/verify-mishu-web/scripts/${guard}`, run]) : { status: 0 })
-          : build().status === 0 ? sh('node', ['.claude/skills/verify-mishu-web/scripts/drive.ts', run, guard]) : { status: 0 }
+          : guard.endsWith('.ts') ? sh('node', [`.claude/skills/verify-mishu-web/scripts/${guard}`, run])
+          : sh('node', ['.claude/skills/verify-mishu-web/scripts/drive.ts', run, guard])
         if (result.status === 1) failed.push(guard)
       }
       return { red: failed.length === b.guards.length, line: `RED in ${failed.join(', ') || 'none'}` }
