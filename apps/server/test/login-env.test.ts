@@ -201,10 +201,12 @@ describe('resolveLoginEnv when the shell misbehaves', () => {
     const shell = await script('hangs', `sleep 60 &\necho $! > '${pidFile}'\nwait`)
 
     const result = await withClock(async (clock) => {
+      let settled = false
       const resolving = resolveLoginEnv(inherited, { shell, timeoutMs: 400, fallbackShells: [] })
+      void resolving.then(() => { settled = true })
       await untilWritten(pidFile)
       await clock.advance(399)
-      expect(await settledWithin(resolving, 50)).toBe(false)
+      expect(settled).toBe(false)
       await clock.advance(1)
       return resolving
     })
@@ -212,24 +214,32 @@ describe('resolveLoginEnv when the shell misbehaves', () => {
     expect(result.failure).toBe('timeout')
     expect(result.shell).toBeUndefined()
     expect(result.env).toBe(inherited)
+    expect(result.ms).toBe(400)
     const sleeper = Number((await readFile(pidFile, 'utf8')).trim())
     await expect.poll(() => alive(sleeper), { timeout: 3000 }).toBe(false)
   })
 
   it('spends one timeout across the shell and its fallbacks', async () => {
+    const release = join(dir, 'fails.release')
     const startedFile = join(dir, 'slow.started')
-    const fails = await script('fails', 'sleep 0.3\nexit 2')
+    const fails = await script('fails', `while [ ! -e '${release}' ]; do sleep 0.05; done\nexit 2`)
     const slow = await script('slow', `echo up > '${startedFile}'\nsleep 60`)
 
     const result = await withClock(async (clock) => {
+      let settled = false
       const resolving = resolveLoginEnv(inherited, { shell: fails, timeoutMs: 5000, fallbackShells: [slow] })
+      void resolving.then(() => { settled = true })
+      await clock.advance(300)
+      await writeFile(release, '')
       await untilWritten(startedFile)
-      await clock.advance(4850)
-      expect(await settledWithin(resolving, 1000)).toBe(true)
+      await clock.advance(4699)
+      expect(settled).toBe(false)
+      await clock.advance(1)
       return resolving
     })
 
     expect(result.failure).toBe('timeout')
+    expect(result.ms).toBe(5000)
   })
 
   it('uses the inherited environment when the shell prints no environment', async () => {
@@ -308,21 +318,22 @@ interface FakeClock {
 }
 
 async function withClock<T>(run: (clock: FakeClock) => Promise<T>): Promise<T> {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   try {
     return await run({ advance: async (ms) => { await vi.advanceTimersByTimeAsync(ms) } })
   } finally {
-    vi.advanceTimersByTime(10_000)
+    vi.runOnlyPendingTimers()
     vi.useRealTimers()
   }
 }
 
 async function untilWritten(path: string): Promise<void> {
-  while ((await readFile(path, 'utf8').catch(() => '')).trim() === '') await pause(10)
-}
-
-async function settledWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {
-  return Promise.race([promise.then(() => true), pause(ms).then(() => false)])
+  const read = (): Promise<string> =>
+    readFile(path, 'utf8').catch((error: unknown) => {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return ''
+      throw error
+    })
+  while ((await read()).trim() === '') await pause(10)
 }
 
 function alive(pid: number): boolean {

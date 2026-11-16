@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs'
 import { chmod, lstat, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -227,9 +228,7 @@ describe('a pull and a review take turns', () => {
     await reviewer.addSource({ url: upstream.bare, name: 'upstream' })
     await upstream.commit({ 'skills/scholar-peer/SKILL.md': skillFile('scholar-peer', 'Peer v2.') })
     const pulling = reviewer.syncSource('upstream')
-    await vi.waitFor(async () => {
-      expect(await readFile(log, 'utf8')).toBe('started\n')
-    }, { timeout: 8000 })
+    await waitFor(() => existsSync(log) && readFileSync(log, 'utf8') === 'started\n', 'the merge to start')
 
     const session = await newSession(r)
     await (await r.sessions.prompt(session, 'tools 3')).done
