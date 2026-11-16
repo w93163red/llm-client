@@ -179,13 +179,12 @@ describe('the pump after a restart', () => {
     const offer = sessions.promptIfIdle.bind(sessions)
     let offering = 0
     let most = 0
-    let lanesFilled = () => undefined
-    const everyLaneOffering = new Promise<void>((resolve) => { lanesFilled = resolve })
+    const everyLaneOffering = Promise.withResolvers<undefined>()
     sessions.promptIfIdle = async (...args) => {
       most = Math.max(most, ++offering)
-      if (offering === STARTUP_DELIVERY_LANES) lanesFilled()
+      if (offering === STARTUP_DELIVERY_LANES) everyLaneOffering.resolve(undefined)
       try {
-        await everyLaneOffering
+        await everyLaneOffering.promise
         await new Promise((resolve) => setTimeout(resolve, OBSERVE_A_THIRD_LANE_MS))
         return await offer(...args)
       } finally {
@@ -333,10 +332,9 @@ describe('agent comms disabled and enabled again inside one running server', () 
     const root = await newRoot(runtime)
     const first = commsInstance(runtime)
     const create = runtime.sessions.create.bind(runtime.sessions)
-    let openCreate = () => undefined
-    const createMayFinish = new Promise<void>((resolve) => { openCreate = resolve })
+    const createMayFinish = Promise.withResolvers<undefined>()
     runtime.sessions.create = async (...args) => {
-      await createMayFinish
+      await createMayFinish.promise
       return create(...args)
     }
 
@@ -345,7 +343,7 @@ describe('agent comms disabled and enabled again inside one running server', () 
     const second = await reopen(runtime, first)
     try {
       expect(childrenOf(runtime.sessions, root.id)).toEqual([])
-      openCreate()
+      createMayFinish.resolve(undefined)
       expect((await assigned).ok).toBe(true)
       const child = childrenOf(runtime.sessions, root.id)[0]?.id ?? ''
       await waitFor(() => second.messages().some((m) => m.state === 'delivered'), 'the result to be delivered')
