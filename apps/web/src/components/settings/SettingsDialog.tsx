@@ -42,8 +42,10 @@ export function SettingsDialog({ entries, route, onClose }: SettingsDialogProps)
           ))}
         </nav>
         <div className={styles['col']}>
-          <IconButton icon={X} label="Close" className={styles['close']} onClick={onClose} />
-          <div className={cx(styles['body'], 'scroll')}>
+          <div className={styles['bar']}>
+            <IconButton icon={X} label="Close" onClick={onClose} />
+          </div>
+          <div className={cx(styles['body'], 'scroll')} data-testid="settings-page">
             <current.Section key={current.id} entry={current.entry} focusSkill={current.id === route.page ? route.skill : null} />
           </div>
         </div>
