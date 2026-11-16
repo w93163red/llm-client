@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs'
 import { chmod, lstat, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -207,8 +208,9 @@ describe('a pull and a review take turns', () => {
     const { r, upstream, clone } = await rig()
     await r.review.update({ enabled: false })
     const log = join(r.dir, 'git-calls.log')
-    const wrapper = join(r.dir, 'slow-merge.sh')
-    await writeFile(wrapper, `#!/bin/sh\nif [ "$1" = merge ]; then echo started >> '${log}'; sleep 1; fi\nexec git "$@"\n`)
+    const release = join(r.dir, 'release-merge')
+    const wrapper = join(r.dir, 'held-merge.sh')
+    await writeFile(wrapper, `#!/bin/sh\nif [ "$1" = merge ]; then echo started >> '${log}'; while [ ! -e '${release}' ] && [ -e '${log}' ]; do sleep 0.05; done; fi\nexec git "$@"\n`)
     await chmod(wrapper, 0o755)
     const agents = r.host.service(AgentsService)
     if (!agents) throw new Error('no agents service')
@@ -226,15 +228,15 @@ describe('a pull and a review take turns', () => {
     await reviewer.addSource({ url: upstream.bare, name: 'upstream' })
     await upstream.commit({ 'skills/scholar-peer/SKILL.md': skillFile('scholar-peer', 'Peer v2.') })
     const pulling = reviewer.syncSource('upstream')
-    await vi.waitFor(async () => {
-      expect(await readFile(log, 'utf8')).toBe('started\n')
-    })
+    await waitFor(() => existsSync(log) && readFileSync(log, 'utf8') === 'started\n', 'the merge to start')
 
-    await (await r.sessions.prompt(await newSession(r), 'tools 3')).done
-    await new Promise((resolve) => setTimeout(resolve, 300))
+    const session = await newSession(r)
+    await (await r.sessions.prompt(session, 'tools 3')).done
 
+    expect(reviewer.state().queued).toMatchObject([{ session }])
     expect(reviewer.state().running).toBeNull()
     expect(reviewer.log()).toEqual([])
+    await writeFile(release, '')
     await pulling
     await waitFor(() => reviewer.log().length === 1, 'the review after the pull')
     expect(await readFile(join(r.dir, 'own-sources', 'upstream', 'skills', 'scholar-peer', 'SKILL.md'), 'utf8')).toBe(skillFile('scholar-peer', 'Peer v2.'))
