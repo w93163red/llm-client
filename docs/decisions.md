@@ -2645,3 +2645,59 @@ Goal: the user wants every verification launch to stay on loopback, with plain `
 
 - The shell, latex, server, agent-comms and skill-review launchers were not run with the new guard. The hygiene test and shellcheck cover them.
 - The guard polls: a listener that opens and closes between two polls (0.5 s for TLC) is not seen. A listener that stays open is.
+
+## Test-flakes workstream
+
+Topic `test-flakes` (F11, F13, F14). All three were test races. No product code changed, so the agent-comms, formal-comms, skill-review and formal-skill-review skills were not rerun. `verify-mishu-server` ran once (launch, doctor, a fake-agent turn over SSE, cleanup), evidence in `.work/verify-evidence/server/20261116-114108`.
+
+| # | Decision | Why |
+|---|---|---|
+| TF1 | Load for reproduction is my own bounded busy loops (`node -e` spinning for a fixed time, pids in a gitignored file, killed by pid) plus several vitest processes of the same file at once. | A full suite under 80 loops only produced 5000 ms timeouts everywhere. Parallel copies of one file under 40 loops produced the specific flakes. |
+| TF2 | F14 `holds a due review while a pull is applied`: the wrapper holds the `git merge` until the test creates a release file, the test waits for the merge to start with the helper `waitFor`, and for `reviewer.state().queued` to hold the session instead of sleeping 300 ms against a 1 s merge. Before, the 1 s merge could end before the turn did and the review had already run (`log` not empty). | Cause: a fixed sleep racing a fixed-length merge. The product holds correctly (`#pump` returns while `#sourceBusy`). A hand break that drops `#sourceBusy` from `#pump` turns the test red. |
+| TF3 | F13 `login-env`: the two timeout tests fake `setTimeout`, `clearTimeout` and `Date`, advance the clock only after the shell has written its marker file, and assert the exact `ms` (400 and 5000). The shared-budget test holds its first shell on a release file and advances 300 ms before releasing it. The two "which shell it asks" tests get a scratch HOME. | Cause: a 400 ms real timeout fired before a loaded `sh` had forked its sleeper, so `sleeper.pid` did not exist (ENOENT). The account-shell test also ran the real `~/.zshrc` (nvm) and took 0.7 s idle and 2 s to 3 s loaded. Hand breaks (a fresh timeout per shell, a kill of the shell only) turn the tests red. |
+| TF4 | F11 `fails the message instead of prompting it...`: the busy receiver runs `run-shell` on a loop that ends when the test creates a release file (an existing fake agent flow), the log is made read-only with `chmod 0444` (EACCES) instead of `rm` then `mkdir` (EISDIR), and the 300 ms sleep after the restart is `comms.dispose()`, which awaits the startup deliveries. | Cause: the 2 s `slow` turn kept appending to the log between `rm` and `mkdir` (EEXIST) and, loaded, outlasted the 5 s test limit. A hand break that swallows the write error turns the test red. |
+| TF5 | Prior art: vitest `vi.useFakeTimers({ toFake })` and the note that `vi.waitFor` advances fake timers (https://vitest.dev/api/vi.html, read this session). Inside the fake clock the test polls with a captured real `setTimeout`, not `vi.waitFor`. The held-git and release-file pattern follows the fake agent's `run-shell` flow in `packages/acp-fake-agent/src/agent.ts` and the existing fake-timer use in `reviewer-sources.test.ts`. | The tests must not advance the clock they race against. |
+
+| # | Check | Result |
+|---|---|---|
+| TFV1 | F14, 4 copies at a time under 40 loops | before 2 of 12 passed, after 12 of 12 |
+| TFV2 | F13, 8 copies at a time under 40 loops | before 6 of 16 passed, after 16 of 16 |
+| TFV3 | F11, 30 copies at a time under 40 loops | before 5 of 30 passed (24 timeouts, 2 EEXIST), after 30 of 30; also 24 of 24 at 12 copies and 8 of 8 whole-file runs |
+| TFV4 | Hand breaks | 4 of 4 red, files restored |
+| TFV5 | Comment Sicko (opus high) on `main...HEAD` | 0 comment lines to delete. Six findings, all fixed in "Apply Comment Sicko findings": a real `sleep 0.3` and a magic 4850 ms advance in the shared-budget test (now a fake `Date`, a held first shell, exact 4699 and 1 ms steps), the dropped `ms` assertions (back, exact), a `catch(() => '')` that swallowed every read error in `untilWritten` (ENOENT only), a magic 10 s drain in `withClock` (`runOnlyPendingTimers`), wall-time bounds in `settledWithin` (a settled flag), and a hand-tuned `{ timeout: 8000 }` on a `vi.waitFor` (the helper `waitFor`). None needed a different fix than written, except the last, which uses the file's own `waitFor` helper. |
+
+## Settings-close workstream
+
+Branch `settings-close`, worktree `~/.worktrees/llm-client-settings-close`, cut from main at 769ba01. Todo F12: the Settings Close button covers content.
+
+### Prior art read
+
+| # | Source | Mechanism borrowed |
+|---|---|---|
+| P1 | Primer React, https://github.com/primer/react @1f17521b, `packages/react/src/Dialog/Dialog.module.css` (`.Header` with `flex-shrink: 0`, `.Body` with `overflow: auto; flex-grow: 1`) and `Dialog.tsx` (`DefaultHeader` renders `Dialog.CloseButton` inside `Dialog.Header`) | The close control lives in a header that is a sibling of the scrolling body in a flex column, so the body can never scroll under it. |
+| P2 | Mantine, https://github.com/mantinedev/mantine @bec03a1f, `packages/@mantine/core/src/components/ModalBase/ModalBase.module.css` (`.header`: `position: sticky; top: 0; background-color; z-index: 1000; min-height: 60px`, `.close { margin-inline-start: auto }`) | Same idea with a sticky opaque header when the whole modal scrolls. Not used: the Settings page column already scrolls inside the dialog, so a plain non-scrolling bar is enough. |
+| P3 | VS Code and Zed | Not applicable: the settings editor is a tab and the Zed settings window uses the window's own close control. Neither floats a button over scrolling content. |
+
+### Decisions
+
+| # | Decision | Why | Alternative |
+|---|---|---|---|
+| SC1 | The cause, measured: `.close` was `position: absolute; top: 12px; right: 14px` over `.col`, and `.body` is the scroller, so the button stays put while the page scrolls under it. At scrollTop 0 the 56 px top padding keeps the page clear (no overlap on any page at five sizes), and the overlap starts once content scrolls: Sync all (Skill sources) at scrollTop 2440 of 4210, Background fork, Edit prompt, Source git URL and Add on Skills, and the engine buttons on Writing at 640 and 480 px wide. | Chrome sweep in 24 px steps, 5 sizes, every page. | |
+| SC2 | The Close button sits in `.bar`, a non-scrolling flex row (`flex: none`) above `.body`, as in Primer. `.body` top padding went from 56 to 16 so the first line of each page is at the same y as before (12 + 28 + 16 = 56). | The button's box and the scroller's box are disjoint, so no scroll position can bring a control under the button. A fix by raising the top padding or by a sticky gradient would cover the symptom at scroll 0 only. | Sticky header (P2); a right gutter for the button. Both cost width or need an opaque fill that fights the dialog fill in dark. |
+| SC3 | `data-testid="settings-page"` on the scroller and `data-testid="sync-all"` on Sync all. | Stable handles for the scenario and the WebKit script. | |
+| SC4 | `webkit-snap.swift` gets a `start:` click prefix next to `scroll:`: `scrollIntoView({ block: 'start' })`, so Sync all can be put at the top edge in WebKit. | Additive. | |
+
+### Verification
+
+| # | Check | Result |
+|---|---|---|
+| SCV1 | `drive.ts settings-close real-settings-close` on a built run: 5 sizes x every page, Close box against every interactive element at every scroll stop, `elementFromPoint` at the Close centre, Sync all at the top edge in light and dark | Before the fix 12 FAIL (Skills at all 5 sizes, Writing at 640 and 480, Sync all in light and dark); after it 0 FAIL, 85 PASS |
+| SCV2 | `settings-close-webkit.ts`: WKWebView at 1x, light and dark, General, Skills, Skills with Sync all at the top edge, Writing | 26 PASS, 0 FAIL |
+| SCV3 | Hand breaks, `breaks-settings-close.ts`: Close floating over the page again, Close moved into the scrolling page | 2 of 2 RED (the first in all three guards, the second in `settings.test.tsx`) |
+| SCV4 | Screenshots I looked at | Chrome and WebKit, light and dark: Skills with Sync all at the top edge before and after, General, Writing, Skills at the top |
+| SCV5 | `npm test` | 5 timeouts under load from other owners' runs (`context-menu-app`, fake agent image, `login-env`, two in `reviewer-sources`); the four files pass when run alone |
+| SCV6 | Comment Sicko (opus high) | 0 comment lines to delete. Four smells, all fixed in "Apply Comment Sicko findings": a `=== undefined` guard on a `querySelector` result, a fake passing result when the web build failed in the break script (and one build per guard), a prefix length computed with arithmetic in the Swift helper (now a table), a branch on a case name in the WebKit script. |
+
+#### Shared files touched
+
+None outside `apps/web` settings and `.claude/skills/verify-mishu-web`.

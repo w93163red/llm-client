@@ -71,10 +71,11 @@ loaded.onLoad = {
     let afterClick = {
       DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { snapshot() }
     }
-    if clickSelector == "-" { afterClick() } else if clickSelector.hasPrefix("scroll:") {
-      let target = literal(String(clickSelector.dropFirst(7)))
+    let scrollModes = [(prefix: "scroll:", block: "center"), (prefix: "start:", block: "start")]
+    if clickSelector == "-" { afterClick() } else if let mode = scrollModes.first(where: { clickSelector.hasPrefix($0.prefix) }) {
+      let target = literal(String(clickSelector.dropFirst(mode.prefix.count)))
       func scroll(_ remaining: Int) {
-        evaluate("document.querySelector(\(target))?.scrollIntoView({ block: 'center' })") { _ in
+        evaluate("document.querySelector(\(target))?.scrollIntoView({ block: '\(mode.block)' })") { _ in
           if remaining == 0 { afterClick() } else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { scroll(remaining - 1) } }
         }
       }

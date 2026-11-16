@@ -53,7 +53,7 @@ export function SkillSources({ api, list, settings, update, now }: { api: Api; l
       <div className={styles['head']}>
         <span className={styles['blkTitle']}>Skill sources</span>
         {list.length > 0 && (
-          <button type="button" className={cx(styles['btn'], sources['headBtn'])} disabled={syncAll.busy} onClick={() => { syncAll.run(() => api.skillReview.syncSources()).catch(() => undefined) }}>
+          <button type="button" className={cx(styles['btn'], sources['headBtn'])} data-testid="sync-all" disabled={syncAll.busy} onClick={() => { syncAll.run(() => api.skillReview.syncSources()).catch(() => undefined) }}>
             {syncAll.busy ? 'Syncing' : 'Sync all'}
           </button>
         )}
