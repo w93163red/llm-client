@@ -2,28 +2,31 @@ import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { TestContext } from 'vitest'
 import { acquireDataDirLock, DataDirLockedError } from '../src/data-dir-lock.ts'
-import { removeDir, startServer, tempDir } from './helpers.ts'
+import { ownedByTest, removeDir, startServer, tempDir } from './helpers.ts'
 
 const mainModule = fileURLToPath(new URL('../src/main.ts', import.meta.url))
 const lockModule = fileURLToPath(new URL('../src/data-dir-lock.ts', import.meta.url))
 
-function holdInChildProcess(dataDir: string): Promise<{ pid: number; exit: Promise<void> }> {
-  const child = spawn(
-    process.execPath,
-    ['--input-type=module', '-e', `const { acquireDataDirLock } = await import(${JSON.stringify(lockModule)}); await acquireDataDirLock(process.argv[1]); console.log('held'); setInterval(() => {}, 1000)`, dataDir],
-    { stdio: ['ignore', 'pipe', 'inherit'] },
+function holdInChildProcess(context: TestContext, dataDir: string): Promise<{ child: ChildProcess; exit: Promise<void> }> {
+  const child = ownedByTest(
+    context,
+    spawn(
+      process.execPath,
+      ['--input-type=module', '-e', `const { acquireDataDirLock } = await import(${JSON.stringify(lockModule)}); await acquireDataDirLock(process.argv[1]); console.log('held'); setInterval(() => {}, 1000)`, dataDir],
+      { stdio: ['ignore', 'pipe', 'inherit'] },
+    ),
   )
   const exit = new Promise<void>((resolve) => child.once('exit', () => { resolve() }))
   return new Promise((resolve, reject) => {
-    const { pid } = child
-    if (pid === undefined) {
+    if (child.pid === undefined) {
       reject(new Error('the lock holder did not start'))
       return
     }
     child.once('error', reject)
     void exit.then(() => { reject(new Error('the lock holder exited before it held the lock')) })
-    child.stdout.once('data', () => { resolve({ pid, exit }) })
+    child.stdout.once('data', () => { resolve({ child, exit }) })
   })
 }
 
@@ -60,34 +63,24 @@ describe('one server per data dir', () => {
     await removeDir(otherDir)
   })
 
-  it('holds against another process and lets go when that process is killed', async () => {
-    const holder = await holdInChildProcess(dataDir)
-    try {
-      await expect(acquireDataDirLock(dataDir)).rejects.toBeInstanceOf(DataDirLockedError)
-    } finally {
-      process.kill(holder.pid, 'SIGKILL')
-    }
+  it('holds against another process and lets go when that process is killed', async (context) => {
+    const holder = await holdInChildProcess(context, dataDir)
+    await expect(acquireDataDirLock(dataDir)).rejects.toBeInstanceOf(DataDirLockedError)
+    holder.child.kill('SIGKILL')
     await holder.exit
     const lock = await acquireDataDirLock(dataDir)
     lock.release()
   })
 
-  it('makes a second standalone server exit with code 3 and say why', async () => {
+  it('makes a second standalone server exit with code 3 and say why', async (context) => {
     const env = { ...process.env, MISHU_DATA_DIR: dataDir, MISHU_PORT: '0', MISHU_DEV_FAKE_AGENT: '1' }
-    const started: ChildProcess[] = []
-    try {
-      const first = spawn(process.execPath, [mainModule], { env, stdio: ['ignore', 'pipe', 'inherit'] })
-      started.push(first)
-      await new Promise<void>((resolve) => first.stdout.once('data', () => { resolve() }))
-      const second = spawn(process.execPath, [mainModule], { env, stdio: ['ignore', 'inherit', 'pipe'] })
-      started.push(second)
-      let message = ''
-      second.stderr.on('data', (chunk: Buffer) => { message += chunk.toString() })
-      const code = await new Promise<number | null>((resolve) => second.once('exit', resolve))
-      expect(code).toBe(3)
-      expect(message).toContain(`another Mishu server is already using ${dataDir}`)
-    } finally {
-      for (const child of started) child.kill('SIGKILL')
-    }
+    const first = ownedByTest(context, spawn(process.execPath, [mainModule], { env, stdio: ['ignore', 'pipe', 'inherit'] }))
+    await new Promise<void>((resolve) => first.stdout.once('data', () => { resolve() }))
+    const second = ownedByTest(context, spawn(process.execPath, [mainModule], { env, stdio: ['ignore', 'inherit', 'pipe'] }))
+    let message = ''
+    second.stderr.on('data', (chunk: Buffer) => { message += chunk.toString() })
+    const code = await new Promise<number | null>((resolve) => second.once('exit', resolve))
+    expect(code).toBe(3)
+    expect(message).toContain(`another Mishu server is already using ${dataDir}`)
   })
 })
