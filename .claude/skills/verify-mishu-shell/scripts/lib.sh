@@ -101,6 +101,7 @@ start_app() {
     --stdout "$VERIFY_EVID/$label.stdout" --stderr "$VERIFY_EVID/$label.stderr" ${APP_ARGS[@]+--args "${APP_ARGS[@]}"}
   wait_until 20 test -s "$DATA/shell-state.json"
   APP_PID=$(jq -r .pid "$DATA/shell-state.json" 2>/dev/null || echo 0)
+  [ "$APP_PID" = 0 ] || assert_loopback tree "$APP_PID" || { echo "$label listens beyond loopback (set MISHU_VERIFY_LAN=1 to allow that)" >&2; return 1; }
 }
 
 start_app_slow_node() {

@@ -3,6 +3,8 @@ import type { ChildProcess } from 'node:child_process'
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
 
+import { isLoopbackAddress } from '../apps/server/src/auth/network.ts'
+
 const root = join(import.meta.dirname, '..')
 const apiPort = process.env['MISHU_PORT'] ?? '4317'
 const webPort = process.env['MISHU_WEB_PORT'] ?? '5173'
@@ -43,12 +45,15 @@ run('server', ['apps/server/src/main.ts'], root, {
   MISHU_PORT: apiPort,
   MISHU_DATA_DIR: process.env['MISHU_DATA_DIR'] ?? join(root, '.dev-data'),
 })
-run('web', [join(root, 'node_modules/vite/bin/vite.js'), '--host', '0.0.0.0', '--port', webPort, '--strictPort'], join(root, 'apps/web'), {
+run('web', [join(root, 'node_modules/vite/bin/vite.js'), '--port', webPort, '--strictPort'], join(root, 'apps/web'), {
   MISHU_PORT: apiPort,
 })
 
-const lan = Object.values(networkInterfaces())
-  .flatMap((addresses) => addresses ?? [])
-  .filter((address) => address.family === 'IPv4' && !address.internal)
-  .map((address) => `http://${address.address}:${webPort}/`)
+const loopbackOnly = isLoopbackAddress(process.env['MISHU_WEB_HOST'] ?? '0.0.0.0')
+const lan = loopbackOnly
+  ? []
+  : Object.values(networkInterfaces())
+      .flatMap((addresses) => addresses ?? [])
+      .filter((address) => address.family === 'IPv4' && !address.internal)
+      .map((address) => `http://${address.address}:${webPort}/`)
 console.log(`Mishu dev: open http://127.0.0.1:${webPort}/ (LAN: ${lan.join(', ') || 'none'}). API on 127.0.0.1:${apiPort} with the fake agent. Ctrl+C stops both.`)

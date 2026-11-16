@@ -14,6 +14,7 @@ mode=$(field mode)
 
 check "launcher process $pid is alive" "kill -0 $pid"
 check "port $port listener belongs to the process group $pid" "ps -o pgid= -p \$(lsof -tiTCP:$port -sTCP:LISTEN | head -1) | grep -qw $pid"
+check "no process of the launch listens beyond loopback (MISHU_VERIFY_LAN=1 allows it)" "node '$(field repo)/scripts/verify/loopback.ts' group $pid"
 check "GET / answers with the Mishu page" "curl -fs http://127.0.0.1:$port/ | grep -q '<title>Mishu</title>'"
 if [ "$mode" = built ]; then
   check "the built bundle is served from /assets/" "curl -fs http://127.0.0.1:$port/ | grep -q '/assets/'"
