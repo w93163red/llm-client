@@ -2659,3 +2659,36 @@ Branch `settings-close`, worktree `~/.worktrees/llm-client-settings-close`, cut 
 #### Shared files touched
 
 None outside `apps/web` settings and `.claude/skills/verify-mishu-web`.
+
+## Test-leaks workstream
+
+Topic `test-leaks` (F17, F18). Branch `test-leaks`, worktree `~/.worktrees/llm-client-test-leaks`, cut from origin/main 2e4daf8. Test-only changes: no product code changed, so `verify-mishu-agent-comms` and `verify-mishu-formal-comms` were not rerun. `verify-mishu-server` ran once (launch, doctor, a fake-agent turn over SSE, cleanup), evidence in `.work/verify-evidence/server/20261116-122456`.
+
+### Prior art read
+
+| # | Source | Mechanism borrowed |
+|---|---|---|
+| TL-P1 | Vitest test context, https://vitest.dev/guide/test-context.html (read this session) | `context.signal` is aborted when a test times out, and `context.onTestFinished` is the hook bound to one test. Both drive the per-test child cleanup. |
+| TL-P2 | Vitest hooks API, https://vitest.dev/api/hooks.html (read this session) | `onTestFinished` runs after `afterEach` hooks and its callbacks run in reverse order of registration, regardless of `sequence.hooks`. A guard registered first, from a `beforeEach` in a setup file, therefore runs last, after every test's own cleanup. |
+| TL-P3 | The existing release-file pattern in this repo (`run-shell` flow in `packages/acp-fake-agent/src/agent.ts`, "Test-flakes workstream" TF2 and TF4) | Hold a fake agent turn on a file the test creates. |
+
+### Decisions
+
+| # | Decision | Why |
+|---|---|---|
+| TL1 | F17 cause, reproduced on the original test with `--testTimeout=300`: the standalone-server test cleaned up in a `finally`, and a `finally` never runs when vitest times a test out while the body awaits the first server's stdout. Two `apps/server/src/main.ts` orphans (ppid 1, loopback only, pids 74928 and 74929) were left; killed by pid. The body also keeps running after the timeout and spawned the second server late. | The cleanup sat on a path that a timeout skips. |
+| TL2 | `ownedByTest(context, child)` in `apps/server/test/helpers.ts`: kills the child on `context.signal` abort (at once if the signal is already aborted, which covers a spawn after the timeout) and in `context.onTestFinished` (pass or failed assertion), and waits for the exit. Used by `data-dir-lock.test.ts` (holder and both standalone servers) and `main-cli.test.ts`. The `try/finally` blocks are gone. | One owner of the kill on every exit path. |
+| TL3 | Guard `test/support/no-leaked-children.ts`, a `setupFiles` entry of the `node` project. A `beforeEach` snapshots the direct children of the vitest worker (`pgrep -P <worker pid>`) and registers an `onTestFinished` check (TL-P2 order). A child that is not in the snapshot and still lives after a settling poll of 4 s is killed by pid and the test fails with its pid and command. An `afterAll` repeats this for the file. The poll uses the real `setTimeout`, captured at load, so fake timers do not stall it. It reads the OS, so node-pty shells count too. | A guard that reads the process table needs no patch of `child_process`, and it catches a leak from product code as well as from a test. The full suite (129 files) passes with it, so no other file leaks today. |
+| TL4 | `test/no-leaked-children.test.ts` runs a nested vitest on `test/fixtures/leak` (a test that spawns a child and forgets it) and asserts exit 1, the message, the pid, and that the pid is dead. It has a 30 s timeout because the guard's settling poll is 4 s by design and `spawnSync` blocks. | The guard itself is proven with a real leak. |
+| TL5 | F18 cause: every remaining slow test in `durable.test.ts` raced the fake agent's 2 s `slow` turn (a status that must still be `running`, a message that must still be `queued`), fixed `waitFor` deadlines of 1500 to 4000 ms, a 300 ms sleep to "prove" no duplicate delivery, and a 300 ms delayed `sessions.create` to open the re-applied instance inside the window. All now use the real event: a turn held on a release file (`holdUntilReleased`, `releaseHeld`), the helper's default deadline, `again.dispose()` instead of the 300 ms sleep (it awaits in-flight deliveries), and a gate (`Promise.withResolvers`) for `create` that the test opens after the re-applied instance opened. The pump test makes the first offer wait until both lanes offer, so two lanes always overlap; its 100 ms stays only as the window to see a third lane, which can only hide a bug and cannot fail a good run. | A fixed sleep racing a fixed-length turn. No race was in product code. |
+| TL6 | Not changed: `comms.test.ts` and `user-actions.test.ts` also use `slow` turns. They were outside the brief (`durable.test.ts`). | Recorded as remaining work. |
+
+### Verification
+
+| # | Check | Result |
+|---|---|---|
+| TLV1 | F17 leak proof. Original code, `data-dir-lock.test.ts -t "second standalone" --testTimeout=300`: `ps` shows 2 orphan servers. New code, the whole file at `--testTimeout=300` (the standalone test times out): `ps` shows none. Failed assertion (`expect(code).toBe(4)`): `ps` shows none. | Before 2 orphans, after 0 |
+| TLV2 | Hand breaks of the cleanup: `ownedByTest` made a no-op, normal run and forced timeout | Both runs fail with "left a child process behind" and the guard kills the children (`ps` empty after). Guard disabled: the nested guard test goes red. |
+| TLV3 | F18, 20 to 24 copies of `durable.test.ts` at once under 30 or 40 busy loops of mine (300 s each, pids in a gitignored file, killed by pid) | Before: 19 of 20 and 22 of 24 passed. All 3 failures were the same `slow` test ("...finished and closed while agent comms was disabled", 5000 ms timeout). After: 24 of 24 twice at 40 loops. At 60 loops and 30 copies (load above 120) 24 of 30 failed, all "Test timed out in 5000ms" from overload, the same extreme-load limit as TF1. |
+| TLV4 | Hand breaks in `comms.ts` | Disabling the adopt-on-successor branch turns the re-applied `create` test red; allowing every receiver as a lane turns the pump test red; removing the dispose guard in `#startAssigned` turns the lost-assign test red. All restored. |
+| TLV5 | `npm test`, `npm run typecheck`, `npm run lint`, `npm -w apps/web run build` | 129 files passed, 1744 tests passed; the rest clean |
