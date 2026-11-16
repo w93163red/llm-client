@@ -19,7 +19,7 @@ npm run verify:formal:server                 # every property, about 15 s
 npm run verify:formal:server -- --mutants    # also proves each property can fail, about 30 s
 ```
 
-Needs node 24+, java 11+ (`scripts/verify/formal/tlc.sh` pins tla2tools 1.7.4 by sha256 and caches it in `~/.cache/mishu-formal`). Logs go to `.work/verify-evidence/formal-server/<timestamp>/` in the main checkout (override the root with `MISHU_VERIFY_EVIDENCE_ROOT`). `MISHU_FORMAL_RUNS` (default 150) and `MISHU_FORMAL_SEED` steer the fast-check runs. TLC opens an RMI port on every run. `tlc.sh` starts it through `scripts/verify/formal/LoopbackTlc.java`, which binds that port to 127.0.0.1, and a watcher (`scripts/verify/loopback.ts tree <pid>`, every 0.5 s) stops the run with exit 3 when any listener of the TLC process is wider than loopback.
+Needs node 24+, java 11+ (`scripts/verify/formal/tlc.sh` pins tla2tools 1.7.4 by sha256 and caches it in `~/.cache/mishu-formal`). Logs go to `.work/verify-evidence/formal-server/<timestamp>/` in the main checkout (override the root with `MISHU_VERIFY_EVIDENCE_ROOT`). `MISHU_FORMAL_RUNS` (default 150) and `MISHU_FORMAL_SEED` steer the fast-check runs. TLC's RMI port binds loopback only and a watcher stops the run if it does not; the details are in `verify-mishu-formal-shell`.
 
 Each line reads `ok` or `MISMATCH`, the check, and its outcome. The run exits 0 only when every outcome is the expected one. Every check expects `pass`, every mutant expects its one failing property. When the code has a defect the checks cannot yet pass: add its own config (`<Spec>.Fn.cfg`) and an expected `fail (...)` line in `run.sh`, so the rest stays a usable regression check, and list it under Known findings.
 

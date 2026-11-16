@@ -3,7 +3,7 @@ import type { ChildProcess } from 'node:child_process'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { isolationEnv, isolationProblems, seedSkillReview } from './isolation.ts'
-import { lanListeners, treePids, verdict } from './loopback.ts'
+import { checkLoopback } from './loopback.ts'
 import { reserveFreePort } from './ports.ts'
 
 export interface VerifyServerOptions {
@@ -58,7 +58,8 @@ export class VerifyServer {
       if (child.exitCode !== null) throw new Error(`the server exited with ${String(child.exitCode)}; see ${this.#log}`)
       const answered = await fetch(`${this.url}${this.#readyPath}`).then((response) => response.ok, () => false)
       if (answered) {
-        const wide = verdict(lanListeners(treePids(child.pid ?? 0)))
+        if (child.pid === undefined) throw new Error('the server has no pid')
+        const wide = checkLoopback('tree', child.pid)
         if (wide.code !== 0) {
           await this.stop()
           throw new Error(`the server listens beyond loopback: ${wide.report.join('; ')}`)

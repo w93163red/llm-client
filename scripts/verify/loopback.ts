@@ -1,14 +1,12 @@
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { isLoopbackAddress } from '../../apps/server/src/auth/network.ts'
 
 export interface Listener {
   readonly pid: number
   readonly address: string
 }
 
-export type Lsof = (pids: readonly number[]) => string
-
-const LOOPBACK_HOST = /^(?:127(?:\.\d{1,3}){3}|::1|::ffff:127(?:\.\d{1,3}){3}|localhost)$/i
+type Lsof = (pids: readonly number[]) => string
 
 export function parseListeners(lsofFields: string): Listener[] {
   const found: Listener[] = []
@@ -20,14 +18,7 @@ export function parseListeners(lsofFields: string): Listener[] {
   return found
 }
 
-function hostOf(address: string): string {
-  const host = address.slice(0, address.lastIndexOf(':'))
-  return host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host
-}
-
-export const isLoopback = ({ address }: Listener): boolean => LOOPBACK_HOST.test(hostOf(address))
-
-export const beyondLoopback = (listeners: readonly Listener[]): Listener[] => listeners.filter((listener) => !isLoopback(listener))
+export const beyondLoopback = (listeners: readonly Listener[]): Listener[] => listeners.filter(({ address }) => !isLoopbackAddress(address.slice(0, address.lastIndexOf(':'))))
 
 interface Process {
   readonly pid: number
@@ -72,9 +63,9 @@ export const listenersOf = (pids: readonly number[], lsof: Lsof = realLsof): Lis
 
 export const lanListeners = (pids: readonly number[], lsof: Lsof = realLsof): Listener[] => beyondLoopback(listenersOf(pids, lsof))
 
-export const lanAllowed = (env: NodeJS.ProcessEnv = process.env): boolean => env['MISHU_VERIFY_LAN'] === '1'
+const lanAllowed = (env: NodeJS.ProcessEnv = process.env): boolean => env['MISHU_VERIFY_LAN'] === '1'
 
-export interface Verdict {
+interface Verdict {
   readonly code: 0 | 1
   readonly report: string[]
 }
@@ -86,17 +77,25 @@ export function verdict(offenders: readonly Listener[], env: NodeJS.ProcessEnv =
   }
 }
 
+export interface Checkable {
+  readonly lsof?: Lsof
+  readonly table?: readonly Process[]
+  readonly env?: NodeJS.ProcessEnv
+}
+
+export function checkLoopback(kind: 'tree' | 'group', id: number, { lsof, table, env }: Checkable = {}): Verdict {
+  const pids = kind === 'tree' ? treePids(id, table) : groupPids(id, table)
+  return verdict(lanListeners(pids, lsof), env)
+}
+
 if (import.meta.main) {
   const [kind, id] = process.argv.slice(2)
   const root = Number(id)
-  let offenders: Listener[]
-  if (kind === 'fields' && id === '-') offenders = beyondLoopback(parseListeners(readFileSync(0, 'utf8')))
-  else if ((kind === 'tree' || kind === 'group') && Number.isInteger(root) && root > 0) offenders = lanListeners(kind === 'tree' ? treePids(root) : groupPids(root))
-  else {
-    console.error('usage: loopback.ts tree|group <pid|pgid>, or loopback.ts fields - (lsof -Fpn output on stdin)')
+  if ((kind !== 'tree' && kind !== 'group') || !Number.isInteger(root) || root <= 0) {
+    console.error('usage: loopback.ts tree|group <pid|pgid>')
     process.exit(2)
   }
-  const { code, report } = verdict(offenders)
+  const { code, report } = checkLoopback(kind, root)
   for (const line of report) console.error(line)
   process.exit(code)
 }

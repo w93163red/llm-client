@@ -4,7 +4,7 @@ import { createServer } from 'node:net'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { beyondLoopback, groupPids, lanListeners, listenersOf, parseListeners, treePids, verdict } from '../scripts/verify/loopback.ts'
+import { beyondLoopback, checkLoopback, groupPids, lanListeners, listenersOf, parseListeners, treePids, verdict } from '../scripts/verify/loopback.ts'
 
 const root = join(import.meta.dirname, '..')
 const cli = join(root, 'scripts', 'verify', 'loopback.ts')
@@ -12,7 +12,7 @@ const cli = join(root, 'scripts', 'verify', 'loopback.ts')
 const fields = (...addresses: string[]): string => `p4242\n${addresses.map((address) => `n${address}\n`).join('')}`
 
 const wide = ['*:5173', '0.0.0.0:5173', '[::]:5173', '192.168.1.20:5173', '[::ffff:192.168.1.20]:5173', '[fe80::1]:5173', '10.0.0.7:4317', '[::ffff:0.0.0.0]:5173']
-const local = ['127.0.0.1:5173', '127.0.0.2:5173', '[::1]:5173', '[::ffff:127.0.0.1]:5173', 'localhost:5173']
+const local = ['127.0.0.1:5173', '127.0.0.2:5173', '[::1]:5173', '[::ffff:127.0.0.1]:5173']
 
 describe('the loopback classifier on recorded lsof lines', () => {
   it.each(wide)('flags %s', (address) => {
@@ -40,28 +40,46 @@ describe('the loopback classifier on recorded lsof lines', () => {
   })
 })
 
+describe('checkLoopback', () => {
+  const table = [
+    { pid: 1, ppid: 0, pgid: 1 },
+    { pid: 4242, ppid: 1, pgid: 4242 },
+  ]
+  const answering = (...addresses: string[]) => ({ lsof: () => fields(...addresses), table })
+
+  it('fails with one line per wildcard listener of the tree', () => {
+    expect(checkLoopback('tree', 4242, { ...answering('*:53768'), env: {} })).toEqual({ code: 1, report: ['pid 4242 listens on *:53768, beyond loopback'] })
+  })
+
+  it('passes for loopback only', () => {
+    expect(checkLoopback('group', 4242, { ...answering('127.0.0.1:53768', '[::1]:53768'), env: {} })).toEqual({ code: 0, report: [] })
+  })
+
+  it('passes a wildcard bind when MISHU_VERIFY_LAN=1 allows it', () => {
+    expect(checkLoopback('tree', 4242, { ...answering('*:53768'), env: { MISHU_VERIFY_LAN: '1' } }).code).toBe(0)
+  })
+
+  it('asks lsof about the pids of the process tree only', () => {
+    const asked: number[][] = []
+    checkLoopback('tree', 4242, { lsof: (pids) => { asked.push([...pids]); return '' }, table, env: {} })
+    expect(asked).toEqual([[4242]])
+  })
+})
+
 describe('the loopback command', () => {
-  const run = (stdin: string, env: Record<string, string> = {}) =>
-    spawnSync('node', [cli, 'fields', '-'], { input: stdin, encoding: 'utf8', env: { ...process.env, MISHU_VERIFY_LAN: '', ...env } })
-
-  it('exits 1 and names the listener for a wildcard bind', () => {
-    const result = run(fields('*:53768'))
-    expect(result.status).toBe(1)
-    expect(result.stderr).toBe('pid 4242 listens on *:53768, beyond loopback\n')
-  })
-
-  it('exits 0 for loopback only', () => {
-    const result = run(fields('127.0.0.1:53768', '[::1]:53768'))
-    expect([result.status, result.stderr]).toEqual([0, ''])
-  })
-
-  it('exits 0 for a wildcard bind when MISHU_VERIFY_LAN=1 allows it', () => {
-    expect(run(fields('*:53768'), { MISHU_VERIFY_LAN: '1' }).status).toBe(0)
-  })
-
   it('exits 2 on a bad argument', () => {
-    const result = spawnSync('node', [cli, 'tree', 'abc'], { encoding: 'utf8' })
-    expect(result.status).toBe(2)
+    expect(spawnSync('node', [cli, 'tree', 'abc'], { encoding: 'utf8' }).status).toBe(2)
+  })
+
+  it('exits 0 for a process that listens on 127.0.0.1 only', async () => {
+    const server = createServer()
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    try {
+      const result = spawnSync('node', [cli, 'tree', String(process.pid)], { encoding: 'utf8', env: { ...process.env, MISHU_VERIFY_LAN: '' } })
+      expect([result.status, result.stderr]).toEqual([0, ''])
+    } finally {
+      await new Promise((resolve) => server.close(resolve))
+    }
   })
 })
 
@@ -111,8 +129,8 @@ describe('against a real listener', () => {
 
 const SERVER_START_SH = /\bnpm run (?:dev:server|dev:web|dev|start|start:lan)(?![\w:-])/
 const SERVER_START_TS = /\bspawn\([^)]*apps\/server\/src\/main\.ts/
-const GUARD_SH = /\bassert_loopback\b|\bawait_server\b/
-const GUARD_TS = /\blanListeners\b/
+const GUARD_SH = /\bassert_loopback(?:_or_stop)?\b|\bawait_server\b/
+const GUARD_TS = /\bcheckLoopback\('tree'/
 
 const withoutComments = (text: string): string => text.split('\n').filter((line) => !/^\s*#/.test(line)).join('\n')
 
@@ -142,7 +160,8 @@ describe('every verify launch is checked for a listener beyond loopback', () => 
     expect(unguarded('# npm run dev:server is started by launch.sh', 'a.sh')).toBe(false)
     expect(unguarded("spawn('node', ['apps/server/src/main.ts'], { env })", 'a.ts')).toBe(true)
     expect(unguarded("spawnSync('node', ['apps/server/src/main.ts'], { env })", 'a.ts')).toBe(false)
-    expect(unguarded("spawn('node', ['apps/server/src/main.ts'], { env })\nlanListeners(treePids(pid))", 'a.ts')).toBe(false)
+    expect(unguarded("spawn('node', ['apps/server/src/main.ts'], { env })\ncheckLoopback('tree', pid)", 'a.ts')).toBe(false)
+    expect(unguarded("spawn('node', ['apps/server/src/main.ts'], { env })\n// checkLoopback", 'a.ts')).toBe(true)
   })
 
   it('finds the launchers it guards', () => {
@@ -156,7 +175,7 @@ describe('every verify launch is checked for a listener beyond loopback', () => 
   it('runs TLC only through the loopback wrapper, with the watcher on', () => {
     const tlc = readFileSync(join(root, 'scripts', 'verify', 'formal', 'tlc.sh'), 'utf8')
     expect(tlc).toContain('LoopbackTlc.java')
-    expect(tlc).toContain('loopback.ts" tree "$pid"')
+    expect(tlc).toContain('loopback.ts" tree "$1"')
     expect(launchers.filter((file) => /\bjava\b.*\btlc2\.TLC\b/.test(readFileSync(file, 'utf8')))).toEqual([])
   })
 })

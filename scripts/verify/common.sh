@@ -100,9 +100,10 @@ kill_tree() {
   echo "$victims"
 }
 
-stop_tree() {
+terminate_tree() {
   local victims pid alive
-  victims=$(kill_tree TERM "$1") || return 0
+  victims=$(descendants "$1"; echo "$1")
+  for pid in $victims; do kill "$pid" 2>/dev/null || true; done
   for _ in $(seq 1 50); do
     alive=0
     for pid in $victims; do kill -0 "$pid" 2>/dev/null && alive=1; done
@@ -113,11 +114,16 @@ stop_tree() {
   echo "$victims"
 }
 
+stop_tree() {
+  dev_server_tree "$1" >/dev/null || return 0
+  terminate_tree "$1"
+}
+
 await_server() {
   local url=$1 pid=$2 log=$3
   for _ in $(seq 1 100); do
     if curl -fsS "$url" >/dev/null 2>&1; then
-      assert_loopback tree "$pid" || { for victim in $(descendants "$pid") "$pid"; do kill "$victim" 2>/dev/null || true; done; echo "the server listens beyond loopback; stopped it (set MISHU_VERIFY_LAN=1 to allow that)" >&2; return 1; }
+      assert_loopback_or_stop tree "$pid" || return 1
       return 0
     fi
     if ! kill -0 "$pid" 2>/dev/null; then
@@ -135,3 +141,10 @@ await_server() {
 }
 
 assert_loopback() { node "$VERIFY_LIB_DIR/loopback.ts" "$@"; }
+
+assert_loopback_or_stop() {
+  assert_loopback "$1" "$2" && return 0
+  if [ "$1" = group ]; then kill -- "-$2" 2>/dev/null || true; else terminate_tree "$2" >/dev/null; fi
+  echo "the launch listens beyond loopback and was stopped (set MISHU_VERIFY_LAN=1 to allow that)" >&2
+  return 4
+}

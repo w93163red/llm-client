@@ -15,7 +15,7 @@ npm run verify:formal:comms -- CommsDeliveryOpen  # one config (or one spec name
 npm run verify:formal:comms -- durable            # only the fast-check property, about 25 s
 ```
 
-`run.sh` checks each rule in its own TLC run through the shared runner `scripts/verify/formal/tlc.sh` (tla2tools 1.7.4, pinned by sha256, cached in `~/.cache/mishu-formal`, Java 21). It compares each verdict with `scripts/verify/formal/comms/expected.txt`, whose lines read `spec cfg rule verdict`. TLC opens an RMI port on every run. `tlc.sh` starts it through `scripts/verify/formal/LoopbackTlc.java`, which binds that port to 127.0.0.1, and a watcher (`scripts/verify/loopback.ts tree <pid>`, every 0.5 s) stops the run with exit 3 when any listener of the TLC process is wider than loopback.
+`run.sh` checks each rule in its own TLC run through the shared runner `scripts/verify/formal/tlc.sh` (tla2tools 1.7.4, pinned by sha256, cached in `~/.cache/mishu-formal`, Java 21). It compares each verdict with `scripts/verify/formal/comms/expected.txt`, whose lines read `spec cfg rule verdict`. TLC's RMI port binds loopback only and a watcher stops the run if it does not; the details are in `verify-mishu-formal-shell`.
 
 - Exit 0. Every verdict matches `expected.txt`, and the property holds. A rule recorded as `breaks` would be a known finding. Today all 29 lines are `holds`. The whole run takes about 7 minutes; `CommsDelegation EveryCallAnswers` is the longest line.
 - `MISHU_FORMAL_RUNS` (default 12) sets the property's case count and `MISHU_FORMAL_SEED` replays one. Each case boots the stack up to six times, about 2 s.

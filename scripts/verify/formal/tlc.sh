@@ -30,15 +30,16 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-# LoopbackTlc.java binds TLC's RMI port to 127.0.0.1. The watcher proves it for the whole run and stops TLC if anything listens wider.
-"$JAVA" -XX:+UseParallelGC -Djava.rmi.server.hostname=127.0.0.1 -cp "$JAR" "$HERE/LoopbackTlc.java" -metadir "$META" -workers auto -config "$CFG" "$@" "$SPEC" &
-pid=$!
-(
-  while kill -0 "$pid" 2>/dev/null; do
-    node "$HERE/../loopback.ts" tree "$pid" 2>"$META/wide.new" || { mv "$META/wide.new" "$META/wide"; kill "$pid" 2>/dev/null; exit 0; }
+stop_tlc_if_wide() {
+  while kill -0 "$1" 2>/dev/null; do
+    node "$HERE/../loopback.ts" tree "$1" 2>"$META/wide.new" || { mv "$META/wide.new" "$META/wide"; kill "$1" 2>/dev/null; return 0; }
     sleep 0.5
   done
-) &
+}
+
+"$JAVA" -XX:+UseParallelGC -Djava.rmi.server.hostname=127.0.0.1 -cp "$JAR" "$HERE/LoopbackTlc.java" -metadir "$META" -workers auto -config "$CFG" "$@" "$SPEC" &
+pid=$!
+stop_tlc_if_wide "$pid" &
 watcher=$!
 status=0
 wait "$pid" || status=$?

@@ -61,7 +61,7 @@ start_run() {
   for _ in $(seq 1 120); do
     kill -0 "$pid" 2>/dev/null || break
     if curl -fs "http://127.0.0.1:$port/" >/dev/null 2>&1 && ours "$port" "$pid"; then
-      assert_loopback group "$pid" || { kill -- "-$pid" 2>/dev/null || true; echo "the launch listens beyond loopback; stopped it (set MISHU_VERIFY_LAN=1 to allow that)" >&2; return 4; }
+      assert_loopback_or_stop group "$pid" || return 4
       return 0
     fi
     sleep 0.5

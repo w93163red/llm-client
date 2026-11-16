@@ -3,6 +3,8 @@ import type { ChildProcess } from 'node:child_process'
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
 
+import { isLoopbackAddress } from '../apps/server/src/auth/network.ts'
+
 const root = join(import.meta.dirname, '..')
 const apiPort = process.env['MISHU_PORT'] ?? '4317'
 const webPort = process.env['MISHU_WEB_PORT'] ?? '5173'
@@ -47,7 +49,7 @@ run('web', [join(root, 'node_modules/vite/bin/vite.js'), '--port', webPort, '--s
   MISHU_PORT: apiPort,
 })
 
-const loopbackOnly = process.env['MISHU_WEB_HOST'] === '127.0.0.1'
+const loopbackOnly = isLoopbackAddress(process.env['MISHU_WEB_HOST'] ?? '0.0.0.0')
 const lan = loopbackOnly
   ? []
   : Object.values(networkInterfaces())
