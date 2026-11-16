@@ -2603,3 +2603,22 @@ Not read: LobeChat, Jan and opcode. Not run: WebKitGTK (the Linux shell). The pa
 #### Shared files touched (additive)
 
 `packages/protocol` (`comms.ts`: `origin`, the four request and response schemas; `api.ts`: `RenameSessionRequest`); `plugins/acp-runtime/src/sessions.ts` (`rename`); `plugins/agent-comms/src/comms.ts`, `queue.ts`, `index.ts` (typed refusals, `askAgent`, `sendFromUser`, origin; tool results unchanged); `apps/server/src/server.ts` (three routes, and `close()` disposes the plugins before the sessions); `apps/web` (new `menu/`, `components/ContextMenu`, `Dialog`, `SessionDialogs`, surfaces in `SessionRow`, `ActiveList`, `CommsViews`, `Markdown`, `Transcript`, `App`, the mock API); `.claude/skills/verify-mishu-web` (scenarios `context-menu`, `real-context-menu`, `webkit-menu.ts` and `.swift`, `breaks-context-menu.ts`, `rightClick` in `cdp.ts`, feature map), `verify-mishu-agent-comms` (the `user` flows and feature file), `verify-mishu-formal-comms` (a note and the `durable.prop` send).
+
+## Test-flakes workstream
+
+Topic `test-flakes` (F11, F13, F14). All three were test races. No product code changed, so the agent-comms, formal-comms, skill-review and formal-skill-review skills were not rerun. `verify-mishu-server` ran once (launch, doctor, a fake-agent turn over SSE, cleanup), evidence in `.work/verify-evidence/server/20261116-114108`.
+
+| # | Decision | Why |
+|---|---|---|
+| TF1 | Load for reproduction is my own bounded busy loops (`node -e` spinning for a fixed time, pids in a gitignored file, killed by pid) plus several vitest processes of the same file at once. | A full suite under 80 loops only produced 5000 ms timeouts everywhere. Parallel copies of one file under 40 loops produced the specific flakes. |
+| TF2 | F14 `holds a due review while a pull is applied`: the wrapper holds the `git merge` until the test creates a release file, and the test waits for `reviewer.state().queued` to hold the session instead of sleeping 300 ms against a 1 s merge. Before, the 1 s merge could end before the turn did and the review had already run (`log` not empty). | Cause: a fixed sleep racing a fixed-length merge. The product holds correctly (`#pump` returns while `#sourceBusy`). A hand break that drops `#sourceBusy` from `#pump` turns the test red. |
+| TF3 | F13 `login-env`: the two timeout tests use fake `setTimeout` and `clearTimeout` only, and the test advances the clock after the shell has written its marker file. The timeout test no longer asserts wall time. The two "which shell it asks" tests get a scratch HOME. | Cause: a 400 ms real timeout fired before a loaded `sh` had forked its sleeper, so `sleeper.pid` did not exist (ENOENT). The account-shell test also ran the real `~/.zshrc` (nvm) and took 0.7 s idle and 2 s to 3 s loaded. Hand breaks (a fresh timeout per shell, a kill of the shell only) turn the tests red. |
+| TF4 | F11 `fails the message instead of prompting it...`: the busy receiver runs `run-shell` on a loop that ends when the test creates a release file (an existing fake agent flow), the log is made read-only with `chmod 0444` (EACCES) instead of `rm` then `mkdir` (EISDIR), and the 300 ms sleep after the restart is `comms.dispose()`, which awaits the startup deliveries. | Cause: the 2 s `slow` turn kept appending to the log between `rm` and `mkdir` (EEXIST) and, loaded, outlasted the 5 s test limit. A hand break that swallows the write error turns the test red. |
+| TF5 | Prior art: vitest `vi.useFakeTimers({ toFake })` and the note that `vi.waitFor` advances fake timers (https://vitest.dev/api/vi.html, read this session). Inside the fake clock the test polls with a captured real `setTimeout`, not `vi.waitFor`. The held-git and release-file pattern follows the fake agent's `run-shell` flow in `packages/acp-fake-agent/src/agent.ts` and the existing fake-timer use in `reviewer-sources.test.ts`. | The tests must not advance the clock they race against. |
+
+| # | Check | Result |
+|---|---|---|
+| TFV1 | F14, 4 copies at a time under 40 loops | before 2 of 12 passed, after 12 of 12 |
+| TFV2 | F13, 8 copies at a time under 40 loops | before 6 of 16 passed, after 16 of 16 |
+| TFV3 | F11, 30 copies at a time under 40 loops | before 5 of 30 passed (24 timeouts, 2 EEXIST), after 30 of 30; also 24 of 24 at 12 copies and 8 of 8 whole-file runs |
+| TFV4 | Hand breaks | 4 of 4 red, files restored |
