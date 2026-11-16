@@ -1,6 +1,8 @@
+import type { ChildProcess } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { TestContext } from 'vitest'
 import { createMishuServer } from '../src/index.ts'
 import type { MishuServer, MishuServerOptions } from '../src/index.ts'
 
@@ -10,6 +12,21 @@ export async function tempDir(): Promise<string> {
 
 export async function removeDir(dir: string): Promise<void> {
   await rm(dir, { recursive: true, force: true })
+}
+
+export function ownedByTest<T extends ChildProcess>(context: TestContext, child: T): T {
+  const stop = (): void => {
+    child.kill('SIGKILL')
+  }
+  if (context.signal.aborted) stop()
+  else context.signal.addEventListener('abort', stop, { once: true })
+  context.onTestFinished(async () => {
+    if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return
+    const exited = new Promise<void>((resolve) => child.once('exit', () => { resolve() }))
+    stop()
+    await exited
+  })
+  return child
 }
 
 export function startServer(dataDir: string, extra: Partial<MishuServerOptions> = {}): Promise<MishuServer> {
