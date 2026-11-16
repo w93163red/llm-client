@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { describeLoginEnv, mergeLoginEnv, parseProbeOutput, probeArgs, resolveLoginEnv } from '../src/login-env.ts'
 
 const NODE = '/opt/mishu node/bin/node'
@@ -180,13 +180,13 @@ describe('resolveLoginEnv with a real zsh', () => {
 
 describe('which shell it asks', () => {
   it('asks the SHELL of the environment it was given', async () => {
-    const result = await resolveLoginEnv({ PATH: '/usr/bin:/bin', SHELL: '/bin/bash' }, { fallbackShells: [] })
+    const result = await resolveLoginEnv({ PATH: '/usr/bin:/bin', HOME: dir, SHELL: '/bin/bash' }, { fallbackShells: [] })
 
     expect(result.shell).toBe('/bin/bash')
   })
 
   it('asks the shell of the account when the environment has no SHELL, as a Finder launch has none', async () => {
-    const result = await resolveLoginEnv({ PATH: '/usr/bin:/bin' }, { fallbackShells: [] })
+    const result = await resolveLoginEnv({ PATH: '/usr/bin:/bin', HOME: dir }, { fallbackShells: [] })
 
     expect(result.shell).toBe(userInfo().shell)
     expect(result.env['SHELL']).toBe(userInfo().shell)
@@ -200,26 +200,36 @@ describe('resolveLoginEnv when the shell misbehaves', () => {
     const pidFile = join(dir, 'sleeper.pid')
     const shell = await script('hangs', `sleep 60 &\necho $! > '${pidFile}'\nwait`)
 
-    const result = await resolveLoginEnv(inherited, { shell, timeoutMs: 400, fallbackShells: [] })
+    const result = await withClock(async (clock) => {
+      const resolving = resolveLoginEnv(inherited, { shell, timeoutMs: 400, fallbackShells: [] })
+      await untilWritten(pidFile)
+      await clock.advance(399)
+      expect(await settledWithin(resolving, 50)).toBe(false)
+      await clock.advance(1)
+      return resolving
+    })
 
     expect(result.failure).toBe('timeout')
     expect(result.shell).toBeUndefined()
     expect(result.env).toBe(inherited)
-    expect(result.ms).toBeGreaterThanOrEqual(400)
-    expect(result.ms).toBeLessThan(5000)
     const sleeper = Number((await readFile(pidFile, 'utf8')).trim())
     await expect.poll(() => alive(sleeper), { timeout: 3000 }).toBe(false)
   })
 
   it('spends one timeout across the shell and its fallbacks', async () => {
-    const fails = await script('fails', 'sleep 0.5\nexit 2')
-    const slow = await script('slow', 'sleep 60')
+    const startedFile = join(dir, 'slow.started')
+    const fails = await script('fails', 'sleep 0.3\nexit 2')
+    const slow = await script('slow', `echo up > '${startedFile}'\nsleep 60`)
 
-    const result = await resolveLoginEnv(inherited, { shell: fails, timeoutMs: 700, fallbackShells: [slow] })
+    const result = await withClock(async (clock) => {
+      const resolving = resolveLoginEnv(inherited, { shell: fails, timeoutMs: 5000, fallbackShells: [slow] })
+      await untilWritten(startedFile)
+      await clock.advance(4850)
+      expect(await settledWithin(resolving, 1000)).toBe(true)
+      return resolving
+    })
 
     expect(result.failure).toBe('timeout')
-    expect(result.ms).toBeGreaterThanOrEqual(700)
-    expect(result.ms).toBeLessThan(1100)
   })
 
   it('uses the inherited environment when the shell prints no environment', async () => {
@@ -289,6 +299,31 @@ describe('describeLoginEnv', () => {
     )
   })
 })
+
+const realSetTimeout = globalThis.setTimeout
+const pause = (ms: number): Promise<void> => new Promise((resolve) => { realSetTimeout(resolve, ms) })
+
+interface FakeClock {
+  advance(ms: number): Promise<void>
+}
+
+async function withClock<T>(run: (clock: FakeClock) => Promise<T>): Promise<T> {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    return await run({ advance: async (ms) => { await vi.advanceTimersByTimeAsync(ms) } })
+  } finally {
+    vi.advanceTimersByTime(10_000)
+    vi.useRealTimers()
+  }
+}
+
+async function untilWritten(path: string): Promise<void> {
+  while ((await readFile(path, 'utf8').catch(() => '')).trim() === '') await pause(10)
+}
+
+async function settledWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {
+  return Promise.race([promise.then(() => true), pause(ms).then(() => false)])
+}
 
 function alive(pid: number): boolean {
   try {
