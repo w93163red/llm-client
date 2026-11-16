@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import type { ChildProcess } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { TestContext } from 'vitest'
@@ -8,7 +9,7 @@ import { ownedByTest, removeDir, startServer, tempDir } from './helpers.ts'
 const mainModule = fileURLToPath(new URL('../src/main.ts', import.meta.url))
 const lockModule = fileURLToPath(new URL('../src/data-dir-lock.ts', import.meta.url))
 
-function holdInChildProcess(context: TestContext, dataDir: string): Promise<{ pid: number; exit: Promise<void> }> {
+function holdInChildProcess(context: TestContext, dataDir: string): Promise<{ child: ChildProcess; exit: Promise<void> }> {
   const child = ownedByTest(
     context,
     spawn(
@@ -19,14 +20,13 @@ function holdInChildProcess(context: TestContext, dataDir: string): Promise<{ pi
   )
   const exit = new Promise<void>((resolve) => child.once('exit', () => { resolve() }))
   return new Promise((resolve, reject) => {
-    const { pid } = child
-    if (pid === undefined) {
+    if (child.pid === undefined) {
       reject(new Error('the lock holder did not start'))
       return
     }
     child.once('error', reject)
     void exit.then(() => { reject(new Error('the lock holder exited before it held the lock')) })
-    child.stdout.once('data', () => { resolve({ pid, exit }) })
+    child.stdout.once('data', () => { resolve({ child, exit }) })
   })
 }
 
@@ -66,7 +66,7 @@ describe('one server per data dir', () => {
   it('holds against another process and lets go when that process is killed', async (context) => {
     const holder = await holdInChildProcess(context, dataDir)
     await expect(acquireDataDirLock(dataDir)).rejects.toBeInstanceOf(DataDirLockedError)
-    process.kill(holder.pid, 'SIGKILL')
+    holder.child.kill('SIGKILL')
     await holder.exit
     const lock = await acquireDataDirLock(dataDir)
     lock.release()

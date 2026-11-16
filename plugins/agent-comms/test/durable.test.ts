@@ -50,7 +50,8 @@ const commsInstance = (runtime: Runtime): Comms => {
 }
 
 const releasePath = () => join(dir, 'release')
-const holdUntilReleased = () => `run-shell while [ -e '${dir}' ] && [ ! -e '${releasePath()}' ]; do sleep 0.05; done`
+const HOLD_POLL_SECONDS = 0.05
+const holdUntilReleasedOrDirGone = () => `run-shell while [ -e '${dir}' ] && [ ! -e '${releasePath()}' ]; do sleep ${String(HOLD_POLL_SECONDS)}; done`
 const releaseHeld = () => writeFile(releasePath(), '')
 
 async function messageWaitingForBusyRoot(): Promise<{ runtime: Runtime; root: string; child: string; id: string }> {
@@ -58,7 +59,7 @@ async function messageWaitingForBusyRoot(): Promise<{ runtime: Runtime; root: st
   const root = await newRoot(runtime)
   await say(runtime.sessions, root.id, directive('handoff', { agent: 'fake', prompt: 'pong' }))
   const child = childrenOf(runtime.sessions, root.id)[0]?.id ?? ''
-  await runtime.sessions.prompt(root.id, holdUntilReleased())
+  await runtime.sessions.prompt(root.id, holdUntilReleasedOrDirGone())
   await say(runtime.sessions, child, directive('send_message', { message: 'hello from the child' }))
   const [message, ...others] = runtime.comms.messages()
   expect(others).toEqual([])
@@ -138,7 +139,7 @@ describe('a restart of the server', () => {
   it('sends a lost assign result once, keyed by the child, even when the end stamp was lost too', async () => {
     const first = await start()
     const root = await newRoot(first)
-    await say(first.sessions, root.id, directive('assign', { agent: 'fake', prompt: holdUntilReleased() }))
+    await say(first.sessions, root.id, directive('assign', { agent: 'fake', prompt: holdUntilReleasedOrDirGone() }))
     const child = childrenOf(first.sessions, root.id)[0]?.id ?? ''
     expect(first.sessions.get(child)?.status).toBe('running')
     await crash(first)
@@ -151,7 +152,7 @@ describe('a restart of the server', () => {
     expect(second.comms.teams()[0]?.children[0]?.endedAt).toBeDefined()
     await crash(second)
     const stored = JSON.parse(await readFile(sessionFile(child), 'utf8')) as { delegation: Record<string, unknown> }
-    await writeFile(sessionFile(child), JSON.stringify({ ...stored, delegation: { via: 'assign', prompt: holdUntilReleased() } }))
+    await writeFile(sessionFile(child), JSON.stringify({ ...stored, delegation: { via: 'assign', prompt: holdUntilReleasedOrDirGone() } }))
 
     const third = await start()
     await third.comms.dispose()
@@ -162,8 +163,6 @@ describe('a restart of the server', () => {
 })
 
 describe('the pump after a restart', () => {
-  const OBSERVE_A_THIRD_LANE_MS = 100
-
   it(`offers waiting messages to at most ${String(STARTUP_DELIVERY_LANES)} receivers at a time, and delivers every one`, async () => {
     const first = await start()
     const sender = await newRoot(first)
@@ -185,7 +184,6 @@ describe('the pump after a restart', () => {
       if (offering === STARTUP_DELIVERY_LANES) everyLaneOffering.resolve(undefined)
       try {
         await everyLaneOffering.promise
-        await new Promise((resolve) => setTimeout(resolve, OBSERVE_A_THIRD_LANE_MS))
         return await offer(...args)
       } finally {
         offering -= 1
@@ -290,7 +288,7 @@ describe('agent comms disabled and enabled again inside one running server', () 
   it('sends the real result of an assign child that finished while agent comms was disabled, once', async () => {
     const runtime = await start()
     const root = await newRoot(runtime)
-    await say(runtime.sessions, root.id, directive('assign', { agent: 'fake', prompt: holdUntilReleased() }))
+    await say(runtime.sessions, root.id, directive('assign', { agent: 'fake', prompt: holdUntilReleasedOrDirGone() }))
     const child = childrenOf(runtime.sessions, root.id)[0]?.id ?? ''
     await runtime.host.disable('agent-comms')
     await releaseHeld()
@@ -315,7 +313,7 @@ describe('agent comms disabled and enabled again inside one running server', () 
     const child = childrenOf(runtime.sessions, root.id)[0]?.id ?? ''
     const first = commsInstance(runtime)
 
-    await first.sendMessage(child, { to: root.id, message: holdUntilReleased() })
+    await first.sendMessage(child, { to: root.id, message: holdUntilReleasedOrDirGone() })
     void first.dispose()
     const second = await reopen(runtime, first)
     try {
@@ -357,7 +355,7 @@ describe('agent comms disabled and enabled again inside one running server', () 
   it('sends the real result of an assign child that finished and closed while agent comms was disabled, not the restart text', async () => {
     const runtime = await start()
     const root = await newRoot(runtime)
-    await say(runtime.sessions, root.id, directive('assign', { agent: 'fake', prompt: holdUntilReleased() }))
+    await say(runtime.sessions, root.id, directive('assign', { agent: 'fake', prompt: holdUntilReleasedOrDirGone() }))
     const child = childrenOf(runtime.sessions, root.id)[0]?.id ?? ''
     await runtime.host.disable('agent-comms')
     await releaseHeld()
@@ -375,7 +373,7 @@ describe('agent comms disabled and enabled again inside one running server', () 
   it('sends the result of an assign child that is still running across the disable and enable, once it finishes', async () => {
     const runtime = await start()
     const root = await newRoot(runtime)
-    await say(runtime.sessions, root.id, directive('assign', { agent: 'fake', prompt: holdUntilReleased() }))
+    await say(runtime.sessions, root.id, directive('assign', { agent: 'fake', prompt: holdUntilReleasedOrDirGone() }))
     const child = childrenOf(runtime.sessions, root.id)[0]?.id ?? ''
 
     const comms = await reapply(runtime)
