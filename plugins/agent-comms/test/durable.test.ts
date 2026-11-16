@@ -1,4 +1,4 @@
-import { appendFile, mkdir, open as openFile, readFile, rm, writeFile } from 'node:fs/promises'
+import { appendFile, chmod, mkdir, open as openFile, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SessionId } from '@mishu/protocol'
@@ -49,12 +49,15 @@ const commsInstance = (runtime: Runtime): Comms => {
   return comms
 }
 
-async function messageWaitingForBusyRoot(): Promise<{ runtime: Runtime; root: string; child: string; id: string }> {
+const rootRelease = () => join(dir, 'release-root')
+const holdRootUntilReleased = () => `run-shell while [ -e '${dir}' ] && [ ! -e '${rootRelease()}' ]; do sleep 0.05; done`
+
+async function messageWaitingForBusyRoot(rootPrompt = 'slow'): Promise<{ runtime: Runtime; root: string; child: string; id: string }> {
   const runtime = await start()
   const root = await newRoot(runtime)
   await say(runtime.sessions, root.id, directive('handoff', { agent: 'fake', prompt: 'pong' }))
   const child = childrenOf(runtime.sessions, root.id)[0]?.id ?? ''
-  await runtime.sessions.prompt(root.id, 'slow')
+  await runtime.sessions.prompt(root.id, rootPrompt)
   await say(runtime.sessions, child, directive('send_message', { message: 'hello from the child' }))
   const [message, ...others] = runtime.comms.messages()
   expect(others).toEqual([])
@@ -195,21 +198,21 @@ describe('the pump after a restart', () => {
 
 describe('a transcript write that fails', () => {
   it('fails the message instead of prompting it, and a restart neither delivers nor revives it', async () => {
-    const { runtime, root, id } = await messageWaitingForBusyRoot()
+    const { runtime, root, id } = await messageWaitingForBusyRoot(holdRootUntilReleased())
     const events = join(dir, 'sessions', `${root}.events.jsonl`)
-    await rm(events)
-    await mkdir(events)
+    await chmod(events, 0o444)
+    await writeFile(rootRelease(), '')
 
     await waitFor(() => runtime.comms.messages().every((m) => m.state === 'failed'), 'the message to fail', 3000)
-    expect(runtime.comms.messages()[0]?.reason).toMatch(/^the transcript write failed: EISDIR/)
+    expect(runtime.comms.messages()[0]?.reason).toMatch(/^the transcript write failed: EACCES/)
     await waitFor(() => runtime.sessions.get(root)?.status === 'failed', 'the receiver turn to fail')
     expect(runtime.sessions.events(root).filter((e) => e.kind === 'user' && e.commsId === id)).toEqual([])
     expect(runtime.sessions.events(root).slice(-2).map((e) => e.kind)).toEqual(['error', 'status'])
     await crash(runtime)
-    await rm(events, { recursive: true })
+    await chmod(events, 0o644)
 
     const second = await start()
-    await new Promise((resolve) => setTimeout(resolve, 300))
+    await second.comms.dispose()
     expect(second.comms.messages()).toMatchObject([{ id, state: 'failed' }])
     expect(second.sessions.events(root).filter((e) => e.kind === 'user' && e.commsId === id)).toEqual([])
   })
