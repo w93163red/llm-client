@@ -1,4 +1,3 @@
-"""A stand-in for the upstream research-pipeline pipeline.py."""
 import json
 import shutil
 import sys

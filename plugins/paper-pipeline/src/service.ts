@@ -126,7 +126,6 @@ export class PaperRuns {
     return { upload, bytes: bytes.length }
   }
 
-  // A run always starts at 3.1; the request names no stage.
   async create(request: CreatePaperRunRequest): Promise<PaperRun> {
     const target = await this.#targetFile(request.target)
     const settings = this.#settings.get()

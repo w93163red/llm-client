@@ -1,5 +1,3 @@
-// The fake agent's prompt hook for paper runs: plays the 3.5 roles FakeUpstream asks for by writing the artifact
-// each session key names under <run>/pass-<p>/07-paper (the run directory is the hook's cwd), as a scenario file says.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -26,8 +24,7 @@ function write(path: string, text: string): void {
   writeFileSync(path, text)
 }
 
-// Counts the attempts of one step across sessions, so a scenario can make the first n of them misbehave.
-function attempt(stateDir: string, slot: string): number {
+function recordAttempt(stateDir: string, slot: string): number {
   const file = join(stateDir, `${slot.replace(/[^\w-]/g, '_')}.attempts`)
   mkdirSync(stateDir, { recursive: true })
   appendFileSync(file, '.')
@@ -75,7 +72,7 @@ async function main(): Promise<void> {
   const [passPart = 'p0', , roundPart = 'r0', role = '', task] = slot.split('/')
   const scenario = readScenario(process.env['MISHU_PAPER_HARNESS'])
   const stateDir = process.env['MISHU_PAPER_HARNESS_STATE'] ?? join(process.cwd(), '..', '.harness-state')
-  const n = attempt(stateDir, `${basename(process.cwd())}/${slot}`)
+  const n = recordAttempt(stateDir, `${basename(process.cwd())}/${slot}`)
   const release = scenario.hold?.[slot]
   if (release !== undefined) {
     while (!existsSync(release)) {

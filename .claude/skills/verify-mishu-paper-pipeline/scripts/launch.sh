@@ -11,7 +11,6 @@ EVID=$EVIDENCE_ROOT/$TS
 SCRATCH=$STATE_DIR/$TS
 mkdir -p "$EVID" "$SCRATCH/data"
 echo '{}' >"$SCRATCH/scenario.json"
-# The checkout is pull-only: the runs and their Python byte code go to a clone of its HEAD.
 git clone -q "$SOURCE_UPSTREAM" "$SCRATCH/upstream"
 echo "upstream: $SOURCE_UPSTREAM at $(git -C "$SCRATCH/upstream" rev-parse --short HEAD), cloned to $SCRATCH/upstream" >"$EVID/upstream.txt"
 cd "$REPO"

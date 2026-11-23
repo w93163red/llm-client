@@ -2,14 +2,12 @@ import { z } from 'zod'
 import { AgentId } from './agents.ts'
 import { AbsolutePath, IsoTime, SessionId } from './session.ts'
 
-// Stages and their sections come from the upstream's `pipeline.py describe`.
 export const PaperGroupId = z.string().regex(/^\d+(\.\d+)*$/, 'a section such as 3.2')
 export type PaperGroupId = z.infer<typeof PaperGroupId>
 
 export const PaperStageId = z.string().regex(/^[a-z][a-z0-9-]*$/, 'a stage id such as review')
 export type PaperStageId = z.infer<typeof PaperStageId>
 
-// Roles come from the upstream's `pipeline.py describe`, so a new upstream role needs no Mishu change.
 export const PaperRoleId = z.string().regex(/^[a-z][a-z0-9-]*$/, 'a role id such as reviewer')
 export type PaperRoleId = z.infer<typeof PaperRoleId>
 

@@ -1,8 +1,3 @@
-"""Plays one research-pipeline role for the fake agent: reads the session key from the key line of the task,
-finds that session in `pipeline.py next` for the run directory (the cwd), and writes its canned artifact with
-canned_run.canned. The scenario file (MISHU_PAPER_HARNESS) holds canned_run's options plus maps keyed by
-session key: skip (write nothing for the first n attempts), broken (write invalid JSON for the first n) and
-hold (wait until that file exists)."""
 import ast
 import importlib.util
 import json
@@ -24,7 +19,6 @@ def load_canned_run(scripts):
 
 
 def scenario_defaults(canned_run):
-    """The `--option` defaults of canned_run.py's parser, read from its source, so an option the upstream adds needs no change here."""
     defaults = {}
     for call in ast.walk(ast.parse(Path(canned_run.__file__).read_text())):
         if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute) and call.func.attr == "add_argument"):
@@ -38,7 +32,7 @@ def scenario_defaults(canned_run):
     return defaults
 
 
-def attempt(state, slot):
+def record_attempt(state, slot):
     counter = state / (re.sub(r"[^\w-]", "_", slot) + ".attempts")
     state.mkdir(parents=True, exist_ok=True)
     with counter.open("a") as f:
@@ -56,7 +50,7 @@ def main():
     run = Path.cwd()
     path = os.environ.get("MISHU_PAPER_HARNESS")
     scenario = {**scenario_defaults(canned_run), **(json.loads(Path(path).read_text()) if path and Path(path).exists() else {})}
-    n = attempt(Path(os.environ.get("MISHU_PAPER_HARNESS_STATE", run.parent / ".harness-state")) / run.name, slot)
+    n = record_attempt(Path(os.environ.get("MISHU_PAPER_HARNESS_STATE", run.parent / ".harness-state")) / run.name, slot)
     release = scenario.get("hold", {}).get(slot)
     while release and not Path(release).exists():
         if os.getppid() == 1:

@@ -3,10 +3,11 @@ import { join } from 'node:path'
 import { PaperExport, PaperGroupId, PaperOutputs, PaperPassCause, PaperRoleId, PaperRoleSide, PaperStageId } from '@mishu/protocol'
 import { z } from 'zod'
 
-// The whole-pipeline skill in the upstream repo, and the contract its `next` prints (research-pipeline/next.schema.json).
 export const PIPELINE_SKILL = 'research-pipeline'
 export const CONTRACT = 'research-pipeline/1'
 const TIMEOUT_MS = 10 * 60 * 1000
+const NEXT_EXIT_OK = 0
+const NEXT_EXIT_INVALID_STEP = 1
 
 export class UpstreamError extends Error {
   constructor(message: string) {
@@ -111,7 +112,6 @@ export function pythonUpstream(env: NodeJS.ProcessEnv): Upstream {
   const python = env['MISHU_PYTHON'] ?? 'python3'
   const run = (upstream: string, args: readonly string[]): Promise<Ran> =>
     new Promise((resolve, reject) => {
-      // The upstream folder is pull-only: neither pipeline.py nor the scripts it starts may leave a __pycache__ in it.
       execFile(python, [pipelinePath(upstream), ...args], { env: { ...env, PYTHONDONTWRITEBYTECODE: '1' }, timeout: TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
         if (error && typeof error.code !== 'number') {
           reject(new UpstreamError(`could not run ${python} ${pipelinePath(upstream)}: ${error.message}`))
@@ -136,8 +136,7 @@ export function pythonUpstream(env: NodeJS.ProcessEnv): Upstream {
     init: (upstream, dir, target, venue) => checked(upstream, ['init', dir, '--target', target, ...(venue === undefined ? [] : ['--venue', venue])]),
     async next(upstream, dir) {
       const ran = await run(upstream, ['next', dir])
-      // next exits 1 for an invalid step and prints it like any other.
-      if (ran.code !== 0 && ran.code !== 1) throw failed(ran, 'next')
+      if (ran.code !== NEXT_EXIT_OK && ran.code !== NEXT_EXIT_INVALID_STEP) throw failed(ran, 'next')
       return parseNext(ran.stdout)
     },
     repin: (upstream, dir, reason) => checked(upstream, ['repin', dir, '--reason', reason]),

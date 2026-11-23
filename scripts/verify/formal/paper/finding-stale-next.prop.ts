@@ -6,7 +6,6 @@ import { FakeUpstream } from '../../../../plugins/paper-pipeline/test/fake-upstr
 import { boot, keysOf, newWorld, paperOf, release, removeWorld, shutDown, startRun, waitFor } from '../../../../plugins/paper-pipeline/test/helpers.ts'
 import type { Runtime, World } from '../../../../plugins/paper-pipeline/test/helpers.ts'
 
-// The python `next` reads the run's files while it runs. This upstream holds its answer back after it has read them.
 class SlowNext extends FakeUpstream {
   hold: Promise<void> | undefined
 

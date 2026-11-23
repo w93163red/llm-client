@@ -15,8 +15,7 @@ import type { Runtime, World } from '../../../../plugins/paper-pipeline/test/hel
 const numRuns = Number(process.env['MISHU_FORMAL_RUNS'] ?? '16')
 const seed = process.env['MISHU_FORMAL_SEED'] === undefined ? undefined : Number(process.env['MISHU_FORMAL_SEED'])
 const SETTLE_MS = Number(process.env['MISHU_FORMAL_SETTLE_MS'] ?? '20000')
-// The promise says two ended attempts, whatever constant the driver keeps them in.
-const ATTEMPTS = 2
+const PROMISED_ENDED_ATTEMPTS = 2
 const MAX_ANSWERS = 16
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
@@ -31,12 +30,9 @@ const REFINE = 'p1/draft/r0/drafter'
 const HOLDABLE = [DRAFT, REVIEW0, CODER_1, CODER_2, REFINE] as const
 const SKIPPABLE = [...HOLDABLE, REVIEW1, ENHANCE] as const
 
-// The unit tests' upstream stops at the review of pass 0. After it accepts, this one starts a second pass, as an
-// ablation-refine back edge does: a new pass has new step keys, and the run is done only after them.
 class BackEdgeUpstream extends FakeUpstream {
   nextMs = 0
 
-  // The python `next` reads the files while it runs and answers a little later.
   override async next(upstream: string, dir: string): Promise<NextStep> {
     const step = await super.next(upstream, dir)
     const artifact = join(dir, 'pass-1', '07-paper', 'paper', 'main.pdf')
@@ -107,7 +103,6 @@ interface Attempt {
   readonly endedAt: string | undefined
 }
 
-// A session ended its task when agent comms stamped its delegation or its first turn went idle; the earlier of the two times counts.
 function attemptsOf(runtime: Runtime, run: PaperRun): Attempt[] {
   return runtime.sessions
     .list()
@@ -134,7 +129,7 @@ async function retriesOf(runtime: Runtime, run: PaperRun): Promise<Readonly<Reco
 async function checkPromises(runtime: Runtime, run: PaperRun): Promise<void> {
   const retries = await retriesOf(runtime, run)
   for (const [key, attempts] of byKey(attemptsOf(runtime, run))) {
-    expect(attempts.length, `AttemptsBounded: step ${key} has ${String(attempts.length)} sessions, at most ${String(ATTEMPTS + (retries[key] ?? 0))} allowed`).toBeLessThanOrEqual(ATTEMPTS + (retries[key] ?? 0))
+    expect(attempts.length, `AttemptsBounded: step ${key} has ${String(attempts.length)} sessions, at most ${String(PROMISED_ENDED_ATTEMPTS + (retries[key] ?? 0))} allowed`).toBeLessThanOrEqual(PROMISED_ENDED_ATTEMPTS + (retries[key] ?? 0))
     attempts.forEach((attempt, i) => {
       const next = attempts[i + 1]
       if (next === undefined) return
@@ -174,7 +169,6 @@ interface Asks {
   inFlight: number
 }
 
-// askAgent takes as long as starting a real agent does.
 function slowAsk(runtime: Runtime, ms: number): Asks {
   const asks: Asks = { inFlight: 0 }
   if (ms === 0) return asks
@@ -191,8 +185,6 @@ function slowAsk(runtime: Runtime, ms: number): Asks {
   return asks
 }
 
-// A SIGKILL leaves no turn end in the transcript of a session it cut. A plain shutDown lets the runtime write one.
-// A SIGKILL leaves the disk as it was, so every write of the graceful shutdown (the failed turn ends among them) is rolled back.
 async function killAndShutDown(runtime: Runtime, world: World): Promise<void> {
   const data = join(world.dir, 'data')
   const atKill = join(world.dir, 'data-at-kill')
@@ -248,7 +240,7 @@ async function play(c: Case, world: World & { readonly upstream: BackEdgeUpstrea
       for (const gate of view.gates) {
         if (gate.kind !== 'stalled') continue
         const sessions = attempts.get(gate.step) ?? []
-        expect(sessions.length, `StalledAtTheBound: ${gate.id} opened with ${String(sessions.length)} sessions, the second ended attempt plus ${String(retries[gate.step] ?? 0)} retries`).toBe(ATTEMPTS + (retries[gate.step] ?? 0))
+        expect(sessions.length, `StalledAtTheBound: ${gate.id} opened with ${String(sessions.length)} sessions, the second ended attempt plus ${String(retries[gate.step] ?? 0)} retries`).toBe(PROMISED_ENDED_ATTEMPTS + (retries[gate.step] ?? 0))
         expect(sessions.every((s) => s.endedAt !== undefined), `StalledAtTheBound: ${gate.id} opened with a session still working`).toBe(true)
         expect(gate.sessions.length).toBe(sessions.length)
       }
@@ -280,19 +272,14 @@ async function worldOf(c: Case): Promise<World & { readonly upstream: BackEdgeUp
   return world
 }
 
-// Each script once caught a break of the driver that the random scripts missed in a short run. The comments name the break.
 const NONE = { skip: {}, broken: {}, newData: false } as const
 
-const REGRESSIONS: Case[] = [
-  // a session cut by a restart is an attempt, also when the restart left no turn end behind
-  { ...NONE, held: [DRAFT], askMs: 0, nextMs: 0, script: [{ op: 'wait', ms: 400 }, { op: 'restart', kill: true }, { op: 'wait', ms: 400 }, { op: 'restart', kill: true }, { op: 'wait', ms: 400 }, { op: 'restart', kill: true }, { op: 'answer' }] },
-  // the plugin is disabled and enabled while the disabled driver still awaits askAgent
-  { ...NONE, held: [REVIEW0], askMs: 70, nextMs: 0, script: [{ op: 'toggle', kickFirst: true }, { op: 'toggle', kickFirst: true }] },
-  // kicks arrive while the first of them still awaits askAgent
-  { ...NONE, held: [REVIEW0], askMs: 70, nextMs: 0, script: [{ op: 'wait', ms: 30 }, { op: 'kick', times: 4 }, { op: 'wait', ms: 30 }, { op: 'kick', times: 4 }, { op: 'wait', ms: 30 }, { op: 'kick', times: 4 }] },
-  // parallel code tasks, an answer and a restart
-  { skip: { [DRAFT]: 2 }, broken: { [REVIEW0]: 1 }, held: [CODER_1, CODER_2], newData: true, askMs: 70, nextMs: 90, script: [{ op: 'kick', times: 3 }, { op: 'restart', kill: false }, { op: 'release', which: 0 }, { op: 'answer' }] },
-]
+const CUT_SESSION_COUNTS_AS_ATTEMPT: Case = { ...NONE, held: [DRAFT], askMs: 0, nextMs: 0, script: [{ op: 'wait', ms: 400 }, { op: 'restart', kill: true }, { op: 'wait', ms: 400 }, { op: 'restart', kill: true }, { op: 'wait', ms: 400 }, { op: 'restart', kill: true }, { op: 'answer' }] }
+const TOGGLE_WHILE_DISABLED_DRIVER_ASKS: Case = { ...NONE, held: [REVIEW0], askMs: 70, nextMs: 0, script: [{ op: 'toggle', kickFirst: true }, { op: 'toggle', kickFirst: true }] }
+const KICKS_DURING_FIRST_ASK: Case = { ...NONE, held: [REVIEW0], askMs: 70, nextMs: 0, script: [{ op: 'wait', ms: 30 }, { op: 'kick', times: 4 }, { op: 'wait', ms: 30 }, { op: 'kick', times: 4 }, { op: 'wait', ms: 30 }, { op: 'kick', times: 4 }] }
+const PARALLEL_CODE_TASKS_ANSWER_AND_RESTART: Case = { skip: { [DRAFT]: 2 }, broken: { [REVIEW0]: 1 }, held: [CODER_1, CODER_2], newData: true, askMs: 70, nextMs: 90, script: [{ op: 'kick', times: 3 }, { op: 'restart', kill: false }, { op: 'release', which: 0 }, { op: 'answer' }] }
+
+const REGRESSIONS: Case[] = [CUT_SESSION_COUNTS_AS_ATTEMPT, TOGGLE_WHILE_DISABLED_DRIVER_ASKS, KICKS_DURING_FIRST_ASK, PARALLEL_CODE_TASKS_ANSWER_AND_RESTART]
 
 it('no step has two working sessions, none more than two plus its retries, a cut session counts once, and every run reaches done or a gate, across kicks, restarts, disable and enable, skipped and broken attempts and gate answers', async () => {
   await fc.assert(

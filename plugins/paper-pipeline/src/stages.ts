@@ -6,7 +6,6 @@ export interface StageRow {
   readonly refine?: PaperRoleId
 }
 
-// The paper's Table 1; the key order is the order a run takes the stages.
 export const STAGES: Readonly<Partial<Record<PaperStageId, StageRow>>> = {
   limitations: { group: '3.1', critic: 'limitation-verifier', refine: 'limitation-extractor' },
   'seed-ideas': { group: '3.1', critic: 'novelty-checker', refine: 'idea-generator' },
@@ -28,7 +27,6 @@ export interface StageSection {
   readonly section: PaperGroupId
 }
 
-// Table 1 as Mishu knows it, for an upstream whose `describe` has not answered yet.
 export const DEFAULT_STAGE_TABLE: readonly StageSection[] = Object.entries(STAGES).flatMap(([id, row]) => (row === undefined ? [] : [{ id, section: row.group }]))
 
 type A2 = 'claude-code' | 'gemini-3.6-flash'
@@ -38,7 +36,6 @@ export interface RoleRow {
   readonly a2: A2
 }
 
-// Appendix A.2 of the paper.
 export const ROLES: Readonly<Record<PaperRoleId, RoleRow>> = {
   'limitation-extractor': { stage: 'limitations', a2: 'gemini-3.6-flash' },
   'limitation-verifier': { stage: 'limitations', a2: 'gemini-3.6-flash' },
@@ -65,7 +62,6 @@ export const ROLES: Readonly<Record<PaperRoleId, RoleRow>> = {
   'meta-reviewer': { stage: 'meta', a2: 'gemini-3.6-flash' },
 }
 
-// Gemini roles run on OpenCode set to Gemini 3.6 Flash; Mishu has no Gemini agent.
 const AGENT_OF_A2: Readonly<Record<A2, AgentId>> = { 'claude-code': 'claude', 'gemini-3.6-flash': 'opencode' }
 
 export const agentOfA2 = (a2: string): AgentId | undefined => (a2 === 'claude-code' || a2 === 'gemini-3.6-flash' ? AGENT_OF_A2[a2] : undefined)

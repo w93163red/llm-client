@@ -19,8 +19,6 @@ export interface StepKey {
   readonly task?: string
 }
 
-// The first line of a role session's task carries its step key, so a restart finds the session again.
-// The side is per session, not per role: the Limitation Extractor is the candidate in round 0 and the refine step after it.
 export const keyLine = (key: string, side: PaperRoleSide): string => `Paper run step ${key} (${side})`
 
 export function headOf(session: Pick<SessionView, 'delegation'>): { readonly key: string; readonly side: PaperRoleSide } | undefined {
@@ -95,7 +93,6 @@ export class Driver {
   #stopRemoved: () => void = () => undefined
   #disposed = false
   readonly #unknownRoles = new Set<PaperRoleId>()
-  // Every tick waits for the previous instance's ticks and askAgent calls, so a kick right after an enable cannot race one.
   readonly #ready: Promise<void>
 
   constructor(deps: DriverDeps, previous?: Driver) {
@@ -103,7 +100,6 @@ export class Driver {
     this.#ready = previous?.settled() ?? Promise.resolve()
   }
 
-  // Reconciles every run, as at a server start or an enable.
   start(): Promise<void> {
     this.#stopRemoved = this.#deps.sessions.onSessionRemoved((id) => {
       const watched = this.#watched.get(id)
@@ -135,7 +131,6 @@ export class Driver {
     return ticker.ticking
   }
 
-  // One tick at a time per run; a kick that lands during a tick runs one more tick after it.
   async #drain(run: string, ticker: Ticker): Promise<void> {
     await this.#ready
     try {
@@ -236,9 +231,7 @@ export class Driver {
       this.#watch(record.id, working.id)
       return undefined
     }
-    // A session of this step ended after `next` read the files, so this answer may predate its artifact: ask `next` again.
-    const step = stepOfKey(work.key)
-    if (this.keyedChildren(record).some((child) => stepOfKey(keyOf(child) ?? '') === step && !endedBefore.has(child.id) && hasEnded(child, sessions.events(child.id)))) {
+    if (this.#stepEndedSinceNext(record, work.key, endedBefore)) {
       void this.kick(record.id)
       return undefined
     }
@@ -251,6 +244,12 @@ export class Driver {
     sessions.rename(outcome.value.id, `${roleTitle(role)}, ${stage} round ${String(round)}${task === undefined ? '' : ` task ${task}`}`)
     this.#watch(record.id, outcome.value.id)
     return undefined
+  }
+
+  #stepEndedSinceNext(record: RunRecord, key: string, endedBeforeNext: ReadonlySet<string>): boolean {
+    const { sessions } = this.#deps
+    const step = stepOfKey(key)
+    return this.keyedChildren(record).some((child) => stepOfKey(keyOf(child) ?? '') === step && !endedBeforeNext.has(child.id) && hasEnded(child, sessions.events(child.id)))
   }
 
   #agentOf(role: PaperRoleId): AgentId {

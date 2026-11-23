@@ -47,7 +47,6 @@ interface Placed {
   readonly entry: PaperRoleSession
 }
 
-// `stages` is the upstream's Table 1 in order; a stage it does not list follows, in the order the run reached it.
 export function runView(record: RunRecord, state: RunState, sessions: SessionService, stages: readonly StageSection[]): PaperRun {
   const children = sessions
     .list()

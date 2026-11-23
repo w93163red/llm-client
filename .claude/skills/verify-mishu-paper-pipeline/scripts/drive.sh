@@ -53,7 +53,6 @@ prompt_of() { curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq -r --arg s "$(fiel
 save_run() { run_of "$1" | jq . >"$MISHU_VERIFY_EVID/run-$2.json"; }
 stop_run() { api POST "/api/paper/runs/$1/stop" | jq -r .run.status; }
 
-# The keys the upstream's own canned driver runs for the same scenario, without Mishu.
 canned_keys() {
   local dir=$MISHU_VERIFY_SCRATCH/canned-$1
   shift

@@ -24,7 +24,6 @@ export interface FakeAgentOptions {
   readonly promptHook?: string
 }
 
-// A prompt hook that exits with this code passes the prompt on to the built-in flows.
 export const PROMPT_HOOK_PASS = 10
 
 interface HookRun {

@@ -82,8 +82,8 @@ const BREAKS: readonly Break[] = [
   {
     name: 'a tick acts on a next older than a session end of the step',
     file: DRIVER,
-    from: "    if (this.keyedChildren(record).some((child) => stepOfKey(keyOf(child) ?? '') === step",
-    to: "    if (step === '' && this.keyedChildren(record).some((child) => stepOfKey(keyOf(child) ?? '') === step",
+    from: "    return this.keyedChildren(record).some((child) => stepOfKey(keyOf(child) ?? '') === step",
+    to: "    return step === '' && this.keyedChildren(record).some((child) => stepOfKey(keyOf(child) ?? '') === step",
     guard: { property: 'finding-stale-next' },
   },
   {
@@ -124,8 +124,8 @@ const BREAKS: readonly Break[] = [
   {
     name: 'model: one attempt more than the bound',
     file: MODEL,
-    from: 'Bound(k) == 2 + retries[k]',
-    to: 'Bound(k) == 3 + retries[k]',
+    from: 'StalledBound(k) == 2 + retries[k]',
+    to: 'StalledBound(k) == 3 + retries[k]',
     guard: { cfg: 'PaperDriver', rule: 'AttemptsBounded' },
   },
   {
@@ -138,8 +138,8 @@ const BREAKS: readonly Break[] = [
   {
     name: 'model: the stalled gate opens at the first ended attempt',
     file: MODEL,
-    from: 'Bound(k) == 2 + retries[k]',
-    to: 'Bound(k) == 1 + retries[k]',
+    from: 'StalledBound(k) == 2 + retries[k]',
+    to: 'StalledBound(k) == 1 + retries[k]',
     guard: { cfg: 'PaperDriver', rule: 'GateAtSecondAttempt' },
   },
   {
@@ -168,8 +168,8 @@ function property(file: string): Verdict {
     env: { ...process.env, MISHU_FORMAL_NO_SHRINK: '1', MISHU_FORMAL_SETTLE_MS: '6000' },
   })
   const out = `${run.stdout}${run.stderr}`
-  // The driver property must fail on a counterexample, not on a crash of the harness; a finding's run is a plain test.
-  return { red: run.status !== 0 && (file !== 'driver' || /Property failed/.test(out)), line: firstLine(out, file === 'driver' ? /Caused by: / : /AssertionError/) }
+  const harnessCrashed = file === 'driver' && !/Property failed/.test(out)
+  return { red: run.status !== 0 && !harnessCrashed, line: firstLine(out, file === 'driver' ? /Caused by: / : /AssertionError/) }
 }
 
 function tlc(cfgName: string, rule: string): Verdict {
