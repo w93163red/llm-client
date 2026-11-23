@@ -202,7 +202,7 @@ const SCENARIOS: Record<string, () => Promise<number>> = {
     withServer('manager-toggle', async (s, server) => {
       const listed = await s.plugins(server)
       s.check('the six built-in plugins are listed', listed.map((p) => `${p.name}:${p.source}:${p.state}`).join() === 'acp-runtime:builtin:active,agent-comms:builtin:active,paper-pipeline:builtin:active,skill-review:builtin:active,terminal:builtin:active,writing:builtin:active', listed)
-      s.check('acp-runtime is essential and the others are not', listed.map((p) => String(p.essential)).join() === 'true,false,false,false,false', listed)
+      s.check('acp-runtime is essential and the others are not', listed.map((p) => String(p.essential)).join() === 'true,false,false,false,false,false', listed)
 
       const core = await s.call(server, 'POST', '/api/plugins/acp-runtime/disable', {})
       s.check('disabling the essential plugin is 409 with a reason', core.status === 409 && field(core, 'error.message') === 'acp-runtime is essential and cannot be disabled', core)
@@ -211,13 +211,13 @@ const SCENARIOS: Record<string, () => Promise<number>> = {
       const off = await s.call(server, 'POST', '/api/plugins/skill-review/disable')
       s.check('disable answers 200 with state disabled and reason user', off.status === 200 && field(off, 'state') === 'disabled' && field(off, 'disabledReason') === 'user', off)
       s.check('the skill-review route is gone while it is disabled', (await s.call(server, 'GET', '/api/skill-review/settings')).status === 404)
-      s.check('its settings page slot is gone', settingsOwners(await s.call(server, 'GET', '/api/slots/settings.section')) === 'writing')
+      s.check('its settings page slot is gone', settingsOwners(await s.call(server, 'GET', '/api/slots/settings.section')) === 'paper-pipeline,writing')
       s.check('disabling it again is 409 naming the state', field(await s.call(server, 'POST', '/api/plugins/skill-review/disable'), 'error.message') === 'cannot disable skill-review while it is disabled')
 
       const on = await s.call(server, 'POST', '/api/plugins/skill-review/enable')
       s.check('enable answers 200 with state active', on.status === 200 && field(on, 'state') === 'active', on)
       s.check('the skill-review route answers again', (await s.call(server, 'GET', '/api/skill-review/settings')).status === 200)
-      s.check('its settings page slot is back', settingsOwners(await s.call(server, 'GET', '/api/slots/settings.section')) === 'skill-review,writing')
+      s.check('its settings page slot is back', settingsOwners(await s.call(server, 'GET', '/api/slots/settings.section')) === 'paper-pipeline,skill-review,writing')
       s.check('enabling an unknown plugin is 404', (await s.call(server, 'POST', '/api/plugins/ghost/enable', {})).status === 404)
     }),
 
