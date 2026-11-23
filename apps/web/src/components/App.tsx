@@ -9,6 +9,7 @@ import { SkillsPageProvider } from '../state/skills-page.tsx'
 import { WritingSettingsProvider, WritingUiProvider } from '../state/writing.tsx'
 import type { Quoted, WritingUi } from '../state/writing.tsx'
 import { useRoute } from '../state/route.ts'
+import type { Route } from '../state/route.ts'
 import { useSessions } from '../state/useSessions.ts'
 import { useNow } from '../state/useNow.ts'
 import { useTheme } from '../state/theme.ts'
@@ -56,7 +57,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
   const { sessions, loaded, error, refresh } = useSessions(api)
   const now = useNow(1000)
   const widgets = useSlot(api, 'sessions.widget', NO_ENTRIES)
-  const { route, settings, select, startNew, openPlugins, openPage, openSettings, closeSettings } = useRoute()
+  const { route: addressed, settings, select, startNew, openPlugins, openPage, openSettings, closeSettings } = useRoute()
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [panelOpen, setPanelOpen] = useState(true)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -72,10 +73,12 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
   const settingsSections = useSlot(api, 'settings.section', NO_ENTRIES)
   const railEntries = useSlotState(api, 'rail.entry', NO_ENTRIES)
 
+  const page = addressed.kind === 'page' ? (railEntries.entries.find((entry) => entry.plugin === addressed.plugin && entry.id === addressed.id) ?? null) : null
+  const pagePending = addressed.kind === 'page' && !railEntries.loaded
+  // The address keeps naming a page whose plugin is off, so the page returns when the plugin does; meanwhile the app shows what an empty address shows.
+  const route: Route = addressed.kind === 'page' && page === null && !pagePending ? { kind: 'none' } : addressed
   const pluginsOpen = route.kind === 'plugins'
-  const page = route.kind === 'page' ? (railEntries.entries.find((entry) => entry.plugin === route.plugin && entry.id === route.id) ?? null) : null
   const pageOpen = page !== null
-  const pagePending = route.kind === 'page' && !railEntries.loaded
   const overlayOpen = pluginsOpen || pageOpen || pagePending
   const creating = route.kind === 'new' || (route.kind === 'none' && loaded && sessions.length === 0)
   const selected: SessionView | null = creating

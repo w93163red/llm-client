@@ -122,6 +122,20 @@ describe('a plugin that ships its own UI', () => {
     expect(await screen.findByTestId('panel-tab-run')).toBeTruthy()
   })
 
+  it('shows the new-session screen, not an error, when the open page belongs to a plugin that is disabled and there is no session', async () => {
+    window.location.hash = '#/page/demo-ui/runs'
+    const world = demoWorld({ noSessions: true })
+    render(<App api={world.api} clients={LOADERS} />)
+    await screen.findByTestId('demo-page')
+
+    act(() => { world.setEnabled(false) })
+    expect(await screen.findByTestId('new-session')).toBeTruthy()
+    expect(screen.queryByText('Session not found')).toBeNull()
+
+    act(() => { world.setEnabled(true) })
+    expect(await screen.findByTestId('demo-page')).toBeTruthy()
+  })
+
   it('falls back to the first tab when the open tab belongs to a plugin that is disabled', async () => {
     const world = demoWorld()
     render(<App api={world.api} clients={LOADERS} />)

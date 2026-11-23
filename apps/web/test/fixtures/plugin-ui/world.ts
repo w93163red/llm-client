@@ -19,13 +19,14 @@ export interface DemoWorld {
   setEnabled(on: boolean): void
 }
 
-export function demoWorld(): DemoWorld {
+export function demoWorld({ noSessions = false }: { noSessions?: boolean } = {}): DemoWorld {
   let enabled = true
   const watchers = new Set<TopicHandlers<PluginsFrame>>()
   const base = createMockApi()
   const frame = (): PluginsFrame => ({ plugins: [], safeMode: false, warnings: [], server: { id: 'test', restart: 'shell' } })
   const api: Api = {
     ...base,
+    ...(noSessions ? { listSessions: () => Promise.resolve([]) } : {}),
     slot: async (name) => [...(await base.slot(name)), ...(enabled ? (DEMO_ENTRIES[name] ?? []) : [])],
     request: (path) => (enabled && path === '/api/demo/hello' ? Promise.resolve({ greeting: 'hello from the demo plugin' }) : Promise.reject(new ApiRequestError('the demo-ui plugin is not running', 404, 'not-found'))),
     plugins: {
