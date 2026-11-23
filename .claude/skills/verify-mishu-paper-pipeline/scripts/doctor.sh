@@ -20,7 +20,7 @@ check "the rail lists paper-pipeline/runs" \
 check "the settings point at the upstream checkout and every role at fake" \
   sh -c "curl -fsS $MISHU_VERIFY_URL/api/paper/settings | jq -e '.settings.upstream == \"$MISHU_VERIFY_UPSTREAM\" and .settings.runAgent == \"fake\" and ([.settings.roles[]] | unique == [\"fake\"])'"
 check "the upstream pipeline.py speaks research-pipeline/1 and canned_run.py is there" \
-  sh -c "python3 '$MISHU_VERIFY_UPSTREAM/skills/research-pipeline/scripts/pipeline.py' describe | jq -e '.contract == \"research-pipeline/1\"' && test -f '$MISHU_VERIFY_UPSTREAM/skills/research-pipeline/scripts/canned_run.py'"
+  sh -c "python3 -B '$MISHU_VERIFY_UPSTREAM/skills/research-pipeline/scripts/pipeline.py' describe | jq -e '.contract == \"research-pipeline/1\"' && test -f '$MISHU_VERIFY_UPSTREAM/skills/research-pipeline/scripts/canned_run.py'"
 check "the data dir, the skill library and every skill publish folder are inside the scratch folder" \
   node "$REPO/scripts/verify/isolation.ts" check "$MISHU_VERIFY_URL" "$MISHU_VERIFY_SCRATCH" "$MISHU_VERIFY_DATA"
 

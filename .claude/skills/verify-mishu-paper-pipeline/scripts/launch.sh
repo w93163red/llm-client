@@ -24,19 +24,16 @@ export MISHU_VERIFY_DATA=$SCRATCH/data
 export MISHU_VERIFY_UPSTREAM=$STAGES
 STATE_EOF
   . "$STATE_DIR/current.env"
-  serve >"$EVID/server.log" 2>&1 &
-  PID=$!
-  echo "export MISHU_VERIFY_PID=$PID" >>"$STATE_DIR/current.env"
-  await_server "http://127.0.0.1:$PORT/api/agents" "$PID" "$EVID/server.log"
+  serve "$EVID/server.log"
 }
 
 if ! retry_on_port_taken 5 start_server; then
   rm -rf "$SCRATCH" "$STATE_DIR/current.env"
   exit 1
 fi
-roles=$( { curl -fsS "http://127.0.0.1:$PORT/api/paper/settings" | jq -c '.settings.roles | keys'; python3 "$PIPELINE/scripts/pipeline.py" describe | jq -c '[.roles[].id]'; } | jq -sc 'add | unique | map({key: ., value: "fake"}) | from_entries')
+roles=$( { curl -fsS "http://127.0.0.1:$PORT/api/paper/settings" | jq -c '.settings.roles | keys'; python3 -B "$PIPELINE/scripts/pipeline.py" describe | jq -c '[.roles[].id]'; } | jq -sc 'add | unique | map({key: ., value: "fake"}) | from_entries')
 curl -fsS -X POST -H 'content-type: application/json' "http://127.0.0.1:$PORT/api/paper/settings" \
   --data "$(jq -nc --arg up "$STAGES" --argjson roles "$roles" '{upstream:$up, runAgent:"fake", roles:$roles}')" >"$EVID/settings.json"
-echo "ready: http://127.0.0.1:$PORT (pid $PID)"
+echo "ready: http://127.0.0.1:$PORT (pid $MISHU_VERIFY_PID)"
 echo "evidence: $EVID"
 echo "data dir: $SCRATCH/data"

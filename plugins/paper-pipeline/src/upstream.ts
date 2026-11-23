@@ -111,7 +111,8 @@ export function pythonUpstream(env: NodeJS.ProcessEnv): Upstream {
   const python = env['MISHU_PYTHON'] ?? 'python3'
   const run = (upstream: string, args: readonly string[]): Promise<Ran> =>
     new Promise((resolve, reject) => {
-      execFile(python, [pipelinePath(upstream), ...args], { env, timeout: TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
+      // -B: the upstream folder is pull-only, so the pipeline's imports leave no __pycache__ in it.
+      execFile(python, ['-B', pipelinePath(upstream), ...args], { env, timeout: TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
         if (error && typeof error.code !== 'number') {
           reject(new UpstreamError(`could not run ${python} ${pipelinePath(upstream)}: ${error.message}`))
           return

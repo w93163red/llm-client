@@ -11,8 +11,5 @@ fi
 n=$(( $(find "$MISHU_VERIFY_EVID" -name 'server*.log' | wc -l) + 1 ))
 log=$MISHU_VERIFY_EVID/server-$n.log
 cd "$REPO"
-serve >"$log" 2>&1 &
-pid=$!
-sed -i '' "s/^export MISHU_VERIFY_PID=.*/export MISHU_VERIFY_PID=$pid/" "$STATE_DIR/current.env"
-await_server "$MISHU_VERIFY_URL/api/agents" "$pid" "$log"
-echo "relaunched: $MISHU_VERIFY_URL (pid $pid) on the same data dir, log $log"
+serve "$log"
+echo "relaunched: $MISHU_VERIFY_URL (pid $MISHU_VERIFY_PID) on the same data dir, log $log"

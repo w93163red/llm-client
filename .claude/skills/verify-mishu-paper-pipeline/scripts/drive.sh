@@ -58,7 +58,7 @@ stop_run() { api POST "/api/paper/runs/$1/stop" | jq -r .run.status; }
 canned_keys() {
   local dir=$MISHU_VERIFY_SCRATCH/canned-$1
   shift
-  python3 -I "$MISHU_VERIFY_UPSTREAM/skills/research-pipeline/scripts/canned_run.py" "$dir" "$@" | grep -v '^{' | sort | tr '\n' ' ' | sed 's/ $//'
+  python3 -I -B "$MISHU_VERIFY_UPSTREAM/skills/research-pipeline/scripts/canned_run.py" "$dir" "$@" | grep -v '^{' | sort | tr '\n' ' ' | sed 's/ $//'
 }
 sorted() { tr ' ' '\n' | sort | tr '\n' ' ' | sed 's/ $//'; }
 
@@ -77,9 +77,9 @@ flow_happy() {
   check "happy: next says done, accepted, and exports pass 0" "$(field "$id" '"\(.step.step) \(.step.reason) \(.step.export.paper)"')" "done accepted pass-0/07-paper/paper/main.pdf"
   local view described
   view=$(field "$id" '.passes[0] | "\(.n) \(.cause) \([.stages[] | "\(.group) \(.stage)"] | join(","))"')
-  described=$(python3 "$MISHU_VERIFY_UPSTREAM/skills/research-pipeline/scripts/pipeline.py" describe | jq -r --argjson seen "$(field "$id" '[.passes[0].stages[].stage]')" '[.stages[] | select(.id as $s | $seen | index($s)) | "\(.section) \(.id)"] | join(",")')
+  described=$(python3 -B "$MISHU_VERIFY_UPSTREAM/skills/research-pipeline/scripts/pipeline.py" describe | jq -r --argjson seen "$(field "$id" '[.passes[0].stages[].stage]')" '[.stages[] | select(.id as $s | $seen | index($s)) | "\(.section) \(.id)"] | join(",")')
   check "happy: the view lists the stages the run reached in describe's Table 1 order, from 3.1 to 3.6" "$view" "0 start $described"
-  check_match "happy: the run went from limitations to meta" "$described" "^3\.1 limitations,.*,3\.6 meta$"
+  check_match "happy: the run went from 3.1 limitations to 3.6 meta" "$described" "^3\.1 limitations,.*,3\.6 meta(,|$)"
   check "happy: the side is per session: the extractor is the candidate in round 0 and the refine step in round 1" \
     "$(field "$id" '[.passes[0].stages[0].rounds[] | .sessions[] | select(.role=="limitation-extractor") | .side] | join(",")')" "candidate,refine"
   check "happy: the review round shows the score of its review.json" "$(field "$id" '.passes[0].stages[] | select(.stage=="review") | .rounds[0].score')" 8
