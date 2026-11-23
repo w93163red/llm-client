@@ -52,9 +52,7 @@ const sessionsOf = (id: string) =>
 
 try {
   await page.emulateColorScheme('light')
-  await page.goto(`${url}/login?to=%2F`)
-  await page.type('#password', password)
-  await page.pressEnter()
+  await signIn('/')
   await page.waitForSelector(ENTRY, 20000)
   check('the password signs the remote browser in and the rail lists Paper runs', true)
 
