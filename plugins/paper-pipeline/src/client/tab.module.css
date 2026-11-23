@@ -1,10 +1,9 @@
-/* deslop-ignore-file 09: a link underlines on hover */
 .tab { padding: 16px; display: flex; flex-direction: column; gap: 12px; font-size: 13px; line-height: 20px; color: var(--label-primary); }
 .empty { padding: 16px; font-size: 13px; color: var(--label-tertiary); }
 .run { margin: 0; display: flex; flex-direction: column; gap: 2px; }
 .run span { font-size: 12px; color: var(--label-tertiary); }
 .run a, .back { color: var(--link); text-decoration: none; font-weight: 500; }
-.run a:hover, .back:hover { text-decoration: underline; text-underline-offset: 3px; }
+.run a:hover, .back:hover { color: var(--label-primary); }
 .facts { margin: 0; display: flex; flex-direction: column; }
 .facts div { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 8px; padding: 6px 0; border-top: .5px solid var(--border-l1); }
 .facts dt { color: var(--label-tertiary); }
