@@ -14,7 +14,6 @@ wanted() {
 }
 
 mismatches=0
-tlc_pids=()
 while read -r model name rule expected; do
   wanted "$model" "$name" || continue
   base="$here/$name.cfg"
