@@ -2745,4 +2745,3 @@ Topic `no-middle-dot`, branch `no-middle-dot`, cut from origin/main at 263202e. 
 | ND1 | ESLint `no-restricted-syntax` rejects U+00B7 in a string literal, a template string (cooked) or JSX text, so an escape such as `\u00b7` is caught too. | The user asked for the linter; the editor shows it as the code is written. | A custom ESLint rule (more code for the same three selectors). |
 | ND2 | `test/banned-characters.test.ts` reads every tracked text file (`git ls-files`, files with a NUL byte skipped) and fails on U+00B7 or its HTML entities. | ESLint reads only code. The ban is global, so Markdown, CSS and skill files need a check too. | ESLint language plugins for Markdown and CSS (two new dependencies). |
 | ND3 | Lists that were joined with the dot are joined with a comma: `fake-fast, Medium`, `Codex, Ask first`. | A comma reads as a list in prose and needs no new styling. | A slash; separate spans with a gap. |
-
