@@ -185,6 +185,13 @@ export class Page {
     for (const type of ['dragEnter', 'dragOver', 'drop']) await this.send('Input.dispatchDragEvent', { type, x: box.x, y: box.y, data })
   }
 
+  async setInputFiles(selector: string, paths: readonly string[]): Promise<void> {
+    const { root } = (await this.send('DOM.getDocument', { depth: 0 })) as { root: { nodeId: number } }
+    const { nodeId } = (await this.send('DOM.querySelector', { nodeId: root.nodeId, selector })) as { nodeId: number }
+    if (nodeId === 0) throw new Error(`setInputFiles: no element for ${selector}`)
+    await this.send('DOM.setFileInputFiles', { nodeId, files: paths })
+  }
+
   async pressEnter(): Promise<void> {
     const key = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }
     await this.send('Input.dispatchKeyEvent', { type: 'keyDown', ...key })

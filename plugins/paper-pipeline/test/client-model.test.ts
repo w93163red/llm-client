@@ -61,9 +61,9 @@ describe('the run tree of a running run', () => {
 describe('the run tree of a finished run', () => {
   const model = modelOf('finished')
 
-  it('lists each pass and opens only the last', () => {
+  it('lists each pass, all open, so the whole process stays on one page', () => {
     const passes = model.rows.filter((row) => row.kind === 'pass')
-    expect(passes.map((pass) => `${pass.title}: ${pass.result}, ${pass.open ? 'open' : 'closed'}`)).toEqual(['Pass 1: From the start, closed', "Pass 2: Started by the ablation critic's refinement, open"])
+    expect(passes.map((pass) => `${pass.title}: ${pass.result}, ${pass.open ? 'open' : 'closed'}`)).toEqual(['Pass 1: From the start, open', "Pass 2: Started by the ablation critic's refinement, open"])
   })
 
   it('nests a back edge under the critic that sent it', () => {
@@ -86,6 +86,17 @@ describe('the run tree of a finished run', () => {
 
   it('shows the review score with its verdict', () => {
     expect(find(model.rows, 'p1/review').result).toBe('Score 8, Accept')
+  })
+})
+
+describe('a session that waits for the user', () => {
+  it('turns the path to it waiting and says which session needs approval', () => {
+    const critic = 'p0/ablation/r0/ablation-critic'
+    const model = modelOf('running', { state: (key) => (key === critic ? 'needs-you' : undefined) })
+
+    expect([critic, 'p0/ablation', 'p0/g3.4'].map((id) => find(model.rows, id).state)).toEqual(['waiting', 'waiting', 'waiting'])
+    expect(find(model.rows, critic).detail?.session).toMatch(/^s\d+$/)
+    expect(model.status).toMatchObject({ tone: 'waiting', bold: 'Waiting for you.', text: 'Ablation critic (OpenCode) needs your approval in its session.' })
   })
 })
 
@@ -131,6 +142,11 @@ describe('a run that nothing has started', () => {
     const model = modelOf('fresh', { status: 'stopped' })
     expect(find(model.rows, 'p0/limitations').state).toBe('stopped')
     expect(model.status).toEqual({ tone: 'stopped', bold: 'Stopped.', text: 'You stopped this run.' })
+  })
+
+  it('shows the session a stop cut as stopped too', () => {
+    const model = modelOf('fresh', { status: 'stopped', state: () => 'cut' })
+    expect(find(model.rows, 'p0/limitations/r0/limitation-extractor').state).toBe('stopped')
   })
 })
 

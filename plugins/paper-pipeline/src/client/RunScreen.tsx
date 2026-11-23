@@ -36,6 +36,10 @@ function StopButton({ id, onStopped }: { readonly id: string; readonly onStopped
   )
 }
 
+function goToDecision(): void {
+  document.querySelector('[data-testid="paper-decision"]')?.scrollIntoView({ block: 'center' })
+}
+
 function Status({ model }: { readonly model: RunModel }) {
   const { sessionHref } = useHost()
   const { status } = model
@@ -47,6 +51,7 @@ function Status({ model }: { readonly model: RunModel }) {
         {status.text === '' ? '' : ` ${status.text}`}
       </span>
       {status.session !== undefined && <a href={sessionHref(status.session)}>Open its session</a>}
+      {status.tone === 'waiting' && status.session === undefined && <button type="button" className={styles['go']} onClick={goToDecision}>Go to the decision</button>}
     </p>
   )
 }

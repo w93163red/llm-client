@@ -1,3 +1,4 @@
+/* deslop-ignore-file 09 19 34: a link underlines on hover, a flat round node marks a step, and file paths are code */
 .tree, .tree ol { list-style: none; padding: 0; margin: 0; }
 .tree ol { margin-left: 29px; border-left: 1.5px solid var(--border-l2); }
 .tree { margin-top: 24px; }
@@ -28,6 +29,7 @@
 .chipLink:hover { color: var(--label-primary); text-decoration: underline; text-underline-offset: 3px; }
 .isWorking { color: var(--business); }
 .isWaiting { color: var(--business); font-weight: 600; }
+.judged { display: inline-flex; align-items: center; gap: 0 6px; white-space: nowrap; }
 .judgedBy { color: var(--label-tertiary); }
 .spin { width: 12px; height: 12px; flex: none; color: var(--business); animation: turn 1s linear infinite; }
 @keyframes turn { to { rotate: 360deg; } }

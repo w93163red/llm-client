@@ -194,7 +194,6 @@ function sessionState(s: PaperStatusSession, live: PaperRoleSession | undefined)
 }
 
 function aggregate(states: readonly NodeState[]): NodeState {
-  if (states.includes('waiting')) return 'waiting'
   if (states.includes('problem')) return 'problem'
   if (states.includes('now')) return 'now'
   if (states.includes('stopped')) return 'stopped'
@@ -407,7 +406,7 @@ function place(rows: readonly Row[], gates: readonly PaperGate[], trajectory: Pa
 function settle(row: Row, stopped: boolean): void {
   for (const child of row.children) settle(child, stopped)
   if (row.gates.length > 0 || row.children.some((c) => c.state === 'waiting')) row.state = 'waiting'
-  else if (stopped && row.state === 'now') row.state = 'stopped'
+  else if (stopped && (row.state === 'now' || (row.kind === 'session' && row.state === 'next' && row.made.some((chip) => chip.live !== 'none')))) row.state = 'stopped'
   else if (row.kind === 'pass' && row.children.length > 0) row.state = aggregate(row.children.map((c) => c.state))
   row.open = row.kind === 'group' || row.kind === 'pass' ? row.open : ['now', 'waiting', 'problem', 'stopped'].includes(row.state)
 }
@@ -415,7 +414,7 @@ function settle(row: Row, stopped: boolean): void {
 function passRows(trajectory: PaperTrajectory, index: LiveIndex): Row[] {
   const { passes, budgets } = trajectory
   if (passes.length === 1 && passes[0] !== undefined) return groupRows(passes[0], index, budgets)
-  return passes.map((pass, position) => {
+  return passes.map((pass) => {
     const children = groupRows(pass, index, budgets)
     return {
       id: `p${String(pass.index)}`,
@@ -427,7 +426,7 @@ function passRows(trajectory: PaperTrajectory, index: LiveIndex): Row[] {
       children,
       state: aggregate(children.map((c) => c.state)),
       gates: [],
-      open: position === passes.length - 1,
+      open: true,
     }
   })
 }

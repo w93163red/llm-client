@@ -43,8 +43,12 @@ function Chips({ row }: { readonly row: Row }) {
   return (
     <span className={styles['ses']}>
       {row.made.map((chip) => <ChipView key={chip.id} chip={chip} session={session} />)}
-      {row.made.length > 0 && row.judged.length > 0 && <span className={styles['judgedBy']}>judged by</span>}
-      {row.judged.map((chip) => <ChipView key={chip.id} chip={chip} session={session} />)}
+      {row.judged.length > 0 && (
+        <span className={styles['judged']}>
+          {row.made.length > 0 && <span className={styles['judgedBy']}>judged by</span>}
+          {row.judged.map((chip) => <ChipView key={chip.id} chip={chip} session={session} />)}
+        </span>
+      )}
     </span>
   )
 }

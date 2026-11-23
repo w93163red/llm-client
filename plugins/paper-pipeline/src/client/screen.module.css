@@ -1,3 +1,4 @@
+/* deslop-ignore-file 09 34: a link underlines on hover, and file paths are code */
 .screen { flex: 1; min-width: 0; }
 .col { max-width: 840px; margin: 0 auto; padding: 32px 32px 64px; }
 .empty { padding: 32px; font-size: 13px; color: var(--label-tertiary); }
@@ -11,6 +12,8 @@
 .status { margin: 16px 0 0; display: flex; align-items: flex-start; gap: 8px; font-size: 15px; line-height: 24px; color: var(--label-primary); }
 .status b { font-weight: 600; }
 .status a { margin-left: auto; padding-left: 12px; color: var(--link); text-decoration: none; font-size: 14px; white-space: nowrap; }
+.go { margin-left: auto; padding-left: 12px; color: var(--link); font-size: 14px; white-space: nowrap; }
+.go:hover { text-decoration: underline; text-underline-offset: 3px; }
 .status a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .t-waiting b { color: var(--business); }
 .spin { width: 14px; height: 14px; margin-top: 5px; flex: none; color: var(--business); animation: turn 1s linear infinite; }

@@ -65,7 +65,7 @@ export function NewRun({ onStarted }: { readonly onStarted: (id: string) => void
       )}
       <label className={styles['field']}>
         <span>Name of the run, optional</span>
-        <ui.Input value={title} onChange={(event) => { setTitle(event.target.value) }} placeholder="Taken from the paper when empty" maxLength={120} />
+        <ui.Input value={title} onChange={(event) => { setTitle(event.target.value) }} placeholder="The file name or the arXiv id when empty" maxLength={120} />
       </label>
       <label className={styles['field']}>
         <span>Venue, optional</span>

@@ -10,7 +10,7 @@ import { RunScreen } from './RunScreen.tsx'
 import styles from './page.module.css'
 
 const PREFIX = '#/page/paper-pipeline/runs/'
-const LIST_MS = 3000
+const LIST_MS = 2000
 
 function selectedId(): string | undefined {
   const { hash } = window.location
