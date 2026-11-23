@@ -3,6 +3,8 @@ import type { SlotEntryView } from '@mishu/protocol'
 import type { ConversationState } from '../conversation/reducer.ts'
 import { cx } from '../lib/cx.ts'
 import { IconButton } from './IconButton.tsx'
+import { PluginView } from '../plugins/PluginView.tsx'
+import { usePluginClients } from '../plugins/PluginClients.tsx'
 import { PANEL_VIEWS } from './PanelViews.tsx'
 import type { PanelContext } from './PanelViews.tsx'
 import { slotKey } from './slots.tsx'
@@ -28,6 +30,7 @@ function labelOf(entry: SlotEntryView): string {
 const COMPACT_TAB_COUNT = 5
 
 export function SidePanel({ sessionId, tabs, activeTab, conversation, agent, comms, now, onSelectTab, onClose }: SidePanelProps) {
+  const clients = usePluginClients()
   const context: PanelContext = { sessionId, blocks: conversation.blocks, agent, now, comms }
   const shown = tabs.filter((entry) => PANEL_VIEWS[slotKey(entry)]?.visible?.(context) ?? true)
   const activeEntry = shown.find((entry) => slotKey(entry) === activeTab) ?? shown[0]
@@ -70,7 +73,8 @@ export function SidePanel({ sessionId, tabs, activeTab, conversation, agent, com
       </div>
       <div className={cx(styles['content'], 'scroll')}>
         {ActiveView !== undefined && <ActiveView {...context} />}
-        {ActiveView === undefined && <div className={styles['empty']}>This tab has no view yet.</div>}
+        {ActiveView === undefined && activeEntry !== undefined && clients.has(activeEntry.plugin) && <PluginView plugin={activeEntry.plugin} view={activeEntry.id} sessionId={sessionId} />}
+        {ActiveView === undefined && !(activeEntry !== undefined && clients.has(activeEntry.plugin)) && <div className={styles['empty']}>This tab has no view yet.</div>}
       </div>
     </aside>
   )

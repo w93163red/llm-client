@@ -1,0 +1,16 @@
+{
+  "name": "@mishu/plugin-client",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@mishu/protocol": "*"
+  },
+  "peerDependencies": {
+    "lucide-react": "1.72.0",
+    "react": "19.3.1"
+  }
+}
