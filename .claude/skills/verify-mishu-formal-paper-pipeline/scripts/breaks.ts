@@ -52,10 +52,10 @@ const BREAKS: readonly Break[] = [
     guard: { property: 'driver' },
   },
   {
-    name: 'a kick during a tick is lost',
+    name: 'a kick during a tick starts a second tick',
     file: DRIVER,
-    from: '    ticker.again = true\n    ticker.ticking ??=',
-    to: '    ticker.again ||= ticker.ticking === undefined\n    ticker.ticking ??=',
+    from: '    ticker.ticking ??= this.#track(this.#drain(run, ticker))',
+    to: '    ticker.ticking = this.#track(this.#drain(run, ticker))',
     guard: { property: 'driver' },
   },
   {
@@ -106,13 +106,6 @@ const BREAKS: readonly Break[] = [
     from: 'Bound(k) == 2 + retries[k]',
     to: 'Bound(k) == 1 + retries[k]',
     guard: { cfg: 'PaperDriverGated', rule: 'GateAtSecondAttempt' },
-  },
-  {
-    name: 'model: a kick during a tick is lost',
-    file: MODEL,
-    from: '  ELSE [x EXCEPT !.again = TRUE]',
-    to: '  ELSE x',
-    guard: { cfg: 'PaperDriverGated', rule: 'NothingStranded' },
   },
   {
     name: 'model: the end of a watched session does not kick the run',

@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import fc from 'fast-check'
 import { afterEach, expect, it } from 'vitest'
@@ -19,6 +19,8 @@ const SETTLE_MS = Number(process.env['MISHU_FORMAL_SETTLE_MS'] ?? '20000')
 const ATTEMPTS = 2
 const MAX_ANSWERS = 16
 
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
 const DRAFT = 'p0/draft/r0/drafter'
 const REVIEW0 = 'p0/review/r0/reviewer'
 const REVIEW1 = 'p0/review/r1/reviewer'
@@ -32,8 +34,12 @@ const SKIPPABLE = [...HOLDABLE, REVIEW1, ENHANCE] as const
 // The unit tests' upstream stops at the review of pass 0. After it accepts, this one starts a second pass, as an
 // ablation-refine back edge does: a new pass has new step keys, and the run is done only after them.
 class BackEdgeUpstream extends FakeUpstream {
+  nextMs = 0
+
+  // The python `next` reads the files while it runs and answers a little later.
   override async next(upstream: string, dir: string): Promise<NextStep> {
     const step = await super.next(upstream, dir)
+    await sleep(this.nextMs)
     const artifact = join(dir, 'pass-1', '07-paper', 'paper', 'main.pdf')
     if (step.step !== 'done' || step.reason !== 'accepted') return step
     const passes: PaperPassCause[] = ['start', 'ablation-refine']
@@ -56,7 +62,7 @@ class BackEdgeUpstream extends FakeUpstream {
 
 type Command =
   | { readonly op: 'kick'; readonly times: number }
-  | { readonly op: 'restart' }
+  | { readonly op: 'restart'; readonly kill: boolean }
   | { readonly op: 'toggle'; readonly kickFirst: boolean }
   | { readonly op: 'release'; readonly which: number }
   | { readonly op: 'answer' }
@@ -68,6 +74,7 @@ interface Case {
   readonly held: readonly string[]
   readonly newData: boolean
   readonly askMs: number
+  readonly nextMs: number
   readonly script: readonly Command[]
 }
 
@@ -77,10 +84,11 @@ const caseOf: fc.Arbitrary<Case> = fc.record({
   held: fc.subarray([...HOLDABLE], { maxLength: 3 }),
   newData: fc.boolean(),
   askMs: fc.constantFrom(0, 0, 25, 70),
+  nextMs: fc.constantFrom(0, 0, 30, 90),
   script: fc.array(
     fc.oneof(
       { arbitrary: fc.record({ op: fc.constant('kick' as const), times: fc.integer({ min: 1, max: 4 }) }), weight: 4 },
-      { arbitrary: fc.record({ op: fc.constant('restart' as const) }), weight: 3 },
+      { arbitrary: fc.record({ op: fc.constant('restart' as const), kill: fc.boolean() }), weight: 3 },
       { arbitrary: fc.record({ op: fc.constant('toggle' as const), kickFirst: fc.boolean() }), weight: 3 },
       { arbitrary: fc.record({ op: fc.constant('release' as const), which: fc.nat(2) }), weight: 2 },
       { arbitrary: fc.record({ op: fc.constant('answer' as const) }), weight: 2 },
@@ -91,8 +99,6 @@ const caseOf: fc.Arbitrary<Case> = fc.record({
 })
 
 const holdName = (key: string) => `go-${key.replaceAll('/', '_')}`
-
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 interface Attempt {
   readonly key: string
@@ -163,12 +169,35 @@ const answerOne = async (runtime: Runtime, run: PaperRun): Promise<boolean> => {
     )
 }
 
-function slowAsk(runtime: Runtime, ms: number): void {
-  if (ms === 0) return
+interface Asks {
+  inFlight: number
+}
+
+// askAgent takes as long as starting a real agent does. Counts the calls that have not returned.
+function slowAsk(runtime: Runtime, ms: number): Asks {
+  const asks: Asks = { inFlight: 0 }
+  if (ms === 0) return asks
   const real = runtime.comms.askAgent.bind(runtime.comms)
   runtime.comms.askAgent = async (...args) => {
-    await sleep(ms)
-    return real(...args)
+    asks.inFlight += 1
+    try {
+      await sleep(ms)
+      return await real(...args)
+    } finally {
+      asks.inFlight -= 1
+    }
+  }
+  return asks
+}
+
+// A SIGKILL leaves no turn end in the transcript of a session it cut. A plain shutDown lets the runtime write one.
+async function dropTurnEnds(world: World): Promise<void> {
+  const dir = join(world.dir, 'data', 'sessions')
+  for (const name of (await readdir(dir)).filter((entry) => entry.endsWith('.events.jsonl'))) {
+    const path = join(dir, name)
+    const lines = (await readFile(path, 'utf8')).split('\n').filter((line) => line !== '')
+    const cutByShutdown = /"stopReason":"failed"/.test(lines.at(-1) ?? '') && /closed its connection/.test(lines.at(-2) ?? '')
+    if (cutByShutdown) await writeFile(path, `${lines.slice(0, -2).join('\n')}\n`)
   }
 }
 
@@ -183,9 +212,10 @@ async function untilFinishedOrGated(runtime: Runtime, run: PaperRun): Promise<Pa
   }
 }
 
-async function play(c: Case, world: World): Promise<void> {
+async function play(c: Case, world: World & { readonly upstream: BackEdgeUpstream }): Promise<void> {
+  world.upstream.nextMs = c.nextMs
   let runtime = await boot(world)
-  slowAsk(runtime, c.askMs)
+  let asks = slowAsk(runtime, c.askMs)
   try {
     const run = await startRun(runtime)
     for (const command of c.script) {
@@ -194,14 +224,19 @@ async function play(c: Case, world: World): Promise<void> {
       if (command.op === 'release' && c.held.length > 0) await release(world, holdName(c.held[command.which % c.held.length] ?? ''))
       if (command.op === 'answer') await answerOne(runtime, run)
       if (command.op === 'toggle') {
-        if (command.kickFirst) void paperOf(runtime).driver.kick(run.id)
+        if (command.kickFirst) {
+          void paperOf(runtime).driver.kick(run.id)
+          const deadline = Date.now() + 400
+          while (c.askMs > 0 && asks.inFlight === 0 && Date.now() < deadline) await sleep(5)
+        }
         await runtime.host.disable('paper-pipeline')
         await runtime.host.enable('paper-pipeline')
       }
       if (command.op === 'restart') {
         await shutDown(runtime)
+        if (command.kill) await dropTurnEnds(world)
         runtime = await boot(world)
-        slowAsk(runtime, c.askMs)
+        asks = slowAsk(runtime, c.askMs)
       }
       await checkPromises(runtime, run)
     }
@@ -233,7 +268,7 @@ afterEach(async () => {
   for (const world of worlds.splice(0)) await removeWorld(world)
 })
 
-async function worldOf(c: Case): Promise<World> {
+async function worldOf(c: Case): Promise<World & { readonly upstream: BackEdgeUpstream }> {
   const scenario = (dir: string): Scenario => ({
     skip: c.skip,
     broken: c.broken,
@@ -241,28 +276,23 @@ async function worldOf(c: Case): Promise<World> {
     tasks: [{ id: 't1', kind: 'existing_data' }, { id: 't2', kind: 'existing_data' }, ...(c.newData ? [{ id: 'n1', kind: 'new_data' as const }] : [])],
   })
   const created = await newWorld(scenario)
-  const world = { ...created, upstream: new BackEdgeUpstream() }
+  const world: World & { readonly upstream: BackEdgeUpstream } = { ...created, upstream: new BackEdgeUpstream() }
   worlds.push(world)
   return world
 }
 
+// Each script once caught a break of the driver that the random scripts missed in a short run. The comments name the break.
+const NONE = { skip: {}, broken: {}, newData: false } as const
+
 const REGRESSIONS: Case[] = [
-  {
-    skip: {},
-    broken: {},
-    held: [DRAFT],
-    newData: false,
-    askMs: 0,
-    script: [{ op: 'wait', ms: 60 }, { op: 'restart' }, { op: 'wait', ms: 60 }, { op: 'restart' }, { op: 'wait', ms: 60 }, { op: 'answer' }, { op: 'restart' }],
-  },
-  {
-    skip: { [DRAFT]: 2 },
-    broken: { [REVIEW0]: 1 },
-    held: [CODER_1, CODER_2],
-    newData: true,
-    askMs: 70,
-    script: [{ op: 'toggle', kickFirst: true }, { op: 'kick', times: 3 }, { op: 'toggle', kickFirst: true }, { op: 'release', which: 0 }, { op: 'answer' }],
-  },
+  // a session cut by a restart is an attempt, also when the restart left no turn end behind
+  { ...NONE, held: [DRAFT], askMs: 0, nextMs: 0, script: [{ op: 'wait', ms: 60 }, { op: 'restart', kill: true }, { op: 'wait', ms: 60 }, { op: 'restart', kill: true }, { op: 'wait', ms: 60 }, { op: 'restart', kill: true }, { op: 'answer' }] },
+  // the plugin is disabled and enabled while the disabled driver still awaits askAgent
+  { ...NONE, held: [REVIEW0], askMs: 70, nextMs: 0, script: [{ op: 'toggle', kickFirst: true }, { op: 'toggle', kickFirst: true }] },
+  // kicks arrive while the first of them still awaits askAgent
+  { ...NONE, held: [REVIEW0], askMs: 70, nextMs: 0, script: [{ op: 'wait', ms: 30 }, { op: 'kick', times: 4 }, { op: 'wait', ms: 30 }, { op: 'kick', times: 4 }, { op: 'wait', ms: 30 }, { op: 'kick', times: 4 }] },
+  // parallel code tasks, an answer and a restart
+  { skip: { [DRAFT]: 2 }, broken: { [REVIEW0]: 1 }, held: [CODER_1, CODER_2], newData: true, askMs: 70, nextMs: 90, script: [{ op: 'kick', times: 3 }, { op: 'restart', kill: false }, { op: 'release', which: 0 }, { op: 'answer' }] },
 ]
 
 it('no step has two working sessions, none more than two plus its retries, a cut session counts once, and every run reaches done or a gate, across kicks, restarts, disable and enable, skipped and broken attempts and gate answers', async () => {
