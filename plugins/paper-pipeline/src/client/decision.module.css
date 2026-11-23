@@ -11,5 +11,5 @@
 .actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 0 12px; }
 .list { margin: 0 0 8px; padding: 0 0 0 18px; font: 12px/18px var(--font-mono); color: var(--label-secondary); overflow-wrap: anywhere; }
 .links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
-.error { color: var(--error) !important; }
+.decision .error { color: var(--error); }
 .mono { overflow-wrap: anywhere; }

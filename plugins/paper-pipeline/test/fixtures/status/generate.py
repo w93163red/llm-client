@@ -1,9 +1,3 @@
-"""Regenerate the status fixtures from the real upstream: python3 generate.py <upstream checkout> <scratch dir>.
-
-finished.json is a whole canned run (ablation refinement wins, meta-review accepts). running.json stops
-before the ablation critic's session writes its artifact, so that session is pending. fresh.json is a run
-right after init.
-"""
 import importlib.util
 import json
 import os
