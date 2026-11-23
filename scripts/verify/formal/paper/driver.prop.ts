@@ -26,34 +26,40 @@ const REVIEW1 = 'p0/review/r1/reviewer'
 const CODER_1 = 'p0/review/r0/rebuttal-coder/t1'
 const CODER_2 = 'p0/review/r0/rebuttal-coder/t2'
 const ENHANCE = 'p0/review/r0/enhancer'
-const REFINE = 'p1/draft/r0/drafter'
-const HOLDABLE = [DRAFT, REVIEW0, CODER_1, CODER_2, REFINE] as const
+const ABLATION_REFINE = 'p1/draft/r0/drafter'
+const META_REFINE = 'p2/draft/r0/drafter'
+const HOLDABLE = [DRAFT, REVIEW0, CODER_1, CODER_2, ABLATION_REFINE, META_REFINE] as const
 const SKIPPABLE = [...HOLDABLE, REVIEW1, ENHANCE] as const
+const EDGES: readonly { readonly key: string; readonly pass: number; readonly cause: PaperPassCause }[] = [
+  { key: ABLATION_REFINE, pass: 1, cause: 'ablation-refine' },
+  { key: META_REFINE, pass: 2, cause: 'meta-refine' },
+]
 
 class BackEdgeUpstream extends FakeUpstream {
   nextMs = 0
 
   override async next(upstream: string, dir: string): Promise<NextStep> {
     const step = await super.next(upstream, dir)
-    const artifact = join(dir, 'pass-1', '07-paper', 'paper', 'main.pdf')
-    const refined = existsSync(artifact)
+    const artifact = (pass: number) => join(dir, `pass-${String(pass)}`, '07-paper', 'paper', 'main.pdf')
+    const won = EDGES.filter((edge) => existsSync(artifact(edge.pass)))
     await sleep(this.nextMs)
     if (step.step !== 'done' || step.reason !== 'accepted') return step
-    const passes: PaperPassCause[] = ['start', 'ablation-refine']
-    if (refined) return { ...step, passes }
+    const passes: PaperPassCause[] = ['start', ...won.map((edge) => edge.cause)]
+    const edge = EDGES[won.length]
+    if (edge === undefined) return { ...step, passes }
     const session: UpstreamSession = {
-      key: REFINE,
-      pass: 1,
+      key: edge.key,
+      pass: edge.pass,
       stage: 'draft',
       section: '3.5',
       round: 0,
       role: 'drafter',
       side: 'candidate',
-      artifact,
+      artifact: artifact(edge.pass),
       inputs: [],
-      prompt: `Run directory: ${dir}. Round: 0. Write ${artifact} last.`,
+      prompt: `Run directory: ${dir}. Round: 0. Write ${artifact(edge.pass)} last.`,
     }
-    return { contract: CONTRACT, passes, step: 'run', sessions: [session] }
+    return { contract: CONTRACT, passes: [...passes, edge.cause], step: 'run', sessions: [session] }
   }
 }
 
@@ -248,7 +254,7 @@ async function play(c: Case, world: World & { readonly upstream: BackEdgeUpstrea
       view = await untilFinishedOrGated(runtime, run)
     }
     await checkPromises(runtime, run)
-    expect(view.passes.map((p) => p.cause), 'the back edge ran as a second pass').toEqual(['start', 'ablation-refine'])
+    expect(view.passes.map((p) => p.cause), 'each back edge ran once, as a pass of its own').toEqual(['start', 'ablation-refine', 'meta-refine'])
   } finally {
     await shutDown(runtime)
   }

@@ -117,7 +117,7 @@ const BREAKS: readonly Break[] = [
   {
     name: 'model: the new driver does not wait for the disabled one',
     file: MODEL,
-    from: 'PreviousSettled(p) == IF p = 0 THEN TRUE ELSE ~inst[p].live \\/ (inst[p].pc = "idle" /\\ inst[p].starting # "wait")',
+    from: 'PreviousSettled(p) == IF p = 0 THEN TRUE ELSE ~drivers[p].live \\/ (drivers[p].pc = "idle" /\\ drivers[p].starting # "wait")',
     to: 'PreviousSettled(p) == TRUE',
     guard: { cfg: 'PaperDriver', rule: 'OneWorkingPerKey' },
   },
@@ -132,7 +132,7 @@ const BREAKS: readonly Break[] = [
     name: 'model: a session cut by a restart is not an attempt',
     file: MODEL,
     from: 'Attempts(k) == Cardinality(Children(k))',
-    to: 'Attempts(k) == Cardinality({s \\in Children(k) : ~ss[s].cut})',
+    to: 'Attempts(k) == Cardinality({s \\in Children(k) : ~sessions[s].cut})',
     guard: { cfg: 'PaperDriver', rule: 'AttemptsBounded' },
   },
   {
@@ -145,16 +145,30 @@ const BREAKS: readonly Break[] = [
   {
     name: 'model: the end of a watched session does not kick the run',
     file: MODEL,
-    from: '       THEN KickRec([inst[i] EXCEPT !.watched = @ \\ {s}])',
-    to: '       THEN [inst[i] EXCEPT !.watched = @ \\ {s}]',
+    from: '       THEN KickRec([drivers[i] EXCEPT !.watched = @ \\ {s}])',
+    to: '       THEN [drivers[i] EXCEPT !.watched = @ \\ {s}]',
     guard: { cfg: 'PaperDriver', rule: 'NothingStranded' },
   },
   {
     name: 'model: a restart leaves the sessions it cut working',
     file: MODEL,
-    from: '[ss[n] EXCEPT !.phase = "ended", !.cut = (ss[n].phase # "ended")]',
-    to: '[ss[n] EXCEPT !.cut = (ss[n].phase # "ended")]',
+    from: '[sessions[n] EXCEPT !.phase = "ended", !.cut = (sessions[n].phase # "ended")]',
+    to: '[sessions[n] EXCEPT !.cut = (sessions[n].phase # "ended")]',
     guard: { cfg: 'PaperDriverLive', rule: 'RunSettles' },
+  },
+  {
+    name: 'model: a back edge runs again in a later pass',
+    file: MODEL,
+    from: 'Used(j, p) == \\E q \\in 0..(p - 1) : Accepted(<<Refine[j], q>>)',
+    to: 'Used(j, p) == FALSE',
+    guard: { cfg: 'PaperDriverBack', rule: 'EdgeOnce' },
+  },
+  {
+    name: 'model: a refinement that lost starts a new pass',
+    file: MODEL,
+    from: 'ELSE IF artifacts[e] = "wins" THEN Walk(p + 1, 1)',
+    to: 'ELSE IF artifacts[e] \\in {"wins", "loses"} THEN Walk(p + 1, 1)',
+    guard: { cfg: 'PaperDriverBack', rule: 'PassAfterWin' },
   },
 ]
 
