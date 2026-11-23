@@ -89,17 +89,18 @@ const problem = (id: string, message: string): PaperGate => ({ kind: 'problem', 
 
 export class Driver {
   readonly #deps: DriverDeps
-  readonly #previous: Driver | undefined
   readonly #tickers = new Map<string, Ticker>()
   readonly #watched = new Map<string, { readonly run: string; readonly stop: () => void }>()
   readonly #inFlight = new Set<Promise<unknown>>()
   #stopRemoved: () => void = () => undefined
   #disposed = false
   readonly #unknownRoles = new Set<PaperRoleId>()
+  // Every tick waits for the previous instance's ticks and askAgent calls, so a kick right after an enable cannot race one.
+  readonly #ready: Promise<void>
 
   constructor(deps: DriverDeps, previous?: Driver) {
     this.#deps = deps
-    this.#previous = previous
+    this.#ready = previous?.settled() ?? Promise.resolve()
   }
 
   // Reconciles every run, as at a server start or an enable. Waits for the previous instance's work first.
@@ -112,7 +113,7 @@ export class Driver {
     })
     return this.#track(
       (async () => {
-        await this.#previous?.settled()
+        await this.#ready
         await Promise.all(this.#deps.registry.list().map((run) => this.kick(run.id)))
       })(),
     )
@@ -136,14 +137,17 @@ export class Driver {
 
   // One tick at a time per run; a kick that lands during a tick runs one more tick after it.
   async #drain(run: string, ticker: Ticker): Promise<void> {
-    await Promise.resolve()
+    await this.#ready
     try {
       while (this.#takeAgain(ticker)) {
         ticker.state = await this.#tick(run, ticker.state)
         if (!this.#disposed) this.#deps.onChange()
       }
     } catch (error) {
-      this.#deps.onProblem?.(`paper run ${run}: ${error instanceof Error ? error.message : String(error)}`)
+      const message = error instanceof Error ? error.message : String(error)
+      this.#deps.onProblem?.(`paper run ${run}: ${message}`)
+      ticker.state = { next: ticker.state.next, gates: [problem('tick', message)], finished: false }
+      if (!this.#disposed) this.#deps.onChange()
     } finally {
       ticker.ticking = undefined
     }
@@ -191,6 +195,8 @@ export class Driver {
   async #tick(run: string, previous: RunState): Promise<RunState> {
     const record = this.#deps.registry.get(run)
     if (record === undefined || record.stopped === true) return { next: previous.next, gates: [], finished: previous.finished }
+    const { sessions } = this.#deps
+    const endedBefore = new Set(this.keyedChildren(record).flatMap((child) => (hasEnded(child, sessions.events(child.id)) ? [child.id] : [])))
     let next: NextStep
     try {
       next = await this.#deps.upstream.next(record.upstream, record.dir)
@@ -216,19 +222,24 @@ export class Driver {
     }
     for (const item of work) {
       if (this.#disposed) break
-      const gate = await this.#ensure(record, item)
+      const gate = await this.#ensure(record, item, endedBefore)
       if (gate) gates.push(gate)
     }
     return { next, gates, finished: false }
   }
 
   // Watches the session that runs this step, or starts one; never two that work at once, and at most the allowed attempts.
-  async #ensure(record: RunRecord, work: Work): Promise<PaperGate | undefined> {
+  async #ensure(record: RunRecord, work: Work, endedBefore: ReadonlySet<string>): Promise<PaperGate | undefined> {
     const { sessions, comms } = this.#deps
     const children = this.keyedChildren(record).filter((child) => keyOf(child) === work.key)
     const working = children.find((child) => !hasEnded(child, sessions.events(child.id)))
     if (working) {
       this.#watch(record.id, working.id)
+      return undefined
+    }
+    // A session of this key ended after `next` read the files, so this answer may predate its artifact: ask `next` again.
+    if (children.some((child) => !endedBefore.has(child.id))) {
+      void this.kick(record.id)
       return undefined
     }
     if (children.length >= ATTEMPTS_BEFORE_STALLED + (record.retries?.[work.key] ?? 0)) {
