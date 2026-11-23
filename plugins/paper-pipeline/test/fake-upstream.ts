@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs'
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import type { PaperPassCause, PaperRoleId } from '@mishu/protocol'
-import { CONTRACT } from '../src/upstream.ts'
+import type { PaperPassCause, PaperRoleId, PaperTrajectory } from '@mishu/protocol'
+import { CONTRACT, UpstreamError } from '../src/upstream.ts'
 import type { Described, NextStep, Upstream, UpstreamSession } from '../src/upstream.ts'
 import { DEFAULT_STAGE_TABLE, ROLES } from '../src/stages.ts'
 
@@ -86,6 +86,10 @@ export class FakeUpstream implements Upstream {
       if (!existsSync(join(rnd, 'changes.md'))) return run(session('enhancer', k, join(rnd, 'changes.md')))
     }
     return accepted
+  }
+
+  status(): Promise<PaperTrajectory> {
+    return Promise.reject(new UpstreamError('the fake upstream prints no status'))
   }
 
   repin(_upstream: string, dir: string, reason: string): Promise<void> {

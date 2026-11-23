@@ -11,7 +11,7 @@ import type { Upstream } from './upstream.ts'
 export { ATTEMPTS_BEFORE_STALLED, headOf, keyLine, keyOf, parseKey } from './driver.ts'
 export { MAX_TARGET_BYTES, PaperError, PaperRuns } from './service.ts'
 export type { Fetch } from './service.ts'
-export { defaultRoleAgents, ROLES, STAGE_ORDER, STAGES } from './stages.ts'
+export { DEFAULT_STAGE_TABLE, defaultRoleAgents, ROLES, STAGE_ORDER } from './stages.ts'
 export { CONTRACT, parseNext, PIPELINE_SKILL, pipelinePath, pythonUpstream, UpstreamError } from './upstream.ts'
 export type { NextStep, Upstream, UpstreamSession } from './upstream.ts'
 

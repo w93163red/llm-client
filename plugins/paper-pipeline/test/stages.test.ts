@@ -12,8 +12,8 @@ interface Described {
 
 describe('Table 1 and the role table', () => {
   it('lists the stages in the order a run takes them, starting at limitations', () => {
-    expect(STAGE_ORDER).toEqual(['limitations', 'seed-ideas', 'baseline', 'subset', 'full-set', 'evolution', 'select', 'ablation', 'draft', 'review', 'meta'])
-    expect(DEFAULT_STAGE_TABLE.map((stage) => stage.section)).toEqual(['3.1', '3.1', '3.2', '3.2', '3.2', '3.3', '3.3', '3.4', '3.5', '3.5', '3.6'])
+    expect(STAGE_ORDER).toEqual(['limitations', 'seed-ideas', 'baseline', 'subset', 'full-set', 'spec-filter', 'evolution', 'select', 'ablation', 'draft', 'review', 'meta', 'method-audit', 'score-audit'])
+    expect(DEFAULT_STAGE_TABLE.map((stage) => stage.section)).toEqual(['3.1', '3.1', '3.2', '3.2', '3.2', '3.2', '3.3', '3.3', '3.4', '3.5', '3.5', '3.6', '3.6', '3.6'])
   })
 
   it('defaults every coding role and the enhancer to Claude Code and every other role to OpenCode (A.2)', () => {
@@ -24,18 +24,20 @@ describe('Table 1 and the role table', () => {
       'subset-engineer',
       'full-set-coder',
       'full-set-engineer',
+      'spec-checker',
       'ablation-coder',
       'rebuttal-coder',
       'enhancer',
+      'method-auditor',
+      'score-reproducer',
     ])
-    expect(Object.values(agents).filter((agent) => agent === 'opencode')).toHaveLength(Object.keys(ROLES).length - 8)
+    expect(Object.values(agents).filter((agent) => agent === 'opencode')).toHaveLength(Object.keys(ROLES).length - 11)
   })
 
-  it('agrees with pipeline.py describe on the order and section of each known stage, and the stage and A.2 agent of each default role', async () => {
-    const described = JSON.parse(await readFile(join(import.meta.dirname, 'fixtures', 'describe.json'), 'utf8')) as Described
-    expect(described.stages.filter((s) => STAGE_ORDER.includes(s.id))).toEqual(DEFAULT_STAGE_TABLE)
-    const upstream = new Map(described.roles.map((r) => [r.id, `${r.stage} ${r.a2}`]))
-    expect(Object.keys(ROLES).map((role) => [role, upstream.get(role)])).toEqual(Object.entries(ROLES).map(([role, row]) => [role, `${row.stage} ${row.a2}`]))
+  it('equals pipeline.py describe: every stage with its section in order, and every role with its stage and A.2 agent', async () => {
+    const described = JSON.parse(await readFile(join(import.meta.dirname, 'fixtures', 'upstream', 'describe.json'), 'utf8')) as Described
+    expect(described.stages).toEqual(DEFAULT_STAGE_TABLE)
+    expect(described.roles.map((r) => [r.id, `${r.stage} ${r.a2}`])).toEqual(Object.entries(ROLES).map(([role, row]) => [role, `${row.stage} ${row.a2}`]))
   })
 
   it('has no request field that starts a run at a stage', () => {

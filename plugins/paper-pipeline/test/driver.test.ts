@@ -259,15 +259,15 @@ describe('paper run driver', () => {
 
   it('adds the roles describe names that the settings lack at run start, with their A.2 agent', async () => {
     const w = await world()
-    w.upstream.described = { ...w.upstream.described, roles: [...w.upstream.described.roles, { id: 'initial-idea-generator', stage: 'seed-ideas', a2: 'gemini-3.6-flash' }, { id: 'figure-maker', stage: 'draft', a2: 'gpt-9' }] }
+    w.upstream.described = { ...w.upstream.described, roles: [...w.upstream.described.roles, { id: 'novelty-rechecker', stage: 'seed-ideas', a2: 'gemini-3.6-flash' }, { id: 'figure-maker', stage: 'draft', a2: 'gpt-9' }] }
     const runtime = await up(w)
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
 
     await startRun(runtime)
 
     const { roles } = paperOf(runtime).settings()
-    expect([roles['initial-idea-generator'], roles['figure-maker'], roles.reviewer]).toEqual(['opencode', 'fake', 'fake'])
-    expect(logged).toHaveBeenCalledWith('paper-pipeline: the upstream describes roles the settings lack; they run on initial-idea-generator=opencode, figure-maker=fake')
+    expect([roles['novelty-rechecker'], roles['figure-maker'], roles.reviewer]).toEqual(['opencode', 'fake', 'fake'])
+    expect(logged).toHaveBeenCalledWith('paper-pipeline: the upstream describes roles the settings lack; they run on novelty-rechecker=opencode, figure-maker=fake')
     logged.mockRestore()
   })
 

@@ -88,7 +88,16 @@ export type PaperPass = z.infer<typeof PaperPass>
 export const PaperOutputs = z.object({ idea: z.string(), results: z.string(), codebase: z.string() })
 export type PaperOutputs = z.infer<typeof PaperOutputs>
 
-export const PaperExport = PaperOutputs.extend({ pass: z.number().int().nonnegative(), paper: z.string() })
+export const PaperAudits = z.object({
+  method: z.object({ verdict: z.enum(['aligned', 'misaligned']), report: z.string(), rectified: z.boolean() }),
+  score: z.object({
+    passed: z.boolean(),
+    scores: z.array(z.object({ id: z.string(), metric: z.string(), setting: z.string(), paper: z.number(), reruns: z.array(z.number().nullable()), match: z.boolean() })),
+  }),
+})
+export type PaperAudits = z.infer<typeof PaperAudits>
+
+export const PaperExport = PaperOutputs.extend({ pass: z.number().int().nonnegative(), paper: z.string(), audits: PaperAudits.optional() })
 export type PaperExport = z.infer<typeof PaperExport>
 
 export const PaperStep = z.object({
@@ -129,6 +138,95 @@ export type PaperRunsResponse = z.infer<typeof PaperRunsResponse>
 
 export const PaperRunResponse = z.object({ run: PaperRun })
 export type PaperRunResponse = z.infer<typeof PaperRunResponse>
+
+export const PaperPartState = z.enum(['pending', 'active', 'done', 'invalid'])
+export type PaperPartState = z.infer<typeof PaperPartState>
+
+export const PaperOutcome = z.enum(['accept', 'refine', 'engineer', 'reject'])
+export type PaperOutcome = z.infer<typeof PaperOutcome>
+
+export const PaperStatusSession = z.looseObject({
+  key: z.string(),
+  role: PaperRoleId,
+  side: PaperRoleSide,
+  a2: z.string(),
+  task: z.string().optional(),
+  artifact: z.string(),
+  state: z.enum(['pending', 'done', 'invalid']),
+  error: z.string().optional(),
+  verdict: z.string().optional(),
+  outcome: PaperOutcome.optional(),
+  score: z.number().optional(),
+  better: z.boolean().optional(),
+  note: z.string().optional(),
+  scores: z.array(z.number()).optional(),
+  count: z.number().int().nonnegative().optional(),
+})
+export type PaperStatusSession = z.infer<typeof PaperStatusSession>
+
+export const PaperStatusRound = z.looseObject({
+  k: z.number().int().nonnegative(),
+  state: PaperPartState,
+  verdict: z.string().optional(),
+  outcome: PaperOutcome.optional(),
+  score: z.number().optional(),
+  artifacts: z.array(z.string()),
+  sessions: z.array(PaperStatusSession),
+})
+export type PaperStatusRound = z.infer<typeof PaperStatusRound>
+
+export const PaperStatusStage = z.looseObject({ stage: PaperStageId, section: PaperGroupId, group: z.string().min(1), state: PaperPartState, rounds: z.array(PaperStatusRound) })
+export type PaperStatusStage = z.infer<typeof PaperStatusStage>
+
+export const PaperStatusPass = z.looseObject({ index: z.number().int().nonnegative(), cause: PaperPassCause, stages: z.array(PaperStatusStage) })
+export type PaperStatusPass = z.infer<typeof PaperStatusPass>
+
+export const PaperStatusNext = z.looseObject({
+  step: z.enum(['run', 'ask_authors', 'invalid', 'done']),
+  sessions: z.array(z.string()).optional(),
+  session: z.string().optional(),
+  kind: z.enum(['artifact', 'inputs', 'budget']).optional(),
+  error: z.string().optional(),
+  files: z.array(z.string()).optional(),
+  pass: z.number().int().nonnegative().optional(),
+  stage: z.string().optional(),
+  round: z.number().int().nonnegative().optional(),
+  tasks: z.array(z.string()).optional(),
+  plan: z.string().optional(),
+  dir: z.string().optional(),
+  reason: z.string().optional(),
+  budget: z.string().optional(),
+})
+export type PaperStatusNext = z.infer<typeof PaperStatusNext>
+
+export const PaperStatusGate = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('new-data'), round: z.number().int().nonnegative(), taskIds: z.array(z.string()) }),
+  z.object({ kind: z.literal('input-changed'), files: z.array(z.string()) }),
+  z.object({ kind: z.literal('budget'), reason: z.string() }),
+])
+export type PaperStatusGate = z.infer<typeof PaperStatusGate>
+
+export const PaperTrajectory = z.looseObject({
+  contract: z.string(),
+  run: z.string(),
+  venue: z.string(),
+  budgets: z.record(z.string(), z.number().int().nonnegative()),
+  budget_log: z.array(z.record(z.string(), z.unknown())),
+  next: PaperStatusNext,
+  gates: z.array(PaperStatusGate),
+  passes: z.array(PaperStatusPass).min(1),
+  best: PaperOutputs.optional(),
+  export: PaperExport.optional(),
+  inputs: z.looseObject({
+    files: z.number().int().nonnegative(),
+    changed: z.array(z.string()),
+    log: z.array(z.object({ utc: z.string(), reason: z.string(), changed: z.array(z.string()) })),
+  }),
+})
+export type PaperTrajectory = z.infer<typeof PaperTrajectory>
+
+export const PaperTrajectoryResponse = z.object({ run: PaperRun, trajectory: PaperTrajectory })
+export type PaperTrajectoryResponse = z.infer<typeof PaperTrajectoryResponse>
 
 export const PaperUploadId = z.string().regex(/^[0-9a-f]{32}$/, 'an upload id')
 export type PaperUploadId = z.infer<typeof PaperUploadId>

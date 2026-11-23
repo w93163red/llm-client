@@ -53,31 +53,61 @@ prompt_of() { curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq -r --arg s "$(fiel
 save_run() { run_of "$1" | jq . >"$MISHU_VERIFY_EVID/run-$2.json"; }
 stop_run() { api POST "/api/paper/runs/$1/stop" | jq -r .run.status; }
 
-canned_keys() {
-  local dir=$MISHU_VERIFY_SCRATCH/canned-$1
-  shift
-  python3 -I -B "$MISHU_VERIFY_UPSTREAM/skills/research-pipeline/scripts/canned_run.py" "$dir" "$@" | grep -v '^{' | sort | tr '\n' ' ' | sed 's/ $//'
+canned() {
+  local out=$MISHU_VERIFY_SCRATCH/canned-$1.txt
+  [ -f "$out" ] || python3 -I -B "$MISHU_VERIFY_UPSTREAM/skills/research-pipeline/scripts/canned_run.py" "$MISHU_VERIFY_SCRATCH/canned-$1" "${@:2}" >"$out"
+  echo "$out"
 }
+canned_keys() { grep -v '^{' "$(canned "$@")" | sort | tr '\n' ' ' | sed 's/ $//'; }
+canon() { jq -cS 'walk(if type == "number" then . + 0 else . end)'; }
+canned_end() { grep '^{' "$(canned "$@")" | tail -1 | jq '{step, reason, budget, export}' | canon; }
 sorted() { tr ' ' '\n' | sort | tr '\n' ' ' | sed 's/ $//'; }
+ended() { local s; s=$(field "$1" '"\(.status) \([.gates[].kind] | join(","))"'); [ "$s" = "finished " ] || [ "$s" = "waiting budget" ]; }
+
+RUN_ID=
+run_scenario() {
+  local name=$1 json=$2
+  shift 2
+  scenario "$json" "$name"
+  RUN_ID=$(new_run "$name")
+  until_true "the $name run to end" 400 ended "$RUN_ID" || return 1
+  save_run "$RUN_ID" "$name"
+  check "$name: Mishu ran exactly the sessions canned_run.py${*:+ $*} runs, each once" "$(keys_of "$RUN_ID" | sorted)" "$(canned_keys "$name" "$@")"
+  check "$name: the run ends as canned_run.py's own driver ends it (reason, budget, export with its audits)" "$(field "$RUN_ID" '.step | {step, reason, budget, export}' | canon)" "$(canned_end "$name" "$@")"
+}
+
+check_trajectory() {
+  local id=$1 name=$2 trajectory
+  trajectory=$(api GET "/api/paper/runs/$id/trajectory")
+  printf '%s\n' "$trajectory" | jq . >"$MISHU_VERIFY_EVID/trajectory-$name.json"
+  check "$name: the trajectory route lists every session Mishu started, from pipeline.py status" \
+    "$(printf '%s\n' "$trajectory" | jq -r '[.trajectory.passes[].stages[].rounds[].sessions[].key] | join(" ")' | sorted)" "$(keys_of "$id" | sorted)"
+  check "$name: the trajectory has the run's passes, next step and export" \
+    "$(printf '%s\n' "$trajectory" | jq '[[.trajectory.passes[].cause], .trajectory.next.step, .trajectory.next.reason, .trajectory.export]' | canon)" \
+    "$(field "$id" '[[.passes[].cause], .step.step, .step.reason, .step.export]' | canon)"
+}
+side_roles() { field "$1" "[.passes[$2].stages[] | select(.stage==\"$3\") | .rounds[].sessions[] | \"\(.role) \(.side)\"] | join(\",\")"; }
 
 FIRST=p0/limitations/r0/limitation-extractor
 
 flow_happy() {
-  scenario '{}' happy
   local id session dir keys
-  id=$(new_run happy)
-  until_true "happy run to finish" 300 has_status "$id" finished
-  save_run "$id" happy
+  run_scenario happy '{}' || return
+  id=$RUN_ID
   keys=$(keys_of "$id")
   echo "$keys" | tr ' ' '\n' >"$MISHU_VERIFY_EVID/keys-happy.txt"
-  check "happy: Mishu ran exactly the sessions canned_run.py runs for the same scenario, each once" "$(echo "$keys" | sorted)" "$(canned_keys happy)"
   check "happy: the run started at 3.1 with the limitation extractor" "$(echo "$keys" | cut -d' ' -f1-3)" "$FIRST p0/limitations/r0/limitation-verifier p0/limitations/r1/limitation-extractor"
-  check "happy: next says done, accepted, and exports pass 0" "$(field "$id" '"\(.step.step) \(.step.reason) \(.step.export.paper)"')" "done accepted pass-0/07-paper/paper/main.pdf"
+  check "happy: next says done, accepted, and exports pass 0 after the I4 and I1 audits passed" \
+    "$(field "$id" '"\(.status) \(.step.step) \(.step.reason) \(.step.export.paper) \(.step.export.audits.method.verdict) \(.step.export.audits.score.passed)"')" "finished done accepted pass-0/07-paper/paper/main.pdf aligned true"
+  check "happy: the last sessions are the method audit (I4), then the score audit (I1)" "$(echo "$keys" | tr ' ' '\n' | tail -3 | tr '\n' ' ')" \
+    "p0/method-audit/r0/method-auditor p0/score-audit/r0/score-extractor p0/score-audit/r0/score-reproducer "
+  check_trajectory "$id" happy
   local view described
   view=$(field "$id" '.passes[0] | "\(.n) \(.cause) \([.stages[] | "\(.group) \(.stage)"] | join(","))"')
   described=$(python3 -B "$MISHU_VERIFY_UPSTREAM/skills/research-pipeline/scripts/pipeline.py" describe | jq -r --argjson seen "$(field "$id" '[.passes[0].stages[].stage]')" '[.stages[] | select(.id as $s | $seen | index($s)) | "\(.section) \(.id)"] | join(",")')
   check "happy: the view lists the stages the run reached in describe's Table 1 order, from 3.1 to 3.6" "$view" "0 start $described"
-  check_match "happy: the run went from 3.1 limitations to 3.6 meta" "$described" "^3\.1 limitations,.*,3\.6 meta(,|$)"
+  check "happy: the run went through every stage describe lists, from 3.1 limitations to 3.6 score-audit" "$described" \
+    "$(python3 -B "$MISHU_VERIFY_UPSTREAM/skills/research-pipeline/scripts/pipeline.py" describe | jq -r '[.stages[] | "\(.section) \(.id)"] | join(",")')"
   check "happy: the side is per session: the extractor is the candidate in round 0 and the refine step in round 1" \
     "$(field "$id" '[.passes[0].stages[0].rounds[] | .sessions[] | select(.role=="limitation-extractor") | .side] | join(",")')" "candidate,refine"
   check "happy: the review round shows the score of its review.json" "$(field "$id" '.passes[0].stages[] | select(.stage=="review") | .rounds[0].score')" 8
@@ -97,6 +127,57 @@ Read \`$MISHU_VERIFY_UPSTREAM/skills/research-pipeline/roles/limitation-extracto
   check "happy: the run list holds the run, finished" "$(curl -fsS "$MISHU_VERIFY_URL/api/paper/runs" | jq -r --arg id "$id" '.runs[] | select(.id==$id) | .status')" finished
   check "happy: a stage field is refused" \
     "$(EXPECT=400 api POST /api/paper/runs '{"target":{"kind":"arxiv","id":"2609.19644"},"stage":"draft"}' | jq -r .error.code)" bad-request
+}
+
+flow_ablation_wins() {
+  local id
+  run_scenario ablation-wins '{"ablation":"refine-wins"}' --ablation refine-wins || return
+  id=$RUN_ID
+  check "ablation-wins: the refinement won, so pass 1 (ablation-refine) ran 3.4 to 3.6 again and is the export" \
+    "$(field "$id" '"\([.passes[] | "\(.n) \(.cause) \(.stages[0].stage)"] | join(",")) \(.step.export.pass) \(.step.export.paper)"')" "0 start limitations,1 ablation-refine ablation 1 pass-1/07-paper/paper/main.pdf"
+  check "ablation-wins: the ablation critic's back edge ran the full-set engineer, the I2 filter and the result comparison, each in its own session" \
+    "$(side_roles "$id" 0 ablation)" "ablation-planner candidate,ablation-coder candidate,ablation-coder candidate,ablation-critic critic,full-set-engineer refine,spec-checker critic,result-comparison critic"
+  check "ablation-wins: the result comparison said better" \
+    "$(api GET "/api/paper/runs/$id/trajectory" | jq -r '.trajectory.passes[0].stages[] | select(.stage=="ablation") | .rounds[0].sessions[] | select(.role=="result-comparison") | .better')" true
+  check "ablation-wins: the back edge ran once: pass 1 started at the ablation planner and its critic did not refine again" \
+    "$(count_key "$id" p1/ablation/r0/ablation-planner) $(count_key "$id" p1/ablation/r0/full-set-engineer)" "1 0"
+  check_trajectory "$id" ablation-wins
+}
+
+flow_meta_loses() {
+  local id
+  run_scenario meta-loses '{"meta":"refine-loses"}' --meta refine-loses || return
+  id=$RUN_ID
+  check "meta-loses: the meta refinement lost, so the run ended with the outputs of pass 0" \
+    "$(field "$id" '"\(.status) \(.step.reason) \([.passes[].cause] | join(",")) \(.step.export.pass) \(.step.export.paper)"')" "finished refinement-lost start 0 pass-0/07-paper/paper/main.pdf"
+  check "meta-loses: the meta-review's back edge ran the full-set engineer, the I2 filter and the result comparison" \
+    "$(side_roles "$id" 0 meta)" "meta-reviewer critic,full-set-engineer refine,spec-checker critic,result-comparison critic"
+  check "meta-loses: the result comparison said not better, and no session of a pass 1 started" \
+    "$(api GET "/api/paper/runs/$id/trajectory" | jq -r '.trajectory.passes[0].stages[] | select(.stage=="meta") | .rounds[0].sessions[] | select(.role=="result-comparison") | .better') $(keys_of "$id" | tr ' ' '\n' | grep -c '^p1/')" "false 0"
+  check "meta-loses: the audits ran on pass 0 after the lost refinement" "$(keys_of "$id" | tr ' ' '\n' | tail -1)" p0/score-audit/r0/score-reproducer
+  check_trajectory "$id" meta-loses
+}
+
+flow_scenarios() {
+  run_scenario ideas-stuck '{"ideas":"stuck"}' --ideas stuck
+  check "ideas-stuck: the subset engineer ran both rounds on s0" "$(keys_of "$RUN_ID" | tr ' ' '\n' | grep -c '^p0/subset/r[0-9]*/subset-engineer/s0$')" 2
+  run_scenario ideas-none '{"ideas":"none"}' --ideas none
+  check "ideas-none: no Good idea after K rounds opens the budget gate for evolution_rounds" "$(field "$RUN_ID" '"\(.status) \(.gates[0].reason) \(.gates[0].budget)"')" "waiting no-good-idea evolution_rounds"
+  run_scenario spec-flag-s0 '{"spec":"flag-s0"}' --spec flag-s0
+  check "spec-flag-s0: the I2 filter flagged s0, so s0 is no candidate and the selector chose s1" \
+    "$(jq -r '[.[].id] | index("s0")' "$(field "$RUN_ID" .dir)/05-select/candidates.json") $(jq -r .idea "$(field "$RUN_ID" .dir)/05-select/selection.json")" "null s1"
+  run_scenario spec-flag-refine '{"spec":"flag-refine"}' --spec flag-refine
+  run_scenario ablation-loses '{"ablation":"refine-loses"}' --ablation refine-loses
+  run_scenario ablation-always '{"ablation":"refine-always"}' --ablation refine-always
+  check "ablation-always: the ablation critic refined in both passes, but the back edge ran once" \
+    "$(field "$RUN_ID" '[.passes[].cause] | join(",")') $(keys_of "$RUN_ID" | tr ' ' '\n' | grep -c '/ablation/r0/full-set-engineer$')" "start,ablation-refine 1"
+  run_scenario meta-wins '{"meta":"refine-wins"}' --meta refine-wins
+  check "meta-wins: the meta refinement won, so pass 1 (meta-refine) is the export" "$(field "$RUN_ID" '"\([.passes[].cause] | join(",")) \(.step.export.pass)"')" "start,meta-refine 1"
+  run_scenario method-misaligned '{"method":"misaligned"}' --method misaligned
+  check "method-misaligned: the method writer fixed a copy, and that copy is the export" "$(field "$RUN_ID" '"\(.step.export.audits.method.rectified) \(.step.export.paper)"')" "true pass-0/09-audit/method/paper/main.pdf"
+  run_scenario scores-mismatch '{"scores":"mismatch"}' --scores mismatch
+  check "scores-mismatch: a score that does not reproduce fails I1 and the run still exports" "$(field "$RUN_ID" '"\(.status) \(.step.export.audits.score.passed) \(.step.export.audits.score.scores[0].match)"')" "finished false false"
+  run_scenario scores-none '{"scores":"none"}' --scores none
 }
 
 flow_new_data() {
@@ -215,7 +296,7 @@ flow_restart() {
   stop_run "$id" >/dev/null
 }
 
-FLOWS=(happy new_data stalled budget invalid inputs reapply restart)
+FLOWS=(happy ablation_wins meta_loses scenarios new_data stalled budget invalid inputs reapply restart)
 selected=("$@")
 [ "${#selected[@]}" = 0 ] || [ "${selected[0]}" = all ] && selected=("${FLOWS[@]}")
 for flow in "${selected[@]}"; do "flow_${flow//-/_}"; done

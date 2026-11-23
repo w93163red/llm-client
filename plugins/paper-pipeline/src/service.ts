@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type { SessionService } from '@mishu/acp-runtime'
 import type { CommsState } from '@mishu/agent-comms'
 import { SessionId } from '@mishu/protocol'
-import type { ApiErrorCode, CreatePaperRunRequest, PaperGateAnswer, PaperRun, PaperSettings, PaperSettingsPatch, PaperTarget, PaperUploadResponse } from '@mishu/protocol'
+import type { ApiErrorCode, CreatePaperRunRequest, PaperGateAnswer, PaperRun, PaperSettings, PaperSettingsPatch, PaperTarget, PaperTrajectoryResponse, PaperUploadResponse } from '@mishu/protocol'
 import { Driver, keyOf } from './driver.ts'
 import { defaultSettings, RunRegistry, SettingsStore } from './runs.ts'
 import { agentOfA2, DEFAULT_STAGE_TABLE } from './stages.ts'
@@ -108,6 +108,16 @@ export class PaperRuns {
     const record = this.#registry.get(id)
     if (!record) throw new PaperError('not-found', `no paper run ${id}`)
     return runView(record, this.driver.state(id), this.#options.sessions, this.#stageTable(record.upstream))
+  }
+
+  async trajectory(id: string): Promise<PaperTrajectoryResponse> {
+    const run = this.get(id)
+    try {
+      return { run, trajectory: await this.#options.upstream.status(run.upstream, run.dir) }
+    } catch (error) {
+      if (error instanceof UpstreamError) throw new PaperError('conflict', error.message)
+      throw error
+    }
   }
 
   settings(): PaperSettings {

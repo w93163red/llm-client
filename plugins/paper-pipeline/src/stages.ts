@@ -1,33 +1,28 @@
 import type { AgentId, PaperGroupId, PaperRoleId, PaperStageId } from '@mishu/protocol'
 
-export interface StageRow {
-  readonly group: PaperGroupId
-  readonly critic?: PaperRoleId
-  readonly refine?: PaperRoleId
-}
-
-export const STAGES: Readonly<Partial<Record<PaperStageId, StageRow>>> = {
-  limitations: { group: '3.1', critic: 'limitation-verifier', refine: 'limitation-extractor' },
-  'seed-ideas': { group: '3.1', critic: 'novelty-checker', refine: 'idea-generator' },
-  baseline: { group: '3.2' },
-  subset: { group: '3.2', critic: 'subset-critic', refine: 'subset-engineer' },
-  'full-set': { group: '3.2', critic: 'full-set-critic', refine: 'full-set-engineer' },
-  evolution: { group: '3.3', refine: 'idea-evolver' },
-  select: { group: '3.3', critic: 'selector' },
-  ablation: { group: '3.4', critic: 'ablation-critic', refine: 'full-set-engineer' },
-  draft: { group: '3.5' },
-  review: { group: '3.5', critic: 'reviewer', refine: 'rebuttal-planner' },
-  meta: { group: '3.6', critic: 'meta-reviewer', refine: 'full-set-engineer' },
-}
-
-export const STAGE_ORDER: readonly PaperStageId[] = Object.keys(STAGES)
-
 export interface StageSection {
   readonly id: PaperStageId
   readonly section: PaperGroupId
 }
 
-export const DEFAULT_STAGE_TABLE: readonly StageSection[] = Object.entries(STAGES).flatMap(([id, row]) => (row === undefined ? [] : [{ id, section: row.group }]))
+export const DEFAULT_STAGE_TABLE: readonly StageSection[] = [
+  { id: 'limitations', section: '3.1' },
+  { id: 'seed-ideas', section: '3.1' },
+  { id: 'baseline', section: '3.2' },
+  { id: 'subset', section: '3.2' },
+  { id: 'full-set', section: '3.2' },
+  { id: 'spec-filter', section: '3.2' },
+  { id: 'evolution', section: '3.3' },
+  { id: 'select', section: '3.3' },
+  { id: 'ablation', section: '3.4' },
+  { id: 'draft', section: '3.5' },
+  { id: 'review', section: '3.5' },
+  { id: 'meta', section: '3.6' },
+  { id: 'method-audit', section: '3.6' },
+  { id: 'score-audit', section: '3.6' },
+]
+
+export const STAGE_ORDER: readonly PaperStageId[] = DEFAULT_STAGE_TABLE.map((stage) => stage.id)
 
 type A2 = 'claude-code' | 'gemini-3.6-flash'
 
@@ -39,6 +34,7 @@ export interface RoleRow {
 export const ROLES: Readonly<Record<PaperRoleId, RoleRow>> = {
   'limitation-extractor': { stage: 'limitations', a2: 'gemini-3.6-flash' },
   'limitation-verifier': { stage: 'limitations', a2: 'gemini-3.6-flash' },
+  'initial-idea-generator': { stage: 'seed-ideas', a2: 'gemini-3.6-flash' },
   'idea-generator': { stage: 'seed-ideas', a2: 'gemini-3.6-flash' },
   'novelty-checker': { stage: 'seed-ideas', a2: 'gemini-3.6-flash' },
   'baseline-coder': { stage: 'baseline', a2: 'claude-code' },
@@ -48,6 +44,7 @@ export const ROLES: Readonly<Record<PaperRoleId, RoleRow>> = {
   'full-set-coder': { stage: 'full-set', a2: 'claude-code' },
   'full-set-critic': { stage: 'full-set', a2: 'gemini-3.6-flash' },
   'full-set-engineer': { stage: 'full-set', a2: 'claude-code' },
+  'spec-checker': { stage: 'spec-filter', a2: 'claude-code' },
   'idea-evolver': { stage: 'evolution', a2: 'gemini-3.6-flash' },
   selector: { stage: 'select', a2: 'gemini-3.6-flash' },
   'ablation-planner': { stage: 'ablation', a2: 'gemini-3.6-flash' },
@@ -60,6 +57,10 @@ export const ROLES: Readonly<Record<PaperRoleId, RoleRow>> = {
   'rebuttal-coder': { stage: 'review', a2: 'claude-code' },
   enhancer: { stage: 'review', a2: 'claude-code' },
   'meta-reviewer': { stage: 'meta', a2: 'gemini-3.6-flash' },
+  'method-auditor': { stage: 'method-audit', a2: 'claude-code' },
+  'method-writer': { stage: 'method-audit', a2: 'gemini-3.6-flash' },
+  'score-extractor': { stage: 'score-audit', a2: 'gemini-3.6-flash' },
+  'score-reproducer': { stage: 'score-audit', a2: 'claude-code' },
 }
 
 const AGENT_OF_A2: Readonly<Record<A2, AgentId>> = { 'claude-code': 'claude', 'gemini-3.6-flash': 'opencode' }
