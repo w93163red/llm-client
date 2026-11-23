@@ -36,10 +36,62 @@ export function activeSessions(sessions: readonly SessionView[]): SessionView[] 
   return ranked.map((entry) => entry.session)
 }
 
-export function activeSubtitle(session: SessionView, all: readonly SessionView[]): string {
+export interface ActiveEntry {
+  readonly root: SessionView
+  readonly lead: SessionView
+  readonly group: ActiveGroup
+  readonly shown: readonly SessionView[]
+  readonly folded: readonly SessionView[]
+  readonly descendants: number
+}
+
+function rootOf(session: SessionView, byId: ReadonlyMap<string, SessionView>): SessionView {
+  const seen = new Set<string>([session.id])
+  let current = session
+  for (;;) {
+    const parent = current.parent === undefined ? undefined : byId.get(current.parent)
+    if (parent === undefined || seen.has(parent.id)) return current
+    seen.add(parent.id)
+    current = parent
+  }
+}
+
+export function activeEntries(sessions: readonly SessionView[]): ActiveEntry[] {
+  const byId = new Map<string, SessionView>(sessions.map((session) => [session.id, session]))
+  const descendants = new Map<string, number>()
+  const rootIds = new Map<string, string>()
+  for (const session of sessions) {
+    const root = rootOf(session, byId)
+    rootIds.set(session.id, root.id)
+    if (root.id !== session.id) descendants.set(root.id, (descendants.get(root.id) ?? 0) + 1)
+  }
+  const byRoot = new Map<string, SessionView[]>()
+  for (const session of activeSessions(sessions)) {
+    const rootId = rootIds.get(session.id) ?? session.id
+    byRoot.set(rootId, [...(byRoot.get(rootId) ?? []), session])
+  }
+  return [...byRoot.entries()].map(([rootId, members]) => {
+    const root = byId.get(rootId) ?? members[0]
+    const lead = members[0]
+    if (root === undefined || lead === undefined) throw new Error(`active entry ${rootId} has no session`)
+    const kids = members.filter((member) => member.id !== rootId)
+    return {
+      root,
+      lead,
+      group: activeGroup(lead) ?? 'unseen',
+      shown: kids.filter((kid) => activeGroup(kid) !== 'unseen'),
+      folded: kids.filter((kid) => activeGroup(kid) === 'unseen'),
+      descendants: descendants.get(rootId) ?? 0,
+    }
+  })
+}
+
+export function activeSubtitle(session: SessionView, all: readonly SessionView[], descendants = 0): string {
   const agent = AGENT_NAMES[session.agent]
   const parent = session.parent === undefined ? undefined : all.find((candidate) => candidate.id === session.parent)
-  return parent === undefined ? `${agent}, ${basename(session.cwd)}` : `${agent}, from ${parent.title}`
+  if (parent !== undefined) return `${agent}, from ${parent.title}`
+  const folder = basename(session.cwd)
+  return descendants === 0 ? `${agent}, ${folder}` : `${agent}, ${String(descendants)} ${descendants === 1 ? 'session' : 'sessions'}, ${folder}`
 }
 
 export function defaultSession(sessions: readonly SessionView[]): SessionView | null {

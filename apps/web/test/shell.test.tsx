@@ -6,7 +6,7 @@ import { memoryStorage, NOW, railProps, summary } from './fixtures.ts'
 import { applyTheme, initialTheme, nextTheme, readStoredTheme } from '../src/state/theme.ts'
 
 describe('ActiveList', () => {
-  it('renders needs-you first, then running, then unseen, with the second line and status text', () => {
+  it('renders needs-you first, then running, and folds finished child sessions under their parent', () => {
     const sessions = [
       summary('fin', 'Find other real-timer tests', 'idle', { agent: 'opencode', parent: 'main', unseen: true }),
       summary('main', 'Fix flaky retry test', 'running', { runningAgo: 192 }),
@@ -17,12 +17,30 @@ describe('ActiveList', () => {
     const rows = screen.getAllByTestId('active-row')
     expect(rows.map((row) => row.textContent)).toEqual([
       'Add request tracing hooksneeds youClaude Code, relay-sdk',
-      'Fix flaky retry test3mClaude Code, relay-sdk',
+      'Fix flaky retry test3mClaude Code, 2 sessions, relay-sdk',
+    ])
+    expect(rows.map((row) => row.querySelector('svg[role="img"]')?.getAttribute('data-agent'))).toEqual(['claude', 'claude'])
+    expect(screen.getByTestId('active-folded').textContent).toBe('2 finished, not opened yet')
+    expect(screen.getByRole('region', { name: 'Active' }).textContent).toContain('Active2')
+
+    fireEvent.click(screen.getByTestId('active-folded'))
+    expect(screen.getAllByTestId('active-row').map((row) => row.textContent)).toEqual([
+      'Add request tracing hooksneeds youClaude Code, relay-sdk',
+      'Fix flaky retry test3mClaude Code, 2 sessions, relay-sdk',
       'Reproduce in the CI imagefailedCodex, from Fix flaky retry test',
       'Find other real-timer testsdoneOpenCode, from Fix flaky retry test',
     ])
-    expect(rows.map((row) => row.querySelector('svg[role="img"]')?.getAttribute('data-agent'))).toEqual(['claude', 'claude', 'codex', 'opencode'])
-    expect(screen.getByRole('region', { name: 'Active' }).textContent).toContain('Active4')
+    expect(screen.getByTestId('active-folded').textContent).toBe('Hide finished sessions')
+  })
+
+  it('keeps one row for a run with forty role sessions and shows only the working one under it', () => {
+    const kids = Array.from({ length: 40 }, (_, n) => summary(`k${String(n)}`, `Role ${String(n)}`, n === 7 ? 'running' : 'idle', { parent: 'run', unseen: n !== 7, runningAgo: 20 }))
+    render(<ActiveList sessions={[summary('run', 'Paper run: target.pdf', 'running', { runningAgo: 900 }), ...kids]} selectedId={null} now={NOW} onSelect={() => undefined} />)
+    expect(screen.getAllByTestId('active-row').map((row) => row.textContent)).toEqual([
+      'Paper run: target.pdf15mClaude Code, 40 sessions, relay-sdk',
+      'Role 720sClaude Code, from Paper run: target.pdf',
+    ])
+    expect(screen.getByTestId('active-folded').textContent).toBe('39 finished, not opened yet')
   })
 
   it('selects a session when its row is clicked', () => {
