@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { z } from 'zod'
 import { AgentsResponse, PaperRunResponse, PaperRunsResponse, PaperSettingsResponse, PaperTrajectoryResponse } from '@mishu/protocol'
 import type { PaperGateAnswer, PaperRun, PaperSettings, PaperSettingsPatch, PaperTarget, PaperTrajectoryResponse as Trajectory } from '@mishu/protocol'
 import { useHost } from '@mishu/plugin-client'
@@ -47,6 +48,13 @@ export interface Polled<T> {
   readonly data: T | undefined
   readonly error: string | undefined
   readonly reload: () => void
+}
+
+const PlanTasks = z.array(z.object({ id: z.string(), goal: z.string() }))
+
+export async function fetchTaskGoals(api: ClientApi, id: string, planPath: string): Promise<Readonly<Record<string, string>>> {
+  const tasks = PlanTasks.safeParse(await api.get(fileHref(id, planPath)))
+  return tasks.success ? Object.fromEntries(tasks.data.map((task) => [task.id, task.goal.trim()])) : {}
 }
 
 export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))

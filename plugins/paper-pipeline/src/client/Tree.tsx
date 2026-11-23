@@ -22,9 +22,9 @@ function Working() {
   return <LoaderCircle className={styles['spin']} aria-hidden />
 }
 
-function ChipView({ chip, session }: { readonly chip: Chip; readonly session: boolean }) {
+function ChipView({ chip }: { readonly chip: Chip }) {
   const { ui, sessionHref } = useHost()
-  const text = session ? `${chip.agent === undefined ? 'Role' : agentName(chip.agent)} session` : chip.agent === undefined ? chip.label : `${chip.label}, ${agentName(chip.agent)}`
+  const text = chip.agent === undefined ? chip.label : `${chip.label}, ${agentName(chip.agent)}`
   const body = (
     <>
       {chip.agent !== undefined && <ui.AgentTile agent={chip.agent} size="sm" />}
@@ -39,14 +39,13 @@ function ChipView({ chip, session }: { readonly chip: Chip; readonly session: bo
 
 function Chips({ row }: { readonly row: Row }) {
   if (row.made.length === 0 && row.judged.length === 0) return null
-  const session = row.kind === 'session'
   return (
     <span className={styles['ses']}>
-      {row.made.map((chip) => <ChipView key={chip.id} chip={chip} session={session} />)}
+      {row.made.map((chip) => <ChipView key={chip.id} chip={chip} />)}
       {row.judged.length > 0 && (
         <span className={styles['judged']}>
           {row.made.length > 0 && <span className={styles['judgedBy']}>judged by</span>}
-          {row.judged.map((chip) => <ChipView key={chip.id} chip={chip} session={session} />)}
+          {row.judged.map((chip) => <ChipView key={chip.id} chip={chip} />)}
         </span>
       )}
     </span>
@@ -70,6 +69,8 @@ function Body({ row, props }: { readonly row: Row; readonly props: TreeProps }) 
   )
 }
 
+const namedByChip = (row: Row): boolean => row.kind === 'session' && row.made.length > 0 && row.state !== 'next'
+
 function hasBody(row: Row): boolean {
   const { detail } = row
   return row.gates.length > 0 || detail?.note !== undefined || detail?.error !== undefined || detail?.budget !== undefined || detail?.file !== undefined
@@ -92,7 +93,7 @@ function RowView({ row, props }: { readonly row: Row; readonly props: TreeProps 
         <span className={styles['dot']} aria-hidden />
         <span className={styles['nm']}>
           {row.number !== undefined && <span className={styles['no']}>{row.number}</span>}
-          {row.title}
+          {namedByChip(row) ? null : row.title}
           <Chips row={row} />
         </span>
         <span className={styles['res']}>{word}</span>
