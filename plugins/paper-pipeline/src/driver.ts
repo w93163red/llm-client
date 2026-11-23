@@ -19,9 +19,8 @@ export interface StepKey {
   readonly task?: string
 }
 
-// A role session carries its step key on the first line of its task, so a restart finds it again (Argo's pod-per-node-id check).
-// The key is next's session key; a rerun for an invalid artifact adds `~<hash of the error>`. The side is per session,
-// not per role: the Limitation Extractor is the candidate in round 0 and the refine step after it.
+// The first line of a role session's task carries its step key, so a restart finds the session again.
+// The side is per session, not per role: the Limitation Extractor is the candidate in round 0 and the refine step after it.
 export const keyLine = (key: string, side: PaperRoleSide): string => `Paper run step ${key} (${side})`
 
 export function headOf(session: Pick<SessionView, 'delegation'>): { readonly key: string; readonly side: PaperRoleSide } | undefined {
@@ -44,7 +43,6 @@ const stepOfKey = (key: string): string => key.split('~', 1)[0] ?? key
 
 const retryKey = (key: string, error: string): string => `${key}~${createHash('sha256').update(error).digest('hex').slice(0, 8)}`
 
-// How the first turn after the task ended, or undefined while it runs.
 export function taskOutcome(events: readonly TranscriptEvent[]): TurnOutcome | undefined {
   const task = events.find((e) => e.kind === 'user')
   if (task === undefined) return undefined
@@ -105,7 +103,7 @@ export class Driver {
     this.#ready = previous?.settled() ?? Promise.resolve()
   }
 
-  // Reconciles every run, as at a server start or an enable. Waits for the previous instance's work first.
+  // Reconciles every run, as at a server start or an enable.
   start(): Promise<void> {
     this.#stopRemoved = this.#deps.sessions.onSessionRemoved((id) => {
       const watched = this.#watched.get(id)
@@ -230,7 +228,6 @@ export class Driver {
     return { next, gates, finished: false }
   }
 
-  // Watches the session that runs this step, or starts one; never two that work at once, and at most the allowed attempts.
   async #ensure(record: RunRecord, work: Work, endedBefore: ReadonlySet<string>): Promise<PaperGate | undefined> {
     const { sessions, comms } = this.#deps
     const children = this.keyedChildren(record).filter((child) => keyOf(child) === work.key)
@@ -239,7 +236,7 @@ export class Driver {
       this.#watch(record.id, working.id)
       return undefined
     }
-    // A session of this step (or of its rerun) ended after `next` read the files, so this answer may predate its artifact: ask `next` again.
+    // A session of this step ended after `next` read the files, so this answer may predate its artifact: ask `next` again.
     const step = stepOfKey(work.key)
     if (this.keyedChildren(record).some((child) => stepOfKey(keyOf(child) ?? '') === step && !endedBefore.has(child.id) && hasEnded(child, sessions.events(child.id)))) {
       void this.kick(record.id)
@@ -256,7 +253,6 @@ export class Driver {
     return undefined
   }
 
-  // A role neither the settings nor `describe` named runs on the run agent; it is logged once per driver.
   #agentOf(role: PaperRoleId): AgentId {
     const { roles, runAgent } = this.#deps.settings()
     const agent = roles[role]

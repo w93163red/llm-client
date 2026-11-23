@@ -248,8 +248,6 @@ Fairness ==
 
 Spec == Init /\ [][Next]_vars /\ Fairness
 
-\* Promises
-
 OneWorkingPerKey == \A k \in AllKeys : Cardinality(Working(k)) <= 1
 
 AttemptsBounded == \A k \in AllKeys : Cardinality(Children(k)) <= 2 + retries[k]

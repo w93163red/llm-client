@@ -47,6 +47,10 @@ const RUN_CHAT_INTRO = [
   'Answer the user\'s questions about the run from the files in this folder. Start no sessions and run no pipeline steps yourself.',
 ].join('\n')
 
+const logProblem = (message: string): void => {
+  console.error(message)
+}
+
 export class PaperRuns {
   readonly driver: Driver
   readonly #options: PaperRunsOptions
@@ -68,9 +72,7 @@ export class PaperRuns {
         registry,
         settings: () => this.#settings.get(),
         onChange: () => options.onGates?.(this.driver.openGates()),
-        onProblem: (message) => {
-          console.error(message)
-        },
+        onProblem: logProblem,
       },
       options.previous,
     )
@@ -87,7 +89,7 @@ export class PaperRuns {
     await Promise.all(
       [...new Set(this.#registry.list().map((run) => run.upstream))].map((upstream) =>
         this.#describe(upstream).catch((error: unknown) => {
-          console.error(`paper-pipeline: describe failed for ${upstream}: ${error instanceof Error ? error.message : String(error)}`)
+          logProblem(`paper-pipeline: describe failed for ${upstream}: ${error instanceof Error ? error.message : String(error)}`)
         }),
       ),
     )
@@ -124,7 +126,7 @@ export class PaperRuns {
     return { upload, bytes: bytes.length }
   }
 
-  // A run always starts at 3.1 from its target paper; the request has no field that names a stage.
+  // A run always starts at 3.1; the request names no stage.
   async create(request: CreatePaperRunRequest): Promise<PaperRun> {
     const target = await this.#targetFile(request.target)
     const settings = this.#settings.get()
@@ -153,7 +155,7 @@ export class PaperRuns {
       .prompt(session.id, RUN_CHAT_INTRO)
       .then((turn) => turn.done)
       .catch((error: unknown) => {
-        console.error(`paper run ${id}: the run chat did not take its first prompt: ${error instanceof Error ? error.message : String(error)}`)
+        logProblem(`paper run ${id}: the run chat did not take its first prompt: ${error instanceof Error ? error.message : String(error)}`)
       })
     await this.driver.kick(id)
     return this.get(id)
@@ -210,12 +212,11 @@ export class PaperRuns {
     return this.get(id)
   }
 
-  // The role list comes from the upstream at run start: a role the settings lack gets its A.2 agent, else the run agent.
   async #addDescribedRoles(settings: PaperSettings): Promise<void> {
     const { roles } = await this.#describe(settings.upstream)
     const added = Object.fromEntries(roles.filter((role) => settings.roles[role.id] === undefined).map((role) => [role.id, agentOfA2(role.a2) ?? settings.runAgent]))
     if (Object.keys(added).length === 0) return
-    console.error(`paper-pipeline: the upstream describes roles the settings lack; they run on ${Object.entries(added).map(([role, agent]) => `${role}=${agent}`).join(', ')}`)
+    logProblem(`paper-pipeline: the upstream describes roles the settings lack; they run on ${Object.entries(added).map(([role, agent]) => `${role}=${agent}`).join(', ')}`)
     await this.#settings.update({ roles: added })
   }
 

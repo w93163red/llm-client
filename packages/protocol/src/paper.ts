@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { AgentId } from './agents.ts'
 import { AbsolutePath, IsoTime, SessionId } from './session.ts'
 
-// Stages and their sections come from the upstream's `pipeline.py describe`, like the roles.
+// Stages and their sections come from the upstream's `pipeline.py describe`.
 export const PaperGroupId = z.string().regex(/^\d+(\.\d+)*$/, 'a section such as 3.2')
 export type PaperGroupId = z.infer<typeof PaperGroupId>
 
@@ -93,7 +93,6 @@ export type PaperOutputs = z.infer<typeof PaperOutputs>
 export const PaperExport = PaperOutputs.extend({ pass: z.number().int().nonnegative(), paper: z.string() })
 export type PaperExport = z.infer<typeof PaperExport>
 
-// The last `next` step: the session keys of a run step, or the fields of ask_authors, invalid and done.
 export const PaperStep = z.object({
   step: z.enum(['run', 'ask_authors', 'invalid', 'done']),
   sessions: z.array(z.string()).optional(),

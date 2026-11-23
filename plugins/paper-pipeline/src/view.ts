@@ -30,7 +30,6 @@ function stepOf(next: NextStep): PaperStep {
   }
 }
 
-// The reviewer's score for a round, from the review.json the upstream's manuscript stage keeps per pass.
 function reviewScore(dir: string, pass: number, round: number): number | undefined {
   try {
     const review: unknown = JSON.parse(readFileSync(join(dir, `pass-${String(pass)}`, '07-paper', 'rounds', String(round), 'review.json'), 'utf8'))
@@ -48,7 +47,6 @@ interface Placed {
   readonly entry: PaperRoleSession
 }
 
-// The run view: the run session's keyed children placed by pass, stage and round, in Table 1 order.
 // `stages` is the upstream's Table 1 in order; a stage it does not list follows, in the order the run reached it.
 export function runView(record: RunRecord, state: RunState, sessions: SessionService, stages: readonly StageSection[]): PaperRun {
   const children = sessions

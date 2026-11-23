@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { readdir, readFile, writeFile } from 'node:fs/promises'
+import { cp, readFile, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import fc from 'fast-check'
 import { afterEach, expect, it } from 'vitest'
@@ -174,7 +174,7 @@ interface Asks {
   inFlight: number
 }
 
-// askAgent takes as long as starting a real agent does. Counts the calls that have not returned.
+// askAgent takes as long as starting a real agent does.
 function slowAsk(runtime: Runtime, ms: number): Asks {
   const asks: Asks = { inFlight: 0 }
   if (ms === 0) return asks
@@ -192,17 +192,16 @@ function slowAsk(runtime: Runtime, ms: number): Asks {
 }
 
 // A SIGKILL leaves no turn end in the transcript of a session it cut. A plain shutDown lets the runtime write one.
-async function dropTurnEnds(world: World): Promise<void> {
-  const dir = join(world.dir, 'data', 'sessions')
-  for (const name of (await readdir(dir)).filter((entry) => entry.endsWith('.events.jsonl'))) {
-    const path = join(dir, name)
-    const lines = (await readFile(path, 'utf8')).split('\n').filter((line) => line !== '')
-    const cutByShutdown = /"stopReason":"failed"/.test(lines.at(-1) ?? '') && /closed its connection/.test(lines.at(-2) ?? '')
-    if (cutByShutdown) await writeFile(path, `${lines.slice(0, -2).join('\n')}\n`)
-  }
+// A SIGKILL leaves the disk as it was, so every write of the graceful shutdown (the failed turn ends among them) is rolled back.
+async function killAndShutDown(runtime: Runtime, world: World): Promise<void> {
+  const data = join(world.dir, 'data')
+  const atKill = join(world.dir, 'data-at-kill')
+  await cp(data, atKill, { recursive: true })
+  await shutDown(runtime)
+  await rm(data, { recursive: true, force: true })
+  await rename(atKill, data)
 }
 
-// The run is finished, or waits on a gate, within SETTLE_MS of the last thing that happened to it.
 async function untilFinishedOrGated(runtime: Runtime, run: PaperRun): Promise<PaperRun> {
   const deadline = Date.now() + SETTLE_MS
   for (;;) {
@@ -234,8 +233,7 @@ async function play(c: Case, world: World & { readonly upstream: BackEdgeUpstrea
         await runtime.host.enable('paper-pipeline')
       }
       if (command.op === 'restart') {
-        await shutDown(runtime)
-        if (command.kill) await dropTurnEnds(world)
+        await (command.kill ? killAndShutDown(runtime, world) : shutDown(runtime))
         runtime = await boot(world)
         asks = slowAsk(runtime, c.askMs)
       }

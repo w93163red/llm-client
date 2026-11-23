@@ -31,10 +31,11 @@ export async function removeWorld(world: World): Promise<void> {
 
 export const allFake = Object.fromEntries(Object.keys(ROLES).map((role) => [role, 'fake'])) as Record<PaperRoleId, 'fake'>
 
-export async function boot(world: World) {
+export async function boot(world: World, options: { readonly applyTimeoutMs?: number } = {}) {
   const dataDir = join(world.dir, 'data')
   const env = { ...process.env, MISHU_DEV_FAKE_AGENT: '1', MISHU_FAKE_PROMPT_HOOK: ROLE_HOOK, MISHU_PAPER_HARNESS: world.scenario, MISHU_PAPER_HARNESS_STATE: join(world.dir, 'harness-state') }
   const host = new PluginHost({
+    ...options,
     builtins: {
       'acp-runtime': acpRuntime({ dataDir, env }),
       'agent-comms': agentComms({ dataDir }),

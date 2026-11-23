@@ -6,7 +6,7 @@ export interface StageRow {
   readonly refine?: PaperRoleId
 }
 
-// The paper's Table 1, in the order a run takes it. A run always starts at 'limitations'.
+// The paper's Table 1; the key order is the order a run takes the stages.
 export const STAGES: Readonly<Partial<Record<PaperStageId, StageRow>>> = {
   limitations: { group: '3.1', critic: 'limitation-verifier', refine: 'limitation-extractor' },
   'seed-ideas': { group: '3.1', critic: 'novelty-checker', refine: 'idea-generator' },
@@ -38,8 +38,7 @@ export interface RoleRow {
   readonly a2: A2
 }
 
-// Appendix A.2: Claude Code for every coding role and the draft enhancer, Gemini 3.6 Flash for the rest.
-// It matches `pipeline.py describe`.
+// Appendix A.2 of the paper.
 export const ROLES: Readonly<Record<PaperRoleId, RoleRow>> = {
   'limitation-extractor': { stage: 'limitations', a2: 'gemini-3.6-flash' },
   'limitation-verifier': { stage: 'limitations', a2: 'gemini-3.6-flash' },

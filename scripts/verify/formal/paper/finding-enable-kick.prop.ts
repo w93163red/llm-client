@@ -1,38 +1,12 @@
 import { join } from 'node:path'
-import { acpRuntime, SessionsService } from '@mishu/acp-runtime'
-import { agentComms, AgentCommsService } from '@mishu/agent-comms'
-import { PluginHost } from '@mishu/plugin-host'
 import { afterEach, expect, it } from 'vitest'
-import { paperPipeline, PaperRunsKey } from '../../../../plugins/paper-pipeline/src/index.ts'
-import { FakeUpstream } from '../../../../plugins/paper-pipeline/test/fake-upstream.ts'
-import { newWorld, paperOf, release, removeWorld, ROLE_HOOK, shutDown, startRun, waitFor } from '../../../../plugins/paper-pipeline/test/helpers.ts'
+import { boot, newWorld, paperOf, release, removeWorld, shutDown, startRun, waitFor } from '../../../../plugins/paper-pipeline/test/helpers.ts'
 import type { Runtime, World } from '../../../../plugins/paper-pipeline/test/helpers.ts'
 
 const DRAFTER = 'p0/draft/r0/drafter'
 const REVIEWER = 'p0/review/r0/reviewer'
 const ASK_MS = 700
 const APPLY_TIMEOUT_MS = 100
-
-// The helper `boot` with the host's teardown bound cut from 5 s to 100 ms, so that a slow askAgent outlasts it in a test.
-async function bootWithShortTeardown(world: World): Promise<Runtime> {
-  const dataDir = join(world.dir, 'data')
-  const env = { ...process.env, MISHU_DEV_FAKE_AGENT: '1', MISHU_FAKE_PROMPT_HOOK: ROLE_HOOK, MISHU_PAPER_HARNESS: world.scenario, MISHU_PAPER_HARNESS_STATE: join(world.dir, 'harness-state') }
-  const host = new PluginHost({
-    applyTimeoutMs: APPLY_TIMEOUT_MS,
-    builtins: {
-      'acp-runtime': acpRuntime({ dataDir, env }),
-      'agent-comms': agentComms({ dataDir }),
-      'paper-pipeline': paperPipeline({ dataDir, env, upstream: world.upstream }),
-    },
-  })
-  await host.boot()
-  const sessions = host.service(SessionsService)
-  const comms = host.service(AgentCommsService)
-  const paper = host.service(PaperRunsKey)
-  if (!sessions || !comms || !paper) throw new Error(`plugins did not start: ${JSON.stringify(host.statuses())}`)
-  await paper.updateSettings({ runAgent: 'fake', roles: Object.fromEntries(Object.keys(paper.settings().roles).map((role) => [role, 'fake'])) })
-  return { host, sessions, comms, paper, dataDir }
-}
 
 const worlds: World[] = []
 const running: Runtime[] = []
@@ -43,10 +17,9 @@ afterEach(async () => {
 })
 
 async function reviewerSessionsWorking(userKicks: boolean): Promise<number> {
-  const created = await newWorld((dir) => ({ hold: { [DRAFTER]: join(dir, 'go'), [REVIEWER]: join(dir, 'never') } }))
-  const world = { ...created, upstream: new FakeUpstream() }
+  const world = await newWorld((dir) => ({ hold: { [DRAFTER]: join(dir, 'go'), [REVIEWER]: join(dir, 'never') } }))
   worlds.push(world)
-  const runtime = await bootWithShortTeardown(world)
+  const runtime = await boot(world, { applyTimeoutMs: APPLY_TIMEOUT_MS })
   running.push(runtime)
   const run = await startRun(runtime)
   await waitFor(() => runtime.sessions.list().length, (n) => n >= 2, 'the drafter session')
@@ -72,8 +45,6 @@ it('starts one session per step when nobody kicks the run while the disabled dri
   expect(await reviewerSessionsWorking(false)).toBe(1)
 }, 30_000)
 
-// Finding 1 at d1c6556: Driver.kick did not wait for the disabled driver's askAgent, only Driver.start did. #drain now
-// awaits #ready (the previous driver settled) before every tick.
 it('starts one session per step when the driver is kicked right after the plugin is enabled, while the disabled driver still awaits askAgent', async () => {
   expect(await reviewerSessionsWorking(true)).toBe(1)
 }, 30_000)

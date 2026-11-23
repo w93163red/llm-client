@@ -1,5 +1,4 @@
-"""A stand-in for the upstream research-pipeline pipeline.py: describe prints the captured role table, init copies
-the target, next prints <run>/next.json."""
+"""A stand-in for the upstream research-pipeline pipeline.py."""
 import json
 import shutil
 import sys

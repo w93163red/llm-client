@@ -1,8 +1,8 @@
 // The fake agent's prompt hook for paper runs: plays the 3.5 roles FakeUpstream asks for by writing the artifact
 // each session key names under <run>/pass-<p>/07-paper (the run directory is the hook's cwd), as a scenario file says.
-// The scenario's skip, broken and hold maps are keyed by session key.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 
 const PASS = 10
 
@@ -24,10 +24,6 @@ function readScenario(path: string | undefined): Scenario {
 function write(path: string, text: string): void {
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, text)
-}
-
-function sleep(ms: number): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 }
 
 // Counts the attempts of one step across sessions, so a scenario can make the first n of them misbehave.
@@ -71,7 +67,7 @@ function act(role: string, round: number, task: string | undefined, scenario: Sc
   }
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const prompt = readFileSync(0, 'utf8')
   const key = /^Paper run step (\S+) \(\w+\)$/m.exec(prompt)?.[1]
   if (key === undefined) process.exit(PASS)
@@ -84,7 +80,7 @@ function main(): void {
   if (release !== undefined) {
     while (!existsSync(release)) {
       if (process.ppid === 1) process.exit(1)
-      sleep(50)
+      await delay(50)
     }
   }
   if (n <= (scenario.skip?.[slot] ?? 0)) {
@@ -98,4 +94,4 @@ function main(): void {
   process.stdout.write(`attempt ${String(n)} of ${slot} wrote ${written.join(', ') || 'nothing'}\n`)
 }
 
-main()
+await main()

@@ -3,7 +3,8 @@ finds that session in `pipeline.py next` for the run directory (the cwd), and wr
 canned_run.canned. The scenario file (MISHU_PAPER_HARNESS) holds canned_run's options plus maps keyed by
 session key: skip (write nothing for the first n attempts), broken (write invalid JSON for the first n) and
 hold (wait until that file exists)."""
-import argparse
+import ast
+import importlib.util
 import json
 import os
 import re
@@ -14,27 +15,27 @@ from pathlib import Path
 PASS = 10
 
 
-class Defaults(Exception):
-    def __init__(self, values):
-        super().__init__("defaults")
-        self.values = values
+def load_canned_run(scripts):
+    spec = importlib.util.spec_from_file_location("canned_run", Path(scripts) / "canned_run.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.path.insert(0, scripts)
+    spec.loader.exec_module(module)
+    return module
 
 
 def scenario_defaults(canned_run):
-    """canned_run.py's option defaults, read from its own parser, so an option the upstream adds needs no change here."""
-    parse = argparse.ArgumentParser.parse_args
-
-    def capture(parser, args=None, namespace=None):
-        raise Defaults(vars(parse(parser, ["run"], namespace)))
-
-    argparse.ArgumentParser.parse_args = capture
-    try:
-        canned_run.main()
-    except Defaults as found:
-        return {k: v for k, v in found.values.items() if k not in ("run", "budget")}
-    finally:
-        argparse.ArgumentParser.parse_args = parse
-    raise SystemExit("canned_run.main did not parse its arguments")
+    """The `--option` defaults of canned_run.py's parser, read from its source, so an option the upstream adds needs no change here."""
+    defaults = {}
+    for call in ast.walk(ast.parse(Path(canned_run.__file__).read_text())):
+        if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute) and call.func.attr == "add_argument"):
+            continue
+        flag = call.args[0].value if call.args and isinstance(call.args[0], ast.Constant) else ""
+        default = next((k.value for k in call.keywords if k.arg == "default"), None)
+        if flag.startswith("--") and flag != "--budget" and isinstance(default, ast.Constant):
+            defaults[flag[2:].replace("-", "_")] = default.value
+    if not defaults:
+        raise SystemExit(f"no option defaults found in {canned_run.__file__}")
+    return defaults
 
 
 def attempt(state, slot):
@@ -49,8 +50,7 @@ def main():
     head = re.search(r"^Paper run step (\S+) \(\w+\)$", sys.stdin.read(), re.M)
     if not head:
         return PASS
-    sys.path.insert(0, os.environ["MISHU_PAPER_CANNED"])
-    import canned_run
+    canned_run = load_canned_run(os.environ["MISHU_PAPER_CANNED"])
 
     slot = head[1].split("~")[0]
     run = Path.cwd()

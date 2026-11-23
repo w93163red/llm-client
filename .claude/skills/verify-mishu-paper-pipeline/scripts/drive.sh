@@ -41,7 +41,6 @@ has_gate() { [ "$(field "$1" "[.gates[] | select(.kind==\"$2\")] | length")" -gt
 working() { [ "$(field "$1" "[.passes[].stages[].rounds[].sessions[] | select(.key==\"$2\" and .state==\"working\")] | length")" = 1 ]; }
 started() { [ "$(count_key "$1" "$2")" -ge 1 ]; }
 
-# The session keys of a run in start order, read from the first line of each child's task.
 keys_of() {
   local session
   session=$(field "$1" .session)
@@ -220,7 +219,10 @@ flow_restart() {
 FLOWS=(happy new_data stalled budget invalid inputs reapply restart)
 selected=("$@")
 [ "${#selected[@]}" = 0 ] || [ "${selected[0]}" = all ] && selected=("${FLOWS[@]}")
+touch "$MISHU_VERIFY_SCRATCH/drive-started"
 for flow in "${selected[@]}"; do "flow_${flow//-/_}"; done
+check "upstream: no Python byte code was written into the pull-only checkout" \
+  "$(find "$MISHU_VERIFY_UPSTREAM/skills" -name '*.pyc' -newer "$MISHU_VERIFY_SCRATCH/drive-started" | head -3)" ""
 
 echo "passed $pass, failed $failed" | tee "$MISHU_VERIFY_EVID/drive-summary.txt"
 [ "$failed" = 0 ]

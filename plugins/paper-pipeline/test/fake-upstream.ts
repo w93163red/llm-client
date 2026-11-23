@@ -18,8 +18,7 @@ interface Task {
 
 const common: { readonly contract: typeof CONTRACT; readonly passes: PaperPassCause[] } = { contract: CONTRACT, passes: ['start'] }
 
-// An in-process research-pipeline/1 `next` over the peer-review-drafting files of pass 0 (3.5 only):
-// draft, review, plan, code or ask the authors, enhance, review again, until the score or the round budget.
+// An in-process research-pipeline/1 `next` over the peer-review-drafting files of pass 0 (3.5 only).
 export class FakeUpstream implements Upstream {
   readonly calls: string[] = []
   inputsChanged: string[] = []
