@@ -40,6 +40,8 @@ export function parseKey(text: string): StepKey | undefined {
   return { pass: Number(match[1]), stage: stage.data, round: Number(match[3]), role: role.data, ...(match[5] === undefined ? {} : { task: match[5] }) }
 }
 
+const stepOfKey = (key: string): string => key.split('~', 1)[0] ?? key
+
 const retryKey = (key: string, error: string): string => `${key}~${createHash('sha256').update(error).digest('hex').slice(0, 8)}`
 
 // How the first turn after the task ended, or undefined while it runs.
@@ -237,8 +239,9 @@ export class Driver {
       this.#watch(record.id, working.id)
       return undefined
     }
-    // A session of this key ended after `next` read the files, so this answer may predate its artifact: ask `next` again.
-    if (children.some((child) => !endedBefore.has(child.id))) {
+    // A session of this step (or of its rerun) ended after `next` read the files, so this answer may predate its artifact: ask `next` again.
+    const step = stepOfKey(work.key)
+    if (this.keyedChildren(record).some((child) => stepOfKey(keyOf(child) ?? '') === step && !endedBefore.has(child.id) && hasEnded(child, sessions.events(child.id)))) {
       void this.kick(record.id)
       return undefined
     }
