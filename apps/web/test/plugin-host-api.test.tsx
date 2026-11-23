@@ -24,6 +24,16 @@ describe('the API a plugin client gets', () => {
     ])
   })
 
+  it('forwards an upload as the blob it was given, on an app route only', async () => {
+    const upload = vi.fn<Api['upload']>().mockResolvedValue({ upload: 'u1' })
+    const { api } = clientHost({ ...createMockApi(), upload })
+    const pdf = new Blob(['%PDF-1.4'], { type: 'application/pdf' })
+    expect(await api.upload('/api/paper/uploads', pdf)).toEqual({ upload: 'u1' })
+    expect(upload.mock.calls).toEqual([['/api/paper/uploads', pdf]])
+    await expect(Promise.resolve().then(() => api.upload('https://example.com/api/uploads', pdf))).rejects.toMatchObject({ name: 'ClientApiError', status: 400 })
+    expect(upload).toHaveBeenCalledOnce()
+  })
+
   it('refuses a path outside /api, so a plugin cannot call another origin or climb out', async () => {
     const request = vi.fn<Api['request']>()
     const { api } = hostOver(request)

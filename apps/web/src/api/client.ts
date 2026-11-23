@@ -43,6 +43,7 @@ export interface Api {
   setConfig(sessionId: string, configId: string, value: ConfigChoice): Promise<ConfigOption[]>
   slot(name: SlotName): Promise<SlotEntryView[]>
   request(path: string, method: 'GET' | 'POST', body?: unknown): Promise<unknown>
+  upload(path: string, body: Blob): Promise<unknown>
   commsTeams(): Promise<TeamNode[]>
   commsMessages(sessionId: string): Promise<CommsMessage[]>
   askAgent(sessionId: string, request: AskAgentRequest): Promise<SessionView>
@@ -139,6 +140,7 @@ export function createHttpApi(): Api {
     setConfig: async (id, configId, value) => SetConfigResponse.parse(await send(sessionPath(id, 'config'), 'POST', { configId, value })).options,
     slot: async (name) => SlotResponse.parse(await send(`/api/slots/${name}`, 'GET')).entries,
     request: send,
+    upload: async (path, body) => read(path, 'POST', await fetch(path, { method: 'POST', headers: { 'content-type': body.type }, body })),
     commsTeams: async () => CommsTeamsResponse.parse(await send('/api/comms/teams', 'GET')).teams,
     commsMessages: async (id) => CommsMessagesResponse.parse(await send(`/api/comms/messages?session=${encodeURIComponent(id)}`, 'GET')).messages,
     askAgent: async (id, request) => AskAgentResponse.parse(await send(`/api/comms/sessions/${encodeURIComponent(id)}/assign`, 'POST', request)).session,

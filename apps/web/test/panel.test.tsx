@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import { SessionId } from '@mishu/protocol'
+import type { TeamNode } from '@mishu/protocol'
 import { SidePanel } from '../src/components/SidePanel.tsx'
 import { BUILTIN_PANEL_TABS } from '../src/components/slots.tsx'
 import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
@@ -86,6 +88,16 @@ describe('side panel', () => {
     panel('core/shells')
     const hidden = within(screen.getByRole('tablist')).getAllByRole('tab').map((tab) => tab.querySelector('span')?.hidden)
     expect(hidden).toEqual([false, false, false])
+  })
+
+  it('shows a plugin tab that asks for a team only on a session in one', () => {
+    const tab = { plugin: 'demo', id: 'run', order: 10, payload: { label: 'Run', visibleFor: 'team' } }
+    const alone = panel('core/shells', { tabs: [...BUILTIN_PANEL_TABS, tab] })
+    expect(within(screen.getByRole('tablist')).queryByRole('tab', { name: /Run/ })).toBeNull()
+    alone.unmount()
+    const root = { id: SessionId.parse('main'), agent: 'claude', title: 'Run', status: 'idle', depth: 0, createdAt: '2026-11-23T10:00:00.000Z', children: [{ id: SessionId.parse('role'), agent: 'fake', title: 'Role', status: 'idle', depth: 1, createdAt: '2026-11-23T10:00:01.000Z', children: [] }] } satisfies TeamNode
+    panel('core/shells', { tabs: [...BUILTIN_PANEL_TABS, tab], comms: { sessionId: 'main', sessions: [], teams: [root], messages: [] } })
+    expect(within(screen.getByRole('tablist')).getByRole('tab', { name: /Run/ })).toBeTruthy()
   })
 
   it('reports tab clicks and the close button', () => {

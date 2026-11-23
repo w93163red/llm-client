@@ -5,7 +5,7 @@ import { cx } from '../lib/cx.ts'
 import { IconButton } from './IconButton.tsx'
 import { PluginView } from '../plugins/PluginView.tsx'
 import { usePluginClients } from '../plugins/PluginClients.tsx'
-import { PANEL_VIEWS } from './PanelViews.tsx'
+import { inATeam, PANEL_VIEWS } from './PanelViews.tsx'
 import type { PanelContext } from './PanelViews.tsx'
 import { slotKey } from './slots.tsx'
 import styles from './SidePanel.module.css'
@@ -32,7 +32,7 @@ const COMPACT_TAB_COUNT = 5
 export function SidePanel({ sessionId, tabs, activeTab, conversation, agent, comms, now, onSelectTab, onClose }: SidePanelProps) {
   const clients = usePluginClients()
   const context: PanelContext = { sessionId, blocks: conversation.blocks, agent, now, comms }
-  const shown = tabs.filter((entry) => PANEL_VIEWS[slotKey(entry)]?.visible?.(context) ?? true)
+  const shown = tabs.filter((entry) => PANEL_VIEWS[slotKey(entry)]?.visible?.(context) ?? (entry.payload['visibleFor'] !== 'team' || inATeam(context)))
   const activeEntry = shown.find((entry) => slotKey(entry) === activeTab) ?? shown[0]
   const compact = shown.length >= COMPACT_TAB_COUNT
   const activeKey = activeEntry === undefined ? null : slotKey(activeEntry)

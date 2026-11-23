@@ -22,6 +22,7 @@ Each feature file starts with an H1 and one paragraph on the user-visible behavi
 ## Features
 
 - [Start and finish a run](./run.md) covers the upload, the run that always starts at the pipeline start, one assigned role session per step, the run view and the run chat's result messages.
+- [Run views](./views.md) covers the two routes the client draws a run from, the status trajectory and the run's files, and the slots it contributes.
 - [Back edges and the canned scenarios](./back-edges.md) covers both back edges (a win starts a new pass, a loss goes on or ends the run), each at most once, every `canned_run.py` option, and the trajectory route.
 - [Gates](./gates.md) covers new data, a spent budget and changed inputs: each stops the run until the user answers through the gate route.
 - [Stalled and invalid steps](./retries.md) covers a step whose sessions end without the artifact, and an artifact that fails its check.

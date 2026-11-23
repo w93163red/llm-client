@@ -1,0 +1,181 @@
+{
+  "contract": "research-pipeline/1",
+  "run": "/runs/fresh",
+  "venue": "iclr2025",
+  "budgets": {
+    "limitation_rounds": 16,
+    "seed_ideas": 10,
+    "first_round_ideas": 2,
+    "evolution_rounds": 4,
+    "evolved_per_round": 1,
+    "seeds_per_round": 1,
+    "good_ideas": 4,
+    "engineering_rounds": 2,
+    "ablation_refinements": 1,
+    "peer_review_rounds": 2,
+    "meta_refinements": 1,
+    "score_reruns": 5
+  },
+  "budget_log": [
+    {
+      "budgets": {
+        "limitation_rounds": 16,
+        "seed_ideas": 10,
+        "first_round_ideas": 2,
+        "evolution_rounds": 4,
+        "evolved_per_round": 1,
+        "seeds_per_round": 1,
+        "good_ideas": 4,
+        "engineering_rounds": 2,
+        "ablation_refinements": 1,
+        "peer_review_rounds": 2,
+        "meta_refinements": 1,
+        "score_reruns": 5
+      },
+      "utc": "2026-11-23T22:16:49Z",
+      "reason": "init"
+    }
+  ],
+  "next": {
+    "step": "run",
+    "sessions": [
+      "p0/limitations/r0/limitation-extractor"
+    ]
+  },
+  "gates": [],
+  "passes": [
+    {
+      "index": 0,
+      "cause": "start",
+      "stages": [
+        {
+          "stage": "limitations",
+          "section": "3.1",
+          "group": "3.1",
+          "state": "active",
+          "rounds": [
+            {
+              "k": 0,
+              "state": "active",
+              "artifacts": [],
+              "sessions": [
+                {
+                  "key": "p0/limitations/r0/limitation-extractor",
+                  "role": "limitation-extractor",
+                  "side": "candidate",
+                  "a2": "gemini-3.6-flash",
+                  "artifact": "01-limitations/r0/limitations.md",
+                  "state": "pending"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "stage": "seed-ideas",
+          "section": "3.1",
+          "group": "3.1",
+          "state": "pending",
+          "rounds": []
+        },
+        {
+          "stage": "baseline",
+          "section": "3.2",
+          "group": "3.2",
+          "state": "pending",
+          "rounds": []
+        },
+        {
+          "stage": "subset",
+          "section": "3.2",
+          "group": "3.2",
+          "state": "pending",
+          "rounds": []
+        },
+        {
+          "stage": "full-set",
+          "section": "3.2",
+          "group": "3.2",
+          "state": "pending",
+          "rounds": []
+        },
+        {
+          "stage": "spec-filter",
+          "section": "3.2",
+          "group": "3.2",
+          "state": "pending",
+          "rounds": []
+        },
+        {
+          "stage": "evolution",
+          "section": "3.3",
+          "group": "3.3",
+          "state": "pending",
+          "rounds": []
+        },
+        {
+          "stage": "select",
+          "section": "3.3",
+          "group": "3.3",
+          "state": "pending",
+          "rounds": []
+        },
+        {
+          "stage": "ablation",
+          "section": "3.4",
+          "group": "3.4",
+          "state": "pending",
+          "rounds": []
+        },
+        {
+          "stage": "draft",
+          "section": "3.5",
+          "group": "3.5-3.6",
+          "state": "pending",
+          "rounds": []
+        },
+        {
+          "stage": "review",
+          "section": "3.5",
+          "group": "3.5-3.6",
+          "state": "pending",
+          "rounds": []
+        },
+        {
+          "stage": "meta",
+          "section": "3.6",
+          "group": "3.5-3.6",
+          "state": "pending",
+          "rounds": []
+        },
+        {
+          "stage": "method-audit",
+          "section": "3.6",
+          "group": "3.5-3.6",
+          "state": "pending",
+          "rounds": []
+        },
+        {
+          "stage": "score-audit",
+          "section": "3.6",
+          "group": "3.5-3.6",
+          "state": "pending",
+          "rounds": []
+        }
+      ]
+    }
+  ],
+  "inputs": {
+    "files": 1,
+    "changed": [],
+    "log": [
+      {
+        "utc": "2026-11-23T22:16:49Z",
+        "reason": "init",
+        "changed": [
+          "/runs/fresh/target/paper.md"
+        ]
+      }
+    ]
+  }
+}

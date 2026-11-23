@@ -8,6 +8,8 @@ import type { Fetch } from './service.ts'
 import { pythonUpstream } from './upstream.ts'
 import type { Upstream } from './upstream.ts'
 
+export { MAX_FILE_BYTES, openRunFile } from './files.ts'
+export type { RunFile } from './files.ts'
 export { ATTEMPTS_BEFORE_STALLED, headOf, keyLine, keyOf, parseKey } from './driver.ts'
 export { MAX_TARGET_BYTES, PaperError, PaperRuns } from './service.ts'
 export type { Fetch } from './service.ts'
@@ -58,6 +60,7 @@ export function paperPipeline({ dataDir, env = process.env, upstream, fetch }: P
       })
       previous = service.driver
       ctx.provide(PaperRunsKey, service)
+      ctx.contribute('panel.tab', { id: 'run', order: 30, payload: { label: 'Run', visibleFor: 'team' } })
       ctx.contribute('settings.section', {
         id: 'settings',
         order: 40,

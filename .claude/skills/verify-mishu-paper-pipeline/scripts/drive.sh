@@ -279,6 +279,37 @@ flow_reapply() {
   stop_run "$id" >/dev/null
 }
 
+flow_views() {
+  scenario '{"ablation":"refine-wins"}' views
+  local id dir traj status session
+  id=$(new_run views)
+  until_true "views run to finish" 300 has_status "$id" finished
+  dir=$(field "$id" .dir)
+  traj=$MISHU_VERIFY_EVID/trajectory-views.json
+  api GET "/api/paper/runs/$id/trajectory" >/dev/null
+  curl -fsS "$MISHU_VERIFY_URL/api/paper/runs/$id/trajectory" | jq . >"$traj"
+  check "views: the trajectory is the run view and pipeline.py status together, for the same run" "$(jq -r '"\(.run.id == "'"$id"'") \(.run.status) \(.trajectory.contract)"' "$traj")" "true finished research-pipeline/1"
+  check "views: the trajectory lists the two passes of the winning back edge, the second caused by the ablation refinement" "$(jq -r '[.trajectory.passes[] | .cause] | join(",")' "$traj")" "start,ablation-refine"
+  check "views: every session the run view placed is in the trajectory under the same key" \
+    "$(jq -r '[.run.passes[].stages[].rounds[].sessions[].key | split("~")[0]] | unique | sort | join(" ")' "$traj")" \
+    "$(jq -r '[.trajectory.passes[].stages[].rounds[].sessions[] | select(.state=="done") | .key] | unique | sort | join(" ")' "$traj")"
+  check "views: the trajectory carries the critic's verdict and note that the run view lacks" "$(jq -r '[.trajectory.passes[0].stages[] | select(.stage=="ablation") | .rounds[0].sessions[] | select(.role=="ablation-critic") | "\(.verdict) \(.outcome) \(.note)"] | join("")' "$traj")" "refine refine canned"
+  check "views: the export names the paper, and the file route serves it as a PDF" \
+    "$(curl -sS -o /dev/null -w '%{http_code} %{content_type}' "$MISHU_VERIFY_URL/api/paper/runs/$id/file?path=$(jq -rn --arg p "$(jq -r .trajectory.export.paper "$traj")" '$p | @uri')")" "200 application/pdf"
+  check "views: the file route serves a text artifact as plain text, whatever its name" \
+    "$(curl -sS -o /dev/null -w '%{http_code} %{content_type}' "$MISHU_VERIFY_URL/api/paper/runs/$id/file?path=run.json")" "200 text/plain; charset=utf-8"
+  check "views: a path outside the run folder is refused with 403" "$(curl -sS -o /dev/null -w '%{http_code}' "$MISHU_VERIFY_URL/api/paper/runs/$id/file?path=..%2F..%2Fsettings.json")" 403
+  check "views: a folder is refused with 400 and a missing file is 404" \
+    "$(curl -sS -o /dev/null -w '%{http_code}' "$MISHU_VERIFY_URL/api/paper/runs/$id/file?path=target") $(curl -sS -o /dev/null -w '%{http_code}' "$MISHU_VERIFY_URL/api/paper/runs/$id/file?path=nothing.txt")" "400 404"
+  check "views: an unknown run has no trajectory and no files" "$(EXPECT=404 api GET /api/paper/runs/nope/trajectory | jq -r .error.code) $(curl -sS -o /dev/null -w '%{http_code}' "$MISHU_VERIFY_URL/api/paper/runs/nope/file?path=run.json")" "not-found 404"
+  check "views: the plugin contributes the Run tab for sessions in a team, the rail entry and the settings page" \
+    "$(curl -fsS "$MISHU_VERIFY_URL/api/slots/panel.tab" | jq -r '[.entries[] | select(.plugin=="paper-pipeline") | "\(.id) \(.payload.visibleFor)"] | join(",")') $(curl -fsS "$MISHU_VERIFY_URL/api/slots/rail.entry" | jq -r '[.entries[] | select(.plugin=="paper-pipeline") | .id] | join(",")') $(curl -fsS "$MISHU_VERIFY_URL/api/slots/settings.section" | jq -r '[.entries[] | select(.plugin=="paper-pipeline") | .id] | join(",")')" "run team runs settings"
+  status=$(field "$id" .status)
+  session=$(field "$id" .session)
+  check "views: the run and its chat are in the run list" "$(curl -fsS "$MISHU_VERIFY_URL/api/paper/runs" | jq -r --arg id "$id" --arg s "$session" '[.runs[] | select(.id==$id and .session==$s)] | length') $status" "1 finished"
+  echo "$dir" >"$MISHU_VERIFY_EVID/dir-views.txt"
+}
+
 flow_restart() {
   scenario "{\"hold\":{\"$FIRST\":\"$MISHU_VERIFY_SCRATCH/go-restart\"}}" restart
   local id
@@ -296,7 +327,7 @@ flow_restart() {
   stop_run "$id" >/dev/null
 }
 
-FLOWS=(happy ablation_wins meta_loses scenarios new_data stalled budget invalid inputs reapply restart)
+FLOWS=(happy views ablation_wins meta_loses scenarios new_data stalled budget invalid inputs reapply restart)
 selected=("$@")
 [ "${#selected[@]}" = 0 ] || [ "${selected[0]}" = all ] && selected=("${FLOWS[@]}")
 for flow in "${selected[@]}"; do "flow_${flow//-/_}"; done

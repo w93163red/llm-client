@@ -31,6 +31,7 @@ export function clientApi(api: Api): ClientApi {
   return {
     get: (path) => relayed(api.request(checked(path), 'GET')),
     post: (path, body) => relayed(api.request(checked(path), 'POST', body ?? {})),
+    upload: (path, body) => relayed(api.upload(checked(path), body)),
   }
 }
 
