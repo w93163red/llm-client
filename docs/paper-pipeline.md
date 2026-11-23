@@ -118,7 +118,7 @@ The pipeline is one built-in plugin, `plugins/paper-pipeline` (package `@mishu/p
 | Injects | `sessions` and `agents` from acp-runtime, `agentComms` from agent-comms |
 | Provides | `paperRuns`, the service the routes read |
 | Slots | `rail.entry` `runs`: label Paper runs, icon `file-text`, badge `count` with the number of open gates. `settings.section` `settings`: page `paper-pipeline`, label Paper pipeline, with the role table and the upstream folder. `panel.tab` `run`: label Run, visible on a run session or a role session, shows that session's run, stage, round and role with a link back to the run |
-| Routes | `GET /api/paper/runs`; `POST /api/paper/runs` (start a run); `GET /api/paper/runs/:id` (the run view); `POST /api/paper/runs/:id/gates/:gate` (answer a gate); `POST /api/paper/runs/:id/stop`; `GET` and `POST /api/paper/settings` |
+| Routes | `GET /api/paper/runs`; `POST /api/paper/runs` (start a run); `GET /api/paper/runs/:id` (the run view); `GET /api/paper/runs/:id/trajectory` (the run view with `pipeline.py status`, the whole trajectory); `POST /api/paper/runs/:id/gates/:gate` (answer a gate); `POST /api/paper/runs/:id/stop`; `GET` and `POST /api/paper/settings` |
 | Own files | `<dataDir>/paper-pipeline/runs.json` (per run: id, run directory, run session id, upstream folder, venue), `<dataDir>/paper-pipeline/settings.json` (role table, upstream folder). Nothing else; the run view is derived |
 | Upstream | Read in place from the clone that skill-review keeps pull-only (`<dataDir>/skill-sources/paper-auto-research/`, SS1 to SS3). The folder is a setting. The plugin never writes there |
 
