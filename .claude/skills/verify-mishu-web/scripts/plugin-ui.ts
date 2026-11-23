@@ -15,7 +15,6 @@ export interface DemoWeb {
   readonly serverFolder: string
 }
 
-// The demo client folder exists in plugins/ only while vite builds, so the repo never holds a plugin that has no builtin.
 export function buildDemoWeb(run: RunInfo, name: string): DemoWeb {
   const dist = join(run.scratch, `${name}-dist`)
   const serverFolder = join(run.scratch, `${name}-plugin`, DEMO)

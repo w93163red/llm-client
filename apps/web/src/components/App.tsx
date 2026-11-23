@@ -75,8 +75,8 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
 
   const page = addressed.kind === 'page' ? (railEntries.entries.find((entry) => entry.plugin === addressed.plugin && entry.id === addressed.id) ?? null) : null
   const pagePending = addressed.kind === 'page' && !railEntries.loaded
-  // The address keeps naming a page whose plugin is off, so the page returns when the plugin does; meanwhile the app shows what an empty address shows.
-  const route: Route = addressed.kind === 'page' && page === null && !pagePending ? { kind: 'none' } : addressed
+  const addressedPluginIsOff = addressed.kind === 'page' && page === null && !pagePending
+  const route: Route = addressedPluginIsOff ? { kind: 'none' } : addressed
   const pluginsOpen = route.kind === 'plugins'
   const pageOpen = page !== null
   const overlayOpen = pluginsOpen || pageOpen || pagePending
