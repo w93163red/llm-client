@@ -390,6 +390,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
       return Promise.resolve(m.options)
     },
     slot: (name) => Promise.resolve(SLOT_TABLE[name] ?? []),
+    request: (path) => Promise.reject(new ApiRequestError(`The mock backend has no route ${path}.`, 404, 'not-found')),
     commsTeams: () => Promise.resolve(teams()),
     commsMessages: (id) => Promise.resolve(messagesOf(id)),
     askAgent,

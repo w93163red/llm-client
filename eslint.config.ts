@@ -28,4 +28,10 @@ export default defineConfig(
       ],
     },
   },
+  {
+    files: ['plugins/*/src/client/**/*.{ts,tsx}'],
+    languageOptions: {
+      parserOptions: { projectService: false, project: ['./apps/web/tsconfig.json'], tsconfigRootDir: import.meta.dirname },
+    },
+  },
 )

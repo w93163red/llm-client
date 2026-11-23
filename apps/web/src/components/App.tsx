@@ -19,7 +19,12 @@ import { useConversation } from '../state/useConversation.ts'
 import { useDeleteSession } from '../state/useDeleteSession.ts'
 import { useOpenTerminals } from '../state/terminalOpen.ts'
 import { useReviewLog } from '../state/useReviewLog.ts'
-import { useSlot } from '../state/useSlot.ts'
+import { useSlot, useSlotState } from '../state/useSlot.ts'
+import { builtinClients } from '../plugins/clients.ts'
+import type { ClientLoaders } from '../plugins/clients.ts'
+import { PluginClientsProvider } from '../plugins/PluginClients.tsx'
+import { PluginView } from '../plugins/PluginView.tsx'
+import pluginViewStyles from '../plugins/PluginView.module.css'
 import { MenuProvider } from '../menu/MenuProvider.tsx'
 import { SessionMenusProvider } from '../state/session-menus.tsx'
 import { useSessionMenus } from '../state/useSessionMenus.ts'
@@ -38,20 +43,20 @@ import { Sidebar } from './Sidebar.tsx'
 import { SidePanel } from './SidePanel.tsx'
 import type { TranscriptJump } from './Transcript.tsx'
 import { TerminalPanel } from './TerminalPanel.tsx'
-import { BUILTIN_PANEL_TABS, WidgetSlot } from './slots.tsx'
+import { BUILTIN_PANEL_TABS, slotKey, WidgetSlot } from './slots.tsx'
 import type { ChildLink } from './ToolRow.tsx'
 import styles from './App.module.css'
 
 const NO_ENTRIES: readonly SlotEntryView[] = []
 
-export function App({ api }: { api: Api }) {
+export function App({ api, clients = builtinClients }: { api: Api; clients?: ClientLoaders }) {
   const [theme, cycleTheme] = useTheme()
   const auth = useAuth(api)
   const sessionEnded = useSessionEnded()
   const { sessions, loaded, error, refresh } = useSessions(api)
   const now = useNow(1000)
   const widgets = useSlot(api, 'sessions.widget', NO_ENTRIES)
-  const { route, settings, select, startNew, openPlugins, openSettings, closeSettings } = useRoute()
+  const { route, settings, select, startNew, openPlugins, openPage, openSettings, closeSettings } = useRoute()
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [panelOpen, setPanelOpen] = useState(true)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -65,8 +70,13 @@ export function App({ api }: { api: Api }) {
   const childrenSlot = useSlot(api, 'sessions.children', NO_ENTRIES)
   const opensOnChip = childrenSlot[0]?.payload['opens']
   const settingsSections = useSlot(api, 'settings.section', NO_ENTRIES)
+  const railEntries = useSlotState(api, 'rail.entry', NO_ENTRIES)
 
   const pluginsOpen = route.kind === 'plugins'
+  const page = route.kind === 'page' ? (railEntries.entries.find((entry) => entry.plugin === route.plugin && entry.id === route.id) ?? null) : null
+  const pageOpen = page !== null
+  const pagePending = route.kind === 'page' && !railEntries.loaded
+  const overlayOpen = pluginsOpen || pageOpen || pagePending
   const creating = route.kind === 'new' || (route.kind === 'none' && loaded && sessions.length === 0)
   const selected: SessionView | null = creating
     ? null
@@ -185,8 +195,9 @@ export function App({ api }: { api: Api }) {
       <WritingSettingsProvider>
       <WritingUiProvider value={writingUi}>
       <SkillsPageProvider page={skillsPageId(settingsSections)}>
-        <div className={cx(styles['app'], !sidebarOpen && styles['noSidebar'], !(panelOpen && selected !== null && !pluginsOpen) && styles['noPanel'])}>
-          <Rail theme={theme} onCycleTheme={cycleTheme} settingsOpen={settings !== null} onOpenSettings={openSettings} searchOpen={searchOpen} onOpenSearch={() => { setSearchOpen(true) }} pluginsOpen={pluginsOpen} onOpenPlugins={openPlugins} terminalOpen={terminalOpen} onToggleTerminal={() => { setTerminalOpen(!terminalOpen) }} {...(auth.required ? { onSignOut: auth.signOut } : {})} />
+      <PluginClientsProvider loaders={clients}>
+        <div className={cx(styles['app'], !sidebarOpen && styles['noSidebar'], !(panelOpen && selected !== null && !overlayOpen) && styles['noPanel'])}>
+          <Rail theme={theme} onCycleTheme={cycleTheme} settingsOpen={settings !== null} onOpenSettings={openSettings} searchOpen={searchOpen} onOpenSearch={() => { setSearchOpen(true) }} pluginsOpen={pluginsOpen} onOpenPlugins={openPlugins} terminalOpen={terminalOpen} onToggleTerminal={() => { setTerminalOpen(!terminalOpen) }} pluginEntries={railEntries.entries} activePage={page === null ? null : slotKey(page)} onOpenPage={(entry) => { openPage(entry.plugin, entry.id) }} {...(auth.required ? { onSignOut: auth.signOut } : {})} />
           <Sidebar
             sessions={sessions}
             error={error}
@@ -201,7 +212,7 @@ export function App({ api }: { api: Api }) {
             onDelete={deletion.request}
           />
           <main className={styles['main']}>
-            {pluginsOpen ? <PluginsPage /> : <>
+            {pluginsOpen ? <PluginsPage /> : pagePending ? <div className={styles['blank']}>Loading</div> : page !== null ? <div className={pluginViewStyles['page']} data-testid="plugin-page" data-plugin={page.plugin} data-page={page.id}><PluginView plugin={page.plugin} view={page.id} /></div> : <>
             <MainHeader
               session={selected}
               parent={selected === null ? null : parentOf(selected, sessions)}
@@ -237,7 +248,7 @@ export function App({ api }: { api: Api }) {
             {terminalOpen && selected !== null && <TerminalPanel sessionId={selected.id} onHide={() => { setTerminalOpen(false) }} />}
             </>}
           </main>
-          {panelOpen && selected !== null && !pluginsOpen && (
+          {panelOpen && selected !== null && !overlayOpen && (
             <SidePanel
               sessionId={selected.id}
               tabs={panelTabs}
@@ -256,6 +267,7 @@ export function App({ api }: { api: Api }) {
           {settings !== null && <SettingsDialog entries={settingsSections} route={settings} onClose={closeSettings} />}
           {sessionEnded && <SessionEnded />}
         </div>
+      </PluginClientsProvider>
       </SkillsPageProvider>
       </WritingUiProvider>
       </WritingSettingsProvider>
