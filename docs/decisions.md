@@ -2889,3 +2889,9 @@ Prior art read for this task, 2026-11-23:
 
 | # | Check | Result |
 |---|---|---|
+| PHV1 | `headless.sh` on the deb built from this branch (arm64, debian:bookworm container, fake agent, stages repo at the head of `~/.worktrees/paper-auto-research-stages`) | 66 PASS lines, 0 FAIL: 46 checks, 20 of them in the two headless Chrome drives. The paper drive signs in, uploads a PDF, reaches the held Ablation critic with 3.1 to 3.3 done, survives a SIGKILL of the container (the old session is 401, the same run opens after a new sign-in, the critic is `cut,working`), finishes accepted, downloads the Paper output, and ran no step twice but the cut critic. The run's session keys equal `canned_run.py` alone plus the cut critic. Evidence `.work/verify-evidence/package/20261123-155520-headless-deb-arm64` |
+| PHV2 | Hand break: the driver's start no longer kicks the stored runs (`list().filter(() => false)`), deb rebuilt | RED: the run never shows the critic working again after the restart, 4 checks failed (an earlier attempt whose sed did not apply was a clean 0-fail run, so the same scenario passed on the unbroken code twice) |
+| PHV3 | Hand break: python3 left out of the image's apt line | RED, 8 checks failed: no python3 in the box, no role settings, no run page, no run directory |
+| PHV4 | `breaks.ts python3`: the package stops recommending python3 | RED in `test/package.test.ts` |
+| PHV5 | `npm test` (1882 passed, 2 skipped), `npm run typecheck`, `npm run lint`, `npm -w apps/web run build` | pass |
+| PHV6 | Comment Sicko on `git diff main...HEAD` | 1 comment and 4 duplicated lines deleted, all fixed; no finding fixed another way |
