@@ -39,11 +39,12 @@ class BackEdgeUpstream extends FakeUpstream {
   // The python `next` reads the files while it runs and answers a little later.
   override async next(upstream: string, dir: string): Promise<NextStep> {
     const step = await super.next(upstream, dir)
-    await sleep(this.nextMs)
     const artifact = join(dir, 'pass-1', '07-paper', 'paper', 'main.pdf')
+    const refined = existsSync(artifact)
+    await sleep(this.nextMs)
     if (step.step !== 'done' || step.reason !== 'accepted') return step
     const passes: PaperPassCause[] = ['start', 'ablation-refine']
-    if (existsSync(artifact)) return { ...step, passes }
+    if (refined) return { ...step, passes }
     const session: UpstreamSession = {
       key: REFINE,
       pass: 1,

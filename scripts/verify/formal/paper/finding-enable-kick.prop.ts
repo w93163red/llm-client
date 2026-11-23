@@ -72,8 +72,8 @@ it('starts one session per step when nobody kicks the run while the disabled dri
   expect(await reviewerSessionsWorking(false)).toBe(1)
 }, 30_000)
 
-// Recorded as `breaks` in expected.txt: PaperRuns.create, answer and stop kick the new driver as soon as the service is
-// provided, while Driver.start still waits for the disabled driver's askAgent.
-it('starts one session per step when a user kicks the run right after the plugin is enabled, while the disabled driver still awaits askAgent', async () => {
+// Recorded as `breaks` in expected.txt: Driver.kick does not wait for Driver.start, which waits for the disabled driver's
+// askAgent. No route of PaperRuns kicks an existing run with a pending step in that window today.
+it('starts one session per step when the driver is kicked right after the plugin is enabled, while the disabled driver still awaits askAgent', async () => {
   expect(await reviewerSessionsWorking(true)).toBe(1)
 }, 30_000)

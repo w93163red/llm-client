@@ -110,7 +110,7 @@ StartRuns(i) ==
 
 UserCan == enabled /\ users < MaxUser /\ (KickBeforeStart \/ inst[cur].starting = "none")
 
-\* PaperRuns.create, answer and stop end in driver.kick on the enabled plugin's driver; the service is provided before start() finishes.
+\* Any caller of Driver.kick on the enabled plugin's driver (PaperRuns.create, answer, stop). The driver is provided before start() finishes.
 UserKicks ==
   /\ UserCan
   /\ users' = users + 1
