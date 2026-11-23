@@ -1,4 +1,5 @@
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { parseNext, pythonUpstream, UpstreamError } from '../src/upstream.ts'
@@ -86,6 +87,25 @@ describe('pythonUpstream', () => {
   it('reads the role table describe prints', async () => {
     const described = await upstream.describe(FIXTURE)
     expect(described.roles.find((r) => r.id === 'reviewer')).toEqual({ id: 'reviewer', stage: 'review', a2: 'gemini-3.6-flash' })
+  })
+
+  it('leaves no byte code in the upstream checkout, also from the scripts pipeline.py starts', async () => {
+    const scripts = join(dir, 'skills', 'research-pipeline', 'scripts')
+    await mkdir(scripts, { recursive: true })
+    await cp(join(FIXTURES, 'describe.json'), join(dir, 'describe.json'))
+    await writeFile(join(scripts, 'helper.py'), 'VALUE = 1\n')
+    await writeFile(join(scripts, 'pipeline.py'), [
+      'import subprocess, sys',
+      'from pathlib import Path',
+      'here = Path(__file__).resolve().parent',
+      'subprocess.run([sys.executable, "-c", "import helper"], cwd=here, check=True)',
+      'print((here.parents[2] / "describe.json").read_text())',
+    ].join('\n'))
+    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name !== 'PYTHONDONTWRITEBYTECODE'))
+
+    await pythonUpstream(env).describe(dir)
+
+    expect(existsSync(join(scripts, '__pycache__'))).toBe(false)
   })
 
   it('names the interpreter when it cannot run at all', async () => {

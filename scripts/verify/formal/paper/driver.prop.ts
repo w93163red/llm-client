@@ -285,7 +285,7 @@ const NONE = { skip: {}, broken: {}, newData: false } as const
 
 const REGRESSIONS: Case[] = [
   // a session cut by a restart is an attempt, also when the restart left no turn end behind
-  { ...NONE, held: [DRAFT], askMs: 0, nextMs: 0, script: [{ op: 'wait', ms: 60 }, { op: 'restart', kill: true }, { op: 'wait', ms: 60 }, { op: 'restart', kill: true }, { op: 'wait', ms: 60 }, { op: 'restart', kill: true }, { op: 'answer' }] },
+  { ...NONE, held: [DRAFT], askMs: 0, nextMs: 0, script: [{ op: 'wait', ms: 400 }, { op: 'restart', kill: true }, { op: 'wait', ms: 400 }, { op: 'restart', kill: true }, { op: 'wait', ms: 400 }, { op: 'restart', kill: true }, { op: 'answer' }] },
   // the plugin is disabled and enabled while the disabled driver still awaits askAgent
   { ...NONE, held: [REVIEW0], askMs: 70, nextMs: 0, script: [{ op: 'toggle', kickFirst: true }, { op: 'toggle', kickFirst: true }] },
   // kicks arrive while the first of them still awaits askAgent
