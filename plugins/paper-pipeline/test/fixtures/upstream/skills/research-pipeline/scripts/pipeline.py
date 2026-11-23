@@ -30,6 +30,9 @@ def main():
         out = json.loads(scripted.read_text())
         print(out.get("stdout", "") if "stdout" in out else json.dumps(out["step"]))
         return out.get("exit", 0)
+    if cmd == "status":
+        print((run / "status.json").read_text())
+        return 0
     (run / f"{cmd}.log").write_text(" ".join(args))
     return 0
 

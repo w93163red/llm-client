@@ -129,7 +129,7 @@ function teamSize({ comms }: PanelContext): number {
   return team === null ? 0 : membersOf(team).length
 }
 
-const inATeam = (context: PanelContext) => teamSize(context) > 1
+export const inATeam = (context: PanelContext) => teamSize(context) > 1
 
 export const PANEL_VIEWS: Readonly<Record<string, PanelView>> = {
   'core/shells': { icon: SquareTerminal, count: ({ blocks }) => backgroundShells(blocks).length, View: ShellsView },

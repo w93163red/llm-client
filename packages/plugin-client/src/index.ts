@@ -29,6 +29,7 @@ export class ClientApiError extends Error {
 export interface ClientApi {
   get(path: string): Promise<unknown>
   post(path: string, body?: unknown): Promise<unknown>
+  upload(path: string, body: Blob): Promise<unknown>
 }
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -77,7 +78,7 @@ export interface ClientUi {
 export interface ClientHost {
   readonly api: ClientApi
   readonly ui: ClientUi
-  sessionHref(sessionId: string): string
+  readonly sessionHref: (sessionId: string) => string
 }
 
 export const ClientHostContext = createContext<ClientHost | null>(null)

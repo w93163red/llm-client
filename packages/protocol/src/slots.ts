@@ -11,7 +11,7 @@ export type RailBadge = z.infer<typeof RailBadge>
 
 export const SLOTS = {
   'shell.overlay': z.object({}),
-  'panel.tab': z.object({ label, widthRem: z.number().positive().optional() }),
+  'panel.tab': z.object({ label, widthRem: z.number().positive().optional(), visibleFor: z.literal('team').optional() }),
   'sessions.widget': z.object({}),
   'settings.section': z.looseObject({}),
   'rail.entry': z.object({ label, icon: z.string().min(1), badge: RailBadge.optional() }),

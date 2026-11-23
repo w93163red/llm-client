@@ -34,6 +34,8 @@ describe('the paper routes', () => {
 
     const rail = await api(target, 'GET', '/api/slots/rail.entry')
     expect(rail.json).toMatchObject({ entries: [{ plugin: 'paper-pipeline', id: 'runs', payload: { label: 'Paper runs', icon: 'file-text' } }] })
+    const tabs = await api(target, 'GET', '/api/slots/panel.tab')
+    expect(tabs.json).toMatchObject({ entries: expect.arrayContaining([expect.objectContaining({ plugin: 'paper-pipeline', id: 'run', payload: { label: 'Run', visibleFor: 'team' } })]) as unknown })
     const settingsSlot = await api(target, 'GET', '/api/slots/settings.section')
     expect(settingsSlot.json).toMatchObject({ entries: expect.arrayContaining([expect.objectContaining({ plugin: 'paper-pipeline', id: 'settings' })]) as unknown })
     const { settings } = PaperSettingsResponse.parse((await api(target, 'GET', '/api/paper/settings')).json)

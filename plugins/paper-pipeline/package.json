@@ -4,16 +4,22 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./client": "./src/client/index.tsx"
   },
   "dependencies": {
     "@mishu/acp-runtime": "*",
     "@mishu/agent-comms": "*",
+    "@mishu/plugin-client": "*",
     "@mishu/plugin-host": "*",
     "@mishu/protocol": "*",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@mishu/acp-fake-agent": "*"
+  },
+  "peerDependencies": {
+    "lucide-react": "1.72.0",
+    "react": "19.3.1"
   }
 }

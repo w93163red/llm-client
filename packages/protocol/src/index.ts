@@ -124,3 +124,16 @@ export {
   PaperUploadResponse,
 } from './paper.ts'
 export type { PaperGateKind } from './paper.ts'
+export {
+  PaperAudits,
+  PaperOutcome,
+  PaperPartState,
+  PaperStatusExport,
+  PaperStatusNext,
+  PaperStatusPass,
+  PaperStatusRound,
+  PaperStatusSession,
+  PaperStatusStage,
+  PaperTrajectory,
+  PaperTrajectoryResponse,
+} from './paper-status.ts'
