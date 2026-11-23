@@ -29,7 +29,7 @@ const BREAKS: readonly Break[] = [
   { name: 'the rail drops the badge', file: RAIL, from: 'badge={badgeOf(entry)}', to: 'badge={null}' },
   { name: 'the rail entry does not open its page', file: RAIL, from: 'onClick={() => { onOpenPage(entry) }}', to: 'onClick={() => undefined}' },
   { name: 'the page area does not mount the view', file: APP, from: '<PluginView plugin={page.plugin} view={page.id} />', to: 'null' },
-  { name: 'a page of a disabled plugin stays open', file: APP, from: "railEntries.entries.find((entry) => entry.plugin === route.plugin && entry.id === route.id) ?? null", to: "({ plugin: route.plugin, id: route.id, order: 0, payload: {} })" },
+  { name: 'a page of a disabled plugin stays open', file: APP, from: 'railEntries.entries.find((entry) => entry.plugin === addressed.plugin && entry.id === addressed.id) ?? null', to: "({ plugin: addressed.plugin, id: addressed.id, order: 0, payload: {} })" },
   { name: 'the address of a disabled page leaves the app on an error', file: APP, from: "addressed.kind === 'page' && page === null && !pagePending ? { kind: 'none' } : addressed", to: 'addressed' },
   { name: 'the side panel shows no plugin tab view', file: PANEL, from: 'clients.has(activeEntry.plugin) && <PluginView', to: 'false && <PluginView' },
   { name: 'the side panel does not pass the session id', file: PANEL, from: 'view={activeEntry.id} sessionId={sessionId} />', to: 'view={activeEntry.id} />' },

@@ -2770,7 +2770,7 @@ Prior art read again for this task: Koishi webui at 1dc5c0e, `packages/client/cl
 
 | # | Check | Result |
 |---|---|---|
-| PUV1 | `breaks-plugin-ui.ts`: 25 one-line breaks of the loader, each run against the four guarding test files | 25 of 25 red. Three first runs were green and led to a stronger test: a stale slot answer, a missing view and a plugin with no client. |
+| PUV1 | `breaks-plugin-ui.ts`: 24 one-line breaks of the loader, each run against the four guarding test files | 24 of 24 red. Breaks that stayed green led to three stronger tests: a stale slot answer, a missing view, and a plugin with no client (the first version passed before the slots had loaded). |
 | PUV2 | `real-plugin-ui` against a built bundle and a real server: rail entry with badge, chunk fetched on click only, page mounts with a call through the host, failing view, disable with the page open (cleanup ran, app falls back), enable (page back), panel tab with the session id, Settings page, the Plugins page switch | The first drive failed on the fallback with no sessions ("Session not found"), fixed in `App.tsx` with a test; all checks pass after |
 | PUV3 | `real-plugin-ui-headless`: the chunk is closed without a cookie, a signed-in page loads it as JavaScript and mounts the page, and after Sign out it is closed again | All checks pass |
 | PUV4 | `npm run verify:formal:web` after the change | 10 of 10 pass. The covered code (`openEvents` and the transcript path) did not change; `client.ts` gained one member. |
