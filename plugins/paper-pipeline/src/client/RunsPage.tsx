@@ -47,33 +47,35 @@ export function RunsPage() {
   const current = list.find((run) => run.id === chosen) ?? (chosen === undefined ? list[0] : undefined)
   const showNew = creating || (runs.data !== undefined && list.length === 0)
   return (
-    <div className={styles['page']} data-testid="paper-runs">
-      <nav className={styles['list']} aria-label="Paper runs">
-        <div className={styles['top']}>
-          <span>Runs</span>
-          <button type="button" className={styles['new']} aria-label="New run" title="New run" onClick={() => { setCreating(true) }}>
-            <Plus />
-          </button>
-        </div>
-        <div className={styles['items']}>
-          {list.map((run) => <RunItem key={run.id} run={run} selected={!showNew && run.id === current?.id} />)}
-        </div>
-        {runs.error !== undefined && <p className={styles['error']} role="alert">{runs.error}</p>}
-      </nav>
-      <main className={styles['main']}>
-        {showNew ? (
-          <NewRun
-            onStarted={(id) => {
-              setCreating(false)
-              window.location.hash = runHref(id)
-            }}
-          />
-        ) : current !== undefined ? (
-          <RunScreen key={current.id} id={current.id} />
-        ) : (
-          <div className={styles['blank']}>{runs.data === undefined ? 'Loading' : 'No run with that id.'}</div>
-        )}
-      </main>
+    <div className={styles['root']}>
+      <div className={styles['page']} data-testid="paper-runs">
+        <nav className={styles['list']} aria-label="Paper runs">
+          <div className={styles['top']}>
+            <span>Runs</span>
+            <button type="button" className={styles['new']} aria-label="New run" title="New run" onClick={() => { setCreating(true) }}>
+              <Plus />
+            </button>
+          </div>
+          <div className={styles['items']}>
+            {list.map((run) => <RunItem key={run.id} run={run} selected={!showNew && run.id === current?.id} />)}
+          </div>
+          {runs.error !== undefined && <p className={styles['error']} role="alert">{runs.error}</p>}
+        </nav>
+        <main className={styles['main']}>
+          {showNew ? (
+            <NewRun
+              onStarted={(id) => {
+                setCreating(false)
+                window.location.hash = runHref(id)
+              }}
+            />
+          ) : current !== undefined ? (
+            <RunScreen key={current.id} id={current.id} />
+          ) : (
+            <div className={styles['blank']}>{runs.data === undefined ? 'Loading' : 'No run with that id.'}</div>
+          )}
+        </main>
+      </div>
     </div>
   )
 }

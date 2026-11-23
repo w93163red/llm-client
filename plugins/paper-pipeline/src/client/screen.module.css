@@ -1,5 +1,5 @@
 /* deslop-ignore-file 09 34: a link underlines on hover, and file paths are code */
-.screen { flex: 1; min-width: 0; }
+.screen { flex: 1; min-width: 0; container-type: inline-size; }
 .col { max-width: 840px; margin: 0 auto; padding: 32px 32px 64px; }
 .empty { padding: 32px; font-size: 13px; color: var(--label-tertiary); }
 .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
@@ -32,7 +32,7 @@
 .checks td:first-child { width: 220px; color: var(--label-primary); }
 .checks td:last-child { color: var(--label-secondary); font-variant-numeric: tabular-nums; }
 .checks .gap { color: var(--label-tertiary); }
-@media (max-width: 640px) {
+@container (max-width: 600px) {
   .col { padding: 20px 16px 48px; }
   .checks td:first-child { width: 120px; }
 }

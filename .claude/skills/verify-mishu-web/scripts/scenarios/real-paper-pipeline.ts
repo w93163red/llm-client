@@ -99,6 +99,11 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
     await gate(step, 'answering the decision lets the run go on to the end', `document.querySelector(${JSON.stringify(RUN)})?.dataset.run === ${JSON.stringify(gated)} && document.querySelector(${JSON.stringify(RUN)})?.dataset.status === "finished"`, 180000)
     check('the decision is gone from the page', (await page.count('[data-testid="paper-decision"]')) === 0)
 
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 720, height: 900, deviceScaleFactor: 1, mobile: false })
+    check('at 720 px wide the run page has no horizontal scroll', await page.eval<boolean>(`(() => { const el = document.querySelector(${JSON.stringify(RUN)}); return el.scrollWidth <= el.clientWidth })()`))
+    await shot('narrow')
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
+
     world.scenario({ hold: { [FIRST]: world.release('never.go') } })
     await page.click('[aria-label="New run"]')
     const stopped = await startFromUpload(world, page, 'stopped.pdf')

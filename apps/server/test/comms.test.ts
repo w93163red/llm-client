@@ -57,6 +57,7 @@ describe('agent-comms over the HTTP API', () => {
         { plugin: 'writing', id: 'latex', order: 5, payload: { label: 'LaTeX' } },
         { plugin: 'agent-comms', id: 'tasks', order: 10, payload: { label: 'Tasks' } },
         { plugin: 'agent-comms', id: 'messages', order: 11, payload: { label: 'Messages' } },
+        { plugin: 'paper-pipeline', id: 'run', order: 30, payload: { label: 'Run', visibleFor: 'team' } },
       ],
     })
     const chip = await api(server, 'GET', '/api/slots/sessions.children')

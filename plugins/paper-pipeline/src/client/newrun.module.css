@@ -11,4 +11,4 @@
 .hint { font-size: 12px; color: var(--label-tertiary); }
 .error { margin: 0; font-size: 13px; color: var(--error); }
 .actions { display: flex; gap: 8px; }
-@media (max-width: 640px) { .form { padding: 20px 16px 48px; } }
+

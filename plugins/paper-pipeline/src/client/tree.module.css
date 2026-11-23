@@ -41,7 +41,7 @@
 .budget { color: var(--label-tertiary); font-variant-numeric: tabular-nums; }
 .files a { font: 12px/18px var(--font-mono); color: var(--link); text-decoration: none; overflow-wrap: anywhere; }
 .files a:hover { text-decoration: underline; text-underline-offset: 3px; }
-@media (max-width: 640px) {
+@container (max-width: 600px) {
   .r { grid-template-columns: 16px 12px minmax(0, 1fr); }
   .res { grid-column: 3; padding-left: 0; text-align: left; line-height: 18px; font-size: 12px; }
   .tree ol { margin-left: 21px; }

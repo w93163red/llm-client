@@ -228,6 +228,7 @@ describe('GET /api/slots/:slot', () => {
           { plugin: 'writing', id: 'latex', order: 5, payload: { label: 'LaTeX' } },
           { plugin: 'agent-comms', id: 'tasks', order: 10, payload: { label: 'Tasks' } },
           { plugin: 'agent-comms', id: 'messages', order: 11, payload: { label: 'Messages' } },
+          { plugin: 'paper-pipeline', id: 'run', order: 30, payload: { label: 'Run', visibleFor: 'team' } },
         ],
       })
       expect(await api(withTabs, 'GET', '/api/slots/rail.entry')).toEqual({ status: 200, json: { slot: 'rail.entry', entries: [{ plugin: 'paper-pipeline', id: 'runs', order: 20, payload: { label: 'Paper runs', icon: 'file-text' } }] } })
