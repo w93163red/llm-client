@@ -1,49 +1,46 @@
 import { createHash } from 'node:crypto'
-import { readdir } from 'node:fs/promises'
-import { join } from 'node:path'
 import type { SessionService } from '@mishu/acp-runtime'
 import type { CommsState } from '@mishu/agent-comms'
-import type { PaperGate, PaperRoleId, PaperSettings, SessionView, TranscriptEvent, TurnOutcome } from '@mishu/protocol'
-import { invalidOwner, ROLE_STEPS, ROLES } from './stages.ts'
+import { PaperRoleId, PaperRoleSide, PaperStageId } from '@mishu/protocol'
+import type { AgentId, PaperGate, PaperSettings, SessionView, TranscriptEvent, TurnOutcome } from '@mishu/protocol'
 import type { RunRecord, RunRegistry } from './runs.ts'
-import type { NextStep, Upstream } from './upstream.ts'
+import { SESSION_KEY } from './upstream.ts'
+import type { NextStep, Upstream, UpstreamSession } from './upstream.ts'
 
 export const ATTEMPTS_BEFORE_STALLED = 2
 
-const KEY_LINE = /^Paper run step (\S+)$/
+const KEY_LINE = /^Paper run step (\S+) \((candidate|critic|refine)\)$/
 
 export interface StepKey {
-  readonly run: string
   readonly pass: number
-  readonly step: string
-  readonly round?: number
+  readonly stage: PaperStageId
+  readonly round: number
+  readonly role: PaperRoleId
   readonly task?: string
 }
 
 // A role session carries its step key on the first line of its task, so a restart finds it again (Argo's pod-per-node-id check).
-export function formatKey(key: StepKey): string {
-  return [key.run, String(key.pass), key.step, key.round === undefined ? '-' : String(key.round), key.task ?? '-'].join('/')
+// The key is next's session key; a rerun for an invalid artifact adds `~<hash of the error>`. The side is per session,
+// not per role: the Limitation Extractor is the candidate in round 0 and the refine step after it.
+export const keyLine = (key: string, side: PaperRoleSide): string => `Paper run step ${key} (${side})`
+
+export function headOf(session: Pick<SessionView, 'delegation'>): { readonly key: string; readonly side: PaperRoleSide } | undefined {
+  const match = KEY_LINE.exec(session.delegation?.prompt.split('\n', 1)[0] ?? '')
+  const side = PaperRoleSide.safeParse(match?.[2])
+  return match?.[1] === undefined || !side.success ? undefined : { key: match[1], side: side.data }
 }
+
+export const keyOf = (session: Pick<SessionView, 'delegation'>): string | undefined => headOf(session)?.key
 
 export function parseKey(text: string): StepKey | undefined {
-  const [run, pass, step, round, task] = text.split('/')
-  if (run === undefined || pass === undefined || step === undefined || round === undefined || task === undefined) return undefined
-  return { run, pass: Number(pass), step, ...(round === '-' ? {} : { round: Number(round) }), ...(task === '-' ? {} : { task }) }
+  const match = SESSION_KEY.exec(text.split('~', 1)[0] ?? text)
+  const stage = PaperStageId.safeParse(match?.[2])
+  const role = PaperRoleId.safeParse(match?.[4])
+  if (match === null || !stage.success || !role.success) return undefined
+  return { pass: Number(match[1]), stage: stage.data, round: Number(match[3]), role: role.data, ...(match[5] === undefined ? {} : { task: match[5] }) }
 }
 
-export const keyLine = (key: string): string => `Paper run step ${key}`
-
-export function keyOf(session: Pick<SessionView, 'delegation'>): string | undefined {
-  const first = session.delegation?.prompt.split('\n', 1)[0] ?? ''
-  return KEY_LINE.exec(first)?.[1]
-}
-
-// An invalid artifact goes back to the role that wrote it, under its own step name: `<step>~<hash of the error>`.
-export const baseStep = (step: string): string => step.split('~', 1)[0] ?? step
-
-export function roleOfStep(step: string): PaperRoleId | undefined {
-  return ROLE_STEPS[baseStep(step)]?.role
-}
+const retryKey = (key: string, error: string): string => `${key}~${createHash('sha256').update(error).digest('hex').slice(0, 8)}`
 
 // How the first turn after the task ended, or undefined while it runs.
 export function taskOutcome(events: readonly TranscriptEvent[]): TurnOutcome | undefined {
@@ -75,12 +72,7 @@ interface Ticker {
 
 interface Work {
   readonly key: string
-  readonly step: string
-  readonly round?: number | undefined
-  readonly task?: string | undefined
-  readonly cutoff?: string | undefined
-  readonly reviewerNotes?: string | undefined
-  readonly error?: string | undefined
+  readonly session: UpstreamSession
 }
 
 export interface DriverDeps {
@@ -93,17 +85,6 @@ export interface DriverDeps {
   readonly onProblem?: (message: string) => void
 }
 
-async function enhancedRounds(dir: string): Promise<number[]> {
-  const rounds = await readdir(join(dir, 'rounds')).catch((): string[] => [])
-  const found: number[] = []
-  for (const name of rounds) {
-    if (!/^\d+$/.test(name)) continue
-    const files = await readdir(join(dir, 'rounds', name)).catch((): string[] => [])
-    if (files.includes('changes.md')) found.push(Number(name))
-  }
-  return found
-}
-
 const problem = (id: string, message: string): PaperGate => ({ kind: 'problem', id, message })
 
 export class Driver {
@@ -114,6 +95,7 @@ export class Driver {
   readonly #inFlight = new Set<Promise<unknown>>()
   #stopRemoved: () => void = () => undefined
   #disposed = false
+  readonly #unknownRoles = new Set<PaperRoleId>()
 
   constructor(deps: DriverDeps, previous?: Driver) {
     this.#deps = deps
@@ -217,32 +199,20 @@ export class Driver {
     }
     const gates: PaperGate[] = []
     const work: Work[] = []
-    const keyFor = (step: string, round?: number, task?: string) => formatKey({ run, pass: next.pass, step, ...(round === undefined ? {} : { round }), ...(task === undefined ? {} : { task }) })
-    switch (next.kind) {
+    switch (next.step) {
       case 'done':
-        if (/budget/i.test(next.reason)) gates.push({ kind: 'budget', id: 'budget', reason: next.reason })
+        if (next.budget !== undefined) gates.push({ kind: 'budget', id: 'budget', reason: next.reason, budget: next.budget })
         return { next, gates, finished: gates.length === 0 }
-      case 'ask-authors':
-        gates.push({ kind: 'new-data', id: `new-data-${String(next.round)}`, round: next.round, taskIds: [...next.tasks] })
+      case 'ask_authors':
+        gates.push({ kind: 'new-data', id: `new-data-${String(next.pass)}-${String(next.round)}`, pass: next.pass, round: next.round, taskIds: [...next.tasks], plan: next.plan })
         break
-      case 'invalid': {
-        const owner = invalidOwner(next.error, await enhancedRounds(record.dir))
-        if (owner.kind === 'inputs') gates.push({ kind: 'input-changed', id: 'input-changed', files: [...owner.files], error: next.error })
-        else if (owner.kind === 'none') gates.push(problem('invalid', next.error))
-        else {
-          const step = `${owner.step}~${createHash('sha256').update(next.error).digest('hex').slice(0, 8)}`
-          work.push({ key: keyFor(step, owner.round), step, round: owner.round, error: next.error })
-        }
+      case 'invalid':
+        if (next.kind === 'inputs') gates.push({ kind: 'input-changed', id: 'input-changed', files: [...(next.files ?? [])], error: next.error })
+        else if (next.kind === 'artifact' && next.session !== undefined) work.push({ key: retryKey(next.session.key, next.error), session: next.session })
+        else gates.push(problem('invalid', next.error))
         break
-      }
-      case 'role':
-        if (ROLE_STEPS[next.step] === undefined) {
-          gates.push(problem('unknown-step', `next returned the step "${next.step}", which has no role in Mishu's step table`))
-          break
-        }
-        for (const task of next.tasks ?? [undefined]) {
-          work.push({ key: keyFor(next.step, next.round, task), step: next.step, round: next.round, task, cutoff: next.cutoff, reviewerNotes: next.reviewerNotes })
-        }
+      case 'run':
+        for (const session of next.sessions) work.push({ key: session.key, session })
     }
     for (const item of work) {
       if (this.#disposed) break
@@ -254,7 +224,7 @@ export class Driver {
 
   // Watches the session that runs this step, or starts one; never two that work at once, and at most the allowed attempts.
   async #ensure(record: RunRecord, work: Work): Promise<PaperGate | undefined> {
-    const { sessions, comms, settings } = this.#deps
+    const { sessions, comms } = this.#deps
     const children = this.keyedChildren(record).filter((child) => keyOf(child) === work.key)
     const working = children.find((child) => !hasEnded(child, sessions.events(child.id)))
     if (working) {
@@ -264,16 +234,22 @@ export class Driver {
     if (children.length >= ATTEMPTS_BEFORE_STALLED + (record.retries?.[work.key] ?? 0)) {
       return { kind: 'stalled', id: `stalled:${work.key}`, step: work.key, sessions: children.map((child) => child.id) }
     }
-    const roleStep = ROLE_STEPS[baseStep(work.step)]
-    if (roleStep === undefined) return problem(`unknown-step:${work.key}`, `no role runs the step ${work.step}`)
-    const line = roleStep.line({ upstream: record.upstream, dir: record.dir, round: work.round, task: work.task, cutoff: work.cutoff, reviewerNotes: work.reviewerNotes })
-    const prompt = [keyLine(work.key), line, ...(work.error === undefined ? [] : ['', 'The artifact from the last attempt failed its check. Fix what the check names:', work.error])].join('\n')
-    const outcome = await comms.askAgent(record.session, { agent: settings().roles[roleStep.role], prompt, cwd: record.dir })
-    if (!outcome.ok) return problem(`start:${work.key}`, `the ${roleStep.role} session for ${work.key} did not start: ${outcome.text}`)
-    const stage = ROLES[roleStep.role].stage
-    sessions.rename(outcome.value.id, `${roleTitle(roleStep.role)}, ${stage}${work.round === undefined ? '' : ` round ${String(work.round)}`}${work.task === undefined ? '' : ` task ${work.task}`}`)
+    const { role, stage, round, task } = work.session
+    const outcome = await comms.askAgent(record.session, { agent: this.#agentOf(role), prompt: `${keyLine(work.key, work.session.side)}\n${work.session.prompt}`, cwd: record.dir })
+    if (!outcome.ok) return problem(`start:${work.key}`, `the ${role} session for ${work.key} did not start: ${outcome.text}`)
+    sessions.rename(outcome.value.id, `${roleTitle(role)}, ${stage} round ${String(round)}${task === undefined ? '' : ` task ${task}`}`)
     this.#watch(record.id, outcome.value.id)
     return undefined
+  }
+
+  // A role neither the settings nor `describe` named runs on the run agent; it is logged once per driver.
+  #agentOf(role: PaperRoleId): AgentId {
+    const { roles, runAgent } = this.#deps.settings()
+    const agent = roles[role]
+    if (agent !== undefined) return agent
+    if (!this.#unknownRoles.has(role)) this.#deps.onProblem?.(`paper-pipeline: next asked for the role ${role}, which no setting names; it runs on ${runAgent}`)
+    this.#unknownRoles.add(role)
+    return runAgent
   }
 
   #watch(run: string, child: string): void {

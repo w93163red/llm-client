@@ -38,147 +38,183 @@ until_true() {
 }
 has_status() { [ "$(field "$1" .status)" = "$2" ]; }
 has_gate() { [ "$(field "$1" "[.gates[] | select(.kind==\"$2\")] | length")" -gt 0 ]; }
-working() { [ "$(field "$1" "[.passes[].stages[].rounds[].sessions[] | select(.key==\"$1/$2\" and .state==\"working\")] | length")" = 1 ]; }
+working() { [ "$(field "$1" "[.passes[].stages[].rounds[].sessions[] | select(.key==\"$2\" and .state==\"working\")] | length")" = 1 ]; }
+started() { [ "$(count_key "$1" "$2")" -ge 1 ]; }
 
-# The steps of a run in start order, read from the first line of each child's task.
+# The session keys of a run in start order, read from the first line of each child's task.
 keys_of() {
   local session
   session=$(field "$1" .session)
-  curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq -r --arg s "$session" --arg r "$1/" \
-    '[.sessions[] | select(.parent==$s and .delegation != null)] | sort_by(.createdAt) | map(.delegation.prompt | split("\n")[0] | select(startswith("Paper run step ")) | ltrimstr("Paper run step ") | ltrimstr($r)) | join(" ")'
+  curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq -r --arg s "$session" \
+    '[.sessions[] | select(.parent==$s and .delegation != null)] | sort_by(.createdAt) | map(.delegation.prompt | split("\n")[0] | capture("^Paper run step (?<key>\\S+) \\((candidate|critic|refine)\\)$") | .key) | join(" ")'
 }
 count_key() { keys_of "$1" | tr ' ' '\n' | grep -cx "$2"; }
+prompt_of() { curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq -r --arg s "$(field "$1" .session)" --arg k "$2" '.sessions[] | select(.parent==$s and (.delegation.prompt // "" | startswith("Paper run step \($k) "))) | .delegation.prompt'; }
 
 save_run() { run_of "$1" | jq . >"$MISHU_VERIFY_EVID/run-$2.json"; }
+stop_run() { api POST "/api/paper/runs/$1/stop" | jq -r .run.status; }
 
-HAPPY='1/draft/-/- 1/review/0/- 1/plan/0/- 1/code/0/t1 1/enhance/0/- 1/review/1/-'
+# The keys the upstream's own canned driver runs for the same scenario, without Mishu.
+canned_keys() {
+  local dir=$MISHU_VERIFY_SCRATCH/canned-$1
+  shift
+  python3 -I "$MISHU_VERIFY_UPSTREAM/skills/research-pipeline/scripts/canned_run.py" "$dir" "$@" | grep -v '^{' | sort | tr '\n' ' ' | sed 's/ $//'
+}
+sorted() { tr ' ' '\n' | sort | tr '\n' ' ' | sed 's/ $//'; }
+
+FIRST=p0/limitations/r0/limitation-extractor
 
 flow_happy() {
-  scenario '{"scores":[5,8]}' happy
-  local id session dir
+  scenario '{}' happy
+  local id session dir keys
   id=$(new_run happy)
-  until_true "happy run to finish" 90 has_status "$id" finished
+  until_true "happy run to finish" 300 has_status "$id" finished
   save_run "$id" happy
-  check "happy: every step ran once, in the peer-review-drafting order" "$(keys_of "$id")" "$HAPPY"
-  check "happy: next says done, accepted, with the scores of both rounds" "$(field "$id" '.step | "\(.step) \(.reason) \(.scores | join(","))"')" "done accepted 5,8"
-  check "happy: the view places them under 3.5-3.6 draft and review" \
-    "$(field "$id" '[.passes[] | "\(.n) \(.cause)", (.stages[] | "\(.group) \(.stage) \([.rounds[] | "\(.k):\(.score // "-"):\([.sessions[].role] | join("+"))"] | join(" "))")] | join("; ")')" \
-    "1 start; 3.5-3.6 draft 0:-:drafter; 3.5-3.6 review 0:5:reviewer+rebuttal-planner+rebuttal-coder+enhancer 1:8:reviewer"
+  keys=$(keys_of "$id")
+  echo "$keys" | tr ' ' '\n' >"$MISHU_VERIFY_EVID/keys-happy.txt"
+  check "happy: Mishu ran exactly the sessions canned_run.py runs for the same scenario, each once" "$(echo "$keys" | sorted)" "$(canned_keys happy)"
+  check "happy: the run started at 3.1 with the limitation extractor" "$(echo "$keys" | cut -d' ' -f1-3)" "$FIRST p0/limitations/r0/limitation-verifier p0/limitations/r1/limitation-extractor"
+  check "happy: next says done, accepted, and exports pass 0" "$(field "$id" '"\(.step.step) \(.step.reason) \(.step.export.paper)"')" "done accepted pass-0/07-paper/paper/main.pdf"
+  local view described
+  view=$(field "$id" '.passes[0] | "\(.n) \(.cause) \([.stages[] | "\(.group) \(.stage)"] | join(","))"')
+  described=$(python3 "$MISHU_VERIFY_UPSTREAM/skills/research-pipeline/scripts/pipeline.py" describe | jq -r --argjson seen "$(field "$id" '[.passes[0].stages[].stage]')" '[.stages[] | select(.id as $s | $seen | index($s)) | "\(.section) \(.id)"] | join(",")')
+  check "happy: the view lists the stages the run reached in describe's Table 1 order, from 3.1 to 3.6" "$view" "0 start $described"
+  check_match "happy: the run went from limitations to meta" "$described" "^3\.1 limitations,.*,3\.6 meta$"
+  check "happy: the side is per session: the extractor is the candidate in round 0 and the refine step in round 1" \
+    "$(field "$id" '[.passes[0].stages[0].rounds[] | .sessions[] | select(.role=="limitation-extractor") | .side] | join(",")')" "candidate,refine"
+  check "happy: the review round shows the score of its review.json" "$(field "$id" '.passes[0].stages[] | select(.stage=="review") | .rounds[0].score')" 8
   session=$(field "$id" .session)
   dir=$(field "$id" .dir)
   check "happy: every role session is an assign child of the run session, working in the run directory" \
     "$(curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq -r --arg s "$session" '[.sessions[] | select(.parent==$s) | "\(.delegation.via) \(.cwd)"] | unique | join(",")')" "assign $dir"
-  check "happy: the team tree shows the run session with its six role sessions" \
-    "$(api GET /api/comms/teams | jq -r --arg s "$session" '.teams[] | select(.id==$s) | "\(.depth) \(.children | length)"')" "0 6"
+  check "happy: the team tree shows the run session with one child per key" \
+    "$(api GET /api/comms/teams | jq -r --arg s "$session" '.teams[] | select(.id==$s) | "\(.depth) \(.children | length)"')" "0 $(echo "$keys" | wc -w | tr -d ' ')"
+  check "happy: the first task is the key line, then the prompt next gave, unchanged" "$(prompt_of "$id" "$FIRST")" \
+    "Paper run step $FIRST (candidate)
+Read \`$MISHU_VERIFY_UPSTREAM/skills/research-pipeline/roles/limitation-extractor.md\` in full and follow it. Run directory: \`$dir\`. Round: \`0\`. Inputs: \`$dir/target\`. Write \`$dir/01-limitations/r0/limitations.md\` last."
   check_match "happy: the run session got each role's final reply as a result message" \
-    "$(curl -fsS "$MISHU_VERIFY_URL/api/comms/messages?session=$session" | jq -r '[.messages[] | select(.kind=="result") | .text] | join("|")')" "attempt 1 of review/1/- wrote rounds/1/review.json"
-  check "happy: the real loop.py validated the artifacts the roles wrote, and the run directory holds the uploaded target" \
-    "$(jq -r '.score' "$dir/rounds/1/review.json") $(test -f "$dir/inputs.lock.json" && echo pinned) $(cat "$dir"/target/*.pdf)" "8 pinned %PDF-1.4 target paper for happy"
-  check_match "happy: the reviewer's task is the scholar-peer role line for round 1" \
-    "$(curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq -r --arg p "Paper run step $id/1/review/1/-" '.sessions[] | select(.delegation.prompt // "" | startswith($p)) | .delegation.prompt')" \
-    "skills/scholar-peer/SKILL.md in full and follow it for the run directory .*, round 1,"
+    "$(curl -fsS "$MISHU_VERIFY_URL/api/comms/messages?session=$session" | jq -r '[.messages[] | select(.kind=="result") | .text] | join("|")')" "attempt 1 of p0/meta/r0/meta-reviewer wrote "
+  check "happy: the upstream exported the result and holds the uploaded target" \
+    "$(jq -r .paper "$dir/export/manifest.json") $(cat "$dir"/target/*.pdf)" "pass-0/07-paper/paper/main.pdf %PDF-1.4 target paper for happy"
   check "happy: the run list holds the run, finished" "$(curl -fsS "$MISHU_VERIFY_URL/api/paper/runs" | jq -r --arg id "$id" '.runs[] | select(.id==$id) | .status')" finished
   check "happy: a stage field is refused" \
     "$(EXPECT=400 api POST /api/paper/runs '{"target":{"kind":"arxiv","id":"2609.19644"},"stage":"draft"}' | jq -r .error.code)" bad-request
 }
 
 flow_new_data() {
-  scenario '{"scores":[5,8],"tasks":[{"id":"n1","kind":"new_data"},{"id":"t1","kind":"existing_data"}]}' new-data
+  scenario '{"review":"rebuttal"}' new-data
   local id dir
   id=$(new_run new-data)
-  until_true "a new-data gate" 60 has_gate "$id" new-data
+  until_true "a new-data gate" 300 has_gate "$id" new-data
   save_run "$id" new-data-gate
-  check "new-data: the run waits on gate new-data-0 for task n1" "$(field "$id" '"\(.status) \(.gates[0].id) \(.gates[0].taskIds | join(","))"')" "waiting new-data-0 n1"
-  api POST "/api/paper/runs/$id/gates/new-data-0" '{"kind":"new-data","responses":{"n1":"We reran it on the full set."}}' >/dev/null
-  until_true "new-data run to finish" 90 has_status "$id" finished
   dir=$(field "$id" .dir)
-  check "new-data: the answer is the author response file the upstream reads" "$(cat "$dir/rounds/0/author_responses/n1.md")" "We reran it on the full set."
-  check "new-data: no role session ran task n1" "$(count_key "$id" 1/code/0/n1)" 0
+  check "new-data: the run waits on gate new-data-0-0 for task t2 of the planner's tasks.json" \
+    "$(field "$id" '"\(.status) \(.gates[0].id) \(.gates[0].taskIds | join(",")) \(.gates[0].plan)"')" "waiting new-data-0-0 t2 $dir/pass-0/07-paper/rounds/0/tasks.json"
+  api POST "/api/paper/runs/$id/gates/new-data-0-0" '{"kind":"new-data","responses":{"t2":"We cannot collect new data before the deadline."}}' >/dev/null
+  until_true "new-data run to finish" 300 has_status "$id" finished
+  check "new-data: the answer is the file ask_authors named" "$(cat "$dir/pass-0/07-paper/rounds/0/author_responses/t2.md")" "We cannot collect new data before the deadline."
+  check "new-data: a coder ran task t1 and none ran task t2" "$(count_key "$id" p0/review/r0/rebuttal-coder/t1) $(count_key "$id" p0/review/r0/rebuttal-coder/t2)" "1 0"
 }
 
 flow_stalled() {
-  scenario '{"scores":[5,8],"skip":{"review/1/-":2}}' stalled
+  scenario '{"skip":{"p0/limitations/r0/limitation-extractor":2}}' stalled
   local id gate
   id=$(new_run stalled)
-  until_true "a stalled gate" 90 has_gate "$id" stalled
+  until_true "a stalled gate" 120 has_gate "$id" stalled
   save_run "$id" stalled-gate
   gate=$(field "$id" '.gates[0].id')
-  check "stalled: two reviewer sessions for round 1 ended without review.json" "$(field "$id" '"\(.gates[0].step | split("/")[1:] | join("/")) \(.gates[0].sessions | length)"') $(count_key "$id" 1/review/1/-)" "1/review/1/- 2 2"
+  check "stalled: two extractor sessions ended without limitations.md" "$(field "$id" '"\(.gates[0].step) \(.gates[0].sessions | length)"') $(count_key "$id" $FIRST)" "$FIRST 2 2"
   api POST "/api/paper/runs/$id/gates/$(jq -rn --arg g "$gate" '$g | @uri')" '{"kind":"stalled"}' >/dev/null
-  until_true "stalled run to finish" 60 has_status "$id" finished
-  check "stalled: the retry started exactly one more reviewer, which wrote the review" "$(count_key "$id" 1/review/1/-)" 3
+  until_true "the verifier after the retry" 60 started "$id" p0/limitations/r0/limitation-verifier
+  check "stalled: the retry started exactly one more extractor, which wrote the artifact" "$(count_key "$id" $FIRST)" 3
+  check "stalled: stop answers stopped" "$(stop_run "$id")" stopped
+  local before
+  before=$(keys_of "$id")
+  sleep 2
+  check "stalled: a stopped run starts nothing more" "$(keys_of "$id")" "$before"
 }
 
 flow_budget() {
-  scenario '{"scores":[3,4,5,9]}' budget
-  local id
+  scenario '{"meta":"refine-always"}' budget
+  local id dir
   id=$(new_run budget)
-  until_true "a budget gate" 120 has_gate "$id" budget
+  until_true "a budget gate" 400 has_gate "$id" budget
   save_run "$id" budget-gate
-  check "budget: done on the round budget opens the budget gate" "$(field "$id" '"\(.status) \(.gates[0].reason) \(.step.scores | join(","))"')" "waiting round budget spent 3,4,5"
-  api POST "/api/paper/runs/$id/gates/budget" '{"kind":"budget","rounds":1,"reason":"one more round"}' >/dev/null
-  until_true "budget run to finish" 120 has_status "$id" finished
-  check "budget: loop.py extend logged the reason and the run reached 9" \
-    "$(jq -r '.round_budget_log[-1].reason' "$(field "$id" .dir)/run.json") $(field "$id" '.step.scores | join(",")')" "one more round 3,4,5,9"
+  check "budget: done on a spent budget opens the budget gate for that budget" \
+    "$(field "$id" '"\(.status) \(.gates[0].reason) \(.gates[0].budget) \([.passes[] | .cause] | join(","))"')" "waiting budget-spent meta_refinements start,meta-refine"
+  api POST "/api/paper/runs/$id/gates/budget" '{"kind":"budget","by":1,"reason":"one more refinement"}' >/dev/null
+  until_true "the third pass to spend the budget again" 400 sh -c "[ \"\$(curl -fsS $MISHU_VERIFY_URL/api/paper/runs/$id | jq -r '\"\(.run.passes | length) \(.run.gates | length)\"')\" = '3 1' ]"
+  save_run "$id" budget-again
+  dir=$(field "$id" .dir)
+  check "budget: pipeline.py extend logged the reason, and the run went on for one more pass" \
+    "$(jq -r '"\(.budget_log[-1].reason) \(.budgets.meta_refinements)"' "$dir/run.json") $(field "$id" '[.passes[] | .cause] | join(",")')" "one more refinement 2 start,meta-refine,meta-refine"
+  stop_run "$id" >/dev/null
 }
 
 flow_invalid() {
-  scenario '{"scores":[5,8],"broken":{"review/0/-":1}}' invalid
-  local id fix
+  scenario '{"broken":{"p0/limitations/r0/limitation-verifier":1}}' invalid
+  local id dir fix
   id=$(new_run invalid)
-  until_true "invalid run to finish" 90 has_status "$id" finished
-  fix=$(keys_of "$id" | tr ' ' '\n' | grep '^1/review~')
-  check_match "invalid: a fresh reviewer took the invalid review.json under its own key" "$(keys_of "$id")" "^1/draft/-/- 1/review/0/- 1/review~[0-9a-f]{8}/0/- 1/plan/0/-"
-  check_match "invalid: its task carries loop.py's error text" \
-    "$(curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq -r --arg p "Paper run step $id/$fix" '.sessions[] | select(.delegation.prompt // "" | startswith($p)) | .delegation.prompt')" \
-    "rounds/0/review.json: score must be a number from 1 to 10, got 99"
+  until_true "the run to go on after the fix" 120 started "$id" p0/limitations/r1/limitation-extractor
+  save_run "$id" invalid
+  dir=$(field "$id" .dir)
+  fix=$(keys_of "$id" | tr ' ' '\n' | grep '~' || true)
+  check_match "invalid: a fresh verifier took the invalid verdict.json under its own key" "$(keys_of "$id")" \
+    "^$FIRST p0/limitations/r0/limitation-verifier p0/limitations/r0/limitation-verifier~[0-9a-f]{8} p0/limitations/r1/limitation-extractor"
+  check_match "invalid: its task is the prompt next gave, which carries the error" "$(prompt_of "$id" "$fix")" \
+    "Fix it:
+$dir/01-limitations/r0/verdict.json: not valid JSON"
+  stop_run "$id" >/dev/null
 }
 
 flow_inputs() {
-  scenario "{\"scores\":[5,8],\"hold\":{\"review/0/-\":\"$MISHU_VERIFY_SCRATCH/go-inputs\"}}" inputs
-  local id dir
+  scenario "{\"hold\":{\"p0/review/r0/reviewer\":\"$MISHU_VERIFY_SCRATCH/go-inputs\"}}" inputs
+  local id dir results
   id=$(new_run inputs)
-  until_true "the reviewer to work" 60 working "$id" 1/review/0/-
+  until_true "the reviewer to work" 300 working "$id" p0/review/r0/reviewer
   dir=$(field "$id" .dir)
-  echo "The harness method now beats the baseline by 3 points." >>"$dir.inputs/results.md"
+  results=$dir/$(field "$id" .best.results)
+  echo "The method now beats the baseline by 3 points." >>"$results"
   touch "$MISHU_VERIFY_SCRATCH/go-inputs"
   until_true "an input-changed gate" 60 has_gate "$id" input-changed
   save_run "$id" inputs-gate
-  check "inputs: the changed results file opens the input-changed gate" "$(field "$id" '"\(.status) \(.gates[0].id) \(.gates[0].files | join(","))"')" "waiting input-changed $dir.inputs/results.md"
+  check "inputs: the changed results file opens the input-changed gate" "$(field "$id" '"\(.status) \(.gates[0].id) \(.gates[0].files | join(","))"')" "waiting input-changed $results"
   api POST "/api/paper/runs/$id/gates/input-changed" '{"kind":"input-changed","reason":"reran the benchmark"}' >/dev/null
-  until_true "inputs run to finish" 90 has_status "$id" finished
-  check "inputs: loop.py repin logged the reason and the file" "$(jq -r '.log[-1] | "\(.reason) \(.changed | join(","))"' "$dir/inputs.lock.json")" "reran the benchmark $dir.inputs/results.md"
+  until_true "inputs run to finish" 120 has_status "$id" finished
+  check "inputs: pipeline.py repin logged the reason and the file" "$(jq -r '.log[-1] | "\(.reason) \(.changed | join(","))"' "$dir/pass-0/07-paper/inputs.lock.json")" "reran the benchmark $results"
 }
 
 flow_reapply() {
-  scenario "{\"scores\":[5,8],\"hold\":{\"review/0/-\":\"$MISHU_VERIFY_SCRATCH/go-reapply\"}}" reapply
+  scenario "{\"hold\":{\"$FIRST\":\"$MISHU_VERIFY_SCRATCH/go-reapply\"}}" reapply
   local id
   id=$(new_run reapply)
-  until_true "the reviewer to work" 60 working "$id" 1/review/0/-
+  until_true "the extractor to work" 60 working "$id" $FIRST
   check "reapply: disable answers disabled" "$(api POST /api/plugins/paper-pipeline/disable '{}' | jq -r .state)" disabled
   check "reapply: the paper routes answer 404 while it is off" "$(EXPECT=404 api GET "/api/paper/runs/$id" | jq -r .error.message)" "the paper-pipeline plugin is not running"
   check "reapply: enable answers active" "$(api POST /api/plugins/paper-pipeline/enable '{}' | jq -r .state)" active
-  until_true "the reviewer to be watched again" 30 working "$id" 1/review/0/-
-  check "reapply: enable started no second reviewer" "$(count_key "$id" 1/review/0/-)" 1
+  until_true "the extractor to be watched again" 30 working "$id" $FIRST
+  check "reapply: enable started no second extractor" "$(count_key "$id" $FIRST)" 1
   touch "$MISHU_VERIFY_SCRATCH/go-reapply"
-  until_true "reapply run to finish" 90 has_status "$id" finished
-  check "reapply: the run went on from the same reviewer" "$(keys_of "$id")" "$HAPPY"
+  until_true "the verifier" 60 started "$id" p0/limitations/r0/limitation-verifier
+  check "reapply: the run went on from the same extractor" "$(keys_of "$id" | cut -d' ' -f1-2)" "$FIRST p0/limitations/r0/limitation-verifier"
+  stop_run "$id" >/dev/null
 }
 
 flow_restart() {
-  scenario "{\"scores\":[5,8],\"hold\":{\"review/0/-\":\"$MISHU_VERIFY_SCRATCH/go-restart\"}}" restart
+  scenario "{\"hold\":{\"$FIRST\":\"$MISHU_VERIFY_SCRATCH/go-restart\"}}" restart
   local id
   id=$(new_run restart)
-  until_true "the reviewer to work" 60 working "$id" 1/review/0/-
+  until_true "the extractor to work" 60 working "$id" $FIRST
   "$S/crash.sh" >/dev/null
   "$S/relaunch.sh" >/dev/null
-  until_true "a fresh reviewer after the restart" 60 working "$id" 1/review/0/-
+  until_true "a fresh extractor after the restart" 60 working "$id" $FIRST
   save_run "$id" restart-after
-  check "restart: the cut reviewer counts as one attempt and one fresh reviewer took the step" \
-    "$(field "$id" '[.passes[0].stages[] | select(.stage=="review") | .rounds[0].sessions[] | .state] | join(",")')" "cut,working"
+  check "restart: the cut extractor counts as one attempt and one fresh extractor took the step" \
+    "$(field "$id" '[.passes[0].stages[0].rounds[0].sessions[] | select(.role=="limitation-extractor") | .state] | join(",")')" "cut,working"
   touch "$MISHU_VERIFY_SCRATCH/go-restart"
-  until_true "restart run to finish" 90 has_status "$id" finished
-  check "restart: no step started twice beyond the cut one" "$(keys_of "$id")" "1/draft/-/- 1/review/0/- 1/review/0/- 1/plan/0/- 1/code/0/t1 1/enhance/0/- 1/review/1/-"
+  until_true "the verifier after the restart" 60 started "$id" p0/limitations/r0/limitation-verifier
+  check "restart: no step started twice beyond the cut one" "$(keys_of "$id" | cut -d' ' -f1-3)" "$FIRST $FIRST p0/limitations/r0/limitation-verifier"
+  stop_run "$id" >/dev/null
 }
 
 FLOWS=(happy new_data stalled budget invalid inputs reapply restart)

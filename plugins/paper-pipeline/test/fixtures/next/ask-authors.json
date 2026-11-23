@@ -1,0 +1,20 @@
+{
+  "contract": "research-pipeline/1",
+  "step": "ask_authors",
+  "pass": 0,
+  "stage": "review",
+  "round": 0,
+  "tasks": [
+    "t2"
+  ],
+  "plan": "/run/pass-0/07-paper/rounds/0/tasks.json",
+  "dir": "/run/pass-0/07-paper/rounds/0/author_responses",
+  "passes": [
+    "start"
+  ],
+  "best": {
+    "idea": "04-ideas/k0/s0/idea.md",
+    "results": "04-ideas/k0/s0/full-set/r0/result.md",
+    "codebase": "04-ideas/k0/s0/code"
+  }
+}

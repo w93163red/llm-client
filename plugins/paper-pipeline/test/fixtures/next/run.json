@@ -1,0 +1,23 @@
+{
+  "contract": "research-pipeline/1",
+  "step": "run",
+  "sessions": [
+    {
+      "key": "p0/limitations/r0/limitation-extractor",
+      "pass": 0,
+      "stage": "limitations",
+      "section": "3.1",
+      "round": 0,
+      "role": "limitation-extractor",
+      "side": "candidate",
+      "artifact": "/run/01-limitations/r0/limitations.md",
+      "inputs": [
+        "/run/target"
+      ],
+      "prompt": "Read `/upstream/skills/research-pipeline/roles/limitation-extractor.md` in full and follow it. Run directory: `/run`. Round: `0`. Inputs: `/run/target`. Write `/run/01-limitations/r0/limitations.md` last."
+    }
+  ],
+  "passes": [
+    "start"
+  ]
+}

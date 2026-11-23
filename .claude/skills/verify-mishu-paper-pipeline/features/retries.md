@@ -1,12 +1,13 @@
 # Stalled and invalid steps
 
-A role session can end without writing its artifact, or write one that fails the upstream's check. Mishu never retries blindly: an artifact that fails its check goes to a fresh session of the role that wrote it, with the error text, and a step whose second session also ended without its artifact opens the `stalled` gate.
+A role session can end without writing its artifact, or write one that fails the upstream's check. Mishu never retries blindly: for an invalid artifact `next` names the session to run again, with the error in its prompt, and a step whose second session also ended without its artifact opens the `stalled` gate.
 
 ## Sub-features
 
-- `stalled-gate` opens after two sessions with the same step key ended and `next` still names the step; it lists both sessions.
-- `stalled-retry` answers the gate with `{"kind":"stalled"}`: exactly one more session starts for that step.
-- `invalid-owner` sends an invalid file to its role (review.json to the reviewer, tasks.json to the planner, the paper to the drafter or the latest enhancer) under the key `<step>~<hash of the error>`, with the error text after the role line.
+- `stalled-gate` opens after two sessions with the same key ended and `next` still names the key; it lists both sessions.
+- `stalled-retry` answers the gate with `{"kind":"stalled"}`: exactly one more session starts for that key.
+- `invalid-artifact` starts a fresh session for the session `invalid` names, under the key `<key>~<hash of the error>`, with that session's prompt, which ends with the error.
+- `run-stop` (`POST /api/paper/runs/:id/stop`) cancels the run's working role sessions and starts nothing more.
 
 ## How to get to it (user POV)
 
@@ -18,8 +19,8 @@ A role session can end without writing its artifact, or write one that fails the
 
 Preconditions: baseline.
 
-- **Stalled.** `$S/drive.sh stalled`. Scenario `skip` `review/1/-` for 2 attempts. The gate lists 2 sessions and 2 children carry `1/review/1/-`. After the answer a third one writes the review and the run finishes.
-- **Invalid.** `$S/drive.sh invalid`. Scenario `broken` `review/0/-` once. The keys start `1/draft/-/- 1/review/0/- 1/review~<8 hex>/0/- 1/plan/0/-`, and the third session's task contains `rounds/0/review.json: score must be a number from 1 to 10, got 99`.
+- **Stalled.** `$S/drive.sh stalled`. Scenario `skip` `p0/limitations/r0/limitation-extractor` for 2 attempts. The gate lists 2 sessions and 2 children carry the key. After the answer a third one writes `limitations.md` and the verifier starts. The flow then stops the run and checks that no key starts after.
+- **Invalid.** `$S/drive.sh invalid`. Scenario `broken` `p0/limitations/r0/limitation-verifier` once (it writes `{not json`). The keys start `p0/limitations/r0/limitation-extractor p0/limitations/r0/limitation-verifier p0/limitations/r0/limitation-verifier~<8 hex> p0/limitations/r1/limitation-extractor`, and the fresh session's task ends with `Fix it:` and `verdict.json: not valid JSON`.
 
 ## Gotchas
 

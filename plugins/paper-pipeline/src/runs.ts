@@ -82,7 +82,7 @@ export function defaultSettings(dataDir: string): PaperSettings {
 const StoredSettings = z.object({
   upstream: AbsolutePath.optional(),
   runAgent: AgentId.optional(),
-  roles: z.partialRecord(PaperRoleId, AgentId).optional(),
+  roles: z.record(PaperRoleId, AgentId).optional(),
 })
 
 export function applySettingsPatch(current: PaperSettings, patch: PaperSettingsPatch): PaperSettings {

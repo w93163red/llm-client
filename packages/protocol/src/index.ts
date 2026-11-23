@@ -96,9 +96,11 @@ export {
 } from './writing.ts'
 export {
   CreatePaperRunRequest,
+  PaperExport,
   PaperGate,
   PaperGateAnswer,
   PaperGroupId,
+  PaperOutputs,
   PaperPass,
   PaperPassCause,
   PaperRoleId,

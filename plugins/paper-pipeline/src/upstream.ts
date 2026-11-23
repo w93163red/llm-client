@@ -1,9 +1,11 @@
 import { execFile } from 'node:child_process'
 import { join } from 'node:path'
+import { PaperExport, PaperGroupId, PaperOutputs, PaperPassCause, PaperRoleId, PaperRoleSide, PaperStageId } from '@mishu/protocol'
 import { z } from 'zod'
 
-// The whole-pipeline skill in the upstream repo. Its scripts/loop.py takes `init <run> --target <file>` and `next <run>`.
-export const PIPELINE_SKILL = 'paper-pipeline'
+// The whole-pipeline skill in the upstream repo, and the contract its `next` prints (research-pipeline/next.schema.json).
+export const PIPELINE_SKILL = 'research-pipeline'
+export const CONTRACT = 'research-pipeline/1'
 const TIMEOUT_MS = 10 * 60 * 1000
 
 export class UpstreamError extends Error {
@@ -13,62 +15,86 @@ export class UpstreamError extends Error {
   }
 }
 
-const RawNext = z.looseObject({
-  step: z.string().min(1),
-  pass: z.number().int().positive().optional(),
-  round: z.number().int().nonnegative().optional(),
-  tasks: z.array(z.string().regex(/^[\w-]+$/)).optional(),
-  error: z.string().optional(),
-  reason: z.string().optional(),
-  scores: z.array(z.number()).optional(),
-  cutoff: z.string().optional(),
-  reviewer_notes: z.string().optional(),
+export const SESSION_KEY = /^p(\d+)\/([a-z-]+)\/r(\d+)\/([a-z-]+)(?:\/([\w-]+))?$/
+
+export const UpstreamSession = z.object({
+  key: z.string().regex(SESSION_KEY),
+  pass: z.number().int().nonnegative(),
+  stage: PaperStageId,
+  section: PaperGroupId,
+  round: z.number().int().nonnegative(),
+  role: PaperRoleId,
+  side: PaperRoleSide,
+  task: z.string().regex(/^[\w-]+$/).optional(),
+  artifact: z.string(),
+  inputs: z.array(z.string()),
+  prompt: z.string().min(1),
 })
+export type UpstreamSession = z.infer<typeof UpstreamSession>
 
-export type NextStep =
-  | { readonly kind: 'role'; readonly step: string; readonly pass: number; readonly round?: number; readonly tasks?: readonly string[]; readonly scores?: readonly number[]; readonly cutoff?: string; readonly reviewerNotes?: string }
-  | { readonly kind: 'invalid'; readonly pass: number; readonly error: string }
-  | { readonly kind: 'ask-authors'; readonly pass: number; readonly round: number; readonly tasks: readonly string[] }
-  | { readonly kind: 'done'; readonly pass: number; readonly reason: string; readonly scores: readonly number[] }
+const common = {
+  contract: z.literal(CONTRACT),
+  passes: z.array(PaperPassCause).min(1),
+  best: PaperOutputs.optional(),
+}
 
-export function parseNext(stdout: string): NextStep {
-  let json: unknown
+export const NextStep = z.discriminatedUnion('step', [
+  z.object({ ...common, step: z.literal('run'), sessions: z.array(UpstreamSession).min(1) }),
+  z.object({
+    ...common,
+    step: z.literal('ask_authors'),
+    pass: z.number().int().nonnegative(),
+    stage: z.literal('review'),
+    round: z.number().int().nonnegative(),
+    tasks: z.array(z.string().regex(/^[\w-]+$/)).min(1),
+    plan: z.string(),
+    dir: z.string(),
+  }),
+  z.object({
+    ...common,
+    step: z.literal('invalid'),
+    kind: z.enum(['artifact', 'inputs', 'budget']),
+    error: z.string().min(1),
+    session: UpstreamSession.optional(),
+    files: z.array(z.string()).optional(),
+  }),
+  z.object({
+    ...common,
+    step: z.literal('done'),
+    reason: z.enum(['accepted', 'refinement-lost', 'budget-spent', 'no-good-idea']),
+    budget: z.string().optional(),
+    export: PaperExport.optional(),
+  }),
+])
+export type NextStep = z.infer<typeof NextStep>
+
+function jsonOf(stdout: string, command: string): unknown {
   try {
-    json = JSON.parse(stdout)
+    return JSON.parse(stdout)
   } catch {
-    throw new UpstreamError(`next printed no JSON: ${stdout.trim().slice(0, 400)}`)
-  }
-  const parsed = RawNext.safeParse(json)
-  if (!parsed.success) throw new UpstreamError(`next printed an unexpected step: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`)
-  const raw = parsed.data
-  const pass = raw.pass ?? 1
-  switch (raw.step) {
-    case 'invalid':
-      return { kind: 'invalid', pass, error: raw.error ?? 'next reported an invalid artifact without saying which' }
-    case 'ask_authors':
-      if (raw.round === undefined || raw.tasks === undefined) throw new UpstreamError('next returned ask_authors without round and tasks')
-      return { kind: 'ask-authors', pass, round: raw.round, tasks: raw.tasks }
-    case 'done':
-      return { kind: 'done', pass, reason: raw.reason ?? '', scores: raw.scores ?? [] }
-    default:
-      return {
-        kind: 'role',
-        step: raw.step,
-        pass,
-        ...(raw.round === undefined ? {} : { round: raw.round }),
-        ...(raw.tasks === undefined ? {} : { tasks: raw.tasks }),
-        ...(raw.scores === undefined ? {} : { scores: raw.scores }),
-        ...(raw.cutoff === undefined ? {} : { cutoff: raw.cutoff }),
-        ...(raw.reviewer_notes === undefined ? {} : { reviewerNotes: raw.reviewer_notes }),
-      }
+    throw new UpstreamError(`${command} printed no JSON: ${stdout.trim().slice(0, 400)}`)
   }
 }
 
+export function parseNext(stdout: string): NextStep {
+  const parsed = NextStep.safeParse(jsonOf(stdout, 'next'))
+  if (!parsed.success) throw new UpstreamError(`next printed a step outside ${CONTRACT}: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`)
+  return parsed.data
+}
+
+export const Described = z.looseObject({
+  contract: z.literal(CONTRACT),
+  stages: z.array(z.looseObject({ id: PaperStageId, section: PaperGroupId })),
+  roles: z.array(z.looseObject({ id: PaperRoleId, stage: PaperStageId, a2: z.string() })),
+})
+export type Described = z.infer<typeof Described>
+
 export interface Upstream {
+  describe(upstream: string): Promise<Described>
   init(upstream: string, dir: string, target: string, venue?: string): Promise<void>
   next(upstream: string, dir: string): Promise<NextStep>
   repin(upstream: string, dir: string, reason: string): Promise<void>
-  extend(upstream: string, dir: string, rounds: number, reason: string): Promise<void>
+  extend(upstream: string, dir: string, budget: string, by: number, reason: string): Promise<void>
 }
 
 interface Ran {
@@ -77,34 +103,43 @@ interface Ran {
   readonly stderr: string
 }
 
-export function loopPath(upstream: string): string {
-  return join(upstream, 'skills', PIPELINE_SKILL, 'scripts', 'loop.py')
+export function pipelinePath(upstream: string): string {
+  return join(upstream, 'skills', PIPELINE_SKILL, 'scripts', 'pipeline.py')
 }
 
 export function pythonUpstream(env: NodeJS.ProcessEnv): Upstream {
   const python = env['MISHU_PYTHON'] ?? 'python3'
   const run = (upstream: string, args: readonly string[]): Promise<Ran> =>
     new Promise((resolve, reject) => {
-      execFile(python, [loopPath(upstream), ...args], { env, timeout: TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
+      execFile(python, [pipelinePath(upstream), ...args], { env, timeout: TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
         if (error && typeof error.code !== 'number') {
-          reject(new UpstreamError(`could not run ${python} ${loopPath(upstream)}: ${error.message}`))
+          reject(new UpstreamError(`could not run ${python} ${pipelinePath(upstream)}: ${error.message}`))
           return
         }
         resolve({ code: typeof error?.code === 'number' ? error.code : 0, stdout, stderr })
       })
     })
+  const failed = (ran: Ran, command: string) => new UpstreamError(`pipeline.py ${command} exited ${String(ran.code)}: ${(ran.stderr || ran.stdout).trim().slice(-800)}`)
   const checked = async (upstream: string, args: readonly string[]): Promise<void> => {
     const ran = await run(upstream, args)
-    if (ran.code !== 0) throw new UpstreamError(`loop.py ${args[0] ?? ''} exited ${String(ran.code)}: ${(ran.stderr || ran.stdout).trim().slice(-800)}`)
+    if (ran.code !== 0) throw failed(ran, args[0] ?? '')
   }
   return {
+    async describe(upstream) {
+      const ran = await run(upstream, ['describe'])
+      if (ran.code !== 0) throw failed(ran, 'describe')
+      const parsed = Described.safeParse(jsonOf(ran.stdout, 'describe'))
+      if (!parsed.success) throw new UpstreamError(`describe printed no ${CONTRACT} role table: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`)
+      return parsed.data
+    },
     init: (upstream, dir, target, venue) => checked(upstream, ['init', dir, '--target', target, ...(venue === undefined ? [] : ['--venue', venue])]),
     async next(upstream, dir) {
       const ran = await run(upstream, ['next', dir])
-      if (ran.code !== 0 && ran.code !== 1) throw new UpstreamError(`loop.py next exited ${String(ran.code)}: ${(ran.stderr || ran.stdout).trim().slice(-800)}`)
+      // next exits 1 for an invalid step and prints it like any other.
+      if (ran.code !== 0 && ran.code !== 1) throw failed(ran, 'next')
       return parseNext(ran.stdout)
     },
     repin: (upstream, dir, reason) => checked(upstream, ['repin', dir, '--reason', reason]),
-    extend: (upstream, dir, rounds, reason) => checked(upstream, ['extend', dir, '--rounds', String(rounds), '--reason', reason]),
+    extend: (upstream, dir, budget, by, reason) => checked(upstream, ['extend', dir, '--budget', budget, '--by', String(by), '--reason', reason]),
   }
 }

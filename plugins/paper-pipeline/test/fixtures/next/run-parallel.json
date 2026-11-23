@@ -1,0 +1,47 @@
+{
+  "contract": "research-pipeline/1",
+  "step": "run",
+  "sessions": [
+    {
+      "key": "p0/subset/r0/subset-coder/s0",
+      "pass": 0,
+      "stage": "subset",
+      "section": "3.2",
+      "round": 0,
+      "role": "subset-coder",
+      "side": "candidate",
+      "task": "s0",
+      "artifact": "/run/04-ideas/k0/s0/subset/r0/result.md",
+      "inputs": [
+        "/run/target",
+        "/run/04-ideas/k0/s0/idea.md",
+        "/run/03-baseline/result.md",
+        "/run/03-baseline/code",
+        "/run/04-ideas/k0/s0/code"
+      ],
+      "prompt": "Read `/upstream/skills/research-pipeline/roles/subset-coder.md` in full and follow it. Run directory: `/run`. Round: `0`. Task: `s0`. Inputs: `/run/target`, `/run/04-ideas/k0/s0/idea.md`, `/run/03-baseline/result.md`, `/run/03-baseline/code`, `/run/04-ideas/k0/s0/code`. Write `/run/04-ideas/k0/s0/subset/r0/result.md` last."
+    },
+    {
+      "key": "p0/subset/r0/subset-coder/s1",
+      "pass": 0,
+      "stage": "subset",
+      "section": "3.2",
+      "round": 0,
+      "role": "subset-coder",
+      "side": "candidate",
+      "task": "s1",
+      "artifact": "/run/04-ideas/k0/s1/subset/r0/result.md",
+      "inputs": [
+        "/run/target",
+        "/run/04-ideas/k0/s1/idea.md",
+        "/run/03-baseline/result.md",
+        "/run/03-baseline/code",
+        "/run/04-ideas/k0/s1/code"
+      ],
+      "prompt": "Read `/upstream/skills/research-pipeline/roles/subset-coder.md` in full and follow it. Run directory: `/run`. Round: `0`. Task: `s1`. Inputs: `/run/target`, `/run/04-ideas/k0/s1/idea.md`, `/run/03-baseline/result.md`, `/run/03-baseline/code`, `/run/04-ideas/k0/s1/code`. Write `/run/04-ideas/k0/s1/subset/r0/result.md` last."
+    }
+  ],
+  "passes": [
+    "start"
+  ]
+}

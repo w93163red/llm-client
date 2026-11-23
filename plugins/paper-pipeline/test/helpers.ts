@@ -85,7 +85,7 @@ export function keysOf(runtime: Runtime, run: PaperRun): string[] {
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
     .flatMap((s) => {
       const key = keyOf(s)
-      return key === undefined ? [] : [key.slice(run.id.length + 1)]
+      return key === undefined ? [] : [key]
     })
 }
 

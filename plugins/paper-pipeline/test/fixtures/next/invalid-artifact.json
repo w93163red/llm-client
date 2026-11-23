@@ -1,0 +1,24 @@
+{
+  "contract": "research-pipeline/1",
+  "step": "invalid",
+  "kind": "artifact",
+  "error": "/run/01-limitations/r0/verdict.json: not valid JSON (Expecting property name enclosed in double quotes: line 1 column 2 (char 1))",
+  "session": {
+    "key": "p0/limitations/r0/limitation-verifier",
+    "pass": 0,
+    "stage": "limitations",
+    "section": "3.1",
+    "round": 0,
+    "role": "limitation-verifier",
+    "side": "critic",
+    "artifact": "/run/01-limitations/r0/verdict.json",
+    "inputs": [
+      "/run/01-limitations/r0/limitations.md",
+      "/run/target"
+    ],
+    "prompt": "Read `/upstream/skills/research-pipeline/roles/limitation-verifier.md` in full and follow it. Run directory: `/run`. Round: `0`. Inputs: `/run/01-limitations/r0/limitations.md`, `/run/target`. Write `/run/01-limitations/r0/verdict.json` last.\n\nThe last session for this step left an invalid artifact. Fix it:\n/run/01-limitations/r0/verdict.json: not valid JSON (Expecting property name enclosed in double quotes: line 1 column 2 (char 1))"
+  },
+  "passes": [
+    "start"
+  ]
+}

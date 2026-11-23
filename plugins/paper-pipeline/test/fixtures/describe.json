@@ -1,0 +1,193 @@
+{
+  "contract": "research-pipeline/1",
+  "stages": [
+    {
+      "id": "limitations",
+      "section": "3.1"
+    },
+    {
+      "id": "seed-ideas",
+      "section": "3.1"
+    },
+    {
+      "id": "baseline",
+      "section": "3.2"
+    },
+    {
+      "id": "subset",
+      "section": "3.2"
+    },
+    {
+      "id": "full-set",
+      "section": "3.2"
+    },
+    {
+      "id": "spec-filter",
+      "section": "3.2"
+    },
+    {
+      "id": "evolution",
+      "section": "3.3"
+    },
+    {
+      "id": "select",
+      "section": "3.3"
+    },
+    {
+      "id": "ablation",
+      "section": "3.4"
+    },
+    {
+      "id": "draft",
+      "section": "3.5"
+    },
+    {
+      "id": "review",
+      "section": "3.5"
+    },
+    {
+      "id": "meta",
+      "section": "3.6"
+    }
+  ],
+  "roles": [
+    {
+      "id": "limitation-extractor",
+      "stage": "limitations",
+      "a2": "gemini-3.6-flash"
+    },
+    {
+      "id": "limitation-verifier",
+      "stage": "limitations",
+      "a2": "gemini-3.6-flash"
+    },
+    {
+      "id": "initial-idea-generator",
+      "stage": "seed-ideas",
+      "a2": "gemini-3.6-flash"
+    },
+    {
+      "id": "idea-generator",
+      "stage": "seed-ideas",
+      "a2": "gemini-3.6-flash"
+    },
+    {
+      "id": "novelty-checker",
+      "stage": "seed-ideas",
+      "a2": "gemini-3.6-flash"
+    },
+    {
+      "id": "baseline-coder",
+      "stage": "baseline",
+      "a2": "claude-code"
+    },
+    {
+      "id": "subset-coder",
+      "stage": "subset",
+      "a2": "claude-code"
+    },
+    {
+      "id": "subset-critic",
+      "stage": "subset",
+      "a2": "gemini-3.6-flash"
+    },
+    {
+      "id": "subset-engineer",
+      "stage": "subset",
+      "a2": "claude-code"
+    },
+    {
+      "id": "full-set-coder",
+      "stage": "full-set",
+      "a2": "claude-code"
+    },
+    {
+      "id": "full-set-critic",
+      "stage": "full-set",
+      "a2": "gemini-3.6-flash"
+    },
+    {
+      "id": "full-set-engineer",
+      "stage": "full-set",
+      "a2": "claude-code"
+    },
+    {
+      "id": "spec-checker",
+      "stage": "spec-filter",
+      "a2": "claude-code"
+    },
+    {
+      "id": "idea-evolver",
+      "stage": "evolution",
+      "a2": "gemini-3.6-flash"
+    },
+    {
+      "id": "selector",
+      "stage": "select",
+      "a2": "gemini-3.6-flash"
+    },
+    {
+      "id": "ablation-planner",
+      "stage": "ablation",
+      "a2": "gemini-3.6-flash"
+    },
+    {
+      "id": "ablation-coder",
+      "stage": "ablation",
+      "a2": "claude-code"
+    },
+    {
+      "id": "ablation-critic",
+      "stage": "ablation",
+      "a2": "gemini-3.6-flash"
+    },
+    {
+      "id": "result-comparison",
+      "stage": "ablation",
+      "a2": "gemini-3.6-flash"
+    },
+    {
+      "id": "drafter",
+      "stage": "draft",
+      "a2": "gemini-3.6-flash"
+    },
+    {
+      "id": "reviewer",
+      "stage": "review",
+      "a2": "gemini-3.6-flash"
+    },
+    {
+      "id": "rebuttal-planner",
+      "stage": "review",
+      "a2": "gemini-3.6-flash"
+    },
+    {
+      "id": "rebuttal-coder",
+      "stage": "review",
+      "a2": "claude-code"
+    },
+    {
+      "id": "enhancer",
+      "stage": "review",
+      "a2": "claude-code"
+    },
+    {
+      "id": "meta-reviewer",
+      "stage": "meta",
+      "a2": "gemini-3.6-flash"
+    }
+  ],
+  "budgets": {
+    "limitation_rounds": 16,
+    "seed_ideas": 10,
+    "first_round_ideas": 2,
+    "evolution_rounds": 4,
+    "evolved_per_round": 1,
+    "seeds_per_round": 1,
+    "good_ideas": 4,
+    "engineering_rounds": 2,
+    "ablation_refinements": 1,
+    "peer_review_rounds": 2,
+    "meta_refinements": 1
+  }
+}

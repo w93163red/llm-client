@@ -18,8 +18,8 @@ A run lasts for days and must not start a step twice. Each role session carries 
 
 Preconditions: baseline. `restart` kills the server, so run it last.
 
-- **Disable and enable.** `$S/drive.sh reapply`. While the first reviewer is held, disable answers `disabled`, `GET /api/paper/runs/:id` answers 404 `the paper-pipeline plugin is not running`, enable answers `active`, the reviewer is `working` again and there is one `1/review/0/-` child. After the release the keys are the happy ones.
-- **Restart.** `$S/drive.sh restart`. While the first reviewer is held, `crash.sh` and `relaunch.sh`. The review round lists two sessions, `cut,working`. After the release the keys are the happy ones with `1/review/0/-` twice.
+- **Disable and enable.** `$S/drive.sh reapply`. While the first limitation extractor is held, disable answers `disabled`, `GET /api/paper/runs/:id` answers 404 `the paper-pipeline plugin is not running`, enable answers `active`, the extractor is `working` again and there is one child with its key. After the release the verifier starts next.
+- **Restart.** `$S/drive.sh restart`. While the first extractor is held, `crash.sh` and `relaunch.sh`. Round 0 of 3.1 lists two extractor sessions, `cut,working`. After the release the keys start with the extractor twice, then the verifier.
 
 ## Gotchas
 

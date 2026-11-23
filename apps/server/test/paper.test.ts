@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { PaperRunResponse, PaperRunsResponse, PaperSettingsResponse, PaperUploadResponse } from '@mishu/protocol'
@@ -57,12 +57,13 @@ describe('the paper routes', () => {
     const { run } = PaperRunResponse.parse(created.json)
 
     expect([run.title, run.venue, run.upstream, run.dir]).toEqual(['target.pdf', 'icse2027', FIXTURE_UPSTREAM, join(dir, 'paper-pipeline', 'runs', run.id)])
-    expect(await readFile(join(run.dir, 'target.pdf'), 'utf8')).toBe('%PDF-1.4 the target\n')
+    expect(await readdir(join(run.dir, 'target'))).toEqual([`${id}.pdf`])
+    expect(await readFile(join(run.dir, 'target', `${id}.pdf`), 'utf8')).toBe('%PDF-1.4 the target\n')
     await waitFor(async () => PaperRunResponse.parse((await api(target, 'GET', `/api/paper/runs/${run.id}`)).json).run.status === 'finished', 'the run to finish')
     expect(PaperRunsResponse.parse((await api(target, 'GET', '/api/paper/runs')).json).runs.map((r) => r.id)).toEqual([run.id])
     const registry = JSON.parse(await readFile(join(dir, 'paper-pipeline', 'runs.json'), 'utf8')) as { runs: { id: string; session: string }[] }
     expect(registry.runs.map((r) => [r.id, r.session])).toEqual([[run.id, run.session]])
-    expect((await api(target, 'POST', `/api/paper/runs/${run.id}/gates/budget`, { kind: 'budget', rounds: 1, reason: 'x' })).status).toBe(404)
+    expect((await api(target, 'POST', `/api/paper/runs/${run.id}/gates/budget`, { kind: 'budget', by: 1, reason: 'x' })).status).toBe(404)
   })
 
   it('answer 404 when the plugin is off, and an unknown run with 404', async () => {

@@ -1,0 +1,22 @@
+{
+  "contract": "research-pipeline/1",
+  "step": "done",
+  "reason": "budget-spent",
+  "budget": "meta_refinements",
+  "export": {
+    "pass": 1,
+    "paper": "pass-1/07-paper/paper/main.pdf",
+    "idea": "pass-0/08-meta/refine/idea.md",
+    "results": "pass-0/08-meta/refine/result.md",
+    "codebase": "pass-0/08-meta/refine/code"
+  },
+  "passes": [
+    "start",
+    "meta-refine"
+  ],
+  "best": {
+    "idea": "pass-0/08-meta/refine/idea.md",
+    "results": "pass-0/08-meta/refine/result.md",
+    "codebase": "pass-0/08-meta/refine/code"
+  }
+}

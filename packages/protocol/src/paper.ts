@@ -2,36 +2,15 @@ import { z } from 'zod'
 import { AgentId } from './agents.ts'
 import { AbsolutePath, IsoTime, SessionId } from './session.ts'
 
-export const PaperGroupId = z.enum(['3.1', '3.2', '3.3', '3.4', '3.5-3.6'])
+// Stages and their sections come from the upstream's `pipeline.py describe`, like the roles.
+export const PaperGroupId = z.string().regex(/^\d+(\.\d+)*$/, 'a section such as 3.2')
 export type PaperGroupId = z.infer<typeof PaperGroupId>
 
-export const PaperStageId = z.enum(['limitations', 'seed-ideas', 'baseline', 'subset', 'full-set', 'evolution', 'select', 'ablation', 'draft', 'review', 'meta'])
+export const PaperStageId = z.string().regex(/^[a-z][a-z0-9-]*$/, 'a stage id such as review')
 export type PaperStageId = z.infer<typeof PaperStageId>
 
-export const PaperRoleId = z.enum([
-  'limitation-extractor',
-  'limitation-verifier',
-  'idea-generator',
-  'novelty-checker',
-  'baseline-coder',
-  'subset-coder',
-  'subset-critic',
-  'subset-engineer',
-  'full-set-coder',
-  'full-set-critic',
-  'full-set-engineer',
-  'idea-evolver',
-  'selector',
-  'ablation-coder',
-  'ablation-critic',
-  'result-comparison',
-  'drafter',
-  'reviewer',
-  'rebuttal-planner',
-  'rebuttal-coder',
-  'enhancer',
-  'meta-reviewer',
-])
+// Roles come from the upstream's `pipeline.py describe`, so a new upstream role needs no Mishu change.
+export const PaperRoleId = z.string().regex(/^[a-z][a-z0-9-]*$/, 'a role id such as reviewer')
 export type PaperRoleId = z.infer<typeof PaperRoleId>
 
 export const PaperRoleSide = z.enum(['candidate', 'critic', 'refine'])
@@ -47,7 +26,7 @@ export type PaperSettings = z.infer<typeof PaperSettings>
 export const PaperSettingsPatch = z.strictObject({
   upstream: AbsolutePath.optional(),
   runAgent: AgentId.optional(),
-  roles: z.partialRecord(PaperRoleId, AgentId).optional(),
+  roles: z.record(PaperRoleId, AgentId).optional(),
 })
 export type PaperSettingsPatch = z.infer<typeof PaperSettingsPatch>
 
@@ -60,9 +39,9 @@ export type PaperRunId = z.infer<typeof PaperRunId>
 const TaskId = z.string().regex(/^[\w-]+$/, 'letters, digits, underscores or hyphens')
 
 export const PaperGate = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('new-data'), id: z.string(), round: z.number().int().nonnegative(), taskIds: z.array(TaskId) }),
+  z.object({ kind: z.literal('new-data'), id: z.string(), pass: z.number().int().nonnegative(), round: z.number().int().nonnegative(), taskIds: z.array(TaskId), plan: AbsolutePath }),
   z.object({ kind: z.literal('input-changed'), id: z.string(), files: z.array(z.string()), error: z.string() }),
-  z.object({ kind: z.literal('budget'), id: z.string(), reason: z.string() }),
+  z.object({ kind: z.literal('budget'), id: z.string(), reason: z.string(), budget: z.string() }),
   z.object({ kind: z.literal('stalled'), id: z.string(), step: z.string(), sessions: z.array(SessionId) }),
   z.object({ kind: z.literal('problem'), id: z.string(), message: z.string() }),
 ])
@@ -72,7 +51,7 @@ export type PaperGateKind = PaperGate['kind']
 export const PaperGateAnswer = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('new-data'), responses: z.record(TaskId, z.string().trim().min(1)) }),
   z.strictObject({ kind: z.literal('input-changed'), reason: z.string().trim().min(1) }),
-  z.strictObject({ kind: z.literal('budget'), rounds: z.number().int().min(1).max(20), reason: z.string().trim().min(1) }),
+  z.strictObject({ kind: z.literal('budget'), by: z.number().int().min(1).max(20), reason: z.string().trim().min(1) }),
   z.strictObject({ kind: z.literal('stalled') }),
   z.strictObject({ kind: z.literal('problem') }),
 ])
@@ -99,22 +78,32 @@ export const PaperRound = z.object({
 })
 export type PaperRound = z.infer<typeof PaperRound>
 
-export const PaperStageRun = z.object({ stage: PaperStageId, group: PaperGroupId, rounds: z.array(PaperRound) })
+export const PaperStageRun = z.object({ stage: PaperStageId, group: PaperGroupId.optional(), rounds: z.array(PaperRound) })
 export type PaperStageRun = z.infer<typeof PaperStageRun>
 
 export const PaperPassCause = z.enum(['start', 'ablation-refine', 'meta-refine'])
 export type PaperPassCause = z.infer<typeof PaperPassCause>
 
-export const PaperPass = z.object({ n: z.number().int().positive(), cause: PaperPassCause.optional(), stages: z.array(PaperStageRun) })
+export const PaperPass = z.object({ n: z.number().int().nonnegative(), cause: PaperPassCause.optional(), stages: z.array(PaperStageRun) })
 export type PaperPass = z.infer<typeof PaperPass>
 
+export const PaperOutputs = z.object({ idea: z.string(), results: z.string(), codebase: z.string() })
+export type PaperOutputs = z.infer<typeof PaperOutputs>
+
+export const PaperExport = PaperOutputs.extend({ pass: z.number().int().nonnegative(), paper: z.string() })
+export type PaperExport = z.infer<typeof PaperExport>
+
+// The last `next` step: the session keys of a run step, or the fields of ask_authors, invalid and done.
 export const PaperStep = z.object({
-  step: z.string(),
+  step: z.enum(['run', 'ask_authors', 'invalid', 'done']),
+  sessions: z.array(z.string()).optional(),
   round: z.number().int().nonnegative().optional(),
   tasks: z.array(z.string()).optional(),
-  reason: z.string().optional(),
+  kind: z.enum(['artifact', 'inputs', 'budget']).optional(),
   error: z.string().optional(),
-  scores: z.array(z.number()).optional(),
+  reason: z.string().optional(),
+  budget: z.string().optional(),
+  export: PaperExport.optional(),
 })
 export type PaperStep = z.infer<typeof PaperStep>
 
@@ -131,6 +120,7 @@ export const PaperRun = z.object({
   createdAt: IsoTime,
   status: PaperRunStatus,
   step: PaperStep.optional(),
+  best: PaperOutputs.optional(),
   passes: z.array(PaperPass),
   gates: z.array(PaperGate),
   chatSessions: z.array(SessionId),

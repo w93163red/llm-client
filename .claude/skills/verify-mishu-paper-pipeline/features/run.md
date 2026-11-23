@@ -1,14 +1,14 @@
 # Start and finish a run
 
-A user uploads the target paper and starts a run. Mishu stores the paper, has the upstream pipeline start the run directory, opens the run chat session, and then runs every step the upstream `next` names in its own agent session until `next` says done. No request field picks a stage.
+A user uploads the target paper and starts a run. Mishu stores the paper, has the upstream `pipeline.py init` start the run directory, opens the run chat session, and then starts every session the upstream `next` names in its own agent session until `next` says done. No request field picks a stage; every run starts at 3.1.
 
 ## Sub-features
 
 - `run-upload` takes a PDF through `POST /api/paper/uploads` and refuses anything else.
-- `run-start` creates the run directory through the upstream `init`, the run session in it, and the registry entry; the target lands in the run directory.
+- `run-start` creates the run directory through the upstream `init`, the run session in it, and the registry entry; the target lands in `<run dir>/target/`.
 - `run-no-stage` refuses a `stage` field with 400.
-- `run-steps` starts each step once, as an assign child of the run session, in the run directory, with the role line of the upstream's step table and the step key on its first line.
-- `run-view` places the role sessions by pass, Table 1 stage and round, with the review scores, and lists the run as `finished` when `next` says `done` and `accepted`.
+- `run-sessions` starts each session key once, as an assign child of the run session, in the run directory, with the key line and then `next`'s prompt unchanged. The set of keys equals the set `canned_run.py` runs for the same scenario.
+- `run-view` places the role sessions by pass, Table 1 stage (sections 3.1 to 3.6) and round, with each session's side and the review score, and lists the run as `finished` when `next` says `done` and `accepted`.
 - `run-chat` gets each role's final reply as an agent-comms `result` message.
 
 ## How to get to it (user POV)
@@ -21,15 +21,16 @@ A user uploads the target paper and starts a run. Mishu stores the paper, has th
 
 Preconditions: baseline.
 
-- **Run it.** `$S/drive.sh happy`.
+- **Run it.** `$S/drive.sh happy`. It writes the keys in start order to `keys-happy.txt`.
 - **Upload.** `printf '%%PDF-1.4 x\n' | curl -fsS -X POST -H 'content-type: application/pdf' --data-binary @- $MISHU_VERIFY_URL/api/paper/uploads` answers `{"upload":"<32 hex>","bytes":11}`.
-- **Start.** `$S/call.sh POST /api/paper/runs '{"target":{"kind":"upload","upload":"<id>"}}'` answers 201 with the run, `status` `working`, `step` `draft`.
-- **Finish.** Poll `GET /api/paper/runs/:id` until `status` is `finished` and `step` is `{"step":"done","reason":"accepted","scores":[5,8]}`. The keys in start order are `1/draft/-/- 1/review/0/- 1/plan/0/- 1/code/0/t1 1/enhance/0/- 1/review/1/-`.
-- **Files.** `<run dir>/rounds/1/review.json` has score 8, `inputs.lock.json` exists (the real `next` pinned the inputs) and `<run dir>/target/` holds the uploaded bytes.
-- **Chat.** `GET /api/comms/messages?session=<run session>` holds a `result` with `attempt 1 of review/1/- wrote rounds/1/review.json`.
+- **Start.** `$S/call.sh POST /api/paper/runs '{"target":{"kind":"upload","upload":"<id>"}}'` answers 201 with the run, `status` `working`, `step.sessions` `["p0/limitations/r0/limitation-extractor"]`.
+- **Finish.** Poll `GET /api/paper/runs/:id` until `status` is `finished`; `step` is `done`, `accepted`, with `export.paper` `pass-0/07-paper/paper/main.pdf`.
+- **Compare.** `python3 -I <upstream>/skills/research-pipeline/scripts/canned_run.py <new dir>` prints the keys the upstream's own driver runs; sorted, they equal Mishu's.
+- **Chat.** `GET /api/comms/messages?session=<run session>` holds a `result` per role, such as `attempt 1 of p0/meta/r0/meta-reviewer wrote pass-0/08-meta/...`.
 
 ## Gotchas
 
-- The harness steps are peer-review-drafting's, so the view shows only 3.5-3.6. That is the harness, not the start of a real run.
+- Parallel sessions (ideas in 3.2, ablations in 3.4) start in the order `next` lists them, and `next` runs again when any one ends, so the start order can differ from `canned_run.py`'s; compare sets.
 - The run session's first prompt makes the fake agent echo it; results queue behind that turn. Wait on the run, not on the chat.
-- Role titles read `<Role>, <stage> round <k>`, for example `Reviewer, review round 1`.
+- The task the fake agent sees is wrapped by agent comms; the hook finds the key line anywhere in it.
+- Role titles read `<Role>, <stage> round <k>[ task <t>]`, for example `Reviewer, review round 1`.

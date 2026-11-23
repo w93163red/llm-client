@@ -7,8 +7,10 @@ import { SessionId } from '@mishu/protocol'
 import type { ApiErrorCode, CreatePaperRunRequest, PaperGateAnswer, PaperRun, PaperSettings, PaperSettingsPatch, PaperTarget, PaperUploadResponse } from '@mishu/protocol'
 import { Driver, keyOf } from './driver.ts'
 import { defaultSettings, RunRegistry, SettingsStore } from './runs.ts'
+import { agentOfA2, DEFAULT_STAGE_TABLE } from './stages.ts'
+import type { StageSection } from './stages.ts'
 import { UpstreamError } from './upstream.ts'
-import type { Upstream } from './upstream.ts'
+import type { Described, Upstream } from './upstream.ts'
 import { runView } from './view.ts'
 
 export const MAX_TARGET_BYTES = 64 * 1024 * 1024
@@ -49,6 +51,7 @@ export class PaperRuns {
   readonly driver: Driver
   readonly #options: PaperRunsOptions
   readonly #registry: RunRegistry
+  readonly #stages = new Map<string, readonly StageSection[]>()
   readonly #settings: SettingsStore
   readonly #root: string
 
@@ -80,8 +83,15 @@ export class PaperRuns {
     return new PaperRuns(options, registry, settings)
   }
 
-  start(): Promise<void> {
-    return this.driver.start()
+  async start(): Promise<void> {
+    await Promise.all(
+      [...new Set(this.#registry.list().map((run) => run.upstream))].map((upstream) =>
+        this.#describe(upstream).catch((error: unknown) => {
+          console.error(`paper-pipeline: describe failed for ${upstream}: ${error instanceof Error ? error.message : String(error)}`)
+        }),
+      ),
+    )
+    await this.driver.start()
   }
 
   dispose(): Promise<void> {
@@ -89,13 +99,13 @@ export class PaperRuns {
   }
 
   list(): PaperRun[] {
-    return this.#registry.list().map((record) => runView(record, this.driver.state(record.id), this.#options.sessions))
+    return this.#registry.list().map((record) => runView(record, this.driver.state(record.id), this.#options.sessions, this.#stageTable(record.upstream)))
   }
 
   get(id: string): PaperRun {
     const record = this.#registry.get(id)
     if (!record) throw new PaperError('not-found', `no paper run ${id}`)
-    return runView(record, this.driver.state(id), this.#options.sessions)
+    return runView(record, this.driver.state(id), this.#options.sessions, this.#stageTable(record.upstream))
   }
 
   settings(): PaperSettings {
@@ -123,6 +133,7 @@ export class PaperRuns {
     const dir = join(this.#root, 'runs', id)
     const title = request.title ?? titleOf(request.target)
     try {
+      await this.#addDescribedRoles(settings)
       await this.#options.upstream.init(settings.upstream, dir, target, request.venue)
     } catch (error) {
       if (error instanceof UpstreamError) throw new PaperError('conflict', `the pipeline could not start the run: ${error.message}`)
@@ -151,26 +162,27 @@ export class PaperRuns {
   async answer(id: string, gateId: string, answer: PaperGateAnswer): Promise<PaperRun> {
     const record = this.#registry.get(id)
     if (!record) throw new PaperError('not-found', `no paper run ${id}`)
-    const gate = this.driver.state(id).gates.find((g) => g.id === gateId)
+    const { gates, next } = this.driver.state(id)
+    const gate = gates.find((g) => g.id === gateId)
     if (!gate) throw new PaperError('not-found', `paper run ${id} has no open gate ${gateId}`)
     if (gate.kind !== answer.kind) throw new PaperError('bad-request', `gate ${gateId} is a ${gate.kind} gate, not ${answer.kind}`)
     const { upstream } = this.#options
     try {
       switch (answer.kind) {
         case 'new-data': {
-          if (gate.kind !== 'new-data') break
+          if (gate.kind !== 'new-data' || next?.step !== 'ask_authors') break
           const unknown = Object.keys(answer.responses).filter((task) => !gate.taskIds.includes(task))
           if (unknown.length > 0) throw new PaperError('bad-request', `gate ${gateId} asks about ${gate.taskIds.join(', ')}, not ${unknown.join(', ')}`)
-          const folder = join(record.dir, 'rounds', String(gate.round), 'author_responses')
-          await mkdir(folder, { recursive: true })
-          for (const [task, text] of Object.entries(answer.responses)) await writeFile(join(folder, `${task}.md`), `${text.trim()}\n`)
+          await mkdir(next.dir, { recursive: true })
+          for (const [task, text] of Object.entries(answer.responses)) await writeFile(join(next.dir, `${task}.md`), `${text.trim()}\n`)
           break
         }
         case 'input-changed':
           await upstream.repin(record.upstream, record.dir, answer.reason)
           break
         case 'budget':
-          await upstream.extend(record.upstream, record.dir, answer.rounds, answer.reason)
+          if (gate.kind !== 'budget') break
+          await upstream.extend(record.upstream, record.dir, gate.budget, answer.by, answer.reason)
           break
         case 'stalled':
           if (gate.kind !== 'stalled') break
@@ -196,6 +208,25 @@ export class PaperRuns {
     await Promise.all(working.map((child) => sessions.cancel(child.id)))
     await this.driver.kick(id)
     return this.get(id)
+  }
+
+  // The role list comes from the upstream at run start: a role the settings lack gets its A.2 agent, else the run agent.
+  async #addDescribedRoles(settings: PaperSettings): Promise<void> {
+    const { roles } = await this.#describe(settings.upstream)
+    const added = Object.fromEntries(roles.filter((role) => settings.roles[role.id] === undefined).map((role) => [role.id, agentOfA2(role.a2) ?? settings.runAgent]))
+    if (Object.keys(added).length === 0) return
+    console.error(`paper-pipeline: the upstream describes roles the settings lack; they run on ${Object.entries(added).map(([role, agent]) => `${role}=${agent}`).join(', ')}`)
+    await this.#settings.update({ roles: added })
+  }
+
+  async #describe(upstream: string): Promise<Described> {
+    const described = await this.#options.upstream.describe(upstream)
+    this.#stages.set(upstream, described.stages)
+    return described
+  }
+
+  #stageTable(upstream: string): readonly StageSection[] {
+    return this.#stages.get(upstream) ?? DEFAULT_STAGE_TABLE
   }
 
   #uploadPath(upload: string): string {

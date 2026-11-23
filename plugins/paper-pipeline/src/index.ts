@@ -8,12 +8,12 @@ import type { Fetch } from './service.ts'
 import { pythonUpstream } from './upstream.ts'
 import type { Upstream } from './upstream.ts'
 
-export { ATTEMPTS_BEFORE_STALLED, formatKey, keyLine, keyOf, parseKey } from './driver.ts'
+export { ATTEMPTS_BEFORE_STALLED, headOf, keyLine, keyOf, parseKey } from './driver.ts'
 export { MAX_TARGET_BYTES, PaperError, PaperRuns } from './service.ts'
 export type { Fetch } from './service.ts'
-export { defaultRoleAgents, invalidOwner, ROLE_STEPS, ROLES, STAGE_ORDER, STAGES } from './stages.ts'
-export { loopPath, parseNext, PIPELINE_SKILL, pythonUpstream, UpstreamError } from './upstream.ts'
-export type { NextStep, Upstream } from './upstream.ts'
+export { defaultRoleAgents, ROLES, STAGE_ORDER, STAGES } from './stages.ts'
+export { CONTRACT, parseNext, PIPELINE_SKILL, pipelinePath, pythonUpstream, UpstreamError } from './upstream.ts'
+export type { NextStep, Upstream, UpstreamSession } from './upstream.ts'
 
 export const PaperRunsKey = defineService('paperRuns', (value): value is PaperRuns => value instanceof PaperRuns)
 
