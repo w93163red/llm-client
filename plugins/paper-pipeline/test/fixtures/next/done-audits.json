@@ -1,0 +1,46 @@
+{
+  "contract": "research-pipeline/1",
+  "step": "done",
+  "reason": "accepted",
+  "export": {
+    "pass": 0,
+    "paper": "pass-0/09-audit/method/paper/main.pdf",
+    "idea": "04-ideas/k0/s0/idea.md",
+    "results": "04-ideas/k0/s0/full-set/r0/result.md",
+    "codebase": "04-ideas/k0/s0/code",
+    "audits": {
+      "method": {
+        "verdict": "misaligned",
+        "report": "pass-0/09-audit/method/audit.json",
+        "rectified": true
+      },
+      "score": {
+        "passed": true,
+        "scores": [
+          {
+            "id": "main",
+            "metric": "accuracy (%)",
+            "setting": "full benchmark",
+            "paper": 52.0,
+            "reruns": [
+              52.0,
+              52.0,
+              52.0,
+              52.0,
+              52.0
+            ],
+            "match": true
+          }
+        ]
+      }
+    }
+  },
+  "passes": [
+    "start"
+  ],
+  "best": {
+    "idea": "04-ideas/k0/s0/idea.md",
+    "results": "04-ideas/k0/s0/full-set/r0/result.md",
+    "codebase": "04-ideas/k0/s0/code"
+  }
+}

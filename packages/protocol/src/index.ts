@@ -96,11 +96,14 @@ export {
 } from './writing.ts'
 export {
   CreatePaperRunRequest,
+  PaperAudits,
   PaperExport,
   PaperGate,
   PaperGateAnswer,
   PaperGroupId,
+  PaperOutcome,
   PaperOutputs,
+  PaperPartState,
   PaperPass,
   PaperPassCause,
   PaperRoleId,
@@ -118,22 +121,17 @@ export {
   PaperSettingsResponse,
   PaperStageId,
   PaperStageRun,
-  PaperStep,
-  PaperTarget,
-  PaperUploadId,
-  PaperUploadResponse,
-} from './paper.ts'
-export type { PaperGateKind } from './paper.ts'
-export {
-  PaperAudits,
-  PaperOutcome,
-  PaperPartState,
-  PaperStatusExport,
+  PaperStatusGate,
   PaperStatusNext,
   PaperStatusPass,
   PaperStatusRound,
   PaperStatusSession,
   PaperStatusStage,
+  PaperStep,
+  PaperTarget,
   PaperTrajectory,
   PaperTrajectoryResponse,
-} from './paper-status.ts'
+  PaperUploadId,
+  PaperUploadResponse,
+} from './paper.ts'
+export type { PaperGateKind } from './paper.ts'

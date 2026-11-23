@@ -4,3 +4,11 @@ PaperDriver PaperDriver GateAtSecondAttempt holds
 PaperDriver PaperDriver NothingStranded holds
 PaperDriver PaperDriver NoSessionForADoneStep holds
 PaperDriver PaperDriverLive RunSettles holds
+PaperDriver PaperDriverBack OneWorkingPerKey holds
+PaperDriver PaperDriverBack AttemptsBounded holds
+PaperDriver PaperDriverBack GateAtSecondAttempt holds
+PaperDriver PaperDriverBack NothingStranded holds
+PaperDriver PaperDriverBack NoSessionForADoneStep holds
+PaperDriver PaperDriverBack EdgeOnce holds
+PaperDriver PaperDriverBack PassAfterWin holds
+PaperDriver PaperDriverBackLive RunSettles holds

@@ -437,7 +437,7 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     return service
   }
   registerPaperRoutes(router, paperRuns)
-  registerPaperViewRoutes(router, paperRuns, env)
+  registerPaperViewRoutes(router, paperRuns)
 
   router.add('GET', '/api/events', ({ req }, res) => {
     requireOperator(req)

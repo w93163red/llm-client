@@ -5,7 +5,7 @@ A run stops for the user only at a defined point: the reviewer asked for new dat
 ## Sub-features
 
 - `gate-new-data` opens on `ask_authors` with the pass, round, task ids and the planner's `tasks.json`, takes one text per task, writes it to `<dir>/<task>.md` as `ask_authors` named it, and refuses a task the gate did not name.
-- `gate-budget` opens when `next` is done with a `budget` (`budget-spent` or `no-good-idea`), names that budget, and raises it through `pipeline.py extend --budget <name> --by <n> --reason`.
+- `gate-budget` opens when `next` is done with a `budget` (`budget-spent` with `meta_refinements`, or `no-good-idea` with `evolution_rounds`, which `scenarios` reaches with `ideas` `none`), names that budget, and raises it through `pipeline.py extend --budget <name> --by <n> --reason`.
 - `gate-input-changed` opens on `invalid` with kind `inputs`, names the changed files, and repins through `pipeline.py repin`.
 
 ## How to get to it (user POV)

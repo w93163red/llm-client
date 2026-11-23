@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { PaperTrajectory } from '@mishu/protocol'
 import { parseNext, pythonUpstream, UpstreamError } from '../src/upstream.ts'
 
 const FIXTURES = join(import.meta.dirname, 'fixtures')
@@ -33,6 +34,29 @@ describe('parseNext, on steps the research-pipeline skeleton printed', () => {
     expect(parseNext(await captured('ask-authors'))).toMatchObject({ step: 'ask_authors', stage: 'review', tasks: ['t2'], dir: expect.stringMatching(/author_responses$/) as unknown })
     expect(parseNext(await captured('invalid-artifact'))).toMatchObject({ step: 'invalid', kind: 'artifact', session: { key: 'p0/limitations/r0/limitation-verifier' } })
     expect(parseNext(await captured('done-budget'))).toMatchObject({ step: 'done', reason: 'budget-spent', budget: 'meta_refinements', passes: ['start', 'meta-refine'] })
+  })
+
+  it('keeps the audits of the export, and the trajectory status prints with both passes of a back edge', async () => {
+    expect(parseNext(await readFile(join(FIXTURES, 'next', 'done-audits.json'), 'utf8'))).toMatchObject({
+      step: 'done',
+      reason: 'accepted',
+      export: { paper: 'pass-0/09-audit/method/paper/main.pdf', audits: { method: { verdict: 'misaligned', rectified: true }, score: { passed: true, scores: [{ id: 'main', paper: 52, match: true }] } } },
+    })
+    const trajectory = PaperTrajectory.parse(JSON.parse(await readFile(join(FIXTURES, 'status-ablation-wins.json'), 'utf8')))
+    expect(trajectory.passes.map((pass) => `${String(pass.index)} ${pass.cause} ${pass.stages.map((stage) => stage.stage).join(',')}`)).toEqual([
+      '0 start limitations,seed-ideas,baseline,subset,full-set,spec-filter,evolution,select,ablation',
+      '1 ablation-refine ablation,draft,review,meta,method-audit,score-audit',
+    ])
+    expect(trajectory.passes[0]?.stages.find((stage) => stage.stage === 'ablation')?.rounds.flatMap((round) => round.sessions.map((s) => `${s.key} ${s.side} ${String(s.verdict ?? s.better)}`))).toEqual([
+      'p0/ablation/r0/ablation-planner candidate undefined',
+      'p0/ablation/r0/ablation-coder/a1 candidate undefined',
+      'p0/ablation/r0/ablation-coder/a2 candidate undefined',
+      'p0/ablation/r0/ablation-critic critic refine',
+      'p0/ablation/r0/full-set-engineer refine undefined',
+      'p0/ablation/r0/spec-checker critic clean',
+      'p0/ablation/r0/result-comparison critic true',
+    ])
+    expect([trajectory.next.step, trajectory.export?.pass, trajectory.export?.audits?.score.passed]).toEqual(['done', 1, true])
   })
 
   it('refuses output outside the contract', () => {
@@ -84,6 +108,16 @@ describe('pythonUpstream', () => {
     expect(await readFile(join(run, 'extend.log'), 'utf8')).toBe('--budget meta_refinements --by 2 --reason two more')
   })
 
+  it('reads the trajectory status prints, and names the command when it fails or prints another shape', async () => {
+    const run = join(dir, 'run')
+    await mkdir(run)
+    expect(await upstream.status(FIXTURE, run)).toMatchObject({ run, next: { step: 'done', reason: 'accepted' }, passes: [{ index: 0, cause: 'start' }] })
+
+    await writeFile(join(run, 'status-fails'), '')
+    await expect(upstream.status(FIXTURE, run)).rejects.toThrow('pipeline.py status exited 2: status: run.json is not valid JSON')
+    await expect(upstream.status(join(dir, 'nowhere'), run)).rejects.toThrow(UpstreamError)
+  })
+
   it('reads the role table describe prints', async () => {
     const described = await upstream.describe(FIXTURE)
     expect(described.roles.find((r) => r.id === 'reviewer')).toEqual({ id: 'reviewer', stage: 'review', a2: 'gemini-3.6-flash' })
@@ -92,7 +126,7 @@ describe('pythonUpstream', () => {
   it('leaves no byte code in the upstream checkout, also from the scripts pipeline.py starts', async () => {
     const scripts = join(dir, 'skills', 'research-pipeline', 'scripts')
     await mkdir(scripts, { recursive: true })
-    await cp(join(FIXTURES, 'describe.json'), join(dir, 'describe.json'))
+    await cp(join(FIXTURE, 'describe.json'), join(dir, 'describe.json'))
     await writeFile(join(scripts, 'helper.py'), 'VALUE = 1\n')
     await writeFile(join(scripts, 'pipeline.py'), [
       'import subprocess, sys',

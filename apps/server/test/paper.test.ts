@@ -1,7 +1,8 @@
-import { readdir, readFile } from 'node:fs/promises'
+import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { PaperRunResponse, PaperRunsResponse, PaperSettingsResponse, PaperUploadResponse } from '@mishu/protocol'
+import { PaperRunResponse, PaperRunsResponse, PaperSettingsResponse, PaperTrajectoryResponse, PaperUploadResponse } from '@mishu/protocol'
+import { git, makeUpstream } from '../../../plugins/skill-review/test/git-fixture.ts'
 import type { MishuServer } from '../src/index.ts'
 import { api, removeDir, startServer, tempDir, waitFor } from './helpers.ts'
 
@@ -66,6 +67,40 @@ describe('the paper routes', () => {
     const registry = JSON.parse(await readFile(join(dir, 'paper-pipeline', 'runs.json'), 'utf8')) as { runs: { id: string; session: string }[] }
     expect(registry.runs.map((r) => [r.id, r.session])).toEqual([[run.id, run.session]])
     expect((await api(target, 'POST', `/api/paper/runs/${run.id}/gates/budget`, { kind: 'budget', by: 1, reason: 'x' })).status).toBe(404)
+  })
+
+  it('run the pipeline from the pull-only clone skill-review keeps of paper-auto-research when no folder is set', async () => {
+    const fixture = async (path: string) => readFile(join(FIXTURE_UPSTREAM, path), 'utf8')
+    const remote = await makeUpstream(join(dir, 'remote'), {
+      'describe.json': await fixture('describe.json'),
+      'skills/research-pipeline/SKILL.md': '---\nname: research-pipeline\ndescription: The pipeline.\n---\nRun it.\n',
+      'skills/research-pipeline/scripts/pipeline.py': await fixture('skills/research-pipeline/scripts/pipeline.py'),
+    })
+    const bare = join(dir, 'remote', 'ying-selab', 'paper-auto-research.git')
+    await git(dir, 'clone', '--quiet', '--bare', remote.bare, bare)
+    const target = await launch()
+    expect((await api(target, 'POST', '/api/skill-review/sources', { url: bare })).status).toBe(200)
+    await api(target, 'POST', '/api/paper/settings', { runAgent: 'fake' })
+    const { upload: id } = PaperUploadResponse.parse((await upload(target, '%PDF-1.4 the target\n')).json)
+
+    const { run } = PaperRunResponse.parse((await api(target, 'POST', '/api/paper/runs', { target: { kind: 'upload', upload: id } })).json)
+
+    expect(run.upstream).toBe(join(dir, 'skill-sources', 'paper-auto-research'))
+    await waitFor(async () => PaperRunResponse.parse((await api(target, 'GET', `/api/paper/runs/${run.id}`)).json).run.status === 'finished', 'the run to finish')
+  })
+
+  it('answer the trajectory pipeline.py status prints beside the run, and 409 when status fails', async () => {
+    const target = await launch()
+    await api(target, 'POST', '/api/paper/settings', { upstream: FIXTURE_UPSTREAM, runAgent: 'fake' })
+    const { upload: id } = PaperUploadResponse.parse((await upload(target, '%PDF-1.4 the target\n')).json)
+    const { run } = PaperRunResponse.parse((await api(target, 'POST', '/api/paper/runs', { target: { kind: 'upload', upload: id } })).json)
+
+    const answered = PaperTrajectoryResponse.parse((await api(target, 'GET', `/api/paper/runs/${run.id}/trajectory`)).json)
+
+    expect([answered.run.id, answered.trajectory.run, answered.trajectory.next.step, answered.trajectory.passes[0]?.cause]).toEqual([run.id, run.dir, 'done', 'start'])
+    await writeFile(join(run.dir, 'status-fails'), '')
+    expect((await api(target, 'GET', `/api/paper/runs/${run.id}/trajectory`)).json).toEqual({ error: { code: 'conflict', message: 'pipeline.py status exited 2: status: run.json is not valid JSON' } })
+    expect((await api(target, 'GET', '/api/paper/runs/nope/trajectory')).status).toBe(404)
   })
 
   it('answer 404 when the plugin is off, and an unknown run with 404', async () => {

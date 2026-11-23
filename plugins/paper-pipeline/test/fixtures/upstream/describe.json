@@ -48,6 +48,14 @@
     {
       "id": "meta",
       "section": "3.6"
+    },
+    {
+      "id": "method-audit",
+      "section": "3.6"
+    },
+    {
+      "id": "score-audit",
+      "section": "3.6"
     }
   ],
   "roles": [
@@ -175,6 +183,26 @@
       "id": "meta-reviewer",
       "stage": "meta",
       "a2": "gemini-3.6-flash"
+    },
+    {
+      "id": "method-auditor",
+      "stage": "method-audit",
+      "a2": "claude-code"
+    },
+    {
+      "id": "method-writer",
+      "stage": "method-audit",
+      "a2": "gemini-3.6-flash"
+    },
+    {
+      "id": "score-extractor",
+      "stage": "score-audit",
+      "a2": "gemini-3.6-flash"
+    },
+    {
+      "id": "score-reproducer",
+      "stage": "score-audit",
+      "a2": "claude-code"
     }
   ],
   "budgets": {
@@ -188,6 +216,7 @@
     "engineering_rounds": 2,
     "ablation_refinements": 1,
     "peer_review_rounds": 2,
-    "meta_refinements": 1
+    "meta_refinements": 1,
+    "score_reruns": 5
   }
 }

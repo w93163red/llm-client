@@ -8,7 +8,9 @@ A user uploads the target paper and starts a run. Mishu stores the paper, has th
 - `run-start` creates the run directory through the upstream `init`, the run session in it, and the registry entry; the target lands in `<run dir>/target/`.
 - `run-no-stage` refuses a `stage` field with 400.
 - `run-sessions` starts each session key once, as an assign child of the run session, in the run directory, with the key line and then `next`'s prompt unchanged. The set of keys equals the set `canned_run.py` runs for the same scenario.
-- `run-view` places the role sessions by pass, Table 1 stage (sections 3.1 to 3.6) and round, with each session's side and the review score, and lists the run as `finished` when `next` says `done` and `accepted`.
+- `run-view` places the role sessions by pass, Table 1 stage (sections 3.1 to 3.6, every stage `describe` lists) and round, with each session's side and the review score, and lists the run as `finished` when `next` says `done` and `accepted`.
+- `run-audits` runs the I4 method audit and the I1 score audit last, and the run's `step.export.audits` holds both results.
+- `run-matches-canned` ends the run as `canned_run.py` ends it alone: the same session keys, and the same reason, budget and export.
 - `run-chat` gets each role's final reply as an agent-comms `result` message.
 
 ## How to get to it (user POV)
@@ -24,7 +26,7 @@ Preconditions: baseline.
 - **Run it.** `$S/drive.sh happy`. It writes the keys in start order to `keys-happy.txt`.
 - **Upload.** `printf '%%PDF-1.4 x\n' | curl -fsS -X POST -H 'content-type: application/pdf' --data-binary @- $MISHU_VERIFY_URL/api/paper/uploads` answers `{"upload":"<32 hex>","bytes":11}`.
 - **Start.** `$S/call.sh POST /api/paper/runs '{"target":{"kind":"upload","upload":"<id>"}}'` answers 201 with the run, `status` `working`, `step.sessions` `["p0/limitations/r0/limitation-extractor"]`.
-- **Finish.** Poll `GET /api/paper/runs/:id` until `status` is `finished`; `step` is `done`, `accepted`, with `export.paper` `pass-0/07-paper/paper/main.pdf`.
+- **Finish.** Poll `GET /api/paper/runs/:id` until `status` is `finished`; `step` is `done`, `accepted`, with `export.paper` `pass-0/07-paper/paper/main.pdf` and `export.audits.method.verdict` `aligned`, `export.audits.score.passed` `true`. The last keys are `p0/method-audit/r0/method-auditor p0/score-audit/r0/score-extractor p0/score-audit/r0/score-reproducer`.
 - **Compare.** `python3 -I <upstream>/skills/research-pipeline/scripts/canned_run.py <new dir>` prints the keys the upstream's own driver runs; sorted, they equal Mishu's.
 - **Chat.** `GET /api/comms/messages?session=<run session>` holds a `result` per role, such as `attempt 1 of p0/meta/r0/meta-reviewer wrote pass-0/08-meta/...`.
 

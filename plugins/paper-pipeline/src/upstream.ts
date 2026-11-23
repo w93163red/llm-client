@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { join } from 'node:path'
-import { PaperExport, PaperGroupId, PaperOutputs, PaperPassCause, PaperRoleId, PaperRoleSide, PaperStageId } from '@mishu/protocol'
+import { PaperExport, PaperGroupId, PaperOutputs, PaperPassCause, PaperRoleId, PaperRoleSide, PaperStageId, PaperTrajectory } from '@mishu/protocol'
 import { z } from 'zod'
 
 export const PIPELINE_SKILL = 'research-pipeline'
@@ -77,9 +77,11 @@ function jsonOf(stdout: string, command: string): unknown {
   }
 }
 
+const issuesOf = (error: z.ZodError): string => error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')
+
 export function parseNext(stdout: string): NextStep {
   const parsed = NextStep.safeParse(jsonOf(stdout, 'next'))
-  if (!parsed.success) throw new UpstreamError(`next printed a step outside ${CONTRACT}: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`)
+  if (!parsed.success) throw new UpstreamError(`next printed a step outside ${CONTRACT}: ${issuesOf(parsed.error)}`)
   return parsed.data
 }
 
@@ -94,6 +96,7 @@ export interface Upstream {
   describe(upstream: string): Promise<Described>
   init(upstream: string, dir: string, target: string, venue?: string): Promise<void>
   next(upstream: string, dir: string): Promise<NextStep>
+  status(upstream: string, dir: string): Promise<PaperTrajectory>
   repin(upstream: string, dir: string, reason: string): Promise<void>
   extend(upstream: string, dir: string, budget: string, by: number, reason: string): Promise<void>
 }
@@ -130,7 +133,7 @@ export function pythonUpstream(env: NodeJS.ProcessEnv): Upstream {
       const ran = await run(upstream, ['describe'])
       if (ran.code !== 0) throw failed(ran, 'describe')
       const parsed = Described.safeParse(jsonOf(ran.stdout, 'describe'))
-      if (!parsed.success) throw new UpstreamError(`describe printed no ${CONTRACT} role table: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`)
+      if (!parsed.success) throw new UpstreamError(`describe printed no ${CONTRACT} role table: ${issuesOf(parsed.error)}`)
       return parsed.data
     },
     init: (upstream, dir, target, venue) => checked(upstream, ['init', dir, '--target', target, ...(venue === undefined ? [] : ['--venue', venue])]),
@@ -138,6 +141,13 @@ export function pythonUpstream(env: NodeJS.ProcessEnv): Upstream {
       const ran = await run(upstream, ['next', dir])
       if (ran.code !== NEXT_EXIT_OK && ran.code !== NEXT_EXIT_INVALID_STEP) throw failed(ran, 'next')
       return parseNext(ran.stdout)
+    },
+    async status(upstream, dir) {
+      const ran = await run(upstream, ['status', dir])
+      if (ran.code !== 0) throw failed(ran, 'status')
+      const parsed = PaperTrajectory.safeParse(jsonOf(ran.stdout, 'status'))
+      if (!parsed.success) throw new UpstreamError(`status printed no ${CONTRACT} trajectory: ${issuesOf(parsed.error)}`)
+      return parsed.data
     },
     repin: (upstream, dir, reason) => checked(upstream, ['repin', dir, '--reason', reason]),
     extend: (upstream, dir, budget, by, reason) => checked(upstream, ['extend', dir, '--budget', budget, '--by', String(by), '--reason', reason]),

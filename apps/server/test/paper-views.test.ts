@@ -1,7 +1,7 @@
-import { copyFile, mkdir, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { PaperRunResponse, PaperTrajectoryResponse } from '@mishu/protocol'
+import { PaperRunResponse } from '@mishu/protocol'
 import type { MishuServer } from '../src/index.ts'
 import { api, removeDir, startServer, tempDir, waitFor } from './helpers.ts'
 
@@ -28,30 +28,6 @@ async function startedRun() {
   await waitFor(async () => PaperRunResponse.parse((await api(target, 'GET', `/api/paper/runs/${run.id}`)).json).run.status === 'finished', 'the run to finish')
   return { target, run }
 }
-
-describe('the trajectory of a run', () => {
-  it('is what pipeline.py status printed, next to the run view', async () => {
-    const { target, run } = await startedRun()
-    await copyFile(join(PLUGIN_TEST, 'fixtures', 'status', 'finished.json'), join(run.dir, 'status.json'))
-
-    const response = await api(target, 'GET', `/api/paper/runs/${run.id}/trajectory`)
-
-    expect(response.status).toBe(200)
-    const body = PaperTrajectoryResponse.parse(response.json)
-    expect([body.run.id, body.run.status, body.trajectory.venue, body.trajectory.passes.map((pass) => pass.cause), body.trajectory.export?.paper]).toEqual([run.id, 'finished', 'iclr2025', ['start', 'ablation-refine'], 'pass-1/07-paper/paper/main.pdf'])
-  })
-
-  it('answers 409 with the reason when status prints something outside the contract, and 404 for an unknown run', async () => {
-    const { target, run } = await startedRun()
-    await writeFile(join(run.dir, 'status.json'), '{"contract": "research-pipeline/1"}')
-
-    const bad = await api(target, 'GET', `/api/paper/runs/${run.id}/trajectory`)
-
-    expect(bad.status).toBe(409)
-    expect(JSON.stringify(bad.json)).toContain('outside research-pipeline/1')
-    expect((await api(target, 'GET', '/api/paper/runs/nope/trajectory')).status).toBe(404)
-  })
-})
 
 describe('the files of a run', () => {
   it('serves a text file and a PDF from the run folder, never as HTML', async () => {

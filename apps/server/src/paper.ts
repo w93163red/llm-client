@@ -1,7 +1,7 @@
 import { PaperError } from '@mishu/paper-pipeline'
 import type { PaperRuns } from '@mishu/paper-pipeline'
 import { CreatePaperRunRequest, PaperGateAnswer, PaperSettingsPatch } from '@mishu/protocol'
-import type { PaperRunResponse, PaperRunsResponse, PaperSettingsResponse, PaperUploadResponse } from '@mishu/protocol'
+import type { PaperRunResponse, PaperRunsResponse, PaperSettingsResponse, PaperTrajectoryResponse, PaperUploadResponse } from '@mishu/protocol'
 import { HttpError, readBytes, readJson, sendJson } from './http.ts'
 import type { Router } from './router.ts'
 
@@ -39,6 +39,10 @@ export function registerPaperRoutes(router: Router, paper: () => PaperRuns): voi
   })
   router.add('GET', '/api/paper/runs/:id', async ({ params }, res) => {
     answered(res, 200, await guarded(() => paper().get(params['id'] ?? '')))
+  })
+  router.add('GET', '/api/paper/runs/:id/trajectory', async ({ params }, res) => {
+    const body: PaperTrajectoryResponse = await guarded(() => paper().trajectory(params['id'] ?? ''))
+    sendJson(res, 200, body)
   })
   router.add('POST', '/api/paper/runs/:id/gates/:gate', async ({ req, params }, res) => {
     const answer = await readJson(req, PaperGateAnswer)
