@@ -9,7 +9,7 @@ The user can turn agent comms off and on again in the plugin manager while the s
 
 ## How to get to it (user POV)
 
-- The plugin manager, or `POST /api/plugins/agent-comms/disable` and `POST /api/plugins/agent-comms/enable` from loopback. Each answers the plugin status: `disabled`, then `active`.
+- The plugin manager, or `POST /api/plugins/agent-comms/disable` and `POST /api/plugins/agent-comms/enable` from loopback, each with the body `{"cascade":true}`, because the paper pipeline depends on agent comms: the cascade stops it with agent comms and starts it again with it. Each answers the plugin status: `disabled`, then `active`.
 - `GET /api/plugins` lists `agent-comms` with its `state`.
 - `GET /api/comms/messages?session=<id>` and the receiver's SSE transcript show the result, as in the restart flows.
 

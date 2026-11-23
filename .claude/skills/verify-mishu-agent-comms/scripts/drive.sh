@@ -251,7 +251,7 @@ flow_restart_gone() {
 plugin_state() { curl -fsS "$MISHU_VERIFY_URL/api/plugins" | jq -r '.plugins[] | select(.name=="agent-comms") | .state'; }
 
 toggle_comms() {
-  check "$1: POST /api/plugins/agent-comms/$2 answers $3" "$(api POST "/api/plugins/agent-comms/$2" '{}' | jq -r .state)" "$3"
+  check "$1: POST /api/plugins/agent-comms/$2 answers $3" "$(api POST "/api/plugins/agent-comms/$2" '{"cascade":true}' | jq -r .state)" "$3"
 }
 
 reapply_comms() {

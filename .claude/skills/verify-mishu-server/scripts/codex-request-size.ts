@@ -97,7 +97,7 @@ async function firstRequestOf(variant: Variant, index: number, tokenizer: Tokeni
       const response = await fetch(`${server.url}${path}`, { method, headers: { 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
       return response.json().catch(() => null)
     }
-    if (!variant.comms) await call('POST', '/api/plugins/agent-comms/disable')
+    if (!variant.comms) await call('POST', '/api/plugins/agent-comms/disable', { cascade: true })
     const work = join(dir, 'work')
     mkdirSync(work, { recursive: true })
     const session = (await call('POST', '/api/sessions', { agent: 'codex', cwd: work })) as { id: string }

@@ -9,6 +9,7 @@
   "dependencies": {
     "@mishu/acp-runtime": "*",
     "@mishu/agent-comms": "*",
+    "@mishu/paper-pipeline": "*",
     "@mishu/plugin-host": "*",
     "@mishu/protocol": "*",
     "@mishu/skill-review": "*",

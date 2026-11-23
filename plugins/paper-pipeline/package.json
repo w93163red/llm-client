@@ -1,0 +1,19 @@
+{
+  "name": "@mishu/paper-pipeline",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@mishu/acp-runtime": "*",
+    "@mishu/agent-comms": "*",
+    "@mishu/plugin-host": "*",
+    "@mishu/protocol": "*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@mishu/acp-fake-agent": "*"
+  }
+}

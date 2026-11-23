@@ -6,11 +6,13 @@ const stateDir = process.env['MISHU_FAKE_AGENT_STATE_DIR']
 const slowChunkMs = Number(process.env['MISHU_FAKE_AGENT_SLOW_CHUNK_MS'])
 const profile = process.env['MISHU_FAKE_PROFILE']
 const reviewPlanFile = process.env['MISHU_FAKE_REVIEW_PLAN']
+const promptHook = process.env['MISHU_FAKE_PROMPT_HOOK']
 const app = createFakeAgent({
   ...(stateDir ? { stateDir } : {}),
   fork: process.env['MISHU_FAKE_FORK'] === '1',
   ...(profile === 'codex' || profile === 'modes' ? { profile } : {}),
   ...(reviewPlanFile ? { reviewPlanFile } : {}),
+  ...(promptHook ? { promptHook } : {}),
   reviewDelayMs: Number(process.env['MISHU_FAKE_REVIEW_DELAY_MS'] ?? 0),
   ...(Number.isFinite(slowChunkMs) && slowChunkMs > 0 ? { slowChunkMs } : {}),
   reviewSteps: Number(process.env['MISHU_FAKE_REVIEW_STEPS'] ?? 0),

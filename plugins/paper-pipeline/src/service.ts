@@ -1,0 +1,239 @@
+import { randomUUID } from 'node:crypto'
+import { mkdir, stat, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { SessionService } from '@mishu/acp-runtime'
+import type { CommsState } from '@mishu/agent-comms'
+import { SessionId } from '@mishu/protocol'
+import type { ApiErrorCode, CreatePaperRunRequest, PaperGateAnswer, PaperRun, PaperSettings, PaperSettingsPatch, PaperTarget, PaperUploadResponse } from '@mishu/protocol'
+import { Driver, keyOf } from './driver.ts'
+import { defaultSettings, RunRegistry, SettingsStore } from './runs.ts'
+import { UpstreamError } from './upstream.ts'
+import type { Upstream } from './upstream.ts'
+import { runView } from './view.ts'
+
+export const MAX_TARGET_BYTES = 64 * 1024 * 1024
+const FETCH_TIMEOUT_MS = 60_000
+
+export class PaperError extends Error {
+  readonly code: Exclude<ApiErrorCode, 'internal'>
+
+  constructor(code: PaperError['code'], message: string) {
+    super(message)
+    this.name = 'PaperError'
+    this.code = code
+  }
+}
+
+export type Fetch = (url: string, init: { readonly signal: AbortSignal }) => Promise<Response>
+
+export interface PaperRunsOptions {
+  readonly dataDir: string
+  readonly sessions: SessionService
+  readonly comms: CommsState
+  readonly upstream: Upstream
+  readonly fetch?: Fetch
+  readonly clock?: () => number
+  readonly onGates?: (open: number) => void
+  readonly previous?: Driver | undefined
+}
+
+const isPdf = (bytes: Buffer): boolean => bytes.subarray(0, 5).toString('latin1') === '%PDF-'
+
+const RUN_CHAT_INTRO = [
+  'This session is the chat of a Mishu paper run. Its working folder is the run directory.',
+  'Mishu starts every role of the pipeline in its own session and sends each role session\'s final reply here as a message.',
+  'Answer the user\'s questions about the run from the files in this folder. Start no sessions and run no pipeline steps yourself.',
+].join('\n')
+
+export class PaperRuns {
+  readonly driver: Driver
+  readonly #options: PaperRunsOptions
+  readonly #registry: RunRegistry
+  readonly #settings: SettingsStore
+  readonly #root: string
+
+  private constructor(options: PaperRunsOptions, registry: RunRegistry, settings: SettingsStore) {
+    this.#options = options
+    this.#registry = registry
+    this.#settings = settings
+    this.#root = join(options.dataDir, 'paper-pipeline')
+    this.driver = new Driver(
+      {
+        sessions: options.sessions,
+        comms: options.comms,
+        upstream: options.upstream,
+        registry,
+        settings: () => this.#settings.get(),
+        onChange: () => options.onGates?.(this.driver.openGates()),
+        onProblem: (message) => {
+          console.error(message)
+        },
+      },
+      options.previous,
+    )
+  }
+
+  static async open(options: PaperRunsOptions): Promise<PaperRuns> {
+    const root = join(options.dataDir, 'paper-pipeline')
+    const registry = await RunRegistry.open(join(root, 'runs.json'))
+    const settings = await SettingsStore.open(join(root, 'settings.json'), defaultSettings(options.dataDir))
+    return new PaperRuns(options, registry, settings)
+  }
+
+  start(): Promise<void> {
+    return this.driver.start()
+  }
+
+  dispose(): Promise<void> {
+    return this.driver.dispose()
+  }
+
+  list(): PaperRun[] {
+    return this.#registry.list().map((record) => runView(record, this.driver.state(record.id), this.#options.sessions))
+  }
+
+  get(id: string): PaperRun {
+    const record = this.#registry.get(id)
+    if (!record) throw new PaperError('not-found', `no paper run ${id}`)
+    return runView(record, this.driver.state(id), this.#options.sessions)
+  }
+
+  settings(): PaperSettings {
+    return this.#settings.get()
+  }
+
+  updateSettings(patch: PaperSettingsPatch): Promise<PaperSettings> {
+    return this.#settings.update(patch)
+  }
+
+  async upload(bytes: Buffer): Promise<PaperUploadResponse> {
+    if (!isPdf(bytes)) throw new PaperError('bad-request', 'the target paper must be a PDF')
+    const upload = randomUUID().replace(/-/g, '')
+    await mkdir(join(this.#root, 'uploads'), { recursive: true })
+    await writeFile(this.#uploadPath(upload), bytes)
+    return { upload, bytes: bytes.length }
+  }
+
+  // A run always starts at 3.1 from its target paper; the request has no field that names a stage.
+  async create(request: CreatePaperRunRequest): Promise<PaperRun> {
+    const target = await this.#targetFile(request.target)
+    const settings = this.#settings.get()
+    const now = new Date((this.#options.clock ?? Date.now)())
+    const id = `${now.toISOString().slice(0, 10).replace(/-/g, '')}-${randomUUID().slice(0, 8)}`
+    const dir = join(this.#root, 'runs', id)
+    const title = request.title ?? titleOf(request.target)
+    try {
+      await this.#options.upstream.init(settings.upstream, dir, target, request.venue)
+    } catch (error) {
+      if (error instanceof UpstreamError) throw new PaperError('conflict', `the pipeline could not start the run: ${error.message}`)
+      throw error
+    }
+    const session = await this.#options.sessions.create({ agent: settings.runAgent, cwd: dir, title: `Paper run: ${title}` })
+    await this.#registry.add({
+      id,
+      title,
+      dir,
+      session: SessionId.parse(session.id),
+      upstream: settings.upstream,
+      ...(request.venue === undefined ? {} : { venue: request.venue }),
+      createdAt: now.toISOString(),
+    })
+    void this.#options.sessions
+      .prompt(session.id, RUN_CHAT_INTRO)
+      .then((turn) => turn.done)
+      .catch((error: unknown) => {
+        console.error(`paper run ${id}: the run chat did not take its first prompt: ${error instanceof Error ? error.message : String(error)}`)
+      })
+    await this.driver.kick(id)
+    return this.get(id)
+  }
+
+  async answer(id: string, gateId: string, answer: PaperGateAnswer): Promise<PaperRun> {
+    const record = this.#registry.get(id)
+    if (!record) throw new PaperError('not-found', `no paper run ${id}`)
+    const gate = this.driver.state(id).gates.find((g) => g.id === gateId)
+    if (!gate) throw new PaperError('not-found', `paper run ${id} has no open gate ${gateId}`)
+    if (gate.kind !== answer.kind) throw new PaperError('bad-request', `gate ${gateId} is a ${gate.kind} gate, not ${answer.kind}`)
+    const { upstream } = this.#options
+    try {
+      switch (answer.kind) {
+        case 'new-data': {
+          if (gate.kind !== 'new-data') break
+          const unknown = Object.keys(answer.responses).filter((task) => !gate.taskIds.includes(task))
+          if (unknown.length > 0) throw new PaperError('bad-request', `gate ${gateId} asks about ${gate.taskIds.join(', ')}, not ${unknown.join(', ')}`)
+          const folder = join(record.dir, 'rounds', String(gate.round), 'author_responses')
+          await mkdir(folder, { recursive: true })
+          for (const [task, text] of Object.entries(answer.responses)) await writeFile(join(folder, `${task}.md`), `${text.trim()}\n`)
+          break
+        }
+        case 'input-changed':
+          await upstream.repin(record.upstream, record.dir, answer.reason)
+          break
+        case 'budget':
+          await upstream.extend(record.upstream, record.dir, answer.rounds, answer.reason)
+          break
+        case 'stalled':
+          if (gate.kind !== 'stalled') break
+          await this.#registry.update(id, (run) => ({ ...run, retries: { ...run.retries, [gate.step]: (run.retries?.[gate.step] ?? 0) + 1 } }))
+          break
+        case 'problem':
+          break
+      }
+    } catch (error) {
+      if (error instanceof UpstreamError) throw new PaperError('conflict', error.message)
+      throw error
+    }
+    await this.driver.kick(id)
+    return this.get(id)
+  }
+
+  async stop(id: string): Promise<PaperRun> {
+    const record = this.#registry.get(id)
+    if (!record) throw new PaperError('not-found', `no paper run ${id}`)
+    await this.#registry.update(id, (run) => ({ ...run, stopped: true }))
+    const { sessions } = this.#options
+    const working = this.driver.keyedChildren(record).filter((child) => keyOf(child) !== undefined && child.delegation?.endedAt === undefined)
+    await Promise.all(working.map((child) => sessions.cancel(child.id)))
+    await this.driver.kick(id)
+    return this.get(id)
+  }
+
+  #uploadPath(upload: string): string {
+    return join(this.#root, 'uploads', `${upload}.pdf`)
+  }
+
+  async #targetFile(target: PaperTarget): Promise<string> {
+    if (target.kind === 'upload') {
+      const path = this.#uploadPath(target.upload)
+      const found = await stat(path).catch(() => undefined)
+      if (!found?.isFile()) throw new PaperError('not-found', `no upload ${target.upload}`)
+      return path
+    }
+    const url = target.kind === 'arxiv' ? `https://arxiv.org/pdf/${target.id}` : target.url
+    const fetcher = this.#options.fetch ?? ((input, init) => fetch(input, init))
+    let response: Response
+    try {
+      response = await fetcher(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
+    } catch (error) {
+      throw new PaperError('bad-request', `could not fetch ${url}: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    if (!response.ok) throw new PaperError('bad-request', `fetching ${url} answered ${String(response.status)}`)
+    if (Number(response.headers.get('content-length') ?? 0) > MAX_TARGET_BYTES) throw new PaperError('bad-request', `${url} is larger than ${String(MAX_TARGET_BYTES)} bytes`)
+    const bytes = Buffer.from(await response.arrayBuffer())
+    if (bytes.length > MAX_TARGET_BYTES) throw new PaperError('bad-request', `${url} is larger than ${String(MAX_TARGET_BYTES)} bytes`)
+    if (!isPdf(bytes)) throw new PaperError('bad-request', `${url} did not return a PDF`)
+    const { upload } = await this.upload(bytes)
+    return this.#uploadPath(upload)
+  }
+}
+
+function titleOf(target: PaperTarget): string {
+  switch (target.kind) {
+    case 'upload':
+      return target.name ?? 'Uploaded paper'
+    case 'arxiv':
+      return `arXiv ${target.id}`
+    case 'url':
+      return new URL(target.url).pathname.split('/').filter((part) => part !== '').pop() ?? target.url
+  }
+}

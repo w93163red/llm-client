@@ -46,12 +46,14 @@ describe('GET /api/plugins', () => {
     expect(plugins.map((p) => [p.name, p.source, p.state, p.essential])).toEqual([
       ['acp-runtime', 'builtin', 'active', true],
       ['agent-comms', 'builtin', 'active', false],
+      ['paper-pipeline', 'builtin', 'active', false],
       ['skill-review', 'builtin', 'active', false],
       ['terminal', 'builtin', 'active', false],
       ['writing', 'builtin', 'active', false],
     ])
-    expect(plugins[0]).toMatchObject({ provides: ['agents', 'sessions', 'mcpServers', 'attachments'], injects: [], dependents: ['writing', 'terminal', 'skill-review', 'agent-comms'] })
-    expect(plugins[1]).toMatchObject({ provides: ['agentComms'], injects: ['sessions', 'agents', 'mcpServers'], dependents: [] })
+    expect(plugins[0]).toMatchObject({ provides: ['agents', 'sessions', 'mcpServers', 'attachments'], injects: [], dependents: ['writing', 'terminal', 'skill-review', 'paper-pipeline', 'agent-comms'] })
+    expect(plugins[1]).toMatchObject({ provides: ['agentComms'], injects: ['sessions', 'agents', 'mcpServers'], dependents: ['paper-pipeline'] })
+    expect(plugins[2]).toMatchObject({ provides: ['paperRuns'], injects: ['sessions', 'agentComms'], dependents: [] })
   })
 })
 
@@ -64,16 +66,30 @@ describe('enable, disable and retry', () => {
 
   it('disable turns the plugin and its routes off, enable turns them back on, with no request body', async () => {
     const s = await start()
-    expect((await api(s, 'GET', '/api/comms/teams')).status).toBe(200)
-    const off = await api(s, 'POST', '/api/plugins/agent-comms/disable')
+    expect((await api(s, 'GET', '/api/writing/settings')).status).toBe(200)
+    const off = await api(s, 'POST', '/api/plugins/writing/disable')
     expect([off.status, PluginView.parse(off.json).state, PluginView.parse(off.json).disabledReason]).toEqual([200, 'disabled', 'user'])
-    expect((await api(s, 'GET', '/api/comms/teams')).status).toBe(404)
-    expect(SlotResponse.parse((await api(s, 'GET', '/api/slots/panel.tab')).json).entries.map((tab) => tab.plugin)).toEqual(['writing', 'writing'])
-    expect((await api(s, 'POST', '/api/plugins/agent-comms/disable')).status).toBe(409)
+    expect((await api(s, 'GET', '/api/writing/settings')).status).toBe(404)
+    expect(SlotResponse.parse((await api(s, 'GET', '/api/slots/panel.tab')).json).entries.map((tab) => tab.plugin)).toEqual(['agent-comms', 'agent-comms'])
+    expect((await api(s, 'POST', '/api/plugins/writing/disable')).status).toBe(409)
 
-    const on = await api(s, 'POST', '/api/plugins/agent-comms/enable')
+    const on = await api(s, 'POST', '/api/plugins/writing/enable')
     expect([on.status, PluginView.parse(on.json).state]).toEqual([200, 'active'])
-    expect((await api(s, 'GET', '/api/comms/teams')).status).toBe(200)
+    expect((await api(s, 'GET', '/api/writing/settings')).status).toBe(200)
+  })
+
+  it('refuses to disable agent comms under the paper pipeline unless the cascade stops it, and a cascading enable brings both back', async () => {
+    const s = await start()
+    const refused = await api(s, 'POST', '/api/plugins/agent-comms/disable')
+    expect(refused).toEqual({ status: 409, json: { error: { code: 'conflict', message: 'agent-comms is needed by paper-pipeline', dependents: ['paper-pipeline'] } } })
+
+    await api(s, 'POST', '/api/plugins/agent-comms/disable', { cascade: true })
+    expect([await stateOf(s, 'agent-comms'), await stateOf(s, 'paper-pipeline')]).toEqual(['disabled', 'failed'])
+    expect((await api(s, 'GET', '/api/paper/runs')).status).toBe(404)
+
+    await api(s, 'POST', '/api/plugins/agent-comms/enable', { cascade: true })
+    expect([await stateOf(s, 'agent-comms'), await stateOf(s, 'paper-pipeline')]).toEqual(['active', 'active'])
+    expect((await api(s, 'GET', '/api/paper/runs')).status).toBe(200)
   })
 
   it('skill-review routes answer again after it is enabled at run time', async () => {

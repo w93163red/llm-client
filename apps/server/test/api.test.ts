@@ -230,7 +230,7 @@ describe('GET /api/slots/:slot', () => {
           { plugin: 'agent-comms', id: 'messages', order: 11, payload: { label: 'Messages' } },
         ],
       })
-      expect(await api(withTabs, 'GET', '/api/slots/rail.entry')).toEqual({ status: 200, json: { slot: 'rail.entry', entries: [] } })
+      expect(await api(withTabs, 'GET', '/api/slots/rail.entry')).toEqual({ status: 200, json: { slot: 'rail.entry', entries: [{ plugin: 'paper-pipeline', id: 'runs', order: 20, payload: { label: 'Paper runs', icon: 'file-text' } }] } })
       expect(await api(withTabs, 'GET', '/api/slots/nope')).toEqual({ status: 404, json: { error: { code: 'not-found', message: 'no slot nope' } } })
     } finally {
       await withTabs.close()

@@ -22,7 +22,7 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
     check('when the server is back the stream reconnects and the notice goes away', await holds(page, gone(PROBLEM), 20000))
     check('the saved choice came back through the reconnect', (await stateOf(page, 'terminal')) === 'disabled')
 
-    await apiStatus(page, 'POST', '/api/plugins/agent-comms/disable', {})
+    await apiStatus(page, 'POST', '/api/plugins/agent-comms/disable', { cascade: true })
     check('a change after the reconnect still arrives', await becomes(page, 'agent-comms', 'disabled'))
     check('the page was never reloaded', await page.eval<boolean>('window.__pageLoadedOnce === true'))
 

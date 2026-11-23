@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -21,6 +21,29 @@ export interface FakeAgentOptions {
   readonly profile?: 'codex' | 'modes'
   readonly images?: boolean
   readonly rejectImages?: boolean
+  readonly promptHook?: string
+}
+
+// A prompt hook that exits with this code passes the prompt on to the built-in flows.
+export const PROMPT_HOOK_PASS = 10
+
+interface HookRun {
+  readonly code: number | null
+  readonly stdout: string
+  readonly stderr: string
+}
+
+function runHook(hook: string, cwd: string, text: string, signal: AbortSignal): Promise<HookRun> {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [hook], { cwd, signal, stdio: ['pipe', 'pipe', 'pipe'] })
+    let stdout = ''
+    let stderr = ''
+    child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString('utf8') })
+    child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString('utf8') })
+    child.on('error', (error) => { resolve({ code: null, stdout, stderr: error.message }) })
+    child.on('close', (code) => { resolve({ code, stdout, stderr }) })
+    child.stdin.end(text)
+  })
 }
 
 const execFileAsync = promisify(execFile)
@@ -168,7 +191,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
-  const { stateDir, slowChunks = 10, slowChunkMs = 200, fork = false, reviewPlanFile, reviewDelayMs = 0, reviewSteps = 0, reviewRefuses = false, profile, images = true, rejectImages = false } = options
+  const { stateDir, slowChunks = 10, slowChunkMs = 200, fork = false, reviewPlanFile, reviewDelayMs = 0, reviewSteps = 0, reviewRefuses = false, profile, images = true, rejectImages = false, promptHook } = options
   const codex = profile === 'codex'
   const hasModes = codex || profile === 'modes'
   const defaultMode = hasModes ? CODEX_DEFAULT_MODE : 'default'
@@ -451,7 +474,17 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     return 'end_turn'
   }
 
+  async function hookFlow(client: AgentContext, sessionId: string, hook: string, text: string, signal: AbortSignal): Promise<StopReason | undefined> {
+    const ran = await runHook(hook, find(sessionId).cwd, text, signal)
+    if (signal.aborted) return 'cancelled'
+    if (ran.code === PROMPT_HOOK_PASS) return undefined
+    await say(client, sessionId, ran.code === 0 ? ran.stdout.trim() : `prompt hook exit ${String(ran.code)}: ${ran.stderr.trim()}`)
+    return 'end_turn'
+  }
+
   async function runPrompt(client: AgentContext, sessionId: string, text: string, signal: AbortSignal): Promise<StopReason> {
+    const hooked = promptHook === undefined ? undefined : await hookFlow(client, sessionId, promptHook, text, signal)
+    if (hooked !== undefined) return hooked
     const stream = STREAM_PROMPT.exec(text)
     if (stream?.[1] !== undefined && stream[2] !== undefined && stream[3] !== undefined && stream[4] !== undefined) {
       return streamFlow(client, sessionId, Math.max(1, Number(stream[1])), Number(stream[2]), stream[3].split(','), stream[4], signal)

@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { AgentNotManagedError, AgentsService, AttachmentError, AttachmentsService, SessionError, SessionsService } from '@mishu/acp-runtime'
 import { AgentCommsService } from '@mishu/agent-comms'
+import { PaperRunsKey } from '@mishu/paper-pipeline'
 import { PluginManager, PluginOpError } from '@mishu/plugin-host'
 import type { BuiltinRegistry, PluginHost, PluginOpErrorCode } from '@mishu/plugin-host'
 import {
@@ -39,6 +40,7 @@ import { acquireDataDirLock } from './data-dir-lock.ts'
 import { registerFolderRoutes } from './folders.ts'
 import { HttpError, readBytes, readJson, sendError, sendJson } from './http.ts'
 import { loopbackRejection } from './loopback.ts'
+import { registerPaperRoutes } from './paper.ts'
 import { Router } from './router.ts'
 import { SearchIndex } from './search/search-index.ts'
 import { SkillReviewTopic } from './skill-review-topic.ts'
@@ -425,6 +427,12 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   registerWritingRoutes(router, () => {
     const service = pluginHost.service(WritingKey)
     if (!service) throw new HttpError('not-found', 'the writing plugin is not running')
+    return service
+  })
+
+  registerPaperRoutes(router, () => {
+    const service = pluginHost.service(PaperRunsKey)
+    if (!service) throw new HttpError('not-found', 'the paper-pipeline plugin is not running')
     return service
   })
 
