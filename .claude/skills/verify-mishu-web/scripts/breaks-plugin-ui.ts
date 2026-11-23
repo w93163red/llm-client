@@ -24,7 +24,7 @@ const TESTS = [
 
 const BREAKS: readonly Break[] = [
   { name: 'slots are not re-read when plugins change', file: SLOT, from: 'onState: read,', to: 'onState: () => undefined,' },
-  { name: 'an old slot answer overwrites a newer one', file: SLOT, from: 'turn === latest', to: 'true' },
+  { name: 'an old slot answer overwrites a newer one', file: SLOT, from: 'if (current && turn === latest) setState({ entries: [', to: 'if (current) setState({ entries: [' },
   { name: 'the rail shows no plugin entry', file: RAIL, from: '{pluginEntries.map(', to: '{pluginEntries.slice(0, 0).map(' },
   { name: 'the rail drops the badge', file: RAIL, from: 'badge={badgeOf(entry)}', to: 'badge={null}' },
   { name: 'the rail entry does not open its page', file: RAIL, from: 'onClick={() => { onOpenPage(entry) }}', to: 'onClick={() => undefined}' },
@@ -36,7 +36,7 @@ const BREAKS: readonly Break[] = [
   { name: 'a failing view takes the app down', file: VIEW, from: 'return { error: error ?? new Error', to: 'return { error: null ?? new Error' },
   { name: 'the error hides the cause', file: VIEW, from: '<code>{messageOf(this.state.error)}</code>', to: '' },
   { name: 'Try again keeps the failed chunk', file: VIEW, from: '    clients.forget(plugin, view)\n', to: '' },
-  { name: 'a client module of the wrong shape is accepted', file: CLIENTS, from: "typeof value.views === 'object' && value.views !== null", to: 'true' },
+  { name: 'a client module of the wrong shape is accepted', file: CLIENTS, from: "'views' in value && typeof value.views === 'object' && value.views !== null", to: 'true' },
   { name: 'a missing view is not an error', file: CLIENTS, from: 'if (found === undefined) throw new Error(`${plugin} exports no view named ${view}`)', to: '' },
   { name: 'a plugin without a client counts as having one', file: CLIENTS, from: 'has: (plugin) => Object.hasOwn(loaders, plugin)', to: 'has: () => true' },
   { name: 'a loader is keyed by something other than its folder', file: LOADERS, from: 'FOLDER.exec(path)?.[1]', to: 'path' },

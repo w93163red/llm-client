@@ -1,11 +1,16 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SlotEntryView } from '@mishu/protocol'
+import type { Api } from '../src/api/client.ts'
+import { createMockApi } from '../src/api/mock.ts'
 import { App } from '../src/components/App.tsx'
 import type { ClientLoaders } from '../src/plugins/clients.ts'
+import { useSlotState } from '../src/state/useSlot.ts'
 import { lifecycle } from './fixtures/plugin-ui/demo-client.tsx'
 import { demoWorld } from './fixtures/plugin-ui/world.ts'
 import { memoryStorage } from './fixtures.ts'
 
+const NO_ENTRIES: readonly SlotEntryView[] = []
 const LOADERS: ClientLoaders = { 'demo-ui': () => import('./fixtures/plugin-ui/demo-client.tsx') }
 
 beforeEach(() => {
@@ -129,9 +134,37 @@ describe('a plugin that ships its own UI', () => {
     expect(lifecycle).toEqual(['mount tab', 'unmount tab'])
   })
 
-  it('keeps a settings page of a plugin without a client out of the way', async () => {
+  it('shows no settings page and no tab view for a plugin that ships no client', async () => {
     render(<App api={demoWorld().api} clients={{}} />)
-    fireEvent.click(await screen.findByTestId('rail-settings'))
+    fireEvent.click(await screen.findByTestId('panel-tab-run'))
+    expect((await screen.findByText('This tab has no view yet.')).textContent).toBe('This tab has no view yet.')
+    fireEvent.click(screen.getByTestId('rail-settings'))
+    await screen.findByRole('link', { name: 'General' })
     expect(screen.queryByRole('link', { name: 'Demo settings' })).toBeNull()
+  })
+
+  it('shows a view the client module does not export as an error', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    render(<App api={demoWorld().api} clients={LOADERS} />)
+    fireEvent.click(await railButton('ghost'))
+    expect((await screen.findByTestId('plugin-view-error')).textContent).toContain('demo-ui exports no view named ghost')
+    consoleError.mockRestore()
+  })
+})
+
+describe('reading slots while plugins change', () => {
+  it('keeps the newest answer when an older read finishes last', async () => {
+    const answers: ((entries: SlotEntryView[]) => void)[] = []
+    const api: Api = {
+      ...createMockApi(),
+      slot: () => new Promise<SlotEntryView[]>((resolve) => { answers.push(resolve) }),
+      plugins: { ...createMockApi().plugins, watch: (handlers) => { queueMicrotask(() => { handlers.onState({ plugins: [], safeMode: false, warnings: [], server: { id: 'x', restart: 'shell' } }) }); return () => undefined } },
+    }
+    const { result } = renderHook(() => useSlotState(api, 'panel.tab', NO_ENTRIES))
+    await waitFor(() => { expect(answers).toHaveLength(2) })
+    const entry = (id: string): SlotEntryView => ({ plugin: 'demo-ui', id, order: 0, payload: { label: id } })
+    await act(async () => { answers[1]?.([entry('newer')]) })
+    await act(async () => { answers[0]?.([entry('older')]) })
+    expect(result.current.entries.map((tab) => tab.id)).toEqual(['newer'])
   })
 })

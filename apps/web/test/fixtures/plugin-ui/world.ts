@@ -8,6 +8,7 @@ const DEMO_ENTRIES: Partial<Record<SlotName, SlotEntryView[]>> = {
   'rail.entry': [
     { plugin: 'demo-ui', id: 'runs', order: 1, payload: { label: 'Demo runs', icon: 'file-text', badge: { kind: 'count', value: 2 } } },
     { plugin: 'demo-ui', id: 'broken', order: 2, payload: { label: 'Broken page', icon: 'bot' } },
+    { plugin: 'demo-ui', id: 'ghost', order: 3, payload: { label: 'Ghost page', icon: 'sigma' } },
   ],
   'panel.tab': [{ plugin: 'demo-ui', id: 'run', order: 20, payload: { label: 'Demo' } }],
   'settings.section': [{ plugin: 'demo-ui', id: 'settings', order: 30, payload: { page: { id: 'demo', label: 'Demo settings', icon: 'flask-conical' } } }],
