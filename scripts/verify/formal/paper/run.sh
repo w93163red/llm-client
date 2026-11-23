@@ -44,10 +44,10 @@ while read -r file expected; do
   wanted "$file" || continue
   log="$out/$file.out"
   got=holds
-  (cd "$root" && npx vitest run --config "$here/vitest.config.ts" "$file") >"$log" 2>&1 || got=breaks
+  (cd "$root" && npx vitest run --config "$here/vitest.config.ts" "$file.prop") >"$log" 2>&1 || got=breaks
   mark=ok
   if [ "$got" != "$expected" ]; then mark=MISMATCH; mismatches=$((mismatches + 1)); fi
-  printf '%-9s %-18s %-24s %-7s expected %-7s %s\n' "$mark" "$file" "real driver" "$got" "$expected" "$( [ "$file" = driver ] && echo "${MISHU_FORMAL_RUNS:-10} runs" )"
+  printf '%-9s %-18s %-24s %-7s expected %-7s %s\n' "$mark" "$file" "real driver" "$got" "$expected" "$( [ "$file" = driver ] && echo "${MISHU_FORMAL_RUNS:-16} runs" )"
 done < "$here/expected-props.txt"
 
 echo "TLC output: $out"

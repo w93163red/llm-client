@@ -12,7 +12,7 @@ import type { Scenario } from '../../../../plugins/paper-pipeline/test/harness/r
 import { boot, newWorld, paperOf, release, removeWorld, shutDown, startRun } from '../../../../plugins/paper-pipeline/test/helpers.ts'
 import type { Runtime, World } from '../../../../plugins/paper-pipeline/test/helpers.ts'
 
-const numRuns = Number(process.env['MISHU_FORMAL_RUNS'] ?? '10')
+const numRuns = Number(process.env['MISHU_FORMAL_RUNS'] ?? '16')
 const seed = process.env['MISHU_FORMAL_SEED'] === undefined ? undefined : Number(process.env['MISHU_FORMAL_SEED'])
 const SETTLE_MS = Number(process.env['MISHU_FORMAL_SETTLE_MS'] ?? '20000')
 // The promise says two ended attempts, whatever constant the driver keeps them in.
