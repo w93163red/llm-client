@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { runBreaks } from '../../../../scripts/verify/breaks.ts'
 import type { Break as BaseBreak, Verdict } from '../../../../scripts/verify/breaks.ts'
 
-type Guard = { readonly property: 'driver' } | { readonly cfg: string; readonly rule: string }
+type Guard = { readonly property: 'driver' | 'finding-stale-next' | 'finding-enable-kick' | 'finding-ask-throws' } | { readonly cfg: string; readonly rule: string }
 
 interface Break extends BaseBreak {
   readonly guard: Guard
@@ -73,46 +73,81 @@ const BREAKS: readonly Break[] = [
     guard: { property: 'driver' },
   },
   {
+    name: 'a tick does not wait for the previous driver to settle',
+    file: DRIVER,
+    from: '    await this.#ready\n    try {',
+    to: '    await Promise.resolve()\n    try {',
+    guard: { property: 'finding-enable-kick' },
+  },
+  {
+    name: 'a tick acts on a next older than a session end of the step',
+    file: DRIVER,
+    from: "    if (this.keyedChildren(record).some((child) => stepOfKey(keyOf(child) ?? '') === step",
+    to: "    if (step === '' && this.keyedChildren(record).some((child) => stepOfKey(keyOf(child) ?? '') === step",
+    guard: { property: 'finding-stale-next' },
+  },
+  {
+    name: 'a tick that throws leaves no gate',
+    file: DRIVER,
+    from: "      ticker.state = { next: ticker.state.next, gates: [problem('tick', message)], finished: false }\n",
+    to: '',
+    guard: { property: 'finding-ask-throws' },
+  },
+  {
+    name: 'model: a kick ticks before the previous driver settled',
+    file: MODEL,
+    from: '       THEN IF HoldUntilReady THEN',
+    to: '       THEN IF FALSE THEN',
+    guard: { cfg: 'PaperDriver', rule: 'OneWorkingPerKey' },
+  },
+  {
+    name: 'model: a tick acts on a next older than a session end of the step',
+    file: MODEL,
+    from: '       ELSE IF EndedSince(x, k)\n',
+    to: '       ELSE IF FALSE\n',
+    guard: { cfg: 'PaperDriver', rule: 'NoSessionForADoneStep' },
+  },
+  {
     name: 'model: a tick starts a session although one still works',
     file: MODEL,
     from: '       IF Working(k) # {}\n',
     to: '       IF FALSE\n',
-    guard: { cfg: 'PaperDriverGated', rule: 'OneWorkingPerKey' },
+    guard: { cfg: 'PaperDriver', rule: 'OneWorkingPerKey' },
   },
   {
     name: 'model: the new driver does not wait for the disabled one',
     file: MODEL,
     from: 'PreviousSettled(p) == IF p = 0 THEN TRUE ELSE ~inst[p].live \\/ (inst[p].pc = "idle" /\\ inst[p].starting # "wait")',
     to: 'PreviousSettled(p) == TRUE',
-    guard: { cfg: 'PaperDriverGated', rule: 'OneWorkingPerKey' },
+    guard: { cfg: 'PaperDriver', rule: 'OneWorkingPerKey' },
   },
   {
     name: 'model: one attempt more than the bound',
     file: MODEL,
     from: 'Bound(k) == 2 + retries[k]',
     to: 'Bound(k) == 3 + retries[k]',
-    guard: { cfg: 'PaperDriverGated', rule: 'AttemptsBounded' },
+    guard: { cfg: 'PaperDriver', rule: 'AttemptsBounded' },
   },
   {
     name: 'model: a session cut by a restart is not an attempt',
     file: MODEL,
     from: 'Attempts(k) == Cardinality(Children(k))',
     to: 'Attempts(k) == Cardinality({s \\in Children(k) : ~ss[s].cut})',
-    guard: { cfg: 'PaperDriverGated', rule: 'AttemptsBounded' },
+    guard: { cfg: 'PaperDriver', rule: 'AttemptsBounded' },
   },
   {
     name: 'model: the stalled gate opens at the first ended attempt',
     file: MODEL,
     from: 'Bound(k) == 2 + retries[k]',
     to: 'Bound(k) == 1 + retries[k]',
-    guard: { cfg: 'PaperDriverGated', rule: 'GateAtSecondAttempt' },
+    guard: { cfg: 'PaperDriver', rule: 'GateAtSecondAttempt' },
   },
   {
     name: 'model: the end of a watched session does not kick the run',
     file: MODEL,
     from: '       THEN KickRec([inst[i] EXCEPT !.watched = @ \\ {s}])',
     to: '       THEN [inst[i] EXCEPT !.watched = @ \\ {s}]',
-    guard: { cfg: 'PaperDriverGated', rule: 'NothingStranded' },
+    guard: { cfg: 'PaperDriver', rule: 'NothingStranded' },
   },
   {
     name: 'model: a restart leaves the sessions it cut working',
@@ -125,15 +160,16 @@ const BREAKS: readonly Break[] = [
 
 const firstLine = (out: string, pattern: RegExp) => out.split('\n').find((line) => pattern.test(line))?.trim() ?? ''
 
-function property(): Verdict {
-  const run = spawnSync('npx', ['vitest', 'run', '--config', join(MODELS, 'vitest.config.ts'), 'driver.prop'], {
+function property(file: string): Verdict {
+  const run = spawnSync('npx', ['vitest', 'run', '--config', join(MODELS, 'vitest.config.ts'), `${file}.prop`], {
     cwd: repo,
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
     env: { ...process.env, MISHU_FORMAL_NO_SHRINK: '1', MISHU_FORMAL_SETTLE_MS: '6000' },
   })
   const out = `${run.stdout}${run.stderr}`
-  return { red: run.status !== 0 && /Property failed/.test(out), line: firstLine(out, /Caused by: /) }
+  // The driver property must fail on a counterexample, not on a crash of the harness; a finding's run is a plain test.
+  return { red: run.status !== 0 && (file !== 'driver' || /Property failed/.test(out)), line: firstLine(out, file === 'driver' ? /Caused by: / : /AssertionError/) }
 }
 
 function tlc(cfgName: string, rule: string): Verdict {
@@ -148,7 +184,7 @@ function tlc(cfgName: string, rule: string): Verdict {
   return { red: /is violated|Temporal properties were violated/.test(out), line: firstLine(out, /is violated|Temporal properties were violated/) }
 }
 
-const key = (b: Break) => ('property' in b.guard ? 'driver.prop' : `${b.guard.cfg} ${b.guard.rule}`)
-const test = (b: Break) => ('property' in b.guard ? property() : tlc(b.guard.cfg, b.guard.rule))
+const key = (b: Break) => ('property' in b.guard ? `${b.guard.property}.prop` : `${b.guard.cfg} ${b.guard.rule}`)
+const test = (b: Break) => ('property' in b.guard ? property(b.guard.property) : tlc(b.guard.cfg, b.guard.rule))
 
 process.exitCode = await runBreaks({ repo, breaks: BREAKS, filter: process.argv.slice(2), key, test })

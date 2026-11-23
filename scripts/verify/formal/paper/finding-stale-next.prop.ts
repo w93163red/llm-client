@@ -26,8 +26,8 @@ afterEach(async () => {
   for (const world of worlds.splice(0)) await removeWorld(world)
 })
 
-// Recorded as `breaks` in expected.txt: a session finishes its step while a tick holds an older answer of `next`,
-// and the tick starts the step again although its artifact is on disk.
+// Finding 2 at d1c6556: a session finished its step while a tick held an older answer of `next`, and the tick started the
+// step again although its artifact was on disk. #ensure now asks `next` again when a session of the step ended after it.
 it('starts no session for a step whose artifact next has since found written', async () => {
   const created = await newWorld((dir) => ({ hold: { [DRAFTER]: join(dir, 'go') } }))
   const world = { ...created, upstream: new SlowNext() }

@@ -11,8 +11,8 @@ afterEach(async () => {
   for (const world of worlds.splice(0)) await removeWorld(world)
 })
 
-// Recorded as `breaks` in expected.txt: #spawn rethrows what is not a SessionError, #ensure does not catch it, and #drain
-// logs it and stops. Nothing opens a gate and nothing kicks the run again.
+// Finding 3 at d1c6556: #spawn rethrows what is not a SessionError and #ensure does not catch it; #drain only logged it, so
+// the run showed `working` with no gate. #drain now opens a `problem` gate.
 it('opens a gate when askAgent throws something that is not a SessionError', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
   const world = await newWorld()

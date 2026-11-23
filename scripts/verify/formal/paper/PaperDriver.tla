@@ -3,7 +3,7 @@ EXTENDS Naturals, Sequences, FiniteSets
 
 \* One paper run driven by plugins/paper-pipeline/src/driver.ts. The server may be killed between any two steps,
 \* and the plugin may be disabled and enabled again inside one server.
-CONSTANTS MaxSess, MaxRetry, MaxRestarts, MaxToggles, MaxUser, KickBeforeStart, Back
+CONSTANTS MaxSess, MaxRetry, MaxRestarts, MaxToggles, MaxUser, HoldUntilReady, Back
 
 Bases == {"a", "b", "c", "d"}
 AllKeys == Bases \X (0..1)
@@ -21,12 +21,16 @@ vars == <<art, ss, retries, inst, cur, enabled, restarts, toggles, users, redund
 
 Idle == [live |-> FALSE, disposed |-> FALSE, prev |-> 0, starting |-> "none", pc |-> "idle", again |-> FALSE,
          plan |-> NoPlan, idx |-> 0, askPhase |-> "none", askSess |-> 0, tg |-> {}, gates |-> {}, last |-> "none",
-         watched |-> {}]
+         watched |-> {}, snap |-> {}]
 
 Sess == 1..Len(ss)
 Children(k) == {s \in Sess : ss[s].key = k}
 Working(k) == {s \in Children(k) : ss[s].phase # "ended"}
 Min(S) == CHOOSE s \in S : \A t \in S : s <= t
+\* #tick's endedBefore: the sessions that had ended when the tick called `next`.
+Ended == {s \in Sess : ss[s].phase = "ended"}
+\* A session of the same step, or of its rerun, that ended after the tick's `next` read the files.
+EndedSince(x, k) == \E s \in Sess : ss[s].key[1] = k[1] /\ ss[s].phase = "ended" /\ s \notin x.snap
 
 \* driver.ts #ensure: the count of sessions that decides the stalled gate, and the number it is compared with.
 Attempts(k) == Cardinality(Children(k))
@@ -51,34 +55,40 @@ Plan ==
 WorkKeys(p) == {p.work[n] : n \in DOMAIN p.work}
 
 \* The `for (const item of work)` loop of #tick up to the next `await`: an item whose step has a working session is
-\* watched, one at its attempt bound opens the stalled gate, and the first other one stops the loop at its askAgent.
-RECURSIVE Scan(_, _, _, _)
-Scan(x, n, w, g) ==
+\* watched, one whose step ended a session after `next` read the files kicks again, one at its attempt bound opens the
+\* stalled gate, and the first other one stops the loop at its askAgent.
+RECURSIVE Scan(_, _, _, _, _)
+Scan(x, n, w, g, a) ==
   IF x.disposed \/ n > Len(x.plan.work)
-  THEN [stop |-> 0, w |-> w, g |-> g]
+  THEN [stop |-> 0, w |-> w, g |-> g, a |-> a]
   ELSE LET k == x.plan.work[n] IN
        IF Working(k) # {}
-       THEN Scan(x, n + 1, w \cup {Min(Working(k))}, g)
+       THEN Scan(x, n + 1, w \cup {Min(Working(k))}, g, a)
+       ELSE IF EndedSince(x, k)
+       THEN Scan(x, n + 1, w, g, TRUE)
        ELSE IF Attempts(k) >= Bound(k)
-            THEN Scan(x, n + 1, w, g \cup {<<"stalled", k, Attempts(k)>>})
-            ELSE [stop |-> n, w |-> w, g |-> g]
+            THEN Scan(x, n + 1, w, g \cup {<<"stalled", k, Attempts(k)>>}, a)
+            ELSE [stop |-> n, w |-> w, g |-> g, a |-> a]
 
 \* The rest of a tick after item n - 1: stop at the next askAgent, or commit the state and let #drain take another tick.
 Resume(x, n, w, g) ==
-  LET r == Scan(x, n, w, g) IN
+  LET r == Scan(x, n, w, g, FALSE) IN
   IF r.stop > 0
-  THEN [x EXCEPT !.pc = "ask", !.idx = r.stop, !.askPhase = "create", !.askSess = 0, !.tg = r.g, !.watched = r.w]
+  THEN [x EXCEPT !.pc = "ask", !.idx = r.stop, !.askPhase = "create", !.askSess = 0, !.tg = r.g, !.watched = r.w,
+                 !.again = x.again \/ r.a]
   ELSE LET done == [x EXCEPT !.watched = r.w, !.gates = r.g, !.last = x.plan.step, !.tg = {}, !.idx = 0,
-                             !.askPhase = "none", !.askSess = 0]
+                             !.askPhase = "none", !.askSess = 0, !.again = x.again \/ r.a]
        IN IF done.again /\ ~done.disposed
-          THEN [done EXCEPT !.again = FALSE, !.pc = "next"]
+          THEN [done EXCEPT !.again = FALSE, !.pc = "next", !.snap = Ended]
           ELSE [done EXCEPT !.pc = "idle"]
 
-\* Driver.kick: a disposed driver ignores it; an idle one starts #drain, which takes the flag and ticks at once; a busy one
-\* only leaves the flag for the loop in #drain.
+\* Driver.kick: a disposed driver ignores it; an idle one starts #drain, which awaits #ready (the previous driver settled)
+\* before it takes the flag and ticks; a busy one only leaves the flag for the loop in #drain.
 KickRec(x) ==
   IF x.disposed THEN x
-  ELSE IF x.pc = "idle" THEN [x EXCEPT !.pc = "next", !.again = FALSE]
+  ELSE IF x.pc = "idle"
+       THEN IF HoldUntilReady THEN [x EXCEPT !.pc = "ready", !.again = TRUE]
+            ELSE [x EXCEPT !.pc = "next", !.again = FALSE, !.snap = Ended]
   ELSE [x EXCEPT !.again = TRUE]
 
 \* Driver.settled(): the in-flight set holds a tick and the start() that waits on its predecessor, not the describe await before start().
@@ -108,7 +118,7 @@ StartRuns(i) ==
   /\ inst' = [inst EXCEPT ![i] = KickRec([inst[i] EXCEPT !.starting = "none"])]
   /\ UNCHANGED <<art, ss, retries, cur, enabled, restarts, toggles, users, redundant>>
 
-UserCan == enabled /\ users < MaxUser /\ (KickBeforeStart \/ inst[cur].starting = "none")
+UserCan == enabled /\ users < MaxUser
 
 \* Any caller of Driver.kick on the enabled plugin's driver (PaperRuns.create, answer, stop). The driver is provided before start() finishes.
 UserKicks ==
@@ -126,7 +136,15 @@ AnswerStalled ==
   /\ inst' = [inst EXCEPT ![cur] = KickRec(@)]
   /\ UNCHANGED <<art, ss, cur, enabled, restarts, toggles, redundant>>
 
-\* #drain after `await Promise.resolve()` and #tick's `await this.#deps.upstream.next(...)`: the python process reads
+\* #drain after `await this.#ready`: take the flag and start a tick, or stop.
+DrainReady(i) ==
+  LET x == inst[i]
+  IN /\ x.live /\ x.pc = "ready" /\ PreviousSettled(x.prev)
+     /\ inst' = [inst EXCEPT ![i] = IF x.again /\ ~x.disposed THEN [x EXCEPT !.pc = "next", !.again = FALSE, !.snap = Ended]
+                                    ELSE [x EXCEPT !.pc = "idle", !.again = FALSE]]
+     /\ UNCHANGED <<art, ss, retries, cur, enabled, restarts, toggles, users, redundant>>
+
+\* #tick's `await this.#deps.upstream.next(...)`: the python process reads
 \* the files at some point between the call and the answer.
 NextReads(i) ==
   /\ inst[i].live /\ inst[i].pc = "next"
@@ -216,14 +234,14 @@ Enable ==
   /\ UNCHANGED <<art, ss, retries, restarts, toggles, users, redundant>>
 
 Next ==
-  \/ \E i \in Inst : StartDescribed(i) \/ StartRuns(i) \/ NextReads(i) \/ NextReturns(i)
+  \/ \E i \in Inst : StartDescribed(i) \/ StartRuns(i) \/ DrainReady(i) \/ NextReads(i) \/ NextReturns(i)
                      \/ AskCreates(i) \/ AskPrompts(i) \/ AskFails(i)
   \/ \E s \in Sess : SessionWrites(s) \/ SessionEnds(s)
   \/ UserKicks \/ AnswerStalled
   \/ ServerRestarts \/ Disable \/ Enable
 
 Fairness ==
-  /\ \A i \in Inst : WF_vars(StartDescribed(i)) /\ WF_vars(StartRuns(i)) /\ WF_vars(NextReads(i)) /\ WF_vars(NextReturns(i))
+  /\ \A i \in Inst : WF_vars(StartDescribed(i)) /\ WF_vars(StartRuns(i)) /\ WF_vars(DrainReady(i)) /\ WF_vars(NextReads(i)) /\ WF_vars(NextReturns(i))
                      /\ WF_vars(AskCreates(i)) /\ WF_vars(AskPrompts(i))
   /\ \A s \in 1..MaxSess : WF_vars(SessionWrites(s)) /\ WF_vars(SessionEnds(s))
   /\ WF_vars(Enable)
@@ -239,7 +257,7 @@ AttemptsBounded == \A k \in AllKeys : Cardinality(Children(k)) <= 2 + retries[k]
 \* The gate carries the number of sessions the key had when the driver opened it; it opens only at two ended attempts or more.
 GateAtSecondAttempt == \A i \in Inst : \A g \in inst[i].gates : g[1] = "stalled" => g[3] >= 2
 
-\* Not promised: next may hand a tick a snapshot older than a session that finished meanwhile.
+\* No session starts for a step whose artifact `next` would already accept.
 NoSessionForADoneStep == ~redundant
 
 \* A driver that is not between steps, and has nothing waiting, has for every step of its last `next` a working session
