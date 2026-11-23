@@ -11,7 +11,7 @@ This directory is the maintained source for verifying the paper-pipeline plugin'
 ## Driving conventions
 
 - `S=.claude/skills/verify-mishu-paper-pipeline/scripts`, and `. .scratch/verify-paper-pipeline/current.env` gives `$MISHU_VERIFY_URL`, `$MISHU_VERIFY_EVID` and `$MISHU_VERIFY_SCRATCH`.
-- Write `$MISHU_VERIFY_SCRATCH/scenario.json` before you start a run; the prompt hook reads it at every role prompt. It holds `canned_run.py`'s options (`ideas`, `ablation`, `review`, `meta`) and the maps `skip`, `broken` and `hold`, keyed by session key, for example `p0/limitations/r0/limitation-extractor`.
+- Write `$MISHU_VERIFY_SCRATCH/scenario.json` before you start a run; the prompt hook reads it at every role prompt. It holds `canned_run.py`'s options (`ideas`, `spec`, `ablation`, `review`, `meta`) and the maps `skip`, `broken` and `hold`, keyed by session key, for example `p0/limitations/r0/limitation-extractor`.
 - The sessions a run started: the first line of each child of the run session's `delegation.prompt`, `Paper run step <session key> (<side>)`.
 - Wait by polling `GET /api/paper/runs/:id` for `status` or a gate, never with a fixed sleep.
 

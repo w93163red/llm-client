@@ -3,6 +3,7 @@ finds that session in `pipeline.py next` for the run directory (the cwd), and wr
 canned_run.canned. The scenario file (MISHU_PAPER_HARNESS) holds canned_run's options plus maps keyed by
 session key: skip (write nothing for the first n attempts), broken (write invalid JSON for the first n) and
 hold (wait until that file exists)."""
+import argparse
 import json
 import os
 import re
@@ -11,7 +12,29 @@ import time
 from pathlib import Path
 
 PASS = 10
-DEFAULTS = {"ideas": "good", "ablation": "good", "review": "accept", "meta": "accept"}
+
+
+class Defaults(Exception):
+    def __init__(self, values):
+        super().__init__("defaults")
+        self.values = values
+
+
+def scenario_defaults(canned_run):
+    """canned_run.py's option defaults, read from its own parser, so an option the upstream adds needs no change here."""
+    parse = argparse.ArgumentParser.parse_args
+
+    def capture(parser, args=None, namespace=None):
+        raise Defaults(vars(parse(parser, ["run"], namespace)))
+
+    argparse.ArgumentParser.parse_args = capture
+    try:
+        canned_run.main()
+    except Defaults as found:
+        return {k: v for k, v in found.values.items() if k not in ("run", "budget")}
+    finally:
+        argparse.ArgumentParser.parse_args = parse
+    raise SystemExit("canned_run.main did not parse its arguments")
 
 
 def attempt(state, slot):
@@ -32,7 +55,7 @@ def main():
     slot = head[1].split("~")[0]
     run = Path.cwd()
     path = os.environ.get("MISHU_PAPER_HARNESS")
-    scenario = {**DEFAULTS, **(json.loads(Path(path).read_text()) if path and Path(path).exists() else {})}
+    scenario = {**scenario_defaults(canned_run), **(json.loads(Path(path).read_text()) if path and Path(path).exists() else {})}
     n = attempt(Path(os.environ.get("MISHU_PAPER_HARNESS_STATE", run.parent / ".harness-state")) / run.name, slot)
     release = scenario.get("hold", {}).get(slot)
     while release and not Path(release).exists():
