@@ -1,0 +1,161 @@
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { runBreaks } from '../../../../scripts/verify/breaks.ts'
+import type { Break as BaseBreak, Verdict } from '../../../../scripts/verify/breaks.ts'
+
+type Guard = { readonly property: 'driver' } | { readonly cfg: string; readonly rule: string }
+
+interface Break extends BaseBreak {
+  readonly guard: Guard
+}
+
+const repo = resolve(import.meta.dirname, '../../../..')
+const MODELS = 'scripts/verify/formal/paper'
+const DRIVER = 'plugins/paper-pipeline/src/driver.ts'
+const MODEL = `${MODELS}/PaperDriver.tla`
+
+const BREAKS: readonly Break[] = [
+  {
+    name: 'ensure starts a session although one still works',
+    file: DRIVER,
+    from: '    if (working) {\n      this.#watch(record.id, working.id)\n      return undefined\n    }\n',
+    to: '',
+    guard: { property: 'driver' },
+  },
+  {
+    name: 'a disposed driver is not waited for',
+    file: DRIVER,
+    from: '    while (this.#inFlight.size > 0) await Promise.allSettled([...this.#inFlight])\n',
+    to: '',
+    guard: { property: 'driver' },
+  },
+  {
+    name: 'one attempt more than the bound',
+    file: DRIVER,
+    from: '    if (children.length >= ATTEMPTS_BEFORE_STALLED + (record.retries?.[work.key] ?? 0)) {',
+    to: '    if (children.length >= ATTEMPTS_BEFORE_STALLED + 1 + (record.retries?.[work.key] ?? 0)) {',
+    guard: { property: 'driver' },
+  },
+  {
+    name: 'a session cut by a restart is not an attempt',
+    file: DRIVER,
+    from: '    if (children.length >= ATTEMPTS_BEFORE_STALLED + (record.retries?.[work.key] ?? 0)) {',
+    to: '    if (children.filter((child) => taskEnded(sessions.events(child.id))).length >= ATTEMPTS_BEFORE_STALLED + (record.retries?.[work.key] ?? 0)) {',
+    guard: { property: 'driver' },
+  },
+  {
+    name: 'the stalled gate opens at the first ended attempt',
+    file: DRIVER,
+    from: 'export const ATTEMPTS_BEFORE_STALLED = 2',
+    to: 'export const ATTEMPTS_BEFORE_STALLED = 1',
+    guard: { property: 'driver' },
+  },
+  {
+    name: 'a kick during a tick is lost',
+    file: DRIVER,
+    from: '    ticker.again = true\n    ticker.ticking ??=',
+    to: '    ticker.again ||= ticker.ticking === undefined\n    ticker.ticking ??=',
+    guard: { property: 'driver' },
+  },
+  {
+    name: 'the end of a watched session does not kick the run',
+    file: DRIVER,
+    from: '      this.#unwatch(child)\n      void this.kick(run)\n',
+    to: '      this.#unwatch(child)\n',
+    guard: { property: 'driver' },
+  },
+  {
+    name: 'a delegation stamped by a restart does not end a session',
+    file: DRIVER,
+    from: '  return session.delegation?.endedAt !== undefined || taskEnded(events)',
+    to: '  return taskEnded(events)',
+    guard: { property: 'driver' },
+  },
+  {
+    name: 'model: a tick starts a session although one still works',
+    file: MODEL,
+    from: '       IF Working(k) # {}\n',
+    to: '       IF FALSE\n',
+    guard: { cfg: 'PaperDriverGated', rule: 'OneWorkingPerKey' },
+  },
+  {
+    name: 'model: the new driver does not wait for the disabled one',
+    file: MODEL,
+    from: 'PreviousSettled(p) == IF p = 0 THEN TRUE ELSE ~inst[p].live \\/ (inst[p].pc = "idle" /\\ inst[p].starting # "wait")',
+    to: 'PreviousSettled(p) == TRUE',
+    guard: { cfg: 'PaperDriverGated', rule: 'OneWorkingPerKey' },
+  },
+  {
+    name: 'model: one attempt more than the bound',
+    file: MODEL,
+    from: 'Bound(k) == 2 + retries[k]',
+    to: 'Bound(k) == 3 + retries[k]',
+    guard: { cfg: 'PaperDriverGated', rule: 'AttemptsBounded' },
+  },
+  {
+    name: 'model: a session cut by a restart is not an attempt',
+    file: MODEL,
+    from: 'Attempts(k) == Cardinality(Children(k))',
+    to: 'Attempts(k) == Cardinality({s \\in Children(k) : ~ss[s].cut})',
+    guard: { cfg: 'PaperDriverGated', rule: 'AttemptsBounded' },
+  },
+  {
+    name: 'model: the stalled gate opens at the first ended attempt',
+    file: MODEL,
+    from: 'Bound(k) == 2 + retries[k]',
+    to: 'Bound(k) == 1 + retries[k]',
+    guard: { cfg: 'PaperDriverGated', rule: 'GateAtSecondAttempt' },
+  },
+  {
+    name: 'model: a kick during a tick is lost',
+    file: MODEL,
+    from: '  ELSE [x EXCEPT !.again = TRUE]',
+    to: '  ELSE x',
+    guard: { cfg: 'PaperDriverGated', rule: 'NothingStranded' },
+  },
+  {
+    name: 'model: the end of a watched session does not kick the run',
+    file: MODEL,
+    from: '       THEN KickRec([inst[i] EXCEPT !.watched = @ \\ {s}])',
+    to: '       THEN [inst[i] EXCEPT !.watched = @ \\ {s}]',
+    guard: { cfg: 'PaperDriverGated', rule: 'NothingStranded' },
+  },
+  {
+    name: 'model: a restart leaves the sessions it cut working',
+    file: MODEL,
+    from: '[ss[n] EXCEPT !.phase = "ended", !.cut = (ss[n].phase # "ended")]',
+    to: '[ss[n] EXCEPT !.cut = (ss[n].phase # "ended")]',
+    guard: { cfg: 'PaperDriverLive', rule: 'RunSettles' },
+  },
+]
+
+const firstLine = (out: string, pattern: RegExp) => out.split('\n').find((line) => pattern.test(line))?.trim() ?? ''
+
+function property(): Verdict {
+  const run = spawnSync('npx', ['vitest', 'run', '--config', join(MODELS, 'vitest.config.ts'), 'driver'], {
+    cwd: repo,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+    env: { ...process.env, MISHU_FORMAL_NO_SHRINK: '1', MISHU_FORMAL_SETTLE_MS: '6000' },
+  })
+  const out = `${run.stdout}${run.stderr}`
+  return { red: run.status !== 0 && /Property failed/.test(out), line: firstLine(out, /Caused by: /) }
+}
+
+function tlc(cfgName: string, rule: string): Verdict {
+  const dir = join(repo, '.scratch/formal-paper/breaks')
+  mkdirSync(dir, { recursive: true })
+  const base = readFileSync(join(repo, MODELS, `${cfgName}.cfg`), 'utf8')
+  const kind = base.slice(base.search(/^PROPERT/m)).includes(`  ${rule}\n`) ? 'PROPERTY' : 'INVARIANT'
+  const cfg = join(dir, `${cfgName}-${rule}.cfg`)
+  writeFileSync(cfg, `${base.slice(0, base.search(/^(INVARIANT|PROPERT)/m))}CHECK_DEADLOCK FALSE\n${kind} ${rule}\n`)
+  const run = spawnSync(join(repo, 'scripts/verify/formal/tlc.sh'), ['PaperDriver.tla', cfg], { cwd: join(repo, MODELS), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  const out = `${run.stdout}${run.stderr}`
+  return { red: /is violated|Temporal properties were violated/.test(out), line: firstLine(out, /is violated|Temporal properties were violated/) }
+}
+
+const key = (b: Break) => ('property' in b.guard ? 'driver.prop' : `${b.guard.cfg} ${b.guard.rule}`)
+const test = (b: Break) => ('property' in b.guard ? property() : tlc(b.guard.cfg, b.guard.rule))
+
+process.exitCode = await runBreaks({ repo, breaks: BREAKS, filter: process.argv.slice(2), key, test })
