@@ -73,7 +73,7 @@ function main(): void {
   const prompt = readFileSync(0, 'utf8')
   const key = /^Paper run step (\S+)$/m.exec(prompt)?.[1]
   if (key === undefined) process.exit(PASS)
-  const [, , stepPart = '', roundPart = '-', taskPart = '-'] = key.split('/')
+  const [run = '', , stepPart = '', roundPart = '-', taskPart = '-'] = key.split('/')
   const step = stepPart.split('~', 1)[0] ?? stepPart
   const round = roundPart === '-' ? 0 : Number(roundPart)
   const task = taskPart === '-' ? undefined : taskPart
@@ -81,7 +81,7 @@ function main(): void {
   const scenarioPath = process.env['MISHU_PAPER_HARNESS']
   const scenario = readScenario(scenarioPath)
   const stateDir = process.env['MISHU_PAPER_HARNESS_STATE'] ?? join(process.cwd(), '..', '.harness-state')
-  const n = attempt(stateDir, slot)
+  const n = attempt(stateDir, `${run}/${slot}`)
   const release = scenario.hold?.[slot]
   if (release !== undefined) {
     while (!existsSync(release)) {
