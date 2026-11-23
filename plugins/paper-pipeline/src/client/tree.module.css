@@ -1,4 +1,3 @@
-/* deslop-ignore-file 09 19 34: a link underlines on hover, a flat round node marks a step, and file paths are code */
 .tree, .tree ol { list-style: none; padding: 0; margin: 0; }
 .tree ol { margin-left: 29px; border-left: 1.5px solid var(--border-l2); }
 .tree { margin-top: 24px; }
@@ -10,6 +9,7 @@
 .toggle:hover { color: var(--label-primary); }
 .toggle:focus-visible { outline: 2px solid var(--business); outline-offset: 1px; }
 .toggle svg { width: 14px; height: 14px; }
+/* deslop-ignore-next-line 19: a 12px step marker, the one circle in this file */
 .dot { width: 12px; height: 12px; margin-top: 5px; border-radius: 50%; background: var(--bg-base); box-shadow: inset 0 0 0 1.5px var(--border-l4); }
 .nm { min-width: 0; font-size: 14px; line-height: 22px; color: var(--label-primary); overflow-wrap: anywhere; }
 .no { margin-right: 8px; color: var(--label-tertiary); font-variant-numeric: tabular-nums; }
@@ -25,8 +25,10 @@
 .s-next > .r .nm, .s-next > .r .res { color: var(--label-tertiary); }
 .s-next .ses { display: none; }
 .ses { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 6px; margin-left: 10px; vertical-align: top; font-size: 12px; line-height: 22px; font-weight: 400; color: var(--label-secondary); }
+.session > .r .ses { margin-left: 0; font-size: inherit; color: inherit; }
+.session > .r .chip { color: inherit; }
 .chip { display: inline-flex; align-items: center; gap: 5px; color: var(--label-secondary); text-decoration: none; }
-.chipLink:hover { color: var(--label-primary); text-decoration: underline; text-underline-offset: 3px; }
+.chipLink:hover { color: var(--label-primary); }
 .isWorking { color: var(--business); }
 .isWaiting { color: var(--business); font-weight: 600; }
 .judged { display: inline-flex; align-items: center; gap: 0 6px; white-space: nowrap; }
@@ -39,8 +41,8 @@
 .note { overflow-wrap: anywhere; }
 .problem { color: var(--error); }
 .budget { color: var(--label-tertiary); font-variant-numeric: tabular-nums; }
-.files a { font: 12px/18px var(--font-mono); color: var(--link); text-decoration: none; overflow-wrap: anywhere; }
-.files a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.files a { font-size: 12px; line-height: 18px; color: var(--link); text-decoration: none; overflow-wrap: anywhere; }
+.files a:hover { color: var(--label-primary); }
 @container (max-width: 600px) {
   .r { grid-template-columns: 16px 12px minmax(0, 1fr); }
   .res { grid-column: 3; padding-left: 0; text-align: left; line-height: 18px; font-size: 12px; }

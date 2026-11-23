@@ -1,7 +1,7 @@
 import { Session, SessionView } from '@mishu/protocol'
 import { describe, expect, it } from 'vitest'
 import type { LiveStatus } from '@mishu/protocol'
-import { activeSessions, activeSubtitle } from '../src/sessions/active.ts'
+import { activeEntries, activeSessions, activeSubtitle } from '../src/sessions/active.ts'
 
 const BASE = Date.parse('2026-11-10T12:00:00.000Z')
 
@@ -89,5 +89,51 @@ describe('activeSubtitle', () => {
   it('falls back to the folder when the parent is not in the list', () => {
     const orphan = session('o', 'running', { parent: 'gone', agent: 'opencode' })
     expect(activeSubtitle(orphan, [orphan])).toBe('OpenCode, relay-sdk')
+  })
+})
+
+describe('activeEntries', () => {
+  it('puts a child under its parent, keeps the working child shown and folds the finished ones', () => {
+    const sessions = [
+      session('run', 'running'),
+      session('a', 'running', { parent: 'run', created: 1 }),
+      session('b', 'idle', { parent: 'run', unseen: true, updated: 2 }),
+      session('c', 'idle', { parent: 'run', unseen: true, updated: 3 }),
+      session('d', 'idle', { parent: 'run' }),
+    ]
+    const [entry, ...rest] = activeEntries(sessions)
+    expect(rest).toEqual([])
+    expect(entry?.root.id).toBe('run')
+    expect(entry?.shown.map((s) => s.id)).toEqual(['a'])
+    expect(entry?.folded.map((s) => s.id)).toEqual(['c', 'b'])
+    expect(entry?.descendants).toBe(4)
+  })
+
+  it('walks a grandchild up to the root and lists the root when only a descendant is active', () => {
+    const sessions = [
+      session('root', 'idle'),
+      session('mid', 'idle', { parent: 'root' }),
+      session('leaf', 'needs-permission', { parent: 'mid' }),
+    ]
+    const [entry] = activeEntries(sessions)
+    expect(entry?.root.id).toBe('root')
+    expect(entry?.lead.id).toBe('leaf')
+    expect(entry?.group).toBe('needs-you')
+    expect(entry?.shown.map((s) => s.id)).toEqual(['leaf'])
+    expect(entry?.descendants).toBe(2)
+  })
+
+  it('orders entries by their most urgent member', () => {
+    const sessions = [
+      session('quiet', 'running', { created: 1 }),
+      session('busy', 'idle'),
+      session('busy-kid', 'needs-permission', { parent: 'busy' }),
+    ]
+    expect(activeEntries(sessions).map((e) => e.root.id)).toEqual(['busy', 'quiet'])
+  })
+
+  it('treats a child whose parent is not in the list as a root', () => {
+    const orphan = session('o', 'running', { parent: 'gone' })
+    expect(activeEntries([orphan]).map((e) => e.root.id)).toEqual(['o'])
   })
 })

@@ -12,6 +12,9 @@ export const run: Scenario = async (context) => {
   await page.waitFor('[...document.querySelectorAll("[data-testid=assistant-text]")].some((e) => e.textContent === "tool handoff returned: pong")', 20000)
   check('the handoff returned the child answer to the caller', true)
 
+  await page.waitFor('document.querySelector("[data-testid=active-folded]")?.textContent === "1 finished, not opened yet"', 15000)
+  check('the finished child is folded under its parent in the Active list, not a row of its own', (await page.count('[data-testid="active-row"][data-nested]')) === 0)
+  await page.click('[data-testid="active-folded"]')
   await page.waitFor(`[...document.querySelectorAll('[data-testid="active-row"]')].some((r) => r.textContent.includes("from ${TITLE}"))`, 15000)
   const [child, ...others] = await activeChildrenOf(page, TITLE)
   check('the child is in the Active list with its "from" line', others.length === 0 && child?.text.includes(`Fake agent, from ${TITLE}`) === true, child)
@@ -32,7 +35,7 @@ export const run: Scenario = async (context) => {
 
   await page.waitForSelector('[data-testid="panel-tab-tasks"]')
   const tabs = await page.texts('[data-testid="side-panel"] [role=tab]')
-  check('Tasks and Messages tabs appear once the team has two members', tabs.join('|') === 'Shells|Review|Files|PDF|LaTeX|Tasks1|Messages', tabs)
+  check('Tasks and Messages tabs appear once the team has two members, with the paper plugin\'s Run tab last', tabs.join('|') === 'Shells|Review|Files|PDF|LaTeX|Tasks1|Messages|Run', tabs)
   await page.click('[data-testid="panel-tab-tasks"]')
   await page.waitForSelector('[data-testid="task-row"]')
   const task = (await page.text('[data-testid="task-row"]')) ?? ''

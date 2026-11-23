@@ -46,6 +46,21 @@ describe('the paper run page', () => {
     expect(links).toContain(`#/sessions/${critic?.session ?? ''}`)
   })
 
+  it('names every finished session row "<role>, <agent>", never only by its agent', async () => {
+    const { wrap } = world(routes)
+    render(wrap(<RunsPage />))
+    await screen.findByTestId('paper-status')
+    for (const button of screen.getAllByRole('button', { name: /^Expand / })) fireEvent.click(button)
+    for (const button of screen.getAllByRole('button', { name: /^Expand / })) fireEvent.click(button)
+
+    const names = screen.getAllByTestId('paper-row').filter((row) => row.dataset['kind'] === 'session').map((row) => row.querySelector('[class*="nm"]')?.textContent)
+    expect(names.length).toBeGreaterThan(20)
+    expect(names.filter((name) => name?.includes(' session'))).toEqual([])
+    expect(names.slice(0, 3)).toEqual(['Extractor, OpenCode', 'Verifier, OpenCode', 'Extractor, OpenCode'])
+    const critic = screen.getAllByTestId('paper-row').find((row) => row.dataset['rowId'] === 'p0/ablation/r0/ablation-critic')
+    expect(within(critic as HTMLElement).getAllByTestId('paper-session-link')[0]?.textContent).toBe('Ablation critic, OpenCode')
+  })
+
   it('opens and closes a row on its chevron, and keeps the choice while the page refreshes', async () => {
     const { wrap } = world(routes)
     render(wrap(<RunsPage />))
@@ -88,8 +103,21 @@ describe('a decision on the waiting node', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'No new data' }))
 
-    await waitFor(() => { expect(request).toHaveBeenCalledOnce() })
-    expect(request.mock.calls[0]?.[2]).toEqual({ kind: 'new-data', responses: { t1: 'The authors have no new data for this task.', t2: 'The authors have no new data for this task.' } })
+    await waitFor(() => { expect(request.mock.calls.filter(([, method]) => method === 'POST')).toHaveLength(1) })
+    expect(request.mock.calls.find(([, method]) => method === 'POST')?.[2]).toEqual({ kind: 'new-data', responses: { t1: 'The authors have no new data for this task.', t2: 'The authors have no new data for this task.' } })
+  })
+
+  it('labels each answer box with the task text from the plan file, then the task id', async () => {
+    const plan = [
+      { id: 't1', kind: 'existing_data', addresses: ['W1'], goal: 'Does the effect hold on the held-out split?', protocol: 'p' },
+      { id: 't2', kind: 'new_data', addresses: ['W2'], goal: 'Label 200 more commits by hand', protocol: 'p' },
+    ]
+    const { request, wrap } = world({ 'GET /api/paper/runs/demo/file?path=pass-0%2Ftasks.json': plan })
+    render(wrap(<Decision runId="demo" dir="/runs" gate={gate({ id: 'g4', kind: 'new-data', pass: 0, round: 0, taskIds: ['t1', 't2'], plan: '/runs/pass-0/tasks.json' })} onAnswered={() => undefined} />))
+
+    expect(await screen.findByLabelText('Answer for Label 200 more commits by hand (task t2)')).toBeTruthy()
+    expect(screen.getByLabelText('Answer for Does the effect hold on the held-out split? (task t1)')).toBeTruthy()
+    expect(request.mock.calls).toEqual([['/api/paper/runs/demo/file?path=pass-0%2Ftasks.json', 'GET']])
   })
 
   it('shows the server message when an answer fails, and stays open', async () => {

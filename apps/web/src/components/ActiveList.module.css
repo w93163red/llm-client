@@ -6,6 +6,14 @@
   display: grid; grid-template-columns: 14px 1fr auto; column-gap: 8px; align-items: center; padding: 5px 8px 5px 10px;
   border-radius: var(--r-md); width: 100%; text-align: left;
 }
+.entry { display: flex; flex-direction: column; gap: 2px; }
+.nested { margin-left: 18px; width: calc(100% - 18px); }
+.more {
+  display: flex; align-items: center; gap: 4px; margin-left: 18px; padding: 3px 8px; border-radius: var(--r-md); text-align: left;
+  font-size: 12px; line-height: 16px; color: var(--label-tertiary);
+}
+.more:hover { background: var(--hover); color: var(--label-primary); }
+.more svg { width: 14px; height: 14px; flex: none; }
 .row:hover { background: var(--hover); }
 .selected { background: var(--active); }
 .row.needs { background: color-mix(in srgb, var(--warn) 9%, transparent); }

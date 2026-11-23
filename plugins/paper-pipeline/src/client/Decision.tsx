@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { PaperGate, PaperGateAnswer } from '@mishu/protocol'
 import { useHost } from '@mishu/plugin-client'
-import { answerGate, fileHref, messageOf, stopRun } from './api.ts'
+import { answerGate, fetchTaskGoals, fileHref, messageOf, stopRun } from './api.ts'
 import styles from './decision.module.css'
 
 interface Props {
@@ -34,6 +34,17 @@ export function Decision({ runId, dir, gate, onAnswered }: Props) {
   const [reason, setReason] = useState('')
   const [by, setBy] = useState('1')
   const [responses, setResponses] = useState<Readonly<Record<string, string>>>({})
+  const [goals, setGoals] = useState<Readonly<Record<string, string>>>({})
+  const plan = gate.kind === 'new-data' ? relative(dir, gate.plan) : undefined
+  useEffect(() => {
+    if (plan === undefined) return undefined
+    let stale = false
+    fetchTaskGoals(api, runId, plan).then(
+      (found) => { if (!stale) setGoals(found) },
+      () => undefined,
+    )
+    return () => { stale = true }
+  }, [api, runId, plan])
 
   const send = async (answer: PaperGateAnswer): Promise<void> => {
     setBusy(true)
@@ -76,7 +87,7 @@ export function Decision({ runId, dir, gate, onAnswered }: Props) {
           <p><a href={fileHref(runId, relative(dir, gate.plan))} target="_blank" rel="noreferrer">Read the plan</a></p>
           {gate.taskIds.map((task) => (
             <label key={task} className={styles['field']}>
-              <span>{`Answer for task ${task}`}</span>
+              <span>{goals[task] === undefined || goals[task] === '' ? `Answer for task ${task}` : `Answer for ${goals[task]} (task ${task})`}</span>
               <textarea className={styles['area']} rows={3} value={responses[task] ?? ''} onChange={(event) => { setResponses({ ...responses, [task]: event.target.value }) }} />
             </label>
           ))}
