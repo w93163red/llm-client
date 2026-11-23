@@ -111,7 +111,7 @@ For drift that built up across commits made without this skill, use `/maintain-f
 
 ## Coverage
 
-Sync commit: 8ed95c9 ("Ask next again when a rerun of the step ended after the snapshot, not only the step itself"). The model describes `plugins/paper-pipeline/src/driver.ts`, the kicks of `service.ts`, the run view's use of `hasEnded` in `view.ts`, `upstream.ts`' step schema, `index.ts`' apply and teardown, and `Comms.askAgent` in `plugins/agent-comms/src/comms.ts` at that commit.
+Sync commit: 033aaaf ("Model both back edges of the paper run, each once with a pass of its own keys, and name the model's variables"); the driver code is the same as at 8ed95c9. The model describes `plugins/paper-pipeline/src/driver.ts`, the kicks of `service.ts`, the run view's use of `hasEnded` in `view.ts`, `upstream.ts`' step schema, `index.ts`' apply and teardown, and `Comms.askAgent` in `plugins/agent-comms/src/comms.ts` at that commit.
 
 Files: `plugins/paper-pipeline/src/driver.ts`, `service.ts`, `view.ts`, `upstream.ts`, `index.ts`, `plugins/agent-comms/src/comms.ts` (`askAgent`, `#startAssigned`, `#spawn`, `#settleRestarted`, `#settleDelegation`), `packages/plugin-host/src/host.ts` (the 5 s teardown bound).
 
