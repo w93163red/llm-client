@@ -5,11 +5,11 @@ description: Use to prove that Mishu's paper-pipeline plugin drives a ScientistT
 
 # Verify the Mishu paper pipeline
 
-The built-in plugin `plugins/paper-pipeline` is the orchestrator of a paper run. It calls the upstream `pipeline.py next <run>` (contract `research-pipeline/1`), starts every session it names as an agent-comms assign child of the run session, with the line `Paper run step <session key> (<side>)` and then the prompt `next` gave, waits for that child's first turn end, and calls `next` again. This skill runs that loop for real: the server, HTTP, the session store, agent comms, ACP over stdio and the real `skills/research-pipeline/scripts/pipeline.py` of `~/code/paper-auto-research` (or the checkout `MISHU_PAPER_UPSTREAM` names), which calls the real peer-review-drafting `loop.py` for 3.5. Only the agent is fake.
+The built-in plugin `plugins/paper-pipeline` is the orchestrator of a paper run. It calls the upstream `pipeline.py next <run>` (contract `research-pipeline/1`), starts every session it names as an agent-comms assign child of the run session, with the line `Paper run step <session key> (<side>)` and then the prompt `next` gave, waits for that child's first turn end, and calls `next` again. This skill runs that loop for real: the server, HTTP, the session store, agent comms, ACP over stdio and the real `skills/research-pipeline/scripts/pipeline.py` of a clone of `~/code/paper-auto-research` (or of the checkout `MISHU_PAPER_UPSTREAM` names), which calls the real peer-review-drafting `loop.py` for 3.5. Only the agent is fake.
 
 The fake agent's prompt hook stands in for the agents. `MISHU_FAKE_PROMPT_HOOK` points the fake agent at `scripts/canned-role.ts`, which hands the task to `scripts/canned-role.py`. For a task with a key line it finds that session in `next` for the run directory (the session's cwd), writes its artifact with the upstream `canned_run.canned`, and answers `attempt <n> of <key> wrote <artifact>`. Other prompts (the run chat) go to the fake agent's normal flows. `<scratch>/scenario.json` steers it: `canned_run.py`'s options (`ideas`, `spec`, `ablation`, `review`, `meta`; the hook reads their defaults from `canned_run.py`'s own parser, so a new option needs no change here), and per session key `skip` (the first n attempts write nothing), `broken` (the first n write invalid JSON) and `hold` (wait until a file exists).
 
-Prerequisites: `node` 24 or newer, `npm`, `python3` 3.11 or newer, `curl`, `jq`, `lsof`, and a checkout of paper-auto-research with `skills/research-pipeline/scripts/canned_run.py`: `~/code/paper-auto-research`, or set `MISHU_PAPER_UPSTREAM` to one, for example a worktree of a branch that has not reached its main yet. All scripts are in `.claude/skills/verify-mishu-paper-pipeline/scripts/`; below, `S` is that directory.
+Prerequisites: `node` 24 or newer, `npm`, `python3` 3.11 or newer, `curl`, `jq`, `lsof`, and a checkout of paper-auto-research with `skills/research-pipeline/scripts/canned_run.py`: `~/code/paper-auto-research`, or set `MISHU_PAPER_UPSTREAM` to one, for example a worktree of a branch that has not reached its main yet. The skill never writes to that checkout: `launch.sh` clones its committed HEAD into the scratch folder and the runs use the clone, so uncommitted changes there are not part of the run. All scripts are in `.claude/skills/verify-mishu-paper-pipeline/scripts/`; below, `S` is that directory.
 
 ```bash
 S=.claude/skills/verify-mishu-paper-pipeline/scripts
@@ -21,7 +21,7 @@ S=.claude/skills/verify-mishu-paper-pipeline/scripts
 $S/launch.sh
 ```
 
-Runs `npm run dev:server` through the shared `isolated_run` helper on a free port, with a throwaway data dir under `.scratch/verify-paper-pipeline/<timestamp>/data` (gitignored), the prompt hook and the scenario file in its environment. When the server answers, it sets the paper settings through `POST /api/paper/settings`: the upstream checkout, `fake` for the run chat and for every role. It prints `ready: <url> (pid <pid>)` and the evidence dir. It refuses to start while a recorded run is alive; run `$S/cleanup.sh` first.
+Runs `npm run dev:server` through the shared `isolated_run` helper on a free port, with a throwaway data dir under `.scratch/verify-paper-pipeline/<timestamp>/data` (gitignored), the upstream clone in `<timestamp>/upstream`, the prompt hook and the scenario file in its environment. When the server answers, it sets the paper settings through `POST /api/paper/settings`: the upstream clone, `fake` for the run chat and for every role. It prints `ready: <url> (pid <pid>)` and the evidence dir. It refuses to start while a recorded run is alive; run `$S/cleanup.sh` first.
 
 ## Doctor
 
@@ -29,7 +29,7 @@ Runs `npm run dev:server` through the shared `isolated_run` helper on a free por
 $S/doctor.sh
 ```
 
-Read-only. Checks the recorded pid, the fake agent, that `paper-pipeline` is active and contributes its rail entry, that the settings name the upstream checkout and `fake` for every role, that its `pipeline.py describe` prints `research-pipeline/1` and `canned_run.py` is there, and that the data dir is inside the scratch folder. Any `FAIL` line means stop, clean up and launch again.
+Read-only. Checks the recorded pid, the fake agent, that `paper-pipeline` is active and contributes its rail entry, that the settings name the upstream clone and `fake` for every role, that its `pipeline.py describe` prints `research-pipeline/1` and `canned_run.py` is there, and that the data dir is inside the scratch folder. Any `FAIL` line means stop, clean up and launch again.
 
 ## Drive
 
@@ -49,7 +49,7 @@ Helpers for manual driving:
 
 ## Evidence
 
-Evidence goes to `<main checkout>/.work/verify-evidence/paper-pipeline/<timestamp>/` (override the root with `MISHU_VERIFY_EVIDENCE_ROOT`): one request, status and response file per `call.sh`, `upload-<flow>.json`, `scenario-<flow>.json`, `run-<flow>*.json` snapshots of the run view, `settings.json`, `keys-happy.txt`, `upstream.txt` (which paper-auto-research commit ran), `server.log`, one `server-<n>.log` per relaunch, `crashes.txt` and `drive-summary.txt`. Proof standards:
+Evidence goes to `<main checkout>/.work/verify-evidence/paper-pipeline/<timestamp>/` (override the root with `MISHU_VERIFY_EVIDENCE_ROOT`): one request, status and response file per `call.sh`, `upload-<flow>.json`, `scenario-<flow>.json`, `run-<flow>*.json` snapshots of the run view, `settings.json`, `keys-happy.txt`, `upstream.txt` (which checkout and commit ran), `server.log`, one `server-<n>.log` per relaunch, `crashes.txt` and `drive-summary.txt`. Proof standards:
 
 - Public routes only. The scripts never write into the data dir except, in `inputs`, the results file `best.results` names, which is what a user editing their results does.
 - Prove a step by the session that ran it and by the file the real `pipeline.py` accepted, not by a 201 alone.
@@ -62,7 +62,7 @@ Evidence goes to `<main checkout>/.work/verify-evidence/paper-pipeline/<timestam
 $S/cleanup.sh
 ```
 
-Stops the recorded pid and the processes below it (never by name), confirms the port is free, removes the scratch dir (data dir, scenario, canned comparison runs) and the state file, and keeps the evidence. It prints the evidence path and file count. Run it after every attempt, including failed ones.
+Stops the recorded pid and the processes below it (never by name), confirms the port is free, removes the scratch dir (data dir, upstream clone, scenario, canned comparison runs) and the state file, and keeps the evidence. It prints the evidence path and file count. Run it after every attempt, including failed ones.
 
 ## Helpers
 

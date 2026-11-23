@@ -219,10 +219,7 @@ flow_restart() {
 FLOWS=(happy new_data stalled budget invalid inputs reapply restart)
 selected=("$@")
 [ "${#selected[@]}" = 0 ] || [ "${selected[0]}" = all ] && selected=("${FLOWS[@]}")
-touch "$MISHU_VERIFY_SCRATCH/drive-started"
 for flow in "${selected[@]}"; do "flow_${flow//-/_}"; done
-check "upstream: no Python byte code was written into the pull-only checkout" \
-  "$(find "$MISHU_VERIFY_UPSTREAM/skills" -name '*.pyc' -newer "$MISHU_VERIFY_SCRATCH/drive-started" | head -3)" ""
 
 echo "passed $pass, failed $failed" | tee "$MISHU_VERIFY_EVID/drive-summary.txt"
 [ "$failed" = 0 ]
