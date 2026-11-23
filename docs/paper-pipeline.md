@@ -10,7 +10,7 @@ Mishu runs the ScientistTwo research pipeline (arXiv 2609.19644) on the user's o
 
 The user settled these on 2026-11-23. The build tasks follow them and do not reopen them.
 
-- **Take the steps from the paper.** "第一阶段怎么可能是写作？先去提取scientisttwo 当中论文所说的步骤 而不是自己去猜" (a run starts where the paper starts; take the steps from the paper, never guess). The stages are Table 1, in order: groups 3.1 to 3.6, twelve stages, each a candidate, a critic and a refine step. A run always starts at 3.1, Finding limitations, from a target paper. No entry, in the UI or the API, starts a run at writing. The `peer-review-drafting` `next` contract is a test harness for the driver and nothing else.
+- **Take the steps from the paper.** "第一阶段怎么可能是写作？先去提取scientisttwo 当中论文所说的步骤 而不是自己去猜" (a run starts where the paper starts; take the steps from the paper, never guess). The stages are Table 1, in order: groups 3.1 to 3.6, eleven stages, each a candidate, a critic and a refine step. A run always starts at 3.1, Finding limitations, from a target paper. No entry, in the UI or the API, starts a run at writing. The `peer-review-drafting` `next` contract is a test harness for the driver and nothing else.
 - **A plugin.** "需要走plugin 去实现，而不是跟app 深度耦合" (build it as a plugin, not deeply coupled to the app). The plugin is `plugins/paper-pipeline`. Its UI ships in `plugins/paper-pipeline/src/client/` behind the `./client` export. The web app gets only the generic loader (O4 to O6).
 - **Headless.** "需要支持headless 部署 我准备放到server 上" (it must support headless deployment; the user will run it on a server). No path may need the desktop shell or a local file chooser, and a run of days must survive a server restart. See "Headless deployment".
 - **Review across sessions, through ACP.** "可以跨session 进行review 通过acp" (review works across sessions, through ACP). Every role runs in its own ACP session, started through agent-comms `askAgent` as a child of the run session. Critics are role sessions too.
@@ -228,7 +228,7 @@ The run directory stays the only source of truth. Mishu derives its view from th
 
 ```ts
 type Verdict = 'accept' | 'refine' | 'reject' | 'engineer'
-// The paper's Table 1: five groups, twelve stages, in this order. A run always starts at 'limitations'.
+// The paper's Table 1: five groups, eleven stages, in this order. A run always starts at 'limitations'.
 type GroupId = '3.1' | '3.2' | '3.3' | '3.4' | '3.5-3.6'
 type StageId =
   | 'limitations' | 'seed-ideas'                    // 3.1
@@ -340,7 +340,7 @@ The run screen follows the kill-ai-slop skill (`~/.agents/skills/kill-ai-slop`),
 - Scores use tabular numerals. Monospace only for paths and code.
 - Numbers on screen are measured values from the run directory, never placeholders.
 - Stage numbers (3.1 to 3.6) appear because the stages run in that order.
-- The report is one nested tree of the paper's Table 1: groups 3.1 to 3.6, their twelve stages, then each stage's rounds and items. The process and the history are the same tree: every stage is always listed, and this run's result sits on its row. Back edges are children of the critic that sent them (Ablation critic, then Full-set engineer and Result comparison). The path to where the run is takes the accent. Only the current node shows its critic question, budget and text; finished rows show a name and a result.
+- The report is one nested tree of the paper's Table 1: groups 3.1 to 3.6, their eleven stages, then each stage's rounds and items. The process and the history are the same tree: every stage is always listed, and this run's result sits on its row. Back edges are children of the critic that sent them (Ablation critic, then Full-set engineer and Result comparison). The path to where the run is takes the accent. Only the current node shows its critic question, budget and text; finished rows show a name and a result.
 - Every stage or round that ran names its sessions as links, "<role>, <agent>": the session that made the candidate, then "judged by" and the critic's session. The agent tile (C, X, O) is the one the session list uses. The session that is working now takes the accent and the spinner; the others are plain links.
 - The run chat panel is the run session. Results from role sessions appear there as agent-comms result messages, with the role and agent that sent them.
 - No middle dot (U+00B7) anywhere; separate items with a comma or a line break.
