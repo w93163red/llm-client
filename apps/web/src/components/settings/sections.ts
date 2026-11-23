@@ -1,9 +1,11 @@
-import { BookOpen, PenLine, Plug, SlidersHorizontal } from 'lucide-react'
+import { SlidersHorizontal } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { ComponentType } from 'react'
 import type { SlotEntryView } from '@mishu/protocol'
 import { z } from 'zod'
+import { pluginIcon } from '../../plugins/icons.ts'
 import { GeneralSettings } from './GeneralSettings.tsx'
+import { PluginSection } from './PluginSection.tsx'
 import { SkillsSettings } from './SkillsSettings.tsx'
 import { WritingSettings } from './WritingSettings.tsx'
 
@@ -35,24 +37,21 @@ const SECTIONS: Readonly<Record<string, ComponentType<SectionProps>>> = {
   'writing/settings': WritingSettings,
 }
 
-const ICONS: Readonly<Record<string, LucideIcon>> = {
-  'book-open': BookOpen,
-  'pen-line': PenLine,
-}
-
 const PageField = z.object({ page: z.object({ id: z.string().min(1), label: z.string().min(1), icon: z.string().optional() }) })
 
 export function skillsPageId(entries: readonly SlotEntryView[]): string | null {
   return settingsPages(entries).find((page) => `${page.entry.plugin}/${page.entry.id}` === SKILLS_SECTION)?.id ?? null
 }
 
-export function settingsPages(entries: readonly SlotEntryView[]): SettingsPage[] {
+const NO_CLIENTS = () => false
+
+export function settingsPages(entries: readonly SlotEntryView[], hasClient: (plugin: string) => boolean = NO_CLIENTS): SettingsPage[] {
   const fromPlugins = entries.flatMap((entry) => {
-    const Section = SECTIONS[`${entry.plugin}/${entry.id}`]
+    const Section = SECTIONS[`${entry.plugin}/${entry.id}`] ?? (hasClient(entry.plugin) ? PluginSection : undefined)
     const parsed = PageField.safeParse(entry.payload)
     if (Section === undefined || !parsed.success) return []
     const { id, label, icon } = parsed.data.page
-    return [{ id, label, icon: ICONS[icon ?? ''] ?? Plug, entry, Section }]
+    return [{ id, label, icon: pluginIcon(icon), entry, Section }]
   }).sort((a, b) => a.entry.order - b.entry.order)
   return [GENERAL_PAGE, ...fromPlugins]
 }

@@ -81,6 +81,9 @@ export function railProps(overrides: Partial<ComponentProps<typeof Rail>> = {}):
     onOpenPlugins: () => undefined,
     terminalOpen: false,
     onToggleTerminal: () => undefined,
+    pluginEntries: [],
+    activePage: null,
+    onOpenPage: () => undefined,
     ...overrides,
   }
 }

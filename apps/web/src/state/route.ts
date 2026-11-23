@@ -4,8 +4,14 @@ const PREFIX = '#/sessions/'
 const NEW_HASH = '#/new'
 const SETTINGS_HASH = '#/settings'
 const PLUGINS_HASH = '#/plugins'
+const PAGE_PREFIX = '#/page/'
 
-export type Route = { readonly kind: 'none' } | { readonly kind: 'new' } | { readonly kind: 'plugins' } | { readonly kind: 'session'; readonly id: string }
+export type Route =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'new' }
+  | { readonly kind: 'plugins' }
+  | { readonly kind: 'page'; readonly plugin: string; readonly id: string }
+  | { readonly kind: 'session'; readonly id: string }
 
 export interface SettingsRoute {
   readonly page: string | null
@@ -15,9 +21,17 @@ export interface SettingsRoute {
 export function parseHash(hash: string): Route {
   if (hash === NEW_HASH) return { kind: 'new' }
   if (hash === PLUGINS_HASH) return { kind: 'plugins' }
+  if (hash.startsWith(PAGE_PREFIX)) {
+    const [plugin, id] = hash.slice(PAGE_PREFIX.length).split('/').map(decodeURIComponent)
+    return plugin === undefined || plugin === '' || id === undefined || id === '' ? { kind: 'none' } : { kind: 'page', plugin, id }
+  }
   if (!hash.startsWith(PREFIX)) return { kind: 'none' }
   const id = decodeURIComponent(hash.slice(PREFIX.length))
   return id === '' ? { kind: 'none' } : { kind: 'session', id }
+}
+
+export function pageHash(plugin: string, id: string): string {
+  return `${PAGE_PREFIX}${encodeURIComponent(plugin)}/${encodeURIComponent(id)}`
 }
 
 export function settingsHash(page: string, skill?: string): string {
@@ -37,6 +51,7 @@ export interface Navigation {
   readonly select: (id: string) => void
   readonly startNew: () => void
   readonly openPlugins: () => void
+  readonly openPage: (plugin: string, id: string) => void
   readonly openSettings: () => void
   readonly closeSettings: () => void
 }
@@ -66,6 +81,9 @@ export function useRoute(): Navigation {
   const openPlugins = useCallback(() => {
     window.location.hash = PLUGINS_HASH
   }, [])
+  const openPage = useCallback((plugin: string, id: string) => {
+    window.location.hash = pageHash(plugin, id)
+  }, [])
   const openSettings = useCallback(() => {
     window.location.hash = SETTINGS_HASH
   }, [])
@@ -73,5 +91,5 @@ export function useRoute(): Navigation {
   const closeSettings = useCallback(() => {
     window.location.hash = base
   }, [base])
-  return { route: parseHash(where.base), settings: parseSettingsHash(where.hash), select, startNew, openPlugins, openSettings, closeSettings }
+  return { route: parseHash(where.base), settings: parseSettingsHash(where.hash), select, startNew, openPlugins, openPage, openSettings, closeSettings }
 }

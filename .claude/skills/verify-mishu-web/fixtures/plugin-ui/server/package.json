@@ -1,0 +1,14 @@
+{
+  "name": "verify-ui-demo",
+  "version": "1.0.0",
+  "type": "module",
+  "exports": {
+    ".": "./host.js"
+  },
+  "mishu": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./mishu.patch.yml"
+    }
+  }
+}

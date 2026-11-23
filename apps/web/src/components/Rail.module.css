@@ -16,3 +16,7 @@
 .spacer { flex: 1; }
 .dragStrip { display: none; }
 :global(:root[data-shell="macos"]) .dragStrip { display: block; position: absolute; top: 0; left: 0; right: 0; height: 52px; }
+
+.badge { position: absolute; top: 3px; right: 3px; min-width: 14px; height: 14px; padding: 0 4px; border-radius: 7px; background: var(--business); color: var(--label-on-ink); font-size: 10px; line-height: 14px; font-weight: 600; text-align: center; }
+.dot { min-width: 8px; width: 8px; height: 8px; padding: 0; top: 6px; right: 6px; border-radius: 4px; }
+.dim { background: var(--label-caption); }

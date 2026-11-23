@@ -2,6 +2,7 @@ import { X } from 'lucide-react'
 import { useEffect } from 'react'
 import type { SlotEntryView } from '@mishu/protocol'
 import { cx } from '../../lib/cx.ts'
+import { usePluginClients } from '../../plugins/PluginClients.tsx'
 import { settingsHash } from '../../state/route.ts'
 import type { SettingsRoute } from '../../state/route.ts'
 import { IconButton } from '../IconButton.tsx'
@@ -15,7 +16,8 @@ export interface SettingsDialogProps {
 }
 
 export function SettingsDialog({ entries, route, onClose }: SettingsDialogProps) {
-  const pages = settingsPages(entries)
+  const clients = usePluginClients()
+  const pages = settingsPages(entries, clients.has)
   const current = pages.find((page) => page.id === route.page) ?? GENERAL_PAGE
 
   useEffect(() => {
