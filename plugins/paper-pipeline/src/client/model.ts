@@ -483,7 +483,7 @@ function checksOf(trajectory: PaperTrajectory): Check[] {
     id: 'I1',
     name: 'Scores reproduce',
     gap: score === undefined,
-    value: score === undefined ? 'Not run yet' : score.passed ? `Reproducible, ${withCount(score.scores.length, 'score', 'scores')} checked` : `Not reproducible: ${score.scores.filter((s) => s.match === false).map((s) => s.id).join(', ')}`,
+    value: score === undefined ? 'Not run yet' : score.passed ? `Reproducible, ${withCount(score.scores.length, 'score', 'scores')} checked` : `Not reproducible: ${score.scores.filter((s) => !s.match).map((s) => s.id).join(', ')}`,
   })
   const specs = trajectory.passes.flatMap((p) => p.stages.flatMap((s) => s.rounds.flatMap((r) => r.sessions.filter((x) => x.role === 'spec-checker' && x.state === 'done'))))
   const flagged = specs.filter((s) => s.outcome === 'reject').length
@@ -499,7 +499,7 @@ function checksOf(trajectory: PaperTrajectory): Check[] {
     id: 'I4',
     name: 'Method matches code',
     gap: method === undefined,
-    value: method === undefined ? 'Not run yet' : `${capitalize(method.verdict)}${method.rectified === true ? ', method section rewritten' : ''}`,
+    value: method === undefined ? 'Not run yet' : `${capitalize(method.verdict)}${method.rectified ? ', method section rewritten' : ''}`,
   })
   checks.push({ id: 'cost', name: 'Cost', gap: true, value: 'Not recorded' })
   return checks
