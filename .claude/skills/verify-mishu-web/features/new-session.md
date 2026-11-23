@@ -5,7 +5,7 @@ The welcome screen starts a session: pick a folder, pick an agent from the regis
 ## Sub-features
 
 - `folder` is a text input for the absolute path the agent works in. It defaults to the folder of the most recently updated session. Browse and recent folders sit beside it, see [folder-picker](./folder-picker.md).
-- `session-settings` is one control in the bar under the message. Its label is the agent, plus `· Ask first` when that is on. It opens `session-popover` with an `agent-picker` row (the agent, opening the list) and, for an agent whose strict mode is a session mode, an `Ask before edits` switch (`strict-toggle`). Picking an agent goes back to the rows.
+- `session-settings` is one control in the bar under the message. Its label is the agent, plus `, Ask first` when that is on. It opens `session-popover` with an `agent-picker` row (the agent, opening the list) and, for an agent whose strict mode is a session mode, an `Ask before edits` switch (`strict-toggle`). Picking an agent goes back to the rows.
 - `agent-picker` lists every agent from `GET /api/agents`. An agent that is not installed is disabled, tagged `Not installed`, and says `<command> is not installed on this machine`. The default is the last session's agent, then the fake agent when the server lists it, then the first installed agent.
 - `start` sends with Enter or the arrow button. It stays disabled until the folder is absolute and the message is not empty. A failure keeps the text and shows the server's message.
 - `draft-row` marks the draft in the sidebar while the screen is open.

@@ -27,7 +27,7 @@ describe('ConfigSettings', () => {
   it('shows one control that names the model and the effort, and every option only inside its popover', () => {
     renderSettings(() => Promise.resolve())
 
-    expect(screen.getByTestId('config-settings').textContent).toBe('A · HIGH')
+    expect(screen.getByTestId('config-settings').textContent).toBe('A, HIGH')
     expect(screen.queryByTestId('config-popover')).toBeNull()
     expect(screen.queryByTestId('config-row-fast')).toBeNull()
 
@@ -186,7 +186,7 @@ describe('ConfigSettings', () => {
 
 describe('settingsSummary', () => {
   it('joins the model and the effort found by category, whatever their ids are', () => {
-    expect(settingsSummary(OPTIONS)).toBe('A · HIGH')
+    expect(settingsSummary(OPTIONS)).toBe('A, HIGH')
     expect(settingsSummary([OPTIONS[1] ?? OPTIONS[0] ?? select('x', undefined, 'a', ['a'])])).toBe('HIGH')
   })
 

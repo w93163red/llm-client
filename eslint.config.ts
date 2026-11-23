@@ -21,6 +21,10 @@ export default defineConfig(
           selector: 'ImportDeclaration[specifiers.length=0]',
           message: 'Side-effect-only import. Export a function or a registry entry and call it by name.',
         },
+        ...['Literal[value=/\\u00b7/]', 'TemplateElement[value.cooked=/\\u00b7/]', 'JSXText[value=/\\u00b7/]'].map((selector) => ({
+          selector,
+          message: 'The middle dot (U+00B7) is banned. Separate items with a comma, or give each its own element.',
+        })),
       ],
     },
   },

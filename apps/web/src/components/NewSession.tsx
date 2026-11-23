@@ -140,7 +140,7 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
               trigger={
                 <>
                   {chosen !== undefined && <AgentTile agent={chosen.id} />}
-                  <span className={styles['summary']}>{chosen === undefined ? 'No agent available' : `${AGENT_NAMES[chosen.id]}${askFirst && strictModeId !== null ? ' · Ask first' : ''}`}</span>
+                  <span className={styles['summary']}>{chosen === undefined ? 'No agent available' : `${AGENT_NAMES[chosen.id]}${askFirst && strictModeId !== null ? ', Ask first' : ''}`}</span>
                   <ChevronDown className={styles['chev']} />
                 </>
               }

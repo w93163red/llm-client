@@ -72,7 +72,7 @@ describe('NewSession', () => {
     expect(toggle.getAttribute('aria-checked')).toBe('false')
     fireEvent.click(toggle)
     expect(toggle.getAttribute('aria-checked')).toBe('true')
-    expect(screen.getByTestId('session-settings').textContent).toContain('Codex · Ask first')
+    expect(screen.getByTestId('session-settings').textContent).toContain('Codex, Ask first')
     fireEvent.click(screen.getByTestId('start-button'))
 
     await waitFor(() => { expect(createSession).toHaveBeenCalledOnce() })

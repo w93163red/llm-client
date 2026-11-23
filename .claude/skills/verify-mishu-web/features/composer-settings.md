@@ -4,7 +4,7 @@ The bar under the message box has one settings control instead of a chip per opt
 
 ## Sub-features
 
-- `summary` is the label of `config-settings`: the model and the effort found by category, joined with ` · `. An agent with neither shows `Settings`; an agent with no options shows no control.
+- `summary` is the label of `config-settings`: the model and the effort found by category, joined with `, `. An agent with neither shows `Settings`; an agent with no options shows no control.
 - `popover` is `config-popover` (session) or `session-popover` (new session), opening above or below the control. A press outside closes it.
 - `rows` are one per option in the agent's order. A select row opens its values and a boolean row is a switch. A pick goes back to the rows.
 - `keyboard` opens with Enter or Space, focuses the first row (or the search box of a list of five or more values), moves with ArrowDown and ArrowUp, goes back with Escape, closes with a second Escape and returns focus to the control.
@@ -20,7 +20,7 @@ Preconditions: a real run with the fake Codex profile: `MISHU_DEV_FAKE_CODEX=1 M
 
 - **Run.** `node scripts/drive.ts "$RUN" composer-settings`. It runs once with `?theme=light` and once with `?theme=dark`.
 - **Screenshots.** `<theme>-new-session-settings.png`, `-new-session-agents.png`, `-new-session-ask-first.png`, `-composer-settings.png`, `-composer-model-values.png` under `composer-settings/`.
-- **Checks.** One control and no chip on the new-session bar, focus on the first row, ArrowDown to `strict-toggle`, Enter turns it on and the control reads `Codex · Ask first`, Escape returns focus to the control, and the composer control shows a `model · effort` summary.
+- **Checks.** One control and no chip on the new-session bar, focus on the first row, ArrowDown to `strict-toggle`, Enter turns it on and the control reads `Codex, Ask first`, Escape returns focus to the control, and the composer control shows a `model, effort` summary.
 
 ## Gotchas
 

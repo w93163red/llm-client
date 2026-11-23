@@ -66,7 +66,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   await startSessionFromWelcome({ page, message: 'settings', folder: info.workspace, agent: 'fake' })
   await page.waitFor('document.querySelector("[data-testid=assistant-text]")?.textContent.startsWith("settings:")', 15000)
   await page.waitFor('document.querySelector("[data-testid=working-row]") === null')
-  check('the composer shows one settings control that names the model and the effort', (await page.text(SUMMARY)) === 'fake-fast · Medium', await page.text(SUMMARY))
+  check('the composer shows one settings control that names the model and the effort', (await page.text(SUMMARY)) === 'fake-fast, Medium', await page.text(SUMMARY))
   check('no option control sits in the composer until the settings open', (await page.count('[data-testid^="config-row-"]')) === 0)
   const closedPlacement = await page.eval<{ control: number; send: number }>(`({
     control: document.querySelector(${JSON.stringify(SUMMARY)}).getBoundingClientRect().right,

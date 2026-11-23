@@ -8,5 +8,5 @@ export function settingsSummary(options: readonly ConfigOption[]): string {
     const option = optionOfCategory(options, category)
     return option === undefined ? [] : [valueLabel(option)]
   })
-  return parts.length === 0 ? 'Settings' : parts.join(' · ')
+  return parts.length === 0 ? 'Settings' : parts.join(', ')
 }
