@@ -290,7 +290,8 @@ Architecture: amd64
 Section: devel
 Priority: optional
 Maintainer: Mishu <noreply@mishu.invalid>
-Recommends: git
+Recommends: git, python3 (>= 3.11)
+Suggests: latexmk
 Description: Desktop client for coding agents
  Mishu drives Claude Code, Codex and other coding agents over the
  Agent Client Protocol from one window. The package carries its own

@@ -159,6 +159,44 @@ What the unit's sandbox does, and does not do. It is the part of code-server's u
 
 Remove the package with `sudo apt remove mishu`. Data under `/var/lib/mishu-server` is left; `apt purge` does not delete it.
 
+## Paper pipeline on the server
+
+Mishu's paper pipeline (`docs/paper-pipeline.md`) runs on the headless server the same way as on the desktop, and a person drives it from a remote browser behind the password. The paper routes (`/api/paper/*`) and the plugin's client chunk sit behind the same sign-in as every other route. Nothing in a run needs a file chooser on your machine: the browser uploads the target paper's PDF, or gives an arXiv id or a link that the server fetches.
+
+What the server needs, as the user `mishu-server@<user>` runs it:
+
+- **python3 3.11 or newer and git.** The package lists both as `Recommends`, so `apt install ./mishu_<version>_<arch>.deb` pulls them in unless you pass `--no-install-recommends`. Then install them by hand:
+
+  ```bash
+  sudo apt install python3 git
+  ```
+
+  Debian 12 ships python3 3.11 and Ubuntu 24.04 ships 3.12. Without python3 the plugin cannot read a run's next step or its trajectory, and a new run fails with `could not run python3`. `MISHU_PYTHON` names another interpreter by path.
+- **Read access to the upstream repo.** The pipeline's stages and role prompts live in `ying-selab/paper-auto-research`. Mishu keeps a pull-only clone of it in `<dataDir>/skill-sources/paper-auto-research` and never pushes. Add it as a skill source, from the Settings dialog (Skills, Skill sources) or with the route:
+
+  ```bash
+  curl -b cookies.txt -H 'content-type: application/json' -X POST https://mishu.example.com/api/skill-review/sources \
+    -d '{"url":"git@github.com:ying-selab/paper-auto-research.git","name":"paper-auto-research"}'
+  ```
+
+  The clone runs as the server user with `BatchMode=yes`, so it cannot ask for a password. For a private repo, give that user a read-only deploy key (GitHub: the repo's Settings, Deploy keys, no write access), with no passphrase, in `~/.ssh` and a `Host github.com` entry that names it, or use an `https` URL with a credential helper. A URL that carries a token is refused. To run a copy you keep current by hand instead, enter its absolute folder in Settings, Paper pipeline, or send `{"upstream":"<folder>"}` to `POST /api/paper/settings`; it must hold `skills/research-pipeline/scripts/pipeline.py`.
+- **Agents, installed and logged in for the server user.** Claude Code for the coding roles, OpenCode with a Gemini 3.6 Flash credential for the others, Codex only if a role names it. Mishu does not install or log in them.
+- **uv, for the drafting stage.** `paper-orchestra` runs its scripts with `uv run --project`, which builds an environment from the lock file on first use, so the server needs network access to a package index. uv is not in Debian 12 or Ubuntu 24.04 apt:
+
+  ```bash
+  curl -LsSf https://astral.sh/uv/install.sh | sh     # as the server user; or: pipx install uv
+  ```
+- **TeX Live with latexmk, for the same stage.**
+
+  ```bash
+  sudo apt install latexmk texlive-latex-recommended texlive-latex-extra texlive-xetex texlive-luatex
+  ```
+- **Disk and compute.** A run's directory sits under `<dataDir>/paper-pipeline/runs/<id>` and holds the target's code, benchmarks and every stage's output. The coding agents run the target's benchmark on this machine, so it needs whatever that code needs, such as a GPU or a dataset.
+
+A run survives a restart of the service. The run directory, the run list, the session store and the agent-comms queue are on disk. After `systemctl restart mishu-server@<user>` the driver picks each unfinished run up where it was, a role session that the restart cut counts as one ended attempt (a second cut of the same step stops the run at a `stalled` decision), and nothing waits on a browser being open. Everyone signs in again after a restart, and the run page opens at the same run. A decision stays open until someone answers it, from any browser.
+
+The package check proves this on the installed `.deb` in a clean container with the fake agent in place of the real ones: `verify-mishu-package`'s `headless.sh` signs in from a browser, uploads a target paper, watches the run reach the Ablation critic, kills the server with SIGKILL, starts it, signs in again and watches the run finish. Real agents, a real private repo and a real unit under systemd are not part of it.
+
 ## Upgrade
 
 Install the new package or app (or pull and rebuild a checkout) and restart the service (`sudo systemctl restart mishu-server@<user>` on Debian). Sessions and settings live in the data dir and survive. Everyone has to sign in again. If a plugin stops the server from starting, start it once with `--safe-mode`.

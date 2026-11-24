@@ -41,11 +41,22 @@ fi
 cp "$DEB" "$SCRATCH/mishu.deb"
 cp "$S/Dockerfile.headless" "$SCRATCH/Dockerfile"
 docker build --platform "$PLATFORM" --progress=plain --build-arg BASE=debian:bookworm --tag "$IMAGE" "$SCRATCH" >"$EVID/image-build.log" 2>&1 || { echo "FAIL image build (see $EVID/image-build.log)"; exit 1; }
-check "apt installed the .deb into a clean debian:bookworm image" grep -q 'Setting up mishu' "$EVID/image-build.log"
 (cd "$REPO" && node scripts/package/bundle.ts packages/acp-fake-agent/src/main.ts "$SCRATCH/fake-agent.mjs")
+PAPER_UPSTREAM=${MISHU_PAPER_UPSTREAM:-$HOME/.worktrees/paper-auto-research-stages}
+PAPER_CANNED=skills/research-pipeline/scripts/canned_run.py
+mkdir -p "$SCRATCH/hook"
+if git -C "$PAPER_UPSTREAM" cat-file -e "HEAD:$PAPER_CANNED" 2>/dev/null; then
+  git clone -q --bare "$PAPER_UPSTREAM" "$SCRATCH/paper-auto-research.git"
+  cp "$REPO/.claude/skills/verify-mishu-paper-pipeline/scripts/canned-role.ts" "$REPO/.claude/skills/verify-mishu-paper-pipeline/scripts/canned-role.py" "$SCRATCH/hook/"
+else
+  PAPER_UPSTREAM=
+  echo "SKIP the paper scenario: no research-pipeline with canned_run.py at ${MISHU_PAPER_UPSTREAM:-~/.worktrees/paper-auto-research-stages}; set MISHU_PAPER_UPSTREAM to a paper-auto-research checkout" | tee -a "$SUMMARY"
+fi
 
 inside() { docker run --rm --platform "$PLATFORM" --name "mishu-headless-inspect-$ARCH" "$@"; }
 inside "$IMAGE" dpkg -L mishu >"$EVID/dpkg-L.txt"
+inside "$IMAGE" dpkg-query -W -f='${Status} ${Version}\n' mishu >"$EVID/dpkg-status.txt"
+check "apt installed the .deb into a clean debian:bookworm image" grep -q '^install ok installed ' "$EVID/dpkg-status.txt"
 check "the package lists /usr/bin/mishu-server, the unit, /etc/mishu and the headless guide" bash -c "grep -qx /usr/bin/mishu-server '$EVID/dpkg-L.txt' && grep -qx /usr/lib/systemd/system/mishu-server@.service '$EVID/dpkg-L.txt' && grep -qx /etc/mishu '$EVID/dpkg-L.txt' && grep -qx /usr/share/doc/mishu/headless.md '$EVID/dpkg-L.txt'"
 inside "$IMAGE" stat -c '%a %U' /etc/mishu >"$EVID/etc-mishu-mode.txt"
 check "/etc/mishu is mode 0700 and owned by root" grep -qx '700 root' "$EVID/etc-mishu-mode.txt"
@@ -65,7 +76,9 @@ check "as an ordinary user, hash-password prints a scrypt hash (not kept in the 
 
 PORT=$(pick_ports 1)
 docker run -d --platform "$PLATFORM" --name "$SERVER" --init --user tester -p "127.0.0.1:$PORT:$PORT" \
-  -v "$SCRATCH/fake-agent.mjs:/work/fake-agent.mjs:ro" \
+  -v "$SCRATCH/fake-agent.mjs:/work/fake-agent.mjs:ro" -v "$SCRATCH/hook:/work/hook:ro" \
+  -e MISHU_FAKE_PROMPT_HOOK=/work/hook/canned-role.ts -e MISHU_PAPER_CANNED=/home/tester/data/skill-sources/paper-auto-research/skills/research-pipeline/scripts \
+  -e MISHU_PAPER_HARNESS=/home/tester/paper/scenario.json -e MISHU_PAPER_HARNESS_STATE=/home/tester/paper/harness-state \
   -e HOME=/home/tester -e MISHU_DATA_DIR=/home/tester/data -e MISHU_WEB_DIR=/opt/mishu/resources/web -e MISHU_LOGIN_ENV=1 \
   -e MISHU_HOST=0.0.0.0 -e "MISHU_PORT=$PORT" -e "MISHU_HASHED_PASSWORD=$HASH" -e MISHU_DEV_FAKE_AGENT=1 -e MISHU_FAKE_AGENT_ENTRY=/work/fake-agent.mjs \
   "$IMAGE" mishu-server >"$SCRATCH/container.id"
@@ -101,10 +114,67 @@ cp "$JAR" "$SCRATCH/jar-before-logout.txt"
 check "logout answers 200" test "$(code -b "$JAR" -X POST "$URL/api/auth/logout")" = 200
 check "after logout the saved cookie is 401" test "$(code -b "$SCRATCH/jar-before-logout.txt" "$URL/api/sessions")" = 401
 
+paper_scenario() {
+  local web=/opt/mishu/resources/web/assets server=/opt/mishu/resources/server/main.mjs
+  inside "$IMAGE" dpkg-query -W -f='${Recommends}\n' mishu >"$EVID/paper-recommends.txt"
+  check "the package recommends python3 (>= 3.11) and git for the paper pipeline" bash -c "grep -q 'python3 (>= 3.11)' '$EVID/paper-recommends.txt' && grep -q 'git' '$EVID/paper-recommends.txt'"
+  inside "$IMAGE" python3 -c 'import sys; print(sys.version_info >= (3, 11))' >"$EVID/paper-python.txt"
+  check "the box's python3 is 3.11 or newer after the documented apt line" grep -qx True "$EVID/paper-python.txt"
+  inside "$IMAGE" bash -c "grep -l paper-new-run $web/*.js" >"$EVID/paper-chunk.txt"
+  local chunk
+  chunk=$(basename "$(head -n 1 "$EVID/paper-chunk.txt")")
+  check "the deb carries the paper client in exactly one chunk, and that is not the entry chunk" bash -c "[ \$(wc -l <'$EVID/paper-chunk.txt') = 1 ] && case '$chunk' in index-*) false ;; *) true ;; esac"
+  check "dpkg lists that chunk" grep -qx "$web/$chunk" "$EVID/dpkg-L.txt"
+  inside "$IMAGE" bash -c "grep -c 'api/paper/runs' $server" >"$EVID/paper-server-bundle.txt"
+  check "the bundled server holds the paper routes" bash -c "[ \$(cat '$EVID/paper-server-bundle.txt') -ge 1 ]"
+
+  check "without a session, the paper routes and the client chunk are closed" bash -c "[ \$(curl -s -o /dev/null -w '%{http_code}' '$URL/api/paper/runs') = 401 ] && [ \$(curl -s -o /dev/null -w '%{http_code}' '$URL/api/paper/settings') = 401 ] && [ \$(curl -s -o /dev/null -w '%{http_code}' -X POST --data-binary x '$URL/api/paper/uploads') = 401 ] && [ \$(curl -s -o /dev/null -w '%{http_code}' '$URL/assets/$chunk') != 200 ]"
+  local jar=$SCRATCH/jar-paper.txt
+  check "signed in again for the paper checks" test "$(code -c "$jar" -X POST -H 'content-type: application/json' -d "{\"password\":\"$PASSWORD\"}" "$URL/login")" = 200
+  pcall() { curl -s -b "$jar" -H 'content-type: application/json' "$@"; }
+  check "the paper-pipeline plugin is active in the packaged server" bash -c "curl -s -b '$jar' '$URL/api/plugins' | jq -e '.plugins[] | select(.name==\"paper-pipeline\") | .state == \"active\"' >/dev/null"
+  check "a signed-in browser gets the client chunk as JavaScript" bash -c "curl -s -b '$jar' -o /dev/null -w '%{http_code} %{content_type}' '$URL/assets/$chunk' | grep -q '^200 text/javascript'"
+
+  docker cp "$SCRATCH/paper-auto-research.git" "$SERVER:/srv/paper-auto-research.git" >/dev/null
+  docker exec --user root "$SERVER" chown -R tester /srv/paper-auto-research.git
+  pcall -X POST -d '{"url":"file:///srv/paper-auto-research.git","name":"paper-auto-research"}' "$URL/api/skill-review/sources" >"$EVID/paper-source-add.json"
+  check "the upstream repo is added as a skill source with git on the server (its read access is the server user's own)" bash -c "jq -e '.source.name == \"paper-auto-research\" and .source.status == \"current\" and ([.source.skills[].name] | index(\"research-pipeline\") != null)' '$EVID/paper-source-add.json'"
+  pcall "$URL/api/paper/settings" >"$EVID/paper-settings-default.json"
+  check "with no folder set, the plugin's upstream is the pull-only clone under the data directory" bash -c "jq -e '.settings.upstream == \"/home/tester/data/skill-sources/paper-auto-research\"' '$EVID/paper-settings-default.json'"
+  local roles
+  roles=$(docker exec --user tester "$SERVER" python3 -B /home/tester/data/skill-sources/paper-auto-research/skills/research-pipeline/scripts/pipeline.py describe | jq -c '[.roles[].id] | map({key: ., value: "fake"}) | from_entries')
+  check "the settings give every role the fake agent" test "$(pcall -X POST -d "$(jq -nc --argjson roles "$roles" '{runAgent:"fake", roles:$roles}')" "$URL/api/paper/settings" -o /dev/null -w '%{http_code}')" = 200
+
+  local key=p0/ablation/r0/ablation-critic hold=/home/tester/paper/go-critic
+  docker exec --user tester "$SERVER" bash -c "mkdir -p /home/tester/paper && printf '%s\n' '{\"hold\":{\"$key\":\"$hold\"}}' >/home/tester/paper/scenario.json"
+  HEADLESS_PASSWORD=$PASSWORD HEADLESS_CONTAINER=$SERVER HEADLESS_HOLD_FILE=$hold HEADLESS_HOLD_KEY=$key node "$S/headless-paper-browser.ts" "$URL" "$EVID/paper-browser" >"$EVID/paper-browser.log" 2>&1
+  local paper_status=$?
+  sed 's/^/paper browser: /' "$EVID/paper-browser.log" | tee -a "$SUMMARY"
+  [ "$paper_status" = 0 ] && ok "a headless Chrome on the host ran a paper run: upload, advance, a SIGKILL restart in the middle, resume, finish" || bad "the paper browser drive failed (see $EVID/paper-browser.log)"
+
+  check "signed in once more to read the finished run" test "$(code -c "$jar" -X POST -H 'content-type: application/json' -d "{\"password\":\"$PASSWORD\"}" "$URL/login")" = 200
+  local id dir
+  id=$(pcall "$URL/api/paper/runs" | jq -r '.runs[0].id')
+  pcall "$URL/api/paper/runs/$id" >"$EVID/paper-run.json"
+  dir=$(jq -r .run.dir "$EVID/paper-run.json")
+  check "the run directory is under the data directory, owned by the server user" bash -c "case '$dir' in /home/tester/data/paper-pipeline/runs/*) true ;; *) false ;; esac && docker exec '$SERVER' stat -c %U '$dir' | grep -qx tester"
+  check "the uploaded paper is the run's target" bash -c "docker exec '$SERVER' sh -c 'cat $dir/target/*.pdf' | grep -q 'uploaded from the remote browser'"
+  pcall "$URL/api/paper/runs/$id/trajectory" >"$EVID/paper-trajectory.json"
+  check "the trajectory route runs pipeline.py status with the box's python3 and returns the finished run's passes and export" bash -c "jq -e '.run.id == \"$id\" and (.trajectory.passes | length) >= 1 and .trajectory.export != null' '$EVID/paper-trajectory.json'"
+  docker exec --user tester "$SERVER" python3 -I -B /home/tester/data/skill-sources/paper-auto-research/skills/research-pipeline/scripts/canned_run.py /tmp/paper-canned >"$EVID/paper-canned.txt"
+  grep -v '^{' "$EVID/paper-canned.txt" | sort >"$EVID/paper-keys-canned.txt"
+  jq -r '.[].key' "$EVID/paper-browser/run-sessions.json" | sort >"$EVID/paper-keys-run.txt"
+  { cat "$EVID/paper-keys-canned.txt"; echo "$key"; } | sort >"$EVID/paper-keys-want.txt"
+  check "the run's sessions are the keys canned_run.py alone makes, plus the one cut critic" cmp "$EVID/paper-keys-want.txt" "$EVID/paper-keys-run.txt"
+  check "the export manifest names the paper" bash -c "docker exec '$SERVER' jq -e '.paper != null' '$dir/export/manifest.json' >/dev/null"
+}
+
 HEADLESS_PASSWORD=$PASSWORD node "$S/headless-browser.ts" "$URL" "$EVID/browser" >"$EVID/browser.log" 2>&1
 browser_status=$?
 sed 's/^/browser: /' "$EVID/browser.log" | tee -a "$SUMMARY"
 [ "$browser_status" = 0 ] && ok "a headless Chrome on the host signed in through the published port, in light and dark" || bad "the Chrome drive failed (see $EVID/browser.log)"
+
+if [ -n "$PAPER_UPSTREAM" ]; then paper_scenario; fi
 
 docker logs "$SERVER" >"$EVID/server.log" 2>&1
 check "the container is still running and the server logged no stack trace" bash -c "docker ps -q --filter name=$SERVER | grep -q . && ! grep -q 'at .*node:internal' '$EVID/server.log'"

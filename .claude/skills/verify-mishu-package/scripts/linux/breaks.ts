@@ -26,6 +26,7 @@ const BREAKS: readonly Break[] = [
   { name: 'the Linux Node tarball is pinned to the wrong hash', file: 'scripts/package/node-runtime.ts', from: "arm64: '261af2af250dfd7e9f25cf151d1b2713a0adf8f10a9ad116c4947f68627affe8'", to: "arm64: 'ff6e17d4874b76d272212b908cc020d6e815fba5a6c7eaaa06add725840307fd'", runner: 'vitest', test: 'test/package.test.ts' },
   { name: 'ELF files are not found', file: 'scripts/package/macho.ts', from: "new Set(['7f454c46'])", to: "new Set(['7f454c47'])", runner: 'vitest', test: 'test/package.test.ts' },
   { name: 'the desktop entry starts another program', file: 'scripts/package/deb.ts', from: 'Exec=/usr/bin/mishu\n', to: 'Exec=/usr/bin/mishu-app\n', runner: 'vitest', test: 'test/package.test.ts' },
+  { name: 'the package stops recommending python3, which the paper pipeline runs', file: 'scripts/package/deb.ts', from: 'Recommends: git, python3 (>= 3.11)', to: 'Recommends: git', runner: 'vitest', test: 'test/package.test.ts' },
   { name: 'the x64 package is named x64', file: 'scripts/package/deb.ts', from: "arch === 'x64' ? 'amd64' : 'arm64'", to: "arch === 'x64' ? 'x64' : 'arm64'", runner: 'vitest', test: 'test/package.test.ts' },
 ]
 

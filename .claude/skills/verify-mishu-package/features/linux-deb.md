@@ -22,6 +22,7 @@ A recipient on Debian 12 or Ubuntu 24.04 runs `sudo apt install ./mishu_<version
 
 - `$D/deb.sh all` (`D=.claude/skills/verify-mishu-package/scripts/linux`); `SCENARIOS="install window"` for a subset; `ARCH=x64` for amd64 under emulation.
 - `$D/headless.sh` (`ARCH=x64` for amd64) is the headless check: it installs the deb in a clean `debian:bookworm` image with apt, runs `systemd-analyze verify` and `security` on the unit, checks root is refused, starts `mishu-server` as an ordinary user inside a container (binding 0.0.0.0 there is Docker's network, not the LAN) with the port published as `-p 127.0.0.1:<port>:<port>`, and drives it from the host with curl and a headless Chrome (login page, wrong and right password, a fake-agent turn, a terminal, logout, light and dark screenshots). The container has no systemd, so the unit itself is analysed, not started. The test containers and the image are named `mishu-headless-*` and removed at the end.
+- `$D/headless.sh` also drives the paper pipeline from a remote browser on the installed package: sign in, upload a target paper, watch the run reach the Ablation critic, SIGKILL the container and start it, sign in again, watch the run resume and finish (see SKILL.md, Headless paper pipeline). The image has python3 and git from the documented apt line; `MISHU_PAPER_UPSTREAM` names the upstream checkout it copies in as a bare repo.
 - `$D/deb.sh break datadir|deps|purge-leftover` shows the `window` data-dir check, the `install` library check and the `purge` leftover check go red.
 
 ## Gotchas

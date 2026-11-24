@@ -4,4 +4,6 @@ ENV DEBIAN_FRONTEND=noninteractive
 COPY mishu.deb /tmp/mishu.deb
 RUN apt-get update && apt-get install -y --no-install-recommends /tmp/mishu.deb systemd curl ca-certificates jq procps \
  && rm -rf /var/lib/apt/lists/* /tmp/mishu.deb
+RUN apt-get update && apt-get install -y --no-install-recommends python3 git \
+ && rm -rf /var/lib/apt/lists/*
 RUN useradd --create-home --shell /bin/bash tester
