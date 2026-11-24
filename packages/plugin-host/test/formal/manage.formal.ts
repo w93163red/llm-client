@@ -2,6 +2,7 @@ import fc from 'fast-check'
 import { describe, it } from 'vitest'
 import { opsScenario, runOps } from './ops.ts'
 import type { Op, OpsRun, OpsScenario, OpSpec, PluginSnapshot, Snapshot, Step } from './ops.ts'
+import { describeOwners, noticesShowingRolledBack } from './scenario.ts'
 
 const NUM_RUNS = Math.max(1, Math.ceil(Number(process.env['MISHU_FORMAL_RUNS'] ?? '400') / 2))
 
@@ -170,22 +171,14 @@ const safe: Check = (run) =>
     return []
   })
 
-const ROLLED_BACK = new Set(['failed', 'disabled', 'removed'])
-
-const owners = (entries: readonly { readonly plugin: string; readonly id: string }[]) => entries.map((e) => `${e.plugin}/${e.id}`).sort().join(', ')
-
 const slots: Check = (run) => [
-  ...run.slots.notices.flatMap((notice, i) =>
-    notice.entries
-      .filter((e) => ROLLED_BACK.has(notice.states.get(e.plugin) ?? ''))
-      .map((e) => `slot notice ${String(i)}: ${e.plugin} is ${notice.states.get(e.plugin) ?? '?'} but a subscriber sees its slot entry`),
-  ),
+  ...noticesShowingRolledBack(run.slots),
   ...run.steps.flatMap((step, i) => {
     const label = `after step ${String(i)} (${step.op.kind} ${step.name})`
-    const expected = owners(step.after.filter((p) => p.state === 'active').map((p) => ({ plugin: p.name, id: 'entry' })))
+    const expected = describeOwners(step.after.filter((p) => p.state === 'active').map((p) => ({ plugin: p.name, id: 'entry' })))
     return [
-      ...(owners(step.listed) === expected ? [] : [`${label}: the registry lists [${owners(step.listed)}], the active plugins are [${expected}]`]),
-      ...(owners(step.seen) === owners(step.listed) ? [] : [`${label}: the registry lists [${owners(step.listed)}], the last slot notice showed [${owners(step.seen)}]`]),
+      ...(describeOwners(step.listed) === expected ? [] : [`${label}: the registry lists [${describeOwners(step.listed)}], the active plugins are [${expected}]`]),
+      ...(describeOwners(step.seen) === describeOwners(step.listed) ? [] : [`${label}: the registry lists [${describeOwners(step.listed)}], the last slot notice showed [${describeOwners(step.seen)}]`]),
     ]
   }),
 ]

@@ -1,6 +1,6 @@
 import fc from 'fast-check'
 import { describe, it } from 'vitest'
-import { DISPOSE_DEADLINE_MS, pluginName, runScenario, scenario, SERVICES } from './scenario.ts'
+import { describeOwners, DISPOSE_DEADLINE_MS, noticesShowingRolledBack, pluginName, runScenario, scenario, SERVICES } from './scenario.ts'
 import type { Run, Scenario, Service, SlotOwner, Snapshot, Spec } from './scenario.ts'
 
 const NUM_RUNS = Number(process.env['MISHU_FORMAL_RUNS'] ?? '400')
@@ -87,14 +87,8 @@ const isActive = (snapshot: Snapshot, name: string) => stateIn(snapshot, name) =
 
 type Phase = 'booted' | 'settled' | 'disposed'
 
-const ROLLED_BACK = new Set(['failed', 'disabled', 'removed'])
-
 const rollback: Check = (run) => [
-  ...run.slots.notices.flatMap((notice, i) =>
-    notice.entries
-      .filter((e) => ROLLED_BACK.has(notice.states.get(e.plugin) ?? ''))
-      .map((e) => `slot notice ${String(i)}: ${e.plugin} is ${notice.states.get(e.plugin) ?? '?'} but a subscriber sees its slot entry ${e.id}`),
-  ),
+  ...noticesShowingRolledBack(run.slots),
   ...(['booted', 'settled'] as const).flatMap((phase) => {
     const snapshot = run[phase]
     return [
@@ -109,7 +103,7 @@ const rollback: Check = (run) => [
 
 const key = (e: SlotOwner) => `${e.plugin}/${e.id}`
 
-const describeEntries = (entries: readonly SlotOwner[]) => `[${entries.map(key).join(', ')}]`
+const describeEntries = (entries: readonly SlotOwner[]) => `[${describeOwners(entries)}]`
 
 function oneChange(before: readonly SlotOwner[], after: readonly SlotOwner[]): boolean {
   const was = new Set(before.map(key))

@@ -2,7 +2,7 @@ import fc from 'fast-check'
 import { defineService, PluginHost, PluginOpError } from '@mishu/plugin-host'
 import type { BuiltinPlugin, BuiltinRegistry, PluginContext, PluginOpErrorCode, ServiceKey } from '@mishu/plugin-host'
 import { counted } from '../helpers.ts'
-import { APPLY_TIMEOUT_MS, isOwned, pluginName, SERVICES, watchSlots } from './scenario.ts'
+import { APPLY_TIMEOUT_MS, isOwned, ownersIn, pluginName, SERVICES, watchSlots } from './scenario.ts'
 import type { Owned, Service, SlotOwner, SlotWatch } from './scenario.ts'
 
 export type Behavior = 'return' | 'throw' | 'hang'
@@ -265,7 +265,7 @@ export async function runOps(input: OpsScenario): Promise<OpsRun> {
       before,
       middle,
       after: snapshot(),
-      listed: host.slots.list('sidebar.tab').map(({ plugin: owner, id }) => ({ plugin: owner, id })),
+      listed: ownersIn(host.slots),
       seen: slots.lastSeen(),
     })
   }
