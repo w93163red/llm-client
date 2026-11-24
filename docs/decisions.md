@@ -2881,7 +2881,6 @@ Prior art read for the Active list, 2026-11-23: OpenCode, https://github.com/ano
 | PF5 | kill-ai-slop: the five `deslop-ignore-file` lines are gone. Rule 09: a link shows its hover with a colour change, not an underline. Rule 34: file paths are set in the UI font (a folder path stays in `<code>`). Rule 19: one line-level ignore, on `.dot` in `tree.module.css`. | The 12 px step marker is a circle by design, the case the rule allows (a status marker, not a card or an input); one line carries the ignore, with its reason. | Radius 6px on a 12 px box, which draws the same circle and only avoids the scanner pattern. |
 | PF6 | `real-handoff` now waits for the fold line, opens it, and expects the Run tab after Messages. `active-list` (mock) expects two entries and a fold line of two. | The finished child is folded now (PF2). The Run tab came with V1 and the old expectation was already red on main. | Keep both expectations (they fail). |
 
-
 ### Verification
 
 | # | Check | Result |
@@ -2909,7 +2908,6 @@ Prior art read for this task, 2026-11-23:
 | PH4 | The restart is `docker kill --signal KILL` then `docker start` of the same container, from the browser script, with the run held at the Ablation critic (3.4) by the canned-role hold file. The hold file and the scenario live in the container's own filesystem, so they survive the kill, and the script releases the hold with `docker exec touch`. | The container has no systemd, so the unit is analysed and not run (as for the rest of `headless.sh`). SIGKILL is the harder restart: no shutdown code runs. Holding at 3.4 shows 3.1 to 3.3 done and left alone. | `docker restart` (SIGTERM, gentler); holding the first session (nothing before it to preserve). |
 | PH5 | The one browser script owns the whole story (sign in, upload, advance, kill, start, sign in again, finish) and `headless.sh` checks the run afterwards from the host: run directory under the data directory and owned by the server user, the upload as the target, the trajectory route, and the run's session keys against `canned_run.py` run alone in the container, plus the one cut critic. | A restart in the middle of a page's life needs one process that holds the page. The key comparison is WP5's rule (the upstream's own driver is the oracle). | Splitting the browser script in two with a shell restart between them (loses the open page and its first session). |
 | PH6 | The check `apt installed the .deb` reads `dpkg-query` in the image and no longer greps the apt output in the build log. | With Docker's layer cache a second run printed no apt output and the check failed with no change in the package. | `docker build --no-cache` (repeats `apt-get update` every run). |
-
 
 ### Verification
 

@@ -26,6 +26,13 @@ ok() { echo "PASS $*" | tee -a "$SUMMARY"; }
 bad() { echo "FAIL $*" | tee -a "$SUMMARY"; FAILS=$((FAILS + 1)); }
 check() { local what=$1; shift; if "$@" >/dev/null 2>&1; then ok "$what"; else bad "$what"; fi; }
 code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+drive() {
+  local name=$1 pass=$2; shift 2
+  node "$@" "$URL" "$EVID/$name" >"$EVID/$name.log" 2>&1
+  local status=$?
+  sed "s/^/$name: /" "$EVID/$name.log" | tee -a "$SUMMARY"
+  [ "$status" = 0 ] && ok "$pass" || bad "the $name drive failed (see $EVID/$name.log)"
+}
 
 cleanup() {
   docker rm -f "$SERVER" >/dev/null 2>&1
@@ -43,14 +50,17 @@ cp "$S/Dockerfile.headless" "$SCRATCH/Dockerfile"
 docker build --platform "$PLATFORM" --progress=plain --build-arg BASE=debian:bookworm --tag "$IMAGE" "$SCRATCH" >"$EVID/image-build.log" 2>&1 || { echo "FAIL image build (see $EVID/image-build.log)"; exit 1; }
 (cd "$REPO" && node scripts/package/bundle.ts packages/acp-fake-agent/src/main.ts "$SCRATCH/fake-agent.mjs")
 PAPER_UPSTREAM=${MISHU_PAPER_UPSTREAM:-$HOME/.worktrees/paper-auto-research-stages}
-PAPER_CANNED=skills/research-pipeline/scripts/canned_run.py
+PAPER_SCRIPTS=skills/research-pipeline/scripts
+BOX_DATA=/home/tester/data
+BOX_UPSTREAM=$BOX_DATA/skill-sources/paper-auto-research
+BOX_PAPER=/home/tester/paper
 mkdir -p "$SCRATCH/hook"
-if git -C "$PAPER_UPSTREAM" cat-file -e "HEAD:$PAPER_CANNED" 2>/dev/null; then
+if git -C "$PAPER_UPSTREAM" cat-file -e "HEAD:$PAPER_SCRIPTS/canned_run.py" 2>/dev/null; then
   git clone -q --bare "$PAPER_UPSTREAM" "$SCRATCH/paper-auto-research.git"
-  cp "$REPO/.claude/skills/verify-mishu-paper-pipeline/scripts/canned-role.ts" "$REPO/.claude/skills/verify-mishu-paper-pipeline/scripts/canned-role.py" "$SCRATCH/hook/"
+  cp "$REPO"/.claude/skills/verify-mishu-paper-pipeline/scripts/canned-role.{ts,py} "$SCRATCH/hook/"
 else
+  echo "SKIP the paper scenario: no research-pipeline with canned_run.py at $PAPER_UPSTREAM; set MISHU_PAPER_UPSTREAM to a paper-auto-research checkout" | tee -a "$SUMMARY"
   PAPER_UPSTREAM=
-  echo "SKIP the paper scenario: no research-pipeline with canned_run.py at ${MISHU_PAPER_UPSTREAM:-~/.worktrees/paper-auto-research-stages}; set MISHU_PAPER_UPSTREAM to a paper-auto-research checkout" | tee -a "$SUMMARY"
 fi
 
 inside() { docker run --rm --platform "$PLATFORM" --name "mishu-headless-inspect-$ARCH" "$@"; }
@@ -77,9 +87,9 @@ check "as an ordinary user, hash-password prints a scrypt hash (not kept in the 
 PORT=$(pick_ports 1)
 docker run -d --platform "$PLATFORM" --name "$SERVER" --init --user tester -p "127.0.0.1:$PORT:$PORT" \
   -v "$SCRATCH/fake-agent.mjs:/work/fake-agent.mjs:ro" -v "$SCRATCH/hook:/work/hook:ro" \
-  -e MISHU_FAKE_PROMPT_HOOK=/work/hook/canned-role.ts -e MISHU_PAPER_CANNED=/home/tester/data/skill-sources/paper-auto-research/skills/research-pipeline/scripts \
-  -e MISHU_PAPER_HARNESS=/home/tester/paper/scenario.json -e MISHU_PAPER_HARNESS_STATE=/home/tester/paper/harness-state \
-  -e HOME=/home/tester -e MISHU_DATA_DIR=/home/tester/data -e MISHU_WEB_DIR=/opt/mishu/resources/web -e MISHU_LOGIN_ENV=1 \
+  -e MISHU_FAKE_PROMPT_HOOK=/work/hook/canned-role.ts -e "MISHU_PAPER_CANNED=$BOX_UPSTREAM/$PAPER_SCRIPTS" \
+  -e "MISHU_PAPER_HARNESS=$BOX_PAPER/scenario.json" -e "MISHU_PAPER_HARNESS_STATE=$BOX_PAPER/harness-state" \
+  -e HOME=/home/tester -e "MISHU_DATA_DIR=$BOX_DATA" -e MISHU_WEB_DIR=/opt/mishu/resources/web -e MISHU_LOGIN_ENV=1 \
   -e MISHU_HOST=0.0.0.0 -e "MISHU_PORT=$PORT" -e "MISHU_HASHED_PASSWORD=$HASH" -e MISHU_DEV_FAKE_AGENT=1 -e MISHU_FAKE_AGENT_ENTRY=/work/fake-agent.mjs \
   "$IMAGE" mishu-server >"$SCRATCH/container.id"
 for _ in $(seq 1 100); do [ "$(code "http://127.0.0.1:$PORT/healthz")" = 200 ] && break; sleep 0.3; done
@@ -95,8 +105,9 @@ check "from the host, GET /api/sessions without a session is 401" test "$(code "
 check "from the host, the web app file is 401" test "$(code "$URL/index.html")" = 401
 check "from the host, a page request is sent to /login" bash -c "curl -s -o /dev/null -D - -H 'Accept: text/html' '$URL/' | grep -iq '^location: /login?to=%2F'"
 JAR=$SCRATCH/jar.txt
+login() { code -c "$JAR" -X POST -H 'content-type: application/json' -d "{\"password\":\"$PASSWORD\"}" "$URL/login"; }
 check "a wrong password is 401" test "$(code -c "$JAR" -X POST -H 'content-type: application/json' -d '{"password":"not it at all"}' "$URL/login")" = 401
-check "the right password signs in through the published port" test "$(code -c "$JAR" -X POST -H 'content-type: application/json' -d "{\"password\":\"$PASSWORD\"}" "$URL/login")" = 200
+check "the right password signs in through the published port" test "$(login)" = 200
 call() { curl -s -b "$JAR" -H 'content-type: application/json' "$@"; }
 check "with the cookie, the web app is served from /opt/mishu/resources/web" bash -c "curl -s -b '$JAR' '$URL/' | grep -q 'id=\"root\"'"
 ID=$(call -X POST -d '{"agent":"fake","cwd":"/home/tester","title":"headless deb"}' "$URL/api/sessions" | jq -r .id)
@@ -128,40 +139,38 @@ paper_scenario() {
   inside "$IMAGE" bash -c "grep -c 'api/paper/runs' $server" >"$EVID/paper-server-bundle.txt"
   check "the bundled server holds the paper routes" bash -c "[ \$(cat '$EVID/paper-server-bundle.txt') -ge 1 ]"
 
-  check "without a session, the paper routes and the client chunk are closed" bash -c "[ \$(curl -s -o /dev/null -w '%{http_code}' '$URL/api/paper/runs') = 401 ] && [ \$(curl -s -o /dev/null -w '%{http_code}' '$URL/api/paper/settings') = 401 ] && [ \$(curl -s -o /dev/null -w '%{http_code}' -X POST --data-binary x '$URL/api/paper/uploads') = 401 ] && [ \$(curl -s -o /dev/null -w '%{http_code}' '$URL/assets/$chunk') != 200 ]"
-  local jar=$SCRATCH/jar-paper.txt
-  check "signed in again for the paper checks" test "$(code -c "$jar" -X POST -H 'content-type: application/json' -d "{\"password\":\"$PASSWORD\"}" "$URL/login")" = 200
-  pcall() { curl -s -b "$jar" -H 'content-type: application/json' "$@"; }
-  check "the paper-pipeline plugin is active in the packaged server" bash -c "curl -s -b '$jar' '$URL/api/plugins' | jq -e '.plugins[] | select(.name==\"paper-pipeline\") | .state == \"active\"' >/dev/null"
-  check "a signed-in browser gets the client chunk as JavaScript" bash -c "curl -s -b '$jar' -o /dev/null -w '%{http_code} %{content_type}' '$URL/assets/$chunk' | grep -q '^200 text/javascript'"
+  local closed
+  closed="$(code "$URL/api/paper/runs") $(code "$URL/api/paper/settings") $(code -X POST --data-binary x "$URL/api/paper/uploads") $(code "$URL/assets/$chunk")"
+  check "without a session, the paper routes and the client chunk are closed" bash -c "[[ '$closed' == '401 401 401 '* && '$closed' != *' 200' ]]"
+  check "signed in again for the paper checks" test "$(login)" = 200
+  call "$URL/api/plugins" >"$EVID/paper-plugins.json"
+  check "the paper-pipeline plugin is active in the packaged server" jq -e '.plugins[] | select(.name=="paper-pipeline") | .state == "active"' "$EVID/paper-plugins.json"
+  check "a signed-in browser gets the client chunk as JavaScript" bash -c "[[ '$(call -o /dev/null -w '%{http_code} %{content_type}' "$URL/assets/$chunk")' == '200 text/javascript'* ]]"
 
   docker cp "$SCRATCH/paper-auto-research.git" "$SERVER:/srv/paper-auto-research.git" >/dev/null
   docker exec --user root "$SERVER" chown -R tester /srv/paper-auto-research.git
-  pcall -X POST -d '{"url":"file:///srv/paper-auto-research.git","name":"paper-auto-research"}' "$URL/api/skill-review/sources" >"$EVID/paper-source-add.json"
+  call -X POST -d '{"url":"file:///srv/paper-auto-research.git","name":"paper-auto-research"}' "$URL/api/skill-review/sources" >"$EVID/paper-source-add.json"
   check "the upstream repo is added as a skill source with git on the server (its read access is the server user's own)" bash -c "jq -e '.source.name == \"paper-auto-research\" and .source.status == \"current\" and ([.source.skills[].name] | index(\"research-pipeline\") != null)' '$EVID/paper-source-add.json'"
-  pcall "$URL/api/paper/settings" >"$EVID/paper-settings-default.json"
-  check "with no folder set, the plugin's upstream is the pull-only clone under the data directory" bash -c "jq -e '.settings.upstream == \"/home/tester/data/skill-sources/paper-auto-research\"' '$EVID/paper-settings-default.json'"
+  call "$URL/api/paper/settings" >"$EVID/paper-settings-default.json"
+  check "with no folder set, the plugin's upstream is the pull-only clone under the data directory" bash -c "jq -e '.settings.upstream == \"$BOX_UPSTREAM\"' '$EVID/paper-settings-default.json'"
   local roles
-  roles=$(docker exec --user tester "$SERVER" python3 -B /home/tester/data/skill-sources/paper-auto-research/skills/research-pipeline/scripts/pipeline.py describe | jq -c '[.roles[].id] | map({key: ., value: "fake"}) | from_entries')
-  check "the settings give every role the fake agent" test "$(pcall -X POST -d "$(jq -nc --argjson roles "$roles" '{runAgent:"fake", roles:$roles}')" "$URL/api/paper/settings" -o /dev/null -w '%{http_code}')" = 200
+  roles=$(docker exec --user tester "$SERVER" python3 -B "$BOX_UPSTREAM/$PAPER_SCRIPTS/pipeline.py" describe | jq -c '[.roles[].id] | map({key: ., value: "fake"}) | from_entries')
+  check "the settings give every role the fake agent" test "$(call -X POST -d "$(jq -nc --argjson roles "$roles" '{runAgent:"fake", roles:$roles}')" "$URL/api/paper/settings" -o /dev/null -w '%{http_code}')" = 200
 
-  local key=p0/ablation/r0/ablation-critic hold=/home/tester/paper/go-critic
-  docker exec --user tester "$SERVER" bash -c "mkdir -p /home/tester/paper && printf '%s\n' '{\"hold\":{\"$key\":\"$hold\"}}' >/home/tester/paper/scenario.json"
-  HEADLESS_PASSWORD=$PASSWORD HEADLESS_CONTAINER=$SERVER HEADLESS_HOLD_FILE=$hold HEADLESS_HOLD_KEY=$key node "$S/headless-paper-browser.ts" "$URL" "$EVID/paper-browser" >"$EVID/paper-browser.log" 2>&1
-  local paper_status=$?
-  sed 's/^/paper browser: /' "$EVID/paper-browser.log" | tee -a "$SUMMARY"
-  [ "$paper_status" = 0 ] && ok "a headless Chrome on the host ran a paper run: upload, advance, a SIGKILL restart in the middle, resume, finish" || bad "the paper browser drive failed (see $EVID/paper-browser.log)"
+  local key=p0/ablation/r0/ablation-critic hold=$BOX_PAPER/go-critic
+  docker exec --user tester "$SERVER" bash -c "mkdir -p $BOX_PAPER && printf '%s\n' '{\"hold\":{\"$key\":\"$hold\"}}' >$BOX_PAPER/scenario.json"
+  HEADLESS_PASSWORD=$PASSWORD HEADLESS_CONTAINER=$SERVER HEADLESS_HOLD_FILE=$hold HEADLESS_HOLD_KEY=$key drive paper-browser "a headless Chrome on the host ran a paper run: upload, advance, a SIGKILL restart in the middle, resume, finish" "$S/headless-paper-browser.ts"
 
-  check "signed in once more to read the finished run" test "$(code -c "$jar" -X POST -H 'content-type: application/json' -d "{\"password\":\"$PASSWORD\"}" "$URL/login")" = 200
+  check "signed in once more to read the finished run" test "$(login)" = 200
   local id dir
-  id=$(pcall "$URL/api/paper/runs" | jq -r '.runs[0].id')
-  pcall "$URL/api/paper/runs/$id" >"$EVID/paper-run.json"
+  id=$(call "$URL/api/paper/runs" | jq -r '.runs[0].id')
+  call "$URL/api/paper/runs/$id" >"$EVID/paper-run.json"
   dir=$(jq -r .run.dir "$EVID/paper-run.json")
-  check "the run directory is under the data directory, owned by the server user" bash -c "case '$dir' in /home/tester/data/paper-pipeline/runs/*) true ;; *) false ;; esac && docker exec '$SERVER' stat -c %U '$dir' | grep -qx tester"
+  check "the run directory is under the data directory, owned by the server user" bash -c "case '$dir' in $BOX_DATA/paper-pipeline/runs/*) true ;; *) false ;; esac && docker exec '$SERVER' stat -c %U '$dir' | grep -qx tester"
   check "the uploaded paper is the run's target" bash -c "docker exec '$SERVER' sh -c 'cat $dir/target/*.pdf' | grep -q 'uploaded from the remote browser'"
-  pcall "$URL/api/paper/runs/$id/trajectory" >"$EVID/paper-trajectory.json"
+  call "$URL/api/paper/runs/$id/trajectory" >"$EVID/paper-trajectory.json"
   check "the trajectory route runs pipeline.py status with the box's python3 and returns the finished run's passes and export" bash -c "jq -e '.run.id == \"$id\" and (.trajectory.passes | length) >= 1 and .trajectory.export != null' '$EVID/paper-trajectory.json'"
-  docker exec --user tester "$SERVER" python3 -I -B /home/tester/data/skill-sources/paper-auto-research/skills/research-pipeline/scripts/canned_run.py /tmp/paper-canned >"$EVID/paper-canned.txt"
+  docker exec --user tester "$SERVER" python3 -I -B "$BOX_UPSTREAM/$PAPER_SCRIPTS/canned_run.py" /tmp/paper-canned >"$EVID/paper-canned.txt"
   grep -v '^{' "$EVID/paper-canned.txt" | sort >"$EVID/paper-keys-canned.txt"
   jq -r '.[].key' "$EVID/paper-browser/run-sessions.json" | sort >"$EVID/paper-keys-run.txt"
   { cat "$EVID/paper-keys-canned.txt"; echo "$key"; } | sort >"$EVID/paper-keys-want.txt"
@@ -169,10 +178,7 @@ paper_scenario() {
   check "the export manifest names the paper" bash -c "docker exec '$SERVER' jq -e '.paper != null' '$dir/export/manifest.json' >/dev/null"
 }
 
-HEADLESS_PASSWORD=$PASSWORD node "$S/headless-browser.ts" "$URL" "$EVID/browser" >"$EVID/browser.log" 2>&1
-browser_status=$?
-sed 's/^/browser: /' "$EVID/browser.log" | tee -a "$SUMMARY"
-[ "$browser_status" = 0 ] && ok "a headless Chrome on the host signed in through the published port, in light and dark" || bad "the Chrome drive failed (see $EVID/browser.log)"
+HEADLESS_PASSWORD=$PASSWORD drive browser "a headless Chrome on the host signed in through the published port, in light and dark" "$S/headless-browser.ts"
 
 if [ -n "$PAPER_UPSTREAM" ]; then paper_scenario; fi
 

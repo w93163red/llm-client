@@ -1,7 +1,8 @@
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { launchChrome } from '../../../verify-mishu-web/scripts/cdp.ts'
+import { ENTRY, RUN, STATUS, rowState, shownRunId, startFromUpload } from '../../../verify-mishu-web/scripts/paper-pipeline.ts'
+import { driveBrowser } from './browser-drive.ts'
 
 const [url, outDir] = process.argv.slice(2)
 const password = process.env['HEADLESS_PASSWORD']
@@ -13,44 +14,36 @@ if (url === undefined || outDir === undefined || password === undefined || conta
   process.exit(2)
 }
 
-mkdirSync(outDir, { recursive: true })
-const pidFile = join(outDir, 'chrome.pid')
 const target = join(outDir, 'remote-target.pdf')
-writeFileSync(target, '%PDF-1.4 target paper uploaded from the remote browser\n')
-const browser = await launchChrome({ pidFile })
-const { page } = browser
-let failures = 0
-const check = (label: string, ok: boolean, detail?: unknown) => {
-  if (!ok) failures += 1
-  console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}${ok ? '' : ` (${JSON.stringify(detail)})`}`)
-}
-
-const ENTRY = '[data-testid="rail-paper-pipeline-runs"]'
-const RUN = '[data-testid="paper-run"]'
-const STATUS = '[data-testid="paper-status"]'
-const row = (id: string) => `[data-testid="paper-row"][data-row-id="${id}"]`
-const rowState = (id: string) => `document.querySelector(${JSON.stringify(row(id))})?.dataset.state`
 
 const docker = (...args: string[]) => {
   const ran = spawnSync('docker', args, { encoding: 'utf8' })
   if (ran.status !== 0) throw new Error(`docker ${args.join(' ')}: ${ran.stderr}`)
 }
 
-const signIn = async (to: string): Promise<void> => {
-  await page.goto(`${url}/login?to=${encodeURIComponent(to)}`)
-  await page.type('#password', password)
-  await page.pressEnter()
-  await page.waitFor('document.querySelector("[data-testid=rail-sign-out]") !== null', 20000)
-}
-
 interface Session {
   key: string
   state: string
 }
-const sessionsOf = (id: string) =>
-  page.eval<Session[]>(`fetch('/api/paper/runs/${id}').then((r) => r.json()).then((j) => j.run.passes.flatMap((p) => p.stages.flatMap((s) => s.rounds.flatMap((r) => r.sessions))).map((s) => ({ key: s.key, state: s.state })))`)
 
-try {
+await driveBrowser(outDir, 'paper', async (page, check) => {
+  writeFileSync(target, '%PDF-1.4 target paper uploaded from the remote browser\n')
+  const signIn = async (to: string): Promise<void> => {
+    await page.goto(`${url}/login?to=${encodeURIComponent(to)}`)
+    await page.type('#password', password)
+    await page.pressEnter()
+    await page.waitFor('document.querySelector("[data-testid=rail-sign-out]") !== null', 20000)
+  }
+  const sessionsOf = (id: string) =>
+    page.eval<Session[]>(`fetch('/api/paper/runs/${id}').then((r) => r.json()).then((j) => j.run.passes.flatMap((p) => p.stages.flatMap((s) => s.rounds.flatMap((r) => r.sessions))).map((s) => ({ key: s.key, state: s.state })))`)
+
+  const bothThemes = async (name: string) => {
+    await page.screenshot(join(outDir, `${name}-light.png`))
+    await page.emulateColorScheme('dark')
+    await page.screenshot(join(outDir, `${name}-dark.png`))
+    await page.emulateColorScheme('light')
+  }
+
   await page.emulateColorScheme('light')
   await signIn('/')
   await page.waitForSelector(ENTRY, 20000)
@@ -60,21 +53,14 @@ try {
   await page.waitForSelector('[data-testid="paper-new-run"]', 10000)
   check('the new-run form offers a PDF upload and no local path field', (await page.count('[data-testid="paper-file"]')) === 1)
   await page.screenshot(join(outDir, 'paper-new-run-light.png'))
-  await page.setInputFiles('[data-testid="paper-file"]', [target])
-  await page.waitFor('!document.querySelector("[data-testid=paper-new-run] button[type=submit]").disabled', 10000)
-  await page.click('[data-testid="paper-new-run"] button[type="submit"]')
-  await page.waitForSelector(RUN, 30000)
-  const id = await page.eval<string>(`document.querySelector(${JSON.stringify(RUN)}).dataset.run`)
+  const id = await startFromUpload(page, target, 30000)
   check('uploading the paper and pressing Start opens the run page', id.length > 0, id)
 
   await page.waitFor(`${rowState('p0/limitations')} === "done"`, 120000)
   check('the run left 3.1 behind with the fake agent', true)
   await page.waitFor(`${rowState(critic)} === "now"`, 300000)
   check('the run advanced to the held Ablation critic, 3.4', (await page.eval<string>(`[${rowState('p0/g3.1')}, ${rowState('p0/g3.4')}].join(',')`)) === 'done,now')
-  await page.screenshot(join(outDir, 'paper-running-light.png'))
-  await page.emulateColorScheme('dark')
-  await page.screenshot(join(outDir, 'paper-running-dark.png'))
-  await page.emulateColorScheme('light')
+  await bothThemes('paper-running')
   const before = await sessionsOf(id)
   check('the held critic is working and nothing else is', before.filter((s) => s.state === 'working').map((s) => s.key).join(',') === critic, before.filter((s) => s.state === 'working'))
 
@@ -96,7 +82,7 @@ try {
   await signIn('/')
   await page.eval(`location.hash = '#/page/paper-pipeline/runs/${id}'`)
   await page.waitForSelector(RUN, 30000)
-  check('after signing in again the run page is the same run', (await page.eval<string>(`document.querySelector(${JSON.stringify(RUN)}).dataset.run`)) === id)
+  check('after signing in again the run page is the same run', (await shownRunId(page)) === id)
 
   await page.waitFor(`${rowState(critic)} === "now"`, 120000)
   const after = await sessionsOf(id)
@@ -118,19 +104,9 @@ try {
   const twice = [...counts].filter(([, n]) => n > 1).map(([key]) => key)
   check('no step ran twice except the cut critic', twice.join(',') === critic, twice)
   writeFileSync(join(outDir, 'run-sessions.json'), JSON.stringify(keys, null, 1))
-  await page.screenshot(join(outDir, 'paper-finished-light.png'))
-  await page.emulateColorScheme('dark')
-  await page.screenshot(join(outDir, 'paper-finished-dark.png'))
-  await page.emulateColorScheme('light')
+  await bothThemes('paper-finished')
 
   await page.click('[data-testid="rail-sign-out"]')
   await page.waitFor('location.pathname === "/login"', 10000)
   check('Sign out returns to the login page', true)
-} catch (error) {
-  check(`the paper drive ran to the end: ${error instanceof Error ? error.message : String(error)}`, false)
-  await page.screenshot(join(outDir, 'failure.png'))
-} finally {
-  browser.stop()
-  rmSync(pidFile, { force: true })
-}
-process.exit(failures === 0 ? 0 : 1)
+})

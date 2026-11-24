@@ -181,10 +181,10 @@ What the server needs, as the user `mishu-server@<user>` runs it:
 
   The clone runs as the server user with `BatchMode=yes`, so it cannot ask for a password. For a private repo, give that user a read-only deploy key (GitHub: the repo's Settings, Deploy keys, no write access), with no passphrase, in `~/.ssh` and a `Host github.com` entry that names it, or use an `https` URL with a credential helper. A URL that carries a token is refused. To run a copy you keep current by hand instead, enter its absolute folder in Settings, Paper pipeline, or send `{"upstream":"<folder>"}` to `POST /api/paper/settings`; it must hold `skills/research-pipeline/scripts/pipeline.py`.
 - **Agents, installed and logged in for the server user.** Claude Code for the coding roles, OpenCode with a Gemini 3.6 Flash credential for the others, Codex only if a role names it. Mishu does not install or log in them.
-- **uv, for the drafting stage.** `paper-orchestra` runs its scripts with `uv run --project`, which builds an environment from the lock file on first use, so the server needs network access to a package index. uv is not in Debian 12 or Ubuntu 24.04 apt:
+- **uv, for the drafting stage.** `paper-orchestra` runs its scripts with `uv run --project`, which builds an environment from the lock file on first use, so the server needs network access to a package index. uv is not in Debian 12 or Ubuntu 24.04 apt. Install it as the server user, with the installer or with `pipx install uv`:
 
   ```bash
-  curl -LsSf https://astral.sh/uv/install.sh | sh     # as the server user; or: pipx install uv
+  curl -LsSf https://astral.sh/uv/install.sh | sh
   ```
 - **TeX Live with latexmk, for the same stage.**
 

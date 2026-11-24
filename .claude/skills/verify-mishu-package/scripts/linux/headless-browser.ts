@@ -1,6 +1,5 @@
-import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { launchChrome } from '../../../verify-mishu-web/scripts/cdp.ts'
+import { driveBrowser } from './browser-drive.ts'
 
 const [url, outDir] = process.argv.slice(2)
 const password = process.env['HEADLESS_PASSWORD']
@@ -9,17 +8,7 @@ if (url === undefined || outDir === undefined || password === undefined) {
   process.exit(2)
 }
 
-mkdirSync(outDir, { recursive: true })
-const pidFile = join(outDir, 'chrome.pid')
-const browser = await launchChrome({ pidFile })
-const { page } = browser
-let failures = 0
-const check = (label: string, ok: boolean, detail?: unknown) => {
-  if (!ok) failures += 1
-  console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}${ok ? '' : ` (${JSON.stringify(detail)})`}`)
-}
-
-try {
+await driveBrowser(outDir, 'browser', async (page, check) => {
   await page.emulateColorScheme('light')
   await page.goto(`${url}/`)
   await page.waitFor('location.pathname === "/login"', 10000)
@@ -43,11 +32,4 @@ try {
   await page.click('[data-testid="rail-sign-out"]')
   await page.waitFor('location.pathname === "/login"', 10000)
   check('Sign out returns to the login page', true)
-} catch (error) {
-  check(`the browser drive ran to the end: ${error instanceof Error ? error.message : String(error)}`, false)
-  await page.screenshot(join(outDir, 'failure.png'))
-} finally {
-  browser.stop()
-  rmSync(pidFile, { force: true })
-}
-process.exit(failures === 0 ? 0 : 1)
+})

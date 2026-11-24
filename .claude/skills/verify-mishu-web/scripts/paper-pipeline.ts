@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { VerifyServer } from '../../../../scripts/verify/server.ts'
+import type { Page } from './cdp.ts'
 import { withOwnServer } from './plugins.ts'
 import type { RunInfo } from './scenario.ts'
 
@@ -13,6 +14,23 @@ export const upstreamSource = (): string => process.env['MISHU_PAPER_UPSTREAM'] 
 
 export const paperSkip = (): string | undefined =>
   existsSync(join(upstreamSource(), CANNED)) ? undefined : `no research-pipeline with canned_run.py at ${upstreamSource()}; set MISHU_PAPER_UPSTREAM to a paper-auto-research checkout`
+
+export const ENTRY = '[data-testid="rail-paper-pipeline-runs"]'
+export const RUN = '[data-testid="paper-run"]'
+export const STATUS = '[data-testid="paper-status"]'
+export const row = (id: string) => `[data-testid="paper-row"][data-row-id="${id}"]`
+export const rowState = (id: string) => `document.querySelector(${JSON.stringify(row(id))})?.dataset.state`
+
+export const shownRunId = (page: Page) => page.eval<string>(`document.querySelector(${JSON.stringify(RUN)}).dataset.run`)
+
+export async function startFromUpload(page: Page, pdf: string, runTimeout = 20000): Promise<string> {
+  await page.waitForSelector('[data-testid="paper-new-run"]')
+  await page.setInputFiles('[data-testid="paper-file"]', [pdf])
+  await page.waitFor('!document.querySelector("[data-testid=paper-new-run] button[type=submit]").disabled')
+  await page.click('[data-testid="paper-new-run"] button[type="submit"]')
+  await page.waitForSelector(RUN, runTimeout)
+  return shownRunId(page)
+}
 
 export interface PaperWorld {
   readonly server: VerifyServer
