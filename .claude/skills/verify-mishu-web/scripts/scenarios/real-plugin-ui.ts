@@ -64,6 +64,7 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
     await gate(step, 'the plugin settings page mounts in the Settings dialog', shown('[data-testid="vud-settings"]'))
     await shot('settings-page')
     await page.pressChord('Escape', 'Escape', 27, 0)
+    await gate(step, 'Escape closes the Settings dialog before the next click', gone('[data-testid="settings"]'))
 
     await openPlugins(page)
     await page.click(switchOf(DEMO))
