@@ -1,6 +1,6 @@
 import fc from 'fast-check'
 import { defineService, PluginHost } from '@mishu/plugin-host'
-import type { BuiltinPlugin, BuiltinRegistry, PluginContext, PluginStatus, ServiceKey } from '@mishu/plugin-host'
+import type { BuiltinPlugin, BuiltinRegistry, PluginContext, PluginStatus, ServiceKey, SlotView } from '@mishu/plugin-host'
 import type { HostApiVersion } from '@mishu/protocol'
 
 export const SERVICES = ['alpha', 'beta', 'gamma'] as const
@@ -46,6 +46,7 @@ export interface Spec {
 
 export interface Scenario {
   readonly safeMode: boolean
+  readonly subscriberThrows: boolean
   readonly plugins: readonly Spec[]
 }
 
@@ -102,6 +103,7 @@ const spec: fc.Arbitrary<Spec> = fc
 
 export const scenario: fc.Arbitrary<Scenario> = fc.record({
   safeMode: fc.oneof({ arbitrary: fc.constant(false), weight: 3 }, { arbitrary: fc.constant(true), weight: 1 }),
+  subscriberThrows: fc.oneof({ arbitrary: fc.constant(false), weight: 3 }, { arbitrary: fc.constant(true), weight: 1 }),
   plugins: fc.array(spec, { minLength: 1, maxLength: MAX_PLUGINS }),
 })
 
@@ -117,9 +119,44 @@ export interface Call {
 
 export type Reached = 'return' | 'throw' | 'hang'
 
+export interface SlotOwner {
+  readonly plugin: string
+  readonly id: string
+}
+
+export interface SlotNotice {
+  readonly revision: number
+  readonly entries: readonly SlotOwner[]
+  readonly states: ReadonlyMap<string, string>
+}
+
+export interface SlotWatch {
+  readonly initialRevision: number
+  readonly notices: readonly SlotNotice[]
+  readonly lastSeen: () => readonly SlotOwner[]
+}
+
+const ownersIn = (slots: SlotView): SlotOwner[] => slots.list('sidebar.tab').map(({ plugin, id }) => ({ plugin, id }))
+
+export function watchSlots(slots: SlotView, stateOf: (name: string) => string, subscriberThrows = false): SlotWatch {
+  const notices: SlotNotice[] = []
+  const initialRevision = slots.revision
+  slots.subscribe(() => {
+    const entries = ownersIn(slots)
+    notices.push({ revision: slots.revision, entries, states: new Map(entries.map((e) => [e.plugin, stateOf(e.plugin)])) })
+  })
+  if (subscriberThrows) {
+    slots.subscribe(() => {
+      throw new Error('a slot subscriber throws on purpose')
+    })
+  }
+  return { initialRevision, notices, lastSeen: () => notices.at(-1)?.entries ?? [] }
+}
+
 export interface Snapshot {
   readonly statuses: ReadonlyMap<string, PluginStatus>
-  readonly slotOwners: readonly { readonly plugin: string; readonly id: string }[]
+  readonly slotOwners: readonly SlotOwner[]
+  readonly slotsSeen: readonly SlotOwner[]
   readonly services: ReadonlyMap<Service, string | undefined>
   readonly live: ReadonlyMap<string, number>
 }
@@ -133,6 +170,9 @@ export interface Run {
   readonly settled: Snapshot
   readonly disposed: Snapshot
   readonly disposeReturned: boolean
+  readonly slots: SlotWatch
+  readonly noticesAtDispose: number
+  readonly afterWake: readonly SlotOwner[]
 }
 
 const turn = () =>
@@ -226,10 +266,12 @@ export async function runScenario(input: Scenario): Promise<Run> {
 
   const builtins: BuiltinRegistry = Object.fromEntries(input.plugins.map((p, i) => [pluginName(i), plugin(i, p)]))
   const host = new PluginHost({ builtins, safeMode: input.safeMode, applyTimeoutMs: APPLY_TIMEOUT_MS })
+  const slots = watchSlots(host.slots, (name) => host.status(name)?.state ?? 'removed', input.subscriberThrows)
 
   const snapshot = (): Snapshot => ({
     statuses: new Map(input.plugins.map((_, i) => [pluginName(i), host.status(pluginName(i)) ?? fail(`no status for ${pluginName(i)}`)])),
-    slotOwners: host.slots.list('sidebar.tab').map(({ plugin: owner, id }) => ({ plugin: owner, id })),
+    slotOwners: ownersIn(host.slots),
+    slotsSeen: slots.lastSeen(),
     services: new Map(SERVICES.map((s) => [s, host.service(KEYS[s])?.owner])),
     live: new Map(live),
   })
@@ -242,7 +284,11 @@ export async function runScenario(input: Scenario): Promise<Run> {
   const settled = snapshot()
   const disposeReturned = await Promise.race([host.dispose().then(() => true), pause(DISPOSE_DEADLINE_MS).then(() => false)])
   const disposed = snapshot()
-  return { scenario: input, applied, calls, reached, booted, settled, disposed, disposeReturned }
+  const noticesAtDispose = slots.notices.length
+  resumeWhere(() => true)
+  await pause(5)
+  await turn()
+  return { scenario: input, applied, calls, reached, booted, settled, disposed, disposeReturned, slots, noticesAtDispose, afterWake: ownersIn(host.slots) }
 }
 
 function fail(message: string): never {

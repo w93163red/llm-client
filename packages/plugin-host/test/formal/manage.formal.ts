@@ -170,6 +170,26 @@ const safe: Check = (run) =>
     return []
   })
 
+const ROLLED_BACK = new Set(['failed', 'disabled', 'removed'])
+
+const owners = (entries: readonly { readonly plugin: string; readonly id: string }[]) => entries.map((e) => `${e.plugin}/${e.id}`).sort().join(', ')
+
+const slots: Check = (run) => [
+  ...run.slots.notices.flatMap((notice, i) =>
+    notice.entries
+      .filter((e) => ROLLED_BACK.has(notice.states.get(e.plugin) ?? ''))
+      .map((e) => `slot notice ${String(i)}: ${e.plugin} is ${notice.states.get(e.plugin) ?? '?'} but a subscriber sees its slot entry`),
+  ),
+  ...run.steps.flatMap((step, i) => {
+    const label = `after step ${String(i)} (${step.op.kind} ${step.name})`
+    const expected = owners(step.after.filter((p) => p.state === 'active').map((p) => ({ plugin: p.name, id: 'entry' })))
+    return [
+      ...(owners(step.listed) === expected ? [] : [`${label}: the registry lists [${owners(step.listed)}], the active plugins are [${expected}]`]),
+      ...(owners(step.seen) === owners(step.listed) ? [] : [`${label}: the registry lists [${owners(step.listed)}], the last slot notice showed [${owners(step.seen)}]`]),
+    ]
+  }),
+]
+
 const drain: Check = (run) => [
   ...(run.bootReturned ? [] : ['host.boot() did not return']),
   ...(run.steps.every((s) => s.returnedInTime) ? [] : ['an operation did not return']),
@@ -251,5 +271,6 @@ describe('PluginHost operations over every generated plugin set and operation se
   it('quarantine: an operation changes only its plugin and the dependents it stops', holds(isolation, UNRELATED_PAIR, THREE_DEEP_CHAIN))
   it('hung: a plugin reports exactly the starts that began and never ended, and a retry or enable that would run a second copy is refused unless confirmed', holds(hung, HUNG_RETRY, SAFE_MODE_AFTER_A_HANG, CASCADE_PAST_A_HANG))
   it('safe: safe mode stops every non-core plugin and keeps each reason, leaving it starts only what it held', holds(safe, SAFE_MODE_OVER_A_CHAIN, SAFE_MODE_OVER_A_RUNNING_CHAIN))
+  it('slots: after every operation the registry lists one entry per active plugin and its subscribers saw that list, and no notice shows a stopped plugin', holds(slots, THREE_DEEP_CHAIN, HUNG_RETRY, SAFE_MODE_OVER_A_CHAIN))
   it('drain: boot and every operation return, and the host shuts down after them', holds(drain, LATE_CALL_AFTER_RETRY))
 })

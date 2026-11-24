@@ -1,7 +1,7 @@
 import fc from 'fast-check'
 import { describe, it } from 'vitest'
 import { DISPOSE_DEADLINE_MS, pluginName, runScenario, scenario, SERVICES } from './scenario.ts'
-import type { Run, Scenario, Service, Snapshot, Spec } from './scenario.ts'
+import type { Run, Scenario, Service, SlotOwner, Snapshot, Spec } from './scenario.ts'
 
 const NUM_RUNS = Number(process.env['MISHU_FORMAL_RUNS'] ?? '400')
 
@@ -87,8 +87,15 @@ const isActive = (snapshot: Snapshot, name: string) => stateIn(snapshot, name) =
 
 type Phase = 'booted' | 'settled' | 'disposed'
 
-const rollback: Check = (run) =>
-  (['booted', 'settled'] as const).flatMap((phase) => {
+const ROLLED_BACK = new Set(['failed', 'disabled', 'removed'])
+
+const rollback: Check = (run) => [
+  ...run.slots.notices.flatMap((notice, i) =>
+    notice.entries
+      .filter((e) => ROLLED_BACK.has(notice.states.get(e.plugin) ?? ''))
+      .map((e) => `slot notice ${String(i)}: ${e.plugin} is ${notice.states.get(e.plugin) ?? '?'} but a subscriber sees its slot entry ${e.id}`),
+  ),
+  ...(['booted', 'settled'] as const).flatMap((phase) => {
     const snapshot = run[phase]
     return [
       ...snapshot.slotOwners.filter((e) => !isActive(snapshot, e.plugin)).map((e) => `${phase}: ${e.plugin} is ${stateIn(snapshot, e.plugin) ?? '?'} but its slot entry ${e.id} is still listed`),
@@ -97,7 +104,44 @@ const rollback: Check = (run) =>
         return owner !== undefined && !isActive(snapshot, owner) ? [`${phase}: ${owner} is ${stateIn(snapshot, owner) ?? '?'} but host.service(${s}) still returns its value`] : []
       }),
     ]
-  })
+  }),
+]
+
+const key = (e: SlotOwner) => `${e.plugin}/${e.id}`
+
+const describeEntries = (entries: readonly SlotOwner[]) => `[${entries.map(key).join(', ')}]`
+
+function oneChange(before: readonly SlotOwner[], after: readonly SlotOwner[]): boolean {
+  const was = new Set(before.map(key))
+  const now = new Set(after.map(key))
+  const added = [...now].filter((k) => !was.has(k)).length
+  const removed = [...was].filter((k) => !now.has(k)).length
+  return added + removed === 1
+}
+
+const notify: Check = (run) => {
+  const { initialRevision, notices } = run.slots
+  return [
+    ...notices.flatMap((notice, i) => {
+      const previous = notices[i - 1]
+      const out: string[] = []
+      const expected = (previous?.revision ?? initialRevision) + 1
+      if (notice.revision !== expected) out.push(`slot notice ${String(i)}: revision ${String(notice.revision)}, expected ${String(expected)}`)
+      if (!oneChange(previous?.entries ?? [], notice.entries)) out.push(`slot notice ${String(i)}: a subscriber went from ${describeEntries(previous?.entries ?? [])} to ${describeEntries(notice.entries)}, not one entry added or removed`)
+      return out
+    }),
+    ...(['booted', 'settled', 'disposed'] as const satisfies readonly Phase[]).flatMap((phase) => {
+      const { slotOwners, slotsSeen } = run[phase]
+      return describeEntries(slotOwners) === describeEntries(slotsSeen) ? [] : [`${phase}: the registry lists ${describeEntries(slotOwners)}, the last slot notice showed ${describeEntries(slotsSeen)}`]
+    }),
+    ...(run.disposeReturned
+      ? [
+          ...notices.slice(run.noticesAtDispose).map((notice) => `after dispose: a slot notice arrived when every hung apply woke, showing ${describeEntries(notice.entries)}`),
+          ...run.afterWake.map((e) => `after dispose: ${key(e)} is listed once every hung apply woke`),
+        ]
+      : []),
+  ]
+}
 
 const effects: Check = (run) =>
   (['booted', 'settled', 'disposed'] as const satisfies readonly Phase[]).flatMap((phase) =>
@@ -171,6 +215,7 @@ const hangsForever = { kind: 'hang', release: { kind: 'never' }, then: [] } as c
 
 const DISPOSE_BLOCKED_BY_HUNG_CONSUMER: Scenario = {
   safeMode: false,
+  subscriberThrows: false,
   plugins: [
     plugin({ provides: ['alpha'], steps: [{ kind: 'provide', service: 'alpha' }] }),
     plugin({ inject: ['alpha'], ending: hangsForever }),
@@ -179,11 +224,13 @@ const DISPOSE_BLOCKED_BY_HUNG_CONSUMER: Scenario = {
 
 const EFFECT_OF_TIMED_OUT_PLUGIN: Scenario = {
   safeMode: false,
+  subscriberThrows: false,
   plugins: [plugin({ steps: [{ kind: 'effect' }], ending: hangsForever })],
 }
 
 const WAIT_FOR_EVERY_DECLARER: Scenario = {
   safeMode: false,
+  subscriberThrows: false,
   plugins: [
     plugin({ provides: ['beta'], inject: ['alpha'], steps: [{ kind: 'provide', service: 'beta' }] }),
     plugin({ provides: ['beta'], inject: ['beta'], steps: [{ kind: 'provide', service: 'beta' }] }),
@@ -193,6 +240,7 @@ const WAIT_FOR_EVERY_DECLARER: Scenario = {
 
 const CYCLE_BROKEN_AT_AN_ABSENT_SERVICE: Scenario = {
   safeMode: false,
+  subscriberThrows: false,
   plugins: [
     plugin({ provides: ['beta'], steps: [{ kind: 'provide', service: 'beta' }] }),
     plugin({ provides: ['beta'], inject: ['alpha'] }),
@@ -200,11 +248,18 @@ const CYCLE_BROKEN_AT_AN_ABSENT_SERVICE: Scenario = {
   ],
 }
 
+const SUBSCRIBER_THROWS_ON_CONTRIBUTE: Scenario = {
+  safeMode: false,
+  subscriberThrows: true,
+  plugins: [plugin({ steps: [{ kind: 'contribute' }] }), plugin({ steps: [{ kind: 'contribute' }], ending: { kind: 'throw' } })],
+}
+
 describe('PluginHost.boot over every generated plugin set', { timeout: 600_000 }, () => {
   it('order: an active plugin started after an active provider of every service it injects', holds(order))
   it('blame: every end state has its cause in the plugin itself or in safe mode', holds(blame))
-  it('rollback: a plugin that is not active has no slot entry and no service', holds(rollback))
-  it("isolation: one plugin's failure or late return leaves every active plugin's registrations intact", holds(isolation))
+  it('rollback: a plugin that is not active has no slot entry and no service, and no slot subscriber sees one', holds(rollback, SUBSCRIBER_THROWS_ON_CONTRIBUTE))
+  it("isolation: one plugin's failure or late return leaves every active plugin's registrations intact", holds(isolation, SUBSCRIBER_THROWS_ON_CONTRIBUTE))
+  it('notify: every slot change reaches subscribers once, in order, and none arrives after dispose', holds(notify))
   it('teardown: after host.dispose no slot entry, service or effect of an active plugin remains', holds(teardown))
   it('gate: the host refuses provide or use of an undeclared service, and every call after failure', holds(gate))
   it('shutdown: host.dispose returns', holds(shutdown, DISPOSE_BLOCKED_BY_HUNG_CONSUMER))

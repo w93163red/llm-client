@@ -8,6 +8,7 @@ interface Break extends BaseBreak {
 }
 
 const HOST = 'packages/plugin-host/src/host.ts'
+const SLOTS = 'packages/plugin-host/src/slots.ts'
 
 const BREAKS: readonly Break[] = [
   {
@@ -100,6 +101,41 @@ const BREAKS: readonly Break[] = [
     from: 'if (!declares(plugin.inject, key.name)) throw',
     to: 'if (declares([], "")) throw',
     property: 'gate',
+  },
+  {
+    name: 'a removed slot entry reaches no subscriber',
+    file: SLOTS,
+    from: '      this.#entries = this.#entries.filter((e) => e !== contribution)\n      this.#changed()\n',
+    to: '      this.#entries = this.#entries.filter((e) => e !== contribution)\n',
+    property: 'notify',
+  },
+  {
+    name: 'subscribers hear of a new slot entry before it is listed',
+    file: SLOTS,
+    from: '    this.#entries.push(contribution)\n    this.#changed()\n',
+    to: '    this.#changed()\n    this.#entries.push(contribution)\n',
+    property: 'notify',
+  },
+  {
+    name: 'a slot change does not move the revision',
+    file: SLOTS,
+    from: 'this.#revision += 1',
+    to: 'this.#revision += 0',
+    property: 'notify',
+  },
+  {
+    name: "a slot subscriber's throw escapes into the contributing plugin",
+    file: SLOTS,
+    from: 'this.#report(error)',
+    to: 'throw error',
+    property: 'rollback',
+  },
+  {
+    name: 'a stopped plugin keeps its slot entries',
+    file: HOST,
+    from: 'for (const teardown of [...attempt.teardowns].reverse()) {',
+    to: 'for (const teardown of [...attempt.teardowns].reverse().filter(() => false)) {',
+    property: 'slots',
   },
   {
     name: 'a failed plugin keeps calling the host',
