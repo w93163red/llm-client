@@ -934,7 +934,8 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
           sent.length > 0
             ? await echoImages(client, params.sessionId, sent).then((reason) => (echoLinksToo ? echoLinksToo() : reason))
             : await runPrompt(client, params.sessionId, text, turn.signal, echoLinksToo)
-        await emit(client, params.sessionId, { sessionUpdate: 'usage_update', used: 120, size: 200000 }, false)
+        const cost = /\bcost (\d+(?:\.\d+)?)\b/.exec(text)?.[1]
+        await emit(client, params.sessionId, { sessionUpdate: 'usage_update', used: 120, size: 200000, ...(cost === undefined ? {} : { cost: { amount: Number(cost), currency: 'USD' } }) }, false)
         return { stopReason }
       } finally {
         session.turn = null

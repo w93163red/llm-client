@@ -132,6 +132,18 @@ describe('renaming a session', () => {
 })
 
 describe('prompting a fake agent session', () => {
+  it('keeps the last reported cost when a later usage update reports none', async () => {
+    const runtime = await start()
+    const { sessions } = runtime
+    const { id } = await newFake(runtime)
+
+    await (await sessions.prompt(id, 'pong cost 0.25')).done
+    expect(sessions.get(id)?.usage).toMatchObject({ used: 120, cost: 0.25 })
+    await (await sessions.prompt(id, 'pong')).done
+
+    expect(sessions.get(id)?.usage).toMatchObject({ used: 120, cost: 0.25 })
+  })
+
   it('turns "pong" into an assistant event with text "pong" and a final idle status with end_turn', async () => {
     const runtime = await start()
     const { sessions } = runtime

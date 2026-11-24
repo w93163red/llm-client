@@ -1215,7 +1215,8 @@ export class SessionService {
     for (const draft of drafts) {
       if (draft.kind === 'title') this.#update(id, { title: draft.text })
       if (draft.kind === 'usage') {
-        this.#update(id, { usage: { used: draft.used, size: draft.size, ...(draft.cost === undefined ? {} : { cost: draft.cost }), at: this.#iso() } })
+        const cost = draft.cost ?? session.usage?.cost
+        this.#update(id, { usage: { used: draft.used, size: draft.size, ...(cost === undefined ? {} : { cost }), at: this.#iso() } })
       }
     }
     this.#append(id, drafts)
