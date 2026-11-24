@@ -171,6 +171,25 @@ describe('paper run driver', () => {
     expect(keysOf(runtime, run).filter((k) => k === 'p0/review/r1/reviewer')).toHaveLength(4)
   })
 
+  it('names the error of the failed turns in the stalled gate', async () => {
+    const runtime = await up(await world(() => ({ fail: { 'p0/review/r1/reviewer': 2 } })))
+    const run = await startRun(runtime)
+
+    const stalled = await untilGate(runtime, run, 'stalled')
+
+    const gate = stalled.gates[0]
+    expect(gate?.kind === 'stalled' ? [gate.step, gate.sessions.length, gate.error] : gate).toEqual(['p0/review/r1/reviewer', 2, 'Internal error: Insufficient balance or no resource package. Please recharge.'])
+  })
+
+  it('leaves the error out of a stalled gate whose sessions ended without one', async () => {
+    const runtime = await up(await world(() => ({ skip: { 'p0/review/r1/reviewer': 2 } })))
+    const run = await startRun(runtime)
+
+    const gate = (await untilGate(runtime, run, 'stalled')).gates[0]
+
+    expect(gate?.kind === 'stalled' ? 'error' in gate : gate).toBe(false)
+  })
+
   it('opens the budget gate when done names a spent budget, and extends that budget through the upstream', async () => {
     const w = await world(() => ({ scores: [3, 4, 5, 9] }))
     const runtime = await up(w)

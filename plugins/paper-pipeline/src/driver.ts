@@ -50,6 +50,11 @@ export function taskOutcome(events: readonly TranscriptEvent[]): TurnOutcome | u
 
 export const taskEnded = (events: readonly TranscriptEvent[]): boolean => taskOutcome(events) !== undefined
 
+function lastError(events: readonly TranscriptEvent[]): string | undefined {
+  const failed = events.findLast((e) => e.kind === 'error')
+  return failed?.kind === 'error' ? failed.message : undefined
+}
+
 export function hasEnded(session: SessionView, events: readonly TranscriptEvent[]): boolean {
   return session.delegation?.endedAt !== undefined || taskEnded(events)
 }
@@ -255,7 +260,8 @@ export class Driver {
       return undefined
     }
     if (children.length >= ATTEMPTS_BEFORE_STALLED + (record.retries?.[work.key] ?? 0)) {
-      return { kind: 'stalled', id: `stalled:${work.key}`, step: work.key, sessions: children.map((child) => child.id) }
+      const error = lastError(children.flatMap((child) => sessions.events(child.id)))
+      return { kind: 'stalled', id: `stalled:${work.key}`, step: work.key, sessions: children.map((child) => child.id), ...(error === undefined ? {} : { error }) }
     }
     const { role, stage, round, task } = work.session
     const outcome = await comms.askAgent(record.session, { agent: this.#agentOf(role), prompt: `${keyLine(work.key, work.session.side)}\n${work.session.prompt}`, cwd: record.dir })

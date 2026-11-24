@@ -47,7 +47,7 @@ export const PaperGate = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('new-data'), id: z.string(), pass: z.number().int().nonnegative(), round: z.number().int().nonnegative(), taskIds: z.array(TaskId), plan: AbsolutePath }),
   z.object({ kind: z.literal('input-changed'), id: z.string(), files: z.array(z.string()), error: z.string() }),
   z.object({ kind: z.literal('budget'), id: z.string(), reason: z.string(), budget: z.string() }),
-  z.object({ kind: z.literal('stalled'), id: z.string(), step: z.string(), sessions: z.array(SessionId) }),
+  z.object({ kind: z.literal('stalled'), id: z.string(), step: z.string(), sessions: z.array(SessionId), error: z.string().optional() }),
   z.object({ kind: z.literal('problem'), id: z.string(), message: z.string() }),
 ])
 export type PaperGate = z.infer<typeof PaperGate>

@@ -35,6 +35,7 @@ export interface FakeAgentOptions {
 }
 
 export const PROMPT_HOOK_PASS = 10
+export const PROMPT_HOOK_FAIL = 11
 
 interface HookRun {
   readonly code: number | null
@@ -668,6 +669,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     const ran = await runHook(hook, find(sessionId).cwd, text, signal)
     if (signal.aborted) return 'cancelled'
     if (ran.code === PROMPT_HOOK_PASS) return undefined
+    if (ran.code === PROMPT_HOOK_FAIL) throw RequestError.internalError(undefined, ran.stderr.trim())
     await say(client, sessionId, ran.code === 0 ? ran.stdout.trim() : `prompt hook exit ${String(ran.code)}: ${ran.stderr.trim()}`)
     return 'end_turn'
   }

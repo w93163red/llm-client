@@ -3,12 +3,14 @@ import { basename, dirname, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const PASS = 10
+const FAIL = 11
 
 export interface Scenario {
   readonly scores?: readonly number[]
   readonly tasks?: readonly { readonly id: string; readonly kind: 'existing_data' | 'new_data' | 'description' }[]
   readonly skip?: Readonly<Record<string, number>>
   readonly broken?: Readonly<Record<string, number>>
+  readonly fail?: Readonly<Record<string, number>>
   readonly hold?: Readonly<Record<string, string>>
 }
 
@@ -79,6 +81,10 @@ async function main(): Promise<void> {
       if (process.ppid === 1) process.exit(1)
       await delay(50)
     }
+  }
+  if (n <= (scenario.fail?.[slot] ?? 0)) {
+    process.stderr.write('Insufficient balance or no resource package. Please recharge.')
+    process.exit(FAIL)
   }
   if (n <= (scenario.skip?.[slot] ?? 0)) {
     process.stdout.write(`attempt ${String(n)} of ${slot} wrote nothing\n`)
