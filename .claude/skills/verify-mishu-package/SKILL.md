@@ -82,7 +82,7 @@ ARCH=x64 $D/deb.sh all                               # amd64 through emulation o
 SKIP_BUILD=1 DISTROS=debian:bookworm $D/deb.sh all   # reuse dist/*.deb, one distro
 SCENARIOS="install window" $D/deb.sh all             # a subset: install window quit-dialog dark close orphan adapter purge
 MISHU_PACKAGE_REAL_INSTALL=1 $D/deb.sh all           # also install the claude and codex adapters from the real npm registry
-$D/headless.sh                                       # the headless server from the deb, in a clean debian:bookworm container, on a loopback-only published port
+$D/headless.sh                                       # the headless server from the deb, in a clean debian:bookworm container, on a loopback-only published port, with the paper pipeline scenario
 $D/deb.sh break datadir|deps|purge-leftover          # one check with a deliberate fault; it must go red
 $D/deb.sh cleanup                                    # remove the test containers (mishu-linux-deb-run-*) and images
 ```
@@ -105,5 +105,19 @@ The screenshots are `window-light.png`, `window-dark.png`, `folder-chooser.png` 
 Under `ARCH=x64` on an Apple silicon Mac the containers run through Docker's emulation. `docs/decisions.md` (Linux-deb workstream) records which scenarios ran and how long they took.
 
 Evidence goes to `<main checkout>/.work/verify-evidence/package/<timestamp>-deb-<arch>/<distro>/`: `drive.log`, `image-build.log` (the apt output of the install), `apt-new-packages.txt`, `dpkg-status.txt`, `depends.txt`, `dpkg-L-before.txt`, `purge.log`, `purge-left.txt`, the logs, the screenshots, `SUMMARY.md`, `timings.txt` and `checksums.txt`. Secrets in the logs are redacted.
+
+### Headless paper pipeline
+
+`headless.sh` also runs the paper pipeline on the installed package (needs a paper-auto-research checkout with `skills/research-pipeline/scripts/canned_run.py`: the `mishu-stages` worktree `~/.worktrees/paper-auto-research-stages` by default, or `MISHU_PAPER_UPSTREAM`; without one the paper scenario prints SKIP). The image installs python3 and git by name with `--no-install-recommends`, as docs/headless.md tells a user who skipped the Recommends. The fake agent plays every role through `canned-role.ts` of `verify-mishu-paper-pipeline`, mounted read-only into the container. The checks:
+
+| check | proves |
+|---|---|
+| deb contents | `Recommends` names python3 (>= 3.11) and git; the web assets hold the paper client in exactly one chunk that is not the entry chunk, and `dpkg -L` lists it; the bundled server holds the paper routes |
+| password | without a session `/api/paper/runs`, `/api/paper/settings`, `/api/paper/uploads` are 401 and the chunk is not served; with a session the plugin is active and the chunk is JavaScript |
+| upstream access | a bare copy of the upstream repo is added as a skill source over `file://` by the server user's own git; with no folder set the plugin's upstream is `<dataDir>/skill-sources/paper-auto-research` |
+| remote browser (`headless-paper-browser.ts`, headless Chrome through the published port) | sign in, upload a PDF in the new-run form, Start, the run leaves 3.1 and reaches the held Ablation critic at 3.4; `docker kill --signal KILL` and `docker start`; the old session gets 401, the page asks for the password, the same run opens after sign-in; the cut critic is one ended attempt and one fresh critic works; releasing the hold lets the run finish; the Paper output downloads as a PDF; no step ran twice except the cut critic |
+| run on disk | the run directory is under the data dir, owned by the server user, with the uploaded file as target; the trajectory route works with the box's python3; the run's session keys equal `canned_run.py` alone plus the one cut critic; the export manifest names the paper |
+
+Evidence for these is `paper-*` files and `paper-browser/` (screenshots in light and dark, `paper-browser.log`, `run-sessions.json`) in the headless evidence folder. The unit is still analysed, not run under systemd, so the restart is a SIGKILL of the container and a start, which the data directory survives.
 
 Not verified here: a real GNOME or KDE session (Wayland, a client-side title bar, the portal's folder chooser theme), a GPU, a tray, a real `.desktop` launch from a menu, and a real Claude or Codex turn.

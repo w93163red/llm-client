@@ -2890,6 +2890,36 @@ Prior art read for the Active list, 2026-11-23: OpenCode, https://github.com/ano
 | PFV3 | `drive.ts` `shell-layout flat-sidebar active-list panel-tabs context-menu` on a mock run; `real-handoff real-assign real-queue real-blocked real-reload real-context-menu real-search` on a real run | all pass after PF6 |
 | PFV4 | `verify:formal:web` | not run: its coverage record names no Active list file |
 
+## Paper-headless workstream
+
+Topic `paper-headless`, branch `paper-headless`, cut from main at f61e56d. Task H1 of `docs/paper-pipeline.md`: the whole paper pipeline on the headless Debian package, from a remote browser behind the password, with a restart in the middle of a run.
+
+Prior art read for this task, 2026-11-23:
+
+- Debian Policy section 7.2, https://www.debian.org/doc/debian-policy/ch-relationships.html: `Depends` is absolute, `Recommends` is "a strong, but not absolute, dependency", `Suggests` is weaker. Borrowed for PH1: the paper pipeline's python3 and git are `Recommends`, TeX Live is `Suggests`, nothing is `Depends`, because the desktop app and a headless server without the pipeline run without them.
+- uv's install page, https://docs.astral.sh/uv/getting-started/installation/: the standalone installer (`curl -LsSf https://astral.sh/uv/install.sh | sh`), `pipx install uv` and `pip install uv`. Borrowed for PH2: uv is in neither Debian 12 nor Ubuntu 24.04 apt, so the guide gives the installer line.
+- The headless harness already in the repo (`verify-mishu-package/scripts/linux/headless.sh` and `headless-browser.ts`) is the base; the browser script reuses `verify-mishu-web/scripts/cdp.ts`. The restart pattern is the `restart` flow of `verify-mishu-paper-pipeline` (a held session, a kill, a fresh session, a release), moved from the dev server to the container.
+
+| # | Decision | Why | Alternative |
+|---|---|---|---|
+| PH1 | `scripts/package/deb.ts` writes `Recommends: git, python3 (>= 3.11)` and `Suggests: latexmk`. The package test pins the fields. | The upstream scripts need Python 3.11 or newer (Debian 12 has 3.11.2, Ubuntu 24.04 has 3.12), and the trajectory route and every step run `pipeline.py` through python3. Skill sources clone with git. A plain `apt install ./mishu.deb` then installs them. | `Depends` (forces python3 onto a desktop that never runs a paper); bundling a python (the pinned Node tarball is the only runtime the package carries, and a python with the upstream's own `uv` environments is a second runtime to patch). |
+| PH2 | uv and TeX Live are documented with their install lines in `docs/headless.md` and not packaged. The canned run does not need them, so the container check does not install them. | Only `paper-orchestra`'s drafting stage runs `uv run --project` and `latexmk`. uv is not in the distro archives, and TeX Live is about 1 GB. E1 runs the real drafting stage. | A `Recommends` on `texlive-latex-extra` (pulls a gigabyte into every install). |
+| PH3 | The container check gives the plugin its upstream the documented way: it copies a bare clone of the stages repo into the container, adds it with `POST /api/skill-review/sources` (a `file://` URL, cloned by the container's git as the server user), and leaves the plugin's folder setting empty, so the default `<dataDir>/skill-sources/paper-auto-research` is what runs. | It is the path the user's server takes, with a deploy-key `git@github.com:` URL in place of the `file://` one. WP1's default is proven on the package and not only in a server test. | `MISHU_PAPER_UPSTREAM` or a settings override (skips the clone and the default). |
+| PH4 | The restart is `docker kill --signal KILL` then `docker start` of the same container, from the browser script, with the run held at the Ablation critic (3.4) by the canned-role hold file. The hold file and the scenario live in the container's own filesystem, so they survive the kill, and the script releases the hold with `docker exec touch`. | The container has no systemd, so the unit is analysed and not run (as for the rest of `headless.sh`). SIGKILL is the harder restart: no shutdown code runs. Holding at 3.4 shows 3.1 to 3.3 done and left alone. | `docker restart` (SIGTERM, gentler); holding the first session (nothing before it to preserve). |
+| PH5 | The one browser script owns the whole story (sign in, upload, advance, kill, start, sign in again, finish) and `headless.sh` checks the run afterwards from the host: run directory under the data directory and owned by the server user, the upload as the target, the trajectory route, and the run's session keys against `canned_run.py` run alone in the container, plus the one cut critic. | A restart in the middle of a page's life needs one process that holds the page. The key comparison is WP5's rule (the upstream's own driver is the oracle). | Splitting the browser script in two with a shell restart between them (loses the open page and its first session). |
+| PH6 | The check `apt installed the .deb` reads `dpkg-query` in the image and no longer greps the apt output in the build log. | With Docker's layer cache a second run printed no apt output and the check failed with no change in the package. | `docker build --no-cache` (repeats `apt-get update` every run). |
+
+### Verification
+
+| # | Check | Result |
+|---|---|---|
+| PHV1 | `headless.sh` on the deb built from this branch (arm64, debian:bookworm container, fake agent, stages repo at the head of `~/.worktrees/paper-auto-research-stages`) | 66 PASS lines, 0 FAIL: 46 checks, 20 of them in the two headless Chrome drives. The paper drive signs in, uploads a PDF, reaches the held Ablation critic with 3.1 to 3.3 done, survives a SIGKILL of the container (the old session is 401, the same run opens after a new sign-in, the critic is `cut,working`), finishes accepted, downloads the Paper output, and ran no step twice but the cut critic. The run's session keys equal `canned_run.py` alone plus the cut critic. Evidence `.work/verify-evidence/package/20261123-155520-headless-deb-arm64` |
+| PHV2 | Hand break: the driver's start no longer kicks the stored runs (`list().filter(() => false)`), deb rebuilt | RED: the run never shows the critic working again after the restart, 4 checks failed (an earlier attempt whose sed did not apply was a clean 0-fail run, so the same scenario passed on the unbroken code twice) |
+| PHV3 | Hand break: python3 left out of the image's apt line | RED, 8 checks failed: no python3 in the box, no role settings, no run page, no run directory |
+| PHV4 | `breaks.ts python3`: the package stops recommending python3 | RED in `test/package.test.ts` |
+| PHV5 | `npm test` (1882 passed, 2 skipped), `npm run typecheck`, `npm run lint`, `npm -w apps/web run build` | pass |
+| PHV6 | Comment Sicko on `git diff main...HEAD` | 1 comment and 4 duplicated lines deleted, all fixed; no finding fixed another way |
+
 ## Run-waiting-state workstream
 
 Topic `run-waiting-state`, branch `run-waiting-state`, cut from main at 0da67bf. Task V3: a paper run that waits on a gate read "done" in the sidebar's Active list, while the run page and the Runs list said "Waiting for you" (`.work/verify-evidence/web/20261123-154324-real-65976/real-paper-pipeline/decision-light.png`).

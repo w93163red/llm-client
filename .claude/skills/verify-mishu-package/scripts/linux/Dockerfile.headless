@@ -2,6 +2,6 @@ ARG BASE
 FROM ${BASE}
 ENV DEBIAN_FRONTEND=noninteractive
 COPY mishu.deb /tmp/mishu.deb
-RUN apt-get update && apt-get install -y --no-install-recommends /tmp/mishu.deb systemd curl ca-certificates jq procps \
+RUN apt-get update && apt-get install -y --no-install-recommends /tmp/mishu.deb systemd curl ca-certificates jq procps python3 git \
  && rm -rf /var/lib/apt/lists/* /tmp/mishu.deb
 RUN useradd --create-home --shell /bin/bash tester

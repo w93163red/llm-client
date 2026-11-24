@@ -2,20 +2,14 @@ import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { gate, inBothThemes, sessionIdOf } from '../scenario.ts'
 import type { Scenario } from '../scenario.ts'
-import { paperSkip, withPaperServer } from '../paper-pipeline.ts'
-import type { PaperWorld } from '../paper-pipeline.ts'
+import { ENTRY, RUN, row, rowState, STATUS, paperSkip, startFromUpload, withPaperServer } from '../paper-pipeline.ts'
 import { apiStatus, shown } from '../plugins.ts'
 
 export const skip = paperSkip
 
-const ENTRY = '[data-testid="rail-paper-pipeline-runs"]'
 const CRITIC = 'p0/ablation/r0/ablation-critic'
 const FIRST = 'p0/limitations/r0/limitation-extractor'
-const row = (id: string) => `[data-testid="paper-row"][data-row-id="${id}"]`
 const toggle = (id: string) => `${row(id)} > div > button`
-const rowState = (id: string) => `document.querySelector(${JSON.stringify(row(id))})?.dataset.state`
-const STATUS = '[data-testid="paper-status"]'
-const RUN = '[data-testid="paper-run"]'
 const ACTIVE_ENTRIES = '[data-testid="active-entry"]'
 const sessionRowNames = (state: string) => `[...document.querySelectorAll('[data-kind="session"][data-state="${state}"] > div > span:nth-of-type(2)')].map((n) => n.textContent)`
 const GATED = 'Paper run: gated.pdf'
@@ -25,17 +19,6 @@ const gatedRows = `(() => ({
   badge: document.querySelector(${JSON.stringify(ENTRY)} + ' [data-testid="rail-badge"]')?.textContent ?? null,
 }))()`
 const openEveryRow = `(async () => { for (let pass = 0; pass < 6; pass++) { const shut = [...document.querySelectorAll('[data-testid="paper-row"] > div > button[aria-expanded="false"]')]; if (shut.length === 0) break; shut.forEach((b) => b.click()); await new Promise((r) => setTimeout(r, 100)) } })()`
-
-type Page = Parameters<Scenario>[0]['page']
-
-async function startFromUpload(world: PaperWorld, page: Page, file: string): Promise<string> {
-  await page.waitForSelector('[data-testid="paper-new-run"]')
-  await page.setInputFiles('[data-testid="paper-file"]', [world.pdf(file)])
-  await page.waitFor('!document.querySelector("[data-testid=paper-new-run] button[type=submit]").disabled')
-  await page.click('[data-testid="paper-new-run"] button[type="submit"]')
-  await page.waitForSelector(RUN, 20000)
-  return page.eval<string>(`document.querySelector(${JSON.stringify(RUN)}).dataset.run`)
-}
 
 export const run: Scenario = async ({ page, run: info, shot, check }) => {
   const step = { page, check }
@@ -56,7 +39,7 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
     check('an arXiv address enables Start', !(await page.eval<boolean>('document.querySelector("[data-testid=paper-new-run] button[type=submit]").disabled')))
     await shot('new-run')
     await page.click('[data-testid="paper-new-run"] [role="radio"]:nth-of-type(1)')
-    const id = await startFromUpload(world, page, 'target.pdf')
+    const id = await startFromUpload(page, world.pdf('target.pdf'))
 
     await gate(step, 'the ablation critic is the running node, held by the scenario', `${rowState(CRITIC)} === "now"`, 120000)
     check('the address names the run', (await page.eval<string>('location.hash')) === `#/page/paper-pipeline/runs/${id}`)
@@ -113,7 +96,7 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
 
     await page.click('[aria-label="New run"]')
     world.scenario({ review: 'rebuttal' })
-    const gated = await startFromUpload(world, page, 'gated.pdf')
+    const gated = await startFromUpload(page, world.pdf('gated.pdf'))
     await gate(step, 'a new-data request is a decision on the review node, with a form for its task', `${shown(`${row('p0/review')} [data-testid="paper-decision"]`)} && ${rowState('p0/review')} === "waiting"`, 180000)
     check('the path to the decision is waiting', (await page.eval<string>(`[${rowState('p0/g3.5-3.6')}, ${rowState('p0/review')}].join(',')`)) === 'waiting,waiting')
     await gate(step, 'the answer box is labelled with the task text from the rebuttal plan, then its id', `[...document.querySelectorAll('[data-testid="paper-decision"] label > span')].map((n) => n.textContent).join('|') === "Answer for g (task t2)"`, 10000)
@@ -144,7 +127,7 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
 
     world.scenario({ hold: { [FIRST]: world.release('never.go') } })
     await page.click('[aria-label="New run"]')
-    const stopped = await startFromUpload(world, page, 'stopped.pdf')
+    const stopped = await startFromUpload(page, world.pdf('stopped.pdf'))
     await gate(step, 'the first session of a new run is the running node, at 3.1', `${rowState('p0/limitations')} === "now"`, 60000)
     await page.click('[data-testid="paper-run"] header button')
     await page.click('[data-testid="paper-run"] header button[class*="danger"], [data-testid="paper-run"] header button:nth-of-type(1)')
