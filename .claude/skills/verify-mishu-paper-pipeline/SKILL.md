@@ -67,3 +67,5 @@ Stops the recorded pid and the processes below it (never by name), confirms the 
 ## Helpers
 
 `launch.sh`, `doctor.sh`, `drive.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `crash.sh`, `relaunch.sh`, `cleanup.sh` are executable and shown above. `lib.sh` is sourced by the others and holds `serve`, the one place the server starts. `canned-role.ts` and `canned-role.py` are the prompt hook. `call.sh`, `wait-status.sh`, `sse.sh` and `cleanup.sh` are links to `scripts/verify/`.
+
+`real-run.sh serve | create ARXIV_ID | status | stop` is not part of the gates above. It runs one paper at minimum budgets with the user's real agents on a headless server under `.scratch/real-run/`, spends agent quota, and is run only when the user asks. It has no `$S/cleanup.sh` step: `stop` ends the server and keeps the data dir as evidence.

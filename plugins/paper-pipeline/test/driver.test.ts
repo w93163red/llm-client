@@ -1,8 +1,10 @@
+import { spawnSync } from 'node:child_process'
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PaperRun } from '@mishu/protocol'
-import { boot, holdFile, keysOf, newWorld, paperOf, release, removeWorld, shutDown, startRun, waitFor } from './helpers.ts'
+import { keyOf } from '../src/index.ts'
+import { boot, holdFile, ROLE_HOOK, keysOf, newWorld, paperOf, release, removeWorld, shutDown, startRun, waitFor } from './helpers.ts'
 import type { Runtime, World } from './helpers.ts'
 
 const worlds: World[] = []
@@ -169,6 +171,22 @@ describe('paper run driver', () => {
     await paperOf(runtime).answer(run.id, `stalled:p0/review/r1/reviewer`, { kind: 'stalled' })
     await untilStatus(runtime, run, 'finished')
     expect(keysOf(runtime, run).filter((k) => k === 'p0/review/r1/reviewer')).toHaveLength(4)
+  })
+
+  it('keeps one session on a step whose agent ended its turn to wait for a monitor, and moves on when the artifact appears', { timeout: 30_000 }, async () => {
+    const key = 'p0/review/r1/reviewer'
+    const w = await world(() => ({ park: { [key]: 1500 } }))
+    const runtime = await up(w)
+    const run = await startRun(runtime)
+    const parkedChild = () => runtime.sessions.list().find((s) => s.parent === run.session && keyOf(s) === key)
+    await waitFor(() => runtime.sessions.events(parkedChild()?.id ?? '').some((e) => e.kind === 'tool.start' && e.title === 'Monitor'), Boolean, 'the reviewer to park')
+    await untilWorking(runtime, run, key)
+
+    const wrote = spawnSync(process.execPath, [ROLE_HOOK], { cwd: run.dir, input: `Paper run step ${key} (critic)`, encoding: 'utf8', env: { ...process.env, MISHU_PAPER_HARNESS: w.scenario, MISHU_PAPER_HARNESS_STATE: join(w.dir, 'harness-state') } })
+    expect(wrote.stdout).toBe(`attempt 2 of ${key} wrote rounds/1/review.json\n`)
+    await untilStatus(runtime, run, 'finished')
+
+    expect(keysOf(runtime, run).filter((k) => k === key)).toHaveLength(1)
   })
 
   it('names the error of the failed turns in the stalled gate', async () => {

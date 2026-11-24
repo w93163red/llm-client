@@ -4,12 +4,14 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 const PASS = 10
 const FAIL = 11
+const PARK = 12
 
 export interface Scenario {
   readonly scores?: readonly number[]
   readonly tasks?: readonly { readonly id: string; readonly kind: 'existing_data' | 'new_data' | 'description' }[]
   readonly skip?: Readonly<Record<string, number>>
   readonly broken?: Readonly<Record<string, number>>
+  readonly park?: Readonly<Record<string, number>>
   readonly fail?: Readonly<Record<string, number>>
   readonly hold?: Readonly<Record<string, string>>
 }
@@ -81,6 +83,11 @@ async function main(): Promise<void> {
       if (process.ppid === 1) process.exit(1)
       await delay(50)
     }
+  }
+  const parkMs = scenario.park?.[slot]
+  if (parkMs !== undefined && n === 1) {
+    process.stdout.write(String(parkMs))
+    process.exit(PARK)
   }
   if (n <= (scenario.fail?.[slot] ?? 0)) {
     process.stderr.write('Insufficient balance or no resource package. Please recharge.')

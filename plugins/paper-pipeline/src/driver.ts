@@ -55,8 +55,19 @@ function lastError(events: readonly TranscriptEvent[]): string | undefined {
   return failed?.kind === 'error' ? failed.message : undefined
 }
 
-export function hasEnded(session: SessionView, events: readonly TranscriptEvent[]): boolean {
-  return session.delegation?.endedAt !== undefined || taskEnded(events)
+export const PARKING_TOOLS: ReadonlySet<string> = new Set(['Monitor', 'ScheduleWakeup'])
+export const PARKED_QUIET_MS = 3 * 60 * 60 * 1000
+export const PARKED_KICK_MS = 5_000
+
+// Claude Code ends its turn after Monitor or ScheduleWakeup and the adapter starts later turns on its own, with no status event.
+export function isParked(session: Pick<SessionView, 'status'>, events: readonly TranscriptEvent[], now: number): boolean {
+  if (session.status === 'closed' || !events.some((e) => e.kind === 'tool.start' && PARKING_TOOLS.has(e.title))) return false
+  const last = events.at(-1)
+  return last !== undefined && now - Date.parse(last.ts) < PARKED_QUIET_MS
+}
+
+export function hasEnded(session: SessionView, events: readonly TranscriptEvent[], now: number = Date.now()): boolean {
+  return !isParked(session, events, now) && (session.delegation?.endedAt !== undefined || taskEnded(events))
 }
 
 const roleTitle = (role: PaperRoleId): string => `${role.charAt(0).toUpperCase()}${role.slice(1).replace(/-/g, ' ')}`
@@ -289,13 +300,38 @@ export class Driver {
   #watch(run: string, child: string): void {
     if (this.#watched.has(child) || this.#disposed) return
     const { sessions } = this.#deps
+    let kicked = 0
+    let patience: NodeJS.Timeout | undefined
+    let trailing: NodeJS.Timeout | undefined
+    const kickParked = () => {
+      trailing = undefined
+      kicked = Date.now()
+      void this.kick(run)
+    }
     const check = () => {
+      clearTimeout(patience)
       const session = sessions.get(child)
-      if (session !== undefined && !hasEnded(session, sessions.events(child))) return
+      const events = sessions.events(child)
+      if (session !== undefined && !hasEnded(session, events)) {
+        if (isParked(session, events, Date.now())) {
+          trailing ??= setTimeout(kickParked, Math.max(0, kicked + PARKED_KICK_MS - Date.now())).unref()
+          patience = setTimeout(check, PARKED_QUIET_MS).unref()
+        }
+        return
+      }
+      clearTimeout(trailing)
       this.#unwatch(child)
       void this.kick(run)
     }
-    this.#watched.set(child, { run, stop: sessions.subscribe(child, check) })
+    const unsubscribe = sessions.subscribe(child, check)
+    this.#watched.set(child, {
+      run,
+      stop: () => {
+        clearTimeout(patience)
+        clearTimeout(trailing)
+        unsubscribe()
+      },
+    })
     check()
   }
 

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import type { SessionService } from '@mishu/acp-runtime'
 import type { PaperPass, PaperRoleSession, PaperRoleSessionState, PaperRun, PaperStageId, PaperStep, SessionView, TranscriptEvent } from '@mishu/protocol'
-import { hasEnded, headOf, parseKey, taskOutcome } from './driver.ts'
+import { hasEnded, headOf, isParked, parseKey, taskOutcome } from './driver.ts'
 import type { RunState } from './driver.ts'
 import type { RunRecord } from './runs.ts'
 import type { StageSection } from './stages.ts'
@@ -10,6 +10,7 @@ import type { NextStep } from './upstream.ts'
 
 function roleState(session: SessionView, events: readonly TranscriptEvent[]): PaperRoleSessionState {
   const outcome = taskOutcome(events)
+  if (isParked(session, events, Date.now())) return session.status === 'needs-permission' ? 'needs-you' : 'working'
   if (outcome === 'failed' || outcome === 'cancelled') return 'cut'
   if (outcome !== undefined) return 'ended'
   if (hasEnded(session, events)) return 'cut'

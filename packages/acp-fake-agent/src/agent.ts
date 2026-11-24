@@ -36,6 +36,7 @@ export interface FakeAgentOptions {
 
 export const PROMPT_HOOK_PASS = 10
 export const PROMPT_HOOK_FAIL = 11
+export const PROMPT_HOOK_PARK = 12
 
 interface HookRun {
   readonly code: number | null
@@ -488,6 +489,20 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     return true
   }
 
+  // Ends the turn after a Monitor tool call, then speaks again on its own after wakeMs, as Claude Code does when a monitor reports.
+  async function parkFlow(client: AgentContext, sessionId: string, wakeMs: number): Promise<StopReason> {
+    const toolCallId = `t-${randomUUID()}`
+    await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId, title: 'Monitor', kind: 'other', status: 'in_progress' }, true)
+    await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed' }, true)
+    await say(client, sessionId, 'waiting for the monitor to report')
+    setTimeout(() => {
+      say(client, sessionId, 'the monitor reported').catch((error: unknown) => {
+        process.stderr.write(`fake agent: the wake-up message was not sent: ${error instanceof Error ? error.message : String(error)}\n`)
+      })
+    }, wakeMs).unref()
+    return 'end_turn'
+  }
+
   async function terminalFlow(client: AgentContext, sessionId: string): Promise<void> {
     const toolCallId = `t-${randomUUID()}`
     const rawInput = { command: 'ls --color' }
@@ -670,6 +685,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     if (signal.aborted) return 'cancelled'
     if (ran.code === PROMPT_HOOK_PASS) return undefined
     if (ran.code === PROMPT_HOOK_FAIL) throw RequestError.internalError(undefined, ran.stderr.trim())
+    if (ran.code === PROMPT_HOOK_PARK) return parkFlow(client, sessionId, Number(ran.stdout.trim()))
     await say(client, sessionId, ran.code === 0 ? ran.stdout.trim() : `prompt hook exit ${String(ran.code)}: ${ran.stderr.trim()}`)
     return 'end_turn'
   }
