@@ -31,6 +31,16 @@ const forbidden: { name: string; pattern: RegExp; examples: string[] }[] = [
     pattern: /\blisten\(\s*[0-9]{2,5}\b|(?:127\.0\.0\.1|localhost|0\.0\.0\.0):[0-9]{4,5}\b/,
     examples: ['server.listen(4399)', 'curl http://127.0.0.1:5173/'],
   },
+  {
+    name: "the user's paper-auto-research checkout or live skill-sources folder",
+    pattern: /code['"/, ]+paper-auto-research|\.mishu\/skill-sources/,
+    examples: ['cd ~/code/paper-auto-research', "join(homedir(), 'code', 'paper-auto-research')", '$HOME/.mishu/skill-sources/paper-auto-research'],
+  },
+  {
+    name: 'a second default for MISHU_PAPER_UPSTREAM outside scripts/verify/paper-upstream.ts',
+    pattern: /MISHU_PAPER_UPSTREAM:-|env\['MISHU_PAPER_UPSTREAM'\]/,
+    examples: ['${MISHU_PAPER_UPSTREAM:-$HOME/x}', "process.env['MISHU_PAPER_UPSTREAM'] ?? x"],
+  },
   { name: 'shellcheck directive', pattern: /#\s*shellcheck\s+disable/, examples: ['# shellcheck disable=SC1090'] },
 ]
 

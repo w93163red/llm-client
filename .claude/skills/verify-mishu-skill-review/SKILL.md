@@ -73,7 +73,7 @@ $S/launch.sh --real --fork && $S/real-review.sh codex && $S/evidence.sh && $S/cl
 
 See `features/agent-folders.md` and `features/real-agents.md`.
 
-The one real source check, gated by `MISHU_VERIFY_REAL_SKILL_SOURCE=1` and needing no server: `$S/real-source.sh` clones `git@github.com:ying-selab/paper-auto-research.git` read only into a scratch folder with the user's own git setup (`MISHU_REAL_SKILL_SOURCE_URL` overrides the URL, for a machine where port 22 is closed), lists its three skills and their tools, and diffs the user's `~/code/paper-auto-research` and `~/.zcode/skills/paper-writing` before and after. See `features/sources.md`.
+The one real source check, gated by `MISHU_VERIFY_REAL_SKILL_SOURCE=1` and needing no server: `$S/real-source.sh` clones `git@github.com:ying-selab/paper-auto-research.git` read only into a scratch folder with the user's own git setup (`MISHU_REAL_SKILL_SOURCE_URL` overrides the URL, for a machine where port 22 is closed), lists its three skills and their tools, and diffs the user's `~/.zcode/skills/paper-writing` before and after. It never reads the user's paper-auto-research checkout. See `features/sources.md`.
 
 ## Evidence
 
