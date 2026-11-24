@@ -30,7 +30,7 @@ export interface SessionRowProps {
 export function SessionRow({ session, selected, subagents, now, onSelect, onOpenChildren, onDelete }: SessionRowProps) {
   const { onSession } = useSurfaceMenus()
   return (
-    <div className={cx(styles['row'], selected && styles['selected'])} data-testid="session-row" data-session-id={session.id} onContextMenu={(event) => { onSession(event, session) }}>
+    <div className={cx(styles['row'], selected && styles['selected'], session.waitingFor !== undefined && styles['isWaiting'])} data-testid="session-row" data-session-id={session.id} onContextMenu={(event) => { onSession(event, session) }}>
       <button
         type="button"
         className={styles['main']}
@@ -54,7 +54,11 @@ export function SessionRow({ session, selected, subagents, now, onSelect, onOpen
           {subagents.length}
         </button>
       )}
-      <span className={styles['time']}>{formatCompact(secondsBetween(session.updatedAt, now))}</span>
+      {session.waitingFor === undefined ? (
+        <span className={styles['time']}>{formatCompact(secondsBetween(session.updatedAt, now))}</span>
+      ) : (
+        <span className={styles['waiting']} title={`Waiting for you: ${session.waitingFor}`} data-testid="session-waiting">{session.waitingFor}</span>
+      )}
       <DeleteSessionButton session={session} onDelete={onDelete} className={styles['delete']} />
     </div>
   )

@@ -51,6 +51,29 @@ describe('GET /api/events', () => {
     expect(stateIn(plugin.at(-1), 'terminal')).toBe('disabled')
   })
 
+  it('pushes a frame with a new slotsRevision when a plugin changes its rail entry, though no plugin changed state', async () => {
+    let badge: (value: number) => Promise<void> = () => Promise.resolve()
+    const s = await start({}, {
+      counter: {
+        version: '1.0.0',
+        apply(ctx) {
+          let remove = ctx.contribute('rail.entry', { id: 'runs', payload: { label: 'Runs', icon: 'file-text' } })
+          badge = async (value) => {
+            await remove()
+            remove = ctx.contribute('rail.entry', { id: 'runs', payload: { label: 'Runs', icon: 'file-text', badge: { kind: 'count', value } } })
+          }
+        },
+      },
+    })
+    const frames = readFrames(s, '/api/events', (seen) => seen.filter((f) => f.event === 'plugins').length >= 2)
+    await pause(100)
+    await badge(3)
+    const plugin = (await frames).filter((f) => f.event === 'plugins').map((f) => PluginsFrame.parse(JSON.parse(f.data ?? 'null')))
+    expect(plugin).toHaveLength(2)
+    expect((plugin[1]?.slotsRevision ?? 0) - (plugin[0]?.slotsRevision ?? 0)).toBe(2)
+    expect((await api(s, 'GET', '/api/slots/rail.entry')).json).toMatchObject({ entries: expect.arrayContaining([expect.objectContaining({ plugin: 'counter', payload: { label: 'Runs', icon: 'file-text', badge: { kind: 'count', value: 3 } } })]) as unknown })
+  })
+
   it('a client that reconnects after a change made while it was away gets the current state first', async () => {
     const s = await start()
     const first = await readFrames(s, '/api/events', (seen) => seen.some((f) => f.event === 'plugins'))

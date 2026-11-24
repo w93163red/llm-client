@@ -90,6 +90,7 @@ export class PluginManager {
     this.#crashLoop = args.crashLoop
     for (const local of args.locals) this.#locals.set(local.name, local)
     this.host.subscribe(() => { this.#notify() })
+    this.host.slots.subscribe(() => { this.#notify() })
   }
 
   static async open(options: PluginManagerOptions): Promise<PluginManager> {

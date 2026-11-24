@@ -12,6 +12,12 @@ const FIRST = 'p0/limitations/r0/limitation-extractor'
 const toggle = (id: string) => `${row(id)} > div > button`
 const ACTIVE_ENTRIES = '[data-testid="active-entry"]'
 const sessionRowNames = (state: string) => `[...document.querySelectorAll('[data-kind="session"][data-state="${state}"] > div > span:nth-of-type(2)')].map((n) => n.textContent)`
+const GATED = 'Paper run: gated.pdf'
+const gatedRows = `(() => ({
+  active: [...document.querySelectorAll('[data-testid="active-row"]')].filter((r) => r.textContent.includes(${JSON.stringify(GATED)})).map((r) => ({ group: r.dataset.group, text: r.textContent, title: r.title, color: getComputedStyle(r.children[2]).color })),
+  folder: [...document.querySelectorAll('[data-testid="session-row"]')].filter((r) => r.textContent.includes(${JSON.stringify(GATED)})).map((r) => ({ titleWidth: r.querySelector('[class*="title"]').getBoundingClientRect().width, text: r.querySelector('[data-testid="session-waiting"]')?.textContent ?? null, color: r.querySelector('[data-testid="session-waiting"]') ? getComputedStyle(r.querySelector('[data-testid="session-waiting"]')).color : null })),
+  badge: document.querySelector(${JSON.stringify(ENTRY)} + ' [data-testid="rail-badge"]')?.textContent ?? null,
+}))()`
 const openEveryRow = `(async () => { for (let pass = 0; pass < 6; pass++) { const shut = [...document.querySelectorAll('[data-testid="paper-row"] > div > button[aria-expanded="false"]')]; if (shut.length === 0) break; shut.forEach((b) => b.click()); await new Promise((r) => setTimeout(r, 100)) } })()`
 
 export const run: Scenario = async ({ page, run: info, shot, check }) => {
@@ -40,7 +46,7 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
     check('the process is five groups, 3.1 to 3.6, in the paper order', (await page.eval<string>(`[...document.querySelectorAll('[data-kind="group"]')].map((g) => g.querySelector('div')?.textContent).join('|')`)).startsWith('3.1Generating novel seed ideas') && (await page.count('[data-kind="group"]')) === 5)
     check('the path from the group to the node is running, the next group is next, finished work is done', (await page.eval<string>(`[${rowState('p0/g3.4')}, ${rowState('p0/ablation')}, ${rowState('p0/g3.5-3.6')}, ${rowState('p0/g3.1')}].join(',')`)) === 'now,now,next,done')
     await gate(step, 'the status sentence says where the run is, with a link to the session', `document.querySelector(${JSON.stringify(STATUS)})?.textContent.startsWith("3.4 Ablation study. Ablation critic") && document.querySelector(${JSON.stringify(`${STATUS} a`)})?.textContent === "Open its session"`)
-    await gate(step, 'the working critic shows under the run in the Active list', `document.querySelectorAll('[data-nested]').length === 1`, 15000)
+    await gate(step, 'the working critic, and no other role session, shows under the run in the Active list', `document.querySelectorAll('[data-nested]').length === 1 && document.querySelector('[data-nested]').textContent.startsWith('Ablation critic,')`, 15000)
     check('the sidebar Active list is one entry: the run, not a row per role session', (await page.count(ACTIVE_ENTRIES)) === 1)
     const entry = await page.eval<{ rows: string[]; nested: string[]; more: string | null; head: string }>(`(() => { const e = document.querySelector(${JSON.stringify(ACTIVE_ENTRIES)}); return { rows: [...e.querySelectorAll('[data-testid="active-row"]')].map((r) => r.textContent), nested: [...e.querySelectorAll('[data-nested]')].map((r) => r.textContent), more: e.querySelector('[data-testid="active-folded"]')?.textContent ?? null, head: document.querySelector('[data-testid="active-list"]').firstElementChild.textContent } })()`)
     check('the run row says how many role sessions it has', /^Paper run: target\.pdf.*Fake agent, \d{2,} sessions, .+$/.test(entry.rows[0] ?? ''), entry.rows[0])
@@ -95,6 +101,16 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
     check('the path to the decision is waiting', (await page.eval<string>(`[${rowState('p0/g3.5-3.6')}, ${rowState('p0/review')}].join(',')`)) === 'waiting,waiting')
     await gate(step, 'the answer box is labelled with the task text from the rebuttal plan, then its id', `[...document.querySelectorAll('[data-testid="paper-decision"] label > span')].map((n) => n.textContent).join('|') === "Answer for g (task t2)"`, 10000)
     check('Send answers stays off until each task has an answer', await page.eval<boolean>(`[...document.querySelectorAll('[data-testid="paper-decision"] button')].find((b) => b.textContent === 'Send answers').disabled`))
+    await gate(step, 'the run row waits in the Active list with the gate kind, in the group that needs you', `(() => { const r = ${gatedRows}; return r.active.length === 1 && r.active[0].group === 'needs-you' && r.active[0].text.startsWith(${JSON.stringify(`${GATED}waiting, new data`)}) })()`, 15000)
+    for (const theme of ['light', 'dark']) {
+      await page.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`)
+      const waiting = await page.eval<{ active: { group: string; text: string; title: string; color: string }[]; folder: { titleWidth: number; text: string | null; color: string | null }[]; badge: string | null }>(gatedRows)
+      const plain = await page.eval<string>(`getComputedStyle(document.querySelector('[data-testid="active-row"] [class*="l2"]')).color`)
+      check(`${theme}: the Active row reads "waiting, new data", is not "done", and is set in the warning colour`, waiting.active[0]?.text.includes('waiting, new data') === true && !waiting.active[0].text.includes('done') && waiting.active[0].title === 'Waiting for you: new data' && waiting.active[0].color !== plain, waiting.active)
+      check(`${theme}: the folder list row reads the gate kind in the warning colour and keeps room for the title`, waiting.folder.length === 1 && waiting.folder[0]?.text === 'new data' && waiting.folder[0].color === waiting.active[0]?.color && waiting.folder[0].titleWidth >= 60, waiting.folder)
+      check(`${theme}: the Paper runs rail entry counts the open gate`, waiting.badge === '1', waiting.badge)
+    }
+    await page.eval('document.documentElement.dataset.theme = "light"')
     await page.click(`${STATUS} button`)
     await inBothThemes({ page, shot }, 'decision')
     await page.eval('document.documentElement.dataset.theme = "light"')
@@ -102,6 +118,7 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
     await page.click('[data-testid="paper-decision"] button:first-of-type')
     await gate(step, 'answering the decision lets the run go on to the end', `document.querySelector(${JSON.stringify(RUN)})?.dataset.run === ${JSON.stringify(gated)} && document.querySelector(${JSON.stringify(RUN)})?.dataset.status === "finished"`, 180000)
     check('the decision is gone from the page', (await page.count('[data-testid="paper-decision"]')) === 0)
+    await gate(step, 'answering the gate clears the waiting mark from the Active list, the folder list and the rail badge', `(() => { const r = ${gatedRows}; return r.active.every((a) => a.group !== 'needs-you') && r.folder.every((f) => f.text === null) && r.badge === null })()`, 15000)
 
     await page.send('Emulation.setDeviceMetricsOverride', { width: 720, height: 900, deviceScaleFactor: 1, mobile: false })
     check('at 720 px wide the run page has no horizontal scroll', await page.eval<boolean>(`(() => { const el = document.querySelector(${JSON.stringify(RUN)}); return el.scrollWidth <= el.clientWidth })()`))

@@ -45,6 +45,32 @@ function pendingRequest(events: readonly TranscriptEvent[]) {
   return request
 }
 
+describe('a session marked as waiting for the user', () => {
+  it('carries the reason in its view next to its status until the mark is cleared', async () => {
+    const runtime = await start()
+    const session = await newFake(runtime, 'run')
+
+    runtime.sessions.setWaiting(session.id, 'new data')
+    expect(runtime.sessions.get(session.id)).toMatchObject({ status: 'idle', waitingFor: 'new data' })
+    expect(runtime.sessions.list().map((s) => s.waitingFor)).toEqual(['new data'])
+
+    runtime.sessions.setWaiting(session.id, undefined)
+    expect(runtime.sessions.get(session.id)?.waitingFor).toBeUndefined()
+  })
+
+  it('is not stored: a restart starts without it', async () => {
+    const runtime = await start()
+    const session = await newFake(runtime, 'run')
+    runtime.sessions.setWaiting(session.id, 'new data')
+    await stop(runtime)
+
+    const again = await start()
+
+    expect(again.sessions.get(session.id)).toMatchObject({ status: 'closed' })
+    expect(again.sessions.get(session.id)?.waitingFor).toBeUndefined()
+  })
+})
+
 describe('removing a session', () => {
   it('deletes an idle session, tells the removal listeners, and refuses a running one', async () => {
     const runtime = await start()
