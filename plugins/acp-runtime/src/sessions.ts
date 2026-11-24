@@ -131,8 +131,7 @@ export class SessionService {
   readonly #turns = new Set<Promise<TurnResult>>()
   readonly #statusListeners = new Set<StatusListener>()
   readonly #removedListeners = new Set<(id: string) => void>()
-  readonly #waiting = new Map<string, string>()
-  readonly #waitingAt = new Map<string, PluginPageHash>()
+  readonly #waiting = new Map<string, { readonly reason: string | undefined; readonly page: PluginPageHash | undefined }>()
   readonly #commsWrites = new Map<string, TrackedCommsWrite>()
 
   constructor(options: SessionServiceOptions) {
@@ -327,6 +326,7 @@ export class SessionService {
     live.detach?.()
     this.#live.delete(id)
     this.#store.delete(id)
+    this.#waiting.delete(id)
     await this.#store.flush()
     const shared = this.#referencedImages()
     this.#attachments?.remove([...own].filter((image) => !shared.has(image)))
@@ -400,13 +400,16 @@ export class SessionService {
   }
 
   setWaiting(id: string, reason: string | undefined): void {
-    if (reason === undefined) this.#waiting.delete(id)
-    else this.#waiting.set(id, reason)
+    this.#remember(id, reason, this.#waiting.get(id)?.page)
   }
 
   setWaitingAt(id: string, page: string | undefined): void {
-    if (page === undefined) this.#waitingAt.delete(id)
-    else this.#waitingAt.set(id, PluginPageHash.parse(page))
+    this.#remember(id, this.#waiting.get(id)?.reason, page === undefined ? undefined : PluginPageHash.parse(page))
+  }
+
+  #remember(id: string, reason: string | undefined, page: PluginPageHash | undefined): void {
+    if (reason === undefined && page === undefined) this.#waiting.delete(id)
+    else this.#waiting.set(id, { reason, page })
   }
 
   markSeen(id: string): void {
@@ -474,8 +477,7 @@ export class SessionService {
     const live = this.#live.get(session.id)
     const status = live?.status ?? 'closed'
     const busy = status === 'running' || status === 'needs-permission'
-    const waitingFor = this.#waiting.get(session.id)
-    const waitingAt = this.#waitingAt.get(session.id)
+    const { reason: waitingFor, page: waitingAt } = this.#waiting.get(session.id) ?? { reason: undefined, page: undefined }
     return {
       ...session,
       status,

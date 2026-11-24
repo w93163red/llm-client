@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { LoaderCircle } from 'lucide-react'
-import { PAPER_DECISION_PART } from '@mishu/protocol'
 import { useHost } from '@mishu/plugin-client'
 import { fetchTrajectory, fileHref, messageOf, stopRun, usePolling } from './api.ts'
 import { Decision } from './Decision.tsx'
@@ -37,13 +36,9 @@ function StopButton({ id, onStopped }: { readonly id: string; readonly onStopped
   )
 }
 
-function goToDecision(): boolean {
-  const decision = document.querySelector('[data-testid="paper-decision"]')
-  decision?.scrollIntoView({ block: 'center' })
-  return decision !== null
+function goToDecision(): void {
+  document.querySelector('[data-testid="paper-decision"]')?.scrollIntoView({ block: 'center' })
 }
-
-const opensAtDecision = (): boolean => window.location.hash.endsWith(`/${PAPER_DECISION_PART}`)
 
 function Status({ model }: { readonly model: RunModel }) {
   const { sessionHref } = useHost()
@@ -56,7 +51,7 @@ function Status({ model }: { readonly model: RunModel }) {
         {status.text === '' ? '' : ` ${status.text}`}
       </span>
       {status.session !== undefined && <a href={sessionHref(status.session)}>Open its session</a>}
-      {status.tone === 'waiting' && status.session === undefined && <button type="button" className={styles['go']} onClick={() => { goToDecision() }}>Go to the decision</button>}
+      {status.tone === 'waiting' && status.session === undefined && <button type="button" className={styles['go']} onClick={goToDecision}>Go to the decision</button>}
     </p>
   )
 }
@@ -83,10 +78,6 @@ export function RunScreen({ id }: { readonly id: string }) {
   const { api, sessionHref } = useHost()
   const polled = usePolling(() => fetchTrajectory(api, id), (data) => (data === undefined || data.run.status === 'working' || data.run.status === 'waiting' ? LIVE_MS : IDLE_MS), id)
   const [opened, setOpened] = useState<Readonly<Record<string, boolean>>>({})
-  const pending = useRef(opensAtDecision())
-  useEffect(() => {
-    if (pending.current && goToDecision()) pending.current = false
-  })
   const model = useMemo(() => (polled.data === undefined ? undefined : buildModel(polled.data.run, polled.data.trajectory)), [polled.data])
   if (model === undefined || polled.data === undefined) {
     return (

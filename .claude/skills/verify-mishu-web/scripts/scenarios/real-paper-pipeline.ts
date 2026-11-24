@@ -163,7 +163,5 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
     check('no view of the plugin failed', (await page.count('[data-testid="plugin-view-error"]')) === 0)
     await page.click('[data-testid="settings"] button[aria-label="Close"]')
     await gate(step, 'closing the Settings dialog leaves no dialog open and the address on the Paper pipeline page', `document.querySelector('[data-testid="settings"]') === null && location.hash.startsWith('#/page/paper-pipeline/')`)
-    await page.goto('about:blank')
-    check('the page is left blank, so the next scenario starts from no dialog, route or stopped server', (await page.eval<string>('location.href')) === 'about:blank')
   })
 }

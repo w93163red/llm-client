@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { PaperGate, PaperGateAnswer } from '@mishu/protocol'
+import { PAPER_DECISION_PART } from '@mishu/protocol'
 import { useHost } from '@mishu/plugin-client'
 import { answerGate, fetchTaskGoals, fileHref, messageOf, stopRun } from './api.ts'
 import styles from './decision.module.css'
@@ -19,8 +20,12 @@ function relative(dir: string, path: string): string {
 }
 
 function Frame({ title, children }: { readonly title: string; readonly children: ReactNode }) {
+  const frame = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (window.location.hash.endsWith(`/${PAPER_DECISION_PART}`)) frame.current?.scrollIntoView({ block: 'center' })
+  }, [])
   return (
-    <section className={styles['decision']} aria-label="Decision" data-testid="paper-decision">
+    <section ref={frame} className={styles['decision']} aria-label="Decision" data-testid="paper-decision">
       <h3>{title}</h3>
       {children}
     </section>

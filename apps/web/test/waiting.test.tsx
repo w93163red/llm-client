@@ -55,24 +55,32 @@ describe('opening a waiting session from the sidebar', () => {
     return { ...base, listSessions: async () => (await base.listSessions()).map(mark) }
   }
 
+  const rowOf = async (testId: string, id: string): Promise<HTMLElement> => {
+    const row = (await screen.findAllByTestId(testId)).find((r) => r.getAttribute('data-session-id') === id)
+    if (row === undefined) throw new Error(`no ${testId} for ${id}`)
+    return row
+  }
+  const buttonOf = (row: HTMLElement): HTMLElement => {
+    const button = row.querySelector('button')
+    if (button === null) throw new Error('the row has no button')
+    return button
+  }
+
   it('goes to the page the plugin named from the Active row', async () => {
     render(<App api={world()} />)
-    const row = (await screen.findAllByTestId('active-row')).find((r) => r.getAttribute('data-session-id') === 's-jitter')
-    fireEvent.click(row ?? document.body)
+    fireEvent.click(await rowOf('active-row', 's-jitter'))
     expect(window.location.hash).toBe('#/page/paper-pipeline/runs/r1/decision')
   })
 
   it('goes to the same page from the folder row', async () => {
     render(<App api={world()} />)
-    const row = (await screen.findAllByTestId('session-row')).find((r) => r.getAttribute('data-session-id') === 's-jitter')
-    fireEvent.click(row?.querySelector('button') ?? row ?? document.body)
+    fireEvent.click(buttonOf(await rowOf('session-row', 's-jitter')))
     expect(window.location.hash).toBe('#/page/paper-pipeline/runs/r1/decision')
   })
 
   it('opens the chat for a session no plugin named a page for', async () => {
     render(<App api={world()} />)
-    const row = (await screen.findAllByTestId('session-row')).find((r) => r.getAttribute('data-session-id') === 's-vitest')
-    fireEvent.click(row?.querySelector('button') ?? document.body)
+    fireEvent.click(buttonOf(await rowOf('session-row', 's-vitest')))
     expect(window.location.hash).toBe('#/sessions/s-vitest')
   })
 })
