@@ -94,7 +94,7 @@ export type Described = z.infer<typeof Described>
 
 export interface Upstream {
   describe(upstream: string): Promise<Described>
-  init(upstream: string, dir: string, target: string, venue?: string): Promise<void>
+  init(upstream: string, dir: string, target: string, venue?: string, budgets?: Readonly<Record<string, number>>): Promise<void>
   next(upstream: string, dir: string): Promise<NextStep>
   status(upstream: string, dir: string): Promise<PaperTrajectory>
   repin(upstream: string, dir: string, reason: string): Promise<void>
@@ -136,7 +136,8 @@ export function pythonUpstream(env: NodeJS.ProcessEnv): Upstream {
       if (!parsed.success) throw new UpstreamError(`describe printed no ${CONTRACT} role table: ${issuesOf(parsed.error)}`)
       return parsed.data
     },
-    init: (upstream, dir, target, venue) => checked(upstream, ['init', dir, '--target', target, ...(venue === undefined ? [] : ['--venue', venue])]),
+    init: (upstream, dir, target, venue, budgets = {}) =>
+      checked(upstream, ['init', dir, '--target', target, ...(venue === undefined ? [] : ['--venue', venue]), ...Object.entries(budgets).flatMap(([name, value]) => ['--budget', `${name}=${String(value)}`])]),
     async next(upstream, dir) {
       const ran = await run(upstream, ['next', dir])
       if (ran.code !== NEXT_EXIT_OK && ran.code !== NEXT_EXIT_INVALID_STEP) throw failed(ran, 'next')

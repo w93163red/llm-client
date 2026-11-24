@@ -82,6 +82,16 @@ describe('pythonUpstream', () => {
     expect(await upstream.next(FIXTURE, run)).toMatchObject({ contract: 'research-pipeline/1', step: 'done', reason: 'accepted' })
   })
 
+  it('passes each budget of a new run to init as NAME=N', async () => {
+    const target = join(dir, 'paper.pdf')
+    await writeFile(target, '%PDF-1.4 x\n')
+    const run = join(dir, 'run')
+
+    await upstream.init(FIXTURE, run, target, undefined, { limitation_rounds: 1, seed_ideas: 2 })
+
+    expect(JSON.parse(await readFile(join(run, 'run.json'), 'utf8'))).toEqual({ venue: null, budgets: { limitation_rounds: 1, seed_ideas: 2 } })
+  })
+
   it('takes exit 1 with an invalid step as a step, and any other failure as an error', async () => {
     const run = join(dir, 'run')
     await mkdir(run)

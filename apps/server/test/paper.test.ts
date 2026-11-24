@@ -80,6 +80,22 @@ describe('the paper routes', () => {
     expect((await api(target, 'POST', `/api/paper/runs/${run.id}/gates/budget`, { kind: 'budget', by: 1, reason: 'x' })).status).toBe(404)
   })
 
+  it('start a run with the budgets the request names and refuse a malformed budget', async () => {
+    const target = await launch()
+    await api(target, 'POST', '/api/paper/settings', { upstream: FIXTURE_UPSTREAM, runAgent: 'fake' })
+    const { upload: id } = PaperUploadResponse.parse((await upload(target, '%PDF-1.4 the target\n')).json)
+    const source = { kind: 'upload', upload: id }
+
+    for (const budgets of [{ seed_ideas: -1 }, { seed_ideas: 1.5 }, { 'seed ideas': 2 }, { seed_ideas: '2' }]) {
+      expect((await api(target, 'POST', '/api/paper/runs', { target: source, budgets })).status).toBe(400)
+    }
+    const created = await api(target, 'POST', '/api/paper/runs', { target: source, budgets: { limitation_rounds: 1, seed_ideas: 2 } })
+    expect(created.status).toBe(201)
+    const { run } = PaperRunResponse.parse(created.json)
+
+    expect(JSON.parse(await readFile(join(run.dir, 'run.json'), 'utf8'))).toEqual({ venue: null, budgets: { limitation_rounds: 1, seed_ideas: 2 } })
+  })
+
   it('run the pipeline from the pull-only clone skill-review keeps of paper-auto-research when no folder is set', async () => {
     const fixture = async (path: string) => readFile(join(FIXTURE_UPSTREAM, path), 'utf8')
     const remote = await makeUpstream(join(dir, 'remote'), {

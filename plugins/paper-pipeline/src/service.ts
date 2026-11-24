@@ -146,7 +146,7 @@ export class PaperRuns {
     const title = request.title ?? titleOf(request.target)
     try {
       await this.#addDescribedRoles(settings)
-      await this.#options.upstream.init(settings.upstream, dir, target, request.venue)
+      await this.#options.upstream.init(settings.upstream, dir, target, request.venue, request.budgets)
     } catch (error) {
       if (error instanceof UpstreamError) throw new PaperError('conflict', `the pipeline could not start the run: ${error.message}`)
       throw error

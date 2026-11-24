@@ -255,5 +255,6 @@ export const CreatePaperRunRequest = z.strictObject({
   target: PaperTarget,
   title: z.string().trim().min(1).max(120).optional(),
   venue: z.string().regex(/^[a-z0-9]{1,40}$/, 'a venue id such as iclr2025').optional(),
+  budgets: z.record(z.string().regex(/^[a-z_]{1,40}$/, 'a budget name such as seed_ideas'), z.number().int().min(0).max(1000)).optional(),
 })
 export type CreatePaperRunRequest = z.infer<typeof CreatePaperRunRequest>

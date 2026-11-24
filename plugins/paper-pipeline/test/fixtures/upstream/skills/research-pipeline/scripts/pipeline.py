@@ -24,7 +24,8 @@ def main():
         (run / "target").mkdir(parents=True)
         shutil.copy(target, run / "target" / target.name)
         venue = args[args.index("--venue") + 1] if "--venue" in args else None
-        (run / "run.json").write_text(json.dumps({"venue": venue}))
+        budgets = {name: int(value) for name, _, value in (args[i + 1].partition("=") for i, a in enumerate(args) if a == "--budget")}
+        (run / "run.json").write_text(json.dumps({"venue": venue, **({"budgets": budgets} if budgets else {})}))
         return 0
     if cmd == "next":
         scripted = run / "next.json"
