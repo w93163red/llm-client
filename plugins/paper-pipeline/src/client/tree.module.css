@@ -9,7 +9,7 @@
 .toggle:hover { color: var(--label-primary); }
 .toggle:focus-visible { outline: 2px solid var(--business); outline-offset: 1px; }
 .toggle svg { width: 14px; height: 14px; }
-/* deslop-ignore-next-line 19: a 12px step marker, the one circle in this file */
+/* deslop-ignore-next-line 19 */
 .dot { width: 12px; height: 12px; margin-top: 5px; border-radius: 50%; background: var(--bg-base); box-shadow: inset 0 0 0 1.5px var(--border-l4); }
 .nm { min-width: 0; font-size: 14px; line-height: 22px; color: var(--label-primary); overflow-wrap: anywhere; }
 .no { margin-right: 8px; color: var(--label-tertiary); font-variant-numeric: tabular-nums; }
