@@ -398,7 +398,6 @@ export class SessionService {
     await this.#ensureLive(id)
   }
 
-  // Held in memory only: the plugin that sets it derives it again from its own state on every start.
   setWaiting(id: string, reason: string | undefined): void {
     if (reason === undefined) this.#waiting.delete(id)
     else this.#waiting.set(id, reason)
