@@ -106,6 +106,11 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
   const setTerminalOpen = useCallback((open: boolean) => {
     if (selectedId !== null) openTerminals.setOpen(selectedId, open)
   }, [openTerminals, selectedId])
+  const openFromList = useCallback((id: string) => {
+    const waitingAt = sessions.find((session) => session.id === id)?.waitingAt
+    if (waitingAt === undefined) select(id)
+    else window.location.hash = waitingAt
+  }, [select, sessions])
   const forgetTerminal = useCallback((id: string) => { openTerminals.setOpen(id, false) }, [openTerminals])
   const deletion = useDeleteSession({ api, sessions, selectedId, select, startNew, refresh, onDeleted: forgetTerminal })
 
@@ -208,7 +213,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
             drafting={creating}
             now={now}
             footer={<WidgetSlot entries={widgets} />}
-            onSelect={select}
+            onSelect={openFromList}
             showChildren={typeof opensOnChip === 'string'}
             onOpenChildren={openChildren}
             onCollapse={() => { setSidebarOpen(false) }}

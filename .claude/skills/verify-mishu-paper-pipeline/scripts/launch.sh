@@ -3,8 +3,7 @@ set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 need node npm curl jq lsof python3
 refuse_if_active MISHU_VERIFY_PID
-SOURCE_UPSTREAM=${MISHU_PAPER_UPSTREAM:-$HOME/.mishu/skill-sources/paper-auto-research}
-[ -f "$SOURCE_UPSTREAM/skills/research-pipeline/scripts/canned_run.py" ] || { echo "no research-pipeline with canned_run.py at $SOURCE_UPSTREAM; add paper-auto-research as a skill source in Mishu (Settings, Skills), or set MISHU_PAPER_UPSTREAM to a checkout of it" >&2; exit 2; }
+SOURCE_UPSTREAM=$(paper_upstream) || exit 2
 
 TS=$(date +%Y%m%d-%H%M%S)
 EVID=$EVIDENCE_ROOT/$TS

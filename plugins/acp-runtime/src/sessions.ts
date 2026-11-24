@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { userInfo } from 'node:os'
 import { methods, RequestError } from '@agentclientprotocol/sdk'
 import type { ContentBlock, McpServer, PermissionOption, RequestPermissionRequest, RequestPermissionResponse, SessionUpdate } from '@agentclientprotocol/sdk'
-import { defaultKey, messageOf, offers, optionOfCategory, SessionId } from '@mishu/protocol'
+import { defaultKey, messageOf, offers, optionOfCategory, PluginPageHash, SessionId } from '@mishu/protocol'
 import type {
   AgentId,
   ApiErrorCode,
@@ -132,6 +132,7 @@ export class SessionService {
   readonly #statusListeners = new Set<StatusListener>()
   readonly #removedListeners = new Set<(id: string) => void>()
   readonly #waiting = new Map<string, string>()
+  readonly #waitingAt = new Map<string, PluginPageHash>()
   readonly #commsWrites = new Map<string, TrackedCommsWrite>()
 
   constructor(options: SessionServiceOptions) {
@@ -403,6 +404,11 @@ export class SessionService {
     else this.#waiting.set(id, reason)
   }
 
+  setWaitingAt(id: string, page: string | undefined): void {
+    if (page === undefined) this.#waitingAt.delete(id)
+    else this.#waitingAt.set(id, PluginPageHash.parse(page))
+  }
+
   markSeen(id: string): void {
     const { session } = this.#find(id)
     if (session.unseen) this.#update(id, { unseen: false })
@@ -469,7 +475,14 @@ export class SessionService {
     const status = live?.status ?? 'closed'
     const busy = status === 'running' || status === 'needs-permission'
     const waitingFor = this.#waiting.get(session.id)
-    return { ...session, status, ...(busy && live?.runningSince ? { runningSince: live.runningSince } : {}), ...(waitingFor === undefined ? {} : { waitingFor }) }
+    const waitingAt = this.#waitingAt.get(session.id)
+    return {
+      ...session,
+      status,
+      ...(busy && live?.runningSince ? { runningSince: live.runningSince } : {}),
+      ...(waitingFor === undefined ? {} : { waitingFor }),
+      ...(waitingFor === undefined || waitingAt === undefined ? {} : { waitingAt }),
+    }
   }
 
   #iso(): string {

@@ -1,5 +1,6 @@
 import { Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { PAPER_RUNS_PAGE } from '@mishu/protocol'
 import type { PaperRun } from '@mishu/protocol'
 import { useHost } from '@mishu/plugin-client'
 import { fetchRuns, runHref, usePolling } from './api.ts'
@@ -9,7 +10,7 @@ import { NewRun } from './NewRun.tsx'
 import { RunScreen } from './RunScreen.tsx'
 import styles from './page.module.css'
 
-const PREFIX = '#/page/paper-pipeline/runs/'
+const PREFIX = `${PAPER_RUNS_PAGE}/`
 const LIST_MS = 2000
 
 function selectedId(): string | undefined {

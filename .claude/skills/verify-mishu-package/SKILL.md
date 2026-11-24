@@ -108,7 +108,7 @@ Evidence goes to `<main checkout>/.work/verify-evidence/package/<timestamp>-deb-
 
 ### Headless paper pipeline
 
-`headless.sh` also runs the paper pipeline on the installed package (needs a paper-auto-research checkout with `skills/research-pipeline/scripts/canned_run.py`: the `mishu-stages` worktree `~/.worktrees/paper-auto-research-stages` by default, or `MISHU_PAPER_UPSTREAM`; without one the paper scenario prints SKIP). The image installs python3 and git by name with `--no-install-recommends`, as docs/headless.md tells a user who skipped the Recommends. The fake agent plays every role through `canned-role.ts` of `verify-mishu-paper-pipeline`, mounted read-only into the container. The checks:
+`headless.sh` also runs the paper pipeline on the installed package (needs a paper-auto-research checkout with `skills/research-pipeline/scripts/canned_run.py`: the `mishu-stages` worktree `~/.worktrees/paper-auto-research-stages` by default, or `MISHU_PAPER_UPSTREAM`; with neither, `headless.sh` stops before the image build with the message of `scripts/verify/paper-upstream.ts`). The image installs python3 and git by name with `--no-install-recommends`, as docs/headless.md tells a user who skipped the Recommends. The fake agent plays every role through `canned-role.ts` of `verify-mishu-paper-pipeline`, mounted read-only into the container. The checks:
 
 | check | proves |
 |---|---|

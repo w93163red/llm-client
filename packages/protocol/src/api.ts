@@ -21,7 +21,10 @@ export type AgentInfo = z.infer<typeof AgentInfo>
 export const AgentsResponse = z.object({ agents: z.array(AgentInfo) })
 export type AgentsResponse = z.infer<typeof AgentsResponse>
 
-export const SessionView = Session.extend({ status: LiveStatus, runningSince: IsoTime.optional(), waitingFor: z.string().min(1).optional() })
+export const PluginPageHash = z.string().regex(/^#\/page\/[^/]+\/.+$/)
+export type PluginPageHash = z.infer<typeof PluginPageHash>
+
+export const SessionView = Session.extend({ status: LiveStatus, runningSince: IsoTime.optional(), waitingFor: z.string().min(1).optional(), waitingAt: PluginPageHash.optional() })
 export type SessionView = z.infer<typeof SessionView>
 
 export const SessionsResponse = z.object({ sessions: z.array(SessionView) })

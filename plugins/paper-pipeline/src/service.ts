@@ -3,7 +3,7 @@ import { mkdir, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { SessionService } from '@mishu/acp-runtime'
 import type { CommsState } from '@mishu/agent-comms'
-import { SessionId } from '@mishu/protocol'
+import { PAPER_DECISION_PART, paperRunPage, SessionId } from '@mishu/protocol'
 import type { ApiErrorCode, CreatePaperRunRequest, PaperGateAnswer, PaperRun, PaperSettings, PaperSettingsPatch, PaperTarget, PaperTrajectoryResponse, PaperUploadResponse } from '@mishu/protocol'
 import { Driver, keyOf } from './driver.ts'
 import { defaultSettings, RunRegistry, SettingsStore } from './runs.ts'
@@ -93,6 +93,7 @@ export class PaperRuns {
         }),
       ),
     )
+    for (const record of this.#registry.list()) this.#options.sessions.setWaitingAt(record.session, paperRunPage(record.id, PAPER_DECISION_PART))
     await this.driver.start()
   }
 
@@ -160,6 +161,7 @@ export class PaperRuns {
       ...(request.venue === undefined ? {} : { venue: request.venue }),
       createdAt: now.toISOString(),
     })
+    this.#options.sessions.setWaitingAt(session.id, paperRunPage(id, PAPER_DECISION_PART))
     void this.#options.sessions
       .prompt(session.id, RUN_CHAT_INTRO)
       .then((turn) => turn.done)

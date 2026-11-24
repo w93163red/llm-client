@@ -3,6 +3,7 @@ set -uo pipefail
 S=$(cd "$(dirname "$0")" && pwd)
 . "$S/../lib.sh"
 need docker jq node npm curl
+PAPER_UPSTREAM=$(paper_upstream) || exit 2
 
 ARCH=${ARCH:-$(host_arch)}
 case "$ARCH" in
@@ -49,19 +50,13 @@ cp "$DEB" "$SCRATCH/mishu.deb"
 cp "$S/Dockerfile.headless" "$SCRATCH/Dockerfile"
 docker build --platform "$PLATFORM" --progress=plain --build-arg BASE=debian:bookworm --tag "$IMAGE" "$SCRATCH" >"$EVID/image-build.log" 2>&1 || { echo "FAIL image build (see $EVID/image-build.log)"; exit 1; }
 (cd "$REPO" && node scripts/package/bundle.ts packages/acp-fake-agent/src/main.ts "$SCRATCH/fake-agent.mjs")
-PAPER_UPSTREAM=${MISHU_PAPER_UPSTREAM:-$HOME/.worktrees/paper-auto-research-stages}
 PAPER_SCRIPTS=skills/research-pipeline/scripts
 BOX_DATA=/home/tester/data
 BOX_UPSTREAM=$BOX_DATA/skill-sources/paper-auto-research
 BOX_PAPER=/home/tester/paper
 mkdir -p "$SCRATCH/hook"
-if git -C "$PAPER_UPSTREAM" cat-file -e "HEAD:$PAPER_SCRIPTS/canned_run.py" 2>/dev/null; then
-  git clone -q --bare "$PAPER_UPSTREAM" "$SCRATCH/paper-auto-research.git"
-  cp "$REPO"/.claude/skills/verify-mishu-paper-pipeline/scripts/canned-role.{ts,py} "$SCRATCH/hook/"
-else
-  echo "SKIP the paper scenario: no research-pipeline with canned_run.py at $PAPER_UPSTREAM; set MISHU_PAPER_UPSTREAM to a paper-auto-research checkout" | tee -a "$SUMMARY"
-  PAPER_UPSTREAM=
-fi
+git clone -q --bare "$PAPER_UPSTREAM" "$SCRATCH/paper-auto-research.git"
+cp "$REPO"/.claude/skills/verify-mishu-paper-pipeline/scripts/canned-role.{ts,py} "$SCRATCH/hook/"
 
 inside() { docker run --rm --platform "$PLATFORM" --name "mishu-headless-inspect-$ARCH" "$@"; }
 inside "$IMAGE" dpkg -L mishu >"$EVID/dpkg-L.txt"
@@ -180,7 +175,7 @@ paper_scenario() {
 
 HEADLESS_PASSWORD=$PASSWORD drive browser "a headless Chrome on the host signed in through the published port, in light and dark" "$S/headless-browser.ts"
 
-if [ -n "$PAPER_UPSTREAM" ]; then paper_scenario; fi
+paper_scenario
 
 docker logs "$SERVER" >"$EVID/server.log" 2>&1
 check "the container is still running and the server logged no stack trace" bash -c "docker ps -q --filter name=$SERVER | grep -q . && ! grep -q 'at .*node:internal' '$EVID/server.log'"

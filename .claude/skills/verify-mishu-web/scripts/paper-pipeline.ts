@@ -1,19 +1,13 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { paperUpstream } from '../../../../scripts/verify/paper-upstream.ts'
 import type { VerifyServer } from '../../../../scripts/verify/server.ts'
 import type { Page } from './cdp.ts'
 import { withOwnServer } from './plugins.ts'
 import type { RunInfo } from './scenario.ts'
 
-const CANNED = join('skills', 'research-pipeline', 'scripts', 'canned_run.py')
 const PIPELINE = join('skills', 'research-pipeline', 'scripts', 'pipeline.py')
-
-export const upstreamSource = (): string => process.env['MISHU_PAPER_UPSTREAM'] ?? join(homedir(), 'code', 'paper-auto-research')
-
-export const paperSkip = (): string | undefined =>
-  existsSync(join(upstreamSource(), CANNED)) ? undefined : `no research-pipeline with canned_run.py at ${upstreamSource()}; set MISHU_PAPER_UPSTREAM to a paper-auto-research checkout`
 
 export const ENTRY = '[data-testid="rail-paper-pipeline-runs"]'
 export const RUN = '[data-testid="paper-run"]'
@@ -56,8 +50,9 @@ export async function withPaperServer(run: RunInfo, name: string, body: (world: 
   rmSync(root, { recursive: true, force: true })
   mkdirSync(root, { recursive: true })
   const upstream = join(root, 'upstream')
-  const cloned = spawnSync('git', ['clone', '-q', upstreamSource(), upstream], { encoding: 'utf8' })
-  if (cloned.status !== 0) throw new Error(`could not clone ${upstreamSource()}: ${cloned.stderr}`)
+  const source = paperUpstream()
+  const cloned = spawnSync('git', ['clone', '-q', source, upstream], { encoding: 'utf8' })
+  if (cloned.status !== 0) throw new Error(`could not clone ${source}: ${cloned.stderr}`)
   const scenarioFile = join(root, 'scenario.json')
   writeFileSync(scenarioFile, '{}')
   const scripts = join(upstream, 'skills', 'research-pipeline', 'scripts')

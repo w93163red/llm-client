@@ -8,6 +8,8 @@ evidence_root() {
   echo "${MISHU_VERIFY_EVIDENCE_ROOT:-$main/.work/verify-evidence/$2}"
 }
 
+paper_upstream() { node "$VERIFY_LIB_DIR/paper-upstream.ts"; }
+
 isolation_cli() { node "$VERIFY_LIB_DIR/isolation.ts" "$@"; }
 
 isolated_env_pairs() {

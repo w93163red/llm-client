@@ -2,10 +2,8 @@ import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { gate, inBothThemes, sessionIdOf } from '../scenario.ts'
 import type { Scenario } from '../scenario.ts'
-import { ENTRY, RUN, row, rowState, STATUS, paperSkip, startFromUpload, withPaperServer } from '../paper-pipeline.ts'
+import { ENTRY, RUN, row, rowState, STATUS, startFromUpload, withPaperServer } from '../paper-pipeline.ts'
 import { apiStatus, shown } from '../plugins.ts'
-
-export const skip = paperSkip
 
 const CRITIC = 'p0/ablation/r0/ablation-critic'
 const FIRST = 'p0/limitations/r0/limitation-extractor'
@@ -110,6 +108,16 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
       check(`${theme}: the folder list row reads the gate kind in the warning colour and keeps room for the title`, waiting.folder.length === 1 && waiting.folder[0]?.text === 'new data' && waiting.folder[0].color === waiting.active[0]?.color && waiting.folder[0].titleWidth >= 60, waiting.folder)
       check(`${theme}: the Paper runs rail entry counts the open gate`, waiting.badge === '1', waiting.badge)
     }
+    const decisionPage = `#/page/paper-pipeline/runs/${gated}/decision`
+    const decisionInView = `(() => { const r = document.querySelector('[data-testid="paper-decision"]')?.getBoundingClientRect(); return r !== undefined && r.top >= 0 && r.bottom <= innerHeight })()`
+    const runSession = await page.eval<string>(`[...document.querySelectorAll('[data-testid="active-row"]')].find((r) => r.textContent.includes(${JSON.stringify(GATED)})).dataset.sessionId`)
+    for (const [where, click] of [['the Active row', `[data-testid="active-row"][data-session-id="${runSession}"]`], ['the folder row', `[data-testid="session-row"][data-session-id="${runSession}"] button`]] as const) {
+      await page.eval('location.hash = "#/new"')
+      await gate(step, `${where}: away from the run, the page shows the new session screen`, `document.querySelector(${JSON.stringify(RUN)}) === null && location.hash === "#/new"`)
+      await page.click(click)
+      await gate(step, `${where} of a run waiting on a gate opens the run page at its decision, not the run chat`, `location.hash === ${JSON.stringify(decisionPage)} && ${decisionInView}`, 10000)
+      if (where === 'the Active row') await inBothThemes({ page, shot }, 'open-from-sidebar')
+    }
     await page.eval('document.documentElement.dataset.theme = "light"')
     await page.click(`${STATUS} button`)
     await inBothThemes({ page, shot }, 'decision')
@@ -153,5 +161,9 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
     await page.eval(`[...document.querySelectorAll('[data-testid="paper-settings"] button')].find((b) => b.textContent === 'Save').click()`)
     await gate(step, 'a path that is not absolute is refused with the server message', `document.querySelector('[data-testid="paper-settings"] [role="alert"]') !== null`)
     check('no view of the plugin failed', (await page.count('[data-testid="plugin-view-error"]')) === 0)
+    await page.click('[data-testid="settings"] button[aria-label="Close"]')
+    await gate(step, 'closing the Settings dialog leaves no dialog open and the address on the Paper pipeline page', `document.querySelector('[data-testid="settings"]') === null && location.hash.startsWith('#/page/paper-pipeline/')`)
+    await page.goto('about:blank')
+    check('the page is left blank, so the next scenario starts from no dialog, route or stopped server', (await page.eval<string>('location.href')) === 'about:blank')
   })
 }

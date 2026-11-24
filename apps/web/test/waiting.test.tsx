@@ -1,10 +1,13 @@
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SessionView } from '@mishu/protocol'
+import { createMockApi } from '../src/api/mock.ts'
 import { ActiveList } from '../src/components/ActiveList.tsx'
 import { SessionRow } from '../src/components/SessionRow.tsx'
 import { activeSessions } from '../src/sessions/active.ts'
 import { dotKind } from '../src/sessions/dots.ts'
-import { NOW, summary } from './fixtures.ts'
+import { App } from '../src/components/App.tsx'
+import { memoryStorage, NOW, summary } from './fixtures.ts'
 
 describe('a session a plugin marks as waiting for the user', () => {
   it('is in the needs-you group of the Active list whether it is idle, closed or running, ahead of running work', () => {
@@ -36,5 +39,40 @@ describe('a session a plugin marks as waiting for the user', () => {
   it('keeps the age on a session that is not waiting', () => {
     render(<SessionRow session={summary('plain', 'Plain', 'idle')} selected={false} subagents={[]} now={NOW} onSelect={() => undefined} onOpenChildren={() => undefined} onDelete={() => undefined} />)
     expect(screen.queryByTestId('session-waiting')).toBeNull()
+  })
+})
+
+describe('opening a waiting session from the sidebar', () => {
+  beforeEach(() => {
+    vi.stubGlobal('localStorage', memoryStorage())
+    window.location.hash = ''
+  })
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  const world = () => {
+    const base = createMockApi()
+    const mark = (session: SessionView): SessionView => (session.id === 's-jitter' ? { ...session, status: 'idle', waitingFor: 'new data', waitingAt: '#/page/paper-pipeline/runs/r1/decision' } : session)
+    return { ...base, listSessions: async () => (await base.listSessions()).map(mark) }
+  }
+
+  it('goes to the page the plugin named from the Active row', async () => {
+    render(<App api={world()} />)
+    const row = (await screen.findAllByTestId('active-row')).find((r) => r.getAttribute('data-session-id') === 's-jitter')
+    fireEvent.click(row ?? document.body)
+    expect(window.location.hash).toBe('#/page/paper-pipeline/runs/r1/decision')
+  })
+
+  it('goes to the same page from the folder row', async () => {
+    render(<App api={world()} />)
+    const row = (await screen.findAllByTestId('session-row')).find((r) => r.getAttribute('data-session-id') === 's-jitter')
+    fireEvent.click(row?.querySelector('button') ?? row ?? document.body)
+    expect(window.location.hash).toBe('#/page/paper-pipeline/runs/r1/decision')
+  })
+
+  it('opens the chat for a session no plugin named a page for', async () => {
+    render(<App api={world()} />)
+    const row = (await screen.findAllByTestId('session-row')).find((r) => r.getAttribute('data-session-id') === 's-vitest')
+    fireEvent.click(row?.querySelector('button') ?? document.body)
+    expect(window.location.hash).toBe('#/sessions/s-vitest')
   })
 })
