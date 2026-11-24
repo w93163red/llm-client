@@ -167,6 +167,7 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     const list = pluginManager.list()
     return {
       ...list,
+      slotsRevision: pluginManager.host.slots.revision,
       server: {
         id: epoch,
         restart: options.shell === true ? 'shell' : 'manual',

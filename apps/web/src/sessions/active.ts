@@ -6,7 +6,7 @@ export type ActiveGroup = 'needs-you' | 'running' | 'unseen'
 
 export function activeGroup(session: SessionView): ActiveGroup | null {
   if (session.archivedAt !== null) return null
-  if (session.status === 'needs-permission') return 'needs-you'
+  if (session.status === 'needs-permission' || session.waitingFor !== undefined) return 'needs-you'
   if (session.status === 'running') return 'running'
   if ((session.status === 'idle' || session.status === 'failed') && session.unseen) return 'unseen'
   return null

@@ -18,7 +18,7 @@ const TITLES: Record<ActiveGroup, string> = {
 }
 
 function statusText(session: SessionView, group: ActiveGroup, now: number): { text: string; tone: 'warn' | 'err' | null } {
-  if (group === 'needs-you') return { text: 'needs you', tone: 'warn' }
+  if (group === 'needs-you') return { text: session.waitingFor === undefined ? 'needs you' : `waiting, ${session.waitingFor}`, tone: 'warn' }
   if (group === 'running') {
     return { text: session.runningSince === undefined ? '' : formatCompact(secondsBetween(session.runningSince, now)), tone: null }
   }
@@ -48,7 +48,7 @@ function Row({ session, group, subtitle, nested, selected, now, onSelect }: RowP
   return (
     <button
       type="button"
-      title={TITLES[group]}
+      title={session.waitingFor === undefined ? TITLES[group] : `Waiting for you: ${session.waitingFor}`}
       className={cx(styles['row'], nested && styles['nested'], group === 'needs-you' && styles['needs'], group === 'unseen' && styles['unseen'], selected && styles['selected'])}
       data-testid="active-row"
       data-session-id={session.id}

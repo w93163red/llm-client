@@ -38,6 +38,7 @@
 .row:hover { background: var(--hover); }
 .row.selected { background: var(--active); }
 .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.waiting { flex: none; font-size: 11px; line-height: 16px; color: var(--warn-label); }
 .time { flex: none; font-size: 11px; line-height: 16px; color: var(--label-tertiary); font-variant-numeric: tabular-nums; }
 .kids {
   flex: none; display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 5px; border-radius: 6px;
@@ -62,3 +63,4 @@
 .delete { display: none; }
 .row:hover .delete, .row:focus-within .delete, .row.selected .delete { display: inline-flex; }
 .row:hover .time, .row:focus-within .time, .row.selected .time { display: none; }
+.row.isWaiting .delete { display: none; }

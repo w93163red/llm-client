@@ -85,6 +85,17 @@ export interface DriverDeps {
 
 const problem = (id: string, message: string): PaperGate => ({ kind: 'problem', id, message })
 
+const GATE_REASON: Record<PaperGate['kind'], string> = {
+  'new-data': 'new data',
+  'input-changed': 'input changed',
+  budget: 'budget spent',
+  stalled: 'stalled',
+  problem: 'problem',
+}
+
+export const waitingReason = (gates: readonly PaperGate[]): string | undefined =>
+  gates.length === 0 ? undefined : [...new Set(gates.map((gate) => GATE_REASON[gate.kind]))].join(', ')
+
 export class Driver {
   readonly #deps: DriverDeps
   readonly #tickers = new Map<string, Ticker>()
@@ -136,16 +147,23 @@ export class Driver {
     try {
       while (this.#takeAgain(ticker)) {
         ticker.state = await this.#tick(run, ticker.state)
-        if (!this.#disposed) this.#deps.onChange()
+        this.#publish(run, ticker)
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       this.#deps.onProblem?.(`paper run ${run}: ${message}`)
       ticker.state = { next: ticker.state.next, gates: [problem('tick', message)], finished: false }
-      if (!this.#disposed) this.#deps.onChange()
+      this.#publish(run, ticker)
     } finally {
       ticker.ticking = undefined
     }
+  }
+
+  #publish(run: string, ticker: Ticker): void {
+    if (this.#disposed) return
+    const record = this.#deps.registry.get(run)
+    if (record !== undefined) this.#deps.sessions.setWaiting(record.session, waitingReason(ticker.state.gates))
+    this.#deps.onChange()
   }
 
   #takeAgain(ticker: Ticker): boolean {
@@ -162,6 +180,7 @@ export class Driver {
     this.#disposed = true
     this.#stopRemoved()
     for (const id of [...this.#watched.keys()]) this.#unwatch(id)
+    for (const record of this.#deps.registry.list()) this.#deps.sessions.setWaiting(record.session, undefined)
     await this.settled()
   }
 

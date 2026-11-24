@@ -234,6 +234,30 @@ describe('change notifications', () => {
     expect(seen.at(-1)).toBe('local:active')
   })
 
+  it('tells a subscriber when a plugin changes what it contributes to a slot, and counts each change', async () => {
+    let swap: (value: number) => Promise<void> = () => Promise.resolve()
+    const manager = await open({
+      badge: {
+        version: '1.0.0',
+        apply(ctx) {
+          let remove = ctx.contribute('rail.entry', { id: 'runs', payload: { label: 'Runs', icon: 'file-text' } })
+          swap = async (value) => {
+            await remove()
+            remove = ctx.contribute('rail.entry', { id: 'runs', payload: { label: 'Runs', icon: 'file-text', badge: { kind: 'count', value } } })
+          }
+        },
+      },
+    })
+    const before = manager.host.slots.revision
+    let calls = 0
+    manager.subscribe(() => { calls += 1 })
+
+    await swap(2)
+
+    expect(manager.host.slots.list('rail.entry').map((e) => e.payload.badge)).toEqual([{ kind: 'count', value: 2 }])
+    expect([calls, manager.host.slots.revision - before]).toEqual([2, 2])
+  })
+
   it('stops telling a subscriber that unsubscribed', async () => {
     const manager = await open()
     let calls = 0

@@ -11,10 +11,30 @@ export interface SlotContribution<S extends SlotName = SlotName> {
 
 export interface SlotView {
   list<S extends SlotName>(slot: S): readonly SlotContribution<S>[]
+  readonly revision: number
+  subscribe(listener: () => void): () => void
 }
 
 export class SlotRegistry implements SlotView {
   #entries: SlotContribution[] = []
+  #revision = 0
+  readonly #listeners = new Set<() => void>()
+
+  get revision(): number {
+    return this.#revision
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.#listeners.add(listener)
+    return () => {
+      this.#listeners.delete(listener)
+    }
+  }
+
+  #changed(): void {
+    this.#revision += 1
+    for (const listener of this.#listeners) listener()
+  }
 
   add<S extends SlotName>(contribution: SlotContribution<S>): () => void {
     const { slot, plugin, id, payload } = contribution
@@ -27,8 +47,11 @@ export class SlotRegistry implements SlotView {
       throw new Error(`${plugin}: ${slot} already has an entry "${id}"`)
     }
     this.#entries.push(contribution)
+    this.#changed()
     return () => {
+      if (!this.#entries.includes(contribution)) return
       this.#entries = this.#entries.filter((e) => e !== contribution)
+      this.#changed()
     }
   }
 

@@ -3,6 +3,7 @@ import type { SessionView } from '@mishu/protocol'
 export type DotKind = 'ongoing' | 'warn' | 'error' | 'done' | 'idle'
 
 export function dotKind(session: SessionView): DotKind {
+  if (session.waitingFor !== undefined) return 'warn'
   switch (session.status) {
     case 'running':
       return 'ongoing'

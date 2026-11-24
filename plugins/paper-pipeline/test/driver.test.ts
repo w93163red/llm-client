@@ -89,6 +89,70 @@ describe('paper run driver', () => {
     expect(await readFile(join(rnd, 'author_responses', 'n1.md'), 'utf8')).toBe('We ran it on the full set; see table 3.\n')
   })
 
+  it('marks the run session as waiting for the user, with the gate kind, until the gate is answered', async () => {
+    const runtime = await up(await world(() => ({ tasks: [{ id: 'n1', kind: 'new_data' }] })))
+    const run = await startRun(runtime)
+    const waitingOf = () => runtime.sessions.get(run.session)?.waitingFor
+    expect(waitingOf()).toBeUndefined()
+
+    await untilGate(runtime, run, 'new-data')
+    expect(waitingOf()).toBe('new data')
+
+    await paperOf(runtime).answer(run.id, 'new-data-0-0', { kind: 'new-data', responses: { n1: 'see table 3' } })
+    expect(waitingOf()).toBeUndefined()
+    await untilStatus(runtime, run, 'finished')
+    expect(waitingOf()).toBeUndefined()
+  })
+
+  it('counts the open gates on the rail entry, and drops the count when the gate is answered', async () => {
+    const runtime = await up(await world(() => ({ tasks: [{ id: 'n1', kind: 'new_data' }] })))
+    const badge = () => runtime.host.slots.list('rail.entry').find((e) => e.plugin === 'paper-pipeline')?.payload['badge']
+    const run = await startRun(runtime)
+
+    await untilGate(runtime, run, 'new-data')
+    await waitFor(badge, (value) => value !== undefined, 'the badge')
+    expect(badge()).toEqual({ kind: 'count', value: 1 })
+
+    await paperOf(runtime).answer(run.id, 'new-data-0-0', { kind: 'new-data', responses: { n1: 'see table 3' } })
+    await waitFor(badge, (value) => value === undefined, 'the badge to go')
+  })
+
+  it('names every kind of gate the run waits on', async () => {
+    const runtime = await up(await world(() => ({ skip: { 'p0/review/r1/reviewer': 3 } })))
+    const run = await startRun(runtime)
+
+    await untilGate(runtime, run, 'stalled')
+
+    expect(runtime.sessions.get(run.session)?.waitingFor).toBe('stalled')
+  })
+
+  it('clears the mark when the run is stopped while it waits', async () => {
+    const runtime = await up(await world(() => ({ tasks: [{ id: 'n1', kind: 'new_data' }] })))
+    const run = await startRun(runtime)
+    await untilGate(runtime, run, 'new-data')
+
+    await paperOf(runtime).stop(run.id)
+
+    expect(runtime.sessions.get(run.session)?.waitingFor).toBeUndefined()
+  })
+
+  it('derives the mark again after a server restart, while the run session is closed, and drops it when the plugin is disabled', async () => {
+    const w = await world(() => ({ tasks: [{ id: 'n1', kind: 'new_data' }] }))
+    const first = await up(w)
+    const run = await startRun(first)
+    await untilGate(first, run, 'new-data')
+    await down(first)
+
+    const second = await up(w)
+    await waitFor(() => second.sessions.get(run.session)?.waitingFor, (reason) => reason === 'new data', 'the mark after the restart')
+    expect(second.sessions.get(run.session)?.status).toBe('closed')
+
+    await second.host.disable('paper-pipeline')
+    expect(second.sessions.get(run.session)?.waitingFor).toBeUndefined()
+    await second.host.enable('paper-pipeline')
+    await waitFor(() => second.sessions.get(run.session)?.waitingFor, (reason) => reason === 'new data', 'the mark after enable')
+  })
+
   it('opens the stalled gate when two sessions for one step ended without its artifact, and a retry allows one more', async () => {
     const runtime = await up(await world(() => ({ skip: { 'p0/review/r1/reviewer': 3 } })))
     const run = await startRun(runtime)

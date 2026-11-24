@@ -48,7 +48,7 @@ export const ServerInfo = z.object({
 })
 export type ServerInfo = z.infer<typeof ServerInfo>
 
-export const PluginsFrame = PluginsResponse.extend({ server: ServerInfo })
+export const PluginsFrame = PluginsResponse.extend({ server: ServerInfo, slotsRevision: z.number().int().nonnegative().optional() })
 export type PluginsFrame = z.infer<typeof PluginsFrame>
 
 export const PluginToggleRequest = z.object({ cascade: z.boolean().optional(), confirmHung: z.boolean().optional() })

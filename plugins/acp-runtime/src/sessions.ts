@@ -131,6 +131,7 @@ export class SessionService {
   readonly #turns = new Set<Promise<TurnResult>>()
   readonly #statusListeners = new Set<StatusListener>()
   readonly #removedListeners = new Set<(id: string) => void>()
+  readonly #waiting = new Map<string, string>()
   readonly #commsWrites = new Map<string, TrackedCommsWrite>()
 
   constructor(options: SessionServiceOptions) {
@@ -397,6 +398,12 @@ export class SessionService {
     await this.#ensureLive(id)
   }
 
+  // Held in memory only: the plugin that sets it derives it again from its own state on every start.
+  setWaiting(id: string, reason: string | undefined): void {
+    if (reason === undefined) this.#waiting.delete(id)
+    else this.#waiting.set(id, reason)
+  }
+
   markSeen(id: string): void {
     const { session } = this.#find(id)
     if (session.unseen) this.#update(id, { unseen: false })
@@ -462,7 +469,8 @@ export class SessionService {
     const live = this.#live.get(session.id)
     const status = live?.status ?? 'closed'
     const busy = status === 'running' || status === 'needs-permission'
-    return { ...session, status, ...(busy && live?.runningSince ? { runningSince: live.runningSince } : {}) }
+    const waitingFor = this.#waiting.get(session.id)
+    return { ...session, status, ...(busy && live?.runningSince ? { runningSince: live.runningSince } : {}), ...(waitingFor === undefined ? {} : { waitingFor }) }
   }
 
   #iso(): string {
