@@ -2,8 +2,8 @@ import fc from 'fast-check'
 import { defineService, PluginHost, PluginOpError } from '@mishu/plugin-host'
 import type { BuiltinPlugin, BuiltinRegistry, PluginContext, PluginOpErrorCode, ServiceKey } from '@mishu/plugin-host'
 import { counted } from '../helpers.ts'
-import { APPLY_TIMEOUT_MS, isOwned, pluginName, SERVICES } from './scenario.ts'
-import type { Owned, Service } from './scenario.ts'
+import { APPLY_TIMEOUT_MS, isOwned, ownersIn, pluginName, SERVICES, watchSlots } from './scenario.ts'
+import type { Owned, Service, SlotOwner, SlotWatch } from './scenario.ts'
 
 export type Behavior = 'return' | 'throw' | 'hang'
 
@@ -112,6 +112,8 @@ export interface Step {
   readonly before: Snapshot
   readonly middle: Snapshot
   readonly after: Snapshot
+  readonly listed: readonly SlotOwner[]
+  readonly seen: readonly SlotOwner[]
 }
 
 export interface LateCall {
@@ -129,6 +131,7 @@ export interface OpsRun {
   readonly calls: readonly LateCall[]
   readonly bootReturned: boolean
   readonly disposeReturned: boolean
+  readonly slots: SlotWatch
 }
 
 const OP_DEADLINE_MS = 500
@@ -173,6 +176,7 @@ export async function runOps(input: OpsScenario): Promise<OpsRun> {
         const behavior = given.attempts[Math.min(attempt, given.attempts.length) - 1] ?? 'return'
         for (const service of given.provides) ctx.provide(KEYS[service], { owner: name })
         for (const service of given.inject) ctx.use(KEYS[service])
+        ctx.contribute('sidebar.tab', { id: 'entry', payload: { label: name } })
         if (behavior === 'throw') throw new Error(`${name} throws on purpose`)
         if (behavior === 'hang') {
           hangs.set(name, (hangs.get(name) ?? 0) + 1)
@@ -214,6 +218,7 @@ export async function runOps(input: OpsScenario): Promise<OpsRun> {
   host.subscribe(() => {
     events.push(snapshot())
   })
+  const slots = watchSlots(host.slots, (name) => host.status(name)?.state ?? 'removed')
   const bootReturned = await Promise.race([host.boot().then(() => true), pause(OP_DEADLINE_MS).then(() => false)])
 
   const invoke = (kind: Exclude<OpKind, 'cycle'>, name: string, cascade: boolean, confirmHung: boolean): Promise<unknown> => {
@@ -260,11 +265,13 @@ export async function runOps(input: OpsScenario): Promise<OpsRun> {
       before,
       middle,
       after: snapshot(),
+      listed: ownersIn(host.slots),
+      seen: slots.lastSeen(),
     })
   }
 
   for (const release of releases) release()
   await pause(5)
   const disposeReturned = await Promise.race([host.dispose().then(() => true), pause(OP_DEADLINE_MS).then(() => false)])
-  return { scenario: input, steps, events, calls, bootReturned, disposeReturned }
+  return { scenario: input, steps, events, calls, bootReturned, disposeReturned, slots }
 }

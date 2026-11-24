@@ -275,6 +275,40 @@ describe('PluginHost slots', () => {
     expect(host.status('broken')).toMatchObject({ state: 'failed', error: { code: 'apply-failed' } })
     expect(host.slots.list('rail.entry')).toEqual([])
   })
+
+  it('keeps a contribution and its rollback whole when a slot subscriber throws', async () => {
+    const host = hostWith({
+      review: {
+        apply(ctx) {
+          ctx.contribute('panel.tab', { id: 'review', payload: { label: 'Review' } })
+        },
+      },
+      broken: {
+        apply(ctx) {
+          ctx.contribute('panel.tab', { id: 'broken', payload: { label: 'Broken' } })
+          throw new Error('broken throws on purpose')
+        },
+      },
+    })
+    const seen: string[][] = []
+    host.slots.subscribe(() => {
+      seen.push(panelTabs(host))
+    })
+    host.slots.subscribe(() => {
+      throw new Error('a subscriber throws')
+    })
+
+    await host.boot()
+
+    expect([host.status('review')?.state, host.status('broken')]).toEqual([
+      'active',
+      { name: 'broken', state: 'failed', error: { code: 'apply-failed', message: 'broken throws on purpose' } },
+    ])
+    expect(panelTabs(host)).toEqual(['review/review:Review'])
+    expect(seen).toEqual([['review/review:Review'], ['broken/broken:Broken', 'review/review:Review'], ['review/review:Review']])
+    await host.dispose()
+    expect([panelTabs(host), seen.at(-1)]).toEqual([[], []])
+  })
 })
 
 describe('PluginHost trial rollback', () => {

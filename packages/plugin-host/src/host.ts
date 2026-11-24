@@ -181,7 +181,7 @@ function hungCount(entry: Entry): number {
 export class PluginHost {
   readonly hostApi: HostApiVersion = HOST_API
   readonly #root = new Context()
-  readonly #slots = new SlotRegistry()
+  readonly #slots = new SlotRegistry((error) => { this.#root.logger.error(error) })
   readonly #entries: Entry[]
   readonly #started: Entry[] = []
   readonly #listeners = new Set<(status: PluginStatus) => void>()

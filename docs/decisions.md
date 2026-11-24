@@ -2976,3 +2976,21 @@ Prior art read for item 1, 2026-11-23: VS Code, https://github.com/microsoft/vsc
 | PFV4 | `verify-mishu-paper-pipeline` launch, doctor, `drive.sh happy new-data`, cleanup (it changed its upstream default) | 21 PASS, 0 FAIL; evidence `.work/verify-evidence/paper-pipeline/20261123-174229`, 30 files kept |
 | PFV5 | `verify:formal:paper-pipeline` and `verify:formal:comms`, whose coverage records list `service.ts` and `sessions.ts`; both records are updated | 18 of 18 and 30 of 30 verdicts as expected. `verify:formal:server`, `web` and `skill-review` name `sessions.ts` only by the functions they model (`prompt`, `#onPermission`, `#finishTurn`, `#load`, `SessionService.prompt`), none of which changed; `verify:formal:shell` names `common.sh` nowhere in its record |
 | PFV6 | Comment Sicko on `main...HEAD` | 0 comments and 0 lines deleted, no finding; no suppression added |
+
+## Formal-plugin-host-sync workstream
+
+Topic `formal-plugin-host-sync`, cut from main at 4a53474. Task F1: bring `verify-mishu-formal-plugin-host` back in line with run-waiting-state (RW3), which made `SlotRegistry.add` and its disposer notify subscribers and move a `revision`, and made `PluginManager` follow them. The model is fast-check over the real `PluginHost`; there is no TLA+ model for this subsystem.
+
+| # | Decision | Why | Alternative |
+|---|---|---|---|
+| FPS1 | Model the new actor: `watchSlots` subscribes to `host.slots` and records the revision, the listed entries and each owner's state at every notice. `rollback:` also checks every notice, a new boot property `notify:` checks one change and one revision step per notice, the last notice against the registry at each phase, and no notice after `dispose()` even when every hung apply wakes. The operations family contributes one entry per start attempt, and `slots:` checks one entry per active plugin after every operation, the last notice against it, and no notice showing a stopped plugin. | RW3's promise is that the badge an open browser shows tracks the registry. A notice during a failed apply's rollback and a notice after teardown are where the new path meets the old properties. | Check `revision` only in unit tests (misses the rollback interleavings the generator reaches). |
+| FPS2 | A quarter of the boot sets add a second subscriber that throws on every notice. | A subscriber is code the host does not own; `PluginHost.#announce` already treats a status listener's throw as the listener's fault. | Assume subscribers never throw (today's server subscribers defer to `setImmediate`, so none does). |
+| FPS3 | Finding, fixed: `SlotRegistry.add` pushed the entry, then a throwing subscriber made it throw, so cordis `effect` never received the disposer. The contributing plugin failed `apply-failed` though its apply was fine, and its entry stayed listed after the rollback and after `dispose()` (counterexample `SUBSCRIBER_THROWS_ON_CONTRIBUTE`: p0 contributes and returns, p1 contributes and throws; p0 ends failed, p1's entry c2 stays). Fix: `SlotRegistry` takes a `report` callback and calls each listener in try/catch; `PluginHost` passes its cordis logger. | One subscriber's bug must not fail a plugin or leak its panel. | Notify after the effect is registered (the disposer would still notify a throwing listener during rollback). |
+| FPS4 | Prior art: VS Code `src/vs/base/common/event.ts` at 2219f59, `Emitter._deliver`: each listener runs in try/catch and its error goes to `onListenerError`, given when the emitter is built. Borrowed as the `report` constructor argument. | The user's rule: borrow before inventing. | Node's `EventEmitter`, which rethrows into the emitter. |
+
+| # | Check | Result |
+|---|---|---|
+| FPSV1 | `verify:formal:plugin-host` at head before the fix | `rollback:`, `isolation:`, `notify:` and `teardown:` red on the throwing subscriber |
+| FPSV2 | The same after the fix | 21 of 21 pass |
+| FPSV3 | `host.test.ts` "keeps a contribution and its rollback whole when a slot subscriber throws" | red without the fix, green with it |
+| FPSV4 | `breaks.ts`, five new breaks (removal not notified, notice before the push, revision not moved, a subscriber's throw escaping, a stopped plugin keeping its entry) | 40 of 40 caught; `.work/verify-evidence/formal-plugin-host/20261123-sync/breaks.txt` |

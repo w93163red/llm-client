@@ -19,6 +19,11 @@ export class SlotRegistry implements SlotView {
   #entries: SlotContribution[] = []
   #revision = 0
   readonly #listeners = new Set<() => void>()
+  readonly #report: (error: unknown) => void
+
+  constructor(report: (error: unknown) => void) {
+    this.#report = report
+  }
 
   get revision(): number {
     return this.#revision
@@ -33,7 +38,13 @@ export class SlotRegistry implements SlotView {
 
   #changed(): void {
     this.#revision += 1
-    for (const listener of this.#listeners) listener()
+    for (const listener of this.#listeners) {
+      try {
+        listener()
+      } catch (error) {
+        this.#report(error)
+      }
+    }
   }
 
   add<S extends SlotName>(contribution: SlotContribution<S>): () => void {
