@@ -34,6 +34,13 @@ export type PaperSettingsResponse = z.infer<typeof PaperSettingsResponse>
 export const PaperRunId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, 'lowercase letters, digits and dashes')
 export type PaperRunId = z.infer<typeof PaperRunId>
 
+export const PAPER_RUNS_PAGE = '#/page/paper-pipeline/runs'
+export const PAPER_DECISION_PART = 'decision'
+
+export function paperRunPage(id: string, part?: typeof PAPER_DECISION_PART): string {
+  return `${PAPER_RUNS_PAGE}/${encodeURIComponent(id)}${part === undefined ? '' : `/${part}`}`
+}
+
 const TaskId = z.string().regex(/^[\w-]+$/, 'letters, digits, underscores or hyphens')
 
 export const PaperGate = z.discriminatedUnion('kind', [

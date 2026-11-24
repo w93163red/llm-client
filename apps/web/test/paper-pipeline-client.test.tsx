@@ -74,6 +74,35 @@ describe('the paper run page', () => {
   })
 })
 
+describe('arriving from a waiting row of the sidebar', () => {
+  const waiting = runOf('running', { status: 'waiting', gates: [{ id: 'g9', kind: 'new-data', pass: 0, round: 0, taskIds: ['t1'], plan: '/runs/pass-0/tasks.json' }] })
+  const routes = { 'GET /api/paper/runs': { runs: [waiting] }, 'GET /api/paper/runs/demo/trajectory': { run: waiting, trajectory: trajectoryOf('running') } }
+  const RunsPage = client.views['runs'] as () => ReactNode
+  const scrolled = vi.fn<(options?: ScrollIntoViewOptions) => void>()
+
+  beforeEach(() => { Element.prototype.scrollIntoView = scrolled })
+  afterEach(() => { scrolled.mockReset() })
+
+  it('scrolls the open decision into view when the address ends in /decision', async () => {
+    window.location.hash = '#/page/paper-pipeline/runs/demo/decision'
+    const { wrap } = world(routes)
+    render(wrap(<RunsPage />))
+
+    const decision = await screen.findByTestId('paper-decision')
+    await waitFor(() => { expect(scrolled).toHaveBeenCalledOnce() })
+    expect(scrolled.mock.contexts[0]).toBe(decision)
+  })
+
+  it('leaves the scroll alone when the run is opened from its list', async () => {
+    window.location.hash = '#/page/paper-pipeline/runs/demo'
+    const { wrap } = world(routes)
+    render(wrap(<RunsPage />))
+
+    await screen.findByTestId('paper-decision')
+    expect(scrolled).not.toHaveBeenCalled()
+  })
+})
+
 describe('a decision on the waiting node', () => {
   const gate = (value: PaperGate) => value
 

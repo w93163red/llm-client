@@ -13,7 +13,7 @@ export function eventStream(start = 0) {
 
 export const NOW = Date.parse('2026-11-10T12:00:00.000Z')
 
-export function summary(id: string, title: string, status: LiveStatus, over: { agent?: string; parent?: string; unseen?: boolean; runningAgo?: number; updatedAgo?: number; waitingFor?: string } = {}) {
+export function summary(id: string, title: string, status: LiveStatus, over: { agent?: string; parent?: string; unseen?: boolean; runningAgo?: number; updatedAgo?: number; waitingFor?: string; waitingAt?: string } = {}) {
   const iso = (agoSeconds: number) => new Date(NOW - agoSeconds * 1000).toISOString()
   return SessionView.parse({
     ...Session.parse({
@@ -38,6 +38,7 @@ export function summary(id: string, title: string, status: LiveStatus, over: { a
     status,
     ...(over.runningAgo === undefined ? {} : { runningSince: iso(over.runningAgo) }),
     ...(over.waitingFor === undefined ? {} : { waitingFor: over.waitingFor }),
+    ...(over.waitingAt === undefined ? {} : { waitingAt: over.waitingAt }),
   })
 }
 

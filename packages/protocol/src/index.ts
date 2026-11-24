@@ -11,6 +11,7 @@ export {
   LiveStatus,
   OkResponse,
   PermissionAnswerRequest,
+  PluginPageHash,
   PromptRequest,
   RenameSessionRequest,
   ResetFrame,
@@ -96,6 +97,8 @@ export {
 } from './writing.ts'
 export {
   CreatePaperRunRequest,
+  PAPER_DECISION_PART,
+  PAPER_RUNS_PAGE,
   PaperAudits,
   PaperExport,
   PaperGate,
@@ -113,6 +116,7 @@ export {
   PaperRound,
   PaperRun,
   PaperRunId,
+  paperRunPage,
   PaperRunResponse,
   PaperRunsResponse,
   PaperRunStatus,

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
-import { AgentsResponse, PaperRunResponse, PaperRunsResponse, PaperSettingsResponse, PaperTrajectoryResponse } from '@mishu/protocol'
+import { AgentsResponse, PAPER_RUNS_PAGE, paperRunPage, PaperRunResponse, PaperRunsResponse, PaperSettingsResponse, PaperTrajectoryResponse } from '@mishu/protocol'
 import type { PaperGateAnswer, PaperRun, PaperSettings, PaperSettingsPatch, PaperTarget, PaperTrajectoryResponse as Trajectory } from '@mishu/protocol'
 import { useHost } from '@mishu/plugin-client'
 import type { ClientApi } from '@mishu/plugin-client'
@@ -9,7 +9,7 @@ export const runPath = (id: string): string => `/api/paper/runs/${encodeURICompo
 
 export const fileHref = (id: string, path: string): string => `${runPath(id)}/file?path=${encodeURIComponent(path)}`
 
-export const runHref = (id?: string): string => (id === undefined ? '#/page/paper-pipeline/runs' : `#/page/paper-pipeline/runs/${encodeURIComponent(id)}`)
+export const runHref = (id?: string): string => (id === undefined ? PAPER_RUNS_PAGE : paperRunPage(id))
 
 export const fetchRuns = async (api: ClientApi): Promise<PaperRun[]> => PaperRunsResponse.parse(await api.get('/api/paper/runs')).runs
 

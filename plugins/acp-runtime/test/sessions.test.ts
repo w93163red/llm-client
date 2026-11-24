@@ -58,6 +58,26 @@ describe('a session marked as waiting for the user', () => {
     expect(runtime.sessions.get(session.id)?.waitingFor).toBeUndefined()
   })
 
+  it('names the page a click opens only while it waits, and refuses an address that is not a plugin page', async () => {
+    const runtime = await start()
+    const session = await newFake(runtime, 'run')
+    const page = '#/page/paper-pipeline/runs/r1/decision'
+
+    runtime.sessions.setWaitingAt(session.id, page)
+    expect(runtime.sessions.get(session.id)?.waitingAt).toBeUndefined()
+
+    runtime.sessions.setWaiting(session.id, 'new data')
+    expect(runtime.sessions.get(session.id)).toMatchObject({ waitingFor: 'new data', waitingAt: page })
+
+    runtime.sessions.setWaiting(session.id, undefined)
+    expect(runtime.sessions.get(session.id)?.waitingAt).toBeUndefined()
+
+    expect(() => { runtime.sessions.setWaitingAt(session.id, '#/settings') }).toThrow()
+    runtime.sessions.setWaitingAt(session.id, undefined)
+    runtime.sessions.setWaiting(session.id, 'new data')
+    expect(runtime.sessions.get(session.id)?.waitingAt).toBeUndefined()
+  })
+
   it('is not stored: a restart starts without it', async () => {
     const runtime = await start()
     const session = await newFake(runtime, 'run')
