@@ -37,7 +37,7 @@ If it exits early, `launch.sh` prints the log and exits 1. Fix the cause, then r
 $S/doctor.sh
 ```
 
-Read-only. Run it first, and again whenever a result looks odd. It checks that the recorded pid is alive, that the port is listened on by our own process tree (not a stranger on a recycled port), that `GET /api/agents` answers with the registry `claude, codex, opencode, dsh, fake`, that the fake agent shows `installed: true`, that the server log names our data dir, and that an unknown route answers 404. Exit code 0 means worth driving. Any `FAIL` line means stop and fix or relaunch.
+Read-only. Run it first, and again whenever a result looks odd. It checks that the recorded pid is alive, that the port is listened on by our own process tree (not a stranger on a recycled port), that `GET /api/agents` answers with the registry `claude, codex, opencode, dsh, pi, fake`, that the fake agent shows `installed: true`, that the server log names our data dir, and that an unknown route answers 404. Exit code 0 means worth driving. Any `FAIL` line means stop and fix or relaunch.
 
 ## Drive
 
@@ -78,6 +78,10 @@ The features cover: sessions, prompt streaming, permissions, SSE resume, agents 
 
 `$S/real-codex.sh` drives the real Codex adapter through the API: pong, strict mode with Allow once and Reject, a model that survives a restart, and Codex as the child of a handoff. It spends the user's Codex quota (about five turns), so it refuses to start unless `MISHU_REAL_CODEX=1` is set and the server was launched with `MISHU_VERIFY_REAL_AGENTS=1`, and nothing else in this skill, the release gate or CI sets it. `MISHU_DEV_FAKE_CODEX=1` at launch plus `MISHU_CODEX_TARGET=fake` runs the same checks against the codex profile of the fake agent. Read `features/real-codex.md` first.
 
+## Pi
+
+`$S/real-pi.sh` drives the Pi agent (`packages/pi-agent`, the official Pi SDK) through the API: the registry entry, pong, thinking, the agent-comms tools, a handoff, Ask first with Allow and Reject, and a load after a restart. `MISHU_PI_TARGET=scripted` (launch with `MISHU_PI_AGENT_ENTRY=<repo>/packages/pi-agent/src/faux-main.ts`) uses a scripted model inside the real SDK, with no login and no network. `MISHU_PI_TARGET=real` uses the user's own Pi setup, copied into the scratch HOME, and spends model quota. `MISHU_PI_TARGET=no-login` checks the login message. `node $S/pi-default-dir.ts <evidence-dir>` proves the agent reads `~/.pi/agent` and leaves it unchanged. Read `features/real-pi.md`.
+
 ## Real images
 
 `$S/real-images.sh codex|claude` sends one small image to the real adapter and records what it said it saw. It refuses to run unless `MISHU_REAL_CODEX=1` or `MISHU_REAL_CLAUDE=1` is set and the server was launched with `MISHU_VERIFY_REAL_AGENTS=1`. Read `features/attachments.md` first.
@@ -108,4 +112,4 @@ It kills the recorded pid and the processes below it, never anything matched by 
 
 ## Helpers
 
-Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `search.sh`, `restart.sh` (optionally followed by a command to run while the server is down), `corrupt-line.sh`, `cleanup.sh`, `attachments.sh`, `upload.sh`, `make-png.ts`, `real-images.sh`, `terminals.sh`, `terminal-ws.ts`, `agent-config.sh`, `headless.sh` and `real-codex.sh`. `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh`, `sse.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.
+Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `search.sh`, `restart.sh` (optionally followed by a command to run while the server is down), `corrupt-line.sh`, `cleanup.sh`, `attachments.sh`, `upload.sh`, `make-png.ts`, `real-images.sh`, `terminals.sh`, `terminal-ws.ts`, `agent-config.sh`, `headless.sh`, `real-codex.sh`, `real-pi.sh` and `pi-default-dir.ts`. `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh`, `sse.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.

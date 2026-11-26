@@ -25,8 +25,8 @@ check "port $MISHU_VERIFY_PORT is listened on by our process tree (listener pid 
 
 agents=$(curl -fsS "$MISHU_VERIFY_URL/api/agents" 2>/dev/null)
 check "GET /api/agents answers" test -n "$agents"
-check "registry lists claude, codex, opencode, dsh and fake" \
-  sh -c "echo '$agents' | jq -e '[.agents[].id] == [\"claude\",\"codex\",\"opencode\",\"dsh\",\"fake\"]'"
+check "registry lists claude, codex, opencode, dsh, pi and fake" \
+  sh -c "echo '$agents' | jq -e '[.agents[].id] == [\"claude\",\"codex\",\"opencode\",\"dsh\",\"pi\",\"fake\"]'"
 check "fake agent is installed" sh -c "echo '$agents' | jq -e '.agents[] | select(.id==\"fake\") | .installed'"
 check "the data dir, the skill library and every skill publish folder are inside the scratch folder" \
   node "$REPO/scripts/verify/isolation.ts" check "$MISHU_VERIFY_URL" "$MISHU_VERIFY_SCRATCH" "$MISHU_VERIFY_DATA"

@@ -58,6 +58,12 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
     await shot(`agent-menu-${theme}`)
 
     checkInk(check, theme, join(dir, `agent-menu-${theme}.png`), options)
+    check(`${theme} agent menu: Pi is listed with its own mark, named Pi`, await page.eval<boolean>(`(() => { const row = document.querySelector('[data-testid="agent-option-pi"]'); return row !== null && row.querySelector('svg[role="img"][data-agent="pi"][aria-label="Pi"]') !== null })()`))
+
+    await page.click('[data-testid="agent-option-pi"]')
+    await page.waitForSelector('[data-testid="agent-current"]')
+    check(`${theme} new-session bar: choosing Pi shows Pi with its mark and offers to ask before edits`, (await page.text('[data-testid="agent-current"]')) === 'Pi' && (await page.count('[data-testid="agent-picker"] svg[data-agent="pi"]')) === 1 && (await page.count('[data-testid="strict-toggle"]')) === 1)
+    await shot(`agent-pi-${theme}`)
   }
 
   await page.goto(mockUrl(base, '&theme=light', '#/sessions/s-fix-flaky'))

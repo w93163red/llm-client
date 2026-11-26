@@ -3,7 +3,7 @@ import { decodePng } from '../../../../scripts/verify/png.ts'
 import type { Page } from './cdp.ts'
 import type { ScenarioContext } from './scenario.ts'
 
-export const NAMES: Record<string, string> = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', dsh: 'DeepSeek Harness', fake: 'Fake agent' }
+export const NAMES: Record<string, string> = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', dsh: 'DeepSeek Harness', pi: 'Pi', fake: 'Fake agent' }
 
 export interface Mark {
   readonly agent: string
