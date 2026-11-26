@@ -74,8 +74,7 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, o
   const { onMessage } = useSurfaceMenus()
   useRovingAnchors(scroller)
   const column = useRef<HTMLDivElement>(null)
-  const tail = useFollowTail(scroller, column)
-  const { follow, release } = tail
+  const { following, follow, release } = useFollowTail(scroller, column)
   const lastJumpNonce = useRef(0)
   const lastSessionId = useRef(sessionId)
   const awaitingReset = useRef(false)
@@ -104,83 +103,83 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, o
   const segments = segmentBlocks(withReviews(state.blocks, state.turnEnds, reviews))
 
   return (
-    <div className={styles['frame']}>
-      <div ref={scroller} className={cx(styles['scroller'], 'scroll')} data-testid="transcript">
-        <div ref={column} className={styles['col']}>
-          {segments.map((segment, index) => {
-            if (segment.kind === 'process') {
-              return (
-                <div key={`p-${String(index)}`} className={styles['proc']}>
-                  {segment.blocks.map((block, i) => {
-                    if (block.type === 'tool') {
-                      return (
-                        <div
-                          key={block.toolCallId}
-                          data-anchor={`tool:${block.toolCallId}`}
-                          onContextMenu={(event) => {
-                            const child = childOf?.(block.toolCallId)
-                            onMessage(event, { kind: 'tool', text: toolCopyText(block), ...(child === undefined ? {} : { child }) })
-                          }}
-                        >
-                          <ToolRow tool={block} child={childOf?.(block.toolCallId)} waitingForApproval={waiting.has(block.toolCallId)} now={now} onOpenShells={onOpenShells} />
-                        </div>
-                      )
-                    }
-                    if (block.type === 'reasoning') return <ReasoningRow key={block.messageId} text={block.text} streaming={block.streaming} />
-                    return <PlanRow key={`plan-${String(i)}`} plan={block} />
-                  })}
-                </div>
-              )
-            }
-            const { block } = segment
-            if (block.type === 'review') return <ReviewRow key={block.entry.id} entry={block.entry} />
-            if (block.type === 'user' && block.origin === 'skill-review') return <ReviewMarker key={block.id} text={block.text} />
-            if (block.type === 'user') {
-              return (
-                <div
-                  key={block.id}
-                  className={styles['turn']}
-                  data-anchor={`user:${block.id}`}
-                  onContextMenu={(event) => { onMessage(event, { kind: 'user', text: block.text, math: mathOf(event.target), link: linkOf(event.target) }) }}
-                >
-                  {block.images !== undefined && <ImageStrip images={block.images} />}
-                  {(block.text !== '' || block.images === undefined) && <div className={cx(styles['bubble'], 'math-scope')} data-testid="user-bubble"><MathText text={block.text} /></div>}
-                  <div className={styles['meta']}>{formatClock(block.at)}</div>
-                </div>
-              )
-            }
-            if (block.type === 'assistant') return <Markdown key={block.messageId} text={block.text} streaming={block.streaming} anchor={`assistant:${block.messageId}`} />
+    <div ref={scroller} className={cx(styles['scroller'], 'scroll')} data-testid="transcript">
+      <div ref={column} className={styles['col']}>
+        {segments.map((segment, index) => {
+          if (segment.kind === 'process') {
             return (
-              <Fragment key={`error-${String(index)}`}>
-                {block.notices?.map((notice) => (
-                  <div key={notice} className={styles['notice']} data-testid="notice-row">{notice}</div>
-                ))}
-                <div className={styles['error']} role="alert" data-testid="error-row">
-                  {block.endedTurn === true && <strong>Turn failed. </strong>}
-                  {block.message}
-                  {block.pickModel === true && (
-                    <div className={styles['errorAction']}>
-                      <span>This request is over your per-minute token limit for the model.</span>
-                      {onPickModel !== undefined && (
-                        <button type="button" className={styles['errorButton']} data-testid="error-pick-model" onClick={onPickModel}>
-                          Choose another model
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </Fragment>
+              <div key={`p-${String(index)}`} className={styles['proc']}>
+                {segment.blocks.map((block, i) => {
+                  if (block.type === 'tool') {
+                    return (
+                      <div
+                        key={block.toolCallId}
+                        data-anchor={`tool:${block.toolCallId}`}
+                        onContextMenu={(event) => {
+                          const child = childOf?.(block.toolCallId)
+                          onMessage(event, { kind: 'tool', text: toolCopyText(block), ...(child === undefined ? {} : { child }) })
+                        }}
+                      >
+                        <ToolRow tool={block} child={childOf?.(block.toolCallId)} waitingForApproval={waiting.has(block.toolCallId)} now={now} onOpenShells={onOpenShells} />
+                      </div>
+                    )
+                  }
+                  if (block.type === 'reasoning') return <ReasoningRow key={block.messageId} text={block.text} streaming={block.streaming} />
+                  return <PlanRow key={`plan-${String(i)}`} plan={block} />
+                })}
+              </div>
             )
-          })}
-          {state.run.state === 'running' && state.permissions.length === 0 && (
-            <WorkingRow agent={agent} since={state.run.since} now={now} shellsInBackground={runningShells} onOpenShells={onOpenShells} />
-          )}
-        </div>
+          }
+          const { block } = segment
+          if (block.type === 'review') return <ReviewRow key={block.entry.id} entry={block.entry} />
+          if (block.type === 'user' && block.origin === 'skill-review') return <ReviewMarker key={block.id} text={block.text} />
+          if (block.type === 'user') {
+            return (
+              <div
+                key={block.id}
+                className={styles['turn']}
+                data-anchor={`user:${block.id}`}
+                onContextMenu={(event) => { onMessage(event, { kind: 'user', text: block.text, math: mathOf(event.target), link: linkOf(event.target) }) }}
+              >
+                {block.images !== undefined && <ImageStrip images={block.images} />}
+                {(block.text !== '' || block.images === undefined) && <div className={cx(styles['bubble'], 'math-scope')} data-testid="user-bubble"><MathText text={block.text} /></div>}
+                <div className={styles['meta']}>{formatClock(block.at)}</div>
+              </div>
+            )
+          }
+          if (block.type === 'assistant') return <Markdown key={block.messageId} text={block.text} streaming={block.streaming} anchor={`assistant:${block.messageId}`} />
+          return (
+            <Fragment key={`error-${String(index)}`}>
+              {block.notices?.map((notice) => (
+                <div key={notice} className={styles['notice']} data-testid="notice-row">{notice}</div>
+              ))}
+              <div className={styles['error']} role="alert" data-testid="error-row">
+                {block.endedTurn === true && <strong>Turn failed. </strong>}
+                {block.message}
+                {block.pickModel === true && (
+                  <div className={styles['errorAction']}>
+                    <span>This request is over your per-minute token limit for the model.</span>
+                    {onPickModel !== undefined && (
+                      <button type="button" className={styles['errorButton']} data-testid="error-pick-model" onClick={onPickModel}>
+                        Choose another model
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </Fragment>
+          )
+        })}
+        {state.run.state === 'running' && state.permissions.length === 0 && (
+          <WorkingRow agent={agent} since={state.run.since} now={now} shellsInBackground={runningShells} onOpenShells={onOpenShells} />
+        )}
       </div>
-      {!tail.following && (
-        <button type="button" className={styles['latest']} aria-label="Jump to latest" title="Jump to latest" data-testid="jump-to-latest" onClick={follow}>
-          <ArrowDown size={16} aria-hidden="true" />
-        </button>
+      {!following && (
+        <div className={styles['latestAnchor']}>
+          <button type="button" className={styles['latest']} aria-label="Jump to latest" title="Jump to latest" data-testid="jump-to-latest" onClick={follow}>
+            <ArrowDown size={16} aria-hidden="true" />
+          </button>
+        </div>
       )}
     </div>
   )

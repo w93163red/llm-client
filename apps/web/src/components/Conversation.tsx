@@ -27,9 +27,9 @@ export interface ConversationProps {
 
 export function Conversation({ session, state, now, childOf, reviews, onOpenShells, onSend, onStop, onConfig, onAnswer, jump }: ConversationProps) {
   const [sends, setSends] = useState(0)
-  const send = (text: string, images?: readonly string[]) => {
+  const send = (...message: Parameters<ConversationProps['onSend']>) => {
     setSends((count) => count + 1)
-    return onSend(text, images)
+    return onSend(...message)
   }
   const permission = state.permissions[0]
   const tool = permission?.toolCallId == null ? undefined : state.blocks.find((block) => block.type === 'tool' && block.toolCallId === permission.toolCallId)
