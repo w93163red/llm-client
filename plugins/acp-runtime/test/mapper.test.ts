@@ -305,6 +305,25 @@ describe('other updates', () => {
     ])
   })
 
+  it('maps the input hint of a command and leaves it out when the agent sends none or an empty one', () => {
+    const drafts = run(new UpdateMapper(), [
+      {
+        sessionUpdate: 'available_commands_update',
+        availableCommands: [
+          { name: 'review', description: 'Review code', input: { hint: 'what to review' } },
+          { name: 'init', description: 'Set up', input: null },
+          { name: 'help', description: 'Help', input: { hint: '' } },
+        ],
+      },
+    ])
+    expect(drafts).toEqual([
+      {
+        kind: 'commands',
+        commands: [{ name: 'review', description: 'Review code', hint: 'what to review' }, { name: 'init', description: 'Set up' }, { name: 'help', description: 'Help' }],
+      },
+    ])
+  })
+
   it('passes thoughts through as reasoning deltas', () => {
     const mapper = new UpdateMapper()
     const drafts = run(mapper, [{ sessionUpdate: 'agent_thought_chunk', messageId: 'r1', content: { type: 'text', text: 'hmm' } }])

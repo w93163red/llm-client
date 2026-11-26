@@ -226,7 +226,12 @@ export class UpdateMapper {
       case 'plan':
         return [{ kind: 'plan', entries: update.entries.map(({ content, priority, status }) => ({ content, priority, status })) }]
       case 'available_commands_update':
-        return [{ kind: 'commands', commands: update.availableCommands.map((c) => ({ name: c.name, description: c.description })) }]
+        return [
+          {
+            kind: 'commands',
+            commands: update.availableCommands.map(({ name, description, input }) => ({ name, description, ...(input?.hint ? { hint: input.hint } : {}) })),
+          },
+        ]
       case 'session_info_update':
         if (this.#replay === null && isSystemError(update)) this.#systemError = true
         return typeof update.title === 'string' ? [{ kind: 'title', text: update.title }] : []
