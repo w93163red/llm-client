@@ -9,6 +9,7 @@
   "dependencies": {
     "@agentclientprotocol/sdk": "2.6.0",
     "@mishu/acp-fake-agent": "*",
+    "@mishu/pi-agent": "*",
     "@mishu/plugin-host": "*",
     "@mishu/protocol": "*",
     "@modelcontextprotocol/server": "2.4.0",

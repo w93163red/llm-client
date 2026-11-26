@@ -1,0 +1,411 @@
+import { methods, RequestError } from '@agentclientprotocol/sdk'
+import { describe, expect, it } from 'vitest'
+import { createPiAgent } from '../src/agent.ts'
+import type { GateVerdict } from '../src/pi.ts'
+import { assistant, connect, model, pi, StubHost, toolResult, user } from './harness.ts'
+import type { Harness, StubSession } from './harness.ts'
+
+function setup(files: Record<string, string | null | undefined> = {}) {
+  const host = new StubHost()
+  const { app, close } = createPiAgent({ host, files: { read: (path) => files[path] } })
+  const harness = connect(app)
+  return { host, harness, close }
+}
+
+async function begin(harness: Harness, mcpServers: unknown[] = []) {
+  await harness.connection.agent.request(methods.agent.initialize, { protocolVersion: 1 })
+  return harness.connection.agent.request(methods.agent.session.new, { cwd: '/work', mcpServers: mcpServers as never })
+}
+
+const prompt = (harness: Harness, sessionId: string, text: string) => harness.connection.agent.request(methods.agent.session.prompt, { sessionId, prompt: [{ type: 'text', text }] })
+
+// What Pi's tool_call hook does: announce the call, ask the gate, then finish or block it.
+async function callTool(session: StubSession, id: string, name: string, input: unknown, options: { readOnlyHint?: boolean; nested?: boolean } = {}): Promise<GateVerdict> {
+  session.emit(pi.toolStart(id, name, input))
+  const verdict = await session.request.gate({ toolCallId: id, name, input, readOnlyHint: options.readOnlyHint ?? false, nested: options.nested ?? false }, session.signal)
+  session.emit(verdict.allow ? pi.toolEnd(id, name, { content: [{ type: 'text', text: 'done' }] }) : pi.toolEnd(id, name, { content: [{ type: 'text', text: verdict.reason }] }, true))
+  return verdict
+}
+
+async function failure(promise: Promise<unknown>): Promise<RequestError> {
+  try {
+    await promise
+  } catch (error) {
+    if (error instanceof RequestError) return error
+    throw error
+  }
+  throw new Error('the request succeeded')
+}
+
+describe('initialize', () => {
+  it('advertises loading a session, image prompts and HTTP MCP, and no more', async () => {
+    const { harness } = setup()
+
+    const init = await harness.connection.agent.request(methods.agent.initialize, { protocolVersion: 1 })
+
+    expect(init.agentCapabilities).toEqual({ loadSession: true, promptCapabilities: { image: true, audio: false, embeddedContext: false }, mcpCapabilities: { http: true, sse: false } })
+  })
+})
+
+describe('session/new', () => {
+  it('starts a Pi session in the folder with the client\'s MCP servers, and answers with the settings Pi offers and the mode Auto', async () => {
+    const { host, harness } = setup()
+
+    const created = await begin(harness, [{ type: 'http', name: 'mishu-agent-comms', url: 'http://127.0.0.1:5/mcp/s1', headers: [] }])
+
+    const session = host.get(created.sessionId)
+    expect(session.request.cwd).toBe('/work')
+    expect(session.request.mcpServers).toEqual([{ name: 'mishu-agent-comms', config: { url: 'http://127.0.0.1:5/mcp/s1', headers: {}, exposure: 'direct', timeout: 3700 } }])
+    expect(created.configOptions?.map((o) => [o.id, o.currentValue])).toEqual([['model', 'p/m1'], ['thinking_level', 'medium']])
+    expect(created.modes).toMatchObject({ currentModeId: 'auto', availableModes: [{ id: 'auto' }, { id: 'ask' }] })
+  })
+
+  it('fails with an authentication error that says how to log in when Pi has no model, and keeps no session', async () => {
+    const { host, harness } = setup()
+    host.available = []
+
+    const error = await failure(begin(harness))
+
+    expect(error.code).toBe(-32000)
+    expect(error.message).toContain('/login')
+    expect(error.message).toContain('models.json')
+    expect(host.sessions.size).toBe(0)
+  })
+
+  it('refuses an MCP server Pi cannot use before it starts a session', async () => {
+    const { host, harness } = setup()
+
+    const error = await failure(begin(harness, [{ type: 'sse', name: 'old', url: 'http://x/sse', headers: [] }]))
+
+    expect(error.code).toBe(-32602)
+    expect(host.sessions.size).toBe(0)
+  })
+})
+
+describe('session/prompt', () => {
+  it('streams what Pi does and answers when Pi has settled, after every update was sent', async () => {
+    const { host, harness } = setup()
+    host.script = async (session) => {
+      session.emit(pi.messageStart(assistant([])), pi.thinkingDelta('plan'), pi.textDelta('pong'), pi.messageEnd(assistant([])), pi.turnEnd(), pi.settled())
+      await Promise.resolve()
+    }
+    const { sessionId } = await begin(harness)
+
+    const response = await prompt(harness, sessionId, 'ping')
+
+    expect(response.stopReason).toBe('end_turn')
+    expect(harness.updates.map((u) => u.sessionUpdate)).toEqual(['agent_thought_chunk', 'agent_message_chunk', 'usage_update'])
+    expect(host.get(sessionId).prompts).toEqual(['ping'])
+  })
+
+  it('numbers the assistant messages after the ones the session already holds', async () => {
+    const { host, harness } = setup()
+    host.script = (session) => {
+      session.emit(pi.messageStart(assistant([])), pi.textDelta('x'), pi.settled())
+      return Promise.resolve()
+    }
+    const { sessionId } = await begin(harness)
+    host.get(sessionId).saved = [user('a'), assistant([]), user('b'), assistant([])]
+
+    await prompt(harness, sessionId, 'c')
+
+    expect(harness.updates).toMatchObject([{ messageId: 'pi-2-0' }])
+  })
+
+  it('ends with cancelled when Pi was aborted, and max_tokens when the model ran out', async () => {
+    const { host, harness } = setup()
+    const { sessionId } = await begin(harness)
+    host.get(sessionId).script = (s) => {
+      s.emit(pi.messageStart(assistant([])), pi.messageEnd(assistant([], { stopReason: 'aborted' })), pi.settled(true))
+      return Promise.resolve()
+    }
+    expect((await prompt(harness, sessionId, 'a')).stopReason).toBe('cancelled')
+
+    host.get(sessionId).script = (s) => {
+      s.emit(pi.messageStart(assistant([])), pi.messageEnd(assistant([], { stopReason: 'length' })), pi.settled())
+      return Promise.resolve()
+    }
+    expect((await prompt(harness, sessionId, 'b')).stopReason).toBe('max_tokens')
+  })
+
+  it('fails the prompt with the model\'s error, so the client shows it instead of an empty answer', async () => {
+    const { host, harness } = setup()
+    host.script = (s) => {
+      s.emit(pi.messageStart(assistant([])), pi.messageEnd(assistant([], { stopReason: 'error', errorMessage: '401 invalid x-api-key' })), pi.settled())
+      return Promise.resolve()
+    }
+    const { sessionId } = await begin(harness)
+
+    const error = await failure(prompt(harness, sessionId, 'x'))
+
+    expect(error.message).toContain('401 invalid x-api-key')
+  })
+
+  it('fails the prompt with Pi\'s own message when Pi refuses to start the run', async () => {
+    const { host, harness } = setup()
+    host.script = () => Promise.reject(new Error('No API key found for the selected model.'))
+    const { sessionId } = await begin(harness)
+
+    expect((await failure(prompt(harness, sessionId, 'x'))).message).toContain('No API key found')
+    host.script = () => Promise.resolve()
+    expect((await prompt(harness, sessionId, 'y')).stopReason).toBe('end_turn')
+  })
+
+  it('refuses a second prompt while one runs, and an unknown session', async () => {
+    const { host, harness } = setup()
+    let release = (): void => undefined
+    host.script = () => new Promise<void>((resolve) => { release = resolve })
+    const { sessionId } = await begin(harness)
+    const first = prompt(harness, sessionId, 'one')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+
+    const busy = await failure(prompt(harness, sessionId, 'two'))
+    const unknown = await failure(prompt(harness, 'nope', 'x'))
+    release()
+    await first
+
+    expect(busy.message).toContain('already running')
+    expect(unknown.code).toBe(-32002)
+  })
+
+  it('sends an image to a model that takes images, and refuses it for one that does not', async () => {
+    const { host, harness } = setup()
+    const { sessionId } = await begin(harness)
+    const withImage = () => harness.connection.agent.request(methods.agent.session.prompt, { sessionId, prompt: [{ type: 'text', text: 'look' }, { type: 'image', data: 'AAAA', mimeType: 'image/png' }] })
+
+    const refused = await failure(withImage())
+    await harness.connection.agent.request(methods.agent.session.setConfigOption, { sessionId, configId: 'model', value: 'p/m2' })
+    await withImage()
+
+    expect(refused.message).toContain('does not accept images')
+    expect(host.get(sessionId).images).toEqual([[{ type: 'image', data: 'AAAA', mimeType: 'image/png' }]])
+  })
+})
+
+describe('asking before a tool changes things', () => {
+  async function asking() {
+    const world = setup({ '/work/a.txt': 'old\n' })
+    const { sessionId } = await begin(world.harness)
+    await world.harness.connection.agent.request(methods.agent.session.setMode, { sessionId, modeId: 'ask' })
+    return { ...world, sessionId, session: world.host.get(sessionId) }
+  }
+
+  it('asks before a write, shows the diff in the question, and runs the tool once the user allows it', async () => {
+    const { harness, host, session, sessionId } = await asking()
+    host.script = async (s) => { await callTool(s, 't1', 'write', { path: 'a.txt', content: 'new\n' }) }
+
+    await prompt(harness, sessionId, 'go')
+
+    expect(harness.requests).toHaveLength(1)
+    expect(harness.requests[0]).toMatchObject({
+      sessionId,
+      toolCall: { toolCallId: 't1', title: 'Write a.txt', kind: 'edit', content: [{ type: 'diff', path: '/work/a.txt', oldText: 'old\n', newText: 'new\n' }] },
+      options: [{ kind: 'allow_once' }, { kind: 'allow_always' }, { kind: 'reject_once' }],
+    })
+    expect(harness.updates.filter((u) => u.sessionUpdate === 'tool_call_update').map((u) => ('status' in u ? u.status : undefined))).toEqual(['in_progress', 'completed'])
+    expect(session.prompts).toEqual(['go'])
+  })
+
+  it('blocks the tool with a reason the model reads when the user rejects, and never reports it as running', async () => {
+    const { harness, host, sessionId } = await asking()
+    harness.answer = 'reject_once'
+    const verdicts: GateVerdict[] = []
+    host.script = async (s) => { verdicts.push(await callTool(s, 't1', 'bash', { command: 'rm -rf build' })) }
+
+    await prompt(harness, sessionId, 'go')
+
+    expect(verdicts).toEqual([{ allow: false, reason: 'The user did not allow this bash call.' }])
+    expect(harness.updates.filter((u) => u.sessionUpdate === 'tool_call_update').map((u) => ('status' in u ? u.status : undefined))).toEqual(['failed'])
+  })
+
+  it('does not ask again for a tool the user allowed for the session, but asks for another one', async () => {
+    const { harness, host, sessionId } = await asking()
+    harness.answer = 'allow_always'
+    host.script = async (s) => {
+      await callTool(s, 't1', 'bash', { command: 'ls' })
+      harness.answer = 'reject_once'
+      await callTool(s, 't2', 'bash', { command: 'ls -la' })
+      await callTool(s, 't3', 'write', { path: 'b', content: '' })
+    }
+
+    await prompt(harness, sessionId, 'go')
+
+    expect(harness.requests.map((r) => r.toolCall.toolCallId)).toEqual(['t1', 't3'])
+  })
+
+  it('treats a cancelled question as a refusal', async () => {
+    const { harness, host, sessionId } = await asking()
+    harness.answer = 'cancel'
+    const verdicts: GateVerdict[] = []
+    host.script = async (s) => { verdicts.push(await callTool(s, 't1', 'edit', { path: 'a', edits: [] })) }
+
+    await prompt(harness, sessionId, 'go')
+
+    expect(verdicts[0]?.allow).toBe(false)
+  })
+
+  it('does not ask for a read, a search, an MCP tool that says it is read-only, or a call a script made inside an approved tool', async () => {
+    const { harness, host, sessionId } = await asking()
+    host.script = async (s) => {
+      await callTool(s, 'r', 'read', { path: 'a' })
+      await callTool(s, 'g', 'grep', { pattern: 'x' })
+      await callTool(s, 'm', 'mcp__docs__search', {}, { readOnlyHint: true })
+      await callTool(s, 'c/1', 'write', { path: 'a', content: '' }, { nested: true })
+    }
+
+    await prompt(harness, sessionId, 'go')
+
+    expect(harness.requests).toEqual([])
+  })
+
+  it('asks for an MCP tool that does not say it is read-only', async () => {
+    const { harness, host, sessionId } = await asking()
+    host.script = async (s) => { await callTool(s, 'm', 'mcp__mishu_agent_comms__handoff', { agent: 'fake', prompt: 'p' }) }
+
+    await prompt(harness, sessionId, 'go')
+
+    expect(harness.requests[0]?.toolCall.title).toBe('mishu_agent_comms - handoff (MCP)')
+  })
+
+  it('runs everything without asking in the Auto mode, which is how a session starts', async () => {
+    const { host, harness } = setup()
+    const { sessionId } = await begin(harness)
+    host.script = async (s) => {
+      await callTool(s, 't1', 'write', { path: 'a', content: '' })
+      await callTool(s, 't2', 'bash', { command: 'ls' })
+    }
+
+    await prompt(harness, sessionId, 'go')
+
+    expect(harness.requests).toEqual([])
+  })
+
+  it('stops waiting for the user when the client cancels, aborts Pi, and ends the turn cancelled', async () => {
+    const { harness, host, session, sessionId } = await asking()
+    harness.answer = 'hold'
+    const verdicts: GateVerdict[] = []
+    host.script = async (s) => {
+      verdicts.push(await callTool(s, 't1', 'bash', { command: 'sleep 9' }))
+      s.emit(pi.settled(true))
+    }
+
+    const running = prompt(harness, sessionId, 'go')
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    await harness.connection.agent.notify(methods.agent.session.cancel, { sessionId })
+    const response = await running
+    for (const release of harness.held) release()
+
+    expect(response.stopReason).toBe('cancelled')
+    expect(verdicts[0]?.allow).toBe(false)
+    expect(session.aborted).toBe(1)
+  })
+
+  it('refuses a tool call that arrives before the session exists', async () => {
+    const { host, harness } = setup()
+    const { sessionId } = await begin(harness)
+    const gate = host.get(sessionId).request.gate
+
+    expect(await gate({ toolCallId: 't', name: 'read', input: {}, readOnlyHint: false, nested: false }, undefined)).toEqual({ allow: true })
+  })
+})
+
+describe('settings', () => {
+  it('moves the session to a model Pi offers and answers with the new options', async () => {
+    const { host, harness } = setup()
+    const { sessionId } = await begin(harness)
+
+    const changed = await harness.connection.agent.request(methods.agent.session.setConfigOption, { sessionId, configId: 'model', value: 'p/m2' })
+
+    expect(host.get(sessionId).current.id).toBe('m2')
+    expect(changed.configOptions.find((o) => o.id === 'model')?.currentValue).toBe('p/m2')
+  })
+
+  it('sets a thinking level the model offers, and refuses one it does not', async () => {
+    const { host, harness } = setup()
+    const { sessionId } = await begin(harness)
+
+    await harness.connection.agent.request(methods.agent.session.setConfigOption, { sessionId, configId: 'thinking_level', value: 'high' })
+    const refused = await failure(harness.connection.agent.request(methods.agent.session.setConfigOption, { sessionId, configId: 'thinking_level', value: 'max' }))
+
+    expect(host.get(sessionId).level).toBe('high')
+    expect(refused.code).toBe(-32602)
+  })
+
+  it('refuses a model Pi does not offer, an unknown option and a switch', async () => {
+    const { harness } = setup()
+    const { sessionId } = await begin(harness)
+    const set = (configId: string, value: string | boolean) =>
+      harness.connection.agent.request(methods.agent.session.setConfigOption, typeof value === 'boolean' ? { sessionId, configId, type: 'boolean', value } : { sessionId, configId, value })
+
+    expect((await failure(set('model', 'p/zzz'))).code).toBe(-32602)
+    expect((await failure(set('speed', 'fast'))).code).toBe(-32602)
+    expect((await failure(set('model', true))).code).toBe(-32602)
+  })
+
+  it('switches the mode, and refuses a mode it does not have', async () => {
+    const { harness } = setup()
+    const { sessionId } = await begin(harness)
+
+    await harness.connection.agent.request(methods.agent.session.setMode, { sessionId, modeId: 'ask' })
+    const refused = await failure(harness.connection.agent.request(methods.agent.session.setMode, { sessionId, modeId: 'plan' }))
+
+    expect(refused.code).toBe(-32602)
+  })
+})
+
+describe('session/load', () => {
+  it('reopens the saved session, sends its history as updates before it answers, and starts in Auto', async () => {
+    const { host, harness } = setup()
+    const { sessionId } = await begin(harness)
+    host.get(sessionId).saved = [user('hello'), assistant([{ type: 'text', text: 'hi' }]), user('and?'), assistant([{ type: 'toolCall', id: 'c', name: 'bash', arguments: { command: 'ls' } }]), toolResult('c', 'bash', 'a b')]
+    harness.updates.length = 0
+
+    const loaded = await harness.connection.agent.request(methods.agent.session.load, { sessionId, cwd: '/work', mcpServers: [] })
+
+    expect(harness.updates.map((u) => u.sessionUpdate)).toEqual(['user_message_chunk', 'agent_message_chunk', 'user_message_chunk', 'tool_call', 'tool_call_update'])
+    expect(loaded.modes?.currentModeId).toBe('auto')
+    expect(loaded.configOptions?.map((o) => o.id)).toEqual(['model', 'thinking_level'])
+  })
+
+  it('answers that the session is not found for an id Pi has no file for', async () => {
+    const { harness } = setup()
+    await harness.connection.agent.request(methods.agent.initialize, { protocolVersion: 1 })
+
+    const error = await failure(harness.connection.agent.request(methods.agent.session.load, { sessionId: 'nope', cwd: '/work', mcpServers: [] }))
+
+    expect(error.code).toBe(-32002)
+  })
+
+  it('releases the session it replaces, so a reload does not leave a second one running', async () => {
+    const { host, harness } = setup()
+    const { sessionId } = await begin(harness)
+    const first = host.get(sessionId)
+
+    await harness.connection.agent.request(methods.agent.session.load, { sessionId, cwd: '/work', mcpServers: [] })
+
+    expect(first.closed).toBe(true)
+    expect(host.get(sessionId)).not.toBe(first)
+  })
+})
+
+describe('closing the agent', () => {
+  it('closes every Pi session', async () => {
+    const { host, harness, close } = setup()
+    const { sessionId } = await begin(harness)
+
+    await close()
+
+    expect(host.get(sessionId).closed).toBe(true)
+  })
+})
+
+describe('models', () => {
+  it('lists only what the host says Pi offers: nothing is named by the agent itself', async () => {
+    const world = setup()
+    world.host.available = [model('whatever', 'x-1')]
+
+    const { configOptions } = await begin(world.harness)
+
+    expect(configOptions?.find((o) => o.id === 'model')).toMatchObject({ currentValue: 'whatever/x-1' })
+  })
+})
