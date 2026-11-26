@@ -14,7 +14,7 @@ import { TerminalPanel } from '../src/components/TerminalPanel.tsx'
 import { clientHost } from '../src/plugins/host.ts'
 import { ApiProvider } from '../src/state/api-context.tsx'
 import { LayoutProvider } from '../src/state/layout.tsx'
-import { fakeBoxes, recordingLayout } from './layout-fakes.ts'
+import { cssRule, fakeBoxes, recordingLayout } from './layout-fakes.ts'
 import type { Write } from './layout-fakes.ts'
 import { memoryStorage } from './fixtures.ts'
 import client from '../../../plugins/paper-pipeline/src/client/index.tsx'
@@ -47,6 +47,7 @@ function drag(handle: HTMLElement, axis: 'clientX' | 'clientY', from: number, to
 function release(handle: HTMLElement, axis: 'clientX' | 'clientY', at: number) {
   fireEvent.pointerUp(handle, { pointerId: 1, [axis]: at })
 }
+const loaded = async () => { await act(async () => { await Promise.resolve() }) }
 const writesAfterSettle = async (fake: { writes: Write[] }, expected: Write[]) => { await waitFor(() => { expect(fake.writes).toEqual(expected) }) }
 
 describe('the sidebar and panel handles', () => {
@@ -62,7 +63,7 @@ describe('the sidebar and panel handles', () => {
     const root = view.container.firstElementChild as HTMLElement
     return { view, root }
   }
-  const width = (root: HTMLElement, name: '--sidebar-w' | '--panel-w') => root.style.getPropertyValue(name)
+  const width = (root: HTMLElement, name: '--sidebar-w' | '--panel-w' | '--sidebar-col' | '--panel-col') => root.style.getPropertyValue(name)
 
   it('is hidden until the saved sizes load, then shows them', async () => {
     const fake = recordingLayout({ sidebar: 320, panel: 500 })
@@ -128,6 +129,40 @@ describe('the sidebar and panel handles', () => {
     await writesAfterSettle(fake, [{ id: 'sidebar', size: null }])
   })
 
+  it('resets the panel to its default on a double click and saves the reset', async () => {
+    const fake = recordingLayout({ panel: 600 })
+    const { root } = frame(fake)
+    await waitFor(() => { expect(width(root, '--panel-w')).toBe('600px') })
+    fireEvent.doubleClick(handleOf('panel'))
+    expect(width(root, '--panel-w')).toBe('380px')
+    await writesAfterSettle(fake, [{ id: 'panel', size: null }])
+  })
+
+  it('forgets the width it was dragged to when it closes, and opens again at the saved width', async () => {
+    const fake = recordingLayout({ sidebar: 300, panel: 400 })
+    const { view, root } = frame(fake)
+    await waitFor(() => { expect(width(root, '--sidebar-w')).toBe('300px') })
+    drag(handleOf('sidebar'), 'clientX', 300, 360)
+    expect(width(root, '--sidebar-w')).toBe('360px')
+    fireEvent.pointerMove(handleOf('sidebar'), { pointerId: 1, clientX: 0 })
+    drag(handleOf('panel'), 'clientX', 900, 860)
+    expect(width(root, '--panel-w')).toBe('440px')
+    fireEvent.pointerMove(handleOf('panel'), { pointerId: 1, clientX: 1100 })
+    view.rerender(
+      <LayoutProvider api={fake.api}>
+        <AppFrame sidebarOpen={false} panelShown={false} onCloseSidebar={noop} onClosePanel={noop}><main /></AppFrame>
+      </LayoutProvider>,
+    )
+    view.rerender(
+      <LayoutProvider api={fake.api}>
+        <AppFrame sidebarOpen panelShown onCloseSidebar={noop} onClosePanel={noop}><main /></AppFrame>
+      </LayoutProvider>,
+    )
+    expect(width(root, '--sidebar-w')).toBe('300px')
+    expect(width(root, '--panel-w')).toBe('400px')
+    expect(fake.writes).toEqual([])
+  })
+
   it('closes the pane when dragged far below its minimum, without saving that size', async () => {
     const fake = recordingLayout({ panel: 400 })
     const closePanel = vi.fn()
@@ -186,6 +221,27 @@ describe('the sidebar and panel handles', () => {
     expect(width(root, '--panel-col')).toBe('0px')
     // 500 of room (no rail in jsdom): the sidebar takes its minimum and the panel the 300 px left, so neither covers the other's buttons.
     expect(width(root, '--sidebar-w')).toBe('200px')
+    expect(width(root, '--panel-w')).toBe('300px')
+    // Each leaves the other its minimum.
+    expect(handleOf('sidebar').getAttribute('aria-valuemax')).toBe('220')
+    expect(handleOf('panel').getAttribute('aria-valuemax')).toBe('300')
+  })
+
+  it('announces the width a pane really has, not the width it would like', () => {
+    const fake = recordingLayout()
+    const { root } = frame(fake, { panelShown: false })
+    act(() => { boxes.set(root, { width: 150, height: 700 }) })
+    expect(width(root, '--sidebar-w')).toBe('150px')
+    expect(handleOf('sidebar').getAttribute('aria-valuenow')).toBe('150')
+  })
+
+  it('subtracts the rail from the room the panes share', () => {
+    const fake = recordingLayout()
+    const { root } = frame(fake)
+    root.style.setProperty('--rail-w', '60px')
+    act(() => { boxes.set(root, { width: 1000, height: 700 }) })
+    // 1000 - 60 - 360 leaves 580 for 280 + 380, so the panel gives up 80.
+    expect(width(root, '--sidebar-w')).toBe('280px')
     expect(width(root, '--panel-w')).toBe('300px')
   })
 
@@ -326,6 +382,17 @@ describe('the terminal handle', () => {
     expect(panel.style.height).toBe('420px')
   })
 
+  it('forgets the height it was dragged to when it hides', () => {
+    const onHide = vi.fn()
+    const { panel, handle } = dock(recordingLayout(), onHide)
+    act(() => { boxes.set(panel, { width: 900, height: 300 }) })
+    drag(handle, 'clientY', 500, 460)
+    expect(panel.style.height).toBe('340px')
+    fireEvent.pointerMove(handle, { pointerId: 1, clientY: 900 })
+    expect(onHide).toHaveBeenCalledTimes(1)
+    expect(panel.style.height).toBe('300px')
+  })
+
   it('resets on a double click and hides the dock when dragged far down', async () => {
     const fake = recordingLayout({ terminal: 500 })
     const onHide = vi.fn()
@@ -406,12 +473,15 @@ describe('the settings navigation handle', () => {
   it('follows a drag, saves on release and resets on a double click', async () => {
     const fake = recordingLayout()
     const { dialog, handle } = settings(fake)
+    await loaded()
     drag(handle, 'clientX', 188, 240)
     expect(dialog.style.getPropertyValue('--settings-nav-w')).toBe('240px')
     release(handle, 'clientX', 240)
     await writesAfterSettle(fake, [{ id: 'settingsNav', size: 240 }])
+    expect(dialog.style.getPropertyValue('--settings-nav-w')).toBe('240px')
     fireEvent.doubleClick(handle)
     expect(dialog.style.getPropertyValue('--settings-nav-w')).toBe('188px')
+    await writesAfterSettle(fake, [{ id: 'settingsNav', size: 240 }, { id: 'settingsNav', size: null }])
   })
 
   it('leaves the page at least 320 wide, so a saved width cannot squeeze it out of a narrow window', async () => {
@@ -419,6 +489,7 @@ describe('the settings navigation handle', () => {
     await waitFor(() => { expect(dialog.style.getPropertyValue('--settings-nav-w')).toBe('320px') })
     act(() => { boxes.set(dialog, { width: 560, height: 600 }) })
     expect(handle.getAttribute('aria-valuemax')).toBe('240')
+    expect(handle.getAttribute('aria-valuenow')).toBe('240')
     expect(dialog.style.getPropertyValue('--settings-nav-w')).toBe('240px')
     act(() => { boxes.set(dialog, { width: 312, height: 600 }) })
     expect(dialog.style.getPropertyValue('--settings-nav-w')).toBe('140px')
@@ -449,21 +520,81 @@ describe('the paper runs pane', () => {
     expect(screen.getByRole('separator', { name: 'Resize runs list' })).toBe(handle)
     expect(pane.style.getPropertyValue('--pane-w')).toBe('240px')
     expect(pane.contains(handle)).toBe(true)
+    expect(pane.className).toMatch(/list/)
+    expect(handle.getAttribute('aria-valuemin')).toBe('160')
+    expect(handle.getAttribute('aria-valuemax')).toBe('480')
   })
 
   it('widens with the pointer, saves, and resets on a double click', async () => {
     const fake = recordingLayout()
     const { pane, handle } = runsPage(fake)
+    await loaded()
     drag(handle, 'clientX', 240, 300)
     expect(pane.style.getPropertyValue('--pane-w')).toBe('300px')
     release(handle, 'clientX', 300)
     await writesAfterSettle(fake, [{ id: 'paperRuns', size: 300 }])
+    expect(pane.style.getPropertyValue('--pane-w')).toBe('300px')
     fireEvent.doubleClick(handle)
     expect(pane.style.getPropertyValue('--pane-w')).toBe('240px')
+    await writesAfterSettle(fake, [{ id: 'paperRuns', size: 300 }, { id: 'paperRuns', size: null }])
   })
 
   it('loads its saved width', async () => {
     const { pane } = runsPage(recordingLayout({ paperRuns: 400 } satisfies LayoutSizes))
     await waitFor(() => { expect(pane.style.getPropertyValue('--pane-w')).toBe('400px') })
+  })
+})
+
+describe('the frame stylesheet, which jsdom cannot lay out', () => {
+  const app = (selector: string) => cssRule('App.module.css', selector)
+
+  it('takes the sidebar and panel columns from the sizes, with the old widths as the fallback', () => {
+    const columns = app('.app')['grid-template-columns']
+    expect(columns).toContain('var(--sidebar-col, 280px)')
+    expect(columns).toContain('var(--panel-col, 380px)')
+  })
+
+  it('keeps the frame invisible until the saved sizes load', () => {
+    expect(app('.pending')['visibility']).toBe('hidden')
+  })
+
+  it('puts each handle on the edge it resizes', () => {
+    expect(app('.sidebarHandle')['left']).toBe('calc(var(--rail-w) + var(--sidebar-w))')
+    expect(app('.panelHandle')['left']).toBe('calc(100% - var(--panel-w))')
+  })
+
+  it('keeps each pane in its own grid column', () => {
+    expect(app('.app > aside[aria-label="Sessions"]')['grid-column']).toBe('2')
+    expect(app('.app > [data-testid="side-panel"]')['grid-column']).toBe('4')
+  })
+
+  it('floats a pane that does not fit over the main column at its own width', () => {
+    const sidebar = app('.app[data-sidebar-overlay] > aside[aria-label="Sessions"]')
+    expect(sidebar['position']).toBe('absolute')
+    expect(sidebar['width']).toBe('var(--sidebar-w)')
+    const panel = app('.app[data-panel-overlay] > [data-testid="side-panel"]')
+    expect(panel['position']).toBe('absolute')
+    expect(panel['width']).toBe('var(--panel-w)')
+    expect(panel['right']).toBe('0')
+    expect(sidebar['left']).toBe('0')
+  })
+
+  it('stacks the floating sidebar over the floating panel', () => {
+    const sidebar = Number(app('.app[data-sidebar-overlay] > aside[aria-label="Sessions"]')['z-index'])
+    const panel = Number(app('.app[data-panel-overlay] > [data-testid="side-panel"]')['z-index'])
+    expect(sidebar).toBeGreaterThan(panel)
+  })
+
+  it('positions the stacked panes and the settings navigation handle against their containers', () => {
+    expect(cssRule('ActiveList.module.css', '.section')['position']).toBe('relative')
+    expect(cssRule('TerminalPanel.module.css', '.dock')['position']).toBe('relative')
+    expect(cssRule('PdfPanel.module.css', '.source')['position']).toBe('relative')
+    expect(cssRule('Pane.module.css', '.pane')['position']).toBe('relative')
+    expect(cssRule('Pane.module.css', '.edge')['left']).toBe('100%')
+    expect(cssRule('settings/Settings.module.css', '.navHandle')['left']).toBe('var(--settings-nav-w)')
+  })
+
+  it('lets a dragged height beat the preview cap', () => {
+    expect(cssRule('PdfPanel.module.css', '.source[data-sized] > .peek')['max-height']).toBe('none')
   })
 })

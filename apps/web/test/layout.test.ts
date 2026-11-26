@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { LAYOUT_IDS } from '@mishu/protocol'
 import {
   clampSize,
-  COLLAPSE_SLACK,
   dragSize,
   fitWidths,
   heightMax,
@@ -30,6 +29,22 @@ describe('the spec table', () => {
     }
   })
 
+  it('gives each pane the default and the limits the user sees', () => {
+    const pin = (id: (typeof LAYOUT_IDS)[number]) => {
+      const { default: initial, min, max } = LAYOUT_SPECS[id]
+      return [initial, min, max]
+    }
+    expect(Object.fromEntries(LAYOUT_IDS.map((id) => [id, pin(id)]))).toEqual({
+      sidebar: [280, 200, 480],
+      panel: [380, 280, 800],
+      active: ['auto', 72, 600],
+      terminal: [300, 120, 900],
+      peek: ['auto', 48, 600],
+      settingsNav: [188, 140, 320],
+      paperRuns: [240, 160, 480],
+    })
+  })
+
   it('lets only the outer panes and the terminal collapse', () => {
     expect(LAYOUT_IDS.filter((id) => LAYOUT_SPECS[id].collapse)).toEqual(['sidebar', 'panel', 'terminal'])
   })
@@ -43,6 +58,13 @@ describe('clampSize and resolveSize', () => {
       expect(out).toBeLessThanOrEqual(max)
       expect(Number.isInteger(out)).toBe(true)
     }))
+  })
+
+  it('rounds a fraction to the nearest pixel inside the bounds', () => {
+    expect(clampSize(299.4, 200, 480)).toBe(299)
+    expect(clampSize(299.6, 200, 480)).toBe(300)
+    expect(clampSize(199.6, 200, 480)).toBe(200)
+    expect(clampSize(480.4, 200, 480)).toBe(480)
   })
 
   it('returns the default for a pane with nothing saved', () => {
@@ -80,7 +102,7 @@ describe('dragSize', () => {
     fc.assert(fc.property(px, px, fc.constantFrom<1 | -1>(1, -1), bounds, (start, delta, sign, { min, max }) => {
       const raw = start + sign * delta
       const result = dragSize({ start, delta, sign, min, max, collapse: true })
-      expect(result.kind === 'collapse').toBe(raw < min - COLLAPSE_SLACK)
+      expect(result.kind === 'collapse').toBe(raw < min - 48)
     }))
   })
 
@@ -92,8 +114,8 @@ describe('dragSize', () => {
 
   it('stops at the minimum at the slack edge and collapses one pixel past it', () => {
     const base = { start: 300, sign: 1 as const, min: 200, max: 480, collapse: true }
-    expect(dragSize({ ...base, delta: -100 - COLLAPSE_SLACK })).toEqual({ kind: 'size', size: 200 })
-    expect(dragSize({ ...base, delta: -101 - COLLAPSE_SLACK })).toEqual({ kind: 'collapse' })
+    expect(dragSize({ ...base, delta: -148 })).toEqual({ kind: 'size', size: 200 })
+    expect(dragSize({ ...base, delta: -149 })).toEqual({ kind: 'collapse' })
   })
 
   it('grows a pane on the right edge when the pointer moves left', () => {
@@ -124,6 +146,8 @@ describe('keySize', () => {
     expect(keySize({ ...base, key: 'Home' })).toBe(200)
     expect(keySize({ ...base, key: 'End' })).toBe(480)
     expect(keySize({ ...base, value: 478, key: 'ArrowRight', shift: true })).toBe(480)
+    expect(keySize({ ...base, value: 204, key: 'ArrowLeft' })).toBe(200)
+    expect(keySize({ ...base, value: 210, key: 'ArrowLeft', shift: true })).toBe(200)
   })
 
   it('ignores other keys', () => {

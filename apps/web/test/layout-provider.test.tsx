@@ -62,6 +62,20 @@ describe('LayoutProvider', () => {
     expect(fake.gets()).toBe(1)
   })
 
+  it('ignores a load that finishes after the layout api was replaced', async () => {
+    let finishOld: (sizes: LayoutSizes) => void = () => undefined
+    const old: LayoutApi = { get: () => new Promise<LayoutSizes>((resolve) => { finishOld = resolve }), set: () => Promise.resolve() }
+    const current = fakeApi({ sizes: { panel: 400 } })
+    const view = render(<LayoutProvider api={{ layout: old }}><Probe /></LayoutProvider>)
+    view.rerender(<LayoutProvider api={current.api}><Probe /></LayoutProvider>)
+    await waitFor(() => { expect(state().sizes).toEqual({ panel: 400 }) })
+    await act(async () => {
+      finishOld({ sidebar: 250 })
+      await Promise.resolve()
+    })
+    expect(state().sizes).toEqual({ panel: 400 })
+  })
+
   it('falls back to defaults when the sizes cannot be loaded', async () => {
     const fake = fakeApi({ getFails: true })
     render(<LayoutProvider api={fake.api}><Probe /></LayoutProvider>)

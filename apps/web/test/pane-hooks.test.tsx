@@ -83,6 +83,25 @@ describe('useElementSize', () => {
     expect(probe.textContent).toBe('410x90')
   })
 
+  it('reads an element that already has a size without waiting for an observer callback', () => {
+    const element = document.createElement('div')
+    boxes.set(element, { width: 120, height: 45 })
+    const { result } = renderHook(() => useElementSize(() => element))
+    expect(result.current).toEqual({ width: 120, height: 45 })
+  })
+
+  it('stops observing when it unmounts', () => {
+    const disconnect = vi.fn()
+    vi.stubGlobal('ResizeObserver', class {
+      observe() { return undefined }
+      disconnect = disconnect
+    })
+    const view = render(<Probe />)
+    expect(disconnect).not.toHaveBeenCalled()
+    view.unmount()
+    expect(disconnect).toHaveBeenCalledTimes(1)
+  })
+
   it('stays at zero where there is no ResizeObserver', () => {
     vi.stubGlobal('ResizeObserver', undefined)
     render(<Probe />)
@@ -109,9 +128,11 @@ describe('useHeightPane', () => {
     const ref = useRef<HTMLDivElement>(null)
     const pane = useHeightPane('active', ref)
     return (
-      <div ref={ref} data-testid="box" data-height={String(pane.height)} data-max={pane.handle.max} data-value={pane.handle.value}>
+      <div ref={ref} data-testid="box" data-height={String(pane.height)} data-max={pane.handle.max} data-value={pane.handle.value} data-min={pane.handle.min} data-axis={pane.handle.axis} data-sign={pane.handle.sign} data-measured={pane.handle.measure?.()}>
         <button onClick={() => { pane.handle.onResize(150) }}>resize</button>
         <button onClick={() => { pane.handle.onCommit(160) }}>commit</button>
+        <button onClick={() => { pane.handle.onReset() }}>reset</button>
+        <button onClick={() => { pane.cancel() }}>cancel</button>
       </div>
     )
   }
@@ -128,6 +149,16 @@ describe('useHeightPane', () => {
     expect(box.dataset['max']).toBe('520')
   })
 
+  it('describes a horizontal handle on the pane top edge that starts a drag from the box height', () => {
+    render(<Probe fake={recordingLayout()} />)
+    const box = screen.getByTestId('box')
+    act(() => { boxes.set(box, { width: 280, height: 140 }) })
+    expect(box.dataset['axis']).toBe('height')
+    expect(box.dataset['sign']).toBe('-1')
+    expect(box.dataset['min']).toBe('72')
+    expect(box.dataset['measured']).toBe('140')
+  })
+
   it('takes the dragged size and holds a saved size inside a shorter container', async () => {
     const fake = recordingLayout({ active: 400 })
     render(<Probe fake={fake} />)
@@ -135,9 +166,24 @@ describe('useHeightPane', () => {
     await waitFor(() => { expect(box.dataset['height']).toBe('400') })
     act(() => { boxes.set(screen.getByTestId('container'), { width: 280, height: 500 }) })
     expect(box.dataset['height']).toBe('320')
+    expect(box.dataset['value']).toBe('320')
     fireEvent.click(screen.getByText('resize'))
     expect(box.dataset['height']).toBe('150')
     fireEvent.click(screen.getByText('commit'))
     await waitFor(() => { expect(fake.writes).toEqual<Write[]>([{ id: 'active', size: 160 }]) })
+  })
+
+  it('goes back to auto on reset and saves null, and drops a dragged height on cancel', async () => {
+    const fake = recordingLayout({ active: 400 })
+    render(<Probe fake={fake} />)
+    const box = screen.getByTestId('box')
+    await waitFor(() => { expect(box.dataset['height']).toBe('400') })
+    fireEvent.click(screen.getByText('resize'))
+    expect(box.dataset['height']).toBe('150')
+    fireEvent.click(screen.getByText('cancel'))
+    expect(box.dataset['height']).toBe('400')
+    fireEvent.click(screen.getByText('reset'))
+    expect(box.dataset['height']).toBe('auto')
+    await waitFor(() => { expect(fake.writes).toEqual<Write[]>([{ id: 'active', size: null }]) })
   })
 })

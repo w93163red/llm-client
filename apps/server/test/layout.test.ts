@@ -1,4 +1,4 @@
-import { readFile, readdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { LayoutResponse } from '@mishu/protocol'
@@ -34,6 +34,17 @@ describe('/api/layout', () => {
     expect(await api(server, 'POST', '/api/layout', { id: 'sidebar', size: 321 })).toEqual({ status: 200, json: { ok: true } })
     await api(server, 'POST', '/api/layout', { id: 'terminal', size: 180 })
     expect(await sizes()).toEqual({ sidebar: 321, terminal: 180 })
+  })
+
+  it.each(['sidebar', 'panel', 'active', 'terminal', 'peek', 'settingsNav', 'paperRuns'])('stores a size for %s', async (id) => {
+    expect(await api(server, 'POST', '/api/layout', { id, size: 123 })).toEqual({ status: 200, json: { ok: true } })
+    expect(await sizes()).toEqual({ [id]: 123 })
+  })
+
+  it('stores 10000 and rejects 10001', async () => {
+    expect((await api(server, 'POST', '/api/layout', { id: 'sidebar', size: 10_000 })).status).toBe(200)
+    expect((await api(server, 'POST', '/api/layout', { id: 'panel', size: 10_001 })).status).toBe(400)
+    expect(await sizes()).toEqual({ sidebar: 10_000 })
   })
 
   it('a null size resets that pane and leaves the others', async () => {
@@ -115,6 +126,16 @@ describe('/api/layout', () => {
     const stored = (await sizes()).sidebar
     expect([100, 200, 300, 400]).toContain(stored)
     expect(JSON.parse(await readFile(join(dir, 'layout.json'), 'utf8'))).toEqual({ sizes: { sidebar: stored } })
+  })
+
+  it('keeps saving after one write failed', async () => {
+    const blocker = join(dir, `layout.json.${String(process.pid)}.tmp`)
+    await mkdir(blocker)
+    expect((await api(server, 'POST', '/api/layout', { id: 'sidebar', size: 250 })).status).toBe(500)
+    expect(await sizes()).toEqual({})
+    await rm(blocker, { recursive: true })
+    expect((await api(server, 'POST', '/api/layout', { id: 'sidebar', size: 260 })).status).toBe(200)
+    expect(await sizes()).toEqual({ sidebar: 260 })
   })
 
   it('refuses a request from a foreign Host like the other routes', async () => {

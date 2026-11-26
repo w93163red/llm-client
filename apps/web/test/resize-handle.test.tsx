@@ -1,9 +1,8 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ResizeHandle } from '../src/components/ResizeHandle.tsx'
 import type { ResizeHandleProps } from '../src/components/ResizeHandle.tsx'
+import { cssRule } from './layout-fakes.ts'
 
 function setup(over: Partial<ResizeHandleProps> & { collapsible?: boolean } = {}) {
   const { collapsible = false, ...rest } = over
@@ -55,9 +54,41 @@ describe('ResizeHandle semantics', () => {
   })
 
   it('keeps the pointer press away from the macOS titlebar drag regions', () => {
-    const css = readFileSync(join(import.meta.dirname, '../src/components/ResizeHandle.module.css'), 'utf8')
-    expect(css).toMatch(/--wails-draggable:\s*no-drag/)
-    expect(css).toMatch(/touch-action:\s*none/)
+    const base = cssRule('ResizeHandle.module.css', '.handle')
+    expect(base['--wails-draggable']).toBe('no-drag')
+    expect(base['touch-action']).toBe('none')
+  })
+
+  it('lies over its neighbors with a hit area wide enough to grab, and a column or row cursor for its axis', () => {
+    const base = cssRule('ResizeHandle.module.css', '.handle')
+    expect(base['position']).toBe('absolute')
+    expect(Number(base['z-index'])).toBeGreaterThan(Number(cssRule('App.module.css', '.app[data-sidebar-overlay] > aside[aria-label="Sessions"]')['z-index']))
+    expect(Number(base['z-index'])).toBeGreaterThan(Number(cssRule('App.module.css', '.app[data-panel-overlay] > [data-testid="side-panel"]')['z-index']))
+    const width = cssRule('ResizeHandle.module.css', '.width')
+    const height = cssRule('ResizeHandle.module.css', '.height')
+    expect(width['cursor']).toBe('col-resize')
+    expect(height['cursor']).toBe('row-resize')
+    expect(Number.parseFloat(width['width'] ?? '0')).toBeGreaterThanOrEqual(9)
+    expect(Number.parseFloat(height['height'] ?? '0')).toBeGreaterThanOrEqual(9)
+  })
+
+  it('draws its line while focused by the keyboard and while dragged', () => {
+    const line = cssRule('ResizeHandle.module.css', '.handle:focus-visible::after, .handle[data-resizing]::after')
+    expect(line['background']).toBeDefined()
+  })
+
+  it('takes the style of its axis and the class and style of its caller', () => {
+    const { handle } = setup({ className: 'caller', style: { top: '5px' } })
+    expect(handle.className).toMatch(/width/)
+    expect(handle.className).not.toMatch(/height/)
+    expect(handle.classList.contains('caller')).toBe(true)
+    expect(handle.style.top).toBe('5px')
+  })
+
+  it('takes the style of a row for a height pane', () => {
+    const { handle } = setup({ axis: 'height' })
+    expect(handle.className).toMatch(/height/)
+    expect(handle.className).not.toMatch(/width/)
   })
 })
 
@@ -94,6 +125,23 @@ describe('ResizeHandle pointer', () => {
     expect(resize).toHaveBeenLastCalledWith(160)
   })
 
+  it('keeps its own drag when a second pointer presses it', () => {
+    const { handle, resize } = setup()
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 100 })
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 140 })
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 2, clientX: 500 })
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 150 })
+    expect(resize).toHaveBeenLastCalledWith(330)
+  })
+
+  it('takes focus when pressed', () => {
+    const { handle } = setup()
+    expect(document.activeElement).not.toBe(handle)
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 100 })
+    expect(document.activeElement).toBe(handle)
+    fireEvent.pointerUp(handle, { pointerId: 1 })
+  })
+
   it('does not commit or resize on a plain click without movement', () => {
     const { handle, resize, commit } = setup()
     fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 100 })
@@ -124,11 +172,15 @@ describe('ResizeHandle pointer', () => {
     expect(handle.hasAttribute('data-resizing')).toBe(false)
     fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 100 })
     expect(handle.hasAttribute('data-resizing')).toBe(true)
-    expect(document.documentElement.style.userSelect).toBe('none')
-    expect(document.documentElement.style.cursor).toBe('col-resize')
+    const root = document.documentElement.style
+    expect(root.getPropertyValue('user-select')).toBe('none')
+    expect(root.getPropertyValue('-webkit-user-select')).toBe('none')
+    expect(root.cursor).toBe('col-resize')
     fireEvent.pointerUp(handle, { pointerId: 1 })
     expect(handle.hasAttribute('data-resizing')).toBe(false)
-    expect(document.documentElement.style.cursor).toBe('')
+    expect(root.cursor).toBe('')
+    expect(root.getPropertyValue('user-select')).toBe('')
+    expect(root.getPropertyValue('-webkit-user-select')).toBe('')
   })
 
   it('uses the row cursor for a height pane', () => {
@@ -149,7 +201,8 @@ describe('ResizeHandle pointer', () => {
     const { handle, view } = setup()
     fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 100 })
     view.unmount()
-    expect(document.documentElement.style.userSelect).toBe('')
+    expect(document.documentElement.style.getPropertyValue('user-select')).toBe('')
+    expect(document.documentElement.style.cursor).toBe('')
   })
 })
 
@@ -172,7 +225,7 @@ describe('ResizeHandle collapse', () => {
     expect(collapse).toHaveBeenCalledTimes(1)
     expect(commit).not.toHaveBeenCalled()
     expect(handle.hasAttribute('data-resizing')).toBe(false)
-    expect(document.documentElement.style.userSelect).toBe('')
+    expect(document.documentElement.style.getPropertyValue('user-select')).toBe('')
   })
 
   it('only clamps at the minimum when the pane has no collapse handler', () => {
@@ -268,6 +321,49 @@ describe('ResizeHandle keyboard', () => {
     act(() => { vi.advanceTimersByTime(500) })
     expect(reset).toHaveBeenCalledTimes(1)
     expect(commit).not.toHaveBeenCalled()
+  })
+
+  it('does not let the timer of a dropped key commit the next key early', () => {
+    const { handle, commit } = setup()
+    fireEvent.keyDown(handle, { key: 'ArrowRight' })
+    fireEvent.keyDown(handle, { key: 'Enter' })
+    act(() => { vi.advanceTimersByTime(100) })
+    fireEvent.keyDown(handle, { key: 'ArrowLeft' })
+    act(() => { vi.advanceTimersByTime(200) })
+    expect(commit).not.toHaveBeenCalled()
+    act(() => { vi.advanceTimersByTime(60) })
+    expect(commit).toHaveBeenCalledWith(272)
+  })
+
+  it('does not let the timer of a flushed key commit the next key early', () => {
+    const { handle, commit } = setup()
+    fireEvent.keyDown(handle, { key: 'ArrowRight' })
+    fireEvent.blur(handle)
+    expect(commit).toHaveBeenCalledTimes(1)
+    act(() => { vi.advanceTimersByTime(100) })
+    fireEvent.keyDown(handle, { key: 'ArrowLeft' })
+    act(() => { vi.advanceTimersByTime(200) })
+    expect(commit).toHaveBeenCalledTimes(1)
+    act(() => { vi.advanceTimersByTime(60) })
+    expect(commit).toHaveBeenCalledTimes(2)
+  })
+
+  it('commits a pending key before a pointer drag starts', () => {
+    const { handle, commit } = setup()
+    fireEvent.keyDown(handle, { key: 'ArrowRight' })
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 100 })
+    expect(commit).toHaveBeenCalledWith(288)
+    fireEvent.pointerUp(handle, { pointerId: 1 })
+  })
+
+  it('keeps the page from scrolling on Enter and on a key that resizes, and lets every other key through', () => {
+    const { handle } = setup()
+    expect(fireEvent.keyDown(handle, { key: 'Enter' })).toBe(false)
+    expect(fireEvent.keyDown(handle, { key: 'ArrowRight' })).toBe(false)
+    expect(fireEvent.keyDown(handle, { key: 'Home' })).toBe(false)
+    expect(fireEvent.keyDown(handle, { key: 'ArrowDown' })).toBe(true)
+    expect(fireEvent.keyDown(handle, { key: 'a' })).toBe(true)
+    expect(fireEvent.keyDown(handle, { key: 'Tab' })).toBe(true)
   })
 
   it('leaves browser and app shortcuts alone', () => {

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { vi } from 'vitest'
 import type { LayoutId, LayoutSizes } from '@mishu/protocol'
 import type { LayoutApi } from '../src/api/layout.ts'
@@ -59,4 +61,18 @@ export function fakeBoxes() {
       for (const [name, descriptor] of originals) if (descriptor !== undefined) Object.defineProperty(HTMLElement.prototype, name, descriptor)
     },
   }
+}
+
+/** The declarations of one rule of a stylesheet under src/components, for the layout jsdom cannot compute. `selector` is the rule's selector text exactly as written. */
+export function cssRule(file: string, selector: string): Record<string, string> {
+  const css = readFileSync(join(import.meta.dirname, '../src/components', file), 'utf8')
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const found = new RegExp(`(?:^|\\n)${escaped} \\{([^}]*)\\}`).exec(css)
+  if (found === null) throw new Error(`no rule ${selector} in ${file}`)
+  const declarations: Record<string, string> = {}
+  for (const part of (found[1] ?? '').split(';')) {
+    const colon = part.indexOf(':')
+    if (colon > 0) declarations[part.slice(0, colon).trim()] = part.slice(colon + 1).trim()
+  }
+  return declarations
 }
