@@ -22,6 +22,7 @@ import type {
 } from '@mishu/protocol'
 import { Adapter } from './adapter.ts'
 import type { SessionSink } from './adapter.ts'
+import { KEEPS_COMMANDS_AFTER_CANCEL } from './agents.ts'
 import type { AgentRegistry } from './agents.ts'
 import { AttachmentError } from './attachments.ts'
 import type { AttachmentStore } from './attachments.ts'
@@ -85,6 +86,7 @@ interface PendingPermission {
 
 interface Prompt {
   stopped: boolean
+  closesAgentSession: boolean
   readonly settled: Promise<void>
 }
 
@@ -311,7 +313,8 @@ export class SessionService {
           return this.#failTurn(id, live, prompt, failure.message, failure.source)
         },
       )
-      .finally(() => {
+      .finally(async () => {
+        if (prompt.closesAgentSession) await this.#closeAgentSession(live, adapter, agentSessionId)
         if (live.prompt === prompt) live.prompt = null
         answered()
       })
@@ -326,7 +329,19 @@ export class SessionService {
     const settled = new Promise<void>((resolve) => {
       answered = resolve
     })
-    return { prompt: { stopped: false, settled }, answered }
+    return { prompt: { stopped: false, closesAgentSession: false, settled }, answered }
+  }
+
+  async #closeAgentSession(live: Live, adapter: Adapter, agentSessionId: string): Promise<void> {
+    const closed = await adapter.agent.request(methods.agent.session.close, { sessionId: agentSessionId }).then(
+      () => true,
+      () => false,
+    )
+    if (!closed || live.adapter !== adapter) return
+    live.detach?.()
+    live.detach = null
+    live.adapter = null
+    if (live.status === 'idle') this.#transition(live, 'close')
   }
 
   async #awaitStoppedPrompt(live: Live): Promise<boolean> {
@@ -416,6 +431,7 @@ export class SessionService {
     const { prompt } = live
     if ((live.status !== 'running' && live.status !== 'needs-permission') || prompt === null || prompt.stopped) return
     prompt.stopped = true
+    prompt.closesAgentSession = KEEPS_COMMANDS_AFTER_CANCEL.has(session.agent) && live.mapper.runsCommand()
     for (const listener of this.#stopListeners) listener(id)
     this.#closeTurn(id, live, 'cancelled')
     if (live.adapter && session.agentSessionId) {

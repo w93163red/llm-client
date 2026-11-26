@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync as writeFileSyncNow } from 'node:fs'
 import { open, readFile, rm, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TranscriptEvent } from '@mishu/protocol'
@@ -444,6 +445,50 @@ describe('Stop with an agent that keeps sending after session/cancel', () => {
     const text = events.slice(secondUser).flatMap((e) => (e.kind === 'assistant' ? [e.text] : []))
     expect(text).toEqual(['pong'])
     expect(lateOutput(runtime, id).filter((e) => events.indexOf(e) < secondUser)).toEqual([])
+  })
+})
+
+describe('Stop on an agent that leaves a running command behind', () => {
+  const alive = (pattern: string): boolean => {
+    try {
+      execFileSync('pgrep', ['-f', pattern])
+      return true
+    } catch {
+      return false
+    }
+  }
+  const newCodex = (runtime: Runtime) => runtime.sessions.create({ agent: 'codex', cwd: '/work', title: 'codex' })
+
+  it('closes the agent session so the command ends, then reopens it for the next prompt without repeating the history', async () => {
+    const runtime = await start({ MISHU_DEV_FAKE_CODEX: '1' })
+    const { id } = await newCodex(runtime)
+    await (await runtime.sessions.prompt(id, 'pong')).done
+    const command = 'sleep 24681'
+    const turn = await runtime.sessions.prompt(id, `run-shell ${command}`)
+    await waitFor(() => alive(command) && runtime.sessions.events(id).some((e) => e.kind === 'tool.start'), 'the command to run')
+
+    await runtime.sessions.cancel(id)
+    expect(await turn.done).toEqual({ kind: 'stopped', stopReason: 'cancelled' })
+
+    expect(alive(command)).toBe(false)
+    expect(runtime.sessions.get(id)?.status).toBe('closed')
+    const before = runtime.sessions.events(id).length
+    expect(await (await runtime.sessions.prompt(id, 'pong')).done).toEqual({ kind: 'stopped', stopReason: 'end_turn' })
+    const events = runtime.sessions.events(id)
+    expect(events.flatMap((e) => (e.kind === 'user' ? [e.text] : []))).toEqual(['pong', `run-shell ${command}`, 'pong'])
+    expect(events.slice(before).filter((e) => e.kind === 'assistant')).toMatchObject([{ text: 'pong' }])
+  })
+
+  it('leaves the session open when no command was running', async () => {
+    const runtime = await start({ MISHU_DEV_FAKE_CODEX: '1' })
+    const { id } = await newCodex(runtime)
+    const turn = await runtime.sessions.prompt(id, 'slow')
+    await waitFor(() => runtime.sessions.events(id).some((e) => e.kind === 'assistant.delta'), 'the first delta')
+
+    await runtime.sessions.cancel(id)
+    await turn.done
+
+    expect(runtime.sessions.get(id)?.status).toBe('idle')
   })
 })
 

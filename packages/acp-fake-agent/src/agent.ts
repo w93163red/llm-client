@@ -1,4 +1,5 @@
 import { execFile, spawn } from 'node:child_process'
+import type { ChildProcess } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -228,6 +229,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
   }
   let terminalOutput = false
   const sessions = new Map<string, Live>()
+  const commands = new Map<string, Set<ChildProcess>>()
   if (stateDir) mkdirSync(stateDir, { recursive: true })
 
   const file = (id: string) => join(stateDir ?? '', `${id}.json`)
@@ -419,10 +421,23 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', content: [{ type: 'terminal', terminalId: toolCallId }], _meta: { terminal_exit: { terminal_id: toolCallId, exit_code: 0, signal: null } } }, true)
   }
 
+  async function backgroundShell(sessionId: string, command: string, signal: AbortSignal): Promise<{ code: number; stdout: string }> {
+    const child = spawn('/bin/sh', ['-c', command], { detached: true, stdio: ['ignore', 'pipe', 'ignore'] })
+    const running = commands.get(sessionId) ?? new Set<ChildProcess>()
+    running.add(child)
+    commands.set(sessionId, running)
+    let stdout = ''
+    child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString('utf8') })
+    const exited = new Promise<number>((resolve) => child.once('exit', (code) => { running.delete(child); resolve(code ?? 1) }))
+    const aborted = new Promise<null>((resolve) => { signal.addEventListener('abort', () => { resolve(null) }, { once: true }) })
+    const code = await Promise.race([exited, aborted])
+    return { code: code ?? 1, stdout }
+  }
+
   async function shellFlow(client: AgentContext, sessionId: string, command: string, signal: AbortSignal): Promise<StopReason> {
     const toolCallId = `t-${randomUUID()}`
     await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId, title: command, kind: 'execute', status: 'in_progress', rawInput: { command } }, true)
-    const result = await execFileAsync('/bin/sh', ['-c', command], { signal }).then(
+    const result = await (codex ? backgroundShell(sessionId, command, signal) : execFileAsync('/bin/sh', ['-c', command], { signal })).then(
       ({ stdout }) => ({ code: 0, stdout }),
       (error: unknown) => {
         const { code, stdout } = error as { code?: unknown; stdout?: unknown }
@@ -609,6 +624,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
           promptCapabilities: { image: images, audio: false, embeddedContext: false },
           mcpCapabilities: { http: true, sse: false },
           ...(fork ? { sessionCapabilities: FORK_CAPABILITY } : {}),
+          ...(codex ? { sessionCapabilities: { close: {} } } : {}),
         },
       }
     })
@@ -693,6 +709,14 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       } finally {
         session.turn = null
       }
+    })
+    .onRequest(methods.agent.session.close, ({ params }) => {
+      for (const child of commands.get(params.sessionId) ?? []) {
+        if (child.pid !== undefined) process.kill(-child.pid, 'SIGKILL')
+      }
+      commands.delete(params.sessionId)
+      sessions.delete(params.sessionId)
+      return {}
     })
     .onNotification(methods.agent.session.cancel, ({ params }) => {
       sessions.get(params.sessionId)?.turn?.abort()
