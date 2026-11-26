@@ -1,3 +1,4 @@
+import { releaseWhileHidden } from './tab-visibility.ts'
 import { parseJson } from './transport.ts'
 
 export interface TopicHandlers<T> {
@@ -28,6 +29,7 @@ export function createAppEvents(topics: readonly string[], open: () => EventSour
   const latest = new Map<string, unknown>()
   let source: EventSource | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
+  let stopWatchingVisibility: (() => void) | null = null
 
   const attach = (current: EventSource, topic: string) => {
     current.addEventListener(topic, (message: MessageEvent<string>) => {
@@ -61,8 +63,11 @@ export function createAppEvents(topics: readonly string[], open: () => EventSour
   }
 
   const closeStreamForBackForwardCache = () => { close() }
+  const reconnectIfClosed = () => {
+    if (source === null && timer === undefined && subscribers.size > 0) connect()
+  }
   const returnToPage = (event: PageTransitionEvent) => {
-    if (event.persisted && source === null && timer === undefined && subscribers.size > 0) connect()
+    if (event.persisted) reconnectIfClosed()
   }
 
   const disconnect = () => {
@@ -70,6 +75,8 @@ export function createAppEvents(topics: readonly string[], open: () => EventSour
     latest.clear()
     window.removeEventListener('pagehide', closeStreamForBackForwardCache)
     window.removeEventListener('pageshow', returnToPage)
+    stopWatchingVisibility?.()
+    stopWatchingVisibility = null
   }
 
   return {
@@ -87,6 +94,7 @@ export function createAppEvents(topics: readonly string[], open: () => EventSour
       if (subscribers.size === 1) {
         window.addEventListener('pagehide', closeStreamForBackForwardCache)
         window.addEventListener('pageshow', returnToPage)
+        stopWatchingVisibility = releaseWhileHidden(close, reconnectIfClosed)
       }
       if (source === null && timer === undefined) connect()
       if (latest.has(topic)) {
