@@ -1,3 +1,4 @@
+import { ArrowDown } from 'lucide-react'
 import { Fragment, useEffect, useRef } from 'react'
 import type { AgentId } from '@mishu/protocol'
 import { backgroundShells, isRunning } from '../conversation/derive.ts'
@@ -7,6 +8,7 @@ import type { TimelineBlock } from '../conversation/reviews.ts'
 import type { ReviewLogEntry } from '../api/skill-review.ts'
 import { formatClock } from '../lib/format.ts'
 import { cx } from '../lib/cx.ts'
+import { useFollowTail } from '../lib/useFollowTail.ts'
 import { useMathCopy } from '../math/copy.ts'
 import { useMathFences } from '../math/fences.ts'
 import { linkOf, mathOf, toolCopyText } from '../menu/targets.ts'
@@ -43,7 +45,6 @@ export function segmentBlocks(blocks: readonly TimelineBlock[]): Segment[] {
   return segments
 }
 
-const PIN_DISTANCE = 80
 const JUMPED = styles['jumped'] ?? ''
 
 export interface TranscriptProps {
@@ -56,6 +57,7 @@ export interface TranscriptProps {
   onPickModel?: (() => void) | undefined
   sessionId?: string | undefined
   jump?: TranscriptJump | undefined
+  sends?: number | undefined
 }
 
 export interface TranscriptJump {
@@ -65,21 +67,20 @@ export interface TranscriptJump {
 
 const NO_REVIEWS: readonly ReviewLogEntry[] = []
 
-export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, onOpenShells, onPickModel, sessionId, jump }: TranscriptProps) {
+export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, onOpenShells, onPickModel, sessionId, jump, sends }: TranscriptProps) {
   useMathCopy()
   useMathFences()
   const scroller = useRef<HTMLDivElement>(null)
   const { onMessage } = useSurfaceMenus()
   useRovingAnchors(scroller)
-  const pinned = useRef(true)
+  const column = useRef<HTMLDivElement>(null)
+  const tail = useFollowTail(scroller, column)
+  const { follow, release } = tail
   const lastJumpNonce = useRef(0)
   const lastSessionId = useRef(sessionId)
   const awaitingReset = useRef(false)
 
-  useEffect(() => {
-    const element = scroller.current
-    if (element && pinned.current) element.scrollTop = element.scrollHeight
-  })
+  useEffect(follow, [follow, sessionId, sends])
 
   useEffect(() => {
     if (lastSessionId.current !== sessionId) {
@@ -92,93 +93,95 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, o
     lastJumpNonce.current = jump.nonce
     const target = [...element.querySelectorAll<HTMLElement>('[data-anchor]')].find((candidate) => candidate.dataset['anchor'] === jump.anchor)
     if (target === undefined) return
-    pinned.current = false
+    release()
     target.scrollIntoView({ block: 'center' })
     target.classList.add(JUMPED)
     target.addEventListener('animationend', () => { target.classList.remove(JUMPED) }, { once: true })
   })
-
-  const onScroll = () => {
-    const element = scroller.current
-    if (element) pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < PIN_DISTANCE
-  }
 
   const waiting = new Set(state.permissions.map((permission) => permission.toolCallId))
   const runningShells = backgroundShells(state.blocks).filter(isRunning).length
   const segments = segmentBlocks(withReviews(state.blocks, state.turnEnds, reviews))
 
   return (
-    <div ref={scroller} className={cx(styles['scroller'], 'scroll')} data-testid="transcript" onScroll={onScroll}>
-      <div className={styles['col']}>
-        {segments.map((segment, index) => {
-          if (segment.kind === 'process') {
+    <div className={styles['frame']}>
+      <div ref={scroller} className={cx(styles['scroller'], 'scroll')} data-testid="transcript">
+        <div ref={column} className={styles['col']}>
+          {segments.map((segment, index) => {
+            if (segment.kind === 'process') {
+              return (
+                <div key={`p-${String(index)}`} className={styles['proc']}>
+                  {segment.blocks.map((block, i) => {
+                    if (block.type === 'tool') {
+                      return (
+                        <div
+                          key={block.toolCallId}
+                          data-anchor={`tool:${block.toolCallId}`}
+                          onContextMenu={(event) => {
+                            const child = childOf?.(block.toolCallId)
+                            onMessage(event, { kind: 'tool', text: toolCopyText(block), ...(child === undefined ? {} : { child }) })
+                          }}
+                        >
+                          <ToolRow tool={block} child={childOf?.(block.toolCallId)} waitingForApproval={waiting.has(block.toolCallId)} now={now} onOpenShells={onOpenShells} />
+                        </div>
+                      )
+                    }
+                    if (block.type === 'reasoning') return <ReasoningRow key={block.messageId} text={block.text} streaming={block.streaming} />
+                    return <PlanRow key={`plan-${String(i)}`} plan={block} />
+                  })}
+                </div>
+              )
+            }
+            const { block } = segment
+            if (block.type === 'review') return <ReviewRow key={block.entry.id} entry={block.entry} />
+            if (block.type === 'user' && block.origin === 'skill-review') return <ReviewMarker key={block.id} text={block.text} />
+            if (block.type === 'user') {
+              return (
+                <div
+                  key={block.id}
+                  className={styles['turn']}
+                  data-anchor={`user:${block.id}`}
+                  onContextMenu={(event) => { onMessage(event, { kind: 'user', text: block.text, math: mathOf(event.target), link: linkOf(event.target) }) }}
+                >
+                  {block.images !== undefined && <ImageStrip images={block.images} />}
+                  {(block.text !== '' || block.images === undefined) && <div className={cx(styles['bubble'], 'math-scope')} data-testid="user-bubble"><MathText text={block.text} /></div>}
+                  <div className={styles['meta']}>{formatClock(block.at)}</div>
+                </div>
+              )
+            }
+            if (block.type === 'assistant') return <Markdown key={block.messageId} text={block.text} streaming={block.streaming} anchor={`assistant:${block.messageId}`} />
             return (
-              <div key={`p-${String(index)}`} className={styles['proc']}>
-                {segment.blocks.map((block, i) => {
-                  if (block.type === 'tool') {
-                    return (
-                      <div
-                        key={block.toolCallId}
-                        data-anchor={`tool:${block.toolCallId}`}
-                        onContextMenu={(event) => {
-                          const child = childOf?.(block.toolCallId)
-                          onMessage(event, { kind: 'tool', text: toolCopyText(block), ...(child === undefined ? {} : { child }) })
-                        }}
-                      >
-                        <ToolRow tool={block} child={childOf?.(block.toolCallId)} waitingForApproval={waiting.has(block.toolCallId)} now={now} onOpenShells={onOpenShells} />
-                      </div>
-                    )
-                  }
-                  if (block.type === 'reasoning') return <ReasoningRow key={block.messageId} text={block.text} streaming={block.streaming} />
-                  return <PlanRow key={`plan-${String(i)}`} plan={block} />
-                })}
-              </div>
+              <Fragment key={`error-${String(index)}`}>
+                {block.notices?.map((notice) => (
+                  <div key={notice} className={styles['notice']} data-testid="notice-row">{notice}</div>
+                ))}
+                <div className={styles['error']} role="alert" data-testid="error-row">
+                  {block.endedTurn === true && <strong>Turn failed. </strong>}
+                  {block.message}
+                  {block.pickModel === true && (
+                    <div className={styles['errorAction']}>
+                      <span>This request is over your per-minute token limit for the model.</span>
+                      {onPickModel !== undefined && (
+                        <button type="button" className={styles['errorButton']} data-testid="error-pick-model" onClick={onPickModel}>
+                          Choose another model
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </Fragment>
             )
-          }
-          const { block } = segment
-          if (block.type === 'review') return <ReviewRow key={block.entry.id} entry={block.entry} />
-          if (block.type === 'user' && block.origin === 'skill-review') return <ReviewMarker key={block.id} text={block.text} />
-          if (block.type === 'user') {
-            return (
-              <div
-                key={block.id}
-                className={styles['turn']}
-                data-anchor={`user:${block.id}`}
-                onContextMenu={(event) => { onMessage(event, { kind: 'user', text: block.text, math: mathOf(event.target), link: linkOf(event.target) }) }}
-              >
-                {block.images !== undefined && <ImageStrip images={block.images} />}
-                {(block.text !== '' || block.images === undefined) && <div className={cx(styles['bubble'], 'math-scope')} data-testid="user-bubble"><MathText text={block.text} /></div>}
-                <div className={styles['meta']}>{formatClock(block.at)}</div>
-              </div>
-            )
-          }
-          if (block.type === 'assistant') return <Markdown key={block.messageId} text={block.text} streaming={block.streaming} anchor={`assistant:${block.messageId}`} />
-          return (
-            <Fragment key={`error-${String(index)}`}>
-              {block.notices?.map((notice) => (
-                <div key={notice} className={styles['notice']} data-testid="notice-row">{notice}</div>
-              ))}
-              <div className={styles['error']} role="alert" data-testid="error-row">
-                {block.endedTurn === true && <strong>Turn failed. </strong>}
-                {block.message}
-                {block.pickModel === true && (
-                  <div className={styles['errorAction']}>
-                    <span>This request is over your per-minute token limit for the model.</span>
-                    {onPickModel !== undefined && (
-                      <button type="button" className={styles['errorButton']} data-testid="error-pick-model" onClick={onPickModel}>
-                        Choose another model
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            </Fragment>
-          )
-        })}
-        {state.run.state === 'running' && state.permissions.length === 0 && (
-          <WorkingRow agent={agent} since={state.run.since} now={now} shellsInBackground={runningShells} onOpenShells={onOpenShells} />
-        )}
+          })}
+          {state.run.state === 'running' && state.permissions.length === 0 && (
+            <WorkingRow agent={agent} since={state.run.since} now={now} shellsInBackground={runningShells} onOpenShells={onOpenShells} />
+          )}
+        </div>
       </div>
+      {!tail.following && (
+        <button type="button" className={styles['latest']} aria-label="Jump to latest" title="Jump to latest" data-testid="jump-to-latest" onClick={follow}>
+          <ArrowDown size={16} aria-hidden="true" />
+        </button>
+      )}
     </div>
   )
 }
