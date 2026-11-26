@@ -174,3 +174,15 @@ describe('an HTTP answer', () => {
     expect(getConnection()).toEqual({ state: 'online' })
   })
 })
+
+describe('the connection state', () => {
+  it('stays failed while another request starts to retry, until some answer arrives', async () => {
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockImplementationOnce(down).mockImplementationOnce(down).mockImplementation(() => ok({ sessions: [] })))
+    const api = createHttpApi(fakeClock())
+    await api.prompt('s1', 'hello').catch(() => undefined)
+    expect(getConnection().state).toBe('failed')
+    const states = recordStates()
+    await api.listSessions()
+    expect(states).toEqual(['online'])
+  })
+})

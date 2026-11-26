@@ -60,7 +60,7 @@ function set(next: Connection): void {
 
 export const getConnection = (): Connection => connection
 export const markOnline = (): void => { set(ONLINE) }
-export const markRetrying = (): void => { set({ state: 'retrying', message: RETRYING_MESSAGE }) }
+export const markRetrying = (): void => { if (connection.state !== 'failed') set({ state: 'retrying', message: RETRYING_MESSAGE }) }
 export const markFailed = (message: string): void => { set({ state: 'failed', message }) }
 export const resetConnection = markOnline
 
@@ -101,7 +101,6 @@ export async function reachServer(attempt: () => Promise<Response>, { retry, sig
 }
 
 export async function probeServer(): Promise<void> {
-  markRetrying()
   try {
     await fetch(PROBE_PATH)
     markOnline()
