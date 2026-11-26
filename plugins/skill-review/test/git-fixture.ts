@@ -5,18 +5,21 @@ import { promisify } from 'node:util'
 
 const exec = promisify(execFile)
 
-const FIXTURE_ENV: NodeJS.ProcessEnv = {
-  ...process.env,
-  GIT_CONFIG_GLOBAL: '/dev/null',
-  GIT_CONFIG_SYSTEM: '/dev/null',
-  GIT_AUTHOR_NAME: 'Upstream',
-  GIT_AUTHOR_EMAIL: 'upstream@example.test',
-  GIT_COMMITTER_NAME: 'Upstream',
-  GIT_COMMITTER_EMAIL: 'upstream@example.test',
+// A test run from inside a git command (`git rebase --exec`, a hook) inherits GIT_DIR and GIT_WORK_TREE, which make every git call below act on that repository and push to its real remote.
+export function fixtureEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return {
+    ...Object.fromEntries(Object.entries(env).filter(([name]) => !name.startsWith('GIT_'))),
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_SYSTEM: '/dev/null',
+    GIT_AUTHOR_NAME: 'Upstream',
+    GIT_AUTHOR_EMAIL: 'upstream@example.test',
+    GIT_COMMITTER_NAME: 'Upstream',
+    GIT_COMMITTER_EMAIL: 'upstream@example.test',
+  }
 }
 
 export async function git(cwd: string, ...args: string[]): Promise<string> {
-  return (await exec('git', args, { cwd, env: FIXTURE_ENV })).stdout.trim()
+  return (await exec('git', args, { cwd, env: fixtureEnv() })).stdout.trim()
 }
 
 export interface Upstream {
