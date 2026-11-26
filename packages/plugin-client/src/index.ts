@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react'
 import type { ButtonHTMLAttributes, ComponentType, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import type { AgentId } from '@mishu/protocol'
+import type { AgentId, LayoutId } from '@mishu/protocol'
 
 export { DESIGN_TOKENS, token } from './tokens.ts'
 export type { DesignToken } from './tokens.ts'
@@ -64,6 +64,17 @@ export interface DisclosureProps {
 
 export type DotKind = 'ongoing' | 'warn' | 'error' | 'done' | 'idle'
 
+/** The panes a plugin page may declare. The host owns the size, the handle and where the size is saved. */
+export type PluginPaneId = Extract<LayoutId, 'paperRuns'>
+
+export interface PaneProps {
+  readonly id: PluginPaneId
+  /** The side that borders the rest of the page, where the drag handle sits. */
+  readonly edge: 'end'
+  readonly className?: string | undefined
+  readonly children?: ReactNode
+}
+
 export interface ClientUi {
   readonly Button: ComponentType<ButtonProps>
   readonly IconButton: ComponentType<IconButtonProps>
@@ -73,6 +84,7 @@ export interface ClientUi {
   readonly AgentTile: ComponentType<{ readonly agent: AgentId; readonly size?: 'sm' | 'md'; readonly className?: string }>
   readonly StateDot: ComponentType<{ readonly kind: DotKind }>
   readonly Markdown: ComponentType<{ readonly text: string; readonly streaming: boolean }>
+  readonly Pane: ComponentType<PaneProps>
 }
 
 export interface ClientHost {
