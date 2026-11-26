@@ -10,6 +10,7 @@ import { createMockFolders } from './mock-folders.ts'
 import { createMockPlugins } from './mock-plugins.ts'
 import type { MockPluginsOptions } from './mock-plugins.ts'
 import { createMockSkillReview } from './mock-skill-review.ts'
+import { createMockLayout } from './mock-layout.ts'
 import { createMockTerminals } from './mock-terminal.ts'
 import { createMockWriting } from './mock-writing.ts'
 import type { NewEvent, ScriptControls, SessionSeed } from './mock-scenario.ts'
@@ -406,6 +407,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
     },
     skillReview: createMockSkillReview(() => clock.now()),
     terminals: createMockTerminals(),
+    layout: createMockLayout(),
     writing: createMockWriting(),
     plugins: createMockPlugins(plugins),
     openEvents(id, handlers) {
