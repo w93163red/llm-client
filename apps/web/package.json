@@ -16,6 +16,7 @@
     "katex": "0.19.1",
     "lucide-react": "1.72.0",
     "micromark": "4.0.3",
+    "micromark-extension-cjk-friendly": "2.0.2",
     "micromark-extension-gfm-table": "2.1.2",
     "pdfjs-dist": "6.5.438",
     "react": "19.3.1",
