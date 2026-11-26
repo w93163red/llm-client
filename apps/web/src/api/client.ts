@@ -12,8 +12,14 @@ import { createHttpWritingApi } from './writing.ts'
 import type { WritingApi } from './writing.ts'
 import { reportSessionEnded, sessionHasEnded } from '../state/session-guard.ts'
 import { parseJson } from './transport.ts'
+import type { Transport } from './transport.ts'
+import { ApiRequestError } from './request-error.ts'
+import { realClock, reachServer } from './reach.ts'
+import type { ReachClock } from './reach.ts'
 import type { SkillReviewApi } from './skill-review.ts'
-import type { AgentId, AgentInfo, ApiErrorCode, AskAgentRequest, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, PermissionAnswerRequest, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
+import type { AgentId, AgentInfo, AskAgentRequest, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, PermissionAnswerRequest, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
+
+export { ApiRequestError }
 
 export interface EventStreamHandlers {
   onEvent(event: TranscriptEvent): void
@@ -59,30 +65,8 @@ export interface Api {
   openEvents(sessionId: string, handlers: EventStreamHandlers): () => void
 }
 
-export class ApiRequestError extends Error {
-  readonly status: number
-  readonly code: ApiErrorCode | null
-  readonly dependents: readonly string[]
-
-  constructor(message: string, status: number, code: ApiErrorCode | null, dependents: readonly string[] = []) {
-    super(message)
-    this.name = 'ApiRequestError'
-    this.status = status
-    this.code = code
-    this.dependents = dependents
-  }
-}
-
 const LOGIN_CHECK_PATH = '/api/auth/status'
 const JSON_HEADERS = { 'content-type': 'application/json' }
-
-async function send(path: string, method: 'GET' | 'POST' | 'DELETE', body?: unknown, signal?: AbortSignal): Promise<unknown> {
-  return read(path, method, await fetch(path, {
-    method,
-    ...(signal === undefined ? {} : { signal }),
-    ...(body === undefined ? {} : { headers: JSON_HEADERS, body: JSON.stringify(body) }),
-  }))
-}
 
 async function read(path: string, method: string, response: Response): Promise<unknown> {
   const text = await response.text()
@@ -110,7 +94,7 @@ async function pickNativeFolder(start: string | undefined): Promise<NativeFolder
 
 const sessionPath = (id: string, tail: string) => `/api/sessions/${encodeURIComponent(id)}/${tail}`
 
-async function checkSession(): Promise<void> {
+async function checkSession(send: Transport): Promise<void> {
   if (sessionHasEnded()) return
   try {
     const status = AuthStatus.safeParse(await send(LOGIN_CHECK_PATH, 'GET'))
@@ -120,8 +104,15 @@ async function checkSession(): Promise<void> {
   }
 }
 
-export function createHttpApi(): Api {
-  const events = createAppEvents(['plugins', 'skill-review'], undefined, () => { void checkSession() })
+export function createHttpApi(clock: ReachClock = realClock): Api {
+  const reach = (method: string, attempt: () => Promise<Response>, signal?: AbortSignal) => reachServer(attempt, { retry: method === 'GET', signal, clock })
+  const send: Transport = async (path, method, body, signal) =>
+    read(path, method, await reach(method, () => fetch(path, {
+      method,
+      ...(signal === undefined ? {} : { signal }),
+      ...(body === undefined ? {} : { headers: JSON_HEADERS, body: JSON.stringify(body) }),
+    }), signal))
+  const events = createAppEvents(['plugins', 'skill-review'], undefined, () => { void checkSession(send) })
   return {
     auth: createHttpAuthApi(send),
     listAgents: async () => AgentsResponse.parse(await send('/api/agents', 'GET')).agents,
@@ -132,7 +123,7 @@ export function createHttpApi(): Api {
     renameSession: async (id, title) => { await send(sessionPath(id, 'rename'), 'POST', { title }) },
     prompt: async (id, text, images = []) => { await send(sessionPath(id, 'prompt'), 'POST', { text, ...(images.length > 0 ? { images } : {}) }) },
     uploadImage: async (image) =>
-      ImageAttachment.parse(await read(ATTACHMENTS_PATH, 'POST', await fetch(ATTACHMENTS_PATH, { method: 'POST', headers: { 'content-type': image.type }, body: image }))),
+      ImageAttachment.parse(await read(ATTACHMENTS_PATH, 'POST', await reach('POST', () => fetch(ATTACHMENTS_PATH, { method: 'POST', headers: { 'content-type': image.type }, body: image })))),
     imageUrl: attachmentUrl,
     cancel: async (id) => { await send(sessionPath(id, 'cancel'), 'POST', {}) },
     answerPermission: async (id, answer) => { await send(sessionPath(id, 'permission'), 'POST', answer) },
@@ -140,7 +131,7 @@ export function createHttpApi(): Api {
     setConfig: async (id, configId, value) => SetConfigResponse.parse(await send(sessionPath(id, 'config'), 'POST', { configId, value })).options,
     slot: async (name) => SlotResponse.parse(await send(`/api/slots/${name}`, 'GET')).entries,
     request: send,
-    upload: async (path, body) => read(path, 'POST', await fetch(path, { method: 'POST', headers: { 'content-type': body.type }, body })),
+    upload: async (path, body) => read(path, 'POST', await reach('POST', () => fetch(path, { method: 'POST', headers: { 'content-type': body.type }, body }))),
     commsTeams: async () => CommsTeamsResponse.parse(await send('/api/comms/teams', 'GET')).teams,
     commsMessages: async (id) => CommsMessagesResponse.parse(await send(`/api/comms/messages?session=${encodeURIComponent(id)}`, 'GET')).messages,
     askAgent: async (id, request) => AskAgentResponse.parse(await send(`/api/comms/sessions/${encodeURIComponent(id)}/assign`, 'POST', request)).session,
@@ -166,7 +157,7 @@ export function createHttpApi(): Api {
       source.addEventListener('error', () => {
         if (source.readyState === EventSource.CLOSED) {
           handlers.onProblem('The event stream closed.')
-          void checkSession()
+          void checkSession(send)
         }
       })
       return () => { source.close() }

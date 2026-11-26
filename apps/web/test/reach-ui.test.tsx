@@ -29,7 +29,7 @@ describe('the folder browser while the server cannot be reached', () => {
 
   it('shows the clear message through the real client when fetch throws', async () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))))
-    render(<FolderBrowser api={{ ...createMockApi(), listFolders: createHttpApi(instantClock).listFolders }} onChoose={vi.fn()} onCancel={vi.fn()} />)
+    render(<FolderBrowser api={{ ...createMockApi(), listFolders: (path, hidden) => createHttpApi(instantClock).listFolders(path, hidden) }} onChoose={vi.fn()} onCancel={vi.fn()} />)
     const alert = await screen.findByRole('alert')
     expect(alert.textContent).toBe(GAVE_UP_MESSAGE)
     expect(document.body.textContent).not.toContain('Failed to fetch')
@@ -38,7 +38,7 @@ describe('the folder browser while the server cannot be reached', () => {
   it('lists the folders again once the server answers', async () => {
     const listing: FolderListing = { path: '/Users/demo', parent: '/Users', home: '/Users/demo', folders: ['code'], truncated: false }
     vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockImplementationOnce(() => Promise.reject(new TypeError('Failed to fetch'))).mockImplementation(() => Promise.resolve(new Response(JSON.stringify(listing), { status: 200 }))))
-    render(<FolderBrowser api={{ ...createMockApi(), listFolders: createHttpApi(instantClock).listFolders }} onChoose={vi.fn()} onCancel={vi.fn()} />)
+    render(<FolderBrowser api={{ ...createMockApi(), listFolders: (path, hidden) => createHttpApi(instantClock).listFolders(path, hidden) }} onChoose={vi.fn()} onCancel={vi.fn()} />)
     await waitFor(() => { expect(screen.getByTestId('folder-path').textContent).toBe('/Users/demo') })
   })
 })

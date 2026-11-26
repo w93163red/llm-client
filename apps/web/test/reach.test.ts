@@ -12,11 +12,10 @@ function fakeClock(onWait?: (ms: number) => void): ReachClock & { readonly waits
     waits,
     now: () => now,
     wait: (ms, signal) => {
-      if (signal?.aborted === true) return Promise.reject(signal.reason)
       waits.push(ms)
       now += ms
       onWait?.(ms)
-      return signal?.aborted === true ? Promise.reject(signal.reason) : Promise.resolve()
+      return signal?.aborted === true ? Promise.reject(new DOMException('Aborted', 'AbortError')) : Promise.resolve()
     },
   }
 }
