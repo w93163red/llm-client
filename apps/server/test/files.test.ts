@@ -187,6 +187,10 @@ describe('ranking', () => {
     expect(rankFiles(['abc/xyz.ts', 'x/zzazbzc.ts'], 'abc')).toEqual(['x/zzazbzc.ts', 'abc/xyz.ts'])
   })
 
+  it('counts the first letter of the path as the start of a word', () => {
+    expect(rankFiles(['zab/z.ts', 'ab/zzzz.ts'], 'ab')).toEqual(['ab/zzzz.ts', 'zab/z.ts'])
+  })
+
   it('puts letters that follow one another before the same letters apart', () => {
     expect(rankFiles(['xaxbx.ts', 'yabxx.ts'], 'ab')).toEqual(['yabxx.ts', 'xaxbx.ts'])
   })
