@@ -39,3 +39,14 @@ export function Chip({ label, title, testId, detail, fromLeft = false, onOpen, r
     </span>
   )
 }
+
+export function MentionStrip({ paths, onRemove }: { paths: readonly string[]; onRemove: (path: string) => void }) {
+  if (paths.length === 0) return null
+  return (
+    <div className={styles['strip']} data-testid="mention-strip">
+      {paths.map((path) => (
+        <Chip key={path} testId="mention-chip" label={path} fromLeft removeLabel={`Remove mention of ${path}`} onRemove={() => { onRemove(path) }} />
+      ))}
+    </div>
+  )
+}

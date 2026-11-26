@@ -12,3 +12,4 @@
 .remove svg { width: 12px; height: 12px; }
 .remove:hover { color: var(--label-primary); background: var(--hover); }
 .body:has(+ .remove) { padding-right: 4px; }
+.strip { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 18px; }

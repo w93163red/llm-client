@@ -28,7 +28,7 @@ function composer(over: Partial<ComposerProps> = {}) {
       <Composer session={summary('s', 'S', 'idle')} usage={null} running={false} onSend={onSend} onStop={() => undefined} {...over} />
     </ApiProvider>,
   )
-  const box = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' })
+  const box = screen.getByRole<HTMLTextAreaElement>('combobox', { name: 'Message' })
   fireEvent.change(box, { target: { value: '你好' } })
   return { onSend, box }
 }
@@ -139,7 +139,7 @@ describe('the new-session composer', () => {
     render(<NewSession api={{ ...createMockApi(), listAgents: () => Promise.resolve([agent]), createSession, prompt }} sessions={[]} onCreated={() => undefined} />)
     const folder = await screen.findByRole('textbox', { name: /folder/i })
     fireEvent.change(folder, { target: { value: '/work/app' } })
-    const box = screen.getByRole('textbox', { name: 'Message' })
+    const box = screen.getByRole('combobox', { name: 'Message' })
     fireEvent.change(box, { target: { value: '写一个函数' } })
     return { box, prompt }
   }

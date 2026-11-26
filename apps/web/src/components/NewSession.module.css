@@ -8,12 +8,8 @@
 .composer {
   position: relative; align-self: stretch; border-radius: var(--r-panel); background: var(--input-major); box-shadow: var(--elev-soft);
   padding-top: 8px; display: flex; flex-direction: column; gap: 12px;
+  --editor-padding: 6px 8px 0 20px; --editor-min-height: 52px; --editor-max-height: 240px;
 }
-.editor {
-  min-height: 52px; max-height: 240px; padding: 6px 8px 0 20px; font-size: 14px; line-height: 24px; color: var(--label-primary);
-  background: transparent; border: 0; outline: 0; resize: none; field-sizing: content;
-}
-.editor::placeholder { color: var(--label-caption); }
 .failure { margin: -4px 20px 0; font-size: 12px; color: var(--error); }
 .bar { display: flex; align-items: center; gap: 4px; padding: 2px 8px 8px; }
 .chev { width: 12px; height: 12px; color: var(--label-caption); }

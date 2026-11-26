@@ -57,6 +57,7 @@ export function Conversation({ session, state, now, childOf, reviews, onOpenShel
               key={session.id}
               session={session}
               usage={state.usage}
+              commands={state.commands}
               running={state.run.state === 'running'}
               onSend={send}
               onStop={onStop}

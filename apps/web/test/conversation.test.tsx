@@ -155,7 +155,7 @@ describe('composer', () => {
   it('sends the typed message on Enter and clears the box', () => {
     const onSend = vi.fn(() => Promise.resolve())
     view(stateFrom([]), { onSend })
-    const box = screen.getByRole('textbox', { name: 'Message' })
+    const box = screen.getByRole('combobox', { name: 'Message' })
     fireEvent.change(box, { target: { value: 'hello there' } })
     fireEvent.keyDown(box, { key: 'Enter' })
     expect(onSend).toHaveBeenCalledExactlyOnceWith('hello there', NO_ATTACHMENTS)
@@ -171,7 +171,7 @@ describe('composer', () => {
 
   it('puts the text back and says so when the send fails', async () => {
     view(stateFrom([]), { onSend: () => Promise.reject(new Error('down')) })
-    const box = screen.getByRole('textbox', { name: 'Message' })
+    const box = screen.getByRole('combobox', { name: 'Message' })
     fireEvent.change(box, { target: { value: 'keep me' } })
     fireEvent.keyDown(box, { key: 'Enter' })
     expect((await screen.findByRole('alert')).textContent).toBe('Not sent: the server did not take the message. Your text is back in the box.')

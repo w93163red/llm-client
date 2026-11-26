@@ -1,15 +1,18 @@
 import { ArrowUp } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ConfigChoice, SessionView } from '@mishu/protocol'
+import type { AgentCommand, ConfigChoice, SessionView } from '@mishu/protocol'
 import type { PromptOutcome } from '../attachments/outcome.ts'
 import type { PromptAttachments } from '../attachments/prompt.ts'
 import { useAttachments } from '../attachments/useAttachments.ts'
+import { mentionsStillIn, withoutMention } from '../composer/completion.ts'
 import { placeholderFor, sendKeyLabel } from '../composer/sendKey.ts'
-import { useComposerKeys } from '../composer/useComposerKeys.ts'
+import { useComposerInput } from '../composer/useComposerInput.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
 import { useWritingUi } from '../state/writing.tsx'
 import { AgentTile } from './AgentTile.tsx'
 import { AttachButton, AttachDropZone, AttachmentTray } from './Attachments.tsx'
+import { MentionStrip } from './Chips.tsx'
+import { ComposerField } from './ComposerField.tsx'
 import { ConfigSettings } from './ConfigSettings.tsx'
 import styles from './Composer.module.css'
 
@@ -38,6 +41,7 @@ export function ContextMeter({ used, size }: { used: number; size: number }) {
 export interface ComposerProps {
   session: SessionView
   usage: { used: number; size: number } | null
+  commands?: readonly AgentCommand[]
   running: boolean
   onSend: (text: string, attachments: PromptAttachments) => Promise<void>
   onStop: () => void
@@ -45,8 +49,11 @@ export interface ComposerProps {
   outcome?: PromptOutcome
 }
 
-export function Composer({ session, usage, running, onSend, onStop, onConfig, outcome }: ComposerProps) {
+const NO_COMMANDS: readonly AgentCommand[] = []
+
+export function Composer({ session, usage, commands = NO_COMMANDS, running, onSend, onStop, onConfig, outcome }: ComposerProps) {
   const [text, setText] = useState('')
+  const [mentioned, setMentioned] = useState<readonly string[]>([])
   const [failure, setFailure] = useState<string | null>(null)
   const { quoted } = useWritingUi()
   const quotedSeen = useRef(quoted?.nonce ?? 0)
@@ -56,8 +63,9 @@ export function Composer({ session, usage, running, onSend, onStop, onConfig, ou
     setText((current) => (current === '' || /\s$/.test(current) ? `${current}${quoted.text}` : `${current} ${quoted.text}`))
   }, [quoted])
   const meter = usage ?? session.usage ?? null
-  const onRejected = useCallback((original: string, reason: string) => {
+  const onRejected = useCallback((original: string, reason: string, mentions: readonly string[]) => {
     setText((current) => (current === '' ? original : current))
+    setMentioned((current) => (current.length === 0 ? mentions : current))
     setFailure(`Not sent: ${reason}. Your message and its attachments are back in the composer.`)
   }, [])
   const attachments = useAttachments({ agent: session.agent, outcome, onRejected })
@@ -67,33 +75,37 @@ export function Composer({ session, usage, running, onSend, onStop, onConfig, ou
   const send = async () => {
     const message = text.trim()
     if (!canSend) return
-    const sent = attachments.take(message)
+    const mentions = mentionsStillIn(message, mentioned)
+    const sent = attachments.take(message, mentions)
     const { images, files } = attachments
     setText('')
+    setMentioned([])
     setFailure(null)
     try {
-      await onSend(message, { images, files, mentions: [] })
+      await onSend(message, { images, files, mentions })
     } catch {
       setText(message)
+      setMentioned(mentions)
       attachments.restore(sent)
       setFailure('Not sent: the server did not take the message. Your text is back in the box.')
     }
   }
 
-  const keys = useComposerKeys(() => { void send() })
+  const input = useComposerInput({
+    text,
+    setText,
+    commands,
+    cwd: session.cwd,
+    onMention: (path) => { setMentioned((current) => (current.includes(path) ? current : [...current, path])) },
+    onSend: () => { void send() },
+  })
+  const liveMentions = mentionsStillIn(text, mentioned)
 
   return (
     <AttachDropZone attachments={attachments} className={styles['composer']} data-testid="composer">
       <AttachmentTray attachments={attachments} />
-      <textarea
-        className={styles['editor']}
-        aria-label="Message"
-        placeholder={placeholderFor('Ask anything…', keys.mode)}
-        rows={1}
-        value={text}
-        onChange={(event) => { setText(event.target.value) }}
-        {...keys.props}
-      />
+      <MentionStrip paths={liveMentions} onRemove={(path) => { setText(withoutMention(text, path)); setMentioned((current) => current.filter((entry) => entry !== path)) }} />
+      <ComposerField input={input} placeholder={placeholderFor('Ask anything…', input.mode)} rows={1} />
       {failure !== null && <div className={styles['failure']} role="alert">{failure}</div>}
       <div className={styles['bar']}>
         <AttachButton attachments={attachments} className={styles['plus']} />
@@ -108,9 +120,9 @@ export function Composer({ session, usage, running, onSend, onStop, onConfig, ou
           type="button"
           className={styles['send']}
           aria-label={stopping ? 'Stop' : 'Send'}
-          title={stopping ? 'Stop' : `Send (${sendKeyLabel(keys.mode)})`}
+          title={stopping ? 'Stop' : `Send (${sendKeyLabel(input.mode)})`}
           data-testid={stopping ? 'stop-button' : 'send-button'}
-          data-send-key={keys.mode}
+          data-send-key={input.mode}
           disabled={!stopping && !canSend}
           onClick={stopping ? onStop : () => void send()}
         >
