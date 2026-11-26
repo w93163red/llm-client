@@ -489,7 +489,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     return 'end_turn'
   }
 
-  async function ignoreStopFlow(client: AgentContext, sessionId: string, totalMs: number, signal: AbortSignal): Promise<StopReason> {
+  async function ignoreStopFlow(client: AgentContext, sessionId: string, totalMs: number): Promise<StopReason> {
     const toolCallId = `t-${randomUUID()}`
     const messageId = `m-${randomUUID()}`
     const thoughtId = `th-${randomUUID()}`
@@ -501,7 +501,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       await emit(client, sessionId, { sessionUpdate: 'agent_message_chunk', messageId, content: { type: 'text', text: `late text ${String(i)} ` } }, true)
     }
     await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', rawOutput: 'late tool output' }, true)
-    return signal.aborted ? 'cancelled' : 'end_turn'
+    return 'end_turn'
   }
 
   async function hookFlow(client: AgentContext, sessionId: string, hook: string, text: string, signal: AbortSignal): Promise<StopReason | undefined> {
@@ -516,7 +516,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     const hooked = promptHook === undefined ? undefined : await hookFlow(client, sessionId, promptHook, text, signal)
     if (hooked !== undefined) return hooked
     const ignoreStop = IGNORE_STOP_PROMPT.exec(text)
-    if (ignoreStop?.[1] !== undefined) return ignoreStopFlow(client, sessionId, Number(ignoreStop[1]), signal)
+    if (ignoreStop?.[1] !== undefined) return ignoreStopFlow(client, sessionId, Number(ignoreStop[1]))
     const stream = STREAM_PROMPT.exec(text)
     if (stream?.[1] !== undefined && stream[2] !== undefined && stream[3] !== undefined && stream[4] !== undefined) {
       return streamFlow(client, sessionId, Math.max(1, Number(stream[1])), Number(stream[2]), stream[3].split(','), stream[4], signal)
@@ -696,6 +696,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       if (sent.length > 0 && (rejectImages || /\brejectimages?\b/i.test(text))) {
         throw RequestError.invalidRequest(undefined, 'The current model does not support image input')
       }
+      if (session.turn !== null) throw RequestError.invalidRequest(undefined, 'a prompt is already running in this session')
       const turn = new AbortController()
       session.turn = turn
       try {
