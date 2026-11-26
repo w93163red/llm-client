@@ -58,6 +58,10 @@ describe('AttachmentStore limits', () => {
     expect(() => store.put(Buffer.concat([pdf, Buffer.alloc(pdfCap - pdf.length + 1)]), 'application/pdf')).toThrow('a pdf is larger than 26214400 bytes')
   })
 
+  it('refuses bytes that begin with the first two bytes of a jpeg but not the three of its marker', () => {
+    expect(() => store.put(Buffer.from([0xff, 0xd8, 0x00, 0x00]), 'image/jpeg')).toThrow('the bytes are not a type Mishu accepts, not image/jpeg')
+  })
+
   it('refuses bytes that begin with %PDF but not with the %PDF- marker', () => {
     expect(() => store.put(Buffer.from('%PDF1.4 no dash'), 'application/pdf')).toThrow('the bytes are not a type Mishu accepts, not application/pdf')
   })
