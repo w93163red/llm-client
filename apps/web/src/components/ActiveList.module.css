@@ -1,4 +1,4 @@
-.section { flex: none; max-height: 300px; display: flex; flex-direction: column; border-top: .5px solid var(--border-l3); padding: 2px 8px 4px; }
+.section { position: relative; flex: none; max-height: 300px; display: flex; flex-direction: column; border-top: .5px solid var(--border-l3); padding: 2px 8px 4px; }
 .head { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 0 0 8px; font-size: 13px; color: var(--label-tertiary); }
 .count { font-size: 11px; color: var(--label-caption); font-variant-numeric: tabular-nums; }
 .list { overflow: auto; display: flex; flex-direction: column; gap: 2px; }

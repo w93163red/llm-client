@@ -1,4 +1,4 @@
-.dock { flex: none; display: flex; flex-direction: column; height: 300px; min-height: 0; border-top: .5px solid var(--border-l3); background: var(--bg-base); }
+.dock { position: relative; flex: none; display: flex; flex-direction: column; height: 300px; min-height: 0; border-top: .5px solid var(--border-l3); background: var(--bg-base); }
 .head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 34px; padding: 0 8px 0 12px; border-bottom: .5px solid var(--border-l1); }
 .tabs { display: flex; align-items: center; gap: 4px; min-width: 0; overflow-x: auto; }
 .tab { display: inline-flex; align-items: center; gap: 2px; height: 26px; padding: 0 2px 0 8px; border-radius: var(--r-sm); color: var(--label-secondary); font-size: 12px; white-space: nowrap; }

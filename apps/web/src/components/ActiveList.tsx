@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { SessionView } from '@mishu/protocol'
 import { formatCompact, secondsBetween } from '../lib/format.ts'
@@ -7,7 +7,9 @@ import { activeEntries, activeGroup, activeSubtitle } from '../sessions/active.t
 import type { ActiveGroup } from '../sessions/active.ts'
 import { dotKind } from '../sessions/dots.ts'
 import { useSurfaceMenus } from '../state/session-menus.tsx'
+import { useHeightPane } from '../state/usePane.ts'
 import { AgentTile } from './AgentTile.tsx'
+import { ResizeHandle } from './ResizeHandle.tsx'
 import { StateDot } from './StateDot.tsx'
 import styles from './ActiveList.module.css'
 
@@ -71,8 +73,11 @@ function Row({ session, group, subtitle, nested, selected, now, onSelect }: RowP
 export function ActiveList({ sessions, selectedId, now, onSelect }: ActiveListProps) {
   const entries = activeEntries(sessions)
   const [unfolded, setUnfolded] = useState<Readonly<Record<string, boolean>>>({})
+  const section = useRef<HTMLElement>(null)
+  const pane = useHeightPane('active', section)
   return (
-    <section className={styles['section']} aria-label="Active" data-testid="active-list">
+    <section ref={section} className={styles['section']} style={pane.height === 'auto' ? undefined : { height: pane.height, maxHeight: 'none' }} aria-label="Active" data-testid="active-list">
+      <ResizeHandle {...pane.handle} label="Resize Active list" />
       <div className={styles['head']}>
         Active<span className={styles['count']}>{entries.length}</span>
       </div>
