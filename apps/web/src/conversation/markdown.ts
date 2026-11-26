@@ -1,10 +1,11 @@
 import { micromark } from 'micromark'
+import { cjkFriendlyExtension } from 'micromark-extension-cjk-friendly'
 import { gfmTable, gfmTableHtml } from 'micromark-extension-gfm-table'
 import { fencedRanges } from '../math/find.ts'
 import { maskMath, restoreMath } from '../math/render.ts'
 import type { MathRender } from '../math/render.ts'
 
-const OPTIONS = { extensions: [gfmTable()], htmlExtensions: [gfmTableHtml()] }
+const OPTIONS = { extensions: [gfmTable(), cjkFriendlyExtension()], htmlExtensions: [gfmTableHtml()] }
 
 const PATH_CODE = /<code>([^<>\n]*?\.(pdf|md|markdown))<\/code>/gi
 

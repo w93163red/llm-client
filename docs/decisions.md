@@ -3136,3 +3136,28 @@ Branch `markdown-preview`, cut from main at e8a2606. The user asked "支持markd
 #### Shared files touched
 
 `PanelViews.tsx` (one import, one row), `App.tsx` (one state, two members), `Markdown.tsx` (the `.md` opener beside the `.pdf` one), `ToolRow.tsx` (one button), `api/writing.ts` and `mock-writing.ts` (three members), `state/writing.tsx` (two members), `conversation/derive.ts` and `conversation/markdown.ts` (one helper, one regex), `Markdown.module.css` (one rule), and tests that build a `WritingUi` or list the panel tabs. `SidePanel.tsx` and `api/client.ts` are not touched.
+
+## CJK-emphasis workstream
+
+Branch `cjk-emphasis`, cut from main at e8a2606. The user reported that `所以论文把拆分叫做**"协调"**——分解目标分成几个"子目标"` showed literal `**`. Bold and italics now render next to Chinese, Japanese and Korean text in every place Mishu draws Markdown (one call, `renderMarkdown`).
+
+Prior art, read on 2026-11-26: the CommonMark issue https://github.com/commonmark/commonmark-spec/issues/650 (a delimiter run next to punctuation and a letter is not flanking, so `叫做**"协调"**——` cannot open or close); the README, licence, `package.json` and `dist` of `micromark-extension-cjk-friendly` 2.0.2 (https://github.com/tats-u/markdown-cjk-friendly, MIT, ESM, peer `micromark` ^4, `sideEffects: false`, 31 KB unpacked, last published 2026-09-30); its sibling packages for remark, markdown-it and marked, which implement the same rule.
+
+### Decisions
+| # | Decision | Why | Alternative |
+|---|---|---|---|
+| CE1 | `renderMarkdown` passes `cjkFriendlyExtension()` from `micromark-extension-cjk-friendly@2.0.2` next to `gfmTable()` in `extensions`. It is a new exact dependency of `apps/web` (`package-lock.json` changed by `npm install -w apps/web --save-exact`; the merge needs `npm ci`). It pulls in `micromark-extension-cjk-friendly-util` 3.0.1 and `get-east-asian-width`. No other file in the repo calls micromark. | It implements the CJK-friendly emphasis proposal inside micromark's own tokenizer, keeps the HTML of every CommonMark test case unchanged (its README, as of 0.31.2) and is the same rule the other parsers' packages use. Reproduced at e8a2606 first: the user's sentence and the curly-quote version rendered `**` literally, `叫做**协调**——` and `叫做 **"协调"** 分解` worked. | Rewriting the text before parsing (inserting spaces or zero-width characters around `**`: it changes the copied text and the source Mishu shows). Replacing micromark. |
+| CE2 | `micromark-extension-cjk-friendly-gfm-strikethrough` is not added. | Mishu does not draw `~~` (micromark core and `gfmTable` have no strikethrough), so there is nothing for it to fix. | Adding strikethrough with the CJK package: a new feature the user did not ask for. |
+| CE3 | No row in `THIRD_PARTY_NOTICES.md`. | The file lists the files copied into the repo (the agent marks). Installed npm packages carry their licence in `package-lock.json` (`"license": "MIT"`) and in the package folder. | A row per npm package. |
+| CE4 | A user's own message is not changed. | It is drawn as plain text, not Markdown (`real-cjk-emphasis` screenshots: the bubble keeps `**`, the reply is bold). | |
+
+### Verification
+| # | What | Result |
+|---|---|---|
+| CEV1 | `apps/web/test/markdown-cjk.test.ts` (15): the user's sentence, curly quotes, `（括号）`, `「引号」` with bold and italics, a Japanese and a Korean sample, a CJK message with a list and code, and English cases that must not change (`foo**"bar"**baz` stays literal, `a * b * c`, `snake_case_name`, an unclosed `**`) | red at 1d7d496 (the 7 CJK cases fail, the 8 others pass), all 15 pass with the fix |
+| CEV2 | Breaks by hand (`break-by-hand-check`): remove `cjkFriendlyExtension()` from `extensions` | RED, 7 of 15 fail; the scenario with the same break: the strong and no-asterisk checks FAIL |
+| CEV3 | `verify-mishu-web` new scenario `real-cjk-emphasis` (fake agent echoes the user's sentence in two chunks), light and dark, plus `real-pong` | 6 and 7 PASS. Screenshots looked at: `real-cjk-emphasis/light.png` and `dark.png` in `.work/verify-evidence/web/20261126-145130-real-36899/`: the word `协调` is bold, no `*` in the reply |
+| CEV4 | `npm run typecheck`, `npm run lint`, `npm -w apps/web run build` | pass |
+| CEV5 | `npm test` | 2040 pass, 4 fail: three Pi process tests (`pi-agent/test/process.test.ts`, `agent-comms/test/pi.test.ts`, `package.test.ts`) time out at 5 s on this machine at load average 45; the same files also fail at e8a2606 in another worktree, so they are not caused by this change |
+| CEV6 | `npm run verify:formal:web` | 10 pass at e8a2606 and at this head (one run at this head timed out at 5 s under load and passed on the rerun). The coverage record lists no function of `markdown.ts`, so its sync commit is not moved; no other formal skill lists a changed file |
+| CEV7 | Comment Sicko on `main...HEAD`, run on sonnet | no findings: no comment lines, no suppressions, imports at the top, no U+00B7; no edit made |

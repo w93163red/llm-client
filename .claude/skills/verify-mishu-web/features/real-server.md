@@ -21,6 +21,7 @@ Preconditions: `MISHU_VERIFY_MODE=real` (Vite and server) or `built` (server ser
 
 - **Run.** `node scripts/drive.ts "$RUN" real-welcome real-pong real-edit real-shells real-reload real-bfcache`.
 - **pong.** `[data-testid="assistant-text"]` equals `pong`, `[data-testid="agent-chip"]` reads Fake agent, and `GET /api/sessions` shows the typed folder as `cwd`.
+- **cjk-emphasis.** `node scripts/drive.ts "$RUN" real-cjk-emphasis`, in light and dark. The prompt is a Chinese sentence with `**"协调"**` between two CJK characters, which the fake agent echoes in two chunks. `[data-testid="assistant-text"] strong` reads `"协调"`, the reply holds no `*`, and the strong text is heavier than its parent. Proof: `real-cjk-emphasis/light.png`, `real-cjk-emphasis/dark.png`.
 - **edit.** Prompt `edit notes.txt please`. `[data-testid="approval-card"]` appears, `[data-testid="permission-allow_once"]` is clicked, then `[data-testid="tool-row"]` has `data-status="completed"` and the text `Edited notes.txt` follows. The Review tab reads `1 file changed`.
 - **shells.** Prompt `start the watcher in the background`. `[data-testid="panel-tab-shells"]` reads `Shells1` and one `[data-testid="shell-row"]` contains `npm run watch`.
 - **reload.** `Page.reload`, then the same hash is open with one user bubble `pong` and one assistant text `pong`.
