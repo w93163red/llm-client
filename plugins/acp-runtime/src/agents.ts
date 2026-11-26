@@ -46,7 +46,6 @@ export function builtinEntries(env: NodeJS.ProcessEnv, dataDir: string): AgentRe
     },
     { id: 'opencode', command: 'opencode', args: ['acp'], envDropPatterns: [], strictMode: { via: 'agent-config' } },
     { id: 'dsh', command: 'dsh', args: ['--profile', 'acp'], envDropPatterns: [], strictMode: { via: 'agent-config' } },
-    // Pi has no ACP mode, so Mishu runs its own ACP agent built on the Pi SDK (packages/pi-agent) under the server's Node.
     { id: 'pi', command: process.execPath, args: [piAgentEntry(env)], envDropPatterns: [], strictMode: { via: 'session-mode', modeId: 'ask' } },
   ]
   if (env['MISHU_DEV_FAKE_AGENT'] === '1') {

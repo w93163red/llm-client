@@ -3,14 +3,17 @@ import { ndJsonStream } from '@agentclientprotocol/sdk'
 import { createPiAgent } from './agent.ts'
 import type { PiHost } from './pi.ts'
 
-export function serve(host: PiHost): void {
-  // stdout carries the ACP stream, so anything Pi or an extension logs goes to stderr.
+function keepStdoutForAcp(): void {
   const toStderr = (...args: unknown[]): void => {
     console.error(...args)
   }
   console.log = toStderr
   console.info = toStderr
   console.debug = toStderr
+}
+
+export function serve(host: PiHost): void {
+  keepStdoutForAcp()
   const { app, close } = createPiAgent({ host })
   const connection = app.connect(ndJsonStream(Writable.toWeb(process.stdout), Readable.toWeb(process.stdin)))
   const stop = async (): Promise<void> => {

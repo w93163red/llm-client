@@ -48,11 +48,10 @@ export function scriptedProvider(): FauxProviderHandle {
       { id: 'scripted-plain', name: 'Scripted without thinking', reasoning: false },
     ],
   })
-  // The faux provider serves each queued response once, so every response queues the next.
-  const next: FauxResponseFactory = (...args) => {
-    faux.appendResponses([next])
+  const replyAndRequeue: FauxResponseFactory = (...args) => {
+    faux.appendResponses([replyAndRequeue])
     return reply(...args)
   }
-  faux.setResponses([next])
+  faux.setResponses([replyAndRequeue])
   return faux
 }

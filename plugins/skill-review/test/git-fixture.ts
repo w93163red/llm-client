@@ -5,10 +5,11 @@ import { promisify } from 'node:util'
 
 const exec = promisify(execFile)
 
-// A test run from inside a git command (`git rebase --exec`, a hook) inherits GIT_DIR and GIT_WORK_TREE, which make every git call below act on that repository and push to its real remote.
+const withoutInheritedGitVariables = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => Object.fromEntries(Object.entries(env).filter(([name]) => !name.startsWith('GIT_')))
+
 export function fixtureEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   return {
-    ...Object.fromEntries(Object.entries(env).filter(([name]) => !name.startsWith('GIT_'))),
+    ...withoutInheritedGitVariables(env),
     GIT_CONFIG_GLOBAL: '/dev/null',
     GIT_CONFIG_SYSTEM: '/dev/null',
     GIT_AUTHOR_NAME: 'Upstream',

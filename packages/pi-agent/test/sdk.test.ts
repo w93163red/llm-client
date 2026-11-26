@@ -20,8 +20,7 @@ let work: string
 const ports: PiSessionPort[] = []
 const servers: Server[] = []
 
-// Pi offers a model of every provider whose key is in the environment, so a key on the machine running the test would change what the first model is.
-const SCRUBBED = /API_KEY|_TOKEN$|^AWS_|^GOOGLE_|^AZURE_|^PI_CODING_AGENT_SESSION_DIR$|^PI_CODING_AGENT_DIR$|^PI_OFFLINE$/
+const PROVIDER_ENV = /API_KEY|_TOKEN$|^AWS_|^GOOGLE_|^AZURE_|^PI_CODING_AGENT_SESSION_DIR$|^PI_CODING_AGENT_DIR$|^PI_OFFLINE$/
 let saved: [string, string | undefined][] = []
 
 beforeEach(() => {
@@ -30,7 +29,7 @@ beforeEach(() => {
   work = join(root, 'work')
   mkdirSync(agentDir)
   mkdirSync(work)
-  saved = Object.entries(process.env).filter(([name]) => SCRUBBED.test(name))
+  saved = Object.entries(process.env).filter(([name]) => PROVIDER_ENV.test(name))
   for (const [name] of saved) Reflect.deleteProperty(process.env, name)
   process.env['PI_CODING_AGENT_DIR'] = agentDir
   process.env['PI_OFFLINE'] = '1'
