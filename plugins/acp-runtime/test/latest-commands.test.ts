@@ -50,4 +50,10 @@ describe('SessionService.latestCommands', () => {
     for (let n = 0; n < 20; n += 1) seed(`silent-${String(n)}`, 'fake', `2026-12-${String(n + 1).padStart(2, '0')}T10:00:00.000Z`, [])
     expect(sessions.latestCommands('fake')).toEqual([])
   })
+
+  it('still finds the announcement of the 20th newest session of the agent', () => {
+    seed('twentieth', 'fake', day(1), [[init]])
+    for (let n = 0; n < 19; n += 1) seed(`silent-${String(n)}`, 'fake', `2026-12-${String(n + 1).padStart(2, '0')}T10:00:00.000Z`, [])
+    expect(sessions.latestCommands('fake')).toEqual([init])
+  })
 })
