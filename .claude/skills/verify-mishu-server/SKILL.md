@@ -1,6 +1,6 @@
 ---
 name: verify-mishu-server
-description: Use to prove the Mishu server works by driving its real HTTP and SSE API with curl against the fake ACP agent. Launches `npm run dev:server` on a free port with a throwaway data dir, runs a doctor check, drives sessions, prompt streaming, permissions, SSE resume, the agents registry, global search, image attachments, the per-session terminals and the headless server with a password (loopback only unless `MISHU_VERIFY_LAN=1`), saves evidence, and cleans up only what it started. Reach for it after any change under apps/server, plugins/acp-runtime, packages/acp-fake-agent or the protocol API types.
+description: Use to prove the Mishu server works by driving its real HTTP and SSE API with curl against the fake ACP agent. Launches `npm run dev:server` on a free port with a throwaway data dir, runs a doctor check, drives sessions, prompt streaming, permissions, SSE resume, the agents registry, global search, image attachments, the Markdown preview routes, the per-session terminals and the headless server with a password (loopback only unless `MISHU_VERIFY_LAN=1`), saves evidence, and cleans up only what it started. Reach for it after any change under apps/server, plugins/acp-runtime, packages/acp-fake-agent or the protocol API types.
 ---
 
 # Verify the Mishu server
@@ -82,6 +82,10 @@ The features cover: sessions, prompt streaming, permissions, SSE resume, agents 
 
 `$S/real-pi.sh` drives the Pi agent (`packages/pi-agent`, the official Pi SDK) through the API: the registry entry, pong, thinking, the agent-comms tools, a handoff, Ask first with Allow and Reject, and a load after a restart. `MISHU_PI_TARGET=scripted` (launch with `MISHU_PI_AGENT_ENTRY=<repo>/packages/pi-agent/src/faux-main.ts`) uses a scripted model inside the real SDK, with no login and no network. `MISHU_PI_TARGET=real` uses the user's own Pi setup, copied into the scratch HOME, and spends model quota. `MISHU_PI_TARGET=no-login` checks the login message. `node $S/pi-default-dir.ts <evidence-dir>` proves the agent reads `~/.pi/agent` and leaves it unchanged. Read `features/real-pi.md`.
 
+## Markdown preview
+
+`$S/markdown.sh` drives `markdowns`, `markdown` and `media` of a session folder: the list order, `.gitignore` rules, the cap of 300, text and the `known` stamp, a file read again after it changed, the 400, 403 and 404 answers, and the headers of an image. It makes its own folders in the run's scratch dir, creates the sessions itself and needs only `launch.sh`. Read `features/markdown.md`.
+
 ## Real images
 
 `$S/real-images.sh codex|claude` sends one small image to the real adapter and records what it said it saw. It refuses to run unless `MISHU_REAL_CODEX=1` or `MISHU_REAL_CLAUDE=1` is set and the server was launched with `MISHU_VERIFY_REAL_AGENTS=1`. Read `features/attachments.md` first.
@@ -112,4 +116,4 @@ It kills the recorded pid and the processes below it, never anything matched by 
 
 ## Helpers
 
-Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `search.sh`, `restart.sh` (optionally followed by a command to run while the server is down), `corrupt-line.sh`, `cleanup.sh`, `attachments.sh`, `upload.sh`, `make-png.ts`, `real-images.sh`, `terminals.sh`, `terminal-ws.ts`, `agent-config.sh`, `headless.sh`, `real-codex.sh`, `real-pi.sh` and `pi-default-dir.ts`. `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh`, `sse.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.
+Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `search.sh`, `restart.sh` (optionally followed by a command to run while the server is down), `corrupt-line.sh`, `cleanup.sh`, `attachments.sh`, `upload.sh`, `make-png.ts`, `real-images.sh`, `terminals.sh`, `terminal-ws.ts`, `markdown.sh`, `agent-config.sh`, `headless.sh`, `real-codex.sh`, `real-pi.sh` and `pi-default-dir.ts`. `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh`, `sse.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.

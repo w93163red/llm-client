@@ -1,6 +1,7 @@
 import { mkdir, symlink, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { ConfineError } from '../src/confine.ts'
 import { listMarkdown, openableMedia, readMarkdown, stampOf } from '../src/markdown.ts'
 import { remove, scratch, writeFiles } from './helpers.ts'
 
@@ -122,7 +123,7 @@ describe('reading a Markdown file', () => {
     await expect(readMarkdown(cwd, 'notes.txt', undefined)).rejects.toMatchObject({ code: 'bad-request' })
     await expect(readMarkdown(cwd, 'folder.md', undefined)).rejects.toMatchObject({ code: 'bad-request' })
     await expect(readMarkdown(cwd, 'binary.md', undefined)).rejects.toMatchObject({ code: 'bad-request' })
-    await expect(readMarkdown(cwd, 'huge.md', undefined)).rejects.toMatchObject({ code: 'bad-request' })
+    expect(await readMarkdown(cwd, 'huge.md', undefined).then(() => 'was read', (error: unknown) => (error instanceof ConfineError ? error.code : 'other'))).toBe('bad-request')
     await expect(readMarkdown(cwd, 'missing.md', undefined)).rejects.toMatchObject({ code: 'not-found' })
   })
 })

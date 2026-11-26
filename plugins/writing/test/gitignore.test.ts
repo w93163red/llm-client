@@ -46,6 +46,7 @@ describe('gitignore rules', () => {
     expect(isIgnored(layers, 'docs/other.md', false)).toBe(true)
     expect(isIgnored(layers, 'docs/only-here.md', false)).toBe(true)
     expect(isIgnored([{ rules: parseGitignore('/only-here.md'), base: 'docs' }], 'docs/sub/only-here.md', false)).toBe(false)
+    expect(isIgnored([{ rules: parseGitignore('/only-here.md'), base: 'docs' }], 'docs/only-here.md', false)).toBe(true)
   })
 
   it('ignores blank lines, a lone slash and Windows line ends', () => {
