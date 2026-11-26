@@ -58,6 +58,16 @@ describe('AttachmentStore limits', () => {
     expect(() => store.put(Buffer.concat([pdf, Buffer.alloc(pdfCap - pdf.length + 1)]), 'application/pdf')).toThrow('a pdf is larger than 26214400 bytes')
   })
 
+  it.each([
+    ['image/jpeg', 'jpeg', Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46])],
+    ['image/gif', 'gif', Buffer.from('GIF89a\x01\x00\x01\x00', 'latin1')],
+    ['image/webp', 'webp', Buffer.from('RIFF\x04\x00\x00\x00WEBPVP8 ', 'latin1')],
+  ])('takes a %s file of exactly 4 MiB and refuses a byte over', (mime, label, head) => {
+    const cap = 4 * 1024 * 1024
+    expect(store.put(Buffer.concat([head, Buffer.alloc(cap - head.length)]), mime).bytes).toBe(cap)
+    expect(() => store.put(Buffer.concat([head, Buffer.alloc(cap - head.length + 1)]), mime)).toThrow(`a ${label} is larger than 4194304 bytes`)
+  })
+
   it('refuses bytes that begin with the first two bytes of a jpeg but not the three of its marker', () => {
     expect(() => store.put(Buffer.from([0xff, 0xd8, 0x00, 0x00]), 'image/jpeg')).toThrow('the bytes are not a type Mishu accepts, not image/jpeg')
   })
