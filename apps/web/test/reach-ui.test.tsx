@@ -2,14 +2,14 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FolderListing } from '@mishu/protocol'
 import { createHttpApi } from '../src/api/client.ts'
-import { GAVE_UP_MESSAGE, RETRYING_MESSAGE, ServerUnreachableError, getConnection, markFailed, markRetrying, resetConnection } from '../src/api/reach.ts'
+import { GAVE_UP_MESSAGE, RETRYING_MESSAGE, ServerUnreachableError, getConnection, markFailed, markRetrying, markOnline } from '../src/api/reach.ts'
 import type { ReachClock } from '../src/api/reach.ts'
 import { createMockApi } from '../src/api/mock.ts'
 import { ConnectionBanner } from '../src/components/ConnectionBanner.tsx'
 import { FolderBrowser } from '../src/components/FolderBrowser.tsx'
 
 beforeEach(() => {
-  resetConnection()
+  markOnline()
 })
 
 afterEach(() => {

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiRequestError, createHttpApi } from '../src/api/client.ts'
-import { GAVE_UP_MESSAGE, RETRYING_MESSAGE, ServerUnreachableError, getConnection, resetConnection, subscribeConnection } from '../src/api/reach.ts'
+import { GAVE_UP_MESSAGE, RETRYING_MESSAGE, ServerUnreachableError, getConnection, markOnline, subscribeConnection } from '../src/api/reach.ts'
 import type { ReachClock } from '../src/api/reach.ts'
 
 const WINDOW_MS = 60_000
@@ -30,7 +30,7 @@ function recordStates(): string[] {
 }
 
 beforeEach(() => {
-  resetConnection()
+  markOnline()
 })
 
 afterEach(() => {

@@ -62,7 +62,6 @@ export const getConnection = (): Connection => connection
 export const markOnline = (): void => { set(ONLINE) }
 export const markRetrying = (): void => { if (connection.state !== 'failed') set({ state: 'retrying', message: RETRYING_MESSAGE }) }
 export const markFailed = (message: string): void => { set({ state: 'failed', message }) }
-export const resetConnection = markOnline
 
 export function subscribeConnection(listener: () => void): () => void {
   listeners.add(listener)
