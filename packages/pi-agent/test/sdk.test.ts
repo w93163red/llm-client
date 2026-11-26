@@ -138,6 +138,7 @@ describe('the commands of a real Pi session', () => {
 
   it('lists a prompt template with its hint, a skill as skill:<name> and the commands of Pi\'s own extensions, and none of the built-in interactive ones', async () => {
     writeAgentFile('prompts/review.md', '---\ndescription: Review the change\nargument-hint: <what to review>\n---\nPlease review: $ARGUMENTS\n')
+    writeAgentFile('prompts/plain.md', '---\ndescription: A template with no hint\n---\nDo it.\n')
     writeAgentFile('skills/tidy/SKILL.md', '---\nname: tidy\ndescription: Tidy a folder\n---\nTidy it.\n')
     const host = await scripted()
     const port = await host.create({ cwd: work, mcpServers: [], gate: allow })
@@ -147,7 +148,9 @@ describe('the commands of a real Pi session', () => {
 
     expect(commands).toContainEqual({ name: 'review', description: 'Review the change', hint: '<what to review>' })
     expect(commands).toContainEqual({ name: 'skill:tidy', description: 'Tidy a folder' })
+    expect(commands).toContainEqual({ name: 'plain', description: 'A template with no hint' })
     expect(commands.map((c) => c.name)).toContain('mcp')
+    expect(commands.find((c) => c.name === 'mcp')?.description).not.toBe('')
     expect(commands.map((c) => c.name)).not.toContain('settings')
     expect(commands.map((c) => c.name)).not.toContain('model')
   })
