@@ -124,6 +124,12 @@ describe('the slash menu', () => {
     expect(screen.queryByTestId('completion-menu')).toBeNull()
   })
 
+  it('opens above the session composer', () => {
+    const { box } = mount()
+    type(box, '/')
+    expect(screen.getByTestId('completion-menu').getAttribute('data-opens')).toBe('above')
+  })
+
   it('starts on the first row each time a menu opens again, not on the row the last one ended on', () => {
     const { box } = mount()
     type(box, '/')
@@ -448,6 +454,7 @@ describe('the menus on the welcome screen', () => {
     await waitFor(() => { expect(agentCommands).toHaveBeenCalledWith('claude') })
     type(box, '/')
     await waitFor(() => { expect(names()).toEqual(['/compact']) })
+    expect(screen.getByTestId('completion-menu').getAttribute('data-opens')).toBe('below')
 
     fireEvent.click(screen.getByTestId('session-settings'))
     fireEvent.click(screen.getByTestId('agent-picker'))

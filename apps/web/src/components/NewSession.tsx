@@ -147,7 +147,7 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
         <AttachDropZone attachments={attachments} className={styles['composer']} data-testid="new-composer">
           <AttachmentTray attachments={attachments} />
           <MentionStrip paths={mentionsStillIn(text, mentioned)} onRemove={(path) => { setText(withoutMention(text, path)); setMentioned((current) => current.filter((entry) => entry !== path)) }} />
-          <ComposerField input={input} placeholder={placeholderFor('Describe the task', input.mode)} rows={2} />
+          <ComposerField input={input} placeholder={placeholderFor('Describe the task', input.mode)} rows={2} opens="below" />
           {(failure ?? loadError) !== null && <div className={styles['failure']} role="alert">{failure ?? loadError}</div>}
           {strandedReason !== null && <div className={styles['failure']} role="alert">{`${strandedReason}. Remove the images to send.`}</div>}
           {folderProblem !== null && cwd !== '' && <div className={styles['failure']}>{folderProblem}</div>}

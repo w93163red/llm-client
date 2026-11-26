@@ -17,7 +17,7 @@ function keepVisible(list: HTMLElement, row: HTMLElement | undefined): void {
   else if (row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = row.offsetTop + row.offsetHeight - list.clientHeight
 }
 
-export function CompletionMenu({ menu }: { menu: Menu }) {
+export function CompletionMenu({ menu, opens }: { menu: Menu; opens: 'above' | 'below' }) {
   const list = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     if (list.current !== null) keepVisible(list.current, list.current.children[menu.active] as HTMLElement | undefined)
@@ -32,6 +32,7 @@ export function CompletionMenu({ menu }: { menu: Menu }) {
       aria-label={content.kind === 'command' ? 'Commands' : 'Files'}
       data-testid="completion-menu"
       data-kind={content.kind}
+      data-opens={opens}
     >
       {content.kind === 'command'
         ? content.rows.map((command, index) => (
@@ -73,6 +74,6 @@ export function CompletionMenu({ menu }: { menu: Menu }) {
   )
 }
 
-export function CompletionNote({ text }: { text: string }) {
-  return <div className={styles['note']} role="status" data-testid="completion-note">{text}</div>
+export function CompletionNote({ text, opens }: { text: string; opens: 'above' | 'below' }) {
+  return <div className={styles['note']} role="status" data-testid="completion-note" data-opens={opens}>{text}</div>
 }

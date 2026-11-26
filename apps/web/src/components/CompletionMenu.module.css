@@ -14,3 +14,5 @@
   position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); z-index: 5; padding: 8px 14px; border-radius: var(--r-lg);
   background: var(--floating-fill); box-shadow: var(--elev-menu); font-size: 13px; line-height: 18px; color: var(--label-tertiary);
 }
+
+.menu[data-opens="below"], .note[data-opens="below"] { top: calc(100% + 8px); bottom: auto; }

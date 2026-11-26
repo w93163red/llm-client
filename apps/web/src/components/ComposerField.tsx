@@ -6,9 +6,10 @@ export interface ComposerFieldProps {
   input: ComposerInput
   placeholder: string
   rows: number
+  opens?: 'above' | 'below'
 }
 
-export function ComposerField({ input, placeholder, rows }: ComposerFieldProps) {
+export function ComposerField({ input, placeholder, rows, opens = 'above' }: ComposerFieldProps) {
   const { textarea, menu, note, ghost } = input
   return (
     <>
@@ -21,8 +22,8 @@ export function ComposerField({ input, placeholder, rows }: ComposerFieldProps) 
           </div>
         )}
       </div>
-      {menu !== null && <CompletionMenu menu={menu} />}
-      {note !== null && <CompletionNote text={note} />}
+      {menu !== null && <CompletionMenu menu={menu} opens={opens} />}
+      {note !== null && <CompletionNote text={note} opens={opens} />}
     </>
   )
 }
