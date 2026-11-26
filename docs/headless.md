@@ -28,7 +28,7 @@ npm -w apps/web run build
 MISHU_WEB_DIR=apps/web/dist MISHU_HOST=0.0.0.0 MISHU_HASHED_PASSWORD='...' node apps/server/src/main.ts
 ```
 
-Node 24 or newer is needed for a checkout; the app bundles and the Debian package carry their own. The agents you want to use (Claude Code, Codex, OpenCode) must be installed and logged in for the user that runs the server.
+Node 24 or newer is needed for a checkout; the app bundles and the Debian package carry their own. The agents you want to use (Claude Code, Codex, OpenCode) must be installed and logged in for the user that runs the server. Pi needs no install, because the server carries the Pi SDK; it reads `~/.pi/agent` (`models.json`, `settings.json`, `auth.json`) of that user, as `pi` does, and keeps its sessions there.
 
 ## Set the password
 
