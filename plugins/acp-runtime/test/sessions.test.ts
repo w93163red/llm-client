@@ -478,12 +478,19 @@ describe('Stop on an agent that leaves a running command behind', () => {
     }
   }
   const newCodex = (runtime: Runtime) => runtime.sessions.create({ agent: 'codex', cwd: '/work', title: 'codex' })
+  const command = `sleep ${String(30000 + Math.floor(Math.random() * 60000))}`
+  afterEach(() => {
+    try {
+      execFileSync('pkill', ['-f', command])
+    } catch {
+      return
+    }
+  })
 
   it('closes the agent session so the command ends, then reopens it for the next prompt without repeating the history', async () => {
     const runtime = await start({ MISHU_DEV_FAKE_CODEX: '1' })
     const { id } = await newCodex(runtime)
     await (await runtime.sessions.prompt(id, 'pong')).done
-    const command = 'sleep 24681'
     const turn = await runtime.sessions.prompt(id, `run-shell ${command}`)
     await waitFor(() => alive(command) && runtime.sessions.events(id).some((e) => e.kind === 'tool.start'), 'the command to run')
 
@@ -503,7 +510,6 @@ describe('Stop on an agent that leaves a running command behind', () => {
     const runtime = await start({ MISHU_DEV_FAKE_CODEX: '1' })
     const { id } = await newCodex(runtime)
     await (await runtime.sessions.prompt(id, 'pong')).done
-    const command = 'sleep 13579'
     const turn = await runtime.sessions.prompt(id, `run-shell ${command}`)
     await waitFor(() => alive(command) && runtime.sessions.events(id).some((e) => e.kind === 'tool.start'), 'the command to run')
 
