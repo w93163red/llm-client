@@ -10,6 +10,7 @@ export function isolationEnv(scratch: string): Record<string, string> {
     HOME: home,
     CLAUDE_CONFIG_DIR: join(home, '.claude'),
     CODEX_HOME: join(home, '.codex'),
+    PI_CODING_AGENT_DIR: join(home, '.pi', 'agent'),
     XDG_CONFIG_HOME: join(home, '.config'),
     XDG_DATA_HOME: join(home, '.local', 'share'),
     XDG_CACHE_HOME: join(home, '.cache'),

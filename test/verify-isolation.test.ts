@@ -138,7 +138,7 @@ describe('the isolation helper', () => {
   })
 
   it('names every HOME-derived folder an agent or a shell would write to', () => {
-    expect(isolationEnv('/s')).toMatchObject({ HOME: '/s/home', CLAUDE_CONFIG_DIR: '/s/home/.claude', CODEX_HOME: '/s/home/.codex', XDG_CONFIG_HOME: '/s/home/.config', ZDOTDIR: '/s/home' })
+    expect(isolationEnv('/s')).toMatchObject({ HOME: '/s/home', CLAUDE_CONFIG_DIR: '/s/home/.claude', CODEX_HOME: '/s/home/.codex', PI_CODING_AGENT_DIR: '/s/home/.pi/agent', XDG_CONFIG_HOME: '/s/home/.config', ZDOTDIR: '/s/home' })
   })
 
   describe('outside', () => {
