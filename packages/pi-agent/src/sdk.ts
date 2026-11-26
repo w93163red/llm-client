@@ -4,7 +4,7 @@ import { createAgentSession, createCodemodeExtension, createMcpExtension, create
 import type { AgentSession, ExtensionFactory } from '@earendil-works/pi-coding-agent'
 import type { PiEvent, PiHost, PiImage, PiMcpServer, PiMessage, PiModel, PiSessionPort, PiSessionRequest, PiThinkingLevel, PiUsage, ToolGate } from './pi.ts'
 
-// Runs before every tool call, and an error in it blocks the call, so a failing gate never lets a tool through.
+// Pi blocks the call when a tool_call handler throws, so a failing gate never lets a tool through.
 function gateExtension(gate: ToolGate): ExtensionFactory {
   return (pi) => {
     pi.on('tool_call', async (event, ctx) => {
@@ -18,7 +18,6 @@ function gateExtension(gate: ToolGate): ExtensionFactory {
   }
 }
 
-// The servers the ACP client passed in `session/new`, added next to the ones Pi reads from its own mcp.json.
 function clientServers(servers: readonly PiMcpServer[]): ExtensionFactory {
   return (pi) => {
     for (const { name, config } of servers) {
@@ -93,26 +92,26 @@ class SdkSession implements PiSessionPort {
   }
 }
 
-// Where Pi keeps its sessions, chosen as the `pi` command chooses: the environment variable, else the sessionDir of settings.json, else Pi's own folder (undefined).
-function sessionDirOf(settings: SettingsManager): string | undefined {
+function sessionDirLikePiCli(settings: SettingsManager): string | undefined {
   const chosen = process.env['PI_CODING_AGENT_SESSION_DIR'] || settings.getSessionDir()
   if (chosen === undefined || chosen === '') return undefined
   return chosen === '~' ? homedir() : chosen.startsWith('~/') ? join(homedir(), chosen.slice(2)) : chosen
 }
 
 export interface SdkHostOptions {
-  // Tests give a runtime with a scripted provider. Left out, the host reads Pi's own configuration: `PI_CODING_AGENT_DIR` or `~/.pi/agent`, with its models.json, settings.json and auth.json.
   readonly modelRuntime?: ModelRuntime
 }
 
-// A host over the official Pi SDK. It passes no model, provider or key: the session starts on what Pi's settings choose, as `pi` itself would.
 export async function createSdkHost(options: SdkHostOptions = {}): Promise<PiHost> {
   const modelRuntime = options.modelRuntime ?? (await ModelRuntime.create())
   const agentDir = getAgentDir()
 
-  async function start(request: PiSessionRequest, pick: (settings: SettingsManager) => SessionManager | undefined): Promise<PiSessionPort | undefined> {
-    // Pi picks the session's model from its list of usable models, which it refreshes in the background. Wait for the refresh, so a login made since the last session counts.
+  async function refreshAvailableModels(): Promise<void> {
     await modelRuntime.getAvailable()
+  }
+
+  async function start(request: PiSessionRequest, pick: (settings: SettingsManager) => SessionManager | undefined): Promise<PiSessionPort | undefined> {
+    await refreshAvailableModels()
     const settingsManager = SettingsManager.create(request.cwd, agentDir)
     const sessionManager = pick(settingsManager)
     if (sessionManager === undefined) return undefined
@@ -136,13 +135,13 @@ export async function createSdkHost(options: SdkHostOptions = {}): Promise<PiHos
   return {
     models: async () => await modelRuntime.getAvailable(),
     create: async (request) => {
-      const port = await start(request, (settings) => SessionManager.create(request.cwd, sessionDirOf(settings)))
+      const port = await start(request, (settings) => SessionManager.create(request.cwd, sessionDirLikePiCli(settings)))
       if (port === undefined) throw new Error('Pi did not create a session')
       return port
     },
     open: (id, request) =>
       start(request, (settings) => {
-        const dir = sessionDirOf(settings)
+        const dir = sessionDirLikePiCli(settings)
         const file = SessionManager.findById(request.cwd, id, dir)
         return file === undefined ? undefined : SessionManager.open(file, dir, request.cwd)
       }),

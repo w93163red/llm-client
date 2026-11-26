@@ -2,7 +2,6 @@ import type { SessionConfigOption, ToolCallContent } from '@agentclientprotocol/
 import type { PiAssistantMessage, PiUsage } from './pi.ts'
 import type { FileReader } from './tools.ts'
 
-// The ids of one assistant message's blocks. A live turn and a replay of the saved session name them the same way, so the client can tell what it already holds.
 export const messageId = (ordinal: number, contentIndex: number): string => `pi-${String(ordinal)}-${String(contentIndex)}`
 export const thoughtId = (ordinal: number, contentIndex: number): string => `pi-${String(ordinal)}-${String(contentIndex)}t`
 
@@ -15,7 +14,6 @@ export interface TurnSource {
   readonly options: () => SessionConfigOption[]
 }
 
-// What the event table needs to know about the prompt in flight. One per session; `begin` resets it for each prompt.
 export class Turn {
   readonly cwd: string
   readonly reader: FileReader

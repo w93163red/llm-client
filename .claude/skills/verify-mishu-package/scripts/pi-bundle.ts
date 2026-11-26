@@ -6,8 +6,6 @@ import { Readable, Writable } from 'node:stream'
 import { client, methods, ndJsonStream, RequestError } from '@agentclientprotocol/sdk'
 import { buildServer } from '../../../../scripts/package/package.ts'
 
-// Builds the server folder of a package the way `npm run package` does (the same function), and runs the bundled Pi agent from it with the Node that is running this script and no other install. The build needs the network: it installs the Pi SDK for the target from the npm registry, with a scratch npm cache.
-// With a Pi setup in the folder MISHU_PI_CONFIG_FROM (default ~/.pi/agent), the agent also answers a real turn on its models.
 const REPO = resolve(import.meta.dirname, '..', '..', '..', '..')
 const evidence = process.argv[2]
 if (evidence === undefined) throw new Error('usage: pi-bundle.ts <evidence-dir>')

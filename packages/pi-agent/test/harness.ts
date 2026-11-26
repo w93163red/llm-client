@@ -38,7 +38,6 @@ export function model(provider: string, id: string, input: ('text' | 'image')[] 
 
 export type Script = (session: StubSession, text: string, images: readonly PiImage[]) => Promise<void>
 
-// A Pi session that plays a script when it is prompted, the way the real one plays Pi's events and calls the gate for each tool.
 export class StubSession implements PiSessionPort {
   readonly id: string
   readonly request: PiSessionRequest
@@ -180,7 +179,6 @@ function pipe(): { a: Stream; b: Stream } {
   return { a: { readable: left.readable, writable: right.writable }, b: { readable: right.readable, writable: left.writable } }
 }
 
-// An ACP client wired straight to an agent app, with no child process.
 export function connect(app: AgentApp): Harness {
   const updates: SessionUpdate[] = []
   const requests: RequestPermissionRequest[] = []

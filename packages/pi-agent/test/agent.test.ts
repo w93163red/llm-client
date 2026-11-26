@@ -2,12 +2,14 @@ import { methods, RequestError } from '@agentclientprotocol/sdk'
 import { describe, expect, it } from 'vitest'
 import { createPiAgent } from '../src/agent.ts'
 import type { GateVerdict } from '../src/pi.ts'
+import { UNAVAILABLE } from '../src/tools.ts'
+import type { PriorText } from '../src/tools.ts'
 import { assistant, connect, model, pi, StubHost, toolResult, user } from './harness.ts'
 import type { Harness, StubSession } from './harness.ts'
 
-function setup(files: Record<string, string | null | undefined> = {}) {
+function setup(files: Record<string, PriorText> = {}) {
   const host = new StubHost()
-  const { app, close } = createPiAgent({ host, files: { read: (path) => files[path] } })
+  const { app, close } = createPiAgent({ host, files: { read: (path) => files[path] ?? UNAVAILABLE } })
   const harness = connect(app)
   return { host, harness, close }
 }
@@ -19,7 +21,6 @@ async function begin(harness: Harness, mcpServers: unknown[] = []) {
 
 const prompt = (harness: Harness, sessionId: string, text: string) => harness.connection.agent.request(methods.agent.session.prompt, { sessionId, prompt: [{ type: 'text', text }] })
 
-// What Pi's tool_call hook does: announce the call, ask the gate, then finish or block it.
 async function callTool(session: StubSession, id: string, name: string, input: unknown, options: { readOnlyHint?: boolean; nested?: boolean } = {}): Promise<GateVerdict> {
   session.emit(pi.toolStart(id, name, input))
   const verdict = await session.request.gate({ toolCallId: id, name, input, readOnlyHint: options.readOnlyHint ?? false, nested: options.nested ?? false }, session.signal)
@@ -184,7 +185,7 @@ describe('session/prompt', () => {
 
 describe('asking before a tool changes things', () => {
   async function asking() {
-    const world = setup({ '/work/a.txt': 'old\n' })
+    const world = setup({ '/work/a.txt': { kind: 'text', text: 'old\n' } })
     const { sessionId } = await begin(world.harness)
     await world.harness.connection.agent.request(methods.agent.session.setMode, { sessionId, modeId: 'ask' })
     return { ...world, sessionId, session: world.host.get(sessionId) }

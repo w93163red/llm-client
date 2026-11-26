@@ -5,14 +5,12 @@ import { describeTool, outputOf } from './tools.ts'
 
 type UpdateKind = SessionUpdate['sessionUpdate']
 
-// One row of a table below: what the event becomes in ACP. `emits` names every update kind the row can produce, and a test holds `handle` to it.
 interface Row<E> {
   readonly emits: readonly UpdateKind[]
   readonly why?: string
   readonly handle: (event: E, turn: Turn) => SessionUpdate[]
 }
 
-// A Pi event the ACP side does not show, with the reason it is safe to drop.
 function ignored(why: string): Row<unknown> {
   return { emits: [], why, handle: () => [] }
 }
@@ -22,8 +20,7 @@ const emits = <E>(kinds: readonly UpdateKind[], handle: Row<E>['handle']): Row<E
 type StreamTable = { readonly [T in PiStreamEventType]: Row<PiStreamEventOf<T>> }
 type EventTable = { readonly [T in PiEventType]: Row<PiEventOf<T>> }
 
-// Pi's streamed pieces of one assistant message. Text and thinking become chunks; a tool call is announced when Pi starts running it, not while its arguments stream.
-export const STREAM_EVENTS = {
+export const STREAM_EVENTS: StreamTable = {
   start: ignored('the message_start event already began the message'),
   text_start: ignored('the first text_delta carries the text'),
   text_delta: emits(['agent_message_chunk'], (event, turn) =>
@@ -40,17 +37,16 @@ export const STREAM_EVENTS = {
   toolcall_end: ignored('tool_execution_start announces the call once Pi runs it'),
   done: ignored('message_end carries the finished message'),
   error: ignored('message_end carries the failed message, and the turn reports it'),
-} satisfies StreamTable
+}
+
+const streamRow = <T extends PiStreamEventType>(type: T): Row<PiStreamEventOf<T>> => STREAM_EVENTS[type]
 
 function streamUpdates(event: PiEventOf<'message_update'>, turn: Turn): SessionUpdate[] {
   const stream = event.assistantMessageEvent
-  // The table is keyed by event type, so the row found for this event takes this event. TypeScript cannot see that correlation.
-  const row = STREAM_EVENTS[stream.type] as Row<typeof stream>
-  return row.handle(stream, turn)
+  return streamRow(stream.type).handle(stream, turn)
 }
 
-// Every event Pi's session emits, once. A Pi release that adds an event type fails the typecheck on this table until a row says what it becomes.
-export const PI_EVENTS = {
+export const PI_EVENTS: EventTable = {
   agent_start: ignored('session/prompt starts the turn on the ACP side'),
   agent_end: ignored('Pi may still retry or continue after it; agent_settled is the end'),
   turn_start: ignored('a model request begins; nothing to show yet'),
@@ -105,9 +101,10 @@ export const PI_EVENTS = {
   summarization_retry_attempt_start: ignored('a compaction detail'),
   summarization_retry_finished: ignored('a compaction detail'),
   bash_execution_update: ignored('it reports the user-typed ! command of Pi\'s own terminal, which Mishu has no way to send'),
-} satisfies EventTable
+}
+
+const eventRow = <T extends PiEventType>(type: T): Row<PiEventOf<T>> => PI_EVENTS[type]
 
 export function updatesFor(event: PiEventOf<PiEventType>, turn: Turn): SessionUpdate[] {
-  const row = PI_EVENTS[event.type] as Row<typeof event>
-  return row.handle(event, turn)
+  return eventRow(event.type).handle(event, turn)
 }

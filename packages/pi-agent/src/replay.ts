@@ -1,9 +1,10 @@
 import type { ContentBlock, SessionUpdate, ToolCallContent } from '@agentclientprotocol/sdk'
 import type { PiMessage } from './pi.ts'
 import { messageId, thoughtId } from './turn.ts'
-import { describeTool, outputOf } from './tools.ts'
+import { describeTool, outputOf, UNAVAILABLE } from './tools.ts'
+import type { FileReader } from './tools.ts'
 
-const NO_FILES = { read: () => undefined }
+const NO_PRIOR_TEXT: FileReader = { read: () => UNAVAILABLE }
 
 type UserContent = Extract<PiMessage, { role: 'user' }>['content']
 
@@ -12,7 +13,6 @@ function userBlocks(content: UserContent): ContentBlock[] {
   return content.map((block): ContentBlock => (block.type === 'text' ? { type: 'text', text: block.text } : { type: 'image', data: block.data, mimeType: block.mimeType }))
 }
 
-// The saved session as the updates a live turn would have sent. A written file's earlier text is gone, so a write replays without its diff.
 export function replayUpdates(history: readonly PiMessage[], cwd: string): SessionUpdate[] {
   const out: SessionUpdate[] = []
   let ordinal = -1
@@ -29,7 +29,7 @@ export function replayUpdates(history: readonly PiMessage[], cwd: string): Sessi
         else if (block.type === 'thinking' && block.thinking !== '' && block.redacted !== true) {
           out.push({ sessionUpdate: 'agent_thought_chunk', messageId: thoughtId(ordinal, index), content: { type: 'text', text: block.thinking } })
         } else if (block.type === 'toolCall') {
-          const { title, kind, content } = describeTool({ id: block.id, name: block.name, input: block.arguments }, cwd, NO_FILES)
+          const { title, kind, content } = describeTool({ id: block.id, name: block.name, input: block.arguments }, cwd, NO_PRIOR_TEXT)
           edits.set(block.id, content)
           out.push({ sessionUpdate: 'tool_call', toolCallId: block.id, title, kind, status: 'in_progress', rawInput: block.arguments })
         }

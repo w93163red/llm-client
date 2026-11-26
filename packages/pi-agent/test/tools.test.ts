@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { changesThings, describeTool, outputOf, readPriorText, toolKind } from '../src/tools.ts'
+import { changesThings, describeTool, NEW_FILE, outputOf, readPriorText, toolKind, UNAVAILABLE } from '../src/tools.ts'
 
 describe('which tools ask first', () => {
   it('lets the read-only built-ins through and holds back everything that writes, runs or is unknown', () => {
@@ -25,7 +25,7 @@ describe('which tools ask first', () => {
 })
 
 describe('titles', () => {
-  const none = { read: () => undefined }
+  const none = { read: () => UNAVAILABLE }
   const title = (name: string, input: unknown) => describeTool({ id: 'x', name, input }, '/work', none).title
 
   it('says what the call does in a few words', () => {
@@ -55,20 +55,20 @@ describe('diffs of a write or an edit', () => {
     writeFileSync(join(dir, 'a.txt'), 'before\n')
     writeFileSync(join(dir, 'huge.txt'), 'x'.repeat(300 * 1024))
 
-    expect(readPriorText(join(dir, 'a.txt'))).toBe('before\n')
-    expect(readPriorText(join(dir, 'nope.txt'))).toBeNull()
-    expect(readPriorText(join(dir, 'huge.txt'))).toBeUndefined()
-    expect(readPriorText(dir)).toBeUndefined()
+    expect(readPriorText(join(dir, 'a.txt'))).toEqual({ kind: 'text', text: 'before\n' })
+    expect(readPriorText(join(dir, 'nope.txt'))).toEqual(NEW_FILE)
+    expect(readPriorText(join(dir, 'huge.txt'))).toEqual(UNAVAILABLE)
+    expect(readPriorText(dir)).toEqual(UNAVAILABLE)
   })
 
   it('resolves a relative path against the session folder and leaves an absolute one as it is', () => {
-    const reader = { read: () => null }
+    const reader = { read: () => NEW_FILE }
     expect(describeTool({ id: 'x', name: 'write', input: { path: 'sub/a.txt', content: 'c' } }, '/work', reader).content).toEqual([{ type: 'diff', path: '/work/sub/a.txt', oldText: null, newText: 'c' }])
     expect(describeTool({ id: 'x', name: 'write', input: { path: '/etc/a.txt', content: 'c' } }, '/work', reader).content).toMatchObject([{ path: '/etc/a.txt' }])
   })
 
   it('shows no diff for arguments that are not a write or an edit', () => {
-    const reader = { read: () => null }
+    const reader = { read: () => NEW_FILE }
     expect(describeTool({ id: 'x', name: 'write', input: { path: 1 } }, '/work', reader).content).toEqual([])
     expect(describeTool({ id: 'x', name: 'edit', input: 'nope' }, '/work', reader).content).toEqual([])
     expect(describeTool({ id: 'x', name: 'read', input: { path: 'a' } }, '/work', reader).content).toEqual([])

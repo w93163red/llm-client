@@ -2,11 +2,6 @@ import { fauxAssistantMessage, fauxProvider, fauxText, fauxThinking, fauxToolCal
 import type { FauxProviderHandle, FauxResponseFactory } from '@earendil-works/pi-ai'
 import { z } from 'zod'
 
-// A scripted model for tests and the verification scripts, so a real Pi session runs with no login and no network. It reads the last user message:
-//   call-tool <name> <json arguments>   one line per call; the calls run together
-//   think <text>                        a thought, then the text
-//   long                                a very long answer, to be stopped
-// After tool results it answers `tool results:` with each one. Anything else is echoed.
 const CALL = /^call-tool\s+(\S+)\s*(\{.*\})?\s*$/
 const LONG_WORDS = 3000
 
@@ -53,7 +48,7 @@ export function scriptedProvider(): FauxProviderHandle {
       { id: 'scripted-plain', name: 'Scripted without thinking', reasoning: false },
     ],
   })
-  // The faux queue serves each response once, so every response queues the next.
+  // The faux provider serves each queued response once, so every response queues the next.
   const next: FauxResponseFactory = (...args) => {
     faux.appendResponses([next])
     return reply(...args)

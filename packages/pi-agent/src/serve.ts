@@ -3,8 +3,8 @@ import { ndJsonStream } from '@agentclientprotocol/sdk'
 import { createPiAgent } from './agent.ts'
 import type { PiHost } from './pi.ts'
 
-// Speaks ACP on stdin and stdout until the client goes away. stdout belongs to the protocol, so anything Pi or an extension logs goes to stderr.
 export function serve(host: PiHost): void {
+  // stdout carries the ACP stream, so anything Pi or an extension logs goes to stderr.
   const toStderr = (...args: unknown[]): void => {
     console.error(...args)
   }

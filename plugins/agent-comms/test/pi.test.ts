@@ -6,7 +6,6 @@ import { z } from 'zod'
 import { boot, childrenOf, lastAssistant, removeDir, tempDir, waitFor } from './helpers.ts'
 import type { Runtime } from './helpers.ts'
 
-// Pi sessions run the real Pi SDK through packages/pi-agent, with the scripted model in place of a login.
 const FAUX = fileURLToPath(new URL('../../../packages/pi-agent/src/faux-main.ts', import.meta.url))
 const COMMS = 'mcp__mishu_agent_comms'
 

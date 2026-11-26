@@ -30,11 +30,11 @@ export interface PiAgent {
   readonly close: () => Promise<void>
 }
 
-// Updates go out in the order Pi produced them. `flush` resolves once every one has been written, so a prompt answers after its updates.
 class Outbox {
   readonly #client: AgentContext
   readonly #sessionId: string
   #tail: Promise<void> = Promise.resolve()
+  #failure: { readonly error: unknown } | undefined
 
   constructor(client: AgentContext, sessionId: string) {
     this.#client = client
@@ -42,13 +42,19 @@ class Outbox {
   }
 
   send(update: SessionUpdate): void {
-    this.#tail = this.#tail.then(() => this.#client.notify(methods.client.session.update, { sessionId: this.#sessionId, update }))
-    // A failed write also rejects `flush`, which the prompt that is waiting on it reports. This marks it handled for the idle case.
-    this.#tail.catch(() => undefined)
+    this.#tail = this.#tail.then(async () => {
+      if (this.#failure !== undefined) return
+      try {
+        await this.#client.notify(methods.client.session.update, { sessionId: this.#sessionId, update })
+      } catch (error) {
+        this.#failure = { error }
+      }
+    })
   }
 
-  flush(): Promise<void> {
-    return this.#tail
+  async flush(): Promise<void> {
+    await this.#tail
+    if (this.#failure !== undefined) throw this.#failure.error
   }
 }
 
@@ -111,7 +117,6 @@ export function createPiAgent({ host, files = { read: readPriorText } }: PiAgent
     return { allow: false, reason: `The user did not allow this ${call.name} call.` }
   }
 
-  // Runs for every tool call Pi makes. In ask mode a call that may change things waits for the user; every other call is announced as running.
   async function decide(live: Live, client: AgentContext, call: GateCall, signal: AbortSignal | undefined): Promise<GateVerdict> {
     const asks = live.mode === 'ask' && !call.nested && changesThings(call.name, call.readOnlyHint) && !live.approved.has(call.name)
     if (asks) {

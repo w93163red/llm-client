@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { PI_EVENTS, STREAM_EVENTS, updatesFor } from '../src/mapping.ts'
 import { replayUpdates } from '../src/replay.ts'
+import { NEW_FILE, UNAVAILABLE } from '../src/tools.ts'
+import type { PriorText } from '../src/tools.ts'
 import { Turn } from '../src/turn.ts'
 import { assistant, pi, toolResult, user } from './harness.ts'
 
-function turn(files: Record<string, string | null | undefined> = {}, usage: { used: number; size: number; cost: number } | null = { used: 5, size: 100, cost: 0.25 }): Turn {
-  const t = new Turn({ cwd: '/work', reader: { read: (path) => files[path] }, usage: () => usage ?? undefined, options: () => [{ id: 'x', name: 'X', type: 'select', currentValue: 'a', options: [{ value: 'a', name: 'A' }] }] })
+function turn(files: Record<string, PriorText> = {}, usage: { used: number; size: number; cost: number } | null = { used: 5, size: 100, cost: 0.25 }): Turn {
+  const t = new Turn({ cwd: '/work', reader: { read: (path) => files[path] ?? UNAVAILABLE }, usage: () => usage ?? undefined, options: () => [{ id: 'x', name: 'X', type: 'select', currentValue: 'a', options: [{ value: 'a', name: 'A' }] }] })
   t.begin(0)
   return t
 }
@@ -68,7 +70,7 @@ describe('a tool call', () => {
   })
 
   it('shows a write as a diff against the file it replaces, from the start to the end of the call', () => {
-    const t = turn({ '/work/a.txt': 'old\n' })
+    const t = turn({ '/work/a.txt': { kind: 'text', text: 'old\n' } })
     const start = run(t, pi.toolStart('w1', 'write', { path: 'a.txt', content: 'new\n' }))
     const end = run(t, pi.toolEnd('w1', 'write', { content: [{ type: 'text', text: 'Successfully wrote to a.txt' }] }))
 
@@ -88,7 +90,7 @@ describe('a tool call', () => {
   })
 
   it('shows a new file as a diff from nothing, and leaves out a file too large to read', () => {
-    const t = turn({ '/work/new.txt': null, '/work/huge.txt': undefined })
+    const t = turn({ '/work/new.txt': NEW_FILE, '/work/huge.txt': UNAVAILABLE })
     run(t, pi.toolStart('n', 'write', { path: 'new.txt', content: 'x' }), pi.toolStart('h', 'write', { path: 'huge.txt', content: 'x' }))
 
     expect(run(t, pi.toolEnd('n', 'write', 'ok'))).toMatchObject([{ content: [{ type: 'diff', oldText: null }, expect.anything()] }])
@@ -171,7 +173,7 @@ describe('the tables', () => {
   })
 
   it('emits only the kinds a row names', () => {
-    const t = turn({ '/work/f': null })
+    const t = turn({ '/work/f': NEW_FILE })
     const samples = [
       pi.turnEnd(),
       pi.messageStart(assistant([])),

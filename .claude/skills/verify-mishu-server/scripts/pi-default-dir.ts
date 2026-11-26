@@ -6,8 +6,6 @@ import { Readable, Writable } from 'node:stream'
 import { client, methods, ndJsonStream } from '@agentclientprotocol/sdk'
 import { z } from 'zod'
 
-// Starts the Pi agent exactly as Mishu does, with no override of Pi's agent folder, and proves that it reads the user's own ~/.pi/agent: the default model comes from settings.json, the model list from models.json and the login from auth.json. Nothing in the repo names the user's provider.
-// Pi's session folder is moved to a scratch folder, and the agent folder is compared before and after, so the run leaves nothing in ~/.pi/agent.
 const REPO = resolve(import.meta.dirname, '..', '..', '..', '..')
 const AGENT_DIR = join(homedir(), '.pi', 'agent')
 const evidence = process.argv[2]

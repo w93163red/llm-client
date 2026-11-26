@@ -1,7 +1,6 @@
 import type { ImageContent } from '@earendil-works/pi-ai'
 import type { AgentSession, AgentSessionEvent } from '@earendil-works/pi-coding-agent'
 
-// Every Pi type this package names is derived from the SDK's own declarations, so a Pi upgrade that changes one fails the typecheck here.
 export type PiEvent = AgentSessionEvent
 export type PiEventType = PiEvent['type']
 export type PiEventOf<T extends PiEventType> = Extract<PiEvent, { type: T }>
@@ -24,7 +23,6 @@ export interface PiUsage {
   readonly cost: number
 }
 
-// What one tool call asks the gate. `readOnlyHint` is the MCP annotation the tool's server declared.
 export interface GateCall {
   readonly toolCallId: string
   readonly name: string
@@ -37,7 +35,6 @@ export type GateVerdict = { readonly allow: true } | { readonly allow: false; re
 
 export type ToolGate = (call: GateCall, signal: AbortSignal | undefined) => Promise<GateVerdict>
 
-// An MCP server in the shape Pi's `registerMcpServer` takes.
 export type PiMcpConfig =
   | { readonly url: string; readonly headers: Readonly<Record<string, string>>; readonly exposure: 'direct'; readonly timeout: number }
   | { readonly command: string; readonly args: readonly string[]; readonly env: Readonly<Record<string, string>>; readonly exposure: 'direct'; readonly timeout: number }
@@ -53,7 +50,6 @@ export interface PiSessionRequest {
   readonly gate: ToolGate
 }
 
-// The part of an AgentSession this package uses. The ACP agent depends on this, never on the SDK's class, so the mapping runs against a stub.
 export interface PiSessionPort {
   readonly id: string
   subscribe(listener: (event: PiEvent) => void): () => void
@@ -67,7 +63,6 @@ export interface PiSessionPort {
   setThinkingLevel(level: PiThinkingLevel): void
   usage(): PiUsage | undefined
   history(): readonly PiMessage[]
-  // Ends the session and everything it started, such as the stdio MCP servers.
   close(): Promise<void>
 }
 

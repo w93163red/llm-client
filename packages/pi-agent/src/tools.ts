@@ -3,7 +3,6 @@ import { isAbsolute, resolve } from 'node:path'
 import type { ToolCallContent, ToolKind } from '@agentclientprotocol/sdk'
 import { z } from 'zod'
 
-// Pi's built-in tools by name. Everything else is an MCP tool (`mcp__<server>__<tool>`), an extension tool or `codemode`.
 const BUILTIN_KINDS: Readonly<Record<string, ToolKind>> = {
   read: 'read',
   ls: 'read',
@@ -17,8 +16,7 @@ const BUILTIN_KINDS: Readonly<Record<string, ToolKind>> = {
   codemode: 'execute',
 }
 
-// The tools that cannot change anything. A tool missing from this set asks first, so a tool a future Pi adds is held back by default.
-const READS_ONLY: ReadonlySet<string> = new Set(['read', 'ls', 'grep', 'find', 'tool_search'])
+const KNOWN_READ_ONLY_TOOLS: ReadonlySet<string> = new Set(['read', 'ls', 'grep', 'find', 'tool_search'])
 
 const MCP_TOOL = /^mcp__(.+?)__(.+)$/
 
@@ -32,9 +30,8 @@ export function toolKind(name: string): ToolKind {
   return BUILTIN_KINDS[name] ?? 'other'
 }
 
-// MCP says a tool without the hint may change things, so only an explicit read-only hint skips the question.
 export function changesThings(name: string, readOnlyHint: boolean): boolean {
-  return MCP_TOOL.test(name) ? !readOnlyHint : !READS_ONLY.has(name)
+  return MCP_TOOL.test(name) ? !readOnlyHint : !KNOWN_READ_ONLY_TOOLS.has(name)
 }
 
 const PathArgs = z.object({ path: z.string() })
@@ -61,17 +58,21 @@ function titleOf(name: string, input: unknown): string {
 
 const MAX_PRIOR_BYTES = 256 * 1024
 
+export type PriorText = { readonly kind: 'text'; readonly text: string } | { readonly kind: 'new-file' } | { readonly kind: 'unavailable' }
+
+export const NEW_FILE: PriorText = { kind: 'new-file' }
+export const UNAVAILABLE: PriorText = { kind: 'unavailable' }
+
 export interface FileReader {
-  read(path: string): string | null | undefined
+  read(path: string): PriorText
 }
 
-// The text a file holds before a write replaces it: null for a file that does not exist, undefined for one too large or unreadable to diff.
-export function readPriorText(path: string): string | null | undefined {
+export function readPriorText(path: string): PriorText {
   try {
-    if (statSync(path).size > MAX_PRIOR_BYTES) return undefined
-    return readFileSync(path, 'utf8')
+    if (statSync(path).size > MAX_PRIOR_BYTES) return UNAVAILABLE
+    return { kind: 'text', text: readFileSync(path, 'utf8') }
   } catch (error) {
-    return error instanceof Error && 'code' in error && error.code === 'ENOENT' ? null : undefined
+    return error instanceof Error && 'code' in error && error.code === 'ENOENT' ? NEW_FILE : UNAVAILABLE
   }
 }
 
@@ -82,7 +83,8 @@ function diffsOf(name: string, input: unknown, cwd: string, reader: FileReader):
     if (!args.success) return []
     const path = absolute(args.data.path)
     const prior = reader.read(path)
-    return prior === undefined ? [] : [{ type: 'diff', path, oldText: prior, newText: args.data.content }]
+    if (prior.kind === 'unavailable') return []
+    return [{ type: 'diff', path, oldText: prior.kind === 'text' ? prior.text : null, newText: args.data.content }]
   }
   if (name === 'edit') {
     const args = EditArgs.safeParse(input)
@@ -114,7 +116,6 @@ export interface ToolOutput {
   readonly text: string
 }
 
-// A tool result is `any` in Pi's events. Its content blocks are parsed here once; a shape that is not content blocks is shown as JSON.
 export function outputOf(result: unknown): ToolOutput {
   const parsed = ResultBlocks.safeParse(result)
   if (!parsed.success) {

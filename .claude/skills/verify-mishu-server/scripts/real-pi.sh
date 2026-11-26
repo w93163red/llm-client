@@ -4,9 +4,6 @@ set -uo pipefail
 need curl jq lsof
 load_state
 
-# scripted: the real Pi SDK with a scripted model (launch with MISHU_PI_AGENT_ENTRY=<repo>/packages/pi-agent/src/faux-main.ts PI_OFFLINE=1)
-# real:     the real Pi SDK on the user's own Pi configuration, copied into the scratch HOME first
-# no-login: the real Pi SDK with an empty Pi folder; a session must fail with a clear login message
 TARGET=${MISHU_PI_TARGET:-scripted}
 S=$SKILL_DIR/scripts
 HOME_DIR=$MISHU_VERIFY_SCRATCH/home
