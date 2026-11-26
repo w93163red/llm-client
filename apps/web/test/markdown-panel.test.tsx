@@ -46,10 +46,10 @@ function apiOver(state: Disk): Api {
       markdowns: () => Promise.resolve({ files: listed(), truncated: false }),
       markdown: (_id, path, known) => {
         state.reads.push({ path, known })
-        const found = state.files[path]
-        if (found === undefined || state.broken.has(path)) return Promise.reject(new Error('no such file'))
+        const found = state.files[path.replace(/^\/project\//, '')]
+        if (found === undefined || state.broken.has(path.replace(/^\/project\//, ''))) return Promise.reject(new Error('no such file'))
         const stamp = `${String(found.text.length)}:${String(found.mtimeMs)}`
-        return Promise.resolve({ path, size: found.text.length, mtimeMs: found.mtimeMs, text: known === stamp ? null : found.text })
+        return Promise.resolve({ path: path.replace(/^\/project\//, ''), size: found.text.length, mtimeMs: found.mtimeMs, text: known === stamp ? null : found.text })
       },
     },
   }
@@ -127,6 +127,15 @@ describe('the Markdown panel', () => {
     await tick(10)
 
     expect(screen.getByTestId('markdown-doc').querySelector('h1')?.textContent).toBe('Old')
+  })
+
+  it('names a file opened by its absolute path with the path the server resolved, and loads its images from there', async () => {
+    panel(apiOver(disk({ 'docs/a.md': '![pic](img/p.png)' })), { markdown: '/project/docs/a.md' })
+
+    await tick(10)
+
+    expect(screen.getByTestId<HTMLSelectElement>('markdown-file').value).toBe('docs/a.md')
+    expect(screen.getByTestId('markdown-doc').querySelector('img')?.getAttribute('src')).toBe('/api/sessions/s1/media?path=docs%2Fimg%2Fp.png')
   })
 
   it('shows the file asked for even when it is not in the list', async () => {

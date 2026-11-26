@@ -17,6 +17,7 @@
 .page .doc h2 { font-size: 20px; line-height: 28px; margin: 26px 0 10px; padding-bottom: 6px; box-shadow: 0 .5px 0 var(--border-l2); }
 .page .doc h3 { font-size: 17px; line-height: 26px; }
 .page .doc :is(h5, h6) { font-size: 14px; line-height: 24px; font-weight: 600; margin: 20px 0 8px; color: var(--label-secondary); }
+.page .doc :is(th, td) { overflow-wrap: normal; word-break: normal; }
 .page .doc img { max-width: 100%; height: auto; border-radius: var(--r-sm); }
 .page .doc img[data-unavailable] { display: none; }
 .page .doc hr { border: 0; height: .5px; margin: 24px 0; background: var(--border-l4); }

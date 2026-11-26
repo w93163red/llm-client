@@ -44,14 +44,15 @@ export function MarkdownPanel({ sessionId }: { sessionId: string }) {
   const newest = list.files[0]?.path ?? null
   if (first === null && newest !== null) setFirst(newest)
   const chosen = markdown ?? first ?? newest
-  const { text, error } = useMarkdownText(api, sessionId, chosen)
+  const { text, path: shown, error } = useMarkdownText(api, sessionId, chosen)
+  const current = shown ?? chosen
   const math = useMathRender(text ?? '')
   const page = useRef<HTMLDivElement>(null)
   const doc = useRef<HTMLDivElement>(null)
   const restored = useRef<string | null>(null)
   const pendingAnchor = useRef('')
   const key = chosen === null ? null : scrollKey(sessionId, chosen)
-  const context = useMemo<DocumentContext>(() => ({ file: chosen ?? '', mediaUrl: (path) => api.writing.mediaUrl(sessionId, path) }), [api, sessionId, chosen])
+  const context = useMemo<DocumentContext>(() => ({ file: current ?? '', mediaUrl: (path) => api.writing.mediaUrl(sessionId, path) }), [api, sessionId, current])
   const blocks = useMemo(() => splitBlocks(text ?? ''), [text])
 
   useLayoutEffect(() => {
@@ -63,13 +64,13 @@ export function MarkdownPanel({ sessionId }: { sessionId: string }) {
   }, [key, text])
 
   const follow = useCallback((path: string, anchor: string) => {
-    if (path === chosen) {
+    if (path === current) {
       if (anchor !== '' && doc.current !== null) scrollToHeading(doc.current, anchor)
       return
     }
     pendingAnchor.current = anchor
     openMarkdown(path)
-  }, [chosen, openMarkdown])
+  }, [current, openMarkdown])
 
   const activate = (event: MouseEvent<HTMLDivElement> | KeyboardEvent<HTMLDivElement>) => {
     if (!(event.target instanceof Element)) return
@@ -93,13 +94,13 @@ export function MarkdownPanel({ sessionId }: { sessionId: string }) {
   }
 
   const files = list.files.map((file) => file.path)
-  const selectable = chosen === null || files.includes(chosen) ? files : [chosen, ...files]
+  const selectable = current === null || files.includes(current) ? files : [current, ...files]
 
   return (
     <div className={styles['root']} data-testid="markdown-panel">
       {chosen !== null && (
         <div className={styles['bar']}>
-          <FileSelect files={selectable} value={chosen} onChange={openMarkdown} />
+          <FileSelect files={selectable} value={current ?? chosen} onChange={openMarkdown} />
           {list.truncated && <span className={styles['cut']}>newest only</span>}
         </div>
       )}

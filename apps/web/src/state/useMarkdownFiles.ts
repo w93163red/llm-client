@@ -35,16 +35,17 @@ export function useMarkdownList(api: Api, sessionId: string): MarkdownFiles {
 
 export interface MarkdownText {
   readonly text: string | null
+  readonly path: string | null
   readonly error: string | null
 }
 
 export function useMarkdownText(api: Api, sessionId: string, path: string | null): MarkdownText {
-  const [state, setState] = useState<MarkdownText>({ text: null, error: null })
+  const [state, setState] = useState<MarkdownText>({ text: null, path: null, error: null })
   useEffect(() => {
     let live = true
     let timer: ReturnType<typeof setTimeout> | undefined
     let known: string | undefined
-    setState({ text: null, error: null })
+    setState({ text: null, path: null, error: null })
     if (path === null) return
     const tick = (): void => {
       api.writing.markdown(sessionId, path, known).then(
@@ -52,11 +53,11 @@ export function useMarkdownText(api: Api, sessionId: string, path: string | null
           if (!live) return
           known = `${String(document.size)}:${String(document.mtimeMs)}`
           const { text } = document
-          setState((current) => (text !== null ? { text, error: null } : current.error === null ? current : { text: current.text, error: null }))
+          setState((current) => (text !== null ? { text, path: document.path, error: null } : current.error === null ? current : { ...current, error: null }))
         },
         (failure: unknown) => {
           known = undefined
-          if (live) setState((current) => ({ text: current.text, error: messageOf(failure) }))
+          if (live) setState((current) => ({ ...current, error: messageOf(failure) }))
         },
       ).finally(() => { if (live) timer = setTimeout(tick, WATCH_MS) })
     }
