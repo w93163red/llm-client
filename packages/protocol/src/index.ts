@@ -23,6 +23,7 @@ export {
   SlotResponse,
   SyncedFrame,
 } from './api.ts'
+export { LAYOUT_IDS, LayoutId, LayoutPatchRequest, LayoutPx, LayoutResponse, LayoutSizes } from './layout.ts'
 export { ConfigChoice, ConfigGroup, ConfigOption, ConfigValue, defaultKey, offers, optionOfCategory, selectSections, selectValues, valueLabel } from './config.ts'
 export { AgentCapabilities, AgentId, AgentRegistryEntry, StrictMode, supportsFork } from './agents.ts'
 export { Epoch, formatCursor, newEpoch, parseCursor, resolveCursor } from './cursor.ts'
