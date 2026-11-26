@@ -21,7 +21,7 @@ const agentWith = (id: 'claude' | 'codex' | 'fake', image: boolean | undefined) 
   })
 
 function apiFor(agents: AgentInfo[], over: Partial<Api> = {}): Api {
-  return { ...createMockApi(), listAgents: () => Promise.resolve(agents), imageUrl: (id) => `/img/${id}`, ...over }
+  return { ...createMockApi(), listAgents: () => Promise.resolve(agents), attachmentUrl: (id) => `/img/${id}`, ...over }
 }
 
 function mount(api: Api, session: SessionView, send: ComposerProps['onSend'] = () => Promise.resolve()) {
@@ -46,7 +46,7 @@ describe('the attach control', () => {
     await waitFor(() => { expect(screen.getByTestId<HTMLButtonElement>('attach-button').disabled).toBe(false) })
   })
 
-  it('is disabled with the reason when the agent says it takes no images, or has not said', async () => {
+  it('stays enabled for a PDF but carries the reason images are refused, when the agent says it takes no images or has not said', async () => {
     for (const [image, reason] of [[false, 'Codex does not accept image attachments'], [undefined, 'Codex has not said whether it accepts images']] as const) {
       const view = render(
         <ApiProvider api={apiFor([agentWith('codex', image)])}>
@@ -54,15 +54,15 @@ describe('the attach control', () => {
         </ApiProvider>,
       )
       await waitFor(() => { expect(screen.getByTestId('attach-button').getAttribute('data-reason')).toBe(reason) })
-      expect(screen.getByTestId<HTMLButtonElement>('attach-button').disabled).toBe(true)
-      expect(screen.getByTestId('attach-button').parentElement?.title).toBe(reason)
+      expect(screen.getByTestId<HTMLButtonElement>('attach-button').disabled).toBe(false)
+      expect(screen.getByTestId('attach-button').parentElement?.title).toBe(`Attach a PDF. ${reason}`)
       view.unmount()
     }
   })
 
   it('says why when an image is pasted or dropped on a composer that takes none, and attaches nothing', async () => {
-    const upload = vi.fn<Api['uploadImage']>()
-    mount(apiFor([agentWith('codex', false)], { uploadImage: upload }), summary('s', 'S', 'idle', { agent: 'codex' }))
+    const upload = vi.fn<Api['uploadAttachment']>()
+    mount(apiFor([agentWith('codex', false)], { uploadAttachment: upload }), summary('s', 'S', 'idle', { agent: 'codex' }))
     await waitFor(() => { expect(screen.getByTestId('attach-button').getAttribute('data-reason')).not.toBeNull() })
     paste([png()])
     expect((await screen.findByTestId('attachment-notice')).textContent).toBe('Codex does not accept image attachments')
@@ -76,13 +76,13 @@ describe('attaching and sending', () => {
 
   it('uploads a pasted image, shows its thumbnail, lets it be removed, and sends only its id', async () => {
     const uploaded = ref('a')
-    const uploadImage = vi.fn<Api['uploadImage']>(() => Promise.resolve(uploaded))
-    const { onSend } = mount(apiFor([agentWith('claude', true)], { uploadImage }), session)
+    const uploadAttachment = vi.fn<Api['uploadAttachment']>(() => Promise.resolve(uploaded))
+    const { onSend } = mount(apiFor([agentWith('claude', true)], { uploadAttachment }), session)
     await waitFor(() => { expect(screen.getByTestId<HTMLButtonElement>('attach-button').disabled).toBe(false) })
 
     paste([png()])
     await waitFor(() => { expect(screen.getByTestId('attachment').getAttribute('data-state')).toBe('ready') })
-    expect(uploadImage).toHaveBeenCalledOnce()
+    expect(uploadAttachment).toHaveBeenCalledOnce()
     expect(screen.getByTestId('image-thumb').querySelector('img')?.getAttribute('src')).toBe('blob:fake/1')
 
     fireEvent.click(screen.getByTestId('attachment-remove'))
@@ -92,14 +92,14 @@ describe('attaching and sending', () => {
     await waitFor(() => { expect(screen.getByTestId('attachment').getAttribute('data-state')).toBe('ready') })
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'what is this' } })
     fireEvent.click(screen.getByTestId('send-button'))
-    await waitFor(() => { expect(onSend).toHaveBeenCalledExactlyOnceWith('what is this', [uploaded.id]) })
+    await waitFor(() => { expect(onSend).toHaveBeenCalledExactlyOnceWith('what is this', { images: [uploaded.id], files: [], mentions: [] }) })
     expect(screen.queryByTestId('attachment')).toBeNull()
   })
 
   it('sends an image with no text, and waits for an upload to finish before it will send', async () => {
     let finish: (value: ImageAttachment) => void = () => undefined
-    const uploadImage = vi.fn<Api['uploadImage']>(() => new Promise((resolve) => { finish = resolve }))
-    const { onSend } = mount(apiFor([agentWith('claude', true)], { uploadImage }), session)
+    const uploadAttachment = vi.fn<Api['uploadAttachment']>(() => new Promise((resolve) => { finish = resolve }))
+    const { onSend } = mount(apiFor([agentWith('claude', true)], { uploadAttachment }), session)
     await waitFor(() => { expect(screen.getByTestId<HTMLButtonElement>('attach-button').disabled).toBe(false) })
     fireEvent.drop(screen.getByTestId('composer'), { dataTransfer: { types: ['Files'], files: [png()] } })
     await waitFor(() => { expect(screen.getByTestId('attachment').getAttribute('data-state')).toBe('uploading') })
@@ -107,30 +107,30 @@ describe('attaching and sending', () => {
     act(() => { finish(ref('b')) })
     await waitFor(() => { expect(screen.getByTestId<HTMLButtonElement>('send-button').disabled).toBe(false) })
     fireEvent.click(screen.getByTestId('send-button'))
-    await waitFor(() => { expect(onSend).toHaveBeenCalledExactlyOnceWith('', [ref('b').id]) })
+    await waitFor(() => { expect(onSend).toHaveBeenCalledExactlyOnceWith('', { images: [ref('b').id], files: [], mentions: [] }) })
   })
 
   it('takes images from the file picker', async () => {
-    const uploadImage = vi.fn<Api['uploadImage']>(() => Promise.resolve(ref('c')))
-    mount(apiFor([agentWith('claude', true)], { uploadImage }), session)
+    const uploadAttachment = vi.fn<Api['uploadAttachment']>(() => Promise.resolve(ref('c')))
+    mount(apiFor([agentWith('claude', true)], { uploadAttachment }), session)
     await waitFor(() => { expect(screen.getByTestId<HTMLButtonElement>('attach-button').disabled).toBe(false) })
     fireEvent.change(screen.getByTestId('attach-input'), { target: { files: [png('a.png'), png('b.png')] } })
     await waitFor(() => { expect(screen.getAllByTestId('attachment')).toHaveLength(2) })
-    expect(uploadImage).toHaveBeenCalledTimes(2)
+    expect(uploadAttachment).toHaveBeenCalledTimes(2)
   })
 
   it('refuses a file that is not an image and says so', async () => {
-    const uploadImage = vi.fn<Api['uploadImage']>()
-    mount(apiFor([agentWith('claude', true)], { uploadImage }), session)
+    const uploadAttachment = vi.fn<Api['uploadAttachment']>()
+    mount(apiFor([agentWith('claude', true)], { uploadAttachment }), session)
     await waitFor(() => { expect(screen.getByTestId<HTMLButtonElement>('attach-button').disabled).toBe(false) })
     fireEvent.drop(screen.getByTestId('composer'), { dataTransfer: { types: ['Files'], files: [new File(['x'], 'notes.txt', { type: 'text/plain' })] } })
-    expect((await screen.findByTestId('attachment-notice')).textContent).toBe('notes.txt is not a png, jpeg, gif or webp image')
-    expect(uploadImage).not.toHaveBeenCalled()
+    expect((await screen.findByTestId('attachment-notice')).textContent).toBe('notes.txt is not a png, jpeg, gif, webp or pdf file')
+    expect(uploadAttachment).not.toHaveBeenCalled()
   })
 
   it('keeps a failed upload in the tray with its reason and will not send until it is removed', async () => {
-    const uploadImage = vi.fn<Api['uploadImage']>(() => Promise.reject(new Error('request body is larger than 4194304 bytes')))
-    mount(apiFor([agentWith('claude', true)], { uploadImage }), session)
+    const uploadAttachment = vi.fn<Api['uploadAttachment']>(() => Promise.reject(new Error('request body is larger than 4194304 bytes')))
+    mount(apiFor([agentWith('claude', true)], { uploadAttachment }), session)
     await waitFor(() => { expect(screen.getByTestId<HTMLButtonElement>('attach-button').disabled).toBe(false) })
     paste([png('big.png')])
     await waitFor(() => { expect(screen.getByTestId('attachment').getAttribute('data-state')).toBe('failed') })
@@ -153,7 +153,7 @@ describe('when a send does not go through', () => {
   }
 
   it('puts the text and the images back when the server refuses the prompt', async () => {
-    const mounted = mount(apiFor([agentWith('claude', true)], { uploadImage: () => Promise.resolve(ref('d')) }), session, () => Promise.reject(new Error('down')))
+    const mounted = mount(apiFor([agentWith('claude', true)], { uploadAttachment: () => Promise.resolve(ref('d')) }), session, () => Promise.reject(new Error('down')))
     await attachAndType(mounted)
     await waitFor(() => { expect(screen.getByLabelText<HTMLTextAreaElement>('Message').value).toBe('describe it') })
     expect(screen.getAllByTestId('attachment')).toHaveLength(1)
@@ -161,7 +161,7 @@ describe('when a send does not go through', () => {
   })
 
   it('puts the text and the images back, with the agent reason, when the turn is rejected before any output', async () => {
-    const mounted = mount(apiFor([agentWith('claude', true)], { uploadImage: () => Promise.resolve(ref('e')) }), session)
+    const mounted = mount(apiFor([agentWith('claude', true)], { uploadAttachment: () => Promise.resolve(ref('e')) }), session)
     await attachAndType(mounted)
     expect(screen.queryByTestId('attachment')).toBeNull()
     expect(screen.getByLabelText<HTMLTextAreaElement>('Message').value).toBe('')
@@ -178,12 +178,12 @@ describe('when a send does not go through', () => {
     await waitFor(() => { expect(screen.getByLabelText<HTMLTextAreaElement>('Message').value).toBe('describe it') })
     expect(screen.getAllByTestId('attachment')).toHaveLength(1)
     expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toEqual([
-      'Not sent: Invalid request: The current model does not support image input. Your message and its images are back in the composer.',
+      'Not sent: Invalid request: The current model does not support image input. Your message and its attachments are back in the composer.',
     ])
   })
 
   it('does not restore anything when the turn that follows succeeds', async () => {
-    const mounted = mount(apiFor([agentWith('claude', true)], { uploadImage: () => Promise.resolve(ref('f')) }), session)
+    const mounted = mount(apiFor([agentWith('claude', true)], { uploadAttachment: () => Promise.resolve(ref('f')) }), session)
     await attachAndType(mounted)
     const next = eventStream()
     const state = [
@@ -214,7 +214,7 @@ describe('thumbnails in the transcript', () => {
     const next = eventStream()
     const state = conversationReducer(initialConversation, { type: 'event', event: next({ kind: 'user', id: 'u1', text: 'look', images: [ref('9')] }) })
     render(
-      <ApiProvider api={apiFor([], { imageUrl: (id) => `/img/${id}` })}>
+      <ApiProvider api={apiFor([], { attachmentUrl: (id) => `/img/${id}` })}>
         <Transcript state={state} agent="claude" now={NOW} childOf={() => undefined} onOpenShells={() => undefined} />
       </ApiProvider>,
     )

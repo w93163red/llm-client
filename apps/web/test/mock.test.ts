@@ -145,4 +145,39 @@ describe('mock backend', () => {
     await api.markSeen('s-timers')
     expect((await api.listSessions()).find((s) => s.id === 's-timers')?.unseen).toBe(false)
   })
+
+  it('carries an uploaded PDF and the mentions of a prompt into the user event, under the name the user gave', async () => {
+    const { clock, advance } = manualClock(START)
+    const api = createMockApi(clock)
+    const created = await api.createSession({ agent: 'claude', cwd: '/Users/demo/code/relay-sdk' })
+    const view = watch(api, created.id)
+    advance(1)
+    const stored = await api.uploadAttachment(new Blob(['%PDF-1.7'], { type: 'application/pdf' }))
+    expect(stored).toMatchObject({ mimeType: 'application/pdf', bytes: 8 })
+    await api.prompt(created.id, 'read @docs/design.md', { images: [], files: [{ id: stored.id, name: 'paper.pdf' }], mentions: ['docs/design.md'] })
+    expect(view.events.findLast((event) => event.kind === 'user')).toMatchObject({
+      files: [{ id: stored.id, mimeType: 'application/pdf', bytes: 8, name: 'paper.pdf' }],
+      mentions: ['docs/design.md'],
+    })
+  })
+
+  it('lists files of a small tree best match first, with nothing a git ignore would hide', async () => {
+    const api = createMockApi()
+    const all = (await api.listFiles('/Users/demo/code/relay-sdk', '')).files
+    expect(all).toContain('docs/guide.pdf')
+    expect(all.some((path) => path.includes('node_modules') || path.startsWith('.git/'))).toBe(false)
+    expect((await api.listFiles('/Users/demo/code/relay-sdk', 'retry')).files).toEqual(['packages/client/src/retry.ts', 'packages/client/test/retry.test.ts'])
+    expect((await api.listFiles('/Users/demo/code/relay-sdk', 'zzzz')).files).toEqual([])
+  })
+
+  it('announces commands on a new session and answers them for an agent with no session', async () => {
+    const { clock, advance } = manualClock(START)
+    const api = createMockApi(clock)
+    const created = await api.createSession({ agent: 'claude', cwd: '/Users/demo/code/relay-sdk' })
+    const view = watch(api, created.id)
+    advance(1)
+    const names = (await api.agentCommands('codex')).map((command) => command.name)
+    expect(names).toContain('review')
+    expect(view.state().commands.map((command) => command.name)).toEqual(names)
+  })
 })

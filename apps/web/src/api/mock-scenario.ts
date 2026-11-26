@@ -1,5 +1,6 @@
 import { Session } from '@mishu/protocol'
 import type { AgentId, TranscriptEvent } from '@mishu/protocol'
+import { MOCK_COMMANDS } from './mock-composer.ts'
 
 export type NewEvent = TranscriptEvent extends infer E ? (E extends TranscriptEvent ? Omit<E, 'seq' | 'ts'> : never) : never
 
@@ -183,6 +184,7 @@ function mainSession(now: number): SessionSeed {
   const earlier = timeline(now - 12 * MINUTE)
   const turn = timeline(now - 3 * MINUTE - 12 * SECOND)
   const history: HistoryStep[] = [
+    earlier({ kind: 'commands', commands: [...MOCK_COMMANDS] }, 0),
     earlier({ kind: 'user', id: 'u1', text: 'Run the client test suite a few times and tell me which tests are flaky.', images: [] }, 0),
     earlier({ kind: 'status', status: { state: 'running' } }),
     earlier({

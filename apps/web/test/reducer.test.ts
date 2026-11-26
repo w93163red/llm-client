@@ -192,3 +192,24 @@ describe('stream control', () => {
     expect(state.usage).toEqual({ used: 45200, size: 200000 })
   })
 })
+
+describe('commands and the attachments of a user message', () => {
+  it('keeps the latest commands the agent announced, with their hints', () => {
+    const state = run([
+      { kind: 'commands', commands: [{ name: 'old', description: 'gone' }] },
+      { kind: 'commands', commands: [{ name: 'review', description: 'Review it', hint: 'a file' }] },
+    ])
+    expect(state.commands).toEqual([{ name: 'review', description: 'Review it', hint: 'a file' }])
+  })
+
+  it('carries the PDFs and the mentions of a user message onto its block, and leaves them off when there are none', () => {
+    const file = { id: 'a'.repeat(64), mimeType: 'application/pdf', bytes: 5, name: 'paper.pdf' }
+    const state = run([
+      { kind: 'user', id: 'u1', text: 'read @src/a.ts', images: [], files: [file], mentions: ['src/a.ts'] },
+      { kind: 'user', id: 'u2', text: 'plain', images: [] },
+    ])
+    expect(state.blocks[0]).toMatchObject({ files: [file], mentions: ['src/a.ts'] })
+    expect(state.blocks[1]).not.toHaveProperty('files')
+    expect(state.blocks[1]).not.toHaveProperty('mentions')
+  })
+})

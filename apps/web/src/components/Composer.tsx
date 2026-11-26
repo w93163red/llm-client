@@ -2,6 +2,7 @@ import { ArrowUp } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ConfigChoice, SessionView } from '@mishu/protocol'
 import type { PromptOutcome } from '../attachments/outcome.ts'
+import type { PromptAttachments } from '../attachments/prompt.ts'
 import { useAttachments } from '../attachments/useAttachments.ts'
 import { placeholderFor, sendKeyLabel } from '../composer/sendKey.ts'
 import { useComposerKeys } from '../composer/useComposerKeys.ts'
@@ -38,7 +39,7 @@ export interface ComposerProps {
   session: SessionView
   usage: { used: number; size: number } | null
   running: boolean
-  onSend: (text: string, images?: readonly string[]) => Promise<void>
+  onSend: (text: string, attachments: PromptAttachments) => Promise<void>
   onStop: () => void
   onConfig?: ((configId: string, value: ConfigChoice) => Promise<void>) | undefined
   outcome?: PromptOutcome
@@ -57,21 +58,21 @@ export function Composer({ session, usage, running, onSend, onStop, onConfig, ou
   const meter = usage ?? session.usage ?? null
   const onRejected = useCallback((original: string, reason: string) => {
     setText((current) => (current === '' ? original : current))
-    setFailure(`Not sent: ${reason}. Your message and its images are back in the composer.`)
+    setFailure(`Not sent: ${reason}. Your message and its attachments are back in the composer.`)
   }, [])
   const attachments = useAttachments({ agent: session.agent, outcome, onRejected })
-  const canSend = (text.trim() !== '' || attachments.images.length > 0) && attachments.settled
+  const canSend = (text.trim() !== '' || attachments.images.length > 0 || attachments.files.length > 0) && attachments.settled
   const stopping = running && text.trim() === '' && attachments.items.length === 0
 
   const send = async () => {
     const message = text.trim()
     if (!canSend) return
     const sent = attachments.take(message)
-    const images = attachments.images
+    const { images, files } = attachments
     setText('')
     setFailure(null)
     try {
-      await onSend(message, images)
+      await onSend(message, { images, files, mentions: [] })
     } catch {
       setText(message)
       attachments.restore(sent)

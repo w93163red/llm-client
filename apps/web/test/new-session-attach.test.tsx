@@ -41,8 +41,8 @@ afterEach(() => { vi.unstubAllGlobals() })
 describe('attaching an image on the welcome screen', () => {
   it('uploads, shows a thumbnail, lets it be removed, and sends the image ids with the first prompt', async () => {
     const uploaded = ref('a')
-    const uploadImage = vi.fn<Api['uploadImage']>(() => Promise.resolve(uploaded))
-    const { createSession, prompt, onCreated } = mount({ uploadImage })
+    const uploadAttachment = vi.fn<Api['uploadAttachment']>(() => Promise.resolve(uploaded))
+    const { createSession, prompt, onCreated } = mount({ uploadAttachment })
     await ready()
 
     paste([png()])
@@ -58,13 +58,13 @@ describe('attaching an image on the welcome screen', () => {
 
     await waitFor(() => { expect(onCreated).toHaveBeenCalledOnce() })
     expect(createSession).toHaveBeenCalledExactlyOnceWith({ agent: 'claude', cwd: '/work/app' })
-    expect(prompt).toHaveBeenCalledExactlyOnceWith('s9', 'what is this', [uploaded.id])
+    expect(prompt).toHaveBeenCalledExactlyOnceWith('s9', 'what is this', { images: [uploaded.id], files: [], mentions: [] })
   })
 
   it('starts from an image alone, but not while the upload is still running', async () => {
     let finish: (value: ImageAttachment) => void = () => undefined
-    const uploadImage = vi.fn<Api['uploadImage']>(() => new Promise((resolve) => { finish = resolve }))
-    const { prompt, onCreated } = mount({ uploadImage })
+    const uploadAttachment = vi.fn<Api['uploadAttachment']>(() => new Promise((resolve) => { finish = resolve }))
+    const { prompt, onCreated } = mount({ uploadAttachment })
     await ready()
 
     fireEvent.drop(screen.getByTestId('new-composer'), { dataTransfer: { types: ['Files'], files: [png()] } })
@@ -78,20 +78,20 @@ describe('attaching an image on the welcome screen', () => {
     fireEvent.click(screen.getByTestId('start-button'))
 
     await waitFor(() => { expect(onCreated).toHaveBeenCalledOnce() })
-    expect(prompt).toHaveBeenCalledExactlyOnceWith('s9', '', [ref('b').id])
+    expect(prompt).toHaveBeenCalledExactlyOnceWith('s9', '', { images: [ref('b').id], files: [], mentions: [] })
   })
 
-  it('follows the selected agent: a disabled control with the reason, and no upload from a paste', async () => {
-    const uploadImage = vi.fn<Api['uploadImage']>()
-    mount({ uploadImage }, [agent('codex', false)])
+  it('follows the selected agent: the control stays enabled for a PDF, an image paste says why it is refused and uploads nothing', async () => {
+    const uploadAttachment = vi.fn<Api['uploadAttachment']>()
+    mount({ uploadAttachment }, [agent('codex', false)])
     await screen.findByText('Codex')
 
     const button = screen.getByTestId<HTMLButtonElement>('attach-button')
     await waitFor(() => { expect(button.getAttribute('data-reason')).toBe('Codex does not accept image attachments') })
-    expect(button.disabled).toBe(true)
+    expect(button.disabled).toBe(false)
     paste([png()])
     expect((await screen.findByTestId('attachment-notice')).textContent).toBe('Codex does not accept image attachments')
-    expect(uploadImage).not.toHaveBeenCalled()
+    expect(uploadAttachment).not.toHaveBeenCalled()
   })
 
   it('says to choose an agent when none is installed, and attaches nothing', async () => {
@@ -102,7 +102,7 @@ describe('attaching an image on the welcome screen', () => {
   })
 
   it('refuses to start with images that the newly picked agent cannot take, and says why', async () => {
-    const { createSession } = mount({ uploadImage: () => Promise.resolve(ref('c')) })
+    const { createSession } = mount({ uploadAttachment: () => Promise.resolve(ref('c')) })
     await ready()
     paste([png()])
     await waitFor(() => { expect(screen.getByTestId('attachment').getAttribute('data-state')).toBe('ready') })
@@ -121,7 +121,7 @@ describe('attaching an image on the welcome screen', () => {
 
   it('keeps the images when the first prompt fails, and sends them again on retry without a second session', async () => {
     const prompt = vi.fn<Api['prompt']>().mockRejectedValueOnce(new Error('busy')).mockResolvedValue(undefined)
-    const { createSession, onCreated } = mount({ uploadImage: () => Promise.resolve(ref('d')), prompt })
+    const { createSession, onCreated } = mount({ uploadAttachment: () => Promise.resolve(ref('d')), prompt })
     await ready()
     paste([png()])
     await waitFor(() => { expect(screen.getByTestId('attachment').getAttribute('data-state')).toBe('ready') })
@@ -132,6 +132,6 @@ describe('attaching an image on the welcome screen', () => {
     fireEvent.click(screen.getByTestId('start-button'))
     await waitFor(() => { expect(onCreated).toHaveBeenCalledOnce() })
     expect(createSession).toHaveBeenCalledOnce()
-    expect(prompt).toHaveBeenLastCalledWith('s9', '', [ref('d').id])
+    expect(prompt).toHaveBeenLastCalledWith('s9', '', { images: [ref('d').id], files: [], mentions: [] })
   })
 })

@@ -4,6 +4,7 @@ import { AgentInfo } from '@mishu/protocol'
 import type { SessionView } from '@mishu/protocol'
 import { createMockApi } from '../src/api/mock.ts'
 import type { Api } from '../src/api/client.ts'
+import { NO_ATTACHMENTS } from '../src/attachments/prompt.ts'
 import { NewSession } from '../src/components/NewSession.tsx'
 import { newSessionDefaults } from '../src/sessions/newSession.ts'
 import { summary } from './fixtures.ts'
@@ -56,7 +57,7 @@ describe('NewSession', () => {
 
     await waitFor(() => { expect(onCreated).toHaveBeenCalledExactlyOnceWith(created) })
     expect(createSession).toHaveBeenCalledExactlyOnceWith({ agent: 'claude', cwd: '/work/app' })
-    expect(prompt).toHaveBeenCalledExactlyOnceWith('s9', 'pong', [])
+    expect(prompt).toHaveBeenCalledExactlyOnceWith('s9', 'pong', NO_ATTACHMENTS)
   })
 
   it('asks the agent to use its strict mode when Ask before edits is on, and sends no mode otherwise', async () => {

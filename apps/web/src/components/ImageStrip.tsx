@@ -32,7 +32,7 @@ export function Thumb({ url, label, children, onOpen }: { url: string; label: st
 export function ImageStrip({ images }: { images: readonly ImageAttachment[] }) {
   const api = useMaybeApi()
   const [open, setOpen] = useState<ImageAttachment | null>(null)
-  const urlOf = (image: ImageAttachment) => api?.imageUrl(image.id) ?? attachmentUrl(image.id)
+  const urlOf = (image: ImageAttachment) => api?.attachmentUrl(image.id) ?? attachmentUrl(image.id)
   return (
     <div className={styles['strip']} data-testid="user-images">
       {images.map((image, index) => (

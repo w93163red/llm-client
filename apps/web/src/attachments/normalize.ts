@@ -1,6 +1,5 @@
 import { IMAGE_LIMITS, ImageMime } from '@mishu/protocol'
-
-export const ACCEPT = ImageMime.options.join(',')
+import { acceptedType, IMAGE_LABELS } from './types.ts'
 
 interface Pixels {
   readonly width: number
@@ -17,8 +16,8 @@ export function fitScale(width: number, height: number, maxEdge: number): number
   return Math.min(1, maxEdge / Math.max(width, height))
 }
 
-export function acceptedType(type: string): ImageMime | null {
-  const parsed = ImageMime.safeParse(type === 'image/jpg' ? 'image/jpeg' : type)
+function imageType(file: Blob): ImageMime | null {
+  const parsed = ImageMime.safeParse(acceptedType({ type: file.type, name: '' }))
   return parsed.success ? parsed.data : null
 }
 
@@ -27,8 +26,8 @@ const ATTEMPTS = 8
 const PNG_TRIES_BEFORE_JPEG = 2
 
 export async function normalizeImage(file: Blob, codec: Codec = browserCodec): Promise<Blob> {
-  const type = acceptedType(file.type)
-  if (type === null) throw new Error(`${file.type === '' ? 'This file' : file.type} is not a png, jpeg, gif or webp image`)
+  const type = imageType(file)
+  if (type === null) throw new Error(`${file.type === '' ? 'This file' : file.type} is not a ${IMAGE_LABELS} image`)
   if (type === 'image/gif' && file.size <= IMAGE_LIMITS.maxBytes) return file
   const pixels = await codec.decode(file)
   try {

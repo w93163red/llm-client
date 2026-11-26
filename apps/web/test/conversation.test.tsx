@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import { NO_ATTACHMENTS } from '../src/attachments/prompt.ts'
 import { Conversation } from '../src/components/Conversation.tsx'
 import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
 import type { ConversationState } from '../src/conversation/reducer.ts'
@@ -157,7 +158,7 @@ describe('composer', () => {
     const box = screen.getByRole('textbox', { name: 'Message' })
     fireEvent.change(box, { target: { value: 'hello there' } })
     fireEvent.keyDown(box, { key: 'Enter' })
-    expect(onSend).toHaveBeenCalledExactlyOnceWith('hello there', [])
+    expect(onSend).toHaveBeenCalledExactlyOnceWith('hello there', NO_ATTACHMENTS)
     expect((box as HTMLTextAreaElement).value).toBe('')
   })
 

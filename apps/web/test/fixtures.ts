@@ -1,6 +1,6 @@
 import { fireEvent, screen } from '@testing-library/react'
 import { vi } from 'vitest'
-import { ImageAttachment, Session, SessionView, TranscriptEvent } from '@mishu/protocol'
+import { ImageAttachment, Session, SessionView, StoredAttachment, TranscriptEvent } from '@mishu/protocol'
 import type { LiveStatus } from '@mishu/protocol'
 import type { ComponentProps } from 'react'
 import type { Rail } from '../src/components/Rail.tsx'
@@ -55,6 +55,10 @@ export function memoryStorage(): Storage {
 }
 
 export const ref = (seed: string): ImageAttachment => ImageAttachment.parse({ id: seed.repeat(64).slice(0, 64), mimeType: 'image/png', bytes: 7 })
+
+export const storedPdf = (seed: string, bytes = 1200): StoredAttachment => StoredAttachment.parse({ id: seed.repeat(64).slice(0, 64), mimeType: 'application/pdf', bytes })
+
+export const pdf = (name = 'paper.pdf', type = 'application/pdf') => new File([new TextEncoder().encode('%PDF-1.7')], name, { type })
 
 export const png = (name = 'shot.png') => new File([new Uint8Array([1, 2, 3])], name, { type: 'image/png' })
 

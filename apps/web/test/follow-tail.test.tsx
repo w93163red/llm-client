@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Conversation } from '../src/components/Conversation.tsx'
@@ -189,7 +190,7 @@ describe('Transcript search jump', () => {
 
 describe('Conversation sends', () => {
   it('scrolls to the end when the composer sends a message', () => {
-    const onSend = vi.fn<(text: string) => Promise<void>>(() => Promise.resolve())
+    const onSend = vi.fn<ComponentProps<typeof Conversation>['onSend']>(() => Promise.resolve())
     render(
       <Conversation
         session={summary('main', 'Title', 'idle')}
@@ -208,7 +209,7 @@ describe('Conversation sends', () => {
     expect(jumpButton()).not.toBeNull()
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'hello' } })
     fireEvent.click(screen.getByTestId('send-button'))
-    expect(onSend).toHaveBeenCalledWith('hello', [])
+    expect(onSend).toHaveBeenCalledWith('hello', { images: [], files: [], mentions: [] })
     expect(atEnd(geo)).toBe(true)
     expect(jumpButton()).toBeNull()
   })

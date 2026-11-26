@@ -1,18 +1,20 @@
-import { AgentInfo, ImageAttachment, Session, SessionId, TranscriptEvent } from '@mishu/protocol'
+import { AgentInfo, FileAttachment, ImageAttachment, Session, SessionId, StoredAttachment, TranscriptEvent } from '@mishu/protocol'
 import { MARK_CLOSE, MARK_OPEN, MAX_HITS_PER_GROUP } from '@mishu/protocol'
 import type { AgentId, AskAgentRequest, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, LiveStatus, PermissionAnswerRequest, SearchGroup, SearchHit, SessionView, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
 import { attachmentUrl } from './attachment-url.ts'
 import { reportSessionEnded } from '../state/session-guard.ts'
 import { ApiRequestError } from './client.ts'
 import type { Api, EventStreamHandlers } from './client.ts'
+import { NO_ATTACHMENTS } from '../attachments/prompt.ts'
 import { MOCK_DELEGATIONS, MOCK_MESSAGES, seedScenario } from './mock-scenario.ts'
+import { createMockComposer, MOCK_COMMANDS } from './mock-composer.ts'
 import { createMockFolders } from './mock-folders.ts'
 import { createMockPlugins } from './mock-plugins.ts'
 import type { MockPluginsOptions } from './mock-plugins.ts'
 import { createMockSkillReview } from './mock-skill-review.ts'
 import { createMockTerminals } from './mock-terminal.ts'
 import { createMockWriting } from './mock-writing.ts'
-import type { NewEvent, ScriptControls, SessionSeed } from './mock-scenario.ts'
+import type { HistoryStep, NewEvent, ScriptControls, SessionSeed } from './mock-scenario.ts'
 
 export interface MockSession {
   readonly base: Session
@@ -71,10 +73,12 @@ export interface MockAuthOptions {
   readonly expireAfterMs?: number
 }
 
+const announcedCommands = (at: number): HistoryStep[] => [{ event: { kind: 'commands', commands: [...MOCK_COMMANDS] }, at }]
+
 export function createMockApi(clock: MockClock = realClock, plugins: MockPluginsOptions = {}, auth: MockAuthOptions = {}): Api {
   if (auth.expireAfterMs !== undefined) clock.later(auth.expireAfterMs, reportSessionEnded)
   const sessions = new Map<string, MockSession>()
-  const images = new Map<string, { ref: ImageAttachment; url: string }>()
+  const attachments = new Map<string, { stored: StoredAttachment; url: string }>()
   const startedDelegations = new Map<string, { via: 'assign'; prompt: string }>()
   const sentMessages: CommsMessage[] = []
   let nextId = 1
@@ -253,7 +257,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
     const title = `Assignment: ${request.prompt.replace(/\s+/g, ' ').slice(0, 48)}`
     const base = Session.parse({ ...newSession(childId, request.agent, request.cwd ?? parent.base.cwd, title, iso(clock.now())), parent: id, titleLocked: true })
     startedDelegations.set(childId, { via: 'assign', prompt: request.prompt })
-    const child = add({ session: base, history: [], unseen: false })
+    const child = add({ session: base, history: announcedCommands(clock.now()), unseen: false })
     push(child, { kind: 'user', id: `u-${String(child.events.length)}`, text: request.prompt, images: [] })
     reply(child, request.prompt)
     clock.later(2000, () => {
@@ -321,7 +325,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
       const now = iso(clock.now())
       const id = SessionId.parse(`s-new-${String(nextId++)}`)
       const base = Session.parse(newSession(id, request.agent, request.cwd, request.title ?? 'New session', now))
-      const m = add({ session: base, history: [], unseen: false })
+      const m = add({ session: base, history: announcedCommands(clock.now()), unseen: false })
       return Promise.resolve(summarize(m))
     },
     deleteSession(id) {
@@ -330,18 +334,32 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
       sessions.delete(id)
       return Promise.resolve()
     },
-    async uploadImage(image) {
-      const digest = await crypto.subtle.digest('SHA-256', await image.arrayBuffer())
-      const imageId = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
-      const ref = ImageAttachment.parse({ id: imageId, mimeType: image.type, bytes: image.size })
-      images.set(imageId, { ref, url: URL.createObjectURL(image) })
-      return ref
+    async uploadAttachment(attachment) {
+      const digest = await crypto.subtle.digest('SHA-256', await attachment.arrayBuffer())
+      const id = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+      const stored = StoredAttachment.parse({ id, mimeType: attachment.type, bytes: attachment.size })
+      attachments.set(id, { stored, url: URL.createObjectURL(attachment) })
+      return stored
     },
-    imageUrl: (imageId) => images.get(imageId)?.url ?? attachmentUrl(imageId),
-    prompt(id, text, imageIds = []) {
+    attachmentUrl: (id) => attachments.get(id)?.url ?? attachmentUrl(id),
+    prompt(id, text, { images = [], files = [], mentions = [] } = NO_ATTACHMENTS) {
       const m = get(id)
-      const refs = imageIds.flatMap((imageId) => images.get(imageId)?.ref ?? [])
-      push(m, { kind: 'user', id: `u-${String(m.events.length)}`, text, images: refs })
+      const refs = images.flatMap((imageId) => {
+        const stored = attachments.get(imageId)?.stored
+        return stored === undefined ? [] : [ImageAttachment.parse(stored)]
+      })
+      const documents = files.flatMap((file) => {
+        const stored = attachments.get(file.id)?.stored
+        return stored === undefined ? [] : [FileAttachment.parse({ ...stored, name: file.name })]
+      })
+      push(m, {
+        kind: 'user',
+        id: `u-${String(m.events.length)}`,
+        text,
+        images: refs,
+        ...(documents.length > 0 ? { files: documents } : {}),
+        ...(mentions.length > 0 ? { mentions: [...mentions] } : {}),
+      })
       if (!m.events.some((event) => event.kind === 'title')) push(m, { kind: 'title', text: text.slice(0, 48) })
       if (m.running) return Promise.resolve()
       if (/\bfail\b/i.test(text) || (refs.length > 0 && /rejectimages/i.test(text))) fail(m)
@@ -399,6 +417,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
     renameSession,
     search: (query) => Promise.resolve({ indexing: false, groups: search(query) }),
     ...createMockFolders(),
+    ...createMockComposer(),
     pickFolder: () => Promise.resolve({ kind: 'unavailable' }),
     auth: {
       status: () => Promise.resolve({ required: auth.required === true, authenticated: true }),

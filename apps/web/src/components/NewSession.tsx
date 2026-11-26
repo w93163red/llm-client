@@ -80,8 +80,8 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
   const folderProblem = cwdProblem(cwd)
   const message = text.trim()
   const attachments = useAttachments({ agent })
-  const strandedReason = !attachments.support.ok && attachments.items.length > 0 ? attachments.support.reason : null
-  const canSend = !busy && chosen !== undefined && folderProblem === null && (message !== '' || attachments.images.length > 0) && attachments.settled && strandedReason === null
+  const strandedReason = !attachments.support.ok && attachments.items.some((item) => item.kind === 'image') ? attachments.support.reason : null
+  const canSend = !busy && chosen !== undefined && folderProblem === null && (message !== '' || attachments.images.length > 0 || attachments.files.length > 0) && attachments.settled && strandedReason === null
 
   const send = async () => {
     if (!canSend) return
@@ -93,7 +93,7 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
         cwd: cwd.trim(),
         ...(askFirst && strictModeId !== null ? { agentMode: strictModeId } : {}),
       })
-      await api.prompt(created.current.id, message, attachments.images)
+      await api.prompt(created.current.id, message, { images: attachments.images, files: attachments.files, mentions: [] })
       onCreated(created.current)
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'The server refused the request.'

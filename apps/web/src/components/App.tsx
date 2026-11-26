@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ConfigChoice, PermissionOptionKind, SessionView, SlotEntryView } from '@mishu/protocol'
 import type { Api } from '../api/client.ts'
+import type { PromptAttachments } from '../attachments/prompt.ts'
 import { cx } from '../lib/cx.ts'
 import { defaultSession } from '../sessions/active.ts'
 import { childLinks, parentOf } from '../sessions/comms.ts'
@@ -184,9 +185,9 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
     return child === undefined ? undefined : { id: child.id, title: child.title, agent: child.agent }
   }, [links, sessions])
 
-  const send = useCallback(async (text: string, images?: readonly string[]) => {
+  const send = useCallback(async (text: string, attachments: PromptAttachments) => {
     if (selectedId === null) return
-    await api.prompt(selectedId, text, images)
+    await api.prompt(selectedId, text, attachments)
     await refresh()
   }, [api, refresh, selectedId])
   const stop = useCallback(() => {

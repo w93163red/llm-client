@@ -24,6 +24,30 @@ describe('http api', () => {
     })
   })
 
+  it('posts the images, PDFs and mentions of a prompt under their own keys, and only the ones it has', async () => {
+    const fetchStub = stubFetch(null)
+    const id = 'a'.repeat(64)
+    await createHttpApi().prompt('s1', 'read @a.ts', { images: [], files: [{ id, name: 'paper.pdf' }], mentions: ['a.ts'] })
+    expect(fetchStub.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ text: 'read @a.ts', files: [{ id, name: 'paper.pdf' }], mentions: ['a.ts'] }))
+  })
+
+  it('uploads a PDF under its own content type and reads the stored attachment back', async () => {
+    const id = 'b'.repeat(64)
+    const fetchStub = stubFetch({ id, mimeType: 'application/pdf', bytes: 8 })
+    const blob = new Blob(['%PDF-1.7'], { type: 'application/pdf' })
+    expect(await createHttpApi().uploadAttachment(blob)).toEqual({ id, mimeType: 'application/pdf', bytes: 8 })
+    expect(fetchStub).toHaveBeenCalledExactlyOnceWith('/api/attachments', { method: 'POST', headers: { 'content-type': 'application/pdf' }, body: blob })
+  })
+
+  it('asks the file route for a folder and a query, and the command route for an agent', async () => {
+    const files = stubFetch({ files: ['src/a.ts'], truncated: false })
+    expect(await createHttpApi().listFiles('/work/my app', 'a&b')).toEqual({ files: ['src/a.ts'], truncated: false })
+    expect(files.mock.calls[0]?.[0]).toBe('/api/files?cwd=%2Fwork%2Fmy+app&q=a%26b')
+    const commands = stubFetch({ commands: [{ name: 'review', description: 'Review', hint: 'a file' }] })
+    expect(await createHttpApi().agentCommands('pi')).toEqual([{ name: 'review', description: 'Review', hint: 'a file' }])
+    expect(commands.mock.calls[0]?.[0]).toBe('/api/agents/pi/commands')
+  })
+
   it('deletes a session with DELETE on its own route, and reports the 409 text of the server', async () => {
     const fetchStub = stubFetch(null)
     await createHttpApi().deleteSession('s 1')

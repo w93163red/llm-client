@@ -142,7 +142,7 @@ describe('a POST or DELETE while the server cannot be reached', () => {
     const fetchStub = vi.fn<typeof fetch>(down)
     vi.stubGlobal('fetch', fetchStub)
     const clock = fakeClock()
-    await expect(createHttpApi(clock).uploadImage(new Blob(['x'], { type: 'image/png' }))).rejects.toBeInstanceOf(ServerUnreachableError)
+    await expect(createHttpApi(clock).uploadAttachment(new Blob(['x'], { type: 'image/png' }))).rejects.toBeInstanceOf(ServerUnreachableError)
     await expect(createHttpApi(clock).upload('/api/x', new Blob(['x']))).rejects.toBeInstanceOf(ServerUnreachableError)
     expect(fetchStub).toHaveBeenCalledTimes(2)
     expect(clock.waits).toEqual([])

@@ -27,3 +27,12 @@ export function basename(path: string): string {
   const parts = path.split('/').filter((part) => part !== '')
   return parts.at(-1) ?? path
 }
+
+const KIB = 1024
+const MIB = KIB * KIB
+
+export function formatBytes(bytes: number): string {
+  if (bytes < KIB) return `${String(bytes)} B`
+  if (bytes < MIB) return `${String(Math.round(bytes / KIB))} KB`
+  return `${(bytes / MIB).toFixed(1).replace(/\.0$/, '')} MB`
+}
