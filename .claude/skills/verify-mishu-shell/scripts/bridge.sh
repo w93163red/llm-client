@@ -23,6 +23,15 @@ check "bridge: the traffic light padding is 22px on the sidebar header" test "$(
 check "bridge: it is not in full screen" test "$(report_field fullscreen)" = false
 check "bridge: the page's runtime-ready message reached Wails" test "$(wails_message_count wails:runtime:ready)" -ge 1
 
+WAILS_DRAG0=$(wails_message_count wails:drag)
+REPORTS0=$(report_count)
+poke resize
+check "bridge: the sidebar resize press, 6px from the top of the window, reports back" wait_until 10 at_least report_count "" $((REPORTS0 + 1))
+last_report >"$VERIFY_EVID/report-resize.json"
+check "bridge: at 6px from the top the element under the pointer is the resize handle, not the title row" test "$(report_field resize.topIsHandle)" = true
+check "bridge: the handle is a no-drag region" test "$(report_field resize.draggable)" = no-drag
+check "bridge: a press and move on the handle changes the sidebar width in the real WKWebView" test "$(report_field resize.after)" -gt "$(report_field resize.before)"
+check "bridge: the press on the handle did not start a window drag (no wails:drag)" test "$(wails_message_count wails:drag)" -eq "$WAILS_DRAG0"
 poke fullscreen
 in_fullscreen() { ask_report && [ "$(report_field fullscreen)" = true ]; }
 check "bridge: entering full screen reaches the page through Wails' window event and ExecJS" wait_until 15 in_fullscreen

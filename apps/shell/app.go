@@ -78,6 +78,7 @@ func runWindow(f *front, signals <-chan os.Signal) error {
 			"fullscreen": window.ToggleFullscreen,
 			"report":     func() { window.ExecJS(verifyReportScript) },
 			"gesture":    func() { window.ExecJS(gestureScript(window.IsFullscreen())) },
+			"resize":     func() { window.ExecJS(verifyResizeScript) },
 			"reload":     func() { window.ExecJS(verifyReloadScript) },
 			"browse":     func() { window.ExecJS(verifyBrowseScript) },
 		})

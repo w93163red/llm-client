@@ -40,6 +40,38 @@ const (
   document.querySelector('[data-testid="folder-browse"]').click();
 })()`
 
+	verifyResizeScript = `(function () {
+  var ext = window.webkit.messageHandlers.external;
+  var handle = document.querySelector('[data-resize-id="sidebar"]');
+  var rect = handle.getBoundingClientRect();
+  var x = rect.left + rect.width / 2;
+  var y = 6;
+  var before = Number(handle.getAttribute('aria-valuenow'));
+  var top = document.elementFromPoint(x, y);
+  var mouse = function (type, buttons) {
+    return new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, detail: 1, buttons: buttons, clientX: x + (type === 'mousedown' ? 0 : 40), clientY: y, view: window });
+  };
+  var pointer = function (type, buttons, dx) {
+    return new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, buttons: buttons, clientX: x + dx, clientY: y, view: window });
+  };
+  handle.dispatchEvent(pointer('pointerdown', 1, 0));
+  handle.dispatchEvent(mouse('mousedown', 1));
+  handle.dispatchEvent(pointer('pointermove', 1, 40));
+  handle.dispatchEvent(mouse('mousemove', 1));
+  handle.dispatchEvent(pointer('pointerup', 0, 40));
+  handle.dispatchEvent(mouse('mouseup', 0));
+  setTimeout(function () {
+    ext.postMessage('` + verifyReportPrefix + `' + JSON.stringify({
+      resize: {
+        before: before,
+        after: Number(handle.getAttribute('aria-valuenow')),
+        topIsHandle: top === handle,
+        draggable: getComputedStyle(handle).getPropertyValue('--wails-draggable').trim()
+      }
+    }));
+  }, 300);
+})()`
+
 	verifyDragScript = `(function () {
   var bar = document.querySelector('.titlebar-drag');
   bar.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, detail: 1, buttons: 1, view: window }));
