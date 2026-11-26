@@ -62,12 +62,13 @@ export function TasksView({ comms, now }: { comms: CommsContext; now: number }) 
 const STATE_TEXT: Record<CommsMessage['state'], (receiver: string, message: CommsMessage) => string> = {
   queued: (receiver) => `Queued until ${receiver} is idle`,
   blocked: (receiver) => `Held while ${receiver} waits for your approval`,
+  held: (receiver) => `Held because you stopped ${receiver}; sent after your next message to it`,
   delivered: (_receiver, message) => `Delivered${message.deliveredAt === undefined ? '' : ` ${formatClock(message.deliveredAt)}`}`,
   failed: (_receiver, message) => `Not delivered: ${message.reason ?? 'the receiver refused it'}`,
 }
 
 const GROUPS: readonly { title: string; sub: string; states: readonly CommsMessage['state'][] }[] = [
-  { title: 'Waiting', sub: 'Delivered when the receiver is idle, oldest first', states: ['queued', 'blocked'] },
+  { title: 'Waiting', sub: 'Delivered when the receiver is idle, oldest first', states: ['queued', 'blocked', 'held'] },
   { title: 'Delivered', sub: 'Sent to the receiver as a prompt', states: ['delivered'] },
   { title: 'Failed', sub: 'The receiver could not take it', states: ['failed'] },
 ]

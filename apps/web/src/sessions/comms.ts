@@ -82,7 +82,7 @@ export function taskSummary(tasks: readonly TeamNode[]): string {
 }
 
 export function waitingCount(messages: readonly CommsMessage[]): number {
-  return messages.filter((m) => m.state === 'queued' || m.state === 'blocked').length
+  return messages.filter((m) => m.state === 'queued' || m.state === 'blocked' || m.state === 'held').length
 }
 
 export function parentOf(session: SessionView, all: readonly SessionView[]): SessionView | null {
