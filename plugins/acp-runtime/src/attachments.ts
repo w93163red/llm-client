@@ -46,6 +46,10 @@ export class AttachmentStore {
     mkdirSync(this.#dir, { recursive: true })
   }
 
+  get directory(): string {
+    return this.#dir
+  }
+
   put(bytes: Buffer, declared: string): StoredAttachment {
     const parsed = AttachmentMime.safeParse(declared)
     if (!parsed.success) throw new AttachmentError('bad-request', `${declared} is not a type Mishu accepts (${LABELS})`)

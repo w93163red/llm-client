@@ -23,6 +23,7 @@ export interface FakeAgentOptions {
   readonly images?: boolean
   readonly rejectImages?: boolean
   readonly commands?: boolean
+  readonly additionalDirectories?: boolean
   readonly promptHook?: string
 }
 
@@ -100,6 +101,7 @@ interface Stored {
 interface Live extends Stored {
   turn: AbortController | null
   mcpUrl?: string
+  directories?: readonly string[]
 }
 
 function firstHttpServer(servers: readonly McpServer[]): string | undefined {
@@ -220,7 +222,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
-  const { stateDir, slowChunks = 10, slowChunkMs = 200, fork = false, reviewPlanFile, reviewDelayMs = 0, reviewSteps = 0, reviewRefuses = false, profile, images = true, rejectImages = false, commands = false, promptHook } = options
+  const { stateDir, slowChunks = 10, slowChunkMs = 200, fork = false, reviewPlanFile, reviewDelayMs = 0, reviewSteps = 0, reviewRefuses = false, profile, images = true, rejectImages = false, commands = false, additionalDirectories = false, promptHook } = options
   const codex = profile === 'codex'
   const hasModes = codex || profile === 'modes'
   const defaultMode = hasModes ? CODEX_DEFAULT_MODE : 'default'
@@ -608,6 +610,10 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       await say(client, sessionId, 'retuned')
       return 'end_turn'
     }
+    if (lower.includes('list directories')) {
+      await say(client, sessionId, `directories: ${(session.directories ?? []).join('|')}`)
+      return 'end_turn'
+    }
     if (lower.includes('model')) {
       await say(client, sessionId, `model: ${session.model}`)
       return 'end_turn'
@@ -632,14 +638,14 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
           loadSession: true,
           promptCapabilities: { image: images, audio: false, embeddedContext: false },
           mcpCapabilities: { http: true, sse: false },
-          ...(fork ? { sessionCapabilities: FORK_CAPABILITY } : {}),
+          ...(fork || additionalDirectories ? { sessionCapabilities: { ...(fork ? FORK_CAPABILITY : {}), ...(additionalDirectories ? { additionalDirectories: {} } : {}) } } : {}),
         },
       }
     })
     .onRequest(methods.agent.session.new, async ({ params, client }) => {
       const sessionId = `fake-${randomUUID()}`
       const mcpUrl = firstHttpServer(params.mcpServers)
-      const session: Live = { cwd: params.cwd, model: DEFAULT_MODEL, mode: defaultMode, updates: [], turn: null, ...(mcpUrl === undefined ? {} : { mcpUrl }) }
+      const session: Live = { cwd: params.cwd, model: DEFAULT_MODEL, mode: defaultMode, updates: [], turn: null, directories: params.additionalDirectories ?? [], ...(mcpUrl === undefined ? {} : { mcpUrl }) }
       sessions.set(sessionId, session)
       persist(sessionId, session)
       await announceCommands(client, sessionId, session)
@@ -666,6 +672,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       delete session.collaboration
       const mcpUrl = firstHttpServer(params.mcpServers)
       if (mcpUrl !== undefined) session.mcpUrl = mcpUrl
+      session.directories = params.additionalDirectories ?? []
       for (const update of session.updates) await emit(client, params.sessionId, update, false)
       await announceCommands(client, params.sessionId, session)
       return { configOptions: configOptions(session), ...modeState(session) }

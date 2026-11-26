@@ -3,7 +3,7 @@ import { userInfo } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { methods, RequestError } from '@agentclientprotocol/sdk'
 import type { ContentBlock, McpServer, PermissionOption, RequestPermissionRequest, RequestPermissionResponse, SessionUpdate } from '@agentclientprotocol/sdk'
-import { defaultKey, FileAttachment, ImageAttachment, ImageMime, messageOf, offers, optionOfCategory, PluginPageHash, SessionId } from '@mishu/protocol'
+import { defaultKey, FileAttachment, ImageAttachment, ImageMime, messageOf, offers, optionOfCategory, PluginPageHash, SessionId, supportsAdditionalDirectories } from '@mishu/protocol'
 import type {
   AgentCommand,
   AgentId,
@@ -209,7 +209,7 @@ export class SessionService {
     const adapter = await this.#adapter(request.agent)
     const id = SessionId.parse(randomUUID())
     const mcpServers = this.#mcpServers(adapter, { id, agent: request.agent, ...(options.parent ? { parent: options.parent } : {}) })
-    const created = await this.#call(() => adapter.agent.request(methods.agent.session.new, { cwd: request.cwd, mcpServers }))
+    const created = await this.#call(() => adapter.agent.request(methods.agent.session.new, { cwd: request.cwd, mcpServers, ...this.#attachmentDirectories(adapter) }))
     const now = this.#iso()
     const session: Session = {
       id,
@@ -535,6 +535,11 @@ export class SessionService {
     if (live.status !== before) for (const listener of this.#statusListeners) listener(live.id, live.status)
   }
 
+  #attachmentDirectories(adapter: Adapter): { additionalDirectories?: string[] } {
+    const store = this.#attachments
+    return store !== undefined && supportsAdditionalDirectories(adapter.capabilities) ? { additionalDirectories: [store.directory] } : {}
+  }
+
   #mcpServers(adapter: Adapter, session: McpSessionInfo): McpServer[] {
     const caps = adapter.capabilities.mcpCapabilities
     return (this.#mcp?.forSession(session) ?? []).filter((server) => {
@@ -710,7 +715,7 @@ export class SessionService {
   }
 
   async #renew(id: string, live: Live, adapter: Adapter, session: Session, mcpServers: McpServer[]): Promise<string> {
-    const created = await this.#call(() => adapter.agent.request(methods.agent.session.new, { cwd: session.cwd, mcpServers }))
+    const created = await this.#call(() => adapter.agent.request(methods.agent.session.new, { cwd: session.cwd, mcpServers, ...this.#attachmentDirectories(adapter) }))
     this.#update(id, { agentSessionId: created.sessionId })
     this.#saveReportedOptions(id, live, reported(created))
     this.#attach(id, live, adapter, created.sessionId)
@@ -723,7 +728,7 @@ export class SessionService {
     live.mapper.startReplay(knownHistory(events))
     this.#attach(id, live, adapter, agentSessionId)
     try {
-      this.#saveReportedOptions(id, live, reported(await adapter.agent.request(methods.agent.session.load, { sessionId: agentSessionId, cwd: session.cwd, mcpServers })))
+      this.#saveReportedOptions(id, live, reported(await adapter.agent.request(methods.agent.session.load, { sessionId: agentSessionId, cwd: session.cwd, mcpServers, ...this.#attachmentDirectories(adapter) })))
     } catch (error) {
       live.adapter = null
       live.detach?.()

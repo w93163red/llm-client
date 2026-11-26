@@ -28,7 +28,7 @@ export {
   SyncedFrame,
 } from './api.ts'
 export { ConfigChoice, ConfigGroup, ConfigOption, ConfigValue, defaultKey, offers, optionOfCategory, selectSections, selectValues, valueLabel } from './config.ts'
-export { AgentCapabilities, AgentId, AgentRegistryEntry, StrictMode, supportsFork } from './agents.ts'
+export { AgentCapabilities, AgentId, AgentRegistryEntry, StrictMode, supportsAdditionalDirectories, supportsFork } from './agents.ts'
 export { Epoch, formatCursor, newEpoch, parseCursor, resolveCursor } from './cursor.ts'
 export type { Cursor, CursorResolution } from './cursor.ts'
 export { BundlePath, Grants, HostApiVersion, PluginManifest, PluginName, ServiceName } from './manifest.ts'

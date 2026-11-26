@@ -437,3 +437,26 @@ describe('commands the agent announced', () => {
     }
   })
 })
+
+describe('the attachment folder an agent may read', () => {
+  async function directoriesOf(env: Record<string, string>, name: string): Promise<string> {
+    const started = await startServer(join(dir, name), { env: { ...process.env, HOME: join(dir, name, 'home'), MISHU_DEV_FAKE_AGENT: '1', ...env } })
+    try {
+      const id = SessionView.parse((await api(started, 'POST', '/api/sessions', { agent: 'fake', cwd: '/work' })).json).id
+      await api(started, 'POST', `/api/sessions/${id}/prompt`, { text: 'list directories' })
+      const frames = await readFrames(started, `/api/sessions/${id}/events`, (all) => all.some((frame) => frame.data?.includes('"idle"') === true && frame.data.includes('"stopReason"')))
+      return frames.map((frame) => frame.data ?? '').join('\n')
+    } finally {
+      await started.close()
+    }
+  }
+
+  it('is passed to an agent that advertises additionalDirectories, so it can read an uploaded PDF without asking', async () => {
+    const said = await directoriesOf({ MISHU_FAKE_ADDITIONAL_DIRS: '1' }, 'with-dirs')
+    expect(said).toContain(`directories: ${join(dir, 'with-dirs', 'attachments')}"`)
+  })
+
+  it('is not passed to an agent that does not advertise it', async () => {
+    expect(await directoriesOf({}, 'without-dirs')).toContain('directories: "')
+  })
+})
