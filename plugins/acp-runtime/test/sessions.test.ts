@@ -182,7 +182,7 @@ describe('prompting a fake agent session', () => {
     const result = await turn.done
 
     expect(result).toEqual({ kind: 'stopped', stopReason: 'cancelled' })
-    expect(runtime.sessions.events(id).findLast((e) => e.kind !== 'usage')).toMatchObject({ kind: 'status', status: { state: 'idle', stopReason: 'cancelled' } })
+    expect(runtime.sessions.events(id).at(-1)).toMatchObject({ kind: 'status', status: { state: 'idle', stopReason: 'cancelled' } })
     expect(runtime.sessions.get(id)?.status).toBe('idle')
   })
 
@@ -424,7 +424,7 @@ describe('Stop with an agent that keeps sending after session/cancel', () => {
     const countAtStop = runtime.sessions.events(id).length
     expect(await turn.done).toEqual({ kind: 'stopped', stopReason: 'cancelled' })
     expect(lateOutput(runtime, id)).toEqual([])
-    expect(runtime.sessions.events(id).slice(countAtStop).filter((e) => e.kind !== 'usage')).toEqual([])
+    expect(runtime.sessions.events(id).slice(countAtStop)).toEqual([])
     expect(runtime.sessions.events(id).filter((e) => e.kind === 'tool.end')).toMatchObject([{ ok: false }])
   })
 

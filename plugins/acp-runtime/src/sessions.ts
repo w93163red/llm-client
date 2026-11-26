@@ -129,7 +129,7 @@ const UNREFERENCED_IMAGE_GRACE_MS = 60 * 60 * 1000
 
 const STOPPED_PROMPT_GRACE_MS = 10_000
 
-const SURVIVES_STOP: ReadonlySet<SessionUpdate['sessionUpdate']> = new Set(['usage_update', 'available_commands_update', 'config_option_update', 'current_mode_update'])
+const SURVIVES_STOP: ReadonlySet<SessionUpdate['sessionUpdate']> = new Set(['config_option_update', 'current_mode_update'])
 
 export class SessionService {
   readonly #store: SessionStore
@@ -251,7 +251,7 @@ export class SessionService {
     live.promptsWaiting += 1
     try {
       await this.#ensureLive(id)
-      await this.#awaitStoppedPrompt(live)
+      if (!(await this.#awaitStoppedPrompt(live))) throw new SessionError('conflict', 'the agent has not yet finished stopping the previous turn; try again in a moment')
       return await this.#startTurn(id, live, { text, display, origin, imageIds })
     } finally {
       live.promptsWaiting -= 1
@@ -266,7 +266,8 @@ export class SessionService {
       if (prior.kind === 'written') return { kind: 'in-transcript', at: prior.at }
       if (prior.kind === 'failed') throw prior.error
     }
-    const startable = live.adapter !== null && (live.status === 'idle' || live.status === 'failed') && live.prompt === null
+    if (!(await this.#awaitStoppedPrompt(live))) return { kind: 'deferred' }
+    const startable = live.adapter !== null && (live.status === 'idle' || live.status === 'failed')
     if (!startable || live.promptsWaiting > 0) return { kind: 'deferred' }
     return { kind: 'started', turn: await this.#startTurn(id, live, { text, display: text, imageIds: [], commsId }) }
   }
@@ -328,9 +329,9 @@ export class SessionService {
     return { prompt: { stopped: false, settled }, answered }
   }
 
-  async #awaitStoppedPrompt(live: Live): Promise<void> {
+  async #awaitStoppedPrompt(live: Live): Promise<boolean> {
     const { prompt } = live
-    if (prompt === null || !prompt.stopped) return
+    if (prompt === null || !prompt.stopped) return true
     let timer: NodeJS.Timeout | undefined
     const late = new Promise<'late'>((resolve) => {
       timer = setTimeout(resolve, STOPPED_PROMPT_GRACE_MS, 'late')
@@ -338,7 +339,7 @@ export class SessionService {
     const outcome = await Promise.race([prompt.settled, late]).finally(() => {
       clearTimeout(timer)
     })
-    if (outcome === 'late') throw new SessionError('conflict', 'the agent has not yet finished stopping the previous turn; try again in a moment')
+    return outcome !== 'late'
   }
 
   commsWrite(id: string, commsId: string): CommsWrite {
