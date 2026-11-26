@@ -7,7 +7,7 @@ description: Use to prove the Mishu server works by driving its real HTTP and SS
 
 Mishu's server (`apps/server`) is a plain Node HTTP server. A user, or the web client, touches it through a JSON API and one SSE stream per session. This skill starts a real instance, drives that API with `curl`, and keeps the responses and SSE transcripts as proof. The agent behind it is the scripted fake ACP agent (`packages/acp-fake-agent`), so a run needs no login and no network.
 
-Prerequisites on the machine: `node` 24 or newer, `npm`, `curl`, `jq`, `lsof`. Run every command from any directory inside the repo; the scripts find the repo themselves.
+Prerequisites on the machine: `node` 24 or newer, `npm`, `curl`, `jq`, `lsof`, `perl` (millisecond clock of `stop.sh`). Run every command from any directory inside the repo; the scripts find the repo themselves.
 
 All scripts live in `.claude/skills/verify-mishu-server/scripts/`. In the commands below, `S` means that directory:
 
