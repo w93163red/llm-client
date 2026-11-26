@@ -2,6 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { FAKE_AGENT_ENTRY } from '@mishu/acp-fake-agent'
+import { PI_AGENT_ENTRY } from '@mishu/pi-agent'
 import { AgentCapabilities, AgentId } from '@mishu/protocol'
 import type { AgentInfo, AgentInstall, AgentRegistryEntry } from '@mishu/protocol'
 import { z } from 'zod'
@@ -17,6 +18,10 @@ const CODEX_ADAPTER: ManagedPackage = { name: '@agentclientprotocol/codex-acp', 
 
 function fakeAgentEntry(env: NodeJS.ProcessEnv): string {
   return env['MISHU_FAKE_AGENT_ENTRY'] || FAKE_AGENT_ENTRY
+}
+
+function piAgentEntry(env: NodeJS.ProcessEnv): string {
+  return env['MISHU_PI_AGENT_ENTRY'] || PI_AGENT_ENTRY
 }
 
 function managedPackages(env: NodeJS.ProcessEnv): Readonly<Record<string, ManagedPackage>> {
@@ -41,6 +46,8 @@ export function builtinEntries(env: NodeJS.ProcessEnv, dataDir: string): AgentRe
     },
     { id: 'opencode', command: 'opencode', args: ['acp'], envDropPatterns: [], strictMode: { via: 'agent-config' } },
     { id: 'dsh', command: 'dsh', args: ['--profile', 'acp'], envDropPatterns: [], strictMode: { via: 'agent-config' } },
+    // Pi has no ACP mode, so Mishu runs its own ACP agent built on the Pi SDK (packages/pi-agent) under the server's Node.
+    { id: 'pi', command: process.execPath, args: [piAgentEntry(env)], envDropPatterns: [], strictMode: { via: 'session-mode', modeId: 'ask' } },
   ]
   if (env['MISHU_DEV_FAKE_AGENT'] === '1') {
     entries.push({

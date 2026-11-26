@@ -1,6 +1,7 @@
 import { chmod, mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { PI_AGENT_ENTRY } from '@mishu/pi-agent'
 import { AgentRegistry } from '../src/index.ts'
 import { removeDir, tempDir } from './helpers.ts'
 
@@ -13,7 +14,7 @@ afterEach(async () => {
 })
 
 describe('AgentRegistry', () => {
-  it('lists the four agents with their launch commands, and no fake agent by default', async () => {
+  it('lists the five agents with their launch commands, and no fake agent by default', async () => {
     const registry = await AgentRegistry.open({ dataDir: dir, env: { PATH: '' } })
     const agents = registry.list()
     expect(agents.map((a) => [a.id, a.command, ...a.args])).toEqual([
@@ -21,7 +22,22 @@ describe('AgentRegistry', () => {
       ['codex', 'npx', '-y', '@agentclientprotocol/codex-acp@2.6.0'],
       ['opencode', 'opencode', 'acp'],
       ['dsh', 'dsh', '--profile', 'acp'],
+      ['pi', process.execPath, PI_AGENT_ENTRY],
     ])
+  })
+
+  it('runs Pi as the in-repo ACP agent on the server\'s own Node, asks first through a session mode, and drops no variable', async () => {
+    const registry = await AgentRegistry.open({ dataDir: dir, env: { PATH: '' } })
+
+    expect(registry.get('pi')).toEqual({ id: 'pi', command: process.execPath, args: [PI_AGENT_ENTRY], envDropPatterns: [], strictMode: { via: 'session-mode', modeId: 'ask' } })
+    expect(registry.isManaged('pi')).toBe(false)
+    expect(registry.isInstalled('pi')).toBe(true)
+  })
+
+  it('launches Pi from MISHU_PI_AGENT_ENTRY when it is set', async () => {
+    const registry = await AgentRegistry.open({ dataDir: dir, env: { MISHU_PI_AGENT_ENTRY: '/elsewhere/pi-agent.mjs' } })
+
+    expect(registry.get('pi')).toMatchObject({ command: process.execPath, args: ['/elsewhere/pi-agent.mjs'] })
   })
 
   it('adds the fake agent when MISHU_DEV_FAKE_AGENT is 1', async () => {
@@ -46,7 +62,7 @@ describe('AgentRegistry', () => {
 
     const installed = Object.fromEntries(registry.list().map((a) => [a.id, a.installed]))
 
-    expect(installed).toEqual({ claude: false, codex: false, opencode: true, dsh: false })
+    expect(installed).toEqual({ claude: false, codex: false, opencode: true, dsh: false, pi: true })
   })
 
   it('drops CLAUDECODE and CLAUDE_CODE_* from the Claude adapter environment and nothing else', async () => {
@@ -85,7 +101,7 @@ describe('AgentRegistry', () => {
   it('starts with no capabilities when the cache file is corrupt', async () => {
     await writeFile(join(dir, 'agent-capabilities.json'), '{not json')
     const registry = await AgentRegistry.open({ dataDir: dir, env: {} })
-    expect(registry.list().map((a) => a.capabilities)).toEqual([undefined, undefined, undefined, undefined])
+    expect(registry.list().map((a) => a.capabilities)).toEqual([undefined, undefined, undefined, undefined, undefined])
   })
 
   it('keeps capabilities from initialize across a restart', async () => {

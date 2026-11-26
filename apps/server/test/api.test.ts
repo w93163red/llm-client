@@ -38,7 +38,7 @@ describe('GET /api/agents', () => {
     const agents = AgentsResponse.parse(json).agents
 
     expect(status).toBe(200)
-    expect(agents.map((a) => a.id)).toEqual(['claude', 'codex', 'opencode', 'dsh', 'fake'])
+    expect(agents.map((a) => a.id)).toEqual(['claude', 'codex', 'opencode', 'dsh', 'pi', 'fake'])
     expect(agents.find((a) => a.id === 'fake')).toMatchObject({ installed: true })
   })
 

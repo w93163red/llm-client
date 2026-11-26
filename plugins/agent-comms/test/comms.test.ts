@@ -397,7 +397,7 @@ describe('list_agents', () => {
       .object({ you: z.unknown(), agents: z.array(z.object({ id: z.string(), installed: z.boolean() })), sessions: z.unknown() })
       .parse(JSON.parse(reply.replace('tool list_agents returned: ', '')))
     expect(listing.you).toEqual({ id: root.id, depth: 0, mayDelegate: true })
-    expect(listing.agents.map((a) => a.id)).toEqual(['claude', 'codex', 'opencode', 'dsh', 'fake'])
+    expect(listing.agents.map((a) => a.id)).toEqual(['claude', 'codex', 'opencode', 'dsh', 'pi', 'fake'])
     expect(listing.agents.find((a) => a.id === 'fake')?.installed).toBe(true)
     expect(listing.sessions).toEqual([{ id: child?.id, agent: 'fake', title: 'Handoff: pong', status: 'idle', relation: 'child' }])
   })
