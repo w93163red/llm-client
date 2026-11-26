@@ -1,0 +1,5 @@
+.banner { position: fixed; z-index: 80; left: calc(var(--rail-w) + 12px); bottom: 12px; max-width: min(420px, calc(100vw - var(--rail-w) - 24px)); display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 12px; border-radius: var(--r-md); background: var(--bg-layer-2); box-shadow: var(--elev-prominent); font-size: 13px; line-height: 18px; color: var(--label-primary); }
+.banner[data-state='failed'] { color: var(--error); background: var(--error-tertiary); }
+.message { min-width: 0; overflow-wrap: anywhere; }
+.retry { flex: none; height: 28px; padding: 0 12px; border: 0; border-radius: var(--r-md); font: inherit; font-weight: 500; background: var(--ink); color: var(--label-on-ink); cursor: pointer; }
+.retry:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
