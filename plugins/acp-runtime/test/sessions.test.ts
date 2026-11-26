@@ -479,6 +479,23 @@ describe('Stop on an agent that leaves a running command behind', () => {
     expect(events.slice(before).filter((e) => e.kind === 'assistant')).toMatchObject([{ text: 'pong' }])
   })
 
+  it('starts a prompt typed while Stop is still closing the agent session', async () => {
+    const runtime = await start({ MISHU_DEV_FAKE_CODEX: '1' })
+    const { id } = await newCodex(runtime)
+    await (await runtime.sessions.prompt(id, 'pong')).done
+    const command = 'sleep 13579'
+    const turn = await runtime.sessions.prompt(id, `run-shell ${command}`)
+    await waitFor(() => alive(command) && runtime.sessions.events(id).some((e) => e.kind === 'tool.start'), 'the command to run')
+
+    const stopping = runtime.sessions.cancel(id)
+    const next = await runtime.sessions.prompt(id, 'pong')
+    await stopping
+    await turn.done
+
+    expect(await next.done).toEqual({ kind: 'stopped', stopReason: 'end_turn' })
+    expect(alive(command)).toBe(false)
+  })
+
   it('leaves the session open when no command was running', async () => {
     const runtime = await start({ MISHU_DEV_FAKE_CODEX: '1' })
     const { id } = await newCodex(runtime)

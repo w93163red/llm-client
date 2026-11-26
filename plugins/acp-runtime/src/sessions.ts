@@ -252,8 +252,8 @@ export class SessionService {
     const { live } = this.#find(id)
     live.promptsWaiting += 1
     try {
-      await this.#ensureLive(id)
       if (!(await this.#awaitStoppedPrompt(live))) throw new SessionError('conflict', 'the agent has not yet finished stopping the previous turn; try again in a moment')
+      await this.#ensureLive(id)
       return await this.#startTurn(id, live, { text, display, origin, imageIds })
     } finally {
       live.promptsWaiting -= 1
