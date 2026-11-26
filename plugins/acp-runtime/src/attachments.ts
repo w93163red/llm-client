@@ -8,6 +8,12 @@ const MIMES = AttachmentMime.options
 const LABELS = MIMES.map((mime) => ATTACHMENT_TYPES[mime].label).join(', ')
 const FILE_NAME = new RegExp(`^([0-9a-f]{64})\\.(${MIMES.map((mime) => ATTACHMENT_TYPES[mime].extension).join('|')})$`)
 
+// The name the user gave a file, cut to its base name with control characters removed.
+export function safeFileName(name: string): string {
+  const base = name.split(/[\\/]/).pop() ?? ''
+  return base.replace(/\p{Cc}/gu, '').trim() || 'attachment'
+}
+
 export class AttachmentError extends Error {
   readonly code: 'bad-request' | 'not-found'
 

@@ -1,12 +1,14 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync as writeFileSyncNow } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync as writeFileSyncNow } from 'node:fs'
 import { open, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { methods } from '@agentclientprotocol/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TranscriptEvent } from '@mishu/protocol'
 import { Adapter } from '../src/adapter.ts'
-import { AgentRegistry, AttachmentsService, SessionError, SessionService, TranscriptWriteError } from '../src/index.ts'
+import { AgentRegistry, AttachmentsService, NO_ATTACHMENTS, SessionError, SessionService, TranscriptWriteError } from '../src/index.ts'
 import { SessionStore } from '../src/store.ts'
-import { boot, kinds, removeDir, tempDir, distinctPng, waitFor } from './helpers.ts'
+import { boot, kinds, removeDir, tempDir, distinctPdf, distinctPng, waitFor } from './helpers.ts'
 
 type Runtime = Awaited<ReturnType<typeof boot>>
 
@@ -797,7 +799,7 @@ describe('image attachments', () => {
     const { id } = await newFake(runtime)
     const image = upload(runtime, 1)
 
-    const turn = await runtime.sessions.prompt(id, 'what is this', 'what is this', undefined, [image.id])
+    const turn = await runtime.sessions.prompt(id, 'what is this', 'what is this', undefined, { ...NO_ATTACHMENTS, images: [image.id] })
     await turn.done
     await runtime.sessions.close()
 
@@ -813,14 +815,14 @@ describe('image attachments', () => {
     const runtime = await start()
     const { id } = await newFake(runtime)
     const image = upload(runtime, 2)
-    await (await runtime.sessions.prompt(id, '', '', undefined, [image.id])).done
+    await (await runtime.sessions.prompt(id, '', '', undefined, { ...NO_ATTACHMENTS, images: [image.id] })).done
     expect(runtime.sessions.events(id).find((e) => e.kind === 'assistant')).toMatchObject({ text: expect.stringContaining('saw 1 image') as unknown })
   })
 
   it('refuses an image id that is not stored, before the turn starts', async () => {
     const runtime = await start()
     const { id } = await newFake(runtime)
-    await expect(runtime.sessions.prompt(id, 'x', 'x', undefined, ['0'.repeat(64)])).rejects.toMatchObject({ code: 'bad-request', message: `no stored image ${'0'.repeat(64)}` })
+    await expect(runtime.sessions.prompt(id, 'x', 'x', undefined, { ...NO_ATTACHMENTS, images: ['0'.repeat(64)] })).rejects.toMatchObject({ code: 'bad-request', message: `no stored image ${'0'.repeat(64)}` })
     expect(kinds(runtime.sessions.events(id))).toEqual([])
     expect(runtime.sessions.get(id)?.status).toBe('idle')
   })
@@ -829,7 +831,7 @@ describe('image attachments', () => {
     const runtime = await start()
     const { id } = await newFake(runtime)
     const image = upload(runtime, 3)
-    const result = await (await runtime.sessions.prompt(id, 'rejectimages please', 'rejectimages please', undefined, [image.id])).done
+    const result = await (await runtime.sessions.prompt(id, 'rejectimages please', 'rejectimages please', undefined, { ...NO_ATTACHMENTS, images: [image.id] })).done
     expect(result).toEqual({ kind: 'failed', message: 'Invalid request: The current model does not support image input' })
     expect(runtime.sessions.events(id).filter((e) => e.kind === 'error')).toMatchObject([{ source: 'prompt', message: 'Invalid request: The current model does not support image input' }])
   })
@@ -841,7 +843,7 @@ describe('image attachments', () => {
       const first = await start(env)
       const { id } = await first.sessions.create({ agent, cwd: '/work' })
       const image = upload(first, 4)
-      await (await first.sessions.prompt(id, 'look', 'look', undefined, [image.id])).done
+      await (await first.sessions.prompt(id, 'look', 'look', undefined, { ...NO_ATTACHMENTS, images: [image.id] })).done
       const before = first.sessions.events(id)
       await stop(first)
 
@@ -857,7 +859,7 @@ describe('image attachments', () => {
     const first = await start({ MISHU_DEV_FAKE_CODEX: '1' })
     const { id } = await first.sessions.create({ agent: 'codex', cwd: '/work' })
     const image = upload(first, 5)
-    await (await first.sessions.prompt(id, 'look', 'look', undefined, [image.id])).done
+    await (await first.sessions.prompt(id, 'look', 'look', undefined, { ...NO_ATTACHMENTS, images: [image.id] })).done
     await stop(first)
     const log = eventsFile(id)
     const kept = (await readFile(log, 'utf8')).split('\n').filter((line) => line !== '' && !line.includes('"kind":"user"'))
@@ -878,8 +880,8 @@ describe('image attachments', () => {
     const b = await newFake(runtime, 'b')
     const shared = upload(runtime, 6)
     const only = upload(runtime, 7)
-    await (await runtime.sessions.prompt(a.id, 'one', 'one', undefined, [shared.id, only.id])).done
-    await (await runtime.sessions.prompt(b.id, 'two', 'two', undefined, [shared.id])).done
+    await (await runtime.sessions.prompt(a.id, 'one', 'one', undefined, { ...NO_ATTACHMENTS, images: [shared.id, only.id] })).done
+    await (await runtime.sessions.prompt(b.id, 'two', 'two', undefined, { ...NO_ATTACHMENTS, images: [shared.id] })).done
 
     const removed: string[] = []
     runtime.sessions.onSessionRemoved((id) => removed.push(id))
@@ -907,7 +909,7 @@ describe('image attachments', () => {
     const { id } = await newFake(runtime)
     const used = upload(runtime, 8)
     const stray = upload(runtime, 9)
-    await (await runtime.sessions.prompt(id, 'x', 'x', undefined, [used.id])).done
+    await (await runtime.sessions.prompt(id, 'x', 'x', undefined, { ...NO_ATTACHMENTS, images: [used.id] })).done
     expect(runtime.sessions.sweepAttachments()).toBe(0)
     const old = new Date(Date.now() - 2 * 3_600_000)
     utimesSync(join(dir, 'attachments', `${stray.id}.png`), old, old)
@@ -925,5 +927,154 @@ describe('image attachments', () => {
     utimesSync(join(attachmentsDir, `${orphan}.png`), old, old)
     await start()
     expect(imageFiles()).toEqual([])
+  })
+})
+
+describe('PDF files and @ mentions in a prompt', () => {
+  const eventsFile = (id: string) => join(dir, 'sessions', `${id}.events.jsonl`)
+  const attachmentFiles = () => readdirSync(join(dir, 'attachments'))
+  let project = ''
+
+  beforeEach(async () => {
+    project = await tempDir('mishu-project-')
+    mkdirSync(join(project, 'src'), { recursive: true })
+    writeFileSyncNow(join(project, 'src', 'a.ts'), 'export const a = 1\n')
+    writeFileSyncNow(join(project, 'README.md'), '# readme\n')
+  })
+  afterEach(async () => {
+    await removeDir(project)
+  })
+
+  function attachments(runtime: Runtime) {
+    const store = runtime.host.service(AttachmentsService)
+    if (!store) throw new Error('no attachments service')
+    return store
+  }
+
+  const sessionIn = (runtime: Runtime) => runtime.sessions.create({ agent: 'fake', cwd: project })
+
+  async function promptBlocks(send: () => Promise<unknown>) {
+    const sent: unknown[] = []
+    const realStart = Adapter.start.bind(Adapter)
+    const start = vi.spyOn(Adapter, 'start').mockImplementation(async (...args) => {
+      const adapter = await realStart(...args)
+      const request = adapter.agent.request.bind(adapter.agent)
+      vi.spyOn(adapter.agent, 'request').mockImplementation((method, params) => {
+        if (method === methods.agent.session.prompt && typeof params === 'object' && params !== null && 'prompt' in params) sent.push(params.prompt)
+        return request(method, params)
+      })
+      return adapter
+    })
+    try {
+      await send()
+    } finally {
+      start.mockRestore()
+    }
+    return sent
+  }
+
+  it('sends the text, the image, a link to the stored PDF and a link to each mentioned file, in that order', async () => {
+    const runtime = await start()
+    const store = attachments(runtime)
+    const png = store.put(distinctPng(1), 'image/png')
+    const pdf = store.put(distinctPdf(1), 'application/pdf')
+    const sent = await promptBlocks(async () => {
+      const { id } = await sessionIn(runtime)
+      await (
+        await runtime.sessions.prompt(id, 'compare @src/a.ts', 'compare @src/a.ts', undefined, {
+          images: [png.id],
+          files: [{ id: pdf.id, name: 'paper.pdf' }],
+          mentions: ['src/a.ts', './README.md', 'src/a.ts'],
+        })
+      ).done
+    })
+
+    expect(sent).toEqual([
+      [
+        { type: 'text', text: 'compare @src/a.ts' },
+        { type: 'image', mimeType: 'image/png', data: distinctPng(1).toString('base64') },
+        { type: 'resource_link', uri: pathToFileURL(join(dir, 'attachments', `${pdf.id}.pdf`)).href, name: 'paper.pdf', mimeType: 'application/pdf', size: pdf.bytes },
+        { type: 'resource_link', uri: pathToFileURL(join(realpathSync(project), 'src', 'a.ts')).href, name: 'src/a.ts' },
+        { type: 'resource_link', uri: pathToFileURL(join(realpathSync(project), 'README.md')).href, name: 'README.md' },
+      ],
+    ])
+  })
+
+  it('writes files and mentions on the user event, and leaves both out when there are none', async () => {
+    const runtime = await start()
+    const pdf = attachments(runtime).put(distinctPdf(2), 'application/pdf')
+    const { id } = await sessionIn(runtime)
+    await (await runtime.sessions.prompt(id, 'plain')).done
+    await (await runtime.sessions.prompt(id, 'with', 'with', undefined, { ...NO_ATTACHMENTS, files: [{ id: pdf.id, name: 'paper.pdf' }], mentions: ['README.md'] })).done
+
+    const users = runtime.sessions.events(id).filter((e) => e.kind === 'user')
+    expect(users[0]).not.toHaveProperty('files')
+    expect(users[0]).not.toHaveProperty('mentions')
+    expect(users[1]).toMatchObject({ text: 'with', images: [], files: [{ id: pdf.id, mimeType: 'application/pdf', bytes: pdf.bytes, name: 'paper.pdf' }], mentions: ['README.md'] })
+  })
+
+  it('reduces a file name to its base name without path separators or control characters', async () => {
+    const runtime = await start()
+    const pdf = attachments(runtime).put(distinctPdf(3), 'application/pdf')
+    const { id } = await sessionIn(runtime)
+    await (await runtime.sessions.prompt(id, 'x', 'x', undefined, { ...NO_ATTACHMENTS, files: [{ id: pdf.id, name: '../../etc/\u0007re\nport.pdf' }] })).done
+    expect(runtime.sessions.events(id).find((e) => e.kind === 'user')).toMatchObject({ files: [{ name: 'report.pdf' }] })
+  })
+
+  it('refuses a file id that is not stored, one that is an image, and a mention that escapes, before any event is written', async () => {
+    const runtime = await start()
+    const png = attachments(runtime).put(distinctPng(4), 'image/png')
+    const { id } = await sessionIn(runtime)
+    const gone = '0'.repeat(64)
+    await expect(runtime.sessions.prompt(id, 'x', 'x', undefined, { ...NO_ATTACHMENTS, files: [{ id: gone, name: 'a.pdf' }] })).rejects.toMatchObject({ code: 'bad-request', message: `no stored file ${gone}` })
+    await expect(runtime.sessions.prompt(id, 'x', 'x', undefined, { ...NO_ATTACHMENTS, files: [{ id: png.id, name: 'a.pdf' }] })).rejects.toMatchObject({ code: 'bad-request', message: `no stored file ${png.id}` })
+    await expect(runtime.sessions.prompt(id, 'x', 'x', undefined, { ...NO_ATTACHMENTS, mentions: ['../x'] })).rejects.toMatchObject({ code: 'bad-request', message: '../x leaves the session folder' })
+    expect(kinds(runtime.sessions.events(id))).toEqual([])
+    expect(runtime.sessions.get(id)?.status).toBe('idle')
+  })
+
+  it('refuses a mention of a symlink that leaves the session folder', async () => {
+    const runtime = await start()
+    const outside = await tempDir('mishu-outside-')
+    try {
+      writeFileSyncNow(join(outside, 'secret.txt'), 'outside')
+      symlinkSync(join(outside, 'secret.txt'), join(project, 'leak.txt'))
+      const { id } = await sessionIn(runtime)
+      await expect(runtime.sessions.prompt(id, '@leak.txt', '@leak.txt', undefined, { ...NO_ATTACHMENTS, mentions: ['leak.txt'] })).rejects.toMatchObject({
+        code: 'bad-request',
+        message: 'leak.txt resolves outside the session folder',
+      })
+    } finally {
+      await removeDir(outside)
+    }
+  })
+
+  it('keeps a referenced PDF through the sweep and removes it with the last session that used it', async () => {
+    const runtime = await start()
+    const pdf = attachments(runtime).put(distinctPdf(5), 'application/pdf')
+    const stray = attachments(runtime).put(distinctPdf(6), 'application/pdf')
+    const { id } = await sessionIn(runtime)
+    await (await runtime.sessions.prompt(id, 'read it', 'read it', undefined, { ...NO_ATTACHMENTS, files: [{ id: pdf.id, name: 'paper.pdf' }] })).done
+    const old = new Date(Date.now() - 2 * 3_600_000)
+    for (const file of [pdf, stray]) utimesSync(join(dir, 'attachments', `${file.id}.pdf`), old, old)
+
+    expect(runtime.sessions.sweepAttachments()).toBe(1)
+    expect(attachmentFiles()).toEqual([`${pdf.id}.pdf`])
+    await runtime.sessions.delete(id)
+    expect(attachmentFiles()).toEqual([])
+  })
+
+  it('keeps the file chip and mention through a reload and leaves no path in the log but the mention', async () => {
+    const first = await start()
+    const pdf = attachments(first).put(distinctPdf(7), 'application/pdf')
+    const { id } = await sessionIn(first)
+    await (await first.sessions.prompt(id, 'read @README.md', 'read @README.md', undefined, { ...NO_ATTACHMENTS, files: [{ id: pdf.id, name: 'paper.pdf' }], mentions: ['README.md'] })).done
+    const before = first.sessions.events(id)
+    await stop(first)
+
+    const second = await start()
+    await second.sessions.load(id)
+    expect(second.sessions.events(id)).toEqual(before)
+    expect(await readFile(eventsFile(id), 'utf8')).not.toContain(dir)
   })
 })

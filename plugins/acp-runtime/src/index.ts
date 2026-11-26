@@ -13,8 +13,8 @@ export { AttachmentError, AttachmentStore } from './attachments.ts'
 export { readJsonlCuttingTornTail, syncToDisk } from './jsonl.ts'
 export { McpServerRegistry } from './mcp.ts'
 export type { McpServerSource, McpSessionInfo } from './mcp.ts'
-export { SessionError, SessionService, TranscriptWriteError } from './sessions.ts'
-export type { CommsWrite, CreateOptions, StatusListener, Turn, TurnOffer, TurnResult } from './sessions.ts'
+export { NO_ATTACHMENTS, SessionError, SessionService, TranscriptWriteError } from './sessions.ts'
+export type { CommsWrite, CreateOptions, PromptAttachments, StatusListener, Turn, TurnOffer, TurnResult } from './sessions.ts'
 export type { SideTurn, SideTurnOptions, SideTurnPermission, SideTurnResult } from './side-turn.ts'
 
 export const AgentsService = defineService('agents', (value): value is AgentRegistry => value instanceof AgentRegistry)

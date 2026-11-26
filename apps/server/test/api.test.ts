@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { readdirSync } from 'node:fs'
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AgentsResponse, SessionsResponse, SessionView, SetConfigResponse, SlotResponse } from '@mishu/protocol'
@@ -366,6 +366,28 @@ describe('image attachments', () => {
       status: 400,
       json: { error: { code: 'bad-request', message: `no stored image ${'0'.repeat(64)}` } },
     })
+  })
+
+  it('takes a prompt with a PDF and a mention, logs both on the user event, and refuses a mention that escapes the folder', async () => {
+    const pdf = distinctPdf(5)
+    const ref = (await (await upload(pdf, 'application/pdf')).json()) as { id: string }
+    const folder = join(dir, 'project')
+    mkdirSync(folder)
+    writeFileSync(join(folder, 'README.md'), '# readme\n')
+    const created = await api(server, 'POST', '/api/sessions', { agent: 'fake', cwd: folder })
+    const id = SessionView.parse(created.json).id
+
+    expect(await api(server, 'POST', `/api/sessions/${id}/prompt`, { text: 'see @README.md', files: [{ id: ref.id, name: 'paper.pdf' }], mentions: ['README.md'] })).toEqual({ status: 202, json: { ok: true } })
+    await waitFor(async () => (await statusOf(id)) === 'idle', 'idle')
+    const frames = await readFrames(server, `/api/sessions/${id}/events`, (f) => f.some((frame) => frame.event === 'synced'))
+    const user = frames.map((frame) => JSON.parse(frame.data ?? 'null') as { kind?: string }).find((event) => event.kind === 'user')
+    expect(user).toMatchObject({ text: 'see @README.md', files: [{ id: ref.id, mimeType: 'application/pdf', name: 'paper.pdf' }], mentions: ['README.md'] })
+
+    expect(await api(server, 'POST', `/api/sessions/${id}/prompt`, { text: 'x', mentions: ['../x'] })).toEqual({
+      status: 400,
+      json: { error: { code: 'bad-request', message: '../x leaves the session folder' } },
+    })
+    expect(await api(server, 'POST', `/api/sessions/${id}/prompt`, { text: '', files: [], mentions: [] })).toMatchObject({ status: 400 })
   })
 
   it('deletes a session with DELETE and removes the image only it used', async () => {

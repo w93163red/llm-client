@@ -247,8 +247,8 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     ? registerTerminalRoutes(router, { terminals: terminalService, sessions, rejection: terminalRejection })
     : undefined
   router.add('POST', '/api/sessions/:id/prompt', async ({ req, params }, res) => {
-    const { text, images } = await readJson(req, PromptRequest)
-    await sessions.prompt(params['id'] ?? '', text, text, undefined, images)
+    const { text, images, files, mentions } = await readJson(req, PromptRequest)
+    await sessions.prompt(params['id'] ?? '', text, text, undefined, { images, files, mentions })
     sendJson(res, 202, OK)
   })
   router.add('DELETE', '/api/sessions/:id', async ({ params }, res) => {
