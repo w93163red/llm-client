@@ -92,14 +92,22 @@ export function ResizeHandle(props: ResizeHandleProps) {
     drag.current = null
     setDocumentDragging(false, axis)
     setDragging(false)
-    pointerCapture(target).releasePointerCapture?.(current.pointerId)
+    try {
+      pointerCapture(target).releasePointerCapture?.(current.pointerId)
+    } catch {
+      // Nothing was captured.
+    }
     if (commit && current.last !== null) latest.current.onCommit(current.last)
   }
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
     if (event.button !== 0 || drag.current !== null) return
     event.currentTarget.focus({ preventScroll: true })
-    pointerCapture(event.currentTarget).setPointerCapture?.(event.pointerId)
+    try {
+      pointerCapture(event.currentTarget).setPointerCapture?.(event.pointerId)
+    } catch {
+      // A synthetic pointer has no active pointer to capture; the drag still follows the handle's own events.
+    }
     flushKey()
     drag.current = {
       pointerId: event.pointerId,
