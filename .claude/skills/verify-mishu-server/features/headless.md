@@ -39,4 +39,4 @@ The whole recipe is one command, `$S/headless.sh`. It picks a free port, starts 
 - Rate limiting is per client address, and the whole run uses one address, so the rate-limit step is last.
 - The web app is a one-line stub page; the real web app is driven by verify-mishu-web (`real-login`).
 - Sessions live in memory. A restart signs everyone out; `verify-mishu-web` covers what the browser shows then.
-- The break checks for this feature are `scripts/breaks-auth.ts` (35 guarded changes) and, for the gate rules, `verify-mishu-formal-server`.
+- The break checks for this feature are `scripts/breaks-auth.ts` (40 guarded changes, 5 of them for open-network mode) and, for the gate rules, `verify-mishu-formal-server`.
