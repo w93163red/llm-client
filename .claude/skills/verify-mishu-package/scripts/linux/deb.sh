@@ -14,8 +14,8 @@ DISTROS=${DISTROS:-"debian:bookworm ubuntu:24.04"}
 TS=${DEB_RUN_TS:-$(date +%Y%m%d-%H%M%S)}
 RUN_EVID=$EVIDENCE_ROOT/$TS-deb-$ARCH
 SCRATCH=$SCRATCH_ROOT/$TS-deb-$ARCH
-VERSION=$(jq -r .version "$REPO/package.json")
-DEB=$REPO/dist/mishu_${VERSION}_${DEB_ARCH}.deb
+latest_deb() { ls -t "$REPO"/dist/mishu_*_"$DEB_ARCH".deb 2>/dev/null | head -1; }
+DEB=$(latest_deb)
 
 build() {
   (cd "$REPO" && npm run package -- --target deb --arch "$ARCH") 2>&1 | tee "$RUN_EVID/package.log"
@@ -103,6 +103,7 @@ run_all() {
     started=$SECONDS
     build || { echo "FAIL build"; return 1; }
     echo "package --target deb --arch $ARCH: $((SECONDS - started)) s" | tee -a "$RUN_EVID/timings.txt"
+    DEB=$(latest_deb)
   fi
   prepare || return 1
   dpkg_info=$(docker run --rm --platform "$PLATFORM" --name "mishu-linux-deb-inspect-$ARCH" -v "$DEB:/m.deb:ro" debian:bookworm dpkg-deb -I /m.deb)

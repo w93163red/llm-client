@@ -14,8 +14,8 @@ esac
 TS=$(date +%Y%m%d-%H%M%S)
 EVID=$EVIDENCE_ROOT/$TS-headless-deb-$ARCH
 SCRATCH=$SCRATCH_ROOT/$TS-headless-deb-$ARCH
-VERSION=$(jq -r .version "$REPO/package.json")
-DEB=$REPO/dist/mishu_${VERSION}_${DEB_ARCH}.deb
+latest_deb() { ls -t "$REPO"/dist/mishu_*_"$DEB_ARCH".deb 2>/dev/null | head -1; }
+DEB=$(latest_deb)
 IMAGE=mishu-headless-test:bookworm-$ARCH
 SERVER=mishu-headless-run-$ARCH
 PASSWORD='verify headless deb 4242'
@@ -45,6 +45,7 @@ trap cleanup EXIT
 
 if [ ! -f "$DEB" ]; then
   (cd "$REPO" && npm run package -- --target deb --arch "$ARCH") >"$EVID/package.log" 2>&1 || { echo "FAIL build (see $EVID/package.log)"; exit 1; }
+  DEB=$(latest_deb)
 fi
 cp "$DEB" "$SCRATCH/mishu.deb"
 cp "$S/Dockerfile.headless" "$SCRATCH/Dockerfile"
