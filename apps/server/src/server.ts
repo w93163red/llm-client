@@ -88,6 +88,10 @@ export interface MishuServer {
   close(): Promise<void>
 }
 
+// Browsers and proxies reuse idle sockets for longer than Node's 5 s default, and a reuse that races the close fails with ECONNRESET.
+const KEEP_ALIVE_TIMEOUT_MS = 65_000
+const HEADERS_TIMEOUT_MS = KEEP_ALIVE_TIMEOUT_MS + 1000
+
 const OK: OkResponse = { ok: true }
 
 export const SAFE_MODE_HINT = 'If Mishu keeps stopping while it starts, a plugin may be the cause. Start it with --safe-mode or MISHU_SAFE_MODE=1 to run only the core plugins.'
@@ -502,6 +506,8 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
         sendError(res, toHttpError(error))
       })
   })
+  server.keepAliveTimeout = KEEP_ALIVE_TIMEOUT_MS
+  server.headersTimeout = HEADERS_TIMEOUT_MS
   server.on('upgrade', (req, socket, head) => {
     const refusal = unguardedRefusal(req)
     if (refusal !== null) {
