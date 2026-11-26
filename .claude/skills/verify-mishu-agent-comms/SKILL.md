@@ -1,6 +1,6 @@
 ---
 name: verify-mishu-agent-comms
-description: Use to prove that agents talk to each other through Mishu. Launches the real dev server with the fake ACP agent, then drives handoff, assign, send_message, the depth cap, the allow-list, the permission rule, the loopback Host and Origin guard, the durable queue across SIGKILL restarts, the routes the context menus use (user-started assign and send message, with the same depth cap, allow-list and durable queue, and rename), and agent comms disabled and enabled again through /api/plugins through the public HTTP API, using two fake agents. Reach for it after any change under plugins/agent-comms, the MCP hook in plugins/acp-runtime, the fake agent's tool directive, or the /api/comms routes.
+description: Use to prove that agents talk to each other through Mishu. Launches the real dev server with the fake ACP agent, then drives handoff, assign, send_message, the depth cap, the allow-list, the permission rule, the loopback Host and Origin guard, the durable queue across SIGKILL restarts, the routes the context menus use (user-started assign and send message, with the same depth cap, allow-list and durable queue, and rename), Stop on a session with children and waiting messages (children of the stopped turn stop with it, held messages, across SIGKILL), and agent comms disabled and enabled again through /api/plugins through the public HTTP API, using two fake agents. Reach for it after any change under plugins/agent-comms, the MCP hook in plugins/acp-runtime, the fake agent's tool directive, or the /api/comms routes.
 ---
 
 # Verify Mishu agent-to-agent communication
@@ -52,6 +52,8 @@ Each flow creates its own sessions through `POST /api/sessions`, prompts them th
 
 The `user` flows (`user-assign`, `user-message`, `user-guards`, `user-rename`, and `user-restart` which kills the server) prove the routes behind the context menus. See `features/user-actions.md`.
 
+The `stop` flows (`$S/stop.sh [children|earlier-child|held|held-restart|depth|all]`) press Stop through `POST /api/sessions/:id/cancel` and check that the children started in that turn stop, a child from an earlier turn does not, and waiting messages are held until the user's next prompt, also across a SIGKILL. `drive.sh all` does not run them; run `stop.sh` on its own after `launch.sh`. See `features/stop.md`.
+
 The `reapply` flows (`reapply-queued`, `reapply-assign`) disable and enable agent comms through `/api/plugins` without stopping the server. See `features/reapply.md`. The `restart` flows (`restart-queued`, `restart-commit`, `restart-assign`, `restart-gone`) kill and relaunch the server, so `all` runs them last. See `features/restart.md`.
 
 ## Evidence
@@ -73,4 +75,4 @@ Kills the recorded pid and the processes below it (never by name), confirms the 
 
 ## Helpers
 
-`launch.sh`, `doctor.sh`, `drive.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `loopback-port.sh`, `crash.sh`, `relaunch.sh`, `cleanup.sh` are executable and shown above. `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh`, `sse.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.
+`launch.sh`, `doctor.sh`, `drive.sh`, `stop.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `loopback-port.sh`, `crash.sh`, `relaunch.sh`, `cleanup.sh` are executable and shown above. `lib.sh` is sourced by the others, and `flow-lib.sh` (the PASS and FAIL counters and the API wrappers) by `drive.sh` and `stop.sh`. `call.sh`, `wait-status.sh`, `sse.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.

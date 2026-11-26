@@ -1,54 +1,6 @@
 #!/usr/bin/env bash
 set -uo pipefail
-. "$(dirname "$0")/lib.sh"
-need curl jq
-load_state
-S=$(cd "$(dirname "$0")" && pwd)
-
-pass=0
-failed=0
-check() {
-  local label=$1 got=$2 want=$3
-  if [ "$got" = "$want" ]; then echo "PASS  $label"; pass=$((pass + 1)); else echo "FAIL  $label: got '$got', want '$want'"; failed=$((failed + 1)); fi
-}
-check_match() {
-  local label=$1 got=$2 pattern=$3
-  if [[ $got =~ $pattern ]]; then echo "PASS  $label"; pass=$((pass + 1)); else echo "FAIL  $label: got '$got', want /$pattern/"; failed=$((failed + 1)); fi
-}
-
-api() { "$S/call.sh" "$@" 2>/dev/null; }
-
-new_session() { api POST /api/sessions "$(jq -nc --arg t "$1" '{agent:"fake",cwd:"/tmp",title:$t}')" | jq -r .id; }
-
-prompt() { api POST "/api/sessions/$1/prompt" "$(jq -nc --arg t "$2" '{text:$t}')" >/dev/null; }
-
-directive() { printf 'call %s %s' "$1" "$2"; }
-
-agent_args() { jq -nc --arg p "$1" '{agent:"fake",prompt:$p}'; }
-
-status_of() { curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq -r --arg id "$1" '.sessions[] | select(.id==$id) | .status'; }
-
-children_of() { curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq -r --arg id "$1" '[.sessions[] | select(.parent==$id)] | sort_by(.createdAt) | .[].id'; }
-
-transcript() {
-  "$S/sse.sh" "$1" "$2" 1 >/dev/null
-  grep '^data: ' "$MISHU_VERIFY_EVID/sse-$2.txt" | sed 's/^data: //' | jq -s .
-}
-
-last_assistant() { transcript "$1" "$2" | jq -r '[.[] | select(.kind=="assistant")] | last | .text'; }
-
-until_true() {
-  local label=$1 seconds=$2 end
-  shift 2
-  end=$(( $(date +%s) + seconds ))
-  while [ "$(date +%s)" -le "$end" ]; do "$@" && return 0; sleep 0.2; done
-  echo "FAIL  timed out waiting for $label"; failed=$((failed + 1)); return 1
-}
-
-messages_of() { curl -fsS "$MISHU_VERIFY_URL/api/comms/messages?session=$1"; }
-delivered_count() { messages_of "$1" | jq "[.messages[] | select(.state==\"delivered\")] | length"; }
-all_delivered() { [ "$(messages_of "$1" | jq '[.messages[] | select(.state!="delivered")] | length')" = 0 ] && [ "$(delivered_count "$1")" -ge "$2" ]; }
-is_status() { [ "$(status_of "$1")" = "$2" ]; }
+. "$(dirname "$0")/flow-lib.sh"
 
 flow_handoff() {
   local root child
@@ -75,7 +27,6 @@ flow_assign() {
   check "assign: the child's final answer was delivered to the caller as a result message" \
     "$(messages_of "$root" | jq -r '.messages[0] | "\(.kind) \(.state) \(.to == "'"$root"'") \(.text)"')" "result delivered true part 1 part 2 part 3 part 4 part 5 part 6 part 7 part 8 part 9 part 10 "
 }
-is_true_delivered() { [ "$(delivered_count "$1")" -ge "$2" ]; }
 
 flow_queue() {
   local root child
@@ -162,10 +113,6 @@ flow_origin() {
   code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "http://127.0.0.1:$port/")
   check "origin: the bare root gets 404" "$code" 404
   echo "      loopback port $port" | tee -a "$MISHU_VERIFY_EVID/origin.txt" >/dev/null
-}
-
-restart_server() {
-  "$S/crash.sh" >/dev/null && "$S/relaunch.sh" >/dev/null
 }
 
 user_count() { transcript "$1" "$2" | jq --arg t "$3" '[.[] | select(.kind=="user" and (.text | endswith($t)))] | length'; }
@@ -297,8 +244,6 @@ flow_reapply_assign() {
   check "reapply-assign: the child's delegation is ended" "$(api GET /api/comms/teams | jq -r --arg r "$root" '.teams[] | select(.id==$r) | .children[0].endedAt != null')" true
   check "reapply-assign: agent comms is active at the end" "$(plugin_state)" active
 }
-
-user_assign() { api POST "/api/comms/sessions/$1/assign" "$(agent_args "$2")" | jq -r .session.id; }
 
 last_error() { jq -r .error.message "$(ls -t "$MISHU_VERIFY_EVID"/*.response.json | head -1)"; }
 
