@@ -66,6 +66,10 @@ The features cover: sessions, prompt streaming, permissions, SSE resume, agents 
 
 `$S/agent-config.sh` drives the config options end to end (stored options, the confirmed value, restore in the agent's order after a restart, defaults, the effort carrying between agents, the mode). Launch with `MISHU_DEV_FAKE_CODEX=1 MISHU_DEV_FAKE_MODES=1`; read `features/agent-config.md`.
 
+## Stop
+
+`$S/stop.sh` drives Stop against the fake agent in the middle of a stream (`ignore-stop 2500`) and of a tool call (`run-shell sleep 3<5 digits>`): the session reads idle right after Stop, the closing `cancelled` status stays the last event 3.5 s later with no delta, message, reasoning, tool, plan or usage event after it, a `pong` sent after Stop (also at once) shows only `pong`, the sleep process is gone within 3 s with its tool row `ok:false`, and a second Stop changes nothing. It prints `PASS` or `FAIL` per check, writes `stop-summary.txt` and exits 1 on any `FAIL`. Read `features/stop.md`.
+
 ## Headless server
 
 `$S/headless.sh` runs the headless feature end to end (read `features/headless.md`): it refuses to start on 0.0.0.0 without a password, then starts `node apps/server/src/main.ts` with a password hash under a scratch HOME, drives login, a fake-agent turn, SSE, logout, the rate limit and an unauthenticated attempt, and stops its own server when done. It needs no `launch.sh`. It binds 127.0.0.1 only, unless `MISHU_VERIFY_LAN=1` is set, which binds 0.0.0.0 and drives the machine's LAN address; leave that off unless the user agreed to a bind on the network. `node $S/breaks-auth.ts` breaks 35 lines of the sign-in code one at a time and expects the matching unit or API test to go red (it needs a clean `git diff` of the files it touches).
@@ -112,4 +116,4 @@ It kills the recorded pid and the processes below it, never anything matched by 
 
 ## Helpers
 
-Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `search.sh`, `restart.sh` (optionally followed by a command to run while the server is down), `corrupt-line.sh`, `cleanup.sh`, `attachments.sh`, `upload.sh`, `make-png.ts`, `real-images.sh`, `terminals.sh`, `terminal-ws.ts`, `agent-config.sh`, `headless.sh`, `real-codex.sh`, `real-pi.sh` and `pi-default-dir.ts`. `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh`, `sse.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.
+Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `search.sh`, `restart.sh` (optionally followed by a command to run while the server is down), `corrupt-line.sh`, `cleanup.sh`, `attachments.sh`, `upload.sh`, `make-png.ts`, `real-images.sh`, `terminals.sh`, `terminal-ws.ts`, `stop.sh`, `agent-config.sh`, `headless.sh`, `real-codex.sh`, `real-pi.sh` and `pi-default-dir.ts`. `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh`, `sse.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.
