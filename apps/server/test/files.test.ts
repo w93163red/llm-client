@@ -1,4 +1,4 @@
-import { mkdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FileListResponse } from '@mishu/protocol'
@@ -55,9 +55,28 @@ describe('listing a git folder', () => {
     expect(files).not.toContain('leak.txt')
   })
 
-  it('ignores GIT_DIR from the environment of the server', async () => {
+  it('ignores GIT_DIR from the environment of the server and still leaves out what git ignores', async () => {
     const files = (await search(repo, '', 50, new FileIndex({ env: { ...process.env, GIT_DIR: join(plain, 'nowhere') } }))).files
     expect(files).toContain('src/b.ts')
+    expect(files).not.toContain('secret.env')
+    expect(files).not.toContain('build/out.js')
+  })
+
+  it('stops waiting for a git that does not answer in time and walks the folder instead', async () => {
+    const bin = join(dir, 'bin')
+    await put(bin, { 'git': '#!/bin/sh\nexec sleep 30\n' })
+    await chmod(join(bin, 'git'), 0o755)
+    const index = new FileIndex({ env: { PATH: `${bin}:/bin:/usr/bin` }, limits: { ...FILE_INDEX, gitTimeoutMs: 300 } })
+    expect((await search(repo, '', 50, index)).files).toContain('secret.env')
+  })
+
+  it('caps the files taken from git and says it is truncated, but not when the list just fits', async () => {
+    const capped = await search(repo, '', 50, new FileIndex({ limits: { ...FILE_INDEX, gitEntries: 3 } }))
+    expect(capped.files).toHaveLength(3)
+    expect(capped.truncated).toBe(true)
+    const fits = await search(repo, '', 50, new FileIndex({ limits: { ...FILE_INDEX, gitEntries: 5 } }))
+    expect(fits.files).toHaveLength(5)
+    expect(fits.truncated).toBe(false)
   })
 })
 
@@ -79,10 +98,21 @@ describe('listing a folder that is not a git repository', () => {
     expect(result.truncated).toBe(true)
   })
 
+  it('skips a folder it may not read and lists the rest', async () => {
+    await put(plain, { 'locked/hidden.txt': '' })
+    await chmod(join(plain, 'locked'), 0o000)
+    try {
+      expect((await search(plain)).files.sort()).toEqual(['one.txt', 'sub/two.txt'])
+    } finally {
+      await chmod(join(plain, 'locked'), 0o755)
+    }
+  })
+
   it('stops at the depth cap and says it is truncated', async () => {
-    await put(plain, { 'l1/l2/l3/deep.txt': '', 'l1/shallow.txt': '' })
+    await put(plain, { 'l1/l2/l3/deep.txt': '', 'l1/l2/mid.txt': '', 'l1/shallow.txt': '' })
     const result = await search(plain, '', 50, new FileIndex({ limits: { ...FILE_INDEX, walkDepth: 1 } }))
     expect(result.files).toContain('l1/shallow.txt')
+    expect(result.files).not.toContain('l1/l2/mid.txt')
     expect(result.files).not.toContain('l1/l2/l3/deep.txt')
     expect(result.truncated).toBe(true)
   })
@@ -105,6 +135,35 @@ describe('limit and cache', () => {
     clock += FILE_INDEX.ttlMs + 1
     expect((await search(repo, 'fresh', 50, index)).files).toEqual(['fresh.txt'])
   })
+
+  it('looks again once exactly the few seconds have passed', async () => {
+    let clock = 1_000
+    const index = new FileIndex({ now: () => clock })
+    await search(repo, 'fresh', 50, index)
+    await put(repo, { 'fresh.txt': '' })
+    clock += FILE_INDEX.ttlMs
+    expect((await search(repo, 'fresh', 50, index)).files).toEqual(['fresh.txt'])
+  })
+
+  it('keeps a list for each folder', async () => {
+    const index = new FileIndex({ now: () => 1_000 })
+    expect((await search(repo, '', 50, index)).files).toContain('a.ts')
+    expect((await search(plain, '', 50, index)).files.sort()).toEqual(['one.txt', 'sub/two.txt'])
+  })
+
+  it('forgets the folder it looked at longest ago once it holds more than it may, and keeps the others', async () => {
+    const third = join(dir, 'third')
+    await put(third, { 'only.txt': '' })
+    const index = new FileIndex({ now: () => 1_000, limits: { ...FILE_INDEX, cachedFolders: 2 } })
+    await search(repo, 'new', 50, index)
+    await search(plain, 'new', 50, index)
+    await search(third, 'new', 50, index)
+    await put(repo, { 'new-in-repo.txt': '' })
+    await put(plain, { 'new-in-plain.txt': '' })
+    expect((await search(plain, 'new', 50, index)).files).toEqual([])
+    expect((await search(third, 'new', 50, index)).files).toEqual([])
+    expect((await search(repo, 'new', 50, index)).files).toEqual(['new-in-repo.txt'])
+  })
 })
 
 describe('ranking', () => {
@@ -122,6 +181,34 @@ describe('ranking', () => {
 
   it('breaks a tie with the shorter path', () => {
     expect(rankFiles(['a/b/x.ts', 'a/x.ts'], 'x')).toEqual(['a/x.ts', 'a/b/x.ts'])
+  })
+
+  it('puts a match inside the file name before a better looking match that is spread over the folders', () => {
+    expect(rankFiles(['abc/xyz.ts', 'x/zzazbzc.ts'], 'abc')).toEqual(['x/zzazbzc.ts', 'abc/xyz.ts'])
+  })
+
+  it('puts letters that follow one another before the same letters apart', () => {
+    expect(rankFiles(['xaxbx.ts', 'yabxx.ts'], 'ab')).toEqual(['yabxx.ts', 'xaxbx.ts'])
+  })
+
+  it('counts a capital letter inside a word as the start of a word', () => {
+    expect(rankFiles(['foobar.ts', 'fooBar.ts'], 'fb')).toEqual(['fooBar.ts', 'foobar.ts'])
+  })
+
+  it('counts a letter in the file name above the same letter in a folder name when the whole query is not in the name', () => {
+    expect(rankFiles(['a/b/x.ts', 'a/b-longer.ts'], 'ab')).toEqual(['a/b-longer.ts', 'a/b/x.ts'])
+  })
+
+  it('puts a file named exactly like the query before one whose name only starts with it', () => {
+    expect(rankFiles(['readme.md', 'a/b/c/readme'], 'readme')).toEqual(['a/b/c/readme', 'readme.md'])
+  })
+
+  it('breaks a tie of score and length by the path, whatever order the paths came in', () => {
+    expect(rankFiles(['b.ts', 'a.ts'], 'ts')).toEqual(['a.ts', 'b.ts'])
+  })
+
+  it('ignores spaces in the query', () => {
+    expect(rankFiles(['src/main.ts', 'src/other.ts'], 'ma in')).toEqual(['src/main.ts'])
   })
 
   it('lists shallow paths first for an empty query', () => {
@@ -161,6 +248,14 @@ describe('GET /api/files', () => {
     expect(FileListResponse.parse((await api(server, 'GET', route(plain, '&limit=3'))).json).files).toHaveLength(3)
     expect((await api(server, 'GET', route(plain, '&limit=0'))).status).toBe(400)
     expect((await api(server, 'GET', route(plain, '&limit=abc'))).status).toBe(400)
+    expect((await api(server, 'GET', route(plain, '&limit=1.5'))).status).toBe(400)
+  })
+
+  it('lists files only for a request that comes from this machine, not one that went through a proxy', async () => {
+    const proxied = await fetch(`${server.url}${route(repo)}`, { headers: { 'x-forwarded-for': '203.0.113.7' } })
+    expect(proxied.status).toBe(403)
+    expect(await proxied.text()).toContain('come from this machine')
+    expect((await fetch(`${server.url}${route(repo)}`)).status).toBe(200)
   })
 
   it('refuses a relative cwd, a missing cwd parameter, a folder that does not exist and a file', async () => {
