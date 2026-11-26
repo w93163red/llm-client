@@ -459,4 +459,37 @@ describe('the attachment folder an agent may read', () => {
   it('is not passed to an agent that does not advertise it', async () => {
     expect(await directoriesOf({}, 'without-dirs')).toContain('directories: "')
   })
+
+  describe('after the server restarted', () => {
+    async function directoriesAfterRestart(firstPrompts: string[], name: string): Promise<string> {
+      const options = { env: { ...process.env, HOME: join(dir, name, 'home'), MISHU_DEV_FAKE_AGENT: '1', MISHU_FAKE_ADDITIONAL_DIRS: '1' } }
+      const first = await startServer(join(dir, name), options)
+      let id = ''
+      try {
+        id = SessionView.parse((await api(first, 'POST', '/api/sessions', { agent: 'fake', cwd: '/work' })).json).id
+        for (const text of firstPrompts) {
+          await api(first, 'POST', `/api/sessions/${id}/prompt`, { text })
+          await waitFor(async () => SessionsResponse.parse((await api(first, 'GET', '/api/sessions')).json).sessions.find((session) => session.id === id)?.status === 'idle', 'idle')
+        }
+      } finally {
+        await first.close()
+      }
+      const second = await startServer(join(dir, name), options)
+      try {
+        await api(second, 'POST', `/api/sessions/${id}/prompt`, { text: 'list directories' })
+        const frames = await readFrames(second, `/api/sessions/${id}/events`, (all) => all.some((frame) => frame.data?.includes('"kind":"assistant"') === true && frame.data.includes('directories: ')))
+        return frames.map((frame) => frame.data ?? '').join('\n')
+      } finally {
+        await second.close()
+      }
+    }
+
+    it('is passed again when a session that was never prompted gets a new agent session', async () => {
+      expect(await directoriesAfterRestart([], 'renewed')).toContain(`directories: ${join(dir, 'renewed', 'attachments')}"`)
+    })
+
+    it('is passed again when a session that was prompted is loaded', async () => {
+      expect(await directoriesAfterRestart(['hello'], 'loaded')).toContain(`directories: ${join(dir, 'loaded', 'attachments')}"`)
+    })
+  })
 })
