@@ -3,6 +3,7 @@ set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 need npm curl lsof
 load_state
+for name in ${MISHU_VERIFY_UNSET:-}; do unset "$name"; done
 
 stop_tree "$MISHU_VERIFY_PID" >/dev/null
 if lsof -nP -iTCP:"$MISHU_VERIFY_PORT" -sTCP:LISTEN >/dev/null 2>&1; then

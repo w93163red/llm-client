@@ -5,9 +5,9 @@ Mishu can run as a server only, with no desktop shell, and people reach it from 
 ## Sub-features
 
 - `headless-refuse` refuses to start on 0.0.0.0 (or any non-loopback address) without a password, with exit code 2 and the reason on stderr.
-- `headless-gate` answers 401 to every API route, the event stream, the folder list and the web app files without a session, and sends a browser that asks for a page to `/login`.
+- `headless-gate` answers 401 to every API route, the event stream, the folder list, the file list (`/api/files`) and the web app files without a session, and sends a browser that asks for a page to `/login`.
 - `headless-login` signs in with the form or JSON, sets an HttpOnly, SameSite=Strict cookie, and rate limits wrong passwords (429 after five in 15 minutes per client).
-- `headless-session` serves the API, the event stream and a fake-agent turn ("pong") to a signed-in browser that reached the server by its LAN address.
+- `headless-session` serves the API, the event stream, the file list and a fake-agent turn ("pong") to a signed-in browser that reached the server by its LAN address.
 - `headless-logout` ends the session on the server, so the saved cookie is 401 afterwards.
 - `headless-routes` keeps adding a plugin from a folder closed to a request from another machine or through a proxy, and keeps the agent comms endpoint off this port.
 
