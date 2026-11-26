@@ -187,6 +187,19 @@ describe('ranking', () => {
     expect(rankFiles(['abc/xyz.ts', 'x/zzazbzc.ts'], 'abc')).toEqual(['x/zzazbzc.ts', 'abc/xyz.ts'])
   })
 
+  it.each([
+    ['an underscore', 'za_bx.ts'],
+    ['a dash', 'za-bx.ts'],
+    ['a dot', 'za.bx.ts'],
+    ['a space', 'za bx.ts'],
+  ])('counts a letter after %s as the start of a word', (_, spaced) => {
+    expect(rankFiles(['xaxbx.ts', spaced], 'ab')).toEqual([spaced, 'xaxbx.ts'])
+  })
+
+  it('counts a letter after a slash as the start of a word', () => {
+    expect(rankFiles(['xaxbx/q.ts', 'za/bx/q.ts'], 'ab')).toEqual(['za/bx/q.ts', 'xaxbx/q.ts'])
+  })
+
   it('counts the first letter of the path as the start of a word', () => {
     expect(rankFiles(['zab/z.ts', 'ab/zzzz.ts'], 'ab')).toEqual(['ab/zzzz.ts', 'zab/z.ts'])
   })
