@@ -491,6 +491,15 @@ describe('fake agent commands', () => {
   })
 })
 
+describe('fake agent refreshing commands in capitals', () => {
+  it('takes Refresh Commands the same as refresh commands', async () => {
+    const h = start(await stateDir(), { MISHU_FAKE_COMMANDS: '1' })
+    const id = await h.newSession()
+    await h.prompt(id, 'Refresh Commands')
+    await vi.waitFor(() => { expect(h.updates.filter((u) => u.sessionUpdate === 'available_commands_update')).toHaveLength(2); })
+  })
+})
+
 describe('fake agent resource links', () => {
   let folder = ''
   beforeEach(async () => {
@@ -512,6 +521,14 @@ describe('fake agent resource links', () => {
     expect(textOf(h.updates, 'agent_message_chunk')).toBe(
       [`link notes.md ${String(notes.length)} bytes sha256 ${sha(notes)}`, 'first line: # the title line', `link paper.pdf ${String(pdf.length)} bytes sha256 ${sha(pdf)}`].join('\n'),
     )
+  })
+
+  it('gives no first line for a file with a NUL byte that is not a PDF', async () => {
+    await writeFile(join(folder, 'data.bin'), Buffer.from([0x68, 0x69, 0x00, 0x0a, 0x68, 0x6f]))
+    const h = start()
+    const id = await h.newSession()
+    await send(h, id, [link('data.bin', pathToFileURL(join(folder, 'data.bin')).href)])
+    expect(textOf(h.updates, 'agent_message_chunk')).toMatch(/^link data\.bin 6 bytes sha256 [0-9a-f]{64}$/)
   })
 
   it('names a link it cannot use', async () => {
