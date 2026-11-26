@@ -1,4 +1,4 @@
-import { cp, mkdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
+import { cp, mkdir, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { bundleEntry } from './bundle.ts'
@@ -9,6 +9,7 @@ import { fetchNode } from './node-runtime.ts'
 import type { Arch, NodeOs } from './node-runtime.ts'
 import { run } from './run.ts'
 import { notarizationRequest, notarizeCommands, signApp } from './sign.ts'
+import { buildVersion } from './version.ts'
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 
@@ -29,7 +30,7 @@ export function parseTarget(argv: readonly string[], platform: NodeJS.Platform =
   return value
 }
 
-export function infoPlist(version: string): string {
+export function infoPlist(short: string, bundle: string = short): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -40,8 +41,8 @@ export function infoPlist(version: string): string {
   <key>CFBundleExecutable</key><string>Mishu</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleIconFile</key><string>Mishu</string>
-  <key>CFBundleVersion</key><string>${version}</string>
-  <key>CFBundleShortVersionString</key><string>${version}</string>
+  <key>CFBundleVersion</key><string>${bundle}</string>
+  <key>CFBundleShortVersionString</key><string>${short}</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSAppTransportSecurity</key>
@@ -109,10 +110,6 @@ function buildShell(binary: string, arch: Arch): void {
   })
 }
 
-async function rootVersion(): Promise<string> {
-  return (JSON.parse(await readFile(join(REPO, 'package.json'), 'utf8')) as { version: string }).version
-}
-
 function packageCache(env: NodeJS.ProcessEnv): string {
   return env['MISHU_PACKAGE_CACHE'] ?? join(REPO, '.scratch', 'package-cache')
 }
@@ -135,11 +132,11 @@ async function stageResources(resources: string, os: NodeOs, arch: Arch, cacheDi
 }
 
 export async function packageMishu(arch: Arch, outDir: string, env: NodeJS.ProcessEnv): Promise<void> {
-  const version = await rootVersion()
+  const version = buildVersion(env, REPO)
   const cacheDir = packageCache(env)
   const identity = env['SIGN_IDENTITY']
   const notarize = notarizationRequest({ identity, keychainProfile: env['KEYCHAIN_PROFILE'] })
-  const name = `Mishu-${version}-${arch}`
+  const name = `Mishu-${version.file}-${arch}`
   const root = join(outDir, name)
   const app = join(root, 'Mishu.app')
   const resources = join(app, 'Contents', 'Resources')
@@ -154,7 +151,7 @@ export async function packageMishu(arch: Arch, outDir: string, env: NodeJS.Proce
   buildShell(join(app, 'Contents', 'MacOS', 'Mishu'), arch)
 
   await cp(join(REPO, 'apps', 'shell', 'assets', 'Mishu.icns'), join(resources, 'Mishu.icns'))
-  await writeFile(join(app, 'Contents', 'Info.plist'), infoPlist(version))
+  await writeFile(join(app, 'Contents', 'Info.plist'), infoPlist(version.short, version.bundle))
   await writeFile(join(resources, 'shell.json'), shellJson())
   await mkdir(join(resources, 'bin'), { recursive: true })
   await writeFile(join(resources, 'bin', 'mishu-server'), serverLauncher(), { mode: 0o755 })
@@ -181,7 +178,7 @@ export async function packageMishu(arch: Arch, outDir: string, env: NodeJS.Proce
 }
 
 export async function packageDeb(arch: Arch, outDir: string, env: NodeJS.ProcessEnv): Promise<void> {
-  const version = await rootVersion()
+  const version = buildVersion(env, REPO).deb
   const cacheDir = packageCache(env)
   const name = `mishu_${version}_${debArch(arch)}`
   const root = join(outDir, name)

@@ -57,7 +57,7 @@ Your files:
 
 The package installs only under `/opt/mishu`, `/usr/bin/mishu`, `/usr/share/applications` and `/usr/share/icons/hicolor`. Update with `sudo apt install ./mishu_<new version>_<arch>.deb`. Remove with `sudo apt purge mishu`; that never deletes the folders above.
 
-Build it yourself on a Mac or Linux machine with Docker: `npm run package -- --target deb --arch arm64` (or `x64`). The package lands in `dist/`.
+Build it yourself on a Mac or Linux machine with Docker: `npm run package -- --target deb --arch arm64` (or `x64`). The package lands in `dist/`. The version comes from the latest `v*` git tag, so a clone needs its tags (`git fetch --tags`); for a build from a tarball set `MISHU_VERSION=x.y.z`.
 
 ## Agents
 
@@ -94,4 +94,4 @@ This deletes your session history. The macOS approval you gave in Privacy & Secu
 
 ## Build it yourself
 
-From a checkout: `npm ci`, then `npm run package -- --arch arm64` (or `x64`). The DMG and the app land in `dist/`. Set `SIGN_IDENTITY` to a Developer ID Application identity, and `KEYCHAIN_PROFILE` to a `notarytool store-credentials` profile, to sign with the hardened runtime, notarize and staple the DMG. Without them the build is ad hoc and nothing is uploaded.
+From a checkout: `npm ci`, then `npm run package -- --arch arm64` (or `x64`). The DMG and the app land in `dist/`. The version comes from the latest `v*` git tag, so a clone needs its tags (`git fetch --tags`); for a build from a tarball set `MISHU_VERSION=x.y.z`. A build after a tag is named `Mishu-<next patch>-dev<n>-<arch>.dmg`. Set `SIGN_IDENTITY` to a Developer ID Application identity, and `KEYCHAIN_PROFILE` to a `notarytool store-credentials` profile, to sign with the hardened runtime, notarize and staple the DMG. Without them the build is ad hoc and nothing is uploaded.
