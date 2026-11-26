@@ -169,18 +169,22 @@ describe('ResizeHandle pointer', () => {
 
   it('marks itself as resizing and locks text selection on the document only during the drag', () => {
     const { handle } = setup()
+    const root = document.documentElement.style
+    const set = vi.spyOn(root, 'setProperty')
     expect(handle.hasAttribute('data-resizing')).toBe(false)
     fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 100 })
     expect(handle.hasAttribute('data-resizing')).toBe(true)
-    const root = document.documentElement.style
+    // jsdom reads the prefixed and the plain property as one, so a spy shows that WebKit and Firefox each get theirs.
+    expect(set).toHaveBeenCalledWith('user-select', 'none')
+    expect(set).toHaveBeenCalledWith('-webkit-user-select', 'none')
     expect(root.getPropertyValue('user-select')).toBe('none')
-    expect(root.getPropertyValue('-webkit-user-select')).toBe('none')
     expect(root.cursor).toBe('col-resize')
     fireEvent.pointerUp(handle, { pointerId: 1 })
     expect(handle.hasAttribute('data-resizing')).toBe(false)
     expect(root.cursor).toBe('')
     expect(root.getPropertyValue('user-select')).toBe('')
     expect(root.getPropertyValue('-webkit-user-select')).toBe('')
+    set.mockRestore()
   })
 
   it('uses the row cursor for a height pane', () => {

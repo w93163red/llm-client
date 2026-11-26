@@ -554,6 +554,10 @@ describe('the frame stylesheet, which jsdom cannot lay out', () => {
     expect(columns).toContain('var(--panel-col, 380px)')
   })
 
+  it('takes the settings navigation column from the saved width', () => {
+    expect(cssRule('settings/Settings.module.css', '.dialog')['grid-template-columns']).toBe('var(--settings-nav-w, 188px) minmax(0, 1fr)')
+  })
+
   it('keeps the frame invisible until the saved sizes load', () => {
     expect(app('.pending')['visibility']).toBe('hidden')
   })
