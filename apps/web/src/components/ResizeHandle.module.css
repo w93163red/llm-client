@@ -1,0 +1,15 @@
+.handle {
+  position: absolute; z-index: 20; flex: none;
+  touch-action: none;
+  -webkit-user-select: none; user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  --wails-draggable: no-drag;
+  outline: none;
+}
+.handle::after { content: ""; position: absolute; background: transparent; transition: background .12s; }
+.width { top: 0; bottom: 0; width: 9px; margin-left: -4px; cursor: col-resize; }
+.width::after { top: 0; bottom: 0; left: 4px; width: 1px; }
+.height { left: 0; right: 0; height: 9px; margin-top: -4px; cursor: row-resize; }
+.height::after { left: 0; right: 0; top: 4px; height: 1px; }
+@media (hover: hover) { .handle:hover::after { background: var(--border-l3); } }
+.handle:focus-visible::after, .handle[data-resizing]::after { background: var(--business); }
