@@ -173,7 +173,7 @@ export async function snapEveryView({ page, shot, check }: Pick<ScenarioContext,
     check(`${where}: the page is no wider than the shell without any attachment or menu (${String(allowed)} px)`, layout.pageWidth <= allowed, layout)
     if (layout.composer !== null) check(`${where}: the composer is no wider than the window and starts inside it`, layout.composer.right - layout.composer.left <= layout.viewport && layout.composer.left >= 0, layout.composer)
     if (layout.menu !== null && layout.field !== null) {
-      check(`${where}: the menu sits clear of the text field, so what you type stays visible`, layout.menu.bottom <= layout.field.top + 1, { menu: layout.menu, field: layout.field })
+      check(`${where}: the menu sits clear of the text field, so what you type stays visible`, layout.menu.bottom <= layout.field.top + 1 || layout.menu.top >= layout.field.bottom - 1, { menu: layout.menu, field: layout.field })
       check(`${where}: the menu is fully inside the window`, layout.menu.left >= 0 && layout.menu.right <= layout.viewport && layout.menu.top >= 0, layout.menu)
     }
     for (const theme of ['light', 'dark'] as const) {
