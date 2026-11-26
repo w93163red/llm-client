@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Helpers shared by drive.sh and stop.sh: check/check_match count PASS and FAIL, the rest wrap the public API.
 # Sourced, not run. The caller sets -uo pipefail.
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
