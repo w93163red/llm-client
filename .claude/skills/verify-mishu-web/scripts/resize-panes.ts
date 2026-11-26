@@ -240,12 +240,20 @@ export async function openHome(rig: Rig): Promise<void> {
   const { page } = rig.ctx
   const here = await page.eval<boolean>(`location.hash === ${JSON.stringify(new URL(rig.home).hash)} && document.querySelector('[data-testid="active-list"]') !== null`)
   if (!here) await page.goto(rig.home)
-  await page.waitFor('document.querySelector("[data-testid=active-list]") !== null && document.querySelector("[data-resize-id=sidebar]") !== null', 15000)
+  // The composer is there once the session has loaded, which is when the rail knows whether this session's terminal is open.
+  await page.waitFor('document.querySelector("[data-testid=active-list]") !== null && document.querySelector("[data-resize-id=sidebar]") !== null && document.querySelector("[data-testid=composer], [data-testid=approval-card]") !== null', 15000)
 }
 
 export async function leaveHome(rig: Rig): Promise<void> {
   await rig.ctx.page.eval(`location.hash = ${JSON.stringify(rig.mocked ? '#/sessions/s-tracing' : '#/new')}`)
   await sleep(300)
+}
+
+/** The rail button is the truth about whether the dock is meant to be open: the panel itself arrives a moment after a reload. */
+export async function ensureTerminal(page: Page): Promise<void> {
+  const open = await page.eval<boolean>('document.querySelector("[data-testid=rail-terminal]")?.getAttribute("aria-current") === "page"')
+  if (!open) await page.click('[data-testid="rail-terminal"]')
+  await page.waitForSelector('[data-testid="terminal-panel"]', 15000)
 }
 
 export function envs(rig: Rig): Readonly<Record<'sidebar' | 'panel' | 'active' | 'terminal' | 'settingsNav' | 'paperRuns', Env>> {
@@ -258,8 +266,7 @@ export function envs(rig: Rig): Readonly<Record<'sidebar' | 'panel' | 'active' |
     terminal: {
       open: async () => {
         await openHome(rig)
-        if ((await page.count('[data-testid="terminal-panel"]')) === 0) await page.click('[data-testid="rail-terminal"]')
-        await page.waitForSelector('[data-testid="terminal-panel"]')
+        await ensureTerminal(page)
       },
       leave: () => leaveHome(rig),
       reopen: () => page.click('[data-testid="rail-terminal"]'),
