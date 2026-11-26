@@ -38,6 +38,7 @@ import { bindProblem, terminalAccess } from './bind-policy.ts'
 import { builtins } from './builtins.ts'
 import { acquireDataDirLock } from './data-dir-lock.ts'
 import { registerFolderRoutes } from './folders.ts'
+import { registerLayoutRoutes } from './layout.ts'
 import { HttpError, readBytes, readJson, sendError, sendJson } from './http.ts'
 import { loopbackRejection } from './loopback.ts'
 import { registerPaperRoutes } from './paper.ts'
@@ -236,6 +237,7 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     sendJson(res, 201, await sessions.create(request))
   })
   registerFolderRoutes(router, env['HOME'] ?? homedir(), mayOperate)
+  registerLayoutRoutes(router, options.dataDir)
   const terminalService = pluginHost.service(TerminalsService)
   const terminalRoutes = terminalService
     ? registerTerminalRoutes(router, { terminals: terminalService, sessions, rejection: terminalRejection })
