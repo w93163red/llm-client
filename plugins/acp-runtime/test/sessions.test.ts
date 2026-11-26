@@ -1048,6 +1048,39 @@ describe('PDF files and @ mentions in a prompt', () => {
     expect(kinds(runtime.sessions.events(id))).toEqual([])
   })
 
+  it('sends no text block for a prompt of a file alone', async () => {
+    const runtime = await start()
+    const pdf = attachments(runtime).put(distinctPdf(9), 'application/pdf')
+    const sent = await promptBlocks(async () => {
+      const { id } = await sessionIn(runtime)
+      await (await runtime.sessions.prompt(id, '', '', undefined, { ...NO_ATTACHMENTS, files: [{ id: pdf.id, name: 'paper.pdf' }] })).done
+    })
+    expect(sent).toEqual([[{ type: 'resource_link', uri: pathToFileURL(join(dir, 'attachments', `${pdf.id}.pdf`)).href, name: 'paper.pdf', mimeType: 'application/pdf', size: pdf.bytes }]])
+  })
+
+  it('stores nothing when an agent replays a PDF where it should replay an image', async () => {
+    const env = { MISHU_DEV_FAKE_CODEX: '1' }
+    const first = await start(env)
+    const { id } = await first.sessions.create({ agent: 'codex', cwd: project })
+    const png = attachments(first).put(distinctPng(30), 'image/png')
+    await (await first.sessions.prompt(id, 'look', 'look', undefined, { ...NO_ATTACHMENTS, images: [png.id] })).done
+    await stop(first)
+    const log = eventsFile(id)
+    const kept = (await readFile(log, 'utf8')).split('\n').filter((line) => line !== '' && !line.includes('"kind":"user"'))
+    await writeFile(log, `${kept.join('\n')}\n`)
+    await rm(join(dir, 'attachments'), { recursive: true })
+    const agentState = join(dir, 'fake-agent')
+    for (const name of readdirSync(agentState)) {
+      const state = readFileSync(join(agentState, name), 'utf8')
+      writeFileSyncNow(join(agentState, name), state.replaceAll(`data:image/png;base64,${distinctPng(30).toString('base64')}`, `data:application/pdf;base64,${distinctPdf(30).toString('base64')}`))
+    }
+
+    const second = await start(env)
+    await second.sessions.load(id)
+    expect(attachmentFiles()).toEqual([])
+    expect(second.sessions.events(id).find((e) => e.kind === 'user')).toMatchObject({ text: 'look', images: [] })
+  })
+
   it('refuses a mention of a symlink that leaves the session folder', async () => {
     const runtime = await start()
     const outside = await tempDir('mishu-outside-')
