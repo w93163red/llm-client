@@ -182,7 +182,7 @@ describe('prompting a fake agent session', () => {
     const result = await turn.done
 
     expect(result).toEqual({ kind: 'stopped', stopReason: 'cancelled' })
-    expect(runtime.sessions.events(id).at(-1)).toMatchObject({ kind: 'status', status: { state: 'idle', stopReason: 'cancelled' } })
+    expect(runtime.sessions.events(id).findLast((e) => e.kind !== 'usage')).toMatchObject({ kind: 'status', status: { state: 'idle', stopReason: 'cancelled' } })
     expect(runtime.sessions.get(id)?.status).toBe('idle')
   })
 
@@ -401,6 +401,49 @@ describe('permissions', () => {
     runtime.sessions.answerPermission(id, request.requestId, 'allow_once')
 
     expect(await second.done).toEqual({ kind: 'stopped', stopReason: 'end_turn' })
+  })
+})
+
+describe('Stop with an agent that keeps sending after session/cancel', () => {
+  const lateOutput = (runtime: Runtime, id: string) => {
+    const events = runtime.sessions.events(id)
+    const stoppedAt = events.findIndex((e) => e.kind === 'status' && e.status.state === 'idle')
+    return events.slice(stoppedAt + 1).filter((e) => e.kind === 'assistant.delta' || e.kind === 'assistant' || e.kind === 'reasoning.delta' || e.kind === 'tool.start' || e.kind === 'tool.update' || e.kind === 'tool.end' || e.kind === 'plan')
+  }
+
+  it('ends the turn at once and appends no text, thought or tool output after the stop', async () => {
+    const runtime = await start()
+    const { id } = await newFake(runtime)
+    const turn = await runtime.sessions.prompt(id, 'ignore-stop 800')
+    await waitFor(() => runtime.sessions.events(id).some((e) => e.kind === 'assistant.delta'), 'the first delta')
+
+    await runtime.sessions.cancel(id)
+
+    expect(runtime.sessions.get(id)?.status).toBe('idle')
+    expect(runtime.sessions.events(id).at(-1)).toMatchObject({ kind: 'status', status: { state: 'idle', stopReason: 'cancelled' } })
+    const countAtStop = runtime.sessions.events(id).length
+    expect(await turn.done).toEqual({ kind: 'stopped', stopReason: 'cancelled' })
+    expect(lateOutput(runtime, id)).toEqual([])
+    expect(runtime.sessions.events(id).slice(countAtStop).filter((e) => e.kind !== 'usage')).toEqual([])
+    expect(runtime.sessions.events(id).filter((e) => e.kind === 'tool.end')).toMatchObject([{ ok: false }])
+  })
+
+  it('holds the next prompt until the agent has answered the stopped one, and keeps the old output out of the new turn', async () => {
+    const runtime = await start()
+    const { id } = await newFake(runtime)
+    const first = await runtime.sessions.prompt(id, 'ignore-stop 600')
+    await waitFor(() => runtime.sessions.events(id).some((e) => e.kind === 'assistant.delta'), 'the first delta')
+    await runtime.sessions.cancel(id)
+
+    const second = await runtime.sessions.prompt(id, 'pong')
+    expect(await first.done).toEqual({ kind: 'stopped', stopReason: 'cancelled' })
+    expect(await second.done).toEqual({ kind: 'stopped', stopReason: 'end_turn' })
+
+    const events = runtime.sessions.events(id)
+    const secondUser = events.findLastIndex((e) => e.kind === 'user')
+    const text = events.slice(secondUser).flatMap((e) => (e.kind === 'assistant' ? [e.text] : []))
+    expect(text).toEqual(['pong'])
+    expect(lateOutput(runtime, id).filter((e) => events.indexOf(e) < secondUser)).toEqual([])
   })
 })
 
