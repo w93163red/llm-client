@@ -59,6 +59,13 @@ describe('resolveMention', () => {
     expect(refusal('up/secret.txt')).toMatchObject({ code: 'bad-request', message: 'up/secret.txt resolves outside the session folder' })
   })
 
+  it('refuses a symlink into a sibling folder whose name starts with the name of the session folder', () => {
+    mkdirSync(join(base, 'project-evil'))
+    writeFileSync(join(base, 'project-evil', 'loot.txt'), 'outside\n')
+    symlinkSync(join(base, 'project-evil', 'loot.txt'), join(folder, 'sibling.txt'))
+    expect(refusal('sibling.txt')).toMatchObject({ code: 'bad-request', message: 'sibling.txt resolves outside the session folder' })
+  })
+
   it('follows a symlink that stays inside the folder', () => {
     symlinkSync(join(folder, 'notes.md'), join(folder, 'alias.md'))
     expect(resolveMention(folder, 'alias.md').path).toBe(join(realpathSync(folder), 'notes.md'))

@@ -1033,6 +1033,21 @@ describe('PDF files and @ mentions in a prompt', () => {
     expect(runtime.sessions.get(id)?.status).toBe('idle')
   })
 
+  it('writes each mention once, as a path inside the folder with no ./ or doubled slash', async () => {
+    const runtime = await start()
+    const { id } = await sessionIn(runtime)
+    await (await runtime.sessions.prompt(id, 'x', 'x', undefined, { ...NO_ATTACHMENTS, mentions: ['./README.md', 'src//a.ts', 'README.md'] })).done
+    expect(runtime.sessions.events(id).find((e) => e.kind === 'user')).toMatchObject({ mentions: ['README.md', 'src/a.ts'] })
+  })
+
+  it('refuses the id of a PDF given as an image', async () => {
+    const runtime = await start()
+    const pdf = attachments(runtime).put(distinctPdf(8), 'application/pdf')
+    const { id } = await sessionIn(runtime)
+    await expect(runtime.sessions.prompt(id, 'x', 'x', undefined, { ...NO_ATTACHMENTS, images: [pdf.id] })).rejects.toMatchObject({ code: 'bad-request', message: `no stored image ${pdf.id}` })
+    expect(kinds(runtime.sessions.events(id))).toEqual([])
+  })
+
   it('refuses a mention of a symlink that leaves the session folder', async () => {
     const runtime = await start()
     const outside = await tempDir('mishu-outside-')
