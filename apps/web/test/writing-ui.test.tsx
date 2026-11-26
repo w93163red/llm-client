@@ -16,7 +16,7 @@ import { WritingSettingsProvider, WritingUiProvider } from '../src/state/writing
 import type { WritingUi } from '../src/state/writing.tsx'
 import { summary } from './fixtures.ts'
 
-const ui = (over: Partial<WritingUi> = {}): WritingUi => ({ pdf: null, openPdf: () => undefined, markdown: null, openMarkdown: () => undefined, quote: () => undefined, quoted: null, ...over })
+const ui = (over: Partial<WritingUi> = {}): WritingUi => ({ pdf: null, openPdf: () => undefined, openUpload: () => undefined, markdown: null, openMarkdown: () => undefined, quote: () => undefined, quoted: null, ...over })
 
 const idle = LatexBuild.parse({ state: 'idle', startedAt: null, finishedAt: null, root: null, engine: 'pdflatex', engineSource: 'default', pdf: null, synctex: false, issues: [], output: '', run: 0 })
 const SETTINGS = { engine: 'pdflatex', autoBuild: true, buildDir: 'build', synctex: true, math: true } as const

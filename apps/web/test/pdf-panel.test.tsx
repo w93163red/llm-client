@@ -55,7 +55,7 @@ function apiOver(disk: Disk, extra: Partial<Api['writing']> = {}): Api {
 }
 
 function panel(api: Api, value: Partial<WritingUi> = {}) {
-  const ui: WritingUi = { pdf: null, openPdf: () => undefined, markdown: null, openMarkdown: () => undefined, quote: () => undefined, quoted: null, ...value }
+  const ui: WritingUi = { pdf: null, openPdf: () => undefined, openUpload: () => undefined, markdown: null, openMarkdown: () => undefined, quote: () => undefined, quoted: null, ...value }
   return render(
     <ApiProvider api={api}>
       <WritingSettingsProvider>
@@ -86,10 +86,38 @@ describe('the PDF panel', () => {
   })
 
   it('shows the PDF the transcript asked for, even one the list does not know', async () => {
-    panel(apiOver({ files: [file('notes.pdf')] }), { pdf: 'deep/er/paper.pdf' })
+    panel(apiOver({ files: [file('notes.pdf')] }), { pdf: { kind: 'folder', path: 'deep/er/paper.pdf' } })
 
     await waitFor(() => { expect(screen.queryByTestId('pdf-empty')).not.toBeNull() })
     expect(screen.getByTestId('pdf-empty').textContent).toContain('deep/er/paper.pdf')
+  })
+
+  it('shows an uploaded PDF from its stored URL, without watching the folder, and lists it by the name the user gave', async () => {
+    const pdfInfo = vi.fn<Api['writing']['pdfInfo']>()
+    const base = apiOver({ files: [file('notes.pdf')] }, { pdfInfo })
+    const api: Api = { ...base, attachmentUrl: (id) => `/stored/${id}` }
+    panel(api, { pdf: { kind: 'upload', id: 'f'.repeat(64), name: 'Attached paper.pdf' } })
+
+    const viewer = await screen.findByTestId('fake-viewer')
+    expect(viewer.dataset['url']).toBe(`/stored/${'f'.repeat(64)}`)
+    await waitFor(() => { expect(screen.getByTestId<HTMLSelectElement>('pdf-file').options).toHaveLength(2) })
+    const select = screen.getByTestId<HTMLSelectElement>('pdf-file')
+    expect([...select.options].map((option) => option.textContent)).toEqual(['Attached paper.pdf', 'notes.pdf'])
+    expect(select.selectedOptions[0]?.textContent).toBe('Attached paper.pdf')
+    await tick(3000)
+    expect(pdfInfo).not.toHaveBeenCalled()
+  })
+
+  it('opens a folder PDF when it is picked from the list while an upload is showing, and the upload again when it is picked back', async () => {
+    const openPdf = vi.fn()
+    const openUpload = vi.fn()
+    const id = 'e'.repeat(64)
+    panel(apiOver({ files: [file('notes.pdf')] }), { pdf: { kind: 'upload', id, name: 'Attached.pdf' }, openPdf, openUpload })
+    await waitFor(() => { expect(screen.getByTestId<HTMLSelectElement>('pdf-file').options).toHaveLength(2) })
+    fireEvent.change(screen.getByTestId('pdf-file'), { target: { value: 'notes.pdf' } })
+    expect(openPdf).toHaveBeenCalledExactlyOnceWith('notes.pdf')
+    fireEvent.change(screen.getByTestId('pdf-file'), { target: { value: `upload:${id}` } })
+    expect(openUpload).toHaveBeenCalledExactlyOnceWith(id, 'Attached.pdf')
   })
 
   it('reloads when the file changes on disk, but only once the change is stable, and the first load does not wait', async () => {

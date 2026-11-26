@@ -49,16 +49,21 @@ export interface Quoted {
   readonly nonce: number
 }
 
+export type PdfTarget =
+  | { readonly kind: 'folder'; readonly path: string }
+  | { readonly kind: 'upload'; readonly id: string; readonly name: string }
+
 export interface WritingUi {
-  readonly pdf: string | null
+  readonly pdf: PdfTarget | null
   readonly openPdf: (path: string) => void
   readonly markdown: string | null
   readonly openMarkdown: (path: string) => void
+  readonly openUpload: (id: string, name: string) => void
   readonly quote: (text: string) => void
   readonly quoted: Quoted | null
 }
 
-const NOTHING: WritingUi = { pdf: null, openPdf: () => undefined, markdown: null, openMarkdown: () => undefined, quote: () => undefined, quoted: null }
+const NOTHING: WritingUi = { pdf: null, openPdf: () => undefined, openUpload: () => undefined, markdown: null, openMarkdown: () => undefined, quote: () => undefined, quoted: null }
 
 const WritingUiContext = createContext<WritingUi>(NOTHING)
 
