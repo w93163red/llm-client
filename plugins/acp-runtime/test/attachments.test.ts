@@ -2,7 +2,7 @@ import { existsSync, readdirSync, utimesSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { AttachmentStore } from '../src/attachments.ts'
+import { AttachmentStore, safeFileName } from '../src/attachments.ts'
 import { removeDir, tempDir, distinctPdf, distinctPng } from './helpers.ts'
 
 let dir = ''
@@ -43,6 +43,56 @@ describe('AttachmentStore.put', () => {
   it('refuses an empty body and one over the cap of its own type', () => {
     expect(() => store.put(Buffer.alloc(0), 'image/png')).toThrow('the file is empty')
     expect(() => store.put(Buffer.concat([distinctPng(), Buffer.alloc(4 * 1024 * 1024)]), 'image/png')).toThrow('a png is larger than 4194304 bytes')
+  })
+})
+
+describe('AttachmentStore limits', () => {
+  it('takes a file of exactly the cap of its type and refuses one a byte over', () => {
+    const png = distinctPng(30)
+    const pngCap = 4 * 1024 * 1024
+    expect(store.put(Buffer.concat([png, Buffer.alloc(pngCap - png.length)]), 'image/png').bytes).toBe(pngCap)
+    expect(() => store.put(Buffer.concat([png, Buffer.alloc(pngCap - png.length + 1)]), 'image/png')).toThrow('a png is larger than 4194304 bytes')
+    const pdf = distinctPdf(30)
+    const pdfCap = 25 * 1024 * 1024
+    expect(store.put(Buffer.concat([pdf, Buffer.alloc(pdfCap - pdf.length)]), 'application/pdf').bytes).toBe(pdfCap)
+    expect(() => store.put(Buffer.concat([pdf, Buffer.alloc(pdfCap - pdf.length + 1)]), 'application/pdf')).toThrow('a pdf is larger than 26214400 bytes')
+  })
+
+  it('refuses bytes that begin with %PDF but not with the %PDF- marker', () => {
+    expect(() => store.put(Buffer.from('%PDF1.4 no dash'), 'application/pdf')).toThrow('the bytes are not a type Mishu accepts, not application/pdf')
+  })
+
+  it.each([
+    ['image/jpeg', 'jpg', Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46])],
+    ['image/gif', 'gif', Buffer.from('GIF89a\x01\x00\x01\x00', 'latin1')],
+    ['image/webp', 'webp', Buffer.from('RIFF\x04\x00\x00\x00WEBPVP8 ', 'latin1')],
+  ])('names a %s file with the extension %s', (mime, extension, bytes) => {
+    const { id } = store.put(bytes, mime)
+    expect(files()).toEqual([`${id}.${extension}`])
+    expect(store.pathOf(id)).toBe(join(dir, 'attachments', `${id}.${extension}`))
+  })
+
+  it('does not follow an id that climbs out of the attachment folder to a file beside it', () => {
+    writeFileSync(join(dir, 'secret.png'), distinctPng(31))
+    expect(store.get('../secret')).toBeUndefined()
+    expect(store.pathOf('../secret')).toBeUndefined()
+  })
+})
+
+describe('safeFileName', () => {
+  it('keeps the base name of a path written with slashes or backslashes', () => {
+    expect(safeFileName('../../etc/paper.pdf')).toBe('paper.pdf')
+    expect(safeFileName('C:\\Users\\me\\paper.pdf')).toBe('paper.pdf')
+  })
+
+  it('removes control characters and surrounding spaces', () => {
+    expect(safeFileName('  re\u0007po\nrt.pdf ')).toBe('report.pdf')
+  })
+
+  it('falls back to attachment when nothing is left of the name', () => {
+    expect(safeFileName('\u0007\u0000')).toBe('attachment')
+    expect(safeFileName('folder/')).toBe('attachment')
+    expect(safeFileName('   ')).toBe('attachment')
   })
 })
 
@@ -119,6 +169,14 @@ describe('AttachmentStore.sweepOlderThan', () => {
     age(orphan, 5, 'pdf')
     expect(store.sweepOlderThan(new Set([kept]), Date.now() - 3_600_000)).toBe(1)
     expect(files()).toEqual([`${kept}.pdf`])
+  })
+
+  it('counts putting the same bytes again as a new use, so a file just put again is not swept', () => {
+    const { id } = store.put(distinctPng(13), 'image/png')
+    age(id, 5)
+    store.put(distinctPng(13), 'image/png')
+    expect(store.sweepOlderThan(new Set(), Date.now() - 3_600_000)).toBe(0)
+    expect(files()).toEqual([`${id}.png`])
   })
 
   it('removes a leftover temporary file from an interrupted write once it is old', () => {
