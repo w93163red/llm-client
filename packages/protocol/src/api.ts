@@ -1,8 +1,8 @@
 import { z } from 'zod'
 import { AgentId, AgentRegistryEntry } from './agents.ts'
 import { ConfigChoice, ConfigOption } from './config.ts'
-import { AbsolutePath, IMAGE_LIMITS, ImageId, IsoTime, Session } from './session.ts'
-import { PermissionOptionKind } from './transcript.ts'
+import { AbsolutePath, FILE_LIMITS, IMAGE_LIMITS, ImageId, IsoTime, Session } from './session.ts'
+import { AgentCommand, PermissionOptionKind } from './transcript.ts'
 
 export const LiveStatus = z.enum(['idle', 'running', 'needs-permission', 'failed', 'closed'])
 export type LiveStatus = z.infer<typeof LiveStatus>
@@ -38,10 +38,29 @@ export const CreateSessionRequest = z.object({
 })
 export type CreateSessionRequest = z.infer<typeof CreateSessionRequest>
 
+export const PromptFile = z.object({ id: ImageId, name: z.string().trim().min(1).max(FILE_LIMITS.nameLength) })
+export type PromptFile = z.infer<typeof PromptFile>
+
+// `mentions` are paths relative to the session folder. The text keeps each as `@path`; the server turns each into a resource_link block.
 export const PromptRequest = z
-  .object({ text: z.string(), images: z.array(ImageId).max(IMAGE_LIMITS.perPrompt).default([]) })
-  .refine((prompt) => prompt.text.trim() !== '' || prompt.images.length > 0, 'a prompt needs text or an image')
+  .object({
+    text: z.string(),
+    images: z.array(ImageId).max(IMAGE_LIMITS.perPrompt).default([]),
+    files: z.array(PromptFile).max(FILE_LIMITS.perPrompt).default([]),
+    mentions: z.array(z.string().min(1).max(4096)).max(FILE_LIMITS.mentionsPerPrompt).default([]),
+  })
+  .refine((prompt) => prompt.text.trim() !== '' || prompt.images.length > 0 || prompt.files.length > 0, 'a prompt needs text, an image or a file')
 export type PromptRequest = z.infer<typeof PromptRequest>
+
+export const FILE_LIST_LIMIT = { default: 50, max: 200 } as const
+
+// GET /api/files?cwd=<absolute folder>&q=<fuzzy query>&limit=<n>: files under the folder that git does not ignore, best match first, as paths relative to the folder.
+export const FileListResponse = z.object({ files: z.array(z.string().min(1)), truncated: z.boolean() })
+export type FileListResponse = z.infer<typeof FileListResponse>
+
+// GET /api/agents/:id/commands: the commands the agent last announced in any session, for a composer with no session yet.
+export const AgentCommandsResponse = z.object({ commands: z.array(AgentCommand) })
+export type AgentCommandsResponse = z.infer<typeof AgentCommandsResponse>
 
 export const RenameSessionRequest = z.object({ title: z.string().trim().min(1).max(200) })
 export type RenameSessionRequest = z.infer<typeof RenameSessionRequest>

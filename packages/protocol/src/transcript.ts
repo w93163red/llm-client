@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ImageAttachment, IsoTime } from './session.ts'
+import { FileAttachment, ImageAttachment, IsoTime } from './session.ts'
 import { ToolTerminal } from './terminal.ts'
 
 const envelope = {
@@ -48,11 +48,16 @@ export type RetryHint = z.infer<typeof RetryHint>
 export const UserOrigin = z.enum(['skill-review'])
 export type UserOrigin = z.infer<typeof UserOrigin>
 
+export const AgentCommand = z.object({ name: z.string().min(1), description: z.string(), hint: z.string().min(1).optional() })
+export type AgentCommand = z.infer<typeof AgentCommand>
+
 export const TranscriptEvent = z.discriminatedUnion('kind', [
   event('user', {
     id: z.string().min(1),
     text: z.string(),
     images: z.array(ImageAttachment),
+    files: z.array(FileAttachment).optional(),
+    mentions: z.array(z.string().min(1)).optional(),
     origin: UserOrigin.optional(),
     commsId: z.string().min(1).optional(),
   }),
@@ -103,7 +108,7 @@ export const TranscriptEvent = z.discriminatedUnion('kind', [
     size: z.number().int().nonnegative(),
     cost: z.number().nonnegative().optional(),
   }),
-  event('commands', { commands: z.array(z.object({ name: z.string().min(1), description: z.string() })) }),
+  event('commands', { commands: z.array(AgentCommand) }),
   event('queued', { id: z.string().min(1), text: z.string(), steering: z.boolean() }),
   event('unsent', { id: z.string().min(1), text: z.string(), steering: z.boolean() }),
   event('error', {
