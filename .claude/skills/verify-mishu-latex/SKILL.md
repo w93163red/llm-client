@@ -56,6 +56,8 @@ The desktop app serves the page through the shell's proxy in a WKWebView. `scrip
 
 `node .claude/skills/verify-mishu-latex/scripts/breaks-math.ts [name-or-test]` does it for the math code (find.ts, render.ts, macros, copy, the blocks and the rows) with one break at a time. It needs the files it touches committed.
 
+`node .claude/skills/verify-mishu-latex/scripts/breaks-markdown.ts web|server [test-file-or-name]` does it for the Markdown preview: 28 breaks of the web code (paths, links, images, polling, scroll, chat paths) and 20 of the plugin and routes (the .gitignore matcher, the walk, the read gates, the image headers, the tab slot), each checked against the test that guards it. Like the math script it needs the files it touches committed.
+
 The unit tests under `plugins/writing/test`, `apps/server/test/writing.test.ts` and `apps/web/test` guard the parser, the path gate, the math rules and the panels. After changing them, break the guarded line by hand, confirm the test goes red, and restore it (skill `break-by-hand-check`).
 
 ## Cleanup
