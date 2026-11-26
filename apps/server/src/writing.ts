@@ -1,7 +1,7 @@
 import { createReadStream } from 'node:fs'
 import { basename } from 'node:path'
 import { LatexBuildRequest, SynctexQuery, WritingSettingsPatch } from '@mishu/protocol'
-import type { LatexState, OkResponse, PdfFile, PdfListResponse, SourcePeek, WritingSettingsResponse } from '@mishu/protocol'
+import type { LatexState, MarkdownDocument, MarkdownListResponse, OkResponse, PdfFile, PdfListResponse, SourcePeek, WritingSettingsResponse } from '@mishu/protocol'
 import { WritingError } from '@mishu/writing'
 import type { WritingService } from '@mishu/writing'
 import { z } from 'zod'
@@ -10,6 +10,7 @@ import type { Router } from './router.ts'
 
 const OK: OkResponse = { ok: true }
 const PathQuery = z.object({ path: z.string().min(1).max(4096) })
+const MarkdownQuery = PathQuery.extend({ known: z.string().max(64).optional() })
 const SourceQuery = PathQuery.extend({ line: z.coerce.number().int().positive().max(10_000_000) })
 
 function toHttpError(error: unknown): unknown {
@@ -54,6 +55,27 @@ export function registerWritingRoutes(router: Router, writing: () => WritingServ
       'content-length': file.size,
       'content-disposition': `inline; filename="${basename(file.real).replace(/[^\x20-\x7e]|["\\]/g, '_')}"`,
       'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+    })
+    createReadStream(file.real).on('error', () => { res.destroy() }).pipe(res)
+  })
+  router.add('GET', '/api/sessions/:id/markdowns', async ({ params }, res) => {
+    const body: MarkdownListResponse = await guarded(() => writing().markdowns(params['id'] ?? ''))
+    sendJson(res, 200, body)
+  })
+  router.add('GET', '/api/sessions/:id/markdown', async ({ url, params }, res) => {
+    const { path, known } = query(MarkdownQuery, url)
+    const body: MarkdownDocument = await guarded(() => writing().markdown(params['id'] ?? '', path, known))
+    sendJson(res, 200, body)
+  })
+  router.add('GET', '/api/sessions/:id/media', async ({ url, params }, res) => {
+    const { path } = query(PathQuery, url)
+    const file = await guarded(() => writing().media(params['id'] ?? '', path))
+    res.writeHead(200, {
+      'content-type': file.contentType,
+      'content-length': file.size,
+      'content-security-policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+      'cache-control': 'no-cache',
       'x-content-type-options': 'nosniff',
     })
     createReadStream(file.real).on('error', () => { res.destroy() }).pipe(res)

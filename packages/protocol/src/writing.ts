@@ -26,6 +26,15 @@ export type PdfFile = z.infer<typeof PdfFile>
 export const PdfListResponse = z.object({ files: z.array(PdfFile), truncated: z.boolean() })
 export type PdfListResponse = z.infer<typeof PdfListResponse>
 
+export const MarkdownFile = z.object({ path: z.string().min(1), size: z.number().int().nonnegative(), mtimeMs: z.number().nonnegative() })
+export type MarkdownFile = z.infer<typeof MarkdownFile>
+
+export const MarkdownListResponse = z.object({ files: z.array(MarkdownFile), truncated: z.boolean() })
+export type MarkdownListResponse = z.infer<typeof MarkdownListResponse>
+
+export const MarkdownDocument = MarkdownFile.extend({ text: z.string().nullable() })
+export type MarkdownDocument = z.infer<typeof MarkdownDocument>
+
 export const LatexIssueLevel = z.enum(['error', 'warning', 'box'])
 export type LatexIssueLevel = z.infer<typeof LatexIssueLevel>
 

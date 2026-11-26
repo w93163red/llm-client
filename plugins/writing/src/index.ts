@@ -8,6 +8,7 @@ export { ConfineError, confine } from './confine.ts'
 export { WritingError, WritingService } from './service.ts'
 export { parseLatexLog, parseLatexmkFailure, unwrap } from './log-parser.ts'
 export { hasDocumentClass, parseMagicComments } from './magic.ts'
+export { isIgnored, parseGitignore } from './gitignore.ts'
 export { detectProject, rcOutDir } from './project.ts'
 
 export const WritingKey = defineService('writing', (value): value is WritingService => value instanceof WritingService)
@@ -22,7 +23,7 @@ export const SETTINGS_ROUTE = '/api/writing/settings'
 
 export function writing({ dataDir, env = process.env, debounceMs }: WritingPluginOptions): BuiltinPlugin {
   return {
-    description: 'Previews PDFs and builds LaTeX papers next to the conversation, and renders math in messages.',
+    description: 'Previews PDFs and Markdown files and builds LaTeX papers next to the conversation, and renders math in messages.',
     provides: [WritingKey],
     inject: [SessionsService],
     async apply(ctx) {
@@ -36,6 +37,7 @@ export function writing({ dataDir, env = process.env, debounceMs }: WritingPlugi
       ctx.provide(WritingKey, service)
       ctx.contribute('panel.tab', { id: 'pdf', order: 4, payload: { label: 'PDF' } })
       ctx.contribute('panel.tab', { id: 'latex', order: 5, payload: { label: 'LaTeX' } })
+      ctx.contribute('panel.tab', { id: 'markdown', order: 6, payload: { label: 'Markdown' } })
       ctx.contribute('settings.section', {
         id: 'settings',
         order: 30,

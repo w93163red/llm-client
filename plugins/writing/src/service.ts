@@ -2,11 +2,13 @@ import { watch } from 'node:fs'
 import type { FSWatcher } from 'node:fs'
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
-import type { LatexBuild, LatexBuildRequest, LatexEngine, LatexIssue, LatexProject, LatexState, PdfFile, PdfListResponse, SourcePeek, SynctexHit, SynctexQuery, WritingSettings, WritingSettingsPatch } from '@mishu/protocol'
+import type { LatexBuild, LatexBuildRequest, LatexEngine, LatexIssue, LatexProject, LatexState, MarkdownDocument, MarkdownListResponse, PdfFile, PdfListResponse, SourcePeek, SynctexHit, SynctexQuery, WritingSettings, WritingSettingsPatch } from '@mishu/protocol'
 import { runLatexmk, locateOutputs } from './build.ts'
 import type { BuildSpec } from './build.ts'
 import { ConfineError, confine } from './confine.ts'
 import { listPdfs, openablePdf, peekSource } from './files.ts'
+import { listMarkdown, openableMedia, readMarkdown } from './markdown.ts'
+import type { OpenableMedia } from './markdown.ts'
 import { parseLatexLog, parseLatexmkFailure } from './log-parser.ts'
 import { parseMagicComments } from './magic.ts'
 import { detectProject, rcOutDir } from './project.ts'
@@ -101,6 +103,18 @@ export class WritingService {
   async pdfInfo(sessionId: string, path: string): Promise<PdfFile> {
     const file = await this.pdfFile(sessionId, path)
     return { path: file.relative, size: file.size, mtimeMs: file.mtimeMs }
+  }
+
+  async markdowns(sessionId: string): Promise<MarkdownListResponse> {
+    return listMarkdown(this.#cwd(sessionId))
+  }
+
+  async markdown(sessionId: string, path: string, known: string | undefined): Promise<MarkdownDocument> {
+    return readMarkdown(this.#cwd(sessionId), path, known).catch((error: unknown) => { throw toWritingError(error) })
+  }
+
+  async media(sessionId: string, path: string): Promise<OpenableMedia> {
+    return openableMedia(this.#cwd(sessionId), path).catch((error: unknown) => { throw toWritingError(error) })
   }
 
   async source(sessionId: string, path: string, line: number): Promise<SourcePeek> {

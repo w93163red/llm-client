@@ -1,12 +1,9 @@
-import { open, opendir, realpath, stat } from 'node:fs/promises'
-import { join, relative, sep } from 'node:path'
+import { open, realpath, stat } from 'node:fs/promises'
 import type { PdfFile, SourcePeek } from '@mishu/protocol'
 import { ConfineError, confine } from './confine.ts'
 import type { Confined } from './confine.ts'
+import { walkFiles } from './walk.ts'
 
-const SKIPPED_DIRS = new Set(['node_modules', '.git', '.hg', '.svn', '.venv', '__pycache__'])
-const MAX_DEPTH = 6
-const MAX_ENTRIES = 20_000
 const MAX_PDFS = 300
 const MAX_PDF_BYTES = 512 * 1024 * 1024
 const MAX_SOURCE_BYTES = 2 * 1024 * 1024
@@ -15,35 +12,7 @@ const PEEK_CONTEXT = 8
 export async function listPdfs(cwd: string): Promise<{ readonly files: PdfFile[]; readonly truncated: boolean }> {
   const root = await realpath(cwd).catch(() => null)
   if (root === null) return { files: [], truncated: false }
-  const files: PdfFile[] = []
-  let entries = 0
-  let truncated = false
-  const visit = async (dir: string, depth: number): Promise<void> => {
-    let handle
-    try {
-      handle = await opendir(dir)
-    } catch {
-      return
-    }
-    const subdirs: string[] = []
-    for await (const entry of handle) {
-      if (++entries > MAX_ENTRIES) {
-        truncated = true
-        break
-      }
-      if (entry.isDirectory()) {
-        if (!SKIPPED_DIRS.has(entry.name) && depth < MAX_DEPTH) subdirs.push(join(dir, entry.name))
-      } else if (entry.isFile() && /\.pdf$/i.test(entry.name)) {
-        const info = await stat(join(dir, entry.name)).catch(() => null)
-        if (info !== null) files.push({ path: relative(root, join(dir, entry.name)).split(sep).join('/'), size: info.size, mtimeMs: info.mtimeMs })
-      }
-    }
-    for (const sub of subdirs) await visit(sub, depth + 1)
-  }
-  await visit(root, 0)
-  files.sort((a, b) => b.mtimeMs - a.mtimeMs || a.path.localeCompare(b.path))
-  if (files.length > MAX_PDFS) truncated = true
-  return { files: files.slice(0, MAX_PDFS), truncated }
+  return walkFiles(root, { test: /\.pdf$/i, limit: MAX_PDFS, honorGitignore: false })
 }
 
 export async function openablePdf(cwd: string, requested: string): Promise<Confined & { readonly size: number; readonly mtimeMs: number }> {
