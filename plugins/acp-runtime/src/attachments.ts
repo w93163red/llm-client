@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { IMAGE_LIMITS, ImageId, ImageMime } from '@mishu/protocol'
-import type { ImageAttachment } from '@mishu/protocol'
+import { join, resolve } from 'node:path'
+import { ATTACHMENT_TYPES, AttachmentMime, ImageId } from '@mishu/protocol'
+import type { StoredAttachment } from '@mishu/protocol'
 
-const EXTENSION: Record<ImageMime, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' }
-const MIMES = ImageMime.options
-const FILE_NAME = /^([0-9a-f]{64})\.(png|jpg|gif|webp)$/
+const MIMES = AttachmentMime.options
+const LABELS = MIMES.map((mime) => ATTACHMENT_TYPES[mime].label).join(', ')
+const FILE_NAME = new RegExp(`^([0-9a-f]{64})\\.(${MIMES.map((mime) => ATTACHMENT_TYPES[mime].extension).join('|')})$`)
 
 export class AttachmentError extends Error {
   readonly code: 'bad-request' | 'not-found'
@@ -18,30 +18,37 @@ export class AttachmentError extends Error {
   }
 }
 
-function sniff(bytes: Buffer): ImageMime | undefined {
-  if (bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png'
-  if (bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) return 'image/jpeg'
-  if (['GIF87a', 'GIF89a'].includes(bytes.toString('latin1', 0, 6))) return 'image/gif'
-  if (bytes.toString('latin1', 0, 4) === 'RIFF' && bytes.toString('latin1', 8, 12) === 'WEBP') return 'image/webp'
-  return undefined
+const startsWith = (bytes: Buffer, prefix: readonly number[]): boolean => bytes.subarray(0, prefix.length).equals(Buffer.from(prefix))
+
+const SNIFFERS: Record<AttachmentMime, (bytes: Buffer) => boolean> = {
+  'image/png': (bytes) => startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  'image/jpeg': (bytes) => startsWith(bytes, [0xff, 0xd8, 0xff]),
+  'image/gif': (bytes) => ['GIF87a', 'GIF89a'].includes(bytes.toString('latin1', 0, 6)),
+  'image/webp': (bytes) => bytes.toString('latin1', 0, 4) === 'RIFF' && bytes.toString('latin1', 8, 12) === 'WEBP',
+  'application/pdf': (bytes) => bytes.toString('latin1', 0, 5) === '%PDF-',
+}
+
+function sniff(bytes: Buffer): AttachmentMime | undefined {
+  return MIMES.find((mime) => SNIFFERS[mime](bytes))
 }
 
 export class AttachmentStore {
   readonly #dir: string
 
   constructor(dataDir: string) {
-    this.#dir = join(dataDir, 'attachments')
+    this.#dir = resolve(dataDir, 'attachments')
     mkdirSync(this.#dir, { recursive: true })
   }
 
-  put(bytes: Buffer, declared: string): ImageAttachment {
-    const parsed = ImageMime.safeParse(declared)
-    if (!parsed.success) throw new AttachmentError('bad-request', `${declared} is not an image type Mishu accepts (png, jpeg, gif, webp)`)
+  put(bytes: Buffer, declared: string): StoredAttachment {
+    const parsed = AttachmentMime.safeParse(declared)
+    if (!parsed.success) throw new AttachmentError('bad-request', `${declared} is not a type Mishu accepts (${LABELS})`)
     const mime = parsed.data
-    if (bytes.length === 0) throw new AttachmentError('bad-request', 'the image is empty')
-    if (bytes.length > IMAGE_LIMITS.uploadCap) throw new AttachmentError('bad-request', `the image is larger than ${String(IMAGE_LIMITS.uploadCap)} bytes`)
+    const { uploadCap } = ATTACHMENT_TYPES[mime]
+    if (bytes.length === 0) throw new AttachmentError('bad-request', 'the file is empty')
+    if (bytes.length > uploadCap) throw new AttachmentError('bad-request', `a ${ATTACHMENT_TYPES[mime].label} is larger than ${String(uploadCap)} bytes`)
     const actual = sniff(bytes)
-    if (actual !== mime) throw new AttachmentError('bad-request', `the bytes are ${actual ?? 'not an image'}, not ${mime}`)
+    if (actual !== mime) throw new AttachmentError('bad-request', `the bytes are ${actual ?? 'not a type Mishu accepts'}, not ${mime}`)
     const id = ImageId.parse(createHash('sha256').update(bytes).digest('hex'))
     const path = this.#path(id, mime)
     if (existsSync(path)) {
@@ -54,16 +61,15 @@ export class AttachmentStore {
     return { id, mimeType: mime, bytes: bytes.length }
   }
 
-  get(id: string): { readonly attachment: ImageAttachment; readonly data: Buffer } | undefined {
-    if (!ImageId.safeParse(id).success) return undefined
-    for (const mimeType of MIMES) {
-      const path = this.#path(id, mimeType)
-      if (existsSync(path)) {
-        const data = readFileSync(path)
-        return { attachment: { id: ImageId.parse(id), mimeType, bytes: data.length }, data }
-      }
-    }
-    return undefined
+  get(id: string): { readonly attachment: StoredAttachment; readonly data: Buffer } | undefined {
+    const found = this.#find(id)
+    if (found === undefined) return undefined
+    const data = readFileSync(found.path)
+    return { attachment: { id: ImageId.parse(id), mimeType: found.mimeType, bytes: data.length }, data }
+  }
+
+  pathOf(id: string): string | undefined {
+    return this.#find(id)?.path
   }
 
   remove(ids: Iterable<string>): number {
@@ -95,7 +101,16 @@ export class AttachmentStore {
     return this.remove(stale)
   }
 
-  #path(id: string, mime: ImageMime): string {
-    return join(this.#dir, `${id}.${EXTENSION[mime]}`)
+  #find(id: string): { readonly mimeType: AttachmentMime; readonly path: string } | undefined {
+    if (!ImageId.safeParse(id).success) return undefined
+    for (const mimeType of MIMES) {
+      const path = this.#path(id, mimeType)
+      if (existsSync(path)) return { mimeType, path }
+    }
+    return undefined
+  }
+
+  #path(id: string, mime: AttachmentMime): string {
+    return join(this.#dir, `${id}.${ATTACHMENT_TYPES[mime].extension}`)
   }
 }

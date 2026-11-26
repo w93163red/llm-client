@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { userInfo } from 'node:os'
 import { methods, RequestError } from '@agentclientprotocol/sdk'
 import type { ContentBlock, McpServer, PermissionOption, RequestPermissionRequest, RequestPermissionResponse, SessionUpdate } from '@agentclientprotocol/sdk'
-import { defaultKey, messageOf, offers, optionOfCategory, PluginPageHash, SessionId } from '@mishu/protocol'
+import { defaultKey, ImageAttachment, ImageMime, messageOf, offers, optionOfCategory, PluginPageHash, SessionId } from '@mishu/protocol'
 import type {
   AgentId,
   ApiErrorCode,
@@ -11,7 +11,6 @@ import type {
   CreateSessionRequest,
   Delegation,
   EventDraft,
-  ImageAttachment,
   LiveStatus,
   PermissionOptionKind,
   Session,
@@ -254,9 +253,10 @@ export class SessionService {
     const images: ImageAttachment[] = []
     for (const imageId of imageIds) {
       const stored = this.#attachments?.get(imageId)
-      if (!stored) throw new SessionError('bad-request', `no stored image ${imageId}`)
-      images.push(stored.attachment)
-      blocks.push({ type: 'image', mimeType: stored.attachment.mimeType, data: stored.data.toString('base64') })
+      const image = ImageAttachment.safeParse(stored?.attachment)
+      if (!stored || !image.success) throw new SessionError('bad-request', `no stored image ${imageId}`)
+      images.push(image.data)
+      blocks.push({ type: 'image', mimeType: image.data.mimeType, data: stored.data.toString('base64') })
     }
     return { blocks, images }
   }
@@ -456,8 +456,10 @@ export class SessionService {
     if (store === undefined) return undefined
     return {
       store(mimeType, base64) {
+        if (!ImageMime.safeParse(mimeType).success) return undefined
         try {
-          return store.put(Buffer.from(base64, 'base64'), mimeType)
+          const stored = ImageAttachment.safeParse(store.put(Buffer.from(base64, 'base64'), mimeType))
+          return stored.success ? stored.data : undefined
         } catch (error) {
           if (error instanceof AttachmentError) return undefined
           throw error

@@ -66,3 +66,7 @@ export function distinctPng(seed = 0): Buffer {
     chunk('IEND', Buffer.alloc(0)),
   ])
 }
+
+export function distinctPdf(seed = 0): Buffer {
+  return Buffer.from(`%PDF-1.4\n% mishu test document ${String(seed)}\n%%EOF\n`, 'latin1')
+}

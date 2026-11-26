@@ -13,7 +13,7 @@ import {
   AgentId,
   AskAgentRequest,
   CreateSessionRequest,
-  IMAGE_LIMITS,
+  FILE_LIMITS,
   isSlotName,
   messageOf,
   newEpoch,
@@ -297,13 +297,14 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   })
   if (attachments) {
     router.add('POST', '/api/attachments', async ({ req }, res) => {
-      sendJson(res, 201, attachments.put(await readBytes(req, IMAGE_LIMITS.uploadCap), req.headers['content-type'] ?? ''))
+      sendJson(res, 201, attachments.put(await readBytes(req, FILE_LIMITS.uploadCap), req.headers['content-type'] ?? ''))
     })
     router.add('GET', '/api/attachments/:id', ({ params }, res) => {
       const found = attachments.get(params['id'] ?? '')
-      if (!found) throw new HttpError('not-found', `no image ${params['id'] ?? ''}`)
+      if (!found) throw new HttpError('not-found', `no attachment ${params['id'] ?? ''}`)
       res.writeHead(200, {
         'content-type': found.attachment.mimeType,
+        'content-disposition': 'inline',
         'content-length': found.data.length,
         'cache-control': 'private, max-age=31536000, immutable',
         'x-content-type-options': 'nosniff',

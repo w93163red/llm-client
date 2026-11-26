@@ -7,7 +7,7 @@ import type { PermissionOptionKind } from '@mishu/protocol'
 import { builtins } from '../src/builtins.ts'
 import { resolveConfig } from '../src/index.ts'
 import type { MishuServer } from '../src/index.ts'
-import { distinctPng } from '../../../plugins/acp-runtime/test/helpers.ts'
+import { distinctPdf, distinctPng } from '../../../plugins/acp-runtime/test/helpers.ts'
 import { api, readFrames, removeDir, startServer, tempDir, waitFor } from './helpers.ts'
 
 let dir = ''
@@ -291,11 +291,14 @@ describe('image attachments', () => {
     expect(Buffer.from(await back.arrayBuffer())).toEqual(png)
   })
 
-  it('refuses an upload that is over its own 4 MiB cap, though a JSON body may not pass 1 MiB', async () => {
+  it('refuses an image over its own 4 MiB cap and a body over the 25 MiB upload cap, though a JSON body may not pass 1 MiB', async () => {
     const big = Buffer.concat([distinctPng(), Buffer.alloc(4 * 1024 * 1024)])
     const over = await upload(big)
     expect(over.status).toBe(400)
-    expect(await over.json()).toEqual({ error: { code: 'bad-request', message: 'request body is larger than 4194304 bytes' } })
+    expect(await over.json()).toEqual({ error: { code: 'bad-request', message: 'a png is larger than 4194304 bytes' } })
+    const hugePdf = await upload(Buffer.concat([distinctPdf(), Buffer.alloc(25 * 1024 * 1024)]), 'application/pdf')
+    expect(hugePdf.status).toBe(400)
+    expect(await hugePdf.json()).toEqual({ error: { code: 'bad-request', message: 'request body is larger than 26214400 bytes' } })
     const justUnder = Buffer.concat([distinctPng(2), Buffer.alloc(3_900_000)])
     expect((await upload(justUnder)).status).toBe(201)
     expect(await api(server, 'POST', '/api/sessions/nope/prompt', { text: 'x'.repeat(1024 * 1024 + 1) })).toEqual({
@@ -306,13 +309,36 @@ describe('image attachments', () => {
 
   it('refuses a type it does not accept and bytes that are not that type', async () => {
     expect(await (await upload(distinctPng(), 'image/svg+xml')).json()).toEqual({
-      error: { code: 'bad-request', message: 'image/svg+xml is not an image type Mishu accepts (png, jpeg, gif, webp)' },
+      error: { code: 'bad-request', message: 'image/svg+xml is not a type Mishu accepts (png, jpeg, gif, webp, pdf)' },
     })
-    expect(await (await upload(Buffer.from('not an image'))).json()).toEqual({ error: { code: 'bad-request', message: 'the bytes are not an image, not image/png' } })
+    expect(await (await upload(Buffer.from('not an image'))).json()).toEqual({ error: { code: 'bad-request', message: 'the bytes are not a type Mishu accepts, not image/png' } })
     expect(stored()).toEqual([])
   })
 
-  it('answers 404 for an image that is not stored', async () => {
+  it('stores a PDF once and serves it inline as application/pdf, again on a second GET', async () => {
+    const pdf = distinctPdf(1)
+    const first = (await (await upload(pdf, 'application/pdf')).json()) as { id: string; mimeType: string; bytes: number }
+    expect(first).toEqual({ id: createHash('sha256').update(pdf).digest('hex'), mimeType: 'application/pdf', bytes: pdf.length })
+    const again = await upload(pdf, 'application/pdf')
+    expect(again.status).toBe(201)
+    expect(stored()).toEqual([`${first.id}.pdf`])
+    for (let replay = 0; replay < 2; replay += 1) {
+      const back = await fetch(`${server.url}/api/attachments/${first.id}`)
+      expect(back.status).toBe(200)
+      expect(back.headers.get('content-type')).toBe('application/pdf')
+      expect(back.headers.get('content-disposition')).toBe('inline')
+      expect(Buffer.from(await back.arrayBuffer())).toEqual(pdf)
+    }
+  })
+
+  it('refuses a png declared as a PDF, text declared as a PDF and an empty PDF', async () => {
+    expect(await (await upload(distinctPng(), 'application/pdf')).json()).toEqual({ error: { code: 'bad-request', message: 'the bytes are image/png, not application/pdf' } })
+    expect((await upload(Buffer.from('plain text'), 'application/pdf')).status).toBe(400)
+    expect(await (await upload(Buffer.alloc(0), 'application/pdf')).json()).toEqual({ error: { code: 'bad-request', message: 'the file is empty' } })
+    expect(stored()).toEqual([])
+  })
+
+  it('answers 404 for an attachment that is not stored', async () => {
     expect((await fetch(`${server.url}/api/attachments/${'0'.repeat(64)}`)).status).toBe(404)
   })
 
@@ -334,7 +360,7 @@ describe('image attachments', () => {
     const id = await createSession()
     expect(await api(server, 'POST', `/api/sessions/${id}/prompt`, { text: ' ', images: [] })).toEqual({
       status: 400,
-      json: { error: { code: 'bad-request', message: 'a prompt needs text or an image' } },
+      json: { error: { code: 'bad-request', message: 'a prompt needs text, an image or a file' } },
     })
     expect(await api(server, 'POST', `/api/sessions/${id}/prompt`, { text: 'x', images: ['0'.repeat(64)] })).toEqual({
       status: 400,
