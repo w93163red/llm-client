@@ -124,6 +124,17 @@ describe('the slash menu', () => {
     expect(screen.queryByTestId('completion-menu')).toBeNull()
   })
 
+  it('starts on the first row each time a menu opens again, not on the row the last one ended on', () => {
+    const { box } = mount()
+    type(box, '/')
+    key(box, 'ArrowDown')
+    expect(activeIndex()).toBe(1)
+    key(box, 'Escape')
+    type(box, '')
+    type(box, '/')
+    expect(activeIndex()).toBe(0)
+  })
+
   it('picks on Tab', () => {
     const { box, onSend } = mount()
     type(box, '/co')

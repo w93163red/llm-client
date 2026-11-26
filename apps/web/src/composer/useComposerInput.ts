@@ -73,6 +73,7 @@ export function useComposerInput({ text, setText, commands, cwd, onMention, onSe
   const trigger: CompletionTrigger | null = caret.at === null || caret.inText !== text || blurred ? null : completionAt(text, caret.at)
   const triggerKey = trigger === null ? null : `${trigger.kind}:${String(trigger.start)}`
   if (triggerKey === null && dismissed !== null) setDismissed(null)
+  if (triggerKey === null && cursor.key !== '') setCursor({ key: '', index: 0 })
   const closed = triggerKey !== null && triggerKey === dismissed
 
   const matchingCommands = trigger?.kind === 'command' && !closed ? filterCommands(commands, trigger.query) : []
