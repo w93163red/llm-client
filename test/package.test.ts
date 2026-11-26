@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { chmod, mkdir, mkdtemp, rm, stat, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -352,3 +352,35 @@ describe('the systemd unit in the deb', () => {
   })
 })
 
+
+describe('the Pi agent in the bundle', () => {
+  const REPO = join(import.meta.dirname, '..')
+
+  it('is found next to the bundled server, where the registry looks for it', async () => {
+    await mkdir(join(dir, 'server'))
+    await writeFile(join(dir, 'server', 'pi-agent.mjs'), '')
+    await bundleEntry(join(REPO, 'packages', 'pi-agent', 'src', 'index.ts'), join(dir, 'server', 'main.mjs'))
+
+    const { PI_AGENT_ENTRY } = (await import(join(dir, 'server', 'main.mjs'))) as { PI_AGENT_ENTRY: string }
+
+    expect(PI_AGENT_ENTRY).toBe(join(await realpath(dir), 'server', 'pi-agent.mjs'))
+  })
+
+  it('is one file that starts and answers initialize, with the Pi SDK left to an installed package', async () => {
+    const { externals } = await nativeReport(productionClosure(REPO, join(REPO, 'apps', 'server')))
+    expect(externals).toContain('@earendil-works/pi-coding-agent')
+    await mkdir(join(dir, 'server'))
+    await bundleEntry(join(REPO, 'packages', 'pi-agent', 'src', 'main.ts'), join(dir, 'server', 'pi-agent.mjs'), externals)
+    await symlink(join(REPO, 'node_modules'), join(dir, 'server', 'node_modules'))
+
+    const run = spawnSync(process.execPath, [join(dir, 'server', 'pi-agent.mjs')], {
+      input: `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: 1 } })}\n`,
+      env: { ...process.env, PI_CODING_AGENT_DIR: join(dir, 'agent'), PI_OFFLINE: '1' },
+      encoding: 'utf8',
+      timeout: 30_000,
+    })
+
+    const answer = JSON.parse(run.stdout.split('\n')[0] ?? '{}') as { result?: { agentCapabilities?: unknown } }
+    expect(answer.result?.agentCapabilities).toMatchObject({ loadSession: true, mcpCapabilities: { http: true } })
+  })
+})

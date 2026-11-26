@@ -71,12 +71,14 @@ exec "$here/runtime/node/bin/node" "$here/server/main.mjs" "$@"
 `
 }
 
-async function buildServer(stageResources: string, os: NodeOs, arch: Arch, cacheDir: string): Promise<void> {
+export async function buildServer(stageResources: string, os: NodeOs, arch: Arch, cacheDir: string): Promise<void> {
   const closure = productionClosure(REPO, join(REPO, 'apps', 'server'))
   const { externals, installRoots } = await nativeReport(closure)
   const out = join(stageResources, 'server')
   await mkdir(out, { recursive: true })
   await bundleEntry(join(REPO, 'apps', 'server', 'src', 'main.ts'), join(out, 'main.mjs'), externals)
+  // The ACP agent for Pi runs as its own process, so it is its own file next to the server. The Pi SDK stays an installed package, like the other native-bearing ones below.
+  await bundleEntry(join(REPO, 'packages', 'pi-agent', 'src', 'main.ts'), join(out, 'pi-agent.mjs'), externals)
   if (installRoots.length === 0) return
   const stage = join(cacheDir, `native-${os}-${arch}`)
   await rm(stage, { recursive: true, force: true })
