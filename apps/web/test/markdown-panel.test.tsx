@@ -4,6 +4,8 @@ import type { MarkdownFile } from '@mishu/protocol'
 import { createMockApi } from '../src/api/mock.ts'
 import type { Api } from '../src/api/client.ts'
 import { MarkdownPanel } from '../src/components/MarkdownPanel.tsx'
+import { SidePanel } from '../src/components/SidePanel.tsx'
+import { initialConversation } from '../src/conversation/reducer.ts'
 import { ApiProvider } from '../src/state/api-context.tsx'
 import { WritingSettingsProvider, WritingUiProvider } from '../src/state/writing.tsx'
 import type { WritingUi } from '../src/state/writing.tsx'
@@ -262,6 +264,46 @@ describe('the Markdown panel', () => {
     expect(doc.querySelector('script')).toBeNull()
     expect(doc.querySelector('img')).toBeNull()
     expect(doc.textContent).toContain('<script>')
+  })
+
+  it('keeps the file it first showed when another file becomes newer', async () => {
+    const state = disk({ 'a.md': '# A', 'b.md': '# B' })
+    edit(state, 'b.md', '# B')
+    panel(apiOver(state))
+    await tick(10)
+
+    edit(state, 'a.md', '# A newer')
+    edit(state, 'a.md', '# A newer')
+    edit(state, 'a.md', '# A newer')
+    await tick(4500)
+
+    expect(screen.getByTestId<HTMLSelectElement>('markdown-file').value).toBe('b.md')
+    expect(screen.getByTestId('markdown-doc').querySelector('h1')?.textContent).toBe('B')
+  })
+
+  it('is the view of the Markdown tab of the side panel', async () => {
+    const api = apiOver(disk({ 'a.md': '# From the tab' }))
+    render(
+      <ApiProvider api={api}>
+        <WritingSettingsProvider>
+          <SidePanel
+            sessionId="s1"
+            tabs={[{ plugin: 'writing', id: 'markdown', order: 6, payload: { label: 'Markdown' } }]}
+            activeTab="writing/markdown"
+            conversation={initialConversation}
+            agent="claude"
+            comms={{ sessionId: 's1', sessions: [], teams: [], messages: [] }}
+            now={0}
+            onSelectTab={() => undefined}
+            onClose={() => undefined}
+          />
+        </WritingSettingsProvider>
+      </ApiProvider>,
+    )
+    await tick(10)
+
+    expect(screen.getByTestId('panel-tab-markdown').textContent).toBe('Markdown')
+    expect(screen.getByTestId('markdown-doc').querySelector('h1')?.textContent).toBe('From the tab')
   })
 
   it('says the file is not shown, with the reason, when it cannot be read from the start', async () => {
