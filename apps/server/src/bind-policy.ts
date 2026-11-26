@@ -17,10 +17,15 @@ export function bindProblem(facts: BindFacts): string | null {
     : null
 }
 
-export type TerminalAccess = 'switched-off' | 'signed-in-only' | 'closed-network' | 'loopback-only'
+export function isOpenNetwork(facts: Pick<BindFacts, 'hasPassword' | 'openNetwork' | 'publicUrls'>): boolean {
+  return !facts.hasPassword && facts.openNetwork && facts.publicUrls > 0
+}
 
-export function terminalAccess(facts: { readonly host: string; readonly hasPassword: boolean; readonly enabled: boolean }): TerminalAccess {
+export type TerminalAccess = 'switched-off' | 'signed-in-only' | 'open-network' | 'closed-network' | 'loopback-only'
+
+export function terminalAccess(facts: { readonly host: string; readonly hasPassword: boolean; readonly enabled: boolean; readonly openNetwork: boolean }): TerminalAccess {
   if (!facts.enabled) return 'switched-off'
   if (facts.hasPassword) return 'signed-in-only'
+  if (facts.openNetwork) return 'open-network'
   return isLoopbackBind(facts.host) ? 'loopback-only' : 'closed-network'
 }

@@ -34,7 +34,7 @@ import { AuthGate, publicOriginsOf } from './auth/index.ts'
 import type { AuthOptions } from './auth/index.ts'
 import { hostAndOriginProblem } from './auth/gate.ts'
 import { BootLog } from './boot-log.ts'
-import { bindProblem, terminalAccess } from './bind-policy.ts'
+import { bindProblem, isOpenNetwork, terminalAccess } from './bind-policy.ts'
 import { builtins } from './builtins.ts'
 import { acquireDataDirLock } from './data-dir-lock.ts'
 import { registerFolderRoutes } from './folders.ts'
@@ -181,15 +181,17 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   const gate = options.auth === undefined ? undefined : new AuthGate(options.auth)
   const hostRules = { publicOrigins: publicOriginsOf(options.hostGuard?.publicUrls ?? []), anyHost: options.hostGuard?.anyHost === true }
   const unguardedRefusal = (req: IncomingMessage): string | null => (gate ? null : hostAndOriginProblem(req.headers.host, req.headers.origin, hostRules))
-  const mayOperate = (req: IncomingMessage): boolean => (gate ? gate.isAuthenticated(req) : loopbackRejection(req) === null)
+  const openNetwork = isOpenNetwork({ hasPassword: gate !== undefined, openNetwork: options.openNetwork === true, publicUrls: options.hostGuard?.publicUrls?.length ?? 0 })
+  const mayOperate = (req: IncomingMessage): boolean => (gate ? gate.isAuthenticated(req) : openNetwork || loopbackRejection(req) === null)
   const requireOperator = (req: IncomingMessage): void => {
     if (!mayOperate(req)) throw new HttpError('forbidden', 'the plugin manager only answers requests that come from this machine or sign in first')
   }
   const terminalRejection = (req: IncomingMessage): string | null => {
-    switch (terminalAccess({ host: options.host, hasPassword: gate !== undefined, enabled: options.terminals !== false })) {
+    switch (terminalAccess({ host: options.host, hasPassword: gate !== undefined, enabled: options.terminals !== false, openNetwork })) {
       case 'switched-off':
         return 'terminals are switched off (MISHU_TERMINALS=0)'
       case 'signed-in-only':
+      case 'open-network':
         return null
       case 'closed-network':
         return 'terminals are off because this server listens beyond loopback without a password'
