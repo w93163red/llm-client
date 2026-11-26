@@ -129,6 +129,7 @@ for (const dpr of [1, 2]) {
       continue
     }
     const rest = geometry(first, 'rest')
+    check(at(`the snapshot of the 1440 px window is ${String(1440 * dpr)} px wide`), first.out.get('shot') === `${String(1440 * dpr)}x${String(900 * dpr)}`, first.out.get('shot'))
     check(at(`the engine is WebKit and the page runs at a device scale factor of ${String(dpr)}`), rest.dpr === dpr, rest.dpr)
     const sidebarDragged = geometry(first, 'sidebar_dragged')
     check(at(`a real mouse drag of the sidebar handle moved the boundary 60 px (${String(rest.sidebar)} to ${String(sidebarDragged.sidebar)})`), near(sidebarDragged.sidebar, rest.sidebar + 60) && near(sidebarDragged.now.sidebar, sidebarDragged.sidebar), [rest, sidebarDragged])

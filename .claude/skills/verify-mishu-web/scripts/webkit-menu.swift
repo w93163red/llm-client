@@ -234,7 +234,7 @@ func run(_ index: Int) {
     }
   case "shot":
     let config = WKSnapshotConfiguration()
-    config.snapshotWidth = NSNumber(value: Double(width * scale))
+    config.snapshotWidth = NSNumber(value: Double(width))
     web.takeSnapshot(with: config) { image, error in
       guard let image, let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) else {
         fail("snapshot failed: \(String(describing: error))")
