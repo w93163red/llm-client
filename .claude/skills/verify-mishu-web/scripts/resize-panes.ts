@@ -12,7 +12,6 @@ const NUDGE = 40
 const KEY_STEP = 8
 const KEY_STEP_SHIFT = 32
 const COMMIT_WAIT_MS = 400
-const OFF = 'rgba(0, 0, 0, 0)'
 
 export interface Rig {
   readonly ctx: ScenarioContext

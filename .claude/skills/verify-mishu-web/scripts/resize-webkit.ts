@@ -208,7 +208,7 @@ for (const theme of ['light', 'dark']) {
   const top = (selector: string) => `(() => { const r = document.querySelector('${selector}').getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, 6); return { id: e?.closest('[data-resize-id]')?.getAttribute('data-resize-id') ?? null, drag: e === null ? '' : getComputedStyle(e).getPropertyValue('--wails-draggable').trim() } })()`
   const run = webkit(sessionUrl(theme), SIDEBAR, [
     'wait:600',
-    `eval:shell=${'document.documentElement.dataset.shell'}`,
+    'eval:shell=document.documentElement.dataset.shell',
     'posts:ready',
     `eval:sidebar_top=${top(SIDEBAR)}`,
     `eval:panel_top=${top(PANEL)}`,
