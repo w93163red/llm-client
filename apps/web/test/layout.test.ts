@@ -1,0 +1,197 @@
+import fc from 'fast-check'
+import { describe, expect, it } from 'vitest'
+import { LAYOUT_IDS } from '@mishu/protocol'
+import {
+  clampSize,
+  COLLAPSE_SLACK,
+  dragSize,
+  fitWidths,
+  keySize,
+  LAYOUT_SPECS,
+  MAIN_MIN,
+  outerMax,
+  resolveSize,
+} from '../src/lib/layout.ts'
+
+const px = fc.integer({ min: -2000, max: 4000 })
+const bounds = fc.tuple(fc.integer({ min: 1, max: 600 }), fc.integer({ min: 0, max: 1200 })).map(([min, extra]) => ({ min, max: min + extra }))
+
+describe('the spec table', () => {
+  it('has a sane spec for every pane id', () => {
+    for (const id of LAYOUT_IDS) {
+      const spec = LAYOUT_SPECS[id]
+      expect(spec.min).toBeGreaterThan(0)
+      expect(spec.max).toBeGreaterThan(spec.min)
+      if (spec.default !== 'auto') expect(spec.default).toBeGreaterThanOrEqual(spec.min)
+      if (spec.default !== 'auto') expect(spec.default).toBeLessThanOrEqual(spec.max)
+    }
+  })
+
+  it('lets only the outer panes and the terminal collapse', () => {
+    expect(LAYOUT_IDS.filter((id) => LAYOUT_SPECS[id].collapse)).toEqual(['sidebar', 'panel', 'terminal'])
+  })
+})
+
+describe('clampSize and resolveSize', () => {
+  it('keeps every size inside the bounds and on whole pixels', () => {
+    fc.assert(fc.property(fc.double({ min: -5000, max: 5000, noNaN: true }), bounds, (size, { min, max }) => {
+      const out = clampSize(size, min, max)
+      expect(out).toBeGreaterThanOrEqual(min)
+      expect(out).toBeLessThanOrEqual(max)
+      expect(Number.isInteger(out)).toBe(true)
+    }))
+  })
+
+  it('returns the default for a pane with nothing saved', () => {
+    for (const id of LAYOUT_IDS) expect(resolveSize(undefined, LAYOUT_SPECS[id])).toBe(LAYOUT_SPECS[id].default)
+  })
+
+  it('clamps a saved size from an older build into the spec', () => {
+    expect(resolveSize(5000, LAYOUT_SPECS.sidebar)).toBe(480)
+    expect(resolveSize(10, LAYOUT_SPECS.sidebar)).toBe(200)
+    expect(resolveSize(300, LAYOUT_SPECS.sidebar)).toBe(300)
+  })
+
+  it('always resolves a saved size into the spec range', () => {
+    fc.assert(fc.property(fc.constantFrom(...LAYOUT_IDS), fc.integer({ min: 1, max: 10_000 }), (id, saved) => {
+      const spec = LAYOUT_SPECS[id]
+      const size = resolveSize(saved, spec)
+      expect(size).toBeGreaterThanOrEqual(spec.min)
+      expect(size).toBeLessThanOrEqual(spec.max)
+    }))
+  })
+})
+
+describe('dragSize', () => {
+  it('always yields a size inside the bounds when it does not collapse', () => {
+    fc.assert(fc.property(px, px, fc.constantFrom<1 | -1>(1, -1), bounds, fc.boolean(), (start, delta, sign, { min, max }, collapse) => {
+      const result = dragSize({ start, delta, sign, min, max, collapse })
+      if (result.kind === 'size') {
+        expect(result.size).toBeGreaterThanOrEqual(min)
+        expect(result.size).toBeLessThanOrEqual(max)
+      }
+    }))
+  })
+
+  it('collapses exactly when the raw size is below the minimum by more than the slack', () => {
+    fc.assert(fc.property(px, px, fc.constantFrom<1 | -1>(1, -1), bounds, (start, delta, sign, { min, max }) => {
+      const raw = start + sign * delta
+      const result = dragSize({ start, delta, sign, min, max, collapse: true })
+      expect(result.kind === 'collapse').toBe(raw < min - COLLAPSE_SLACK)
+    }))
+  })
+
+  it('never collapses a pane that cannot collapse', () => {
+    fc.assert(fc.property(px, px, bounds, (start, delta, { min, max }) => {
+      expect(dragSize({ start, delta, sign: 1, min, max, collapse: false }).kind).toBe('size')
+    }))
+  })
+
+  it('stops at the minimum at the slack edge and collapses one pixel past it', () => {
+    const base = { start: 300, sign: 1 as const, min: 200, max: 480, collapse: true }
+    expect(dragSize({ ...base, delta: -100 - COLLAPSE_SLACK })).toEqual({ kind: 'size', size: 200 })
+    expect(dragSize({ ...base, delta: -101 - COLLAPSE_SLACK })).toEqual({ kind: 'collapse' })
+  })
+
+  it('grows a pane on the right edge when the pointer moves left', () => {
+    expect(dragSize({ start: 380, delta: -40, sign: -1, min: 280, max: 800, collapse: true })).toEqual({ kind: 'size', size: 420 })
+  })
+})
+
+describe('keySize', () => {
+  const base = { shift: false, axis: 'width' as const, sign: 1 as const, value: 300, min: 200, max: 480 }
+
+  it('moves 8 pixels, or 32 with Shift', () => {
+    expect(keySize({ ...base, key: 'ArrowRight' })).toBe(308)
+    expect(keySize({ ...base, key: 'ArrowLeft' })).toBe(292)
+    expect(keySize({ ...base, key: 'ArrowRight', shift: true })).toBe(332)
+  })
+
+  it('moves the boundary, so a pane on the far edge shrinks on ArrowRight', () => {
+    expect(keySize({ ...base, sign: -1, key: 'ArrowRight' })).toBe(292)
+  })
+
+  it('answers ArrowUp and ArrowDown only for a height pane', () => {
+    expect(keySize({ ...base, key: 'ArrowDown' })).toBeNull()
+    expect(keySize({ ...base, axis: 'height', key: 'ArrowDown' })).toBe(308)
+    expect(keySize({ ...base, axis: 'height', key: 'ArrowRight' })).toBeNull()
+  })
+
+  it('jumps to the limits and clamps at them', () => {
+    expect(keySize({ ...base, key: 'Home' })).toBe(200)
+    expect(keySize({ ...base, key: 'End' })).toBe(480)
+    expect(keySize({ ...base, value: 478, key: 'ArrowRight', shift: true })).toBe(480)
+  })
+
+  it('ignores other keys', () => {
+    expect(keySize({ ...base, key: 'a' })).toBeNull()
+  })
+})
+
+describe('fitWidths', () => {
+  const rail = 52
+  const open = fc.integer({ min: 0, max: 800 }).map((n) => n)
+
+  it('keeps the main column at MAIN_MIN unless both panes are already at their minimum', () => {
+    fc.assert(fc.property(fc.integer({ min: 400, max: 2400 }), fc.option(fc.integer({ min: 200, max: 480 }), { nil: null }), fc.option(fc.integer({ min: 280, max: 800 }), { nil: null }), (app, sidebar, panel) => {
+      const fitted = fitWidths({ app, rail, sidebar, panel })
+      const total = (fitted.sidebar ?? 0) + (fitted.panel ?? 0)
+      const atMin = (fitted.sidebar === null || fitted.sidebar === 200) && (fitted.panel === null || fitted.panel === 280)
+      expect(total + MAIN_MIN + rail <= app || atMin).toBe(true)
+    }))
+  })
+
+  it('never grows a pane, never goes below a minimum and keeps a closed pane closed', () => {
+    fc.assert(fc.property(fc.integer({ min: 0, max: 2400 }), fc.option(fc.integer({ min: 200, max: 480 }), { nil: null }), fc.option(fc.integer({ min: 280, max: 800 }), { nil: null }), (app, sidebar, panel) => {
+      const fitted = fitWidths({ app, rail, sidebar, panel })
+      expect(fitted.sidebar === null).toBe(sidebar === null)
+      expect(fitted.panel === null).toBe(panel === null)
+      if (fitted.sidebar !== null && sidebar !== null) {
+        expect(fitted.sidebar).toBeLessThanOrEqual(sidebar)
+        expect(fitted.sidebar).toBeGreaterThanOrEqual(200)
+      }
+      if (fitted.panel !== null && panel !== null) {
+        expect(fitted.panel).toBeLessThanOrEqual(panel)
+        expect(fitted.panel).toBeGreaterThanOrEqual(280)
+      }
+    }))
+  })
+
+  it('shrinks the panel before the sidebar', () => {
+    expect(fitWidths({ app: 1000, rail, sidebar: 300, panel: 500 })).toEqual({ sidebar: 300, panel: 288 })
+  })
+
+  it('shrinks the sidebar once the panel is at its minimum', () => {
+    expect(fitWidths({ app: 900, rail, sidebar: 300, panel: 380 })).toEqual({ sidebar: 208, panel: 280 })
+  })
+
+  it('leaves widths that already fit alone', () => {
+    expect(fitWidths({ app: 1600, rail, sidebar: 280, panel: 380 })).toEqual({ sidebar: 280, panel: 380 })
+  })
+
+  it('is stable: fitting twice changes nothing more', () => {
+    fc.assert(fc.property(fc.integer({ min: 0, max: 2400 }), open, open, (app, s, p) => {
+      const sidebar = Math.max(200, s)
+      const panel = Math.max(280, p)
+      const once = fitWidths({ app, rail, sidebar, panel })
+      expect(fitWidths({ app, rail, ...once })).toEqual(once)
+    }))
+  })
+})
+
+describe('outerMax', () => {
+  it('leaves the main column its minimum next to the other pane', () => {
+    expect(outerMax('sidebar', 1400, 52, 380)).toBe(480)
+    expect(outerMax('sidebar', 900, 52, 380)).toBe(200)
+    expect(outerMax('panel', 1200, 52, 280)).toBe(508)
+  })
+
+  it('never drops below the pane minimum and treats a closed neighbor as zero', () => {
+    fc.assert(fc.property(fc.integer({ min: 0, max: 3000 }), fc.option(fc.integer({ min: 200, max: 800 }), { nil: null }), (app, other) => {
+      const max = outerMax('panel', app, 52, other)
+      expect(max).toBeGreaterThanOrEqual(280)
+      expect(max).toBeLessThanOrEqual(800)
+    }))
+    expect(outerMax('sidebar', 1000, 52, null)).toBe(480)
+  })
+})
