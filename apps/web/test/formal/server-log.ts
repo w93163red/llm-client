@@ -16,7 +16,12 @@ export interface Turn {
   readonly prompt: string
   readonly steps: readonly Step[]
   readonly outcome: 'end_turn' | 'cancelled' | 'fail'
+  readonly stopAfter: number
   readonly restartBefore: boolean
+}
+
+export function delivered(turn: Turn): readonly Step[] {
+  return turn.steps.slice(0, turn.stopAfter)
 }
 
 export interface Shape {
@@ -82,11 +87,14 @@ function turnArbitrary(t: number, shape: Shape): fc.Arbitrary<Turn> {
       tools: fc.integer({ min: 0, max: 2 }).chain((count) => fc.tuple(...Array.from({ length: count }, (_, j) => toolLane(`c${String(t)}.${String(j)}`)))),
       picks: fc.array(fc.nat({ max: 7 }), { maxLength: 30 }),
       outcome: fc.constantFrom('end_turn' as const, 'cancelled' as const, 'fail' as const),
+      stopPick: fc.nat({ max: 40 }),
       restartBefore: shape.restarts && t > 0 ? fc.boolean() : fc.constant(false),
     })
-    .map(({ messages, thoughts, tools, picks, outcome, restartBefore }) => {
+    .map(({ messages, thoughts, tools, picks, outcome, stopPick, restartBefore }) => {
       const messageLanes = shape.interleaveMessages ? messages : [messages.flat()]
-      return { prompt: `prompt ${String(t)}`, steps: merge([...messageLanes, ...thoughts, ...tools], picks), outcome, restartBefore }
+      const steps = merge([...messageLanes, ...thoughts, ...tools], picks)
+      const stopAfter = outcome === 'cancelled' ? stopPick % (steps.length + 1) : steps.length
+      return { prompt: `prompt ${String(t)}`, steps, outcome, stopAfter, restartBefore }
     })
 }
 
@@ -131,12 +139,12 @@ export function serverLog(script: Script): ServerLog {
       mapper.startReplay(knownHistory(events))
       for (const past of script.turns.slice(0, t)) {
         append(mapper.map({ sessionUpdate: 'user_message_chunk', content: { type: 'text', text: past.prompt }, ...(shape.messageIds ? { messageId: `u-${past.prompt}` } : {}) }))
-        for (const step of past.steps) append(mapper.map(updateOf(step, shape)))
+        for (const step of delivered(past)) append(mapper.map(updateOf(step, shape)))
       }
       append(mapper.endReplay())
     }
     append([{ kind: 'user', id: `user-${String(t)}`, text: turn.prompt, images: [] }, { kind: 'status', status: { state: 'running' } }])
-    for (const step of turn.steps) append(mapper.map(updateOf(step, shape)))
+    for (const step of delivered(turn)) append(mapper.map(updateOf(step, shape)))
     append(turn.outcome === 'fail' ? mapper.failTurn('scripted failure', 'prompt') : mapper.finishTurn(turn.outcome))
     turnEnds.push(events.length)
   })
