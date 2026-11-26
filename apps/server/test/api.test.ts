@@ -382,6 +382,10 @@ describe('image attachments', () => {
     const frames = await readFrames(server, `/api/sessions/${id}/events`, (f) => f.some((frame) => frame.event === 'synced'))
     const user = frames.map((frame) => JSON.parse(frame.data ?? 'null') as { kind?: string }).find((event) => event.kind === 'user')
     expect(user).toMatchObject({ text: 'see @README.md', files: [{ id: ref.id, mimeType: 'application/pdf', name: 'paper.pdf' }], mentions: ['README.md'] })
+    const said = frames.map((frame) => frame.data ?? '').join('')
+    expect(said).toContain(`link paper.pdf ${String(pdf.length)} bytes sha256 ${ref.id}`)
+    expect(said).toContain('link README.md 9 bytes')
+    expect(said).toContain('first line: # readme')
 
     expect(await api(server, 'POST', `/api/sessions/${id}/prompt`, { text: 'x', mentions: ['../x'] })).toEqual({
       status: 400,
@@ -410,5 +414,26 @@ describe('GET /api/agents/:id/commands', () => {
     await createSession()
     expect(await api(server, 'GET', '/api/agents/fake/commands')).toEqual({ status: 200, json: { commands: [] } })
     expect(await api(server, 'GET', '/api/agents/nope/commands')).toEqual({ status: 404, json: { error: { code: 'not-found', message: 'unknown agent nope' } } })
+  })
+})
+
+describe('commands the agent announced', () => {
+  it('serves the last list of the newest session, and follows a refresh', async () => {
+    const announcing = await startServer(join(dir, 'announcing'), {
+      env: { ...process.env, HOME: join(dir, 'announcing', 'home'), MISHU_DEV_FAKE_AGENT: '1', MISHU_FAKE_COMMANDS: '1' },
+    })
+    try {
+      const names = async () => ((await api(announcing, 'GET', '/api/agents/fake/commands')).json as { commands: { name: string; hint?: string }[] }).commands.map((c) => (c.hint ? `${c.name}:${c.hint}` : c.name))
+      const created = await api(announcing, 'POST', '/api/sessions', { agent: 'fake', cwd: '/work' })
+      const id = SessionView.parse(created.json).id
+      await waitFor(async () => (await names()).length > 0, 'the commands')
+      expect(await names()).toEqual(['review:what to review', 'init', 'compact'])
+
+      await api(announcing, 'POST', `/api/sessions/${id}/prompt`, { text: 'refresh commands' })
+      await waitFor(async () => (await names())[0] === 'ship:version', 'the refreshed commands')
+      expect(await names()).toEqual(['ship:version', 'status'])
+    } finally {
+      await announcing.close()
+    }
   })
 })

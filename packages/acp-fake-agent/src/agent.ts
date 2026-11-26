@@ -2,9 +2,10 @@ import { execFile, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { agent, methods, RequestError } from '@agentclientprotocol/sdk'
-import type { AgentApp, AgentContext, ContentBlock, McpServer, PermissionOption, RequestPermissionOutcome, SessionCapabilities, SessionConfigOption, SessionUpdate, StopReason } from '@agentclientprotocol/sdk'
+import type { AgentApp, AgentContext, AvailableCommand, ContentBlock, McpServer, PermissionOption, RequestPermissionOutcome, SessionCapabilities, SessionConfigOption, SessionUpdate, StopReason } from '@agentclientprotocol/sdk'
 import { z } from 'zod'
 import { parseToolDirective } from './directive.ts'
 import { callMcpTool } from './mcp-call.ts'
@@ -21,6 +22,7 @@ export interface FakeAgentOptions {
   readonly profile?: 'codex' | 'modes'
   readonly images?: boolean
   readonly rejectImages?: boolean
+  readonly commands?: boolean
   readonly promptHook?: string
 }
 
@@ -91,6 +93,7 @@ interface Stored {
   effort?: string
   fast?: boolean
   collaboration?: string
+  commandsRefreshed?: boolean
   updates: SessionUpdate[]
 }
 
@@ -163,6 +166,33 @@ function promptText(blocks: readonly ContentBlock[]): string {
 }
 
 type ImageBlock = Extract<ContentBlock, { type: 'image' }>
+type LinkBlock = Extract<ContentBlock, { type: 'resource_link' }>
+
+const FIRST_COMMANDS: readonly AvailableCommand[] = [
+  { name: 'review', description: 'Review the changes', input: { hint: 'what to review' } },
+  { name: 'init', description: 'Set up the project' },
+  { name: 'compact', description: 'Summarize the conversation' },
+]
+const REFRESHED_COMMANDS: readonly AvailableCommand[] = [
+  { name: 'ship', description: 'Ship the release', input: { hint: 'version' } },
+  { name: 'status', description: 'Show the status' },
+]
+const REFRESH_COMMANDS = /\brefresh commands\b/i
+
+const promptLinks = (blocks: readonly ContentBlock[]): LinkBlock[] => blocks.filter((block): block is LinkBlock => block.type === 'resource_link')
+
+function describeLink(block: LinkBlock): string[] {
+  if (!block.uri.startsWith('file:')) return [`link ${block.name} unsupported uri`]
+  let bytes: Buffer
+  try {
+    bytes = readFileSync(fileURLToPath(block.uri))
+  } catch {
+    return [`link ${block.name} unreadable`]
+  }
+  const line = `link ${block.name} ${String(bytes.length)} bytes sha256 ${createHash('sha256').update(bytes).digest('hex')}`
+  const text = block.mimeType === 'application/pdf' || bytes.includes(0) ? undefined : new TextDecoder('utf-8', { fatal: false }).decode(bytes)
+  return text === undefined ? [line] : [line, `first line: ${text.split(/\r?\n/, 1)[0] ?? ''}`]
+}
 
 const promptImages = (blocks: readonly ContentBlock[]): ImageBlock[] => blocks.filter((block): block is ImageBlock => block.type === 'image')
 
@@ -190,7 +220,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
-  const { stateDir, slowChunks = 10, slowChunkMs = 200, fork = false, reviewPlanFile, reviewDelayMs = 0, reviewSteps = 0, reviewRefuses = false, profile, images = true, rejectImages = false, promptHook } = options
+  const { stateDir, slowChunks = 10, slowChunkMs = 200, fork = false, reviewPlanFile, reviewDelayMs = 0, reviewSteps = 0, reviewRefuses = false, profile, images = true, rejectImages = false, commands = false, promptHook } = options
   const codex = profile === 'codex'
   const hasModes = codex || profile === 'modes'
   const defaultMode = hasModes ? CODEX_DEFAULT_MODE : 'default'
@@ -240,6 +270,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       ...(session.effort === undefined ? {} : { effort: session.effort }),
       ...(session.fast === undefined ? {} : { fast: session.fast }),
       ...(session.collaboration === undefined ? {} : { collaboration: session.collaboration }),
+      ...(session.commandsRefreshed === undefined ? {} : { commandsRefreshed: session.commandsRefreshed }),
       updates: session.updates,
     }
     writeFileSync(`${file(id)}.tmp`, JSON.stringify(stored))
@@ -450,6 +481,16 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     return 'end_turn'
   }
 
+  async function echoLinks(client: AgentContext, sessionId: string, sent: readonly LinkBlock[]): Promise<StopReason> {
+    await say(client, sessionId, sent.flatMap(describeLink).join('\n'))
+    return 'end_turn'
+  }
+
+  async function announceCommands(client: AgentContext, sessionId: string, session: Stored): Promise<void> {
+    if (!commands) return
+    await emit(client, sessionId, { sessionUpdate: 'available_commands_update', availableCommands: [...(session.commandsRefreshed === true ? REFRESHED_COMMANDS : FIRST_COMMANDS)] }, false)
+  }
+
   async function echoImages(client: AgentContext, sessionId: string, sent: readonly ImageBlock[]): Promise<StopReason> {
     await say(client, sessionId, `saw ${String(sent.length)} image${sent.length === 1 ? '' : 's'}: ${sent.map(describeImage).join('; ')}`)
     return 'end_turn'
@@ -481,7 +522,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     return 'end_turn'
   }
 
-  async function runPrompt(client: AgentContext, sessionId: string, text: string, signal: AbortSignal): Promise<StopReason> {
+  async function runPrompt(client: AgentContext, sessionId: string, text: string, signal: AbortSignal, otherwise?: () => Promise<StopReason>): Promise<StopReason> {
     const hooked = promptHook === undefined ? undefined : await hookFlow(client, sessionId, promptHook, text, signal)
     if (hooked !== undefined) return hooked
     const stream = STREAM_PROMPT.exec(text)
@@ -575,6 +616,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       await say(client, sessionId, 'pong')
       return 'end_turn'
     }
+    if (otherwise) return otherwise()
     await say(client, sessionId, `echo: ${text}`)
     return 'end_turn'
   }
@@ -594,12 +636,13 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
         },
       }
     })
-    .onRequest(methods.agent.session.new, ({ params }) => {
+    .onRequest(methods.agent.session.new, async ({ params, client }) => {
       const sessionId = `fake-${randomUUID()}`
       const mcpUrl = firstHttpServer(params.mcpServers)
       const session: Live = { cwd: params.cwd, model: DEFAULT_MODEL, mode: defaultMode, updates: [], turn: null, ...(mcpUrl === undefined ? {} : { mcpUrl }) }
       sessions.set(sessionId, session)
       persist(sessionId, session)
+      await announceCommands(client, sessionId, session)
       return { sessionId, configOptions: configOptions(session), ...modeState(session) }
     })
     .onRequest('session/fork', ForkParams, ({ params }) => {
@@ -624,6 +667,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       const mcpUrl = firstHttpServer(params.mcpServers)
       if (mcpUrl !== undefined) session.mcpUrl = mcpUrl
       for (const update of session.updates) await emit(client, params.sessionId, update, false)
+      await announceCommands(client, params.sessionId, session)
       return { configOptions: configOptions(session), ...modeState(session) }
     })
     .onRequest(methods.agent.session.setConfigOption, ({ params }) => {
@@ -659,6 +703,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       const session = find(params.sessionId)
       const text = promptText(params.prompt)
       const sent = promptImages(params.prompt)
+      const links = promptLinks(params.prompt)
       if (sent.length > 0 && (rejectImages || /\brejectimages?\b/i.test(text))) {
         throw RequestError.invalidRequest(undefined, 'The current model does not support image input')
       }
@@ -668,8 +713,15 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
         const userId = `u-${randomUUID()}`
         if (text !== '') session.updates.push({ sessionUpdate: 'user_message_chunk', messageId: userId, content: { type: 'text', text } })
         for (const image of sent) session.updates.push({ sessionUpdate: 'user_message_chunk', messageId: userId, content: codex ? { type: 'text', text: `[@image](data:${image.mimeType};base64,${image.data})` } : image })
+        const refreshing = commands && REFRESH_COMMANDS.test(text)
+        if (refreshing) session.commandsRefreshed = true
         persist(params.sessionId, session)
-        const stopReason = sent.length > 0 ? await echoImages(client, params.sessionId, sent) : await runPrompt(client, params.sessionId, text, turn.signal)
+        if (refreshing) await announceCommands(client, params.sessionId, session)
+        const echoLinksToo = links.length > 0 ? () => echoLinks(client, params.sessionId, links) : undefined
+        const stopReason =
+          sent.length > 0
+            ? await echoImages(client, params.sessionId, sent).then((reason) => (echoLinksToo ? echoLinksToo() : reason))
+            : await runPrompt(client, params.sessionId, text, turn.signal, echoLinksToo)
         await emit(client, params.sessionId, { sessionUpdate: 'usage_update', used: 120, size: 200000 }, false)
         return { stopReason }
       } finally {
