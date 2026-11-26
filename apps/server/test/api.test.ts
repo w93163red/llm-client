@@ -404,3 +404,11 @@ describe('image attachments', () => {
     expect(await api(server, 'DELETE', `/api/sessions/${id}`)).toEqual({ status: 404, json: { error: { code: 'not-found', message: `no session ${id}` } } })
   })
 })
+
+describe('GET /api/agents/:id/commands', () => {
+  it('answers an empty list for an agent that announced nothing, and not-found for an unknown agent', async () => {
+    await createSession()
+    expect(await api(server, 'GET', '/api/agents/fake/commands')).toEqual({ status: 200, json: { commands: [] } })
+    expect(await api(server, 'GET', '/api/agents/nope/commands')).toEqual({ status: 404, json: { error: { code: 'not-found', message: 'unknown agent nope' } } })
+  })
+})

@@ -5,6 +5,7 @@ import { methods, RequestError } from '@agentclientprotocol/sdk'
 import type { ContentBlock, McpServer, PermissionOption, RequestPermissionRequest, RequestPermissionResponse, SessionUpdate } from '@agentclientprotocol/sdk'
 import { defaultKey, FileAttachment, ImageAttachment, ImageMime, messageOf, offers, optionOfCategory, PluginPageHash, SessionId } from '@mishu/protocol'
 import type {
+  AgentCommand,
   AgentId,
   ConfigChoice,
   ConfigOption,
@@ -125,6 +126,7 @@ export type StatusListener = (id: string, status: LiveStatus) => void
 
 const CANCELLED: RequestPermissionResponse = { outcome: { outcome: 'cancelled' } }
 
+const COMMAND_LOOKUP_SESSIONS = 20
 const UNREFERENCED_IMAGE_GRACE_MS = 60 * 60 * 1000
 
 export class SessionService {
@@ -168,6 +170,15 @@ export class SessionService {
 
   events(id: string): readonly TranscriptEvent[] {
     return this.#store.events(id)
+  }
+
+  latestCommands(agent: AgentId): AgentCommand[] {
+    const newest = this.list().filter((session) => session.agent === agent).slice(0, COMMAND_LOOKUP_SESSIONS)
+    for (const { id } of newest) {
+      const announced = this.#store.events(id).findLast((event) => event.kind === 'commands')
+      if (announced?.kind === 'commands') return announced.commands
+    }
+    return []
   }
 
   lastSeq(id: string): number {

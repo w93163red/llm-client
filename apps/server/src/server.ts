@@ -28,7 +28,7 @@ import {
 import { AddSourceRequest, AdoptRequest, AutoUpdateRequest, ResetSourceRequest, RestoreRequest, ReviewSettingsPatch, SkillReviewError, SkillReviewKey } from '@mishu/skill-review'
 import { TerminalsService } from '@mishu/terminal'
 import { WritingKey } from '@mishu/writing'
-import type { AgentsResponse, ApiErrorCode, AskAgentResponse, AuthStatus, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, PluginsFrame, SearchResponse, SendCommsMessageResponse, SessionsResponse, SetConfigResponse, SlotResponse } from '@mishu/protocol'
+import type { AgentCommandsResponse, AgentsResponse, ApiErrorCode, AskAgentResponse, AuthStatus, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, PluginsFrame, SearchResponse, SendCommsMessageResponse, SessionsResponse, SetConfigResponse, SlotResponse } from '@mishu/protocol'
 import { serveAppEvents } from './app-events.ts'
 import { AuthGate, publicOriginsOf } from './auth/index.ts'
 import type { AuthOptions } from './auth/index.ts'
@@ -233,6 +233,12 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     agents.install(id.data)
     const body: AgentsResponse = { agents: agents.list() }
     sendJson(res, 202, body)
+  })
+  router.add('GET', '/api/agents/:id/commands', ({ params }, res) => {
+    const id = AgentId.safeParse(params['id'])
+    if (!id.success) throw new HttpError('not-found', `unknown agent ${params['id'] ?? ''}`)
+    const body: AgentCommandsResponse = { commands: sessions.latestCommands(id.data) }
+    sendJson(res, 200, body)
   })
   router.add('GET', '/api/sessions', (_ctx, res) => {
     const body: SessionsResponse = { sessions: sessions.list() }
