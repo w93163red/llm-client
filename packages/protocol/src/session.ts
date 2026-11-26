@@ -25,7 +25,6 @@ export interface AttachmentType {
   readonly uploadCap: number
 }
 
-// The one table of what the composer accepts. A new type is one row here and one sniffer in the server's attachment store.
 export const ATTACHMENT_TYPES: Readonly<Record<AttachmentMime, AttachmentType>> = {
   'image/png': { kind: 'image', extension: 'png', label: 'png', uploadCap: 4 * 1024 * 1024 },
   'image/jpeg': { kind: 'image', extension: 'jpg', label: 'jpeg', uploadCap: 4 * 1024 * 1024 },
@@ -55,7 +54,6 @@ export const ImageAttachment = z.object({
 })
 export type ImageAttachment = z.infer<typeof ImageAttachment>
 
-// A document the user attached to a message: the stored bytes plus the file name the user gave it.
 export const FileAttachment = z.object({
   id: ImageId,
   mimeType: DocumentMime,
