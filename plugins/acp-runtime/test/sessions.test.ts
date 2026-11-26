@@ -448,6 +448,26 @@ describe('Stop with an agent that keeps sending after session/cancel', () => {
   })
 })
 
+describe('a message delivered while Stop is waiting for the agent', () => {
+  it('starts only after the agent has answered the stopped prompt, and carries none of its output', async () => {
+    const runtime = await start()
+    const { id } = await newFake(runtime)
+    const first = await runtime.sessions.prompt(id, 'ignore-stop 600')
+    await waitFor(() => runtime.sessions.events(id).some((e) => e.kind === 'assistant.delta'), 'the first delta')
+    await runtime.sessions.cancel(id)
+
+    const offer = await runtime.sessions.promptIfIdle(id, 'pong')
+
+    expect(offer.kind).toBe('started')
+    if (offer.kind !== 'started') return
+    expect(await first.done).toEqual({ kind: 'stopped', stopReason: 'cancelled' })
+    expect(await offer.turn.done).toEqual({ kind: 'stopped', stopReason: 'end_turn' })
+    const events = runtime.sessions.events(id)
+    const user = events.findLastIndex((e) => e.kind === 'user')
+    expect(events.slice(user).flatMap((e) => (e.kind === 'assistant' ? [e.text] : []))).toEqual(['pong'])
+  })
+})
+
 describe('Stop on an agent that leaves a running command behind', () => {
   const alive = (pattern: string): boolean => {
     try {

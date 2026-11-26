@@ -436,6 +436,18 @@ describe('the message log', () => {
     expect((await open()).isHeld('b')).toBe(false)
   })
 
+  it('writes a hold and its resume to the log', async () => {
+    const queue = await open()
+    queue.hold('b', 'idle')
+    await queue.drained()
+    expect((await open()).isHeld('b')).toBe(true)
+
+    queue.resume('b', 'idle')
+    await queue.drained()
+    expect((await open()).isHeld('b')).toBe(false)
+    expect(await ops()).toEqual(['hold', 'resume'])
+  })
+
   it('cuts a torn last line and keeps every whole record', async () => {
     await write([sent('m1'), delivered('m1'), sent('m2')], '{"op":"delivered","id":"m2","a')
 
