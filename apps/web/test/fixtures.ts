@@ -89,3 +89,12 @@ export function railProps(overrides: Partial<ComponentProps<typeof Rail>> = {}):
     ...overrides,
   }
 }
+
+export function setTabVisibility(state: 'visible' | 'hidden'): void {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+  document.dispatchEvent(new Event('visibilitychange'))
+}
+
+export function resetTabVisibility(): void {
+  Reflect.deleteProperty(document, 'visibilityState')
+}

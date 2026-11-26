@@ -1,5 +1,6 @@
 import { useEffect, useReducer } from 'react'
 import type { Api } from '../api/client.ts'
+import { releaseWhileHidden } from '../api/tab-visibility.ts'
 import { conversationReducer, initialConversation } from '../conversation/reducer.ts'
 import type { ConversationState } from '../conversation/reducer.ts'
 
@@ -21,16 +22,21 @@ export function useConversation(api: Api, sessionId: string | null): Conversatio
       close?.()
       close = null
     }
-    const reopenStream = (event: PageTransitionEvent) => {
-      if (!event.persisted || close !== null) return
+    const reopenStream = () => {
+      if (close !== null) return
       dispatch({ type: 'reset' })
       close = open()
     }
+    const returnToPage = (event: PageTransitionEvent) => {
+      if (event.persisted) reopenStream()
+    }
     window.addEventListener('pagehide', closeStreamForBackForwardCache)
-    window.addEventListener('pageshow', reopenStream)
+    window.addEventListener('pageshow', returnToPage)
+    const stopWatchingVisibility = releaseWhileHidden(closeStreamForBackForwardCache, reopenStream)
     return () => {
       window.removeEventListener('pagehide', closeStreamForBackForwardCache)
-      window.removeEventListener('pageshow', reopenStream)
+      window.removeEventListener('pageshow', returnToPage)
+      stopWatchingVisibility()
       close?.()
     }
   }, [api, sessionId])

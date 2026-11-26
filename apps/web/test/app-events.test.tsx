@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { createAppEvents, RECONNECT_MS } from '../src/api/app-events.ts'
+import { HIDDEN_GRACE_MS } from '../src/api/tab-visibility.ts'
+import { resetTabVisibility, setTabVisibility } from './fixtures.ts'
 
 class Source {
   static all: Source[] = []
@@ -45,6 +47,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   for (const stop of stops.splice(0)) stop()
+  resetTabVisibility()
   vi.useRealTimers()
 })
 
@@ -129,5 +132,63 @@ describe('the app event hub', () => {
     Source.all[0]?.emit('count', '{"n":"x"}')
     Source.all[0]?.emit('count', '{"n":2}')
     expect(watcher.seen).toEqual(['problem:The server sent data this client does not understand.', 'n2'])
+  })
+
+  describe('while the tab is hidden', () => {
+    it('closes the stream once the tab has been hidden for the grace period', async () => {
+      track(hub().watch('count', Count, handlers()))
+      setTabVisibility('hidden')
+      await vi.advanceTimersByTimeAsync(HIDDEN_GRACE_MS - 1)
+      expect(Source.all[0]?.closed).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(Source.all[0]?.closed).toBe(true)
+    })
+
+    it('keeps the stream when the tab is visible again within the grace period', async () => {
+      track(hub().watch('count', Count, handlers()))
+      setTabVisibility('hidden')
+      await vi.advanceTimersByTimeAsync(HIDDEN_GRACE_MS - 1)
+      setTabVisibility('visible')
+      await vi.advanceTimersByTimeAsync(HIDDEN_GRACE_MS * 3)
+      expect(Source.all).toHaveLength(1)
+      expect(Source.all[0]?.closed).toBe(false)
+    })
+
+    it('opens a new stream when the tab becomes visible after the stream was closed, and delivers its frames', async () => {
+      const watcher = handlers()
+      track(hub().watch('count', Count, watcher))
+      setTabVisibility('hidden')
+      await vi.advanceTimersByTimeAsync(HIDDEN_GRACE_MS)
+      setTabVisibility('visible')
+      expect(Source.all).toHaveLength(2)
+      Source.all[1]?.emit('count', '{"n":4}')
+      expect(watcher.seen).toEqual(['n4'])
+    })
+
+    it('starts the grace period at mount when the tab is already hidden, and still opens the stream at once', async () => {
+      setTabVisibility('hidden')
+      track(hub().watch('count', Count, handlers()))
+      expect(Source.all).toHaveLength(1)
+      expect(Source.all[0]?.closed).toBe(false)
+      await vi.advanceTimersByTimeAsync(HIDDEN_GRACE_MS)
+      expect(Source.all[0]?.closed).toBe(true)
+    })
+
+    it('does not reconnect a released stream through the error timer', async () => {
+      track(hub().watch('count', Count, handlers()))
+      setTabVisibility('hidden')
+      await vi.advanceTimersByTimeAsync(HIDDEN_GRACE_MS)
+      await vi.advanceTimersByTimeAsync(RECONNECT_MS * 3)
+      expect(Source.all).toHaveLength(1)
+    })
+
+    it('stops watching visibility when the last watcher leaves', async () => {
+      const stop = track(hub().watch('count', Count, handlers()))
+      stop()
+      setTabVisibility('hidden')
+      await vi.advanceTimersByTimeAsync(HIDDEN_GRACE_MS)
+      setTabVisibility('visible')
+      expect(Source.all).toHaveLength(1)
+    })
   })
 })

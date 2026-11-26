@@ -1,0 +1,42 @@
+import { spawnSync } from 'node:child_process'
+import { resolve } from 'node:path'
+import { runBreaks } from '../../../../scripts/verify/breaks.ts'
+import type { Break } from '../../../../scripts/verify/breaks.ts'
+
+interface StreamBreak extends Break {
+  readonly guard: string
+}
+
+const SERVER = 'apps/server/src/server.ts'
+const VISIBILITY = 'apps/web/src/api/tab-visibility.ts'
+const APP_EVENTS = 'apps/web/src/api/app-events.ts'
+const CONVERSATION = 'apps/web/src/state/useConversation.ts'
+const KEEP_ALIVE_TEST = 'apps/server/test/keep-alive.test.ts'
+const APP_EVENTS_TEST = 'apps/web/test/app-events.test.tsx'
+const CONVERSATION_TEST = 'apps/web/test/useConversation.test.tsx'
+
+const BREAKS: readonly StreamBreak[] = [
+  { name: 'the keep-alive timeout is back at Node default', file: SERVER, from: 'const KEEP_ALIVE_TIMEOUT_MS = 65_000', to: 'const KEEP_ALIVE_TIMEOUT_MS = 5_000', guard: KEEP_ALIVE_TEST },
+  { name: 'the keep-alive timeout is not applied', file: SERVER, from: '  server.keepAliveTimeout = KEEP_ALIVE_TIMEOUT_MS\n', to: '', guard: KEEP_ALIVE_TEST },
+  { name: 'a hidden tab releases at once', file: VISIBILITY, from: 'HIDDEN_GRACE_MS = 10_000', to: 'HIDDEN_GRACE_MS = 0', guard: APP_EVENTS_TEST },
+  { name: 'a tab that turns visible keeps its grace timer', file: VISIBILITY, from: '    clearTimeout(timer)\n    timer = undefined\n    if (!released) return', to: '    if (!released) return', guard: APP_EVENTS_TEST },
+  { name: 'a tab that turns visible does not resume', file: VISIBILITY, from: '    released = false\n    resume()', to: '    released = false', guard: APP_EVENTS_TEST },
+  { name: 'a tab that starts hidden is not given a grace timer', file: VISIBILITY, from: "  if (document.visibilityState === 'hidden') startGrace()\n  document.addEventListener", to: '  document.addEventListener', guard: APP_EVENTS_TEST },
+  { name: 'the app events stream ignores visibility', file: APP_EVENTS, from: 'stopWatchingVisibility = releaseWhileHidden(close, reconnectIfClosed)', to: 'stopWatchingVisibility = () => undefined', guard: APP_EVENTS_TEST },
+  { name: 'the session stream ignores visibility', file: CONVERSATION, from: 'const stopWatchingVisibility = releaseWhileHidden(closeStreamForBackForwardCache, reopenStream)', to: 'const stopWatchingVisibility = () => undefined', guard: CONVERSATION_TEST },
+  { name: 'the session stream reopens without a reset', file: CONVERSATION, from: "      dispatch({ type: 'reset' })\n      close = open()", to: '      close = open()', guard: CONVERSATION_TEST },
+]
+
+const root = resolve(import.meta.dirname, '../../../..')
+
+process.exitCode = await runBreaks({
+  repo: root,
+  breaks: BREAKS,
+  filter: process.argv.slice(2),
+  key: (b) => b.guard,
+  test: (b) => {
+    const run = spawnSync('npx', ['vitest', 'run', b.guard], { cwd: root, encoding: 'utf8' })
+    const line = /^\s*(?:×|✗|FAIL).*$/m.exec(run.stdout)?.[0]?.trim() ?? ''
+    return { red: run.status === 1 && line !== '', line: line.slice(0, 200) }
+  },
+})

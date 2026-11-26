@@ -1,3 +1,4 @@
+import { request } from 'node:http'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -471,10 +472,15 @@ describe('starting', () => {
   })
 
   it('opens terminals to the signed-in only with a password, and keeps them off a bare network bind', () => {
-    expect(terminalAccess({ host: '0.0.0.0', hasPassword: true, enabled: true })).toBe('signed-in-only')
-    expect(terminalAccess({ host: '0.0.0.0', hasPassword: false, enabled: true })).toBe('closed-network')
-    expect(terminalAccess({ host: '127.0.0.1', hasPassword: false, enabled: true })).toBe('loopback-only')
-    expect(terminalAccess({ host: '127.0.0.1', hasPassword: true, enabled: false })).toBe('switched-off')
+    const access = (host: string, hasPassword: boolean, enabled: boolean, openNetwork = false) => terminalAccess({ host, hasPassword, enabled, openNetwork })
+    expect(access('0.0.0.0', true, true)).toBe('signed-in-only')
+    expect(access('0.0.0.0', false, true)).toBe('closed-network')
+    expect(access('127.0.0.1', false, true)).toBe('loopback-only')
+    expect(access('127.0.0.1', true, false)).toBe('switched-off')
+    expect(access('0.0.0.0', false, true, true)).toBe('open-network')
+    expect(access('127.0.0.1', false, true, true)).toBe('open-network')
+    expect(access('0.0.0.0', false, false, true)).toBe('switched-off')
+    expect(access('0.0.0.0', true, true, true)).toBe('signed-in-only')
   })
 
   it('needs no sign-in on loopback without a password, and says so at /api/auth/status', async () => {
@@ -545,5 +551,74 @@ describe('starting', () => {
     expect((await raw(server, '/api/folders', { headers: away })).status).toBe(403)
     expect((await raw(server, '/api/plugins', { headers: away })).status).toBe(403)
     expect((await raw(server, '/api/sessions/s1/terminals', { method: 'POST', headers: away })).status).toBe(403)
+  })
+})
+
+describe('open-network mode (MISHU_AUTH=none with a public URL)', () => {
+  const PUBLIC = 'http://192.168.1.20:4400'
+  const lan = { host: '192.168.1.20:4400', origin: PUBLIC }
+  const json = { ...lan, 'content-type': 'application/json' }
+
+  const eventsStatus = (headers: Record<string, string>): Promise<number> =>
+    new Promise((resolve, reject) => {
+      const { port: serverPort } = new URL(server.url)
+      const req = request({ host: '127.0.0.1', port: Number(serverPort), path: '/api/events', headers }, (res) => {
+        resolve(res.statusCode ?? 0)
+        req.destroy()
+      })
+      req.on('error', (error) => { if ((error as NodeJS.ErrnoException).code !== 'ECONNRESET') reject(error) })
+      req.end()
+    })
+
+  const openNetwork = () => launch({ hostGuard: { publicUrls: [PUBLIC] }, openNetwork: true })
+
+  it('lets a request that carries the public URL use the folder list, the plugin manager and the event stream', async () => {
+    await openNetwork()
+    const folders = await raw(server, `/api/folders?path=${encodeURIComponent(dir)}`, { headers: lan })
+    expect(folders.status).toBe(200)
+    expect((JSON.parse(folders.body) as { path: string }).path).toBe(dir)
+    expect((await raw(server, '/api/plugins', { headers: lan })).status).toBe(200)
+    expect((await raw(server, '/api/skill-review/sources', { headers: lan })).status).toBe(200)
+    expect(await eventsStatus(lan)).toBe(200)
+  })
+
+  it('opens a terminal for such a request', async () => {
+    await openNetwork()
+    const created = await raw(server, '/api/sessions', { method: 'POST', headers: json, body: JSON.stringify({ agent: 'fake', cwd: dir }) })
+    const id = SessionView.parse(JSON.parse(created.body)).id
+    const terminal = await raw(server, `/api/sessions/${id}/terminals`, { method: 'POST', headers: json, body: JSON.stringify({ cols: 80, rows: 24 }) })
+    expect(terminal.status).toBe(201)
+  })
+
+  it('still refuses a Host that is not the public URL, and an Origin that is not', async () => {
+    await openNetwork()
+    const folders = `/api/folders?path=${encodeURIComponent(dir)}`
+    expect((await raw(server, folders, { headers: { host: '192.168.1.99:4400' } })).status).toBe(403)
+    expect((await raw(server, folders, { headers: { host: 'evil.example' } })).status).toBe(403)
+    expect((await raw(server, folders, { headers: { ...lan, origin: 'http://evil.example' } })).status).toBe(403)
+    expect(await eventsStatus({ host: '192.168.1.99:4400' })).toBe(403)
+  })
+
+  it('does not add a plugin from a folder for a request that is not from this machine', async () => {
+    await openNetwork()
+    const add = await raw(server, '/api/plugins', { method: 'POST', headers: json, body: JSON.stringify({ path: dir }) })
+    expect(add.status).toBe(403)
+    expect(add.body).toContain('only allowed for requests that come from this machine')
+  })
+
+  it('keeps the same requests closed without a public URL', async () => {
+    await launch({ openNetwork: true })
+    const away = { host: '192.168.1.20:4400' }
+    expect((await raw(server, '/api/folders', { headers: away })).status).toBe(403)
+    expect((await raw(server, '/api/plugins', { headers: away })).status).toBe(403)
+    expect((await raw(server, `/api/folders?path=${encodeURIComponent(dir)}`, { headers: { ...own(), 'x-forwarded-for': '203.0.113.7' } })).status).toBe(403)
+  })
+
+  it('keeps the same requests closed when the mode is not switched on, even with a public URL', async () => {
+    await launch({ hostGuard: { publicUrls: [PUBLIC] } })
+    expect((await raw(server, '/api/folders', { headers: lan })).status).toBe(403)
+    expect((await raw(server, '/api/plugins', { headers: lan })).status).toBe(403)
+    expect((await raw(server, '/api/sessions/s1/terminals', { method: 'POST', headers: lan })).status).toBe(403)
+    expect(await eventsStatus(lan)).toBe(403)
   })
 })

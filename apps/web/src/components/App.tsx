@@ -29,6 +29,7 @@ import pluginViewStyles from '../plugins/PluginView.module.css'
 import { MenuProvider } from '../menu/MenuProvider.tsx'
 import { SessionMenusProvider } from '../state/session-menus.tsx'
 import { useSessionMenus } from '../state/useSessionMenus.ts'
+import { ConnectionBanner } from './ConnectionBanner.tsx'
 import { Conversation } from './Conversation.tsx'
 import { DeleteSessionDialog } from './DeleteSessionDialog.tsx'
 import { MainHeader } from './MainHeader.tsx'
@@ -280,6 +281,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
           {searchOpen && <SearchPalette api={api} onClose={() => { setSearchOpen(false) }} onPick={pickResult} />}
           {settings !== null && <SettingsDialog entries={settingsSections} route={settings} onClose={closeSettings} />}
           {sessionEnded && <SessionEnded />}
+          <ConnectionBanner />
         </div>
       </PluginClientsProvider>
       </SkillsPageProvider>

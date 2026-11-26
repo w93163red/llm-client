@@ -14,7 +14,7 @@ Anyone who can use Mishu can start an agent, and an agent runs code as the user 
 | `127.0.0.1` | set | Sign-in is required. Use this behind a reverse proxy on the same machine. |
 | `0.0.0.0` or any other address | set | Sign-in is required. |
 | `0.0.0.0` or any other address | none | The server refuses to start (exit code 2). |
-| any | `MISHU_AUTH=none` | No sign-in, with a warning on every start. Only for a setup where something in front of Mishu already signs people in. Beyond loopback it also needs `MISHU_PUBLIC_URL`, and only that name (and loopback) is answered. The folder list, plugin manager and terminals stay closed to requests that do not come from this machine. |
+| any | `MISHU_AUTH=none` | No sign-in, with a warning on every start. Only for a setup where something in front of Mishu already signs people in. Beyond loopback it also needs `MISHU_PUBLIC_URL`, and only that name (and loopback) is answered. With `MISHU_PUBLIC_URL` set, every request that carries that name counts as an operator: the folder list, the plugin manager, the skill sources and terminals all work from the public address. Adding a plugin from a folder still only answers a request that comes from this machine, because it loads code from a path on the server. Without `MISHU_PUBLIC_URL` (a loopback bind only) the folder list, plugin manager and terminals answer only requests from this machine. |
 
 With a password, every route needs a session, including the web app files and the event streams. Only these are public: `GET /login`, `POST /login`, `GET /healthz`, `GET /api/auth/status` and `POST /api/auth/logout`.
 
@@ -73,11 +73,11 @@ Flags win over environment variables.
 
 ### What a signed-in browser may do
 
-A signed-in browser can use everything the desktop app offers, with one exception.
+With `MISHU_AUTH=none` and `MISHU_PUBLIC_URL`, a request for the public address may do the same. A signed-in browser can use everything the desktop app offers, with one exception.
 
 - **Folder list.** Allowed. Choosing a working folder from a remote browser needs it, and it shows folder names only. The signed-in user can already run commands in any folder through an agent.
 - **Plugin manager.** Listing, enabling, disabling, retrying, uninstalling and safe mode are allowed. Adding a plugin from a folder path is not: it loads code into the server process, so it needs a request that comes from this machine (use SSH).
-- **Terminals.** Allowed for a signed-in browser, and closed on a server with no password. `MISHU_TERMINALS=0` closes them.
+- **Terminals.** Allowed for a signed-in browser. On a server with no password they follow `MISHU_AUTH=none` (open to the public address) or loopback (this machine only). `MISHU_TERMINALS=0` closes them.
 - **Agent comms.** The agents talk to Mishu through their own listener on `127.0.0.1` with a token per session. It is never served on the public port.
 
 ## Reverse proxy with TLS

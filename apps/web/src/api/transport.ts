@@ -1,4 +1,4 @@
-export type Transport = (path: string, method: 'GET' | 'POST' | 'DELETE', body?: unknown) => Promise<unknown>
+export type Transport = (path: string, method: 'GET' | 'POST' | 'DELETE', body?: unknown, signal?: AbortSignal) => Promise<unknown>
 
 export function parseJson(text: string): unknown {
   try {

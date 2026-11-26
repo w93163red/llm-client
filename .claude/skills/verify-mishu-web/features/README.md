@@ -42,6 +42,7 @@ Each feature file starts with an H1 and one paragraph. It then uses exactly four
 - [Approval card](./approval-card.md) covers the permission card replacing the composer and answering it.
 - [New session](./new-session.md) covers the welcome screen: folder, agent picker with not-installed agents disabled, first message.
 - [Folder picker](./folder-picker.md) covers Browse next to the folder field: the native macOS chooser behind the shell, the in-page folder browser without it (home start, up, subfolders, hidden folders off by default, Cancel), recent folders from existing sessions, and typing a path by hand.
+- [Server outage](./server-outage.md) covers the plain-words message and the automatic retry of GETs when the server cannot be reached, no retry of POST and DELETE, and the connection banner with its Retry button, in light and dark. Scenario `real-server-outage`.
 - [Real server end to end](./real-server.md) covers pong, edit with approval, background shells and reload replay against `apps/server`. `real-bfcache` is built mode only and is skipped in a `real` (Vite) run.
 - [Real Codex in the web UI](./real-codex.md) covers Codex chosen on the welcome screen: pong, the `Ask before edits` toggle, the approval card with Allow once and Reject. Gated by `MISHU_REAL_CODEX=1`.
 - [Codex failure shown once](./codex-errors.md) covers one error row for a Codex tokens-per-minute failure, the transport warning as its own notice, the Choose another model button that opens the model picker, and reload replay, against the fake Codex profile.
