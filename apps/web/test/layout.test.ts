@@ -11,6 +11,8 @@ import {
   LAYOUT_SPECS,
   MAIN_MIN,
   outerMax,
+  overlayMax,
+  placeOuter,
   resolveSize,
 } from '../src/lib/layout.ts'
 
@@ -194,6 +196,56 @@ describe('outerMax', () => {
       expect(max).toBeLessThanOrEqual(800)
     }))
     expect(outerMax('sidebar', 1000, 52, null)).toBe(480)
+  })
+})
+
+describe('placeOuter', () => {
+  const rail = 56
+
+  it('keeps both panes in the grid while the main column keeps its minimum', () => {
+    expect(placeOuter({ app: 1440, rail, sidebar: 280, panel: 380 })).toEqual({ sidebar: 280, panel: 380, sidebarOverlay: false, panelOverlay: false })
+    expect(placeOuter({ app: 1000, rail, sidebar: 280, panel: 380 })).toEqual({ sidebar: 280, panel: 304, sidebarOverlay: false, panelOverlay: false })
+  })
+
+  it('floats the panel first, once the sidebar at its minimum and the main column leave it less than its minimum', () => {
+    const placed = placeOuter({ app: 716, rail, sidebar: 280, panel: 380 })
+    expect(placed).toEqual({ sidebar: 280, panel: 380, sidebarOverlay: false, panelOverlay: true })
+    expect(placeOuter({ app: 896, rail, sidebar: 280, panel: 380 }).panelOverlay).toBe(false)
+    expect(placeOuter({ app: 895, rail, sidebar: 280, panel: 380 }).panelOverlay).toBe(true)
+  })
+
+  it('floats the sidebar too when its minimum does not fit beside the main column', () => {
+    // 544 of room: the panel takes 344 and the sidebar its minimum, so neither covers the other's buttons.
+    expect(placeOuter({ app: 600, rail, sidebar: 280, panel: 380 })).toEqual({ sidebar: 200, panel: 344, sidebarOverlay: true, panelOverlay: true })
+    expect(placeOuter({ app: 500, rail, sidebar: 280, panel: null })).toMatchObject({ sidebarOverlay: true, panel: null })
+    expect(placeOuter({ app: 616, rail, sidebar: 280, panel: null }).sidebarOverlay).toBe(false)
+    expect(placeOuter({ app: 615, rail, sidebar: 280, panel: null }).sidebarOverlay).toBe(true)
+  })
+
+  it('limits a floating pane to the room the window has left', () => {
+    expect(placeOuter({ app: 400, rail, sidebar: 480, panel: 800 })).toEqual({ sidebar: 200, panel: 280, sidebarOverlay: true, panelOverlay: true })
+    expect(placeOuter({ app: 400, rail, sidebar: 480, panel: null })).toEqual({ sidebar: 344, panel: null, sidebarOverlay: true, panelOverlay: false })
+  })
+
+  it('never lets the main column fall under its minimum while a pane is in the grid, and keeps closed panes closed', () => {
+    fc.assert(fc.property(fc.integer({ min: 0, max: 2400 }), fc.option(fc.integer({ min: 200, max: 480 }), { nil: null }), fc.option(fc.integer({ min: 280, max: 800 }), { nil: null }), (app, sidebar, panel) => {
+      const placed = placeOuter({ app, rail, sidebar, panel })
+      expect(placed.sidebar === null).toBe(sidebar === null)
+      expect(placed.panel === null).toBe(panel === null)
+      const grid = (placed.sidebarOverlay ? 0 : (placed.sidebar ?? 0)) + (placed.panelOverlay ? 0 : (placed.panel ?? 0))
+      if (app - rail >= MAIN_MIN) expect(app - rail - grid).toBeGreaterThanOrEqual(MAIN_MIN)
+      if (placed.sidebar !== null && placed.panel !== null && !placed.panelOverlay && !placed.sidebarOverlay) expect(app - rail - grid).toBeGreaterThanOrEqual(MAIN_MIN)
+    }))
+  })
+})
+
+describe('overlayMax', () => {
+  it('is what the window has left beside the pane that keeps a grid column', () => {
+    expect(overlayMax('panel', 716, 56, 280)).toBe(380)
+    expect(overlayMax('panel', 600, 56, null)).toBe(544)
+    expect(overlayMax('sidebar', 600, 56, null)).toBe(480)
+    expect(overlayMax('panel', 300, 56, null)).toBe(280)
+    expect(overlayMax('panel', 600, 56, 200)).toBe(344)
   })
 })
 

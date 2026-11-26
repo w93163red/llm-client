@@ -1,9 +1,16 @@
 .app {
-  position: relative; display: grid; grid-template-columns: var(--rail-w) var(--sidebar-w, 280px) minmax(0, 1fr) var(--panel-w, 380px);
+  position: relative; display: grid; grid-template-columns: var(--rail-w) var(--sidebar-col, 280px) minmax(0, 1fr) var(--panel-col, 380px);
   grid-template-rows: 100%; height: 100vh; width: 100vw; background: var(--bg-base);
 }
 .pending { visibility: hidden; }
 .sidebarHandle { left: calc(var(--rail-w) + var(--sidebar-w)); }
 .panelHandle { left: calc(100% - var(--panel-w)); }
+.app > nav[aria-label="App"] { grid-column: 1; }
+.app > aside[aria-label="Sessions"] { grid-column: 2; }
+.main { grid-column: 3; }
+.app > [data-testid="side-panel"] { grid-column: 4; }
+/* A pane that does not fit beside the main column's minimum floats over the main column. Its grid column is 0, so main keeps the whole row. An absolute grid item is placed against its grid area, so the sidebar's left is the rail's edge and the panel's right is the window's. */
+.app[data-sidebar-overlay] > aside[aria-label="Sessions"] { position: absolute; z-index: 16; top: 0; bottom: 0; left: 0; width: var(--sidebar-w); box-shadow: var(--elev-panel); }
+.app[data-panel-overlay] > [data-testid="side-panel"] { position: absolute; z-index: 15; top: 0; bottom: 0; right: 0; width: var(--panel-w); box-shadow: var(--elev-panel); }
 .main { position: relative; display: flex; flex-direction: column; min-width: 0; background: var(--bg-base); }
 .blank { flex: 1; display: grid; place-items: center; color: var(--label-tertiary); font-size: 14px; }

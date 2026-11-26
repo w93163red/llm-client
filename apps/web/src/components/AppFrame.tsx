@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { cx } from '../lib/cx.ts'
-import { fitWidths, LAYOUT_SPECS, outerMax } from '../lib/layout.ts'
+import { LAYOUT_SPECS, outerMax, overlayMax, placeOuter } from '../lib/layout.ts'
 import { useLayout } from '../state/layout.tsx'
 import { useElementSize } from '../state/useElementSize.ts'
 import { usePane } from '../state/usePane.ts'
@@ -39,14 +39,29 @@ export function AppFrame({ sidebarOpen, panelShown, onCloseSidebar, onClosePanel
 
   const wanted = { sidebar: sidebarOpen ? sidebar.size : null, panel: panelShown ? panel.size : null }
   // Where layout does not exist (width 0) there is nothing to fit against.
-  const fitted = app > 0 ? fitWidths({ app, rail, ...wanted }) : wanted
-  const sidebarWidth = fitted.sidebar ?? 0
-  const panelWidth = fitted.panel ?? 0
-  const sizes = { '--sidebar-w': `${String(sidebarWidth)}px`, '--panel-w': `${String(panelWidth)}px` } as CSSProperties
-  const bound = (id: 'sidebar' | 'panel', other: number | null) => (app > 0 ? outerMax(id, app, rail, other) : LAYOUT_SPECS[id].max)
+  const placed = app > 0 ? placeOuter({ app, rail, ...wanted }) : { ...wanted, sidebarOverlay: false, panelOverlay: false }
+  const sidebarWidth = placed.sidebar ?? 0
+  const panelWidth = placed.panel ?? 0
+  const column = (width: number, overlay: boolean) => `${String(overlay ? 0 : width)}px`
+  const sizes = {
+    '--sidebar-w': `${String(sidebarWidth)}px`,
+    '--panel-w': `${String(panelWidth)}px`,
+    '--sidebar-col': column(sidebarWidth, placed.sidebarOverlay),
+    '--panel-col': column(panelWidth, placed.panelOverlay),
+  } as CSSProperties
+  const gridSidebar = placed.sidebarOverlay ? null : placed.sidebar
+  const gridPanel = placed.panelOverlay ? null : placed.panel
+  const bound = (id: 'sidebar' | 'panel') => {
+    if (app <= 0) return LAYOUT_SPECS[id].max
+    const overlay = id === 'sidebar' ? placed.sidebarOverlay : placed.panelOverlay
+    if (!overlay) return outerMax(id, app, rail, id === 'sidebar' ? gridPanel : gridSidebar)
+    // A floating pane leaves its floating neighbor its minimum, so their buttons stay reachable.
+    const neighbor = id === 'panel' ? (placed.sidebarOverlay ? (placed.sidebar === null ? null : LAYOUT_SPECS.sidebar.min) : gridSidebar) : placed.panelOverlay && placed.panel !== null ? LAYOUT_SPECS.panel.min : null
+    return overlayMax(id, app, rail, neighbor)
+  }
 
   return (
-    <div ref={root} className={cx(styles['app'], !ready && styles['pending'])} style={sizes}>
+    <div ref={root} className={cx(styles['app'], !ready && styles['pending'])} style={sizes} data-sidebar-overlay={placed.sidebarOverlay ? '' : undefined} data-panel-overlay={placed.panelOverlay ? '' : undefined}>
       {children}
       {sidebarOpen && (
         <ResizeHandle
@@ -55,7 +70,7 @@ export function AppFrame({ sidebarOpen, panelShown, onCloseSidebar, onClosePanel
           label="Resize sessions sidebar"
           value={sidebarWidth}
           min={LAYOUT_SPECS.sidebar.min}
-          max={bound('sidebar', fitted.panel)}
+          max={bound('sidebar')}
           sign={1}
           className={styles['sidebarHandle']}
           onResize={sidebar.resize}
@@ -74,7 +89,7 @@ export function AppFrame({ sidebarOpen, panelShown, onCloseSidebar, onClosePanel
           label="Resize side panel"
           value={panelWidth}
           min={LAYOUT_SPECS.panel.min}
-          max={bound('panel', fitted.sidebar)}
+          max={bound('panel')}
           sign={-1}
           className={styles['panelHandle']}
           onResize={panel.resize}

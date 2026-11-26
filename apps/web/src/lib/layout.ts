@@ -114,6 +114,47 @@ export function outerMax(id: 'sidebar' | 'panel', app: number, rail: number, oth
   return Math.max(spec.min, Math.min(spec.max, budgetOf(app, rail) - (other ?? 0)))
 }
 
+export interface OuterPlacement {
+  /** The width the sidebar shows at, or null when it is closed. */
+  readonly sidebar: number | null
+  readonly panel: number | null
+  /** True when the pane floats over the main column instead of taking a grid column. */
+  readonly sidebarOverlay: boolean
+  readonly panelOverlay: boolean
+}
+
+/**
+ * Where the two outer panes go. They keep their minimum widths only while the main column keeps MAIN_MIN.
+ * The panel yields first: when the sidebar at its minimum plus MAIN_MIN leave it less than its own minimum, it floats over the right edge of the main column.
+ * When even the sidebar's minimum does not fit beside MAIN_MIN, the sidebar floats over the left edge too, and the two share the window side by side.
+ * A floating pane is as wide as it wants, within what the window has left. A pane that stays in the grid is fitted by `fitWidths`.
+ */
+export function placeOuter({ app, rail, sidebar, panel }: OuterWidths): OuterPlacement {
+  const room = Math.max(0, app - rail)
+  const { sidebar: sidebarSpec, panel: panelSpec } = LAYOUT_SPECS
+  const sidebarOverlay = sidebar !== null && room - MAIN_MIN < sidebarSpec.min
+  const inGrid = sidebar !== null && !sidebarOverlay ? sidebar : null
+  const panelOverlay = panel !== null && room - (inGrid === null ? 0 : sidebarSpec.min) - MAIN_MIN < panelSpec.min
+  const fitted = fitWidths({ app, rail, sidebar: inGrid, panel: panelOverlay ? null : panel })
+  if (sidebar !== null && panel !== null && sidebarOverlay && panelOverlay) {
+    // Two floating panes would cover each other's buttons. The panel takes what the sidebar's minimum leaves, then the sidebar takes what is left of its own width.
+    const floatingPanel = Math.max(Math.min(panelSpec.min, room), Math.min(panel, room - sidebarSpec.min))
+    return { sidebar: Math.max(Math.min(sidebarSpec.min, room), Math.min(sidebar, room - floatingPanel)), panel: floatingPanel, sidebarOverlay, panelOverlay }
+  }
+  return {
+    sidebar: sidebar === null ? null : sidebarOverlay ? Math.min(sidebar, room) : fitted.sidebar,
+    panel: panel === null ? null : panelOverlay ? Math.min(panel, Math.max(0, room - (fitted.sidebar ?? 0))) : fitted.panel,
+    sidebarOverlay,
+    panelOverlay,
+  }
+}
+
+/** The largest width a floating pane may take: what the window has left beside the pane that keeps a grid column, or beside the minimum of a floating neighbor. */
+export function overlayMax(id: 'sidebar' | 'panel', app: number, rail: number, neighbor: number | null): number {
+  const spec = LAYOUT_SPECS[id]
+  return Math.max(spec.min, Math.min(spec.max, Math.max(0, app - rail) - (neighbor ?? 0)))
+}
+
 export type HeightPaneId = 'active' | 'terminal' | 'peek'
 
 const CONTAINER_CEILING: Record<HeightPaneId, (container: number) => number> = {

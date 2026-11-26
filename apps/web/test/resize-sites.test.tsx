@@ -156,9 +156,49 @@ describe('the sidebar and panel handles', () => {
     expect(width(root, '--panel-w')).toBe('360px')
     expect(handleOf('sidebar').getAttribute('aria-valuemax')).toBe('280')
     expect(handleOf('panel').getAttribute('aria-valuemax')).toBe('360')
+  })
+
+  it('floats the panel over the main column when the sidebar and the main column leave it less than its minimum', () => {
+    const fake = recordingLayout()
+    const { root } = frame(fake)
+    act(() => { boxes.set(root, { width: 1000, height: 700 }) })
+    expect(root.hasAttribute('data-panel-overlay')).toBe(false)
+    // 700 wide: 200 (sidebar minimum) + 360 (main) leave 140, under the panel minimum of 280.
     act(() => { boxes.set(root, { width: 700, height: 700 }) })
-    expect(width(root, '--panel-w')).toBe('280px')
+    expect(root.hasAttribute('data-panel-overlay')).toBe(true)
+    expect(root.hasAttribute('data-sidebar-overlay')).toBe(false)
+    expect(width(root, '--panel-col')).toBe('0px')
+    expect(width(root, '--panel-w')).toBe('380px')
+    expect(width(root, '--sidebar-col')).toBe('280px')
+    expect(handleOf('panel').getAttribute('aria-valuemax')).toBe('420')
+    act(() => { boxes.set(root, { width: 1000, height: 700 }) })
+    expect(root.hasAttribute('data-panel-overlay')).toBe(false)
+    expect(width(root, '--panel-col')).toBe('360px')
+  })
+
+  it('floats the sidebar too when even its minimum does not fit beside the main column', () => {
+    const fake = recordingLayout()
+    const { root } = frame(fake)
+    act(() => { boxes.set(root, { width: 500, height: 700 }) })
+    expect(root.hasAttribute('data-sidebar-overlay')).toBe(true)
+    expect(root.hasAttribute('data-panel-overlay')).toBe(true)
+    expect(width(root, '--sidebar-col')).toBe('0px')
+    expect(width(root, '--panel-col')).toBe('0px')
+    // 500 of room (no rail in jsdom): the sidebar takes its minimum and the panel the 300 px left, so neither covers the other's buttons.
     expect(width(root, '--sidebar-w')).toBe('200px')
+    expect(width(root, '--panel-w')).toBe('300px')
+  })
+
+  it('keeps the saved width of a floating pane, and its handle still resizes it', async () => {
+    const fake = recordingLayout({ panel: 300 })
+    const { root } = frame(fake)
+    act(() => { boxes.set(root, { width: 700, height: 700 }) })
+    await waitFor(() => { expect(width(root, '--panel-w')).toBe('300px') })
+    expect(root.hasAttribute('data-panel-overlay')).toBe(true)
+    drag(handleOf('panel'), 'clientX', 300, 260)
+    expect(width(root, '--panel-w')).toBe('340px')
+    release(handleOf('panel'), 'clientX', 260)
+    await writesAfterSettle(fake, [{ id: 'panel', size: 340 }])
   })
 })
 
