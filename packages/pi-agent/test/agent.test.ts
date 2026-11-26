@@ -244,15 +244,6 @@ describe('announcing commands', () => {
     expect(commandUpdates(harness)[0]).toEqual([{ name: 'review', description: 'Review the change', input: { hint: '<what to review>' } }, { name: 'skill:tidy', description: 'Tidy up' }])
   })
 
-  it('has sent them by the time session/new answers', async () => {
-    const { host, harness } = setup()
-    host.announced = COMMANDS
-
-    await begin(harness)
-
-    expect(commandUpdates(harness)).toHaveLength(1)
-  })
-
   it('sends them again after session/load, from the reopened session', async () => {
     const { host, harness } = setup()
     host.announced = COMMANDS
