@@ -1,5 +1,5 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { readFile, rename, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { LayoutId, LayoutPatchRequest, LayoutPx } from '@mishu/protocol'
 import type { LayoutResponse, LayoutSizes, OkResponse } from '@mishu/protocol'
 import { readJson, sendJson } from './http.ts'
@@ -41,7 +41,6 @@ export class LayoutStore {
     const write = this.pending.then(async () => {
       const others = Object.entries(await this.read()).filter(([key]) => key !== id)
       const sizes = Object.fromEntries(size === null ? others : [...others, [id, size]])
-      await mkdir(dirname(this.path), { recursive: true })
       const temporary = `${this.path}.${String(process.pid)}.tmp`
       await writeFile(temporary, `${JSON.stringify({ sizes }, null, 2)}\n`, 'utf8')
       await rename(temporary, this.path)

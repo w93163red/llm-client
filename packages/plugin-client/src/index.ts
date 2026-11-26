@@ -69,8 +69,6 @@ export type PluginPaneId = Extract<LayoutId, 'paperRuns'>
 
 export interface PaneProps {
   readonly id: PluginPaneId
-  /** The side that borders the rest of the page, where the drag handle sits. */
-  readonly edge: 'end'
   readonly className?: string | undefined
   readonly children?: ReactNode
 }

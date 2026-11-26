@@ -94,7 +94,7 @@ export interface FittedWidths {
 }
 
 function budgetOf(app: number, rail: number): number {
-  return Math.max(0, app - rail - MAIN_MIN)
+  return app - rail - MAIN_MIN
 }
 
 /** Shrinks the panel first, then the sidebar, so the main column keeps MAIN_MIN. Neither goes below its minimum. */

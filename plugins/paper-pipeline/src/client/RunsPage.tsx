@@ -50,7 +50,7 @@ export function RunsPage() {
   return (
     <div className={styles['root']}>
       <div className={styles['page']} data-testid="paper-runs">
-        <ui.Pane id="paperRuns" edge="end" className={styles['list']}>
+        <ui.Pane id="paperRuns" className={styles['list']}>
           <nav className={styles['listNav']} aria-label="Paper runs">
             <div className={styles['top']}>
               <span>Runs</span>
