@@ -4,7 +4,6 @@ set -uo pipefail
 
 now_ms() { node -e 'console.log(Date.now())'; }
 
-# idle_within MS ID: true when the live status of session ID turns idle within MS milliseconds.
 idle_within() {
   local limit=$1 id=$2 start
   start=$(now_ms)
@@ -15,7 +14,6 @@ idle_within() {
   return 1
 }
 
-# holds_for SECONDS LABEL TEST: PASS when the shell test TEST (a string, evaluated afresh on every poll) is true for SECONDS, FAIL at the first poll where it is not.
 holds_for() {
   local seconds=$1 label=$2 test=$3 end
   end=$(( $(date +%s) + seconds ))
@@ -26,7 +24,6 @@ holds_for() {
   echo "PASS  $label"; pass=$((pass + 1))
 }
 
-# until_eval LABEL SECONDS TEST: waits until the shell test TEST (a string, evaluated afresh on every poll) is true.
 until_eval() { until_true "$1" "$2" eval "$3"; }
 
 stop_session() { api POST "/api/sessions/$1/cancel" >/dev/null; }
@@ -38,7 +35,6 @@ message_state() { messages_of "$1" | jq -r '[.messages[] | select(.kind=="messag
 delivered_to() { [ "$(delivered_count "$1")" = 0 ]; }
 streamed_all() { [[ $(last_assistant "$1" "$2") == *"part 10"* ]]; }
 
-# A parent that runs slow, with one child started in its turn.
 running_parent() {
   local parent
   parent=$(new_session "$1-parent")
@@ -77,8 +73,7 @@ flow_stop_earlier_child() {
   check "stop-earlier-child: it streamed its whole answer" "$([[ $text == *"part 10"* ]] && echo yes || echo no)" yes
 }
 
-# A message from a child waits for the running parent, then the parent is stopped. Sets HELD_PARENT and HELD_ID.
-held_message() {
+hold_message_by_stop() {
   local parent child id
   parent=$(running_parent "$1")
   child=$(user_assign "$parent" slow)
@@ -102,14 +97,14 @@ pong_delivers() {
 }
 
 flow_stop_held() {
-  held_message stop-held "held by stop"
+  hold_message_by_stop stop-held "held by stop"
   local parent=$HELD_PARENT id=$HELD_ID
   holds_for 3 "stop-held: for 3 s the parent stays idle with one user event and the message stays held" '[ "$(status_of "$parent") $(user_events "$parent" stop-held-parent) $(message_state "$parent")" = "idle 1 held" ]'
   pong_delivers stop-held "$parent" "$id" "held by stop"
 }
 
 flow_stop_held_restart() {
-  held_message stop-restart "held across a kill"
+  hold_message_by_stop stop-restart "held across a kill"
   local parent=$HELD_PARENT id=$HELD_ID
   restart_server
   check "stop-restart: after SIGKILL and a restart the message is still held" "$(message_state "$parent")" held
