@@ -1,4 +1,12 @@
 .scroller { flex: 1; min-height: 0; }
+.latestAnchor { position: sticky; bottom: 0; height: 0; z-index: 1; }
+.latest {
+  position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); width: 32px; height: 32px; padding: 0;
+  display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--bg-layer-3); color: var(--label-secondary);
+  box-shadow: var(--elev-prominent); cursor: pointer;
+}
+.latest:hover { background: var(--hover-solid); color: var(--label-primary); }
+.latest:focus-visible { outline: 2px solid var(--focus-halo); outline-offset: 2px; }
 .col { width: min(680px, calc(100% - 44px)); margin: 0 auto; padding: 20px 0 28px; display: flex; flex-direction: column; }
 .turn { display: flex; flex-direction: column; margin-top: 28px; }
 .turn:first-child { margin-top: 0; }

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { ConfigChoice, PermissionOptionKind, SessionView } from '@mishu/protocol'
 import type { ReviewLogEntry } from '../api/skill-review.ts'
 import { promptOutcome } from '../attachments/outcome.ts'
@@ -25,6 +26,11 @@ export interface ConversationProps {
 }
 
 export function Conversation({ session, state, now, childOf, reviews, onOpenShells, onSend, onStop, onConfig, onAnswer, jump }: ConversationProps) {
+  const [sends, setSends] = useState(0)
+  const send = (...message: Parameters<ConversationProps['onSend']>) => {
+    setSends((count) => count + 1)
+    return onSend(...message)
+  }
   const permission = state.permissions[0]
   const tool = permission?.toolCallId == null ? undefined : state.blocks.find((block) => block.type === 'tool' && block.toolCallId === permission.toolCallId)
   const canPickModel = onConfig !== undefined && session.configOptions?.some((option) => option.category === 'model') === true
@@ -40,6 +46,7 @@ export function Conversation({ session, state, now, childOf, reviews, onOpenShel
         onOpenShells={onOpenShells}
         onPickModel={canPickModel ? requestModelPicker : undefined}
         jump={jump}
+        sends={sends}
       />
       <div className={styles['foot']}>
         <div className={styles['fade']} />
@@ -50,7 +57,7 @@ export function Conversation({ session, state, now, childOf, reviews, onOpenShel
               session={session}
               usage={state.usage}
               running={state.run.state === 'running'}
-              onSend={onSend}
+              onSend={send}
               onStop={onStop}
               onConfig={onConfig}
               outcome={promptOutcome(state)}

@@ -43,6 +43,7 @@ export class Page {
   #nextId = 1
   readonly #pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>()
   readonly events: { method: string; params: unknown }[] = []
+  readonly #handlers = new Map<string, (params: unknown) => void>()
 
   constructor(socket: WebSocket) {
     this.#socket = socket
@@ -50,6 +51,7 @@ export class Page {
       const message = JSON.parse(String(event.data)) as CdpReply
       if (message.id === undefined) {
         this.events.push({ method: message.method ?? '', params: message.params })
+        this.#handlers.get(message.method ?? '')?.(message.params)
         return
       }
       const waiter = this.#pending.get(message.id)
@@ -66,6 +68,10 @@ export class Page {
       this.#pending.set(id, { resolve, reject })
       this.#socket.send(JSON.stringify({ id, method, params }))
     })
+  }
+
+  onEvent(method: string, handler: (params: unknown) => void): void {
+    this.#handlers.set(method, handler)
   }
 
   async eval<T = unknown>(expression: string): Promise<T> {
@@ -133,6 +139,17 @@ export class Page {
     await this.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x, y: box.y })
     await this.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: box.x, y: box.y, button: 'left', clickCount: 1 })
     await this.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: box.x, y: box.y, button: 'left', clickCount: 1 })
+  }
+
+  async wheel(selector: string, deltaY: number): Promise<void> {
+    const box = await this.eval<Box | null>(`(() => {
+      const el = document.querySelector(${JSON.stringify(selector)})
+      if (!el) return null
+      const r = el.getBoundingClientRect()
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+    })()`)
+    if (!box) throw new Error(`wheel: no element for ${selector}`)
+    await this.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: box.x, y: box.y, deltaX: 0, deltaY })
   }
 
   async rightClickAt(x: number, y: number): Promise<void> {
