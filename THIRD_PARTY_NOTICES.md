@@ -2,7 +2,7 @@
 
 ## Agent marks
 
-The Claude, OpenAI Codex, OpenCode and DeepSeek marks shown beside each agent (`apps/web/src/sessions/agentMarks.ts`) are the single-colour variants from lobehub/lobe-icons, read at commit `a177c1e817204f8ddc0c8993610ca674fc6d9767`.
+The Claude, OpenAI Codex, OpenCode, DeepSeek and Pi marks shown beside each agent (`apps/web/src/sessions/agentMarks.ts`) are the single-colour variants from lobehub/lobe-icons, read at commit `a177c1e817204f8ddc0c8993610ca674fc6d9767`.
 
 | Mark | Source file in lobe-icons |
 |---|---|
@@ -10,8 +10,9 @@ The Claude, OpenAI Codex, OpenCode and DeepSeek marks shown beside each agent (`
 | OpenAI Codex | `src/Codex/components/Mono.tsx` |
 | OpenCode | `src/OpenCode/components/Mono.tsx` |
 | DeepSeek | `src/DeepSeek/components/Mono.tsx` |
+| Pi (the pi coding agent, pi.dev) | `src/Pi/components/Mono.tsx` |
 
-Source: https://github.com/lobehub/lobe-icons. Licence of the files: MIT, copyright (c) 2023 LobeHub. The licence covers the SVG drawings as files. The marks themselves are trademarks of their owners (Anthropic, OpenAI, the OpenCode project and DeepSeek). Mishu uses them only to say which agent a session runs, and it does not claim to be made, endorsed or partnered by any of them.
+Source: https://github.com/lobehub/lobe-icons. Licence of the files: MIT, copyright (c) 2023 LobeHub. The licence covers the SVG drawings as files. The marks themselves are trademarks of their owners (Anthropic, OpenAI, the OpenCode project, DeepSeek and the Pi project). Mishu uses them only to say which agent a session runs, and it does not claim to be made, endorsed or partnered by any of them.
 
 The mark of the fake agent (a ring in a rounded square) was drawn for Mishu and is part of Mishu's own code.
 

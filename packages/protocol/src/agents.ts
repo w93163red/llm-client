@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-export const AgentId = z.enum(['claude', 'codex', 'opencode', 'dsh', 'fake'])
+export const AgentId = z.enum(['claude', 'codex', 'opencode', 'dsh', 'pi', 'fake'])
 export type AgentId = z.infer<typeof AgentId>
 
 export const StrictMode = z.discriminatedUnion('via', [

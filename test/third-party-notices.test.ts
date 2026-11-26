@@ -10,7 +10,7 @@ describe('third-party notices', () => {
   it('names the source, the commit and each file of the agent marks', () => {
     expect(notices).toContain('https://github.com/lobehub/lobe-icons')
     expect(notices).toContain('a177c1e817204f8ddc0c8993610ca674fc6d9767')
-    for (const name of ['Claude', 'Codex', 'OpenCode', 'DeepSeek']) expect(notices).toContain(`src/${name}/components/Mono.tsx`)
+    for (const name of ['Claude', 'Codex', 'OpenCode', 'DeepSeek', 'Pi']) expect(notices).toContain(`src/${name}/components/Mono.tsx`)
   })
 
   it('carries the MIT licence text with its copyright line', () => {

@@ -43,6 +43,17 @@ describe('the paper routes', () => {
     expect([settings.upstream, settings.runAgent, settings.roles.enhancer, settings.roles.reviewer]).toEqual([join(dir, 'skill-sources', 'paper-auto-research'), 'claude', 'claude', 'opencode'])
   })
 
+  it('let a role and the run chat run on Pi without changing the A.2 defaults of the other roles', async () => {
+    const target = await launch()
+
+    const saved = await api(target, 'POST', '/api/paper/settings', { runAgent: 'pi', roles: { drafter: 'pi' } })
+    expect(saved.status).toBe(200)
+
+    const { settings } = PaperSettingsResponse.parse((await api(target, 'GET', '/api/paper/settings')).json)
+    expect([settings.runAgent, settings.roles.drafter, settings.roles.reviewer, settings.roles.enhancer]).toEqual(['pi', 'pi', 'opencode', 'claude'])
+    expect((await api(target, 'POST', '/api/paper/settings', { roles: { drafter: 'gemini' } })).status).toBe(400)
+  })
+
   it('start a run from an uploaded PDF at the pipeline start and refuse a stage field', async () => {
     const target = await launch()
     await api(target, 'POST', '/api/paper/settings', { upstream: FIXTURE_UPSTREAM, runAgent: 'fake' })

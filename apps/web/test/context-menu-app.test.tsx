@@ -229,7 +229,7 @@ describe('right-clicking a message', () => {
     expect(prompt.value.startsWith('Context, a message from the session "Fix flaky retry test":\n\n> ')).toBe(true)
     expect(prompt.value.endsWith('\n\n')).toBe(true)
     await waitFor(() => { expect(screen.getByTestId<HTMLSelectElement>('ask-agent').value).toBe('codex') })
-    expect(within(dialog).getAllByRole('option').map((option) => option.textContent)).toEqual(['Claude Code', 'Codex', 'OpenCode'])
+    expect(within(dialog).getAllByRole('option').map((option) => option.textContent)).toEqual(['Claude Code', 'Codex', 'OpenCode', 'Pi'])
     fireEvent.change(prompt, { target: { value: `${prompt.value}Review this.` } })
     fireEvent.click(screen.getByTestId('dialog-confirm'))
 

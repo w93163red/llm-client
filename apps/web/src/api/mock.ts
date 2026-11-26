@@ -37,7 +37,7 @@ export interface MockClock {
 const WORDS_PER_CHUNK = 3
 const CHUNK_MS = 70
 
-const AGENTS: AgentInfo[] = (['claude', 'codex', 'opencode', 'dsh'] as const).map((id) =>
+const AGENTS: AgentInfo[] = (['claude', 'codex', 'opencode', 'dsh', 'pi'] as const).map((id) =>
   AgentInfo.parse({
     id,
     command: id,

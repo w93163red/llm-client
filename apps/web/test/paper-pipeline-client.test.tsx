@@ -244,6 +244,22 @@ describe('the settings page', () => {
     expect(request.mock.calls.at(-1)).toEqual(['/api/paper/settings', 'POST', { roles: { 'limitation-extractor': 'claude' } }])
   })
 
+  it('offers Pi for a role when it is installed, and saves it for that role alone', async () => {
+    const { request, wrap } = world({
+      'GET /api/paper/settings': { settings },
+      'GET /api/agents': { agents: [entry('fake', true), entry('pi', true), entry('dsh', false)] },
+      'POST /api/paper/settings': { settings: { ...settings, roles: { ...settings.roles, 'novelty-checker': 'pi' } } },
+    })
+    render(wrap(<Settings />))
+    const select = await screen.findByLabelText<HTMLSelectElement>('Agent for Novelty checker')
+    expect(Array.from(select.options).map((option) => option.textContent)).toEqual(['Fake agent', 'Pi'])
+
+    fireEvent.change(select, { target: { value: 'pi' } })
+
+    expect((await screen.findByRole('status')).textContent).toBe('Saved Novelty checker.')
+    expect(request.mock.calls.at(-1)).toEqual(['/api/paper/settings', 'POST', { roles: { 'novelty-checker': 'pi' } }])
+  })
+
   it('saves another upstream folder, and says why when the server refuses it', async () => {
     const { request, wrap } = world({ 'GET /api/paper/settings': { settings }, 'GET /api/agents': agents })
     render(wrap(<Settings />))

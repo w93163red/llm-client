@@ -8,6 +8,7 @@ const NAMES = {
   codex: 'Codex',
   opencode: 'OpenCode',
   dsh: 'DeepSeek Harness',
+  pi: 'Pi',
   fake: 'Fake agent',
 } as const
 
@@ -36,6 +37,11 @@ describe('AgentTile', () => {
   it('starts the OpenCode mark with its square outline', () => {
     const { container } = render(<AgentTile agent="opencode" />)
     expect(container.querySelector('path')?.getAttribute('d')).toBe('M16 6H8v12h8V6zm4 16H4V2h16v20z')
+  })
+
+  it('draws the Pi mark as its two blocks from lobe-icons', () => {
+    const { container } = render(<AgentTile agent="pi" />)
+    expect(container.querySelector('path')?.getAttribute('d')).toBe('M1 1h16.5v11H12v5.5H6.5V23H1V1zm5.5 5.5V12H12V6.5H6.5zM17.5 12H23v11h-5.5V12z')
   })
 
   it('is 16px by default and 13px in the dense rows, whatever a parent sets for its svg', () => {

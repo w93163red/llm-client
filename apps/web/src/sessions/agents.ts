@@ -5,5 +5,6 @@ export const AGENT_NAMES: Record<AgentId, string> = {
   codex: 'Codex',
   opencode: 'OpenCode',
   dsh: 'DeepSeek Harness',
+  pi: 'Pi',
   fake: 'Fake agent',
 }
