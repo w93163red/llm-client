@@ -148,6 +148,15 @@ RUN_REAL=<real run dir> node .claude/skills/verify-mishu-web/scripts/breaks-outa
 
 Same runner as the folder picker breaks. Sixteen breaks change the retry loop, the connection store, the client and the banner, and run the two vitest files that guard them (`apps/web/test/reach.test.ts`, `apps/web/test/reach-ui.test.tsx`); two more (the banner not rendered in App, GETs not retried) run `real-server-outage` after a rebuild of `apps/web/dist`, and the script rebuilds it once more at the end. Expect `18 of 18 breaks caught`. Name a guard (`real-server-outage`) to run only its breaks.
 
+
+## Break each stream release check once
+
+```bash
+node .claude/skills/verify-mishu-web/scripts/breaks-streams.ts [word...]
+```
+
+Nine breaks, each guarded by a vitest file: the keep-alive timeout of the server (`apps/server/test/keep-alive.test.ts`, about 7 s per break) and the hidden-tab release of the app event stream and the session stream (`apps/web/test/app-events.test.tsx`, `apps/web/test/useConversation.test.tsx`). Dropping the `removeEventListener` in `releaseWhileHidden` is not a break: the resume guard makes a leaked listener do nothing.
+
 ## Break each context menu check once
 
 ```bash
