@@ -79,6 +79,14 @@ export function pdfPathOf(tool: ToolBlock): string | null {
   return summary.kind === 'command' ? (PDF_TOKEN.exec(summary.text)?.[1] ?? null) : null
 }
 
+const MARKDOWN_TOKEN = /(?:^|[\s"'=(])((?:\.{0,2}\/)?[\w@%+~./-]+\.(?:md|markdown))(?=$|[\s"')])/i
+
+export function markdownPathOf(tool: ToolBlock): string | null {
+  const summary = summarizeTool(tool)
+  if (summary.kind === 'path') return /\.(?:md|markdown)$/i.test(summary.text) ? summary.text : null
+  return summary.kind === 'command' ? (MARKDOWN_TOKEN.exec(summary.text)?.[1] ?? null) : null
+}
+
 export function isRunning(tool: ToolBlock): boolean {
   return tool.status === 'pending' || tool.status === 'in_progress'
 }

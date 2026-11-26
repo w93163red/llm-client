@@ -13,6 +13,7 @@ import { MessagesView, TasksView } from './CommsViews.tsx'
 import type { CommsContext } from './CommsViews.tsx'
 import { DiffCard } from './DiffCard.tsx'
 import { LatexPanel } from './LatexPanel.tsx'
+import { MarkdownPanel } from './MarkdownPanel.tsx'
 import { PdfPanel } from './PdfPanel.tsx'
 import { StateDot } from './StateDot.tsx'
 import styles from './PanelViews.module.css'
@@ -136,6 +137,7 @@ export const PANEL_VIEWS: Readonly<Record<string, PanelView>> = {
   'core/review': { icon: GitCompare, count: ({ blocks }) => changedFiles(blocks).length, View: ReviewView },
   'core/files': { icon: Files, count: () => null, View: FilesView },
   'writing/pdf': { icon: BookOpen, count: () => null, View: ({ sessionId }) => <PdfPanel sessionId={sessionId} /> },
+  'writing/markdown': { icon: FileText, count: () => null, View: ({ sessionId }) => <MarkdownPanel key={sessionId} sessionId={sessionId} /> },
   'writing/latex': { icon: Sigma, count: () => null, View: ({ sessionId }) => <LatexPanel sessionId={sessionId} /> },
   'agent-comms/tasks': {
     icon: ListChecks,

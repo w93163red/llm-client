@@ -1,6 +1,6 @@
 import { LatexBuild } from '@mishu/protocol'
 import type { LatexState, WritingSettings } from '@mishu/protocol'
-import { pdfUrlOf } from './writing.ts'
+import { mediaUrlOf, pdfUrlOf } from './writing.ts'
 import type { WritingApi } from './writing.ts'
 
 const UNAVAILABLE = 'LaTeX needs the Mishu server. The mock API has no files to build.'
@@ -18,6 +18,9 @@ export function createMockWriting(): WritingApi {
     pdfs: () => Promise.resolve({ files: [], truncated: false }),
     pdfInfo: () => Promise.reject(new Error(UNAVAILABLE)),
     pdfUrl: pdfUrlOf,
+    markdowns: () => Promise.resolve({ files: [], truncated: false }),
+    markdown: () => Promise.reject(new Error(UNAVAILABLE)),
+    mediaUrl: mediaUrlOf,
     latex: () => Promise.resolve(state()),
     build: () => Promise.reject(new Error(UNAVAILABLE)),
     cancel: () => Promise.resolve(),

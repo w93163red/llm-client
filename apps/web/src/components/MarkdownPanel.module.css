@@ -1,0 +1,25 @@
+.root { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg-base); }
+.bar { flex: none; display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: .5px solid var(--border-l2); }
+.file {
+  min-width: 0; flex: 1 1 auto; max-width: 100%; height: 28px; padding: 0 8px; border-radius: var(--r-sm); border: 0;
+  background: var(--field-fill); color: var(--label-primary); font: 13px/20px var(--font-ui); text-overflow: ellipsis;
+}
+.file:focus-visible { outline: 2px solid var(--focus-halo); outline-offset: 0; }
+.cut { flex: none; font-size: 12px; color: var(--label-tertiary); white-space: nowrap; }
+.page { position: relative; flex: 1; min-height: 0; overflow: auto; background: var(--bg-base); }
+.page:focus-visible { outline: 2px solid var(--focus-halo); outline-offset: -2px; }
+.sheet { max-width: 760px; margin: 0 auto; padding: 8px 20px 40px; }
+.empty { padding: 24px 20px; font-size: 13px; line-height: 20px; color: var(--label-tertiary); }
+.empty b { color: var(--label-secondary); font-weight: 600; overflow-wrap: anywhere; }
+.notice { margin: 8px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--error-tertiary); color: var(--label-primary); font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
+.doc.doc { margin: 12px 0; }
+.page .doc h1 { font-size: 24px; line-height: 32px; margin: 28px 0 12px; padding-bottom: 8px; box-shadow: 0 .5px 0 var(--border-l2); }
+.page .doc h2 { font-size: 20px; line-height: 28px; margin: 26px 0 10px; padding-bottom: 6px; box-shadow: 0 .5px 0 var(--border-l2); }
+.page .doc h3 { font-size: 17px; line-height: 26px; }
+.page .doc :is(h5, h6) { font-size: 14px; line-height: 24px; font-weight: 600; margin: 20px 0 8px; color: var(--label-secondary); }
+.page .doc img { max-width: 100%; height: auto; border-radius: var(--r-sm); }
+.page .doc img[data-unavailable] { display: none; }
+.page .doc hr { border: 0; height: .5px; margin: 24px 0; background: var(--border-l4); }
+.page .doc a[data-dead] { color: inherit; font-weight: inherit; cursor: default; text-decoration: underline dotted; }
+.page .doc a:hover { text-decoration: underline; }
+.page .doc :global(.math-block), .page .doc :global(.katex-display) { max-width: 100%; overflow-x: auto; }

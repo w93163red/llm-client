@@ -65,6 +65,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
   const openTerminals = useOpenTerminals()
   const [panelTab, setPanelTab] = useState('core/shells')
   const [pdfBySession, setPdfBySession] = useState<Readonly<Record<string, string>>>({})
+  const [markdownBySession, setMarkdownBySession] = useState<Readonly<Record<string, string>>>({})
   const [quoted, setQuoted] = useState<Quoted | null>(null)
   const [commsNonce, setCommsNonce] = useState(0)
   const panelTabs = useSlot(api, 'panel.tab', BUILTIN_PANEL_TABS)
@@ -144,9 +145,14 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
       if (selectedId !== null) setPdfBySession((current) => ({ ...current, [selectedId]: path }))
       showTab('writing/pdf')
     },
+    markdown: selectedId === null ? null : (markdownBySession[selectedId] ?? null),
+    openMarkdown: (path) => {
+      if (selectedId !== null) setMarkdownBySession((current) => ({ ...current, [selectedId]: path }))
+      showTab('writing/markdown')
+    },
     quote,
     quoted,
-  }), [selectedId, pdfBySession, quoted, quote, showTab])
+  }), [selectedId, pdfBySession, markdownBySession, quoted, quote, showTab])
 
   const openChildren = useCallback((parent: SessionView) => {
     select(parent.id)

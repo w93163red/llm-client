@@ -8,13 +8,15 @@ import { Composer } from '../src/components/Composer.tsx'
 import { LatexPanel } from '../src/components/LatexPanel.tsx'
 import { Markdown } from '../src/components/Markdown.tsx'
 import { MathText } from '../src/components/MathText.tsx'
+import { ToolRow } from '../src/components/ToolRow.tsx'
+import type { ToolBlock } from '../src/conversation/reducer.ts'
 import { SettingsDialog } from '../src/components/settings/SettingsDialog.tsx'
 import { ApiProvider } from '../src/state/api-context.tsx'
 import { WritingSettingsProvider, WritingUiProvider } from '../src/state/writing.tsx'
 import type { WritingUi } from '../src/state/writing.tsx'
 import { summary } from './fixtures.ts'
 
-const ui = (over: Partial<WritingUi> = {}): WritingUi => ({ pdf: null, openPdf: () => undefined, quote: () => undefined, quoted: null, ...over })
+const ui = (over: Partial<WritingUi> = {}): WritingUi => ({ pdf: null, openPdf: () => undefined, markdown: null, openMarkdown: () => undefined, quote: () => undefined, quoted: null, ...over })
 
 const idle = LatexBuild.parse({ state: 'idle', startedAt: null, finishedAt: null, root: null, engine: 'pdflatex', engineSource: 'default', pdf: null, synctex: false, issues: [], output: '', run: 0 })
 const SETTINGS = { engine: 'pdflatex', autoBuild: true, buildDir: 'build', synctex: true, math: true } as const
@@ -80,6 +82,49 @@ describe('math in the transcript', () => {
     fireEvent.click(screen.getByText('main.tex'))
 
     expect(openPdf.mock.calls).toEqual([['build/main.pdf'], ['docs/paper.pdf']])
+  })
+})
+
+describe('Markdown paths in the transcript', () => {
+  it('opens a .md code span and a relative .md link in the Markdown tab, and nothing else', () => {
+    const openMarkdown = vi.fn()
+    const openPdf = vi.fn()
+    renderIn(createMockApi(), <Markdown text={'Wrote `docs/plan.md`, see [the notes](notes/today.md), [site](https://x.example/a.md), `main.tex` and `build/main.pdf`.'} streaming={false} />, ui({ openMarkdown, openPdf }))
+
+    fireEvent.click(screen.getByText('docs/plan.md'))
+    fireEvent.click(screen.getByText('the notes'))
+    const site = screen.getByText('site')
+    site.addEventListener('click', (event) => { event.preventDefault() })
+    fireEvent.click(site)
+    fireEvent.click(screen.getByText('main.tex'))
+    fireEvent.click(screen.getByText('build/main.pdf'))
+
+    expect(openMarkdown.mock.calls).toEqual([['docs/plan.md'], ['notes/today.md']])
+    expect(openPdf.mock.calls).toEqual([['build/main.pdf']])
+  })
+})
+
+const toolBlock = (rawInput: unknown): ToolBlock => ({ type: 'tool', toolCallId: 't', title: 'Write', toolKind: 'edit', status: 'completed', rawInput, content: [], output: '', terminal: null, durationMs: null, startedAt: '2026-11-13T00:00:00.000Z' })
+
+describe('a tool row that names a file the tabs can show', () => {
+  it('opens a written .md file in the Markdown tab', () => {
+    const openMarkdown = vi.fn()
+    renderIn(createMockApi(), <ToolRow tool={toolBlock({ file_path: 'docs/plan.md' })} waitingForApproval={false} now={0} onOpenShells={() => undefined} />, ui({ openMarkdown }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open docs/plan.md in the Markdown tab' }))
+
+    expect(openMarkdown).toHaveBeenCalledWith('docs/plan.md')
+  })
+
+  it('still opens a .pdf in the PDF tab, and has no button for another file', () => {
+    const openPdf = vi.fn()
+    const first = renderIn(createMockApi(), <ToolRow tool={toolBlock({ file_path: 'build/main.pdf' })} waitingForApproval={false} now={0} onOpenShells={() => undefined} />, ui({ openPdf }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open build/main.pdf in the PDF tab' }))
+    first.unmount()
+    renderIn(createMockApi(), <ToolRow tool={toolBlock({ file_path: 'src/a.ts' })} waitingForApproval={false} now={0} onOpenShells={() => undefined} />)
+
+    expect(openPdf).toHaveBeenCalledWith('build/main.pdf')
+    expect(screen.queryByRole('button', { name: /Open .* in the/ })).toBeNull()
   })
 })
 

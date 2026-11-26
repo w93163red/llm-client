@@ -52,11 +52,13 @@ export interface Quoted {
 export interface WritingUi {
   readonly pdf: string | null
   readonly openPdf: (path: string) => void
+  readonly markdown: string | null
+  readonly openMarkdown: (path: string) => void
   readonly quote: (text: string) => void
   readonly quoted: Quoted | null
 }
 
-const NOTHING: WritingUi = { pdf: null, openPdf: () => undefined, quote: () => undefined, quoted: null }
+const NOTHING: WritingUi = { pdf: null, openPdf: () => undefined, markdown: null, openMarkdown: () => undefined, quote: () => undefined, quoted: null }
 
 const WritingUiContext = createContext<WritingUi>(NOTHING)
 

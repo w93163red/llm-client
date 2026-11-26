@@ -6,15 +6,18 @@ import type { MathRender } from '../math/render.ts'
 
 const OPTIONS = { extensions: [gfmTable()], htmlExtensions: [gfmTableHtml()] }
 
-const PDF_CODE = /<code>([^<>\n]*?\.pdf)<\/code>/gi
+const PATH_CODE = /<code>([^<>\n]*?\.(pdf|md|markdown))<\/code>/gi
 
-function linkPdfPaths(html: string): string {
-  return html.replace(PDF_CODE, (_match, path: string) => `<code class="md-pdf" data-pdf="${path}" role="button" tabindex="0" title="Open in the PDF tab">${path}</code>`)
+function linkFilePaths(html: string): string {
+  return html.replace(PATH_CODE, (_match, path: string, extension: string) =>
+    extension.toLowerCase() === 'pdf'
+      ? `<code class="md-pdf" data-pdf="${path}" role="button" tabindex="0" title="Open in the PDF tab">${path}</code>`
+      : `<code class="md-file" data-md="${path}" role="button" tabindex="0" title="Open in the Markdown tab">${path}</code>`)
 }
 
 export function renderMarkdown(source: string, streaming: boolean, math: MathRender | null = null): string {
   const masked = math === null ? null : maskMath(source, streaming, math)
-  const html = linkPdfPaths(masked === null || math === null ? micromark(source, OPTIONS) : restoreMath(micromark(masked.text, OPTIONS), masked, math))
+  const html = linkFilePaths(masked === null || math === null ? micromark(source, OPTIONS) : restoreMath(micromark(masked.text, OPTIONS), masked, math))
   if (!streaming) return html
   const caret = '<span class="md-caret"></span>'
   const trimmed = html.trimEnd()

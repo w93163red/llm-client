@@ -170,7 +170,7 @@ function shown(node: React.ReactNode, math = true) {
   const view = ready.then(() => render(
     <ApiProvider api={api}>
       <WritingSettingsProvider>
-        <WritingUiProvider value={{ pdf: null, openPdf: () => undefined, quote: () => undefined, quoted: null }}>
+        <WritingUiProvider value={{ pdf: null, openPdf: () => undefined, markdown: null, openMarkdown: () => undefined, quote: () => undefined, quoted: null }}>
           <Page>{node}</Page>
         </WritingUiProvider>
       </WritingSettingsProvider>
@@ -268,7 +268,7 @@ describe('a math fence in a transcript', () => {
     render(
       <ApiProvider api={api}>
         <WritingSettingsProvider>
-          <WritingUiProvider value={{ pdf: null, openPdf: () => undefined, quote: () => undefined, quoted: null }}>
+          <WritingUiProvider value={{ pdf: null, openPdf: () => undefined, markdown: null, openMarkdown: () => undefined, quote: () => undefined, quoted: null }}>
             <Transcript state={state} agent="claude" now={0} onOpenShells={() => undefined} />
           </WritingUiProvider>
         </WritingSettingsProvider>

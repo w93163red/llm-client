@@ -2,7 +2,7 @@ import { Brain, FilePenLine, FileText, FileSearch, Globe, PanelRight, Repeat, Se
 import type { LucideIcon } from 'lucide-react'
 import { Suspense, useState } from 'react'
 import type { AgentId, ToolKind } from '@mishu/protocol'
-import { diffsOf, isBackgroundShell, isRunning, pdfPathOf, summarizeTool } from '../conversation/derive.ts'
+import { diffsOf, isBackgroundShell, isRunning, markdownPathOf, pdfPathOf, summarizeTool } from '../conversation/derive.ts'
 import type { ToolBlock } from '../conversation/reducer.ts'
 import { formatElapsed, secondsBetween } from '../lib/format.ts'
 import { lazyNamed } from '../lib/lazyNamed.ts'
@@ -67,7 +67,8 @@ export function ToolRow({ tool, child, waitingForApproval, now, onOpenShells }: 
   const delegation = delegationOf(tool)
   const agentArg = (tool.rawInput as { agent?: unknown } | null)?.agent
   const pdf = pdfPathOf(tool)
-  const { openPdf } = useWritingUi()
+  const markdown = markdownPathOf(tool)
+  const { openPdf, openMarkdown } = useWritingUi()
 
   const summaryText =
     delegation !== null
@@ -108,6 +109,8 @@ export function ToolRow({ tool, child, waitingForApproval, now, onOpenShells }: 
           }
         : pdf !== null
         ? { end: <IconButton icon={FileSearch} label={`Open ${pdf} in the PDF tab`} size="sm" onClick={() => { openPdf(pdf) }} /> }
+        : markdown !== null
+        ? { end: <IconButton icon={FileSearch} label={`Open ${markdown} in the Markdown tab`} size="sm" onClick={() => { openMarkdown(markdown) }} /> }
         : {})}
       open={open}
       onToggle={() => { setToggled(!open) }}

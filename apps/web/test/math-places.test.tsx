@@ -24,7 +24,7 @@ function shown(node: React.ReactNode) {
   return render(
     <ApiProvider api={createMockApi()}>
       <WritingSettingsProvider>
-        <WritingUiProvider value={{ pdf: null, openPdf: () => undefined, quote: () => undefined, quoted: null }}>{node}</WritingUiProvider>
+        <WritingUiProvider value={{ pdf: null, openPdf: () => undefined, markdown: null, openMarkdown: () => undefined, quote: () => undefined, quoted: null }}>{node}</WritingUiProvider>
       </WritingSettingsProvider>
     </ApiProvider>,
   )
@@ -111,7 +111,7 @@ describe('math in every place of a transcript', () => {
     view.rerender(
       <ApiProvider api={createMockApi()}>
         <WritingSettingsProvider>
-          <WritingUiProvider value={{ pdf: null, openPdf: () => undefined, quote: () => undefined, quoted: null }}>
+          <WritingUiProvider value={{ pdf: null, openPdf: () => undefined, markdown: null, openMarkdown: () => undefined, quote: () => undefined, quoted: null }}>
             <Transcript state={conversationOf(open, { kind: 'reasoning.delta', messageId: 'r4', text: 'y$$ done' })} agent="claude" now={0} onOpenShells={() => undefined} />
           </WritingUiProvider>
         </WritingSettingsProvider>
@@ -178,7 +178,7 @@ describe('streaming', () => {
       view.rerender(
         <ApiProvider api={createMockApi()}>
           <WritingSettingsProvider>
-            <WritingUiProvider value={{ pdf: null, openPdf: () => undefined, quote: () => undefined, quoted: null }}>
+            <WritingUiProvider value={{ pdf: null, openPdf: () => undefined, markdown: null, openMarkdown: () => undefined, quote: () => undefined, quoted: null }}>
               <Markdown text={MESSAGE.slice(0, end)} streaming />
             </WritingUiProvider>
           </WritingSettingsProvider>
@@ -203,7 +203,7 @@ describe('streaming', () => {
     view.rerender(
       <ApiProvider api={createMockApi()}>
         <WritingSettingsProvider>
-          <WritingUiProvider value={{ pdf: null, openPdf: () => undefined, quote: () => undefined, quoted: null }}>
+          <WritingUiProvider value={{ pdf: null, openPdf: () => undefined, markdown: null, openMarkdown: () => undefined, quote: () => undefined, quoted: null }}>
             <Markdown text={'so\n\n$$\na_b\n$$\n\nnext'} streaming />
           </WritingUiProvider>
         </WritingSettingsProvider>
@@ -217,7 +217,7 @@ describe('streaming', () => {
     const wrap = (text: string) => (
       <ApiProvider api={createMockApi()}>
         <WritingSettingsProvider>
-          <WritingUiProvider value={{ pdf: null, openPdf: () => undefined, quote: () => undefined, quoted: null }}>
+          <WritingUiProvider value={{ pdf: null, openPdf: () => undefined, markdown: null, openMarkdown: () => undefined, quote: () => undefined, quoted: null }}>
             <Markdown text={text} streaming />
           </WritingUiProvider>
         </WritingSettingsProvider>

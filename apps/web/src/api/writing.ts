@@ -1,4 +1,4 @@
-import { LatexState, PdfFile as PdfFileSchema, PdfListResponse, SourcePeek, SynctexHit, WritingSettingsResponse } from '@mishu/protocol'
+import { LatexState, MarkdownDocument, MarkdownListResponse, PdfFile as PdfFileSchema, PdfListResponse, SourcePeek, SynctexHit, WritingSettingsResponse } from '@mishu/protocol'
 import type { LatexBuildRequest, PdfFile, WritingSettings, WritingSettingsPatch } from '@mishu/protocol'
 import { z } from 'zod'
 import type { Transport } from './transport.ts'
@@ -16,6 +16,9 @@ export interface WritingApi {
   pdfs(sessionId: string): Promise<PdfListResponse>
   pdfInfo(sessionId: string, path: string): Promise<PdfFile>
   pdfUrl(sessionId: string, path: string, version?: number): string
+  markdowns(sessionId: string): Promise<MarkdownListResponse>
+  markdown(sessionId: string, path: string, known?: string): Promise<MarkdownDocument>
+  mediaUrl(sessionId: string, path: string): string
   latex(sessionId: string): Promise<LatexState>
   build(sessionId: string, request?: LatexBuildRequest): Promise<LatexState>
   cancel(sessionId: string): Promise<void>
@@ -32,6 +35,10 @@ export function pdfUrlOf(sessionId: string, path: string, version?: number): str
   return `/api/sessions/${encodeURIComponent(sessionId)}/pdf?${query.toString()}`
 }
 
+export function mediaUrlOf(sessionId: string, path: string): string {
+  return `/api/sessions/${encodeURIComponent(sessionId)}/media?${new URLSearchParams({ path }).toString()}`
+}
+
 export function createHttpWritingApi(send: Transport): WritingApi {
   const session = (id: string, tail: string) => `/api/sessions/${encodeURIComponent(id)}/${tail}`
   return {
@@ -40,6 +47,9 @@ export function createHttpWritingApi(send: Transport): WritingApi {
     pdfs: async (id) => PdfListResponse.parse(await send(session(id, 'pdfs'), 'GET')),
     pdfInfo: async (id, path) => PdfFileSchema.parse(await send(`${session(id, 'pdfinfo')}?${new URLSearchParams({ path }).toString()}`, 'GET')),
     pdfUrl: pdfUrlOf,
+    markdowns: async (id) => MarkdownListResponse.parse(await send(session(id, 'markdowns'), 'GET')),
+    markdown: async (id, path, known) => MarkdownDocument.parse(await send(`${session(id, 'markdown')}?${new URLSearchParams({ path, ...(known === undefined ? {} : { known }) }).toString()}`, 'GET')),
+    mediaUrl: mediaUrlOf,
     latex: async (id) => LatexState.parse(await send(session(id, 'latex'), 'GET')),
     build: async (id, request = {}) => LatexState.parse(await send(session(id, 'latex/build'), 'POST', request)),
     cancel: async (id) => { await send(session(id, 'latex/cancel'), 'POST', {}) },
