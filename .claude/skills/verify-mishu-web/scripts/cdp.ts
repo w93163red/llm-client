@@ -122,6 +122,8 @@ export class Page {
   }
 
   async click(selector: string): Promise<void> {
+    // The app stays visibility:hidden until the saved pane sizes have loaded, and a real pointer cannot hit hidden content.
+    await this.waitFor(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); return el === null || getComputedStyle(el).visibility !== 'hidden' })()`, 5000)
     const box = await this.eval<Box | null>(`(() => {
       const el = document.querySelector(${JSON.stringify(selector)})
       if (!el) return null
