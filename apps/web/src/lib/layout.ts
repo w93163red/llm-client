@@ -113,3 +113,17 @@ export function outerMax(id: 'sidebar' | 'panel', app: number, rail: number, oth
   const spec = LAYOUT_SPECS[id]
   return Math.max(spec.min, Math.min(spec.max, budgetOf(app, rail) - (other ?? 0)))
 }
+
+export type HeightPaneId = 'active' | 'terminal' | 'peek'
+
+const CONTAINER_CEILING: Record<HeightPaneId, (container: number) => number> = {
+  active: (container) => container - 180,
+  terminal: (container) => container * 0.7,
+  peek: (container) => container * 0.6,
+}
+
+/** The tallest a stacked pane may be inside its container. An unmeasured container (0) leaves the static ceiling. */
+export function heightMax(id: HeightPaneId, container: number): number {
+  const spec = LAYOUT_SPECS[id]
+  return container <= 0 ? spec.max : clampSize(CONTAINER_CEILING[id](container), spec.min, spec.max)
+}

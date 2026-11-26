@@ -6,6 +6,7 @@ import {
   COLLAPSE_SLACK,
   dragSize,
   fitWidths,
+  heightMax,
   keySize,
   LAYOUT_SPECS,
   MAIN_MIN,
@@ -193,5 +194,25 @@ describe('outerMax', () => {
       expect(max).toBeLessThanOrEqual(800)
     }))
     expect(outerMax('sidebar', 1000, 52, null)).toBe(480)
+  })
+})
+
+describe('heightMax', () => {
+  it('bounds each stacked pane by its container', () => {
+    expect(heightMax('active', 800)).toBe(600)
+    expect(heightMax('active', 500)).toBe(320)
+    expect(heightMax('terminal', 1000)).toBe(700)
+    expect(heightMax('peek', 500)).toBe(300)
+  })
+
+  it('keeps the pane minimum in a container too small for it and the static ceiling in a taller one', () => {
+    expect(heightMax('active', 200)).toBe(72)
+    expect(heightMax('terminal', 100)).toBe(120)
+    expect(heightMax('terminal', 5000)).toBe(900)
+  })
+
+  it('leaves the static ceiling while the container is unmeasured', () => {
+    expect(heightMax('active', 0)).toBe(LAYOUT_SPECS.active.max)
+    expect(heightMax('peek', 0)).toBe(LAYOUT_SPECS.peek.max)
   })
 })

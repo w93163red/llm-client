@@ -24,8 +24,8 @@ export interface ResizeHandleProps {
   onReset: () => void
   /** Present only for a pane that closes when dragged far below its minimum. */
   onCollapse?: () => void
-  className?: string
-  style?: CSSProperties
+  className?: string | undefined
+  style?: CSSProperties | undefined
 }
 
 interface Drag {
