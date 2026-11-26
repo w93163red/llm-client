@@ -24,6 +24,11 @@ describe('completionAt, the slash', () => {
     expect(at('/review\nnext|')).toBeNull()
   })
 
+  it('stays shut for a slash inside a word, such as a path', () => {
+    expect(at('src/a|')).toBeNull()
+    expect(at('a/b/c|')).toBeNull()
+  })
+
   it('stays shut with the caret before the slash', () => {
     expect(at('|/review')).toBeNull()
   })
