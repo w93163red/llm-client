@@ -130,6 +130,38 @@ describe('the model comes from Pi\'s own configuration', () => {
   })
 })
 
+describe('the commands of a real Pi session', () => {
+  function writeAgentFile(path: string, content: string): void {
+    mkdirSync(join(agentDir, ...path.split('/').slice(0, -1)), { recursive: true })
+    writeFileSync(join(agentDir, path), content)
+  }
+
+  it('lists a prompt template with its hint, a skill as skill:<name> and the commands of Pi\'s own extensions, and none of the built-in interactive ones', async () => {
+    writeAgentFile('prompts/review.md', '---\ndescription: Review the change\nargument-hint: <what to review>\n---\nPlease review: $ARGUMENTS\n')
+    writeAgentFile('skills/tidy/SKILL.md', '---\nname: tidy\ndescription: Tidy a folder\n---\nTidy it.\n')
+    const host = await scripted()
+    const port = await host.create({ cwd: work, mcpServers: [], gate: allow })
+    ports.push(port)
+
+    const commands = port.commands()
+
+    expect(commands).toContainEqual({ name: 'review', description: 'Review the change', hint: '<what to review>' })
+    expect(commands).toContainEqual({ name: 'skill:tidy', description: 'Tidy a folder' })
+    expect(commands.map((c) => c.name)).toContain('mcp')
+    expect(commands.map((c) => c.name)).not.toContain('settings')
+    expect(commands.map((c) => c.name)).not.toContain('model')
+  })
+
+  it('expands a listed prompt template when the text starts with its name, with no code of ours', async () => {
+    writeAgentFile('prompts/review.md', '---\ndescription: Review the change\n---\nPlease review: $ARGUMENTS\n')
+    const host = await scripted()
+    const port = await host.create({ cwd: work, mcpServers: [], gate: allow })
+    ports.push(port)
+
+    expect((await run(port, '/review the parser')).reply).toBe('echo: Please review: the parser')
+  })
+})
+
 describe('a real Pi session', () => {
   it('answers a prompt through the model, and keeps the conversation in Pi\'s session file so it can be reopened by its id', async () => {
     const host = await scripted()

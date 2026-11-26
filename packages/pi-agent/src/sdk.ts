@@ -2,7 +2,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createAgentSession, createCodemodeExtension, createMcpExtension, createToolSearchExtension, DefaultResourceLoader, getAgentDir, ModelRuntime, SessionManager, SettingsManager } from '@earendil-works/pi-coding-agent'
 import type { AgentSession, ExtensionFactory } from '@earendil-works/pi-coding-agent'
-import type { PiEvent, PiHost, PiImage, PiMcpServer, PiMessage, PiModel, PiSessionPort, PiSessionRequest, PiThinkingLevel, PiUsage, ToolGate } from './pi.ts'
+import type { PiCommand, PiEvent, PiHost, PiImage, PiMcpServer, PiMessage, PiModel, PiSessionPort, PiSessionRequest, PiThinkingLevel, PiUsage, ToolGate } from './pi.ts'
 
 // Pi blocks the call when a tool_call handler throws, so a failing gate never lets a tool through.
 function gateExtension(gate: ToolGate): ExtensionFactory {
@@ -82,6 +82,13 @@ class SdkSession implements PiSessionPort {
 
   history(): readonly PiMessage[] {
     return this.#session.sessionManager.getBranch().flatMap((entry) => (entry.type === 'message' ? [entry.message] : []))
+  }
+
+  commands(): readonly PiCommand[] {
+    const extensions = this.#session.extensionRunner.getRegisteredCommands().map(({ invocationName, description }): PiCommand => ({ name: invocationName, description: description ?? '' }))
+    const templates = this.#session.promptTemplates.map(({ name, description, argumentHint }): PiCommand => ({ name, description, ...(argumentHint ? { hint: argumentHint } : {}) }))
+    const skills = this.#session.resourceLoader.getSkills().skills.map(({ name, description }): PiCommand => ({ name: `skill:${name}`, description }))
+    return [...extensions, ...templates, ...skills]
   }
 
   // `dispose()` alone leaves the MCP servers of the extensions running: Pi closes them when the extensions are told the session ends.

@@ -1,5 +1,6 @@
+import { fileURLToPath } from 'node:url'
 import { agent, methods, RequestError } from '@agentclientprotocol/sdk'
-import type { AgentApp, AgentContext, ContentBlock, McpServer, PermissionOption, SessionConfigOption, SessionModeState, SessionUpdate, StopReason } from '@agentclientprotocol/sdk'
+import type { AgentApp, AgentContext, AvailableCommand, ContentBlock, McpServer, PermissionOption, SessionConfigOption, SessionModeState, SessionUpdate, StopReason } from '@agentclientprotocol/sdk'
 import { updatesFor } from './mapping.ts'
 import { piMcpServers } from './mcp.ts'
 import { configOptions, DEFAULT_MODE, MODEL_OPTION, ModeId, modeState, modelValue, THINKING_OPTION } from './options.ts'
@@ -70,8 +71,23 @@ interface Live {
   readonly unsubscribe: () => void
 }
 
+type LinkBlock = Extract<ContentBlock, { type: 'resource_link' }>
+
+function attachedFileLine({ uri, name, mimeType }: LinkBlock): string {
+  const place = uri.startsWith('file:') ? fileURLToPath(uri) : uri
+  return `- ${place} (${[name, mimeType].filter((part) => part !== undefined).join(', ')})`
+}
+
 function promptText(blocks: readonly ContentBlock[]): string {
-  return blocks.map((block) => (block.type === 'text' ? block.text : '')).join('')
+  const text = blocks.map((block) => (block.type === 'text' ? block.text : '')).join('')
+  const links = blocks.filter((block): block is LinkBlock => block.type === 'resource_link')
+  if (links.length === 0) return text
+  return `${text}${text === '' ? '' : '\n\n'}Attached files:\n${links.map(attachedFileLine).join('\n')}`
+}
+
+function announceCommands(live: Live): void {
+  const availableCommands = live.port.commands().map(({ name, description, hint }): AvailableCommand => ({ name, description, ...(hint === undefined ? {} : { input: { hint } }) }))
+  if (availableCommands.length > 0) live.outbox.send({ sessionUpdate: 'available_commands_update', availableCommands })
 }
 
 function promptImages(blocks: readonly ContentBlock[]): PiImage[] {
@@ -170,6 +186,8 @@ export function createPiAgent({ host, files = { read: readPriorText } }: PiAgent
         if ((await host.models()).length === 0) throw RequestError.authRequired(undefined, NO_LOGIN)
         const live = await adopt(client, params.cwd, params.mcpServers, (request) => host.create(request))
         if (live === undefined) throw RequestError.internalError(undefined, 'Pi did not create a session')
+        announceCommands(live)
+        await live.outbox.flush()
         return { sessionId: live.port.id, configOptions: optionsOf(live), modes: modesOf(live) }
       })
       .onRequest(methods.agent.session.load, async ({ params, client }) => {
@@ -179,6 +197,7 @@ export function createPiAgent({ host, files = { read: readPriorText } }: PiAgent
         const live = await adopt(client, params.cwd, params.mcpServers, (request) => host.open(params.sessionId, request))
         if (live === undefined) throw RequestError.sessionNotFound(params.sessionId)
         for (const update of replayUpdates(live.port.history(), params.cwd)) live.outbox.send(update)
+        announceCommands(live)
         await live.outbox.flush()
         return { configOptions: optionsOf(live), modes: modesOf(live) }
       })

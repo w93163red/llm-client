@@ -179,7 +179,7 @@ describe('the Pi agent as a child process, on the real Pi SDK and a scripted mod
     second.updates.length = 0
     const next = await prompt(second, sessionId, 'say pong')
 
-    expect(replay).toEqual(['user_message_chunk', 'tool_call', 'tool_call_update', 'agent_message_chunk'])
+    expect(replay).toEqual(['user_message_chunk', 'tool_call', 'tool_call_update', 'agent_message_chunk', 'available_commands_update'])
     expect(loaded.configOptions?.map((o) => o.id)).toEqual(['model', 'thinking_level'])
     expect(next.stopReason).toBe('end_turn')
     expect(replyOf(second.updates)).toBe('pong')

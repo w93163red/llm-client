@@ -1,5 +1,6 @@
 import { methods, RequestError } from '@agentclientprotocol/sdk'
-import { describe, expect, it } from 'vitest'
+import type { ContentBlock } from '@agentclientprotocol/sdk'
+import { describe, expect, it, vi } from 'vitest'
 import { createPiAgent } from '../src/agent.ts'
 import type { GateVerdict } from '../src/pi.ts'
 import { UNAVAILABLE } from '../src/tools.ts'
@@ -180,6 +181,87 @@ describe('session/prompt', () => {
 
     expect(refused.message).toContain('does not accept images')
     expect(host.get(sessionId).images).toEqual([[{ type: 'image', data: 'AAAA', mimeType: 'image/png' }]])
+  })
+})
+
+describe('resource_link blocks in a prompt', () => {
+  const send = (harness: Harness, sessionId: string, prompt: ContentBlock[]) => harness.connection.agent.request(methods.agent.session.prompt, { sessionId, prompt })
+
+  it('lists each linked file after the text, with the absolute path of a file URL, its name and its type', async () => {
+    const { host, harness } = setup()
+    const { sessionId } = await begin(harness)
+
+    await send(harness, sessionId, [
+      { type: 'text', text: 'compare @src/a.ts with the paper' },
+      { type: 'resource_link', uri: 'file:///data/attachments/abc.pdf', name: 'my paper.pdf', mimeType: 'application/pdf' },
+      { type: 'resource_link', uri: 'file:///work/src/a%20b.ts', name: 'src/a b.ts' },
+    ])
+
+    expect(host.get(sessionId).prompts).toEqual([
+      'compare @src/a.ts with the paper\n\nAttached files:\n- /data/attachments/abc.pdf (my paper.pdf, application/pdf)\n- /work/src/a b.ts (src/a b.ts)',
+    ])
+  })
+
+  it('sends a prompt of links only, and lists a URI that is not a file as the URI', async () => {
+    const { host, harness } = setup()
+    const { sessionId } = await begin(harness)
+
+    await send(harness, sessionId, [{ type: 'resource_link', uri: 'https://example.test/spec', name: 'spec' }])
+
+    expect(host.get(sessionId).prompts).toEqual(['Attached files:\n- https://example.test/spec (spec)'])
+  })
+
+  it('keeps a slash command at the start of the text so Pi still expands it', async () => {
+    const { host, harness } = setup()
+    const { sessionId } = await begin(harness)
+
+    await send(harness, sessionId, [{ type: 'text', text: '/review the parser' }, { type: 'resource_link', uri: 'file:///work/a.ts', name: 'a.ts' }])
+
+    expect(host.get(sessionId).prompts[0]?.startsWith('/review the parser\n\nAttached files:')).toBe(true)
+  })
+
+  it('leaves a prompt without links exactly as it was', async () => {
+    const { host, harness } = setup()
+    const { sessionId } = await begin(harness)
+
+    await prompt(harness, sessionId, 'ping')
+
+    expect(host.get(sessionId).prompts).toEqual(['ping'])
+  })
+})
+
+describe('announcing commands', () => {
+  const commandUpdates = (harness: Harness) => harness.updates.flatMap((u) => (u.sessionUpdate === 'available_commands_update' ? [u.availableCommands] : []))
+  const COMMANDS = [{ name: 'review', description: 'Review the change', hint: '<what to review>' }, { name: 'skill:tidy', description: 'Tidy up' }]
+
+  it('sends the commands of the Pi session after session/new, with the hint as the input hint and none when there is no hint', async () => {
+    const { host, harness } = setup()
+    host.announced = COMMANDS
+
+    await begin(harness)
+
+    await vi.waitFor(() => { expect(commandUpdates(harness)).toHaveLength(1); })
+    expect(commandUpdates(harness)[0]).toEqual([{ name: 'review', description: 'Review the change', input: { hint: '<what to review>' } }, { name: 'skill:tidy', description: 'Tidy up' }])
+  })
+
+  it('sends them again after session/load, from the reopened session', async () => {
+    const { host, harness } = setup()
+    host.announced = COMMANDS
+    const { sessionId } = await begin(harness)
+    harness.updates.length = 0
+    host.announced = [{ name: 'fresh', description: 'New since the last time' }]
+
+    await harness.connection.agent.request(methods.agent.session.load, { sessionId, cwd: '/work', mcpServers: [] })
+
+    expect(commandUpdates(harness)).toEqual([[{ name: 'fresh', description: 'New since the last time' }]])
+  })
+
+  it('sends nothing when Pi has no command to offer', async () => {
+    const { harness } = setup()
+
+    await begin(harness)
+
+    expect(commandUpdates(harness)).toEqual([])
   })
 })
 
