@@ -75,7 +75,12 @@ export interface View {
 export const WIDE: View = { name: '', width: 1440, height: 900 }
 export const NARROW: View = { name: 'narrow-', width: 360, height: 800 }
 
-export const setView = (page: Page, view: View) => page.send('Emulation.setDeviceMetricsOverride', { width: view.width, height: view.height, deviceScaleFactor: 1, mobile: false })
+const TWO_FRAMES = 'new Promise((resolve) => { requestAnimationFrame(() => { requestAnimationFrame(() => { resolve(true) }) }) })'
+
+export async function setView(page: Page, view: View): Promise<void> {
+  await page.send('Emulation.setDeviceMetricsOverride', { width: view.width, height: view.height, deviceScaleFactor: 1, mobile: false })
+  await page.eval(TWO_FRAMES)
+}
 
 interface Edge {
   readonly left: number
