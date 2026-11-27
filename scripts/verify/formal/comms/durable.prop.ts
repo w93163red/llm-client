@@ -22,6 +22,8 @@ type Command =
   | { readonly op: 'restart'; readonly lostSettles: number; readonly torn: boolean; readonly remove: Who | null }
   | { readonly op: 'reapply'; readonly awaitDispose: boolean }
   | { readonly op: 'breakDisk'; readonly who: Who }
+  | { readonly op: 'stop'; readonly who: Who }
+  | { readonly op: 'resume'; readonly who: Who }
 
 const who = fc.constantFrom<Who>(0, 1, 2)
 const commands: fc.Arbitrary<Command[]> = fc.array(
@@ -40,6 +42,8 @@ const commands: fc.Arbitrary<Command[]> = fc.array(
     },
     { arbitrary: fc.record({ op: fc.constant('reapply' as const), awaitDispose: fc.boolean() }), weight: 2 },
     { arbitrary: fc.record({ op: fc.constant('breakDisk' as const), who }), weight: 1 },
+    { arbitrary: fc.record({ op: fc.constant('stop' as const), who }), weight: 3 },
+    { arbitrary: fc.record({ op: fc.constant('resume' as const), who }), weight: 2 },
   ),
   { minLength: 3, maxLength: 14 },
 )
@@ -100,7 +104,7 @@ async function loseSettleRecords(dir: string, count: number, torn: boolean): Pro
   const path = join(dir, 'comms', 'messages.jsonl')
   const lines = (await readFile(path, 'utf8').catch(() => '')).split('\n').filter((line) => line !== '')
   let cut = 0
-  while (cut < count && lines.length > 0 && !(lines.at(-1) ?? '').startsWith('{"op":"sent"')) {
+  while (cut < count && lines.length > 0 && !/^\{"op":"(?:sent|hold|resume)"/.test(lines.at(-1) ?? '')) {
     lines.pop()
     cut += 1
   }
@@ -123,6 +127,32 @@ async function agentReceipts(dir: string): Promise<string[]> {
 }
 
 const userEvents = (events: readonly TranscriptEvent[]) => events.flatMap((e) => (e.kind === 'user' ? [e] : []))
+
+const commsEventCount = (sessions: SessionService, id: string) => userEvents(sessions.events(id)).filter((e) => e.commsId !== undefined).length
+
+async function untilNoCommsWritePending({ sessions, comms }: Stack, id: string): Promise<void> {
+  const deadline = Date.now() + 5_000
+  const pending = () => comms.messages().some((m) => m.to === id && m.state === 'queued' && sessions.commsWrite(id, m.id).kind === 'pending')
+  while (pending() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 5))
+}
+
+async function stopTurn(stack: Stack, id: string, held: Map<string, number>): Promise<void> {
+  await untilNoCommsWritePending(stack, id)
+  const before = stack.sessions.lastSeq(id)
+  await stack.sessions.cancel(id)
+  const closed = stack.sessions.events(id).some((e) => e.seq > before && e.kind === 'status' && e.status.state === 'idle' && e.status.stopReason === 'cancelled')
+  if (closed) held.set(id, commsEventCount(stack.sessions, id))
+}
+
+async function userPrompt(stack: Stack, id: string, text: string, held: Map<string, number>): Promise<void> {
+  await stack.sessions.prompt(id, text).then(
+    (turn) => {
+      held.delete(id)
+      void turn.done
+    },
+    () => undefined,
+  )
+}
 
 const REGRESSIONS: Command[][] = [
   [
@@ -161,9 +191,28 @@ const REGRESSIONS: Command[][] = [
     { op: 'wait', ms: 0 },
     { op: 'reapply', awaitDispose: false },
   ],
+  [
+    { op: 'busy', who: 1 },
+    { op: 'stop', who: 1 },
+    { op: 'send', pair: [0, 1] },
+    { op: 'wait', ms: 80 },
+    { op: 'restart', lostSettles: 1, torn: true, remove: null },
+    { op: 'wait', ms: 80 },
+    { op: 'resume', who: 1 },
+  ],
+  [
+    { op: 'busy', who: 2 },
+    { op: 'stop', who: 2 },
+    { op: 'send', pair: [0, 2] },
+    { op: 'reapply', awaitDispose: false },
+    { op: 'wait', ms: 80 },
+    { op: 'send', pair: [0, 2] },
+    { op: 'restart', lostSettles: 3, torn: false, remove: null },
+    { op: 'wait', ms: 80 },
+  ],
 ]
 
-async function checkPromises(dir: string, { sessions, comms }: Stack, removed: ReadonlySet<string>, broken: ReadonlySet<string>, final: boolean): Promise<void> {
+async function checkPromises(dir: string, { sessions, comms }: Stack, removed: ReadonlySet<string>, broken: ReadonlySet<string>, held: ReadonlyMap<string, number>, final: boolean): Promise<void> {
   const receipts = await agentReceipts(dir)
   const messages = comms.messages()
   const byId = new Map(messages.map((m) => [m.id, m]))
@@ -182,6 +231,13 @@ async function checkPromises(dir: string, { sessions, comms }: Stack, removed: R
     const sentHere = messages.filter((m) => m.to === session.id && ids.includes(m.id)).map((m) => m.id)
     expect(ids, `OldestFirst: ${session.id} received its messages in send order`).toEqual(sentHere)
   }
+  for (const [id, frozen] of held) {
+    if (removed.has(id)) continue
+    expect(commsEventCount(sessions, id), `HeldIsNeverDelivered: nothing was delivered to ${id} while a hold is on it`).toBe(frozen)
+    for (const message of messages.filter((m) => m.to === id)) {
+      if (message.state === 'queued' || message.state === 'blocked') expect.fail(`HeldWhileHold: message ${message.id} to ${id} is ${message.state} while a hold is on ${id}`)
+    }
+  }
   for (const message of messages) {
     if (message.state === 'failed') {
       const gone = message.reason === RECEIVER_GONE && removed.has(message.to)
@@ -195,9 +251,13 @@ async function checkPromises(dir: string, { sessions, comms }: Stack, removed: R
   }
 }
 
-async function settle(stack: Stack): Promise<void> {
+async function settle(stack: Stack, held: Map<string, number>, removed: ReadonlySet<string>): Promise<void> {
+  for (const id of [...held.keys()]) {
+    if (removed.has(id)) held.delete(id)
+    else await userPrompt(stack, id, 'resume', held)
+  }
   const deadline = Date.now() + 20_000
-  const busy = (m: CommsMessage) => m.state === 'queued' || m.state === 'blocked'
+  const busy = (m: CommsMessage) => m.state === 'queued' || m.state === 'blocked' || m.state === 'held'
   while (stack.comms.messages().some(busy) || stack.sessions.list().some((s) => s.status === 'running')) {
     if (Date.now() > deadline) throw new Error(`messages still waiting: ${JSON.stringify(stack.comms.messages().filter(busy))}`)
     await new Promise((resolve) => setTimeout(resolve, 20))
@@ -214,6 +274,7 @@ it('NeverDuplicated, NeverDeliveredTwice, OldestFirst, NeverLost and EveryMessag
       const removed = new Set<string>()
       const broken = new Set<string>()
       const breaking = new Set<string>()
+      const held = new Map<string, number>()
       try {
         const root = await stack.sessions.create({ agent: 'fake', cwd: '/work', title: 'root' })
         const a = await stack.sessions.create({ agent: 'fake', cwd: '/work', title: 'a' }, { parent: root.id })
@@ -231,14 +292,13 @@ it('NeverDuplicated, NeverDeliveredTwice, OldestFirst, NeverLost and EveryMessag
           if (command.op === 'busy') {
             const id = ids[command.who]
             if (removed.has(id)) continue
-            await stack.sessions.prompt(id, 'slow').then(
-              (turn) => void turn.done,
-              () => undefined,
-            )
+            await userPrompt(stack, id, 'slow', held)
           }
+          if (command.op === 'stop' && !removed.has(ids[command.who])) await stopTurn(stack, ids[command.who], held)
+          if (command.op === 'resume' && !removed.has(ids[command.who])) await userPrompt(stack, ids[command.who], 'resume', held)
           if (command.op === 'wait') {
             await new Promise((resolve) => setTimeout(resolve, command.ms))
-            await checkPromises(dir, stack, removed, broken, false)
+            await checkPromises(dir, stack, removed, broken, held, false)
           }
           if (command.op === 'breakDisk' && !removed.has(ids[command.who])) {
             broken.add(ids[command.who])
@@ -247,7 +307,7 @@ it('NeverDuplicated, NeverDeliveredTwice, OldestFirst, NeverLost and EveryMessag
           }
           if (command.op === 'reapply') {
             stack = await reapply(dir, stack, command.awaitDispose)
-            await checkPromises(dir, stack, removed, broken, false)
+            await checkPromises(dir, stack, removed, broken, held, false)
           }
           if (command.op !== 'restart') continue
           await crash(stack)
@@ -260,19 +320,19 @@ it('NeverDuplicated, NeverDeliveredTwice, OldestFirst, NeverLost and EveryMessag
             await rm(join(dir, 'sessions', `${id}.json`), { force: true })
           }
           stack = await open(dir)
-          await checkPromises(dir, stack, removed, broken, false)
+          await checkPromises(dir, stack, removed, broken, held, false)
         }
         await crash(stack)
         for (const id of breaking) await repairDisk(dir, id)
         stack = await open(dir)
-        await checkPromises(dir, stack, removed, broken, false)
-        await settle(stack)
-        await checkPromises(dir, stack, removed, broken, true)
+        await checkPromises(dir, stack, removed, broken, held, false)
+        await settle(stack, held, removed)
+        await checkPromises(dir, stack, removed, broken, held, true)
       } finally {
         await crash(stack)
         await rm(dir, { recursive: true, force: true })
       }
     }),
-    { numRuns, examples: REGRESSIONS.map((script) => [script]), ...(seed === undefined ? {} : { seed }) },
+    { numRuns: numRuns + REGRESSIONS.length, examples: REGRESSIONS.map((script) => [script]), ...(seed === undefined ? {} : { seed }) },
   )
 }, 600_000)

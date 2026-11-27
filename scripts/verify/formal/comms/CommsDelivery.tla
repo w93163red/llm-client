@@ -1,7 +1,7 @@
 ---------------------------- MODULE CommsDelivery ----------------------------
 EXTENDS Naturals, Sequences, FiniteSets
 
-CONSTANTS N, MaxUser, MaxRestarts, MaxReapplies, MaxWriteFails
+CONSTANTS N, MaxUser, MaxRestarts, MaxReapplies, MaxWriteFails, MaxStops
 
 Msgs == 1..N
 User == 0
@@ -11,12 +11,16 @@ VARIABLES status, adapter, opening, perm,
           sync, mq, waiters,
           userCalls, userBusy, userRefused, started, permBy,
           logged, unlogged, tx, flushMsg, restarts, gone,
-          liveTranscript, commsWrite, writeFailed, writeFails, enabled, reapplies
+          liveTranscript, commsWrite, writeFailed, writeFails, enabled, reapplies,
+          held, heldLog, lostHold, heldDelivery, stops
 
 vars == <<status, adapter, opening, perm, q, why, delivering, inflight, outcome,
           sync, mq, waiters, userCalls, userBusy, userRefused, started, permBy,
           logged, unlogged, tx, flushMsg, restarts, gone,
-          liveTranscript, commsWrite, writeFailed, writeFails, enabled, reapplies>>
+          liveTranscript, commsWrite, writeFailed, writeFails, enabled, reapplies,
+          held, heldLog, lostHold, heldDelivery, stops>>
+
+holdVars == <<held, heldLog, lostHold, heldDelivery, stops>>
 
 disk == <<logged, unlogged, tx, restarts, gone>>
 
@@ -39,14 +43,16 @@ Step(s, input) ==
     [] OTHER -> "conflict"
 
 Deliverable(s) == s \in {"idle", "failed", "closed"}
-WaitingState(s) == IF s = "needs_permission" THEN "blocked" ELSE "queued"
-Waiting(m) == q[m] \in {"queued", "blocked"}
-Refreshed(s) == [m \in Msgs |-> IF Waiting(m) THEN WaitingState(s) ELSE q[m]]
+WaitingState(s, h) == IF h THEN "held" ELSE IF s = "needs_permission" THEN "blocked" ELSE "queued"
+Waiting(m) == q[m] \in {"queued", "blocked", "held"}
+Refreshed(s, h) == [m \in Msgs |-> IF Waiting(m) THEN WaitingState(s, h) ELSE q[m]]
 Oldest == CHOOSE m \in Msgs : Waiting(m) /\ \A k \in Msgs : k < m => ~Waiting(k)
 
 PumpOn(s) == [k |-> "pump", s |-> s]
 Release(r) == [k |-> "release", s |-> r]
 Cont(w, r) == [w |-> w, r |-> r]
+
+HeldOnRunning == IF enabled THEN FALSE ELSE held
 
 Quiet == sync = <<>> /\ mq = <<>>
 OnlyContinuationsPending == sync = <<>> /\ mq /= <<>>
@@ -101,12 +107,17 @@ Init ==
   /\ writeFails = 0
   /\ enabled = TRUE
   /\ reapplies = 0
+  /\ held = FALSE
+  /\ heldLog = FALSE
+  /\ lostHold = FALSE
+  /\ heldDelivery = FALSE
+  /\ stops = 0
 
 Pump ==
   /\ sync /= <<>>
   /\ Head(sync).k = "pump"
   /\ sync' = Tail(sync)
-  /\ IF ~enabled \/ delivering \/ ~Deliverable(Head(sync).s) \/ ~\E m \in Msgs : Waiting(m)
+  /\ IF ~enabled \/ delivering \/ ~Deliverable(Head(sync).s) \/ held \/ ~\E m \in Msgs : Waiting(m)
      THEN UNCHANGED <<delivering, inflight, mq, waiters, opening>>
      ELSE /\ delivering' = TRUE
           /\ inflight' = Oldest
@@ -114,7 +125,7 @@ Pump ==
   /\ UNCHANGED <<status, adapter, perm, q, why, outcome,
                  userCalls, userBusy, userRefused, started, permBy, flushMsg>>
   /\ UNCHANGED disk
-  /\ UNCHANGED inProcessVars
+  /\ UNCHANGED <<inProcessVars, holdVars>>
 
 OpeningSettles ==
   /\ sync /= <<>>
@@ -125,11 +136,11 @@ OpeningSettles ==
   /\ UNCHANGED <<status, adapter, opening, perm, q, why, delivering, inflight, outcome,
                  userCalls, userBusy, userRefused, started, permBy, flushMsg>>
   /\ UNCHANGED disk
-  /\ UNCHANGED inProcessVars
+  /\ UNCHANGED <<inProcessVars, holdVars>>
 
 StartsCommsTurn(m) ==
   /\ status' = Step(status, "prompt")
-  /\ q' = Refreshed("running")
+  /\ q' = Refreshed("running", HeldOnRunning)
   /\ commsWrite' = [commsWrite EXCEPT ![m] = "pending"]
   /\ flushMsg' = m
   /\ sync' = <<PumpOn("running")>>
@@ -141,13 +152,16 @@ MessagePromptResumes ==
      /\ outcome' = res
      /\ IF res = "ok"
         THEN /\ StartsCommsTurn(inflight)
+             /\ heldDelivery' = (heldDelivery \/ held)
+             /\ held' = HeldOnRunning
              /\ mq' = Tail(mq)
         ELSE /\ mq' = Append(Tail(mq), Cont("settle", "none"))
-             /\ UNCHANGED <<status, q, flushMsg, sync, commsWrite>>
+             /\ UNCHANGED <<status, q, flushMsg, sync, commsWrite, held, heldDelivery>>
   /\ UNCHANGED <<adapter, opening, perm, why, delivering, inflight, waiters,
                  userCalls, userBusy, userRefused, started, permBy>>
   /\ UNCHANGED disk
   /\ UNCHANGED <<liveTranscript, writeFailed, writeFails, enabled, reapplies>>
+  /\ UNCHANGED <<heldLog, lostHold, stops>>
 
 TranscriptFlushed ==
   /\ Quiet
@@ -161,6 +175,7 @@ TranscriptFlushed ==
                  sync, waiters, userCalls, userBusy, userRefused, started, permBy,
                  logged, unlogged, restarts, gone>>
   /\ UNCHANGED <<writeFailed, writeFails, enabled, reapplies>>
+  /\ UNCHANGED holdVars
 
 TranscriptWriteFails ==
   /\ Quiet
@@ -177,18 +192,19 @@ TranscriptWriteFails ==
                  sync, waiters, userCalls, userBusy, userRefused, started, permBy>>
   /\ UNCHANGED disk
   /\ UNCHANGED <<liveTranscript, enabled, reapplies>>
+  /\ UNCHANGED holdVars
 
 TurnFailsOnWrite ==
   /\ OnlyContinuationsPending
   /\ Head(mq).w = "turnfail"
   /\ mq' = Tail(mq)
   /\ status' = Step(status, "fail")
-  /\ q' = Refreshed("failed")
+  /\ q' = Refreshed("failed", held)
   /\ sync' = <<PumpOn("failed")>>
   /\ UNCHANGED <<adapter, opening, perm, why, delivering, inflight, outcome, waiters,
                  userCalls, userBusy, userRefused, started, permBy, flushMsg>>
   /\ UNCHANGED disk
-  /\ UNCHANGED inProcessVars
+  /\ UNCHANGED <<inProcessVars, holdVars>>
 
 PromptSent ==
   /\ OnlyContinuationsPending
@@ -198,7 +214,7 @@ PromptSent ==
   /\ UNCHANGED <<status, adapter, opening, perm, q, why, delivering, inflight, outcome,
                  sync, waiters, userCalls, userBusy, userRefused, permBy, flushMsg>>
   /\ UNCHANGED disk
-  /\ UNCHANGED inProcessVars
+  /\ UNCHANGED <<inProcessVars, holdVars>>
 
 PumpSettles ==
   /\ OnlyContinuationsPending
@@ -220,7 +236,7 @@ PumpSettles ==
   /\ UNCHANGED <<status, adapter, opening, perm, waiters,
                  userCalls, userBusy, userRefused, started, permBy, flushMsg,
                  logged, tx, restarts, gone>>
-  /\ UNCHANGED inProcessVars
+  /\ UNCHANGED <<inProcessVars, holdVars>>
 
 LogWritten ==
   /\ Quiet
@@ -236,7 +252,7 @@ LogWritten ==
   /\ UNCHANGED <<status, adapter, opening, perm, q, why, mq, waiters,
                  userCalls, userBusy, userRefused, started, permBy, flushMsg,
                  tx, restarts, gone>>
-  /\ UNCHANGED inProcessVars
+  /\ UNCHANGED <<inProcessVars, holdVars>>
 
 UserPromptResumes ==
   /\ OnlyContinuationsPending
@@ -245,16 +261,17 @@ UserPromptResumes ==
      /\ userRefused' = (userRefused \/ res = "busy")
      /\ IF res = "ok"
         THEN /\ status' = Step(status, "prompt")
-             /\ q' = Refreshed("running")
+             /\ q' = Refreshed("running", HeldOnRunning)
              /\ started' = Append(started, User)
              /\ sync' = <<PumpOn("running")>>
-        ELSE UNCHANGED <<status, q, started, sync>>
+             /\ held' = HeldOnRunning
+        ELSE UNCHANGED <<status, q, started, sync, held>>
   /\ mq' = Tail(mq)
   /\ userBusy' = FALSE
   /\ UNCHANGED <<adapter, opening, perm, why, delivering, inflight, outcome, waiters,
                  userCalls, permBy, flushMsg>>
   /\ UNCHANGED disk
-  /\ UNCHANGED inProcessVars
+  /\ UNCHANGED <<inProcessVars, heldLog, lostHold, heldDelivery, stops>>
 
 SendMessage ==
   /\ Quiet
@@ -263,27 +280,27 @@ SendMessage ==
   /\ \E m \in Msgs :
        /\ q[m] = "unsent"
        /\ \A k \in Msgs : k < m => q[k] /= "unsent"
-       /\ q' = [q EXCEPT ![m] = WaitingState(status)]
+       /\ q' = [q EXCEPT ![m] = WaitingState(status, held)]
        /\ logged' = [logged EXCEPT ![m] = "sent"]
   /\ sync' = <<PumpOn(status)>>
   /\ UNCHANGED <<status, adapter, opening, perm, why, delivering, inflight, outcome, mq, waiters,
                  userCalls, userBusy, userRefused, started, permBy, flushMsg,
                  unlogged, tx, restarts, gone>>
-  /\ UNCHANGED inProcessVars
+  /\ UNCHANGED <<inProcessVars, holdVars>>
 
 UserPrompts ==
   /\ Quiet
   /\ ~gone
-  /\ userCalls < MaxUser
+  /\ userCalls < MaxUser \/ (held /\ enabled)
   /\ ~userBusy
   /\ status \in {"idle", "closed", "failed"}
-  /\ userCalls' = userCalls + 1
+  /\ userCalls' = IF held /\ enabled THEN userCalls ELSE userCalls + 1
   /\ userBusy' = TRUE
   /\ EnsureLive("user")
   /\ UNCHANGED <<status, adapter, perm, q, why, delivering, inflight, outcome, sync,
                  userRefused, started, permBy, flushMsg>>
   /\ UNCHANGED disk
-  /\ UNCHANGED inProcessVars
+  /\ UNCHANGED <<inProcessVars, holdVars>>
 
 OpenAttaches ==
   /\ Quiet
@@ -293,7 +310,7 @@ OpenAttaches ==
   /\ UNCHANGED <<status, opening, perm, q, why, delivering, inflight, outcome, sync, mq, waiters,
                  userCalls, userBusy, userRefused, started, permBy, flushMsg>>
   /\ UNCHANGED disk
-  /\ UNCHANGED inProcessVars
+  /\ UNCHANGED <<inProcessVars, holdVars>>
 
 OpenFinishes ==
   /\ Quiet
@@ -302,25 +319,26 @@ OpenFinishes ==
   /\ opening' = FALSE
   /\ IF Step(status, "open") /= "conflict"
      THEN /\ status' = Step(status, "open")
-          /\ q' = Refreshed(Step(status, "open"))
+          /\ q' = Refreshed(Step(status, "open"), held)
           /\ sync' = <<PumpOn(Step(status, "open")), Release("ok")>>
      ELSE /\ sync' = <<Release("busy")>>
           /\ UNCHANGED <<status, q>>
   /\ UNCHANGED <<adapter, perm, why, delivering, inflight, outcome, mq, waiters,
                  userCalls, userBusy, userRefused, started, permBy, flushMsg>>
   /\ UNCHANGED disk
-  /\ UNCHANGED inProcessVars
+  /\ UNCHANGED <<inProcessVars, holdVars>>
 
 OpenFails ==
   /\ Quiet
   /\ opening
+  /\ ~held
   /\ opening' = FALSE
   /\ adapter' = FALSE
   /\ sync' = <<Release("agent")>>
   /\ UNCHANGED <<status, perm, q, why, delivering, inflight, outcome, mq, waiters,
                  userCalls, userBusy, userRefused, started, permBy, flushMsg>>
   /\ UNCHANGED disk
-  /\ UNCHANGED inProcessVars
+  /\ UNCHANGED <<inProcessVars, holdVars>>
 
 AgentAsksPermission ==
   /\ Quiet
@@ -329,12 +347,12 @@ AgentAsksPermission ==
   /\ ~Flushing
   /\ perm' = TRUE
   /\ status' = Step(status, "permission-requested")
-  /\ q' = Refreshed("needs_permission")
+  /\ q' = Refreshed("needs_permission", held)
   /\ sync' = <<PumpOn("needs_permission")>>
   /\ UNCHANGED <<adapter, opening, why, delivering, inflight, outcome, mq, waiters,
                  userCalls, userBusy, userRefused, started, permBy, flushMsg>>
   /\ UNCHANGED disk
-  /\ UNCHANGED inProcessVars
+  /\ UNCHANGED <<inProcessVars, holdVars>>
 
 UserAnswersPermission ==
   /\ Quiet
@@ -342,12 +360,13 @@ UserAnswersPermission ==
   /\ perm' = FALSE
   /\ permBy' = permBy \cup {"user"}
   /\ status' = Step(status, "permission-answered")
-  /\ q' = Refreshed("running")
+  /\ q' = Refreshed("running", HeldOnRunning)
+  /\ held' = HeldOnRunning
   /\ sync' = <<PumpOn("running")>>
   /\ UNCHANGED <<adapter, opening, why, delivering, inflight, outcome, mq, waiters,
                  userCalls, userBusy, userRefused, started, flushMsg>>
   /\ UNCHANGED disk
-  /\ UNCHANGED inProcessVars
+  /\ UNCHANGED <<inProcessVars, heldLog, lostHold, heldDelivery, stops>>
 
 TurnEnds ==
   /\ Quiet
@@ -355,19 +374,19 @@ TurnEnds ==
   /\ adapter
   /\ ~Flushing
   /\ status' = Step(status, "done")
-  /\ q' = Refreshed("idle")
+  /\ q' = Refreshed("idle", held)
   /\ sync' = <<PumpOn("idle")>>
   /\ UNCHANGED <<adapter, opening, perm, why, delivering, inflight, outcome, mq, waiters,
                  userCalls, userBusy, userRefused, started, permBy, flushMsg>>
   /\ UNCHANGED disk
-  /\ UNCHANGED inProcessVars
+  /\ UNCHANGED <<inProcessVars, holdVars>>
 
 TurnFails ==
   /\ Quiet
   /\ status \in {"running", "needs_permission"}
   /\ ~Flushing
   /\ status' = "failed"
-  /\ q' = Refreshed("failed")
+  /\ q' = Refreshed("failed", held)
   /\ perm' = FALSE
   /\ IF perm
      THEN /\ permBy' = permBy \cup {"turn"}
@@ -377,7 +396,7 @@ TurnFails ==
   /\ UNCHANGED <<adapter, opening, why, delivering, inflight, outcome, mq, waiters,
                  userCalls, userBusy, userRefused, started, flushMsg>>
   /\ UNCHANGED disk
-  /\ UNCHANGED inProcessVars
+  /\ UNCHANGED <<inProcessVars, holdVars>>
 
 AgentExits ==
   /\ Quiet
@@ -386,18 +405,19 @@ AgentExits ==
   /\ adapter' = FALSE
   /\ IF status = "idle"
      THEN /\ status' = Step(status, "close")
-          /\ q' = Refreshed("closed")
+          /\ q' = Refreshed("closed", held)
           /\ sync' = <<PumpOn("closed")>>
      ELSE UNCHANGED <<status, q, sync>>
   /\ UNCHANGED <<opening, perm, why, delivering, inflight, outcome, mq, waiters,
                  userCalls, userBusy, userRefused, started, permBy, flushMsg>>
   /\ UNCHANGED disk
-  /\ UNCHANGED inProcessVars
+  /\ UNCHANGED <<inProcessVars, holdVars>>
 
 Recovered(m, isGone) ==
   CASE logged[m] \in {"none", "delivered", "failed"} -> IF logged[m] = "none" THEN "unsent" ELSE logged[m]
     [] isGone -> "failed"
     [] tx[m] > 0 -> "delivered"
+    [] heldLog -> "held"
     [] OTHER -> "queued"
 
 ServerRestarts ==
@@ -405,7 +425,7 @@ ServerRestarts ==
   /\ restarts' = restarts + 1
   /\ \E deleted \in BOOLEAN :
        LET isGone == gone \/ deleted
-           settledNow == {m \in Msgs : logged[m] = "sent" /\ Recovered(m, isGone) /= "queued"}
+           settledNow == {m \in Msgs : logged[m] = "sent" /\ Recovered(m, isGone) \notin {"queued", "held"}}
        IN /\ gone' = isGone
           /\ q' = [m \in Msgs |-> Recovered(m, isGone)]
           /\ why' = [m \in Msgs |-> IF logged[m] = "failed" THEN why[m]
@@ -413,6 +433,8 @@ ServerRestarts ==
                                     ELSE "none"]
           /\ unlogged' = settledNow
           /\ sync' = IF isGone THEN <<>> ELSE <<PumpOn("closed")>>
+  /\ held' = heldLog
+  /\ lostHold' = (lostHold \/ (heldLog /\ ~held'))
   /\ status' = "closed"
   /\ adapter' = FALSE
   /\ opening' = FALSE
@@ -428,6 +450,7 @@ ServerRestarts ==
   /\ commsWrite' = [m \in Msgs |-> IF tx[m] > 0 THEN "written" ELSE "none"]
   /\ enabled' = TRUE
   /\ UNCHANGED <<userCalls, userRefused, started, permBy, logged, tx, writeFailed, writeFails, reapplies>>
+  /\ UNCHANGED <<heldLog, heldDelivery, stops>>
 
 Disable ==
   /\ Quiet
@@ -438,13 +461,14 @@ Disable ==
   /\ UNCHANGED <<status, adapter, opening, perm, q, why, delivering, inflight, outcome, sync, mq, waiters,
                  userCalls, userBusy, userRefused, started, permBy, flushMsg,
                  logged, unlogged, tx, restarts, gone, liveTranscript, commsWrite, writeFailed, writeFails>>
+  /\ UNCHANGED holdVars
 
 Owned(m) == delivering /\ inflight = m
 
 ReappliedState(m) ==
   CASE gone -> "failed"
     [] commsWrite[m] = "written" -> "delivered"
-    [] OTHER -> WaitingState(status)
+    [] OTHER -> WaitingState(status, held)
 
 Enable ==
   /\ Quiet
@@ -458,6 +482,35 @@ Enable ==
   /\ UNCHANGED <<status, adapter, opening, perm, delivering, inflight, outcome, mq, waiters,
                  userCalls, userBusy, userRefused, started, permBy, flushMsg,
                  logged, tx, restarts, gone, liveTranscript, commsWrite, writeFailed, writeFails, reapplies>>
+  /\ UNCHANGED holdVars
+
+UserStops ==
+  /\ Quiet
+  /\ stops < MaxStops
+  /\ status \in {"running", "needs_permission"}
+  /\ adapter
+  /\ ~Flushing
+  /\ stops' = stops + 1
+  /\ status' = Step(status, "done")
+  /\ perm' = FALSE
+  /\ permBy' = IF perm THEN permBy \cup {"turn"} ELSE permBy
+  /\ held' = IF enabled THEN TRUE ELSE held
+  /\ q' = Refreshed("idle", IF enabled THEN TRUE ELSE held)
+  /\ sync' = <<PumpOn("idle")>>
+  /\ UNCHANGED <<adapter, opening, why, delivering, inflight, outcome, mq, waiters,
+                 userCalls, userBusy, userRefused, started, flushMsg, heldLog, lostHold, heldDelivery>>
+  /\ UNCHANGED disk
+  /\ UNCHANGED inProcessVars
+
+HoldLogged ==
+  /\ Quiet
+  /\ heldLog /= held
+  /\ heldLog' = held
+  /\ UNCHANGED <<status, adapter, opening, perm, q, why, delivering, inflight, outcome, sync, mq, waiters,
+                 userCalls, userBusy, userRefused, started, permBy, flushMsg>>
+  /\ UNCHANGED disk
+  /\ UNCHANGED inProcessVars
+  /\ UNCHANGED <<held, lostHold, heldDelivery, stops>>
 
 Settled ==
   /\ Quiet
@@ -481,6 +534,7 @@ Next ==
   \/ AgentAsksPermission \/ UserAnswersPermission
   \/ TurnEnds \/ TurnFails \/ AgentExits
   \/ ServerRestarts
+  \/ UserStops \/ HoldLogged
   \/ Settled
 
 Fairness ==
@@ -490,6 +544,7 @@ Fairness ==
   /\ WF_vars(OpenAttaches) /\ WF_vars(OpenFinishes \/ OpenFails)
   /\ SF_vars(TurnEnds \/ TurnFails) /\ WF_vars(UserAnswersPermission)
   /\ WF_vars(TurnFailsOnWrite) /\ WF_vars(Enable)
+  /\ WF_vars(UserPrompts /\ held)
 
 Spec == Init /\ [][Next]_vars /\ Fairness
 
@@ -517,11 +572,18 @@ TranscriptAgreesWithQueue ==
     enabled /\ ~gone /\ liveTranscript[m] > 0 /\ ~Owned(m) => q[m] = "delivered"
 
 HeldWhileWaitingOnUser ==
-  \A m \in Msgs : Waiting(m) => (q[m] = "blocked" <=> status = "needs_permission")
+  \A m \in Msgs :
+    Waiting(m) =>
+      /\ (q[m] = "blocked" <=> (status = "needs_permission" /\ ~held))
+      /\ (q[m] = "held" <=> held)
 
 MessageNeverAnswersPermission == permBy \subseteq {"user", "turn"}
 
 UserPromptNeverPreempted == ~userRefused
+
+HeldIsNeverDelivered == ~heldDelivery
+
+HoldSurvivesRestart == ~lostHold
 
 EveryMessageSettles ==
   \A m \in Msgs : Waiting(m) ~> q[m] \in {"delivered", "failed"}

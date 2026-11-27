@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { SessionId } from '@mishu/protocol'
 import { AgentCommsService } from '../src/index.ts'
 import { Comms } from '../src/comms.ts'
 import { boot, childrenOf, newRoot, removeDir, tempDir, userTexts, waitFor } from './helpers.ts'
@@ -116,6 +117,36 @@ describe('Stop on a session that started children', () => {
     await turn.done
 
     expect(comms.refuseUnlessRunning(root.id)).toMatchObject({ ok: false, text: expect.stringContaining('is not running a turn') as unknown })
+  })
+
+  it('answers an error to the handoff, assign and send_message that reach the server after the Stop, and starts nothing', async () => {
+    const runtime = await start()
+    const root = await newRoot(runtime)
+    const other = await newRoot(runtime)
+    const [server] = runtime.mcp.forSession({ id: SessionId.parse(root.id), agent: 'fake' })
+    if (server === undefined || !('type' in server) || server.type !== 'http') throw new Error('no http MCP server was offered')
+    const call = async (name: string, args: Record<string, unknown>): Promise<string> => {
+      const response = await fetch(server.url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+      })
+      return response.text()
+    }
+    const turn = await runtime.sessions.prompt(root.id, 'slow')
+    await waitFor(() => hasDelta(runtime, root.id), 'the parent to stream')
+    await runtime.sessions.cancel(root.id)
+    await turn.done
+
+    const answers = [
+      await call('handoff', { agent: 'fake', prompt: 'slow' }),
+      await call('assign', { agent: 'fake', prompt: 'slow' }),
+      await call('send_message', { message: 'late', to: other.id }),
+    ]
+
+    for (const answer of answers) expect(answer).toContain('is not running a turn')
+    expect(childrenOf(runtime.sessions, root.id)).toEqual([])
+    expect(runtime.comms.messages()).toEqual([])
   })
 
   it('leaves a child that an earlier turn started', async () => {
