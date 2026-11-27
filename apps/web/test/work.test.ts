@@ -176,6 +176,10 @@ describe('subagent nesting', () => {
     expect(shape(segmentsOf(inside('gone', tool('c1', 'read')), end('c1'), tool('c2', 'read'), end('c2')))).toEqual(['work[c1 c2]'])
   })
 
+  it('keeps a step that names itself as its parent in the timeline instead of dropping it', () => {
+    expect(shape(segmentsOf(inside('t1', tool('t1', 'read')), end('t1'), tool('t2', 'read'), end('t2')))).toEqual(['work[t1 t2]'])
+  })
+
   it('treats a Task row without steps yet as a subagent, and one with steps as one even when its name is unknown', () => {
     const lone = groupOf(task('k1'), tool('t1', 'read'))
     expect(lone.steps.map((s) => s.type)).toEqual(['subagent', 'tool'])
