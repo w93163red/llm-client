@@ -110,5 +110,20 @@ check "g: the queue is in the session file before the restart" test "$ON_DISK" =
 check "g: the restarted server sends the queue, in order" wait_texts "$ID" '["slow","survives restart","and this one"]' restart-after
 check "g: the queue is empty after it" wait_unsent "$ID" '[]'
 
+FOLDER=$MISHU_VERIFY_SCRATCH/queue-checkpoint-folder
+mkdir -p "$FOLDER"
+echo seed >"$FOLDER/a.txt"
+ID=$(new_session fake "$FOLDER" queue-checkpoint)
+send_prompt "$ID" '{"text":"slow"}'
+wait_running "$ID" >/dev/null
+send_prompt "$ID" '{"text":"queued with a checkpoint"}'
+check "h: the queued message is sent after the turn" wait_texts "$ID" '["slow","queued with a checkpoint"]' checkpoint-after
+"$S/wait-status.sh" "$ID" idle 15 >/dev/null
+log_events "$ID" checkpoint-final
+check "h: each of the two user messages has a checkpoint event" jq -e -s '[.[] | select(.kind == "checkpoint") | .userId] == [.[] | select(.kind == "user") | .id]' "$MISHU_VERIFY_EVID/events-checkpoint-final.jsonl"
+BRANCH=$(post_raw POST "/api/sessions/$ID/branch" "$(jq -nc --slurpfile e "$MISHU_VERIFY_EVID/events-checkpoint-final.jsonl" '{userId: ([$e[] | select(.kind == "user")] | last | .id), action: "rewind", files: "keep"}')" checkpoint-branch)
+check "h: the queued message can be rewound to (branch answers 201 and hands back its text as the draft)" test "$BRANCH" = 201
+check "h: the branch starts with an empty queue and the draft is the queued text" jq -e '.session.unsent == [] and .draft == "queued with a checkpoint"' "$MISHU_VERIFY_EVID/checkpoint-branch.json"
+
 echo "evidence: $MISHU_VERIFY_EVID ($FAILS failed)" | tee -a "$SUMMARY"
 [ "$FAILS" = 0 ]
