@@ -3217,7 +3217,7 @@ Prior art, read on 2026-11-26. **use-stick-to-bottom** 1.1.6 (StackBlitz, MIT; t
 
 ## Composer-mentions workstream
 
-Branch `composer-mentions`, rebased on main at dd21c82 (after Pi and the Markdown preview). The goal: in the composer the user can attach a PDF, type `/` to complete the agent's commands and type `@` to mention files, the same for Claude, Codex, OpenCode and Pi.
+Branch `composer-mentions`, rebased on main at ef965f9 (after Pi, the Markdown preview, CJK emphasis, open-network mode and scroll follow). The goal: in the composer the user can attach a PDF, type `/` to complete the agent's commands and type `@` to mention files, the same for Claude, Codex, OpenCode and Pi.
 
 Prior art, read on 2026-11-26: the ACP content spec (https://agentclientprotocol.com/protocol/content: `text` and `resource_link` are mandatory for every agent, `image` needs `promptCapabilities.image`, an embedded `resource` needs `embeddedContext`) and the ACP slash-command spec (https://agentclientprotocol.com/protocol/slash-commands: `available_commands_update` with `name`, `description` and an optional `input.hint`; a command is invoked as plain text in a normal prompt). Zed's agent panel is the reference client; its `completion_provider.rs` (read from the raw file on `main`, first 100000 characters) opens the slash menu on a word-start `/`, never completes arguments, opens the `@` menu on the rightmost `@` at a boundary (start, whitespace or opening bracket), fuzzy-matches files with a limit of 100, and turns a confirmed mention into a chip. Zed's docs page for the panel does not describe the menu keys, so the keys (arrows, Enter or Tab, Esc) follow the user's brief and the usual combobox pattern.
 
