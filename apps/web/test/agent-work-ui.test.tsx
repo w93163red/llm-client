@@ -22,7 +22,7 @@ const busy = stateFrom([
   { kind: 'status', status: { state: 'running' } },
   plan(['completed', 'in_progress', 'pending']),
   task('k1', { subagent_type: 'Explore', description: 'Find the routes', run_in_background: false }),
-  { kind: 'tool.update', toolCallId: 'k1', status: 'completed', content: [], subagent: { status: 'completed', durationMs: 3000, tokens: 12400, report: 'Routes are in routes.ts.' } },
+  { kind: 'tool.update', toolCallId: 'k1', status: 'completed', content: [], subagent: { durationMs: 3000, tokens: 12400, report: 'Routes are in routes.ts.' } },
   task('k2', { subagent_type: 'general-purpose', description: 'Watch the build', run_in_background: true }),
   { kind: 'tool.end', toolCallId: 'k2', ok: true, output: '', fullOutputLength: 0, durationMs: 100 },
   { kind: 'tool.start', toolCallId: 'c1', title: 'Read a.ts', toolKind: 'read', rawInput: {}, parentToolCallId: 'k2' },
@@ -40,6 +40,7 @@ function panel(conversation: ConversationState, over: Partial<Parameters<typeof 
       now={NOW}
       onSelectTab={() => undefined}
       onClose={() => undefined}
+      onJump={() => undefined}
       {...over}
     />,
   )

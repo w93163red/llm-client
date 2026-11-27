@@ -27,12 +27,9 @@ export type ToolContent = z.infer<typeof ToolContent>
 
 export const SubagentFacts = z.object({
   background: z.boolean().optional(),
-  status: z.string().min(1).optional(),
   agentType: z.string().min(1).optional(),
   durationMs: z.number().nonnegative().optional(),
   tokens: z.number().int().nonnegative().optional(),
-  toolUses: z.number().int().nonnegative().optional(),
-  model: z.string().min(1).optional(),
   report: z.string().optional(),
 })
 export type SubagentFacts = z.infer<typeof SubagentFacts>

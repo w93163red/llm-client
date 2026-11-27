@@ -624,14 +624,14 @@ describe('a subagent result', () => {
   it('keeps the small facts of a finished foreground subagent and its handed-back report', () => {
     const mapper = new UpdateMapper()
     mapper.map({ sessionUpdate: 'tool_call', toolCallId: 'k1', title: 'Task', kind: 'think', status: 'pending' })
-    const drafts = mapper.map(response({ status: 'completed', agentId: 'a1', agentType: 'Explore', totalDurationMs: 3782, totalTokens: 26000, totalToolUseCount: 1, resolvedModel: 'claude-opus-5-5', handbackReport: { text: 'one entry' }, prompt: 'secret prompt' }))
-    expect(facts(drafts)).toEqual([{ status: 'completed', agentType: 'Explore', durationMs: 3782, tokens: 26000, toolUses: 1, model: 'claude-opus-5-5', report: 'one entry' }])
+    const drafts = mapper.map(response({ agentId: 'a1', agentType: 'Explore', totalDurationMs: 3782, totalTokens: 26000, handbackReport: { text: 'one entry' }, prompt: 'secret prompt' }))
+    expect(facts(drafts)).toEqual([{ agentType: 'Explore', durationMs: 3782, tokens: 26000, report: 'one entry' }])
   })
 
   it('marks a launch that returned at once as background', () => {
     const mapper = new UpdateMapper()
     mapper.map({ sessionUpdate: 'tool_call', toolCallId: 'k1', title: 'Task', kind: 'think', status: 'pending' })
-    expect(facts(mapper.map(response({ isAsync: true, status: 'async_launched', agentId: 'a1' })))).toEqual([{ background: true, status: 'async_launched' }])
+    expect(facts(mapper.map(response({ isAsync: true, agentId: 'a1' })))).toEqual([{ background: true }])
   })
 
   it('ignores the tool response of a tool that is not a subagent, and caps a long report', () => {

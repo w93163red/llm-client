@@ -148,19 +148,13 @@ function subagentOf(update: { readonly _meta?: { readonly [key: string]: unknown
   if (nonEmpty(response['agentId']) === undefined) return undefined
   const report = recordField(response, 'handbackReport')?.['text']
   const tokens = nonNegative(response['totalTokens'])
-  const toolUses = nonNegative(response['totalToolUseCount'])
   const durationMs = nonNegative(response['totalDurationMs'])
-  const status = nonEmpty(response['status'])
   const agentType = nonEmpty(response['agentType'])
-  const model = nonEmpty(response['resolvedModel'])
   return {
     ...(response['isAsync'] === true ? { background: true } : {}),
-    ...(status === undefined ? {} : { status }),
     ...(agentType === undefined ? {} : { agentType }),
     ...(durationMs === undefined ? {} : { durationMs }),
     ...(tokens === undefined ? {} : { tokens: Math.trunc(tokens) }),
-    ...(toolUses === undefined ? {} : { toolUses: Math.trunc(toolUses) }),
-    ...(model === undefined ? {} : { model }),
     ...(typeof report === 'string' && report !== '' ? { report: report.slice(0, REPORT_LIMIT) } : {}),
   }
 }

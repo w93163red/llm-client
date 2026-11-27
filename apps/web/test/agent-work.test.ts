@@ -88,7 +88,7 @@ describe('subagents of Claude Code and OpenCode', () => {
       task('k1', 1),
       child('c1', 'k1', 2),
       child('c2', 'k1', 3),
-      facts('k1', 5, { status: 'completed', agentType: 'Explore', durationMs: 3782, tokens: 26000, report: 'one entry' }),
+      facts('k1', 5, { agentType: 'Explore', durationMs: 3782, tokens: 26000, report: 'one entry' }),
       end('k1', 5, true, 4000),
       idle('end_turn', 6),
     ])
@@ -128,7 +128,7 @@ describe('subagents of Claude Code and OpenCode', () => {
   })
 
   it('keeps a background subagent running after its Task call returned, until its handback', () => {
-    const launched = [running(0), task('k1', 1, { subagent_type: 'general-purpose', description: 'Watch', run_in_background: true }), facts('k1', 2, { background: true, status: 'async_launched' }), end('k1', 2)]
+    const launched = [running(0), task('k1', 1, { subagent_type: 'general-purpose', description: 'Watch', run_in_background: true }), facts('k1', 2, { background: true }), end('k1', 2)]
     const [during] = derive([...launched, child('c1', 'k1', 3)]).subagents
     expect(during).toMatchObject({ state: 'running', background: true, endedAt: null })
     expect(runningSubagents(derive([...launched, child('c1', 'k1', 3)]).subagents)).toBe(1)

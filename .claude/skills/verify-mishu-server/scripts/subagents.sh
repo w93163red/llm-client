@@ -51,8 +51,8 @@ send_prompt "$ID" '{"text":"run-agent-work late"}'
 check "an agent-work turn with a late background report reaches idle" wait_idle "$ID"
 sleep 1
 LATE=$(jsonl "$ID" agent-work)
-check "the foreground subagent's result facts are in the log: status, tokens, duration and report" jq -es '
-  [.[] | select(.kind=="tool.update" and .subagent.status == "completed")] | length == 1 and (.[0].subagent | .tokens == 12400 and .durationMs == 1800 and (.report | test("found the routes")))' "$LATE"
+check "the foreground subagent's result facts are in the log: type, tokens, duration and report" jq -es '
+  [.[] | select(.kind=="tool.update" and .subagent.tokens == 12400)] | length == 1 and (.[0].subagent | .agentType == "Explore" and .durationMs == 1800 and (.report | test("found the routes")))' "$LATE"
 check "the background launch carries background true" jq -es '[.[] | select(.kind=="tool.update" and .subagent.background == true)] | length == 1' "$LATE"
 check "the plan arrives as three updates of one list before the late report" jq -es '[.[] | select(.kind=="plan" and .parentToolCallId == null)] | length == 3' "$LATE"
 check "text after the turn's idle event is closed by an assistant event with the same message id (GWF2)" jq -es '
