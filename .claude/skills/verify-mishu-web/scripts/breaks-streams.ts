@@ -11,6 +11,10 @@ const SERVER = 'apps/server/src/server.ts'
 const VISIBILITY = 'apps/web/src/api/tab-visibility.ts'
 const APP_EVENTS = 'apps/web/src/api/app-events.ts'
 const CONVERSATION = 'apps/web/src/state/useConversation.ts'
+const CLIENT = 'apps/web/src/api/client.ts'
+const MOCK = 'apps/web/src/api/mock.ts'
+const CLIENT_TEST = 'apps/web/test/client.test.ts'
+const MOCK_TEST = 'apps/web/test/mock.test.ts'
 const KEEP_ALIVE_TEST = 'apps/server/test/keep-alive.test.ts'
 const APP_EVENTS_TEST = 'apps/web/test/app-events.test.tsx'
 const CONVERSATION_TEST = 'apps/web/test/useConversation.test.tsx'
@@ -24,7 +28,14 @@ const BREAKS: readonly StreamBreak[] = [
   { name: 'a tab that starts hidden is not given a grace timer', file: VISIBILITY, from: "  if (document.visibilityState === 'hidden') startGrace()\n  document.addEventListener", to: '  document.addEventListener', guard: APP_EVENTS_TEST },
   { name: 'the app events stream ignores visibility', file: APP_EVENTS, from: 'stopWatchingVisibility = releaseWhileHidden(close, reconnectIfClosed)', to: 'stopWatchingVisibility = () => undefined', guard: APP_EVENTS_TEST },
   { name: 'the session stream ignores visibility', file: CONVERSATION, from: 'const stopWatchingVisibility = releaseWhileHidden(closeStreamForBackForwardCache, reopenStream)', to: 'const stopWatchingVisibility = () => undefined', guard: CONVERSATION_TEST },
-  { name: 'the session stream reopens without a reset', file: CONVERSATION, from: "      dispatch({ type: 'reset' })\n      close = open()", to: '      close = open()', guard: CONVERSATION_TEST },
+  { name: 'the session stream reopens with a reset', file: CONVERSATION, from: "      if (close !== null) return\n      close = open()", to: "      if (close !== null) return\n      dispatch({ type: 'reset' })\n      close = open()", guard: CONVERSATION_TEST },
+  { name: 'the reopen passes no cursor', file: CONVERSATION, from: '        cursor,\n      )', to: '        undefined,\n      )', guard: CONVERSATION_TEST },
+  { name: 'the cursor is never recorded', file: CONVERSATION, from: 'onCursor: (next) => { cursor = next },', to: 'onCursor: () => undefined,', guard: CONVERSATION_TEST },
+  { name: 'a reset keeps the old cursor', file: CONVERSATION, from: '            cursor = undefined\n', to: '', guard: CONVERSATION_TEST },
+  { name: 'the client drops the cursor from the URL', file: CLIENT, from: "after === undefined ? sessionPath(id, 'events') : `${sessionPath(id, 'events')}?after=${encodeURIComponent(after)}`", to: "sessionPath(id, 'events')", guard: CLIENT_TEST },
+  { name: 'the client never reports an event id as the cursor', file: CLIENT, from: "if (message.lastEventId !== '') handlers.onCursor(message.lastEventId)", to: '', guard: CLIENT_TEST },
+  { name: 'the mock replays everything after a cursor', file: MOCK, from: 'if (event.seq > seen) deliver(handlers, event)', to: 'deliver(handlers, event)', guard: MOCK_TEST },
+  { name: 'the mock does not reset on a cursor it does not know', file: MOCK, from: 'if (after !== undefined && !resumable) handlers.onReset()', to: '', guard: MOCK_TEST },
 ]
 
 const root = resolve(import.meta.dirname, '../../../..')
