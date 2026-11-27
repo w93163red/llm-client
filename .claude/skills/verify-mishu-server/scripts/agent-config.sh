@@ -79,5 +79,32 @@ prompt "$O" pong
 check "the session mode is restored after a restart" test "$(opt "$O" mode)" = read-only
 check "without an error" test -z "$(errors "$O" mode)"
 
+echo "== 7. a model picked before the session exists"
+model_route() { curl -fsS "$MISHU_VERIFY_URL/api/agents/$1/model"; }
+create_with_model() { api POST /api/sessions "$(jq -nc --arg m "$1" '{agent:"fake",cwd:"/tmp",title:"agent-config",model:$m}')"; }
+opt_of_model() { jq -r '.configOptions[] | select(.id=="model") | .currentValue'; }
+ROUTE=$(api GET /api/agents/fake/model)
+check "the model route lists the models fake reported, current on the remembered fake-smart" test "$(echo "$ROUTE" | jq -c '[.option.id, .option.category, .option.currentValue, [.option.options[].value]]')" = '["model","model","fake-smart",["fake-fast","fake-smart"]]'
+check "an agent that never ran here has no model option" test "$(api GET /api/agents/pi/model | jq -c .)" = '{"option":null}'
+check "an unknown agent is a 404" test "$(EXPECT=404 api GET /api/agents/nope/model | jq -r .error.code)" = not-found
+P=$(create_with_model fake-fast)
+check "a session created with fake-fast starts on it, in the create reply" test "$(echo "$P" | opt_of_model)" = fake-fast
+PID=$(echo "$P" | jq -r .id)
+check "the stored session shows fake-fast" test "$(session "$PID" | opt_of_model)" = fake-fast
+check "the model route is now current on fake-fast" test "$(model_route fake | jq -r .option.currentValue)" = fake-fast
+prompt "$PID" settings
+check "the agent itself runs on fake-fast" test "$(assistant "$PID" picked | tail -1)" = 'settings: model=fake-fast effort=low fast=false mode=default'
+Q=$(create_with_model no-such-model)
+check "a model the agent does not offer leaves the remembered fake-fast" test "$(echo "$Q" | opt_of_model)" = fake-fast
+check "and raises no error" test -z "$(errors "$(echo "$Q" | jq -r .id)" unoffered)"
+R=$(create_with_model fake-smart)
+RID=$(echo "$R" | jq -r .id)
+check "a model that differs from the agent default is applied and recorded as the session setting" test "$(session "$RID" | jq -c '[(.configOptions[] | select(.id=="model") | .currentValue), .config.model]')" = '["fake-smart","fake-smart"]'
+check "an empty model is a 400" test "$(EXPECT=400 create_with_model '' | jq -r .error.code)" = bad-request
+"$S/restart.sh" >/dev/null
+load_state
+check "after a restart the route still says fake-smart" test "$(model_route fake | jq -r .option.currentValue)" = fake-smart
+check "and a session created without a model starts on it" test "$(session "$(new_session fake)" | opt_of_model)" = fake-smart
+
 echo "$FAILS failed"
 [ "$FAILS" = 0 ]

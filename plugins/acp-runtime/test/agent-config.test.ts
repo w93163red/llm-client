@@ -264,3 +264,89 @@ describe('defaults for a new session', () => {
     expect(optionsOf(runtime, id)[0]).toEqual(['mode', 'read-only'])
   })
 })
+
+describe('a model picked before the session starts', () => {
+  it('starts the session on that model, and the next session starts on it too', async () => {
+    const runtime = await start()
+
+    const { id } = await runtime.sessions.create({ agent: 'fake', cwd: work, model: 'fake-smart' })
+    const { id: next } = await runtime.sessions.create({ agent: 'fake', cwd: work })
+
+    expect(optionsOf(runtime, id)[0]).toEqual(['model', 'fake-smart'])
+    expect(runtime.sessions.get(id)?.config).toEqual({ model: 'fake-smart' })
+    expect(optionsOf(runtime, next)[0]).toEqual(['model', 'fake-smart'])
+    expect(errorsOf(runtime, id)).toEqual([])
+  })
+
+  it('remembers the pick across a restart of the server', async () => {
+    const first = await start()
+    await first.sessions.create({ agent: 'fake', cwd: work, model: 'fake-smart' })
+    await stop(first)
+
+    const second = await start()
+    const { id } = await second.sessions.create({ agent: 'fake', cwd: work })
+
+    expect(optionsOf(second, id)[0]).toEqual(['model', 'fake-smart'])
+  })
+
+  it('falls back to the remembered default when the agent does not offer it', async () => {
+    const runtime = await start()
+    const { id: first } = await runtime.sessions.create({ agent: 'fake', cwd: work })
+    await runtime.sessions.setConfig(first, 'model', 'fake-smart')
+
+    const { id } = await runtime.sessions.create({ agent: 'fake', cwd: work, model: 'no-such-model' })
+    expect(optionsOf(runtime, id)[0]).toEqual(['model', 'fake-smart'])
+    expect(errorsOf(runtime, id)).toEqual([])
+
+    const { id: after } = await runtime.sessions.create({ agent: 'fake', cwd: work })
+    expect(optionsOf(runtime, after)[0]).toEqual(['model', 'fake-smart'])
+  })
+
+  it('leaves the agent default and remembers nothing when it was never set and the model is not offered', async () => {
+    const runtime = await start()
+
+    const { id } = await runtime.sessions.create({ agent: 'fake', cwd: work, model: 'no-such-model' })
+    const { id: next } = await runtime.sessions.create({ agent: 'fake', cwd: work })
+
+    expect(optionsOf(runtime, id)[0]).toEqual(['model', 'fake-fast'])
+    expect(optionsOf(runtime, next)[0]).toEqual(['model', 'fake-fast'])
+  })
+})
+
+describe('SessionService.latestModel', () => {
+  it('has no model for an agent that never ran', async () => {
+    const runtime = await start()
+    await runtime.sessions.create({ agent: 'codex', cwd: work })
+
+    expect(runtime.sessions.latestModel('fake')).toBeNull()
+  })
+
+  it('lists the models the agent reported, current on the remembered one', async () => {
+    const runtime = await start()
+    const { id } = await runtime.sessions.create({ agent: 'fake', cwd: work })
+    expect(runtime.sessions.latestModel('fake')).toMatchObject({ id: 'model', category: 'model', currentValue: 'fake-fast' })
+
+    await runtime.sessions.setConfig(id, 'model', 'fake-smart')
+
+    const option = runtime.sessions.latestModel('fake')
+    expect(option?.currentValue).toBe('fake-smart')
+    expect(option?.options).toEqual([
+      { value: 'fake-fast', name: 'fake-fast' },
+      { value: 'fake-smart', name: 'fake-smart' },
+    ])
+  })
+
+  it('is current on the remembered model even when the newest session shows another', async () => {
+    const first = await start()
+    const { id } = await first.sessions.create({ agent: 'fake', cwd: work })
+    await first.sessions.setConfig(id, 'model', 'fake-smart')
+    await stop(first)
+    const file = join(dir, 'sessions', `${id}.json`)
+    await writeFile(file, (await readFile(file, 'utf8')).replace(/("currentValue":\s*)"fake-smart"/g, '$1"fake-fast"'))
+
+    const second = await start()
+
+    expect(second.sessions.get(id)?.configOptions?.find((o) => o.id === 'model')?.currentValue).toBe('fake-fast')
+    expect(second.sessions.latestModel('fake')?.currentValue).toBe('fake-smart')
+  })
+})

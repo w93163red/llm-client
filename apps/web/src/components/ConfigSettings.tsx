@@ -2,7 +2,7 @@ import { Check, Cpu, Gauge, ShieldCheck, SlidersHorizontal, Zap } from 'lucide-r
 import { useState } from 'react'
 import type { ComponentType } from 'react'
 import { selectSections, selectValues, valueLabel } from '@mishu/protocol'
-import type { ConfigChoice, ConfigOption, ConfigValue } from '@mishu/protocol'
+import type { ConfigChoice, ConfigOption, ConfigValue, SelectOption } from '@mishu/protocol'
 import { settingsSummary } from '../sessions/settingsSummary.ts'
 import { SettingsPopover } from './SettingsPopover.tsx'
 import type { SettingsNav } from './SettingsPopover.tsx'
@@ -24,11 +24,9 @@ export interface ConfigSettingsProps {
   readonly onFailure: (message: string | null) => void
 }
 
-type Select = Extract<ConfigOption, { type: 'select' }>
-
 const iconFor = (option: ConfigOption) => ICONS[option.category ?? ''] ?? SlidersHorizontal
 
-function sectionsOf(option: Select, query: string): { heading: string | null; values: ConfigValue[] }[] {
+function sectionsOf(option: SelectOption, query: string): { heading: string | null; values: ConfigValue[] }[] {
   const needle = query.trim().toLowerCase()
   const keep = (value: ConfigValue) => needle === '' || value.name.toLowerCase().includes(needle) || value.value.toLowerCase().includes(needle)
   return selectSections(option)
@@ -36,7 +34,7 @@ function sectionsOf(option: Select, query: string): { heading: string | null; va
     .filter((section) => section.values.length > 0)
 }
 
-function ValueList({ option, onPick, back }: { option: Select; onPick: (value: string) => void; back: () => void }) {
+export function ValueList({ option, onPick, back }: { option: SelectOption; onPick: (value: string) => void; back: () => void }) {
   const [query, setQuery] = useState('')
   const searchable = selectValues(option).length >= SEARCH_FROM
   return (

@@ -8,7 +8,7 @@ The bar under the message box has one settings control instead of a chip per opt
 - `popover` is `config-popover` (session) or `session-popover` (new session), opening above or below the control. A press outside closes it.
 - `rows` are one per option in the agent's order. A select row opens its values and a boolean row is a switch. A pick goes back to the rows.
 - `keyboard` opens with Enter or Space, focuses the first row (or the search box of a list of five or more values), moves with ArrowDown and ArrowUp, goes back with Escape, closes with a second Escape and returns focus to the control.
-- `new-session` shows no agent chip and no ask-first chip. `agent-picker` is a row, and `strict-toggle` a switch row that appears for an agent with a session-mode strict mode.
+- `new-session` shows no agent chip and no ask-first chip. `agent-picker` is a row, and `strict-toggle` a switch row that appears for an agent with a session-mode strict mode. `model-picker` sits between them once the agent has run a session here, see [new-session](./new-session.md).
 
 ## How to get to it (user POV)
 
@@ -20,7 +20,7 @@ Preconditions: a real run with the fake Codex profile: `MISHU_DEV_FAKE_CODEX=1 M
 
 - **Run.** `node scripts/drive.ts "$RUN" composer-settings`. It runs once with `?theme=light` and once with `?theme=dark`.
 - **Screenshots.** `<theme>-new-session-settings.png`, `-new-session-agents.png`, `-new-session-ask-first.png`, `-composer-settings.png`, `-composer-model-values.png` under `composer-settings/`.
-- **Checks.** One control and no chip on the new-session bar, focus on the first row, ArrowDown to `strict-toggle`, Enter turns it on and the control reads `Codex, Ask first`, Escape returns focus to the control, and the composer control shows a `model, effort` summary.
+- **Checks.** One control and no chip on the new-session bar, focus on the first row, ArrowDown to `strict-toggle`, Enter turns it on and the control reads `Codex, Ask first` (`Codex, <model>, Ask first` once Codex has run here), Escape returns focus to the control, and the composer control shows a `model, effort` summary.
 
 ## Gotchas
 

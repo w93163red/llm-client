@@ -1,4 +1,4 @@
-import { AgentCommandsResponse, AgentsResponse, ApiError, AskAgentResponse, AuthStatus, CommsMessagesResponse, CommsTeamsResponse, FileListResponse, FolderListing, FolderPickResponse, SearchResponse, SendCommsMessageResponse, SessionsResponse, SessionView, SetConfigResponse, SlotResponse, StoredAttachment, TranscriptEvent } from '@mishu/protocol'
+import { AgentCommandsResponse, AgentModelResponse, AgentsResponse, ApiError, AskAgentResponse, AuthStatus, CommsMessagesResponse, CommsTeamsResponse, FileListResponse, FolderListing, FolderPickResponse, SearchResponse, SendCommsMessageResponse, SessionsResponse, SessionView, SetConfigResponse, SlotResponse, StoredAttachment, TranscriptEvent } from '@mishu/protocol'
 import { createAppEvents } from './app-events.ts'
 import { ATTACHMENTS_PATH, attachmentUrl } from './attachment-url.ts'
 import { NO_ATTACHMENTS } from '../attachments/prompt.ts'
@@ -21,7 +21,7 @@ import { ApiRequestError } from './request-error.ts'
 import { realClock, reachServer } from './reach.ts'
 import type { ReachClock } from './reach.ts'
 import type { SkillReviewApi } from './skill-review.ts'
-import type { AgentCommand, AgentId, AgentInfo, AskAgentRequest, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, PermissionAnswerRequest, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
+import type { AgentCommand, AgentId, AgentInfo, AskAgentRequest, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, PermissionAnswerRequest, SelectOption, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
 
 export { ApiRequestError }
 
@@ -49,6 +49,7 @@ export interface Api {
   attachmentUrl(attachmentId: string): string
   listFiles(cwd: string, query: string): Promise<FileListResponse>
   agentCommands(agent: AgentId): Promise<AgentCommand[]>
+  agentModel(agent: AgentId): Promise<SelectOption | null>
   cancel(sessionId: string): Promise<void>
   answerPermission(sessionId: string, answer: PermissionAnswerRequest): Promise<void>
   markSeen(sessionId: string): Promise<void>
@@ -141,6 +142,7 @@ export function createHttpApi(clock: ReachClock = realClock): Api {
     attachmentUrl,
     listFiles: async (cwd, query) => FileListResponse.parse(await send(`/api/files?${new URLSearchParams({ cwd, q: query }).toString()}`, 'GET')),
     agentCommands: async (agent) => AgentCommandsResponse.parse(await send(`/api/agents/${encodeURIComponent(agent)}/commands`, 'GET')).commands,
+    agentModel: async (agent) => AgentModelResponse.parse(await send(`/api/agents/${encodeURIComponent(agent)}/model`, 'GET')).option,
     cancel: async (id) => { await send(sessionPath(id, 'cancel'), 'POST', {}) },
     answerPermission: async (id, answer) => { await send(sessionPath(id, 'permission'), 'POST', answer) },
     markSeen: async (id) => { await send(sessionPath(id, 'seen'), 'POST', {}) },

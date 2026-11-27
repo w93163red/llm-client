@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { AgentId, AgentRegistryEntry } from './agents.ts'
-import { ConfigChoice, ConfigOption } from './config.ts'
+import { ConfigChoice, ConfigOption, SelectOption } from './config.ts'
 import { AbsolutePath, FILE_LIMITS, IMAGE_LIMITS, ImageId, IsoTime, Session } from './session.ts'
 import { AgentCommand, PermissionOptionKind } from './transcript.ts'
 
@@ -35,6 +35,7 @@ export const CreateSessionRequest = z.object({
   cwd: AbsolutePath,
   title: z.string().min(1).optional(),
   agentMode: z.string().min(1).optional(),
+  model: z.string().min(1).optional(),
 })
 export type CreateSessionRequest = z.infer<typeof CreateSessionRequest>
 
@@ -60,6 +61,9 @@ export type FileListResponse = z.infer<typeof FileListResponse>
 
 export const AgentCommandsResponse = z.object({ commands: z.array(AgentCommand) })
 export type AgentCommandsResponse = z.infer<typeof AgentCommandsResponse>
+
+export const AgentModelResponse = z.object({ option: SelectOption.nullable() })
+export type AgentModelResponse = z.infer<typeof AgentModelResponse>
 
 export const RenameSessionRequest = z.object({ title: z.string().trim().min(1).max(200) })
 export type RenameSessionRequest = z.infer<typeof RenameSessionRequest>

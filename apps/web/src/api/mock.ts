@@ -1,6 +1,6 @@
 import { AgentInfo, FileAttachment, ImageAttachment, Session, SessionId, StoredAttachment, TranscriptEvent } from '@mishu/protocol'
 import { MARK_CLOSE, MARK_OPEN, MAX_HITS_PER_GROUP } from '@mishu/protocol'
-import type { AgentId, AskAgentRequest, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, LiveStatus, PermissionAnswerRequest, SearchGroup, SearchHit, SessionView, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
+import type { AgentId, AskAgentRequest, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, LiveStatus, PermissionAnswerRequest, SearchGroup, SearchHit, SelectOption, SessionView, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
 import { attachmentUrl } from './attachment-url.ts'
 import { reportSessionEnded } from '../state/session-guard.ts'
 import { ApiRequestError } from './client.ts'
@@ -36,6 +36,8 @@ export interface MockClock {
   now: () => number
   later: (ms: number, task: () => void) => void
 }
+
+const isModelOption = (option: ConfigOption): option is SelectOption => option.type === 'select' && option.category === 'model'
 
 const WORDS_PER_CHUNK = 3
 const CHUNK_MS = 70
@@ -165,6 +167,11 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
       unseen: m.unseen,
       ...(m.runningSince === undefined ? {} : { runningSince: m.runningSince }),
     }
+  }
+
+  function newestOptions(agent: AgentId): ConfigOption[] | undefined {
+    const newest = [...sessions.values()].map(summarize).filter((view) => view.agent === agent && view.configOptions?.some(isModelOption) === true).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    return newest[0]?.configOptions
   }
 
   const controls = (m: MockSession): ScriptControls => ({
@@ -327,8 +334,11 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
       const id = SessionId.parse(`s-new-${String(nextId++)}`)
       const base = Session.parse(newSession(id, request.agent, request.cwd, request.title ?? 'New session', now))
       const m = add({ session: base, history: announcedCommands(clock.now()), unseen: false })
+      const { model } = request
+      m.options = (newestOptions(request.agent) ?? []).map((o) => (model !== undefined && isModelOption(o) ? { ...o, currentValue: model } : o))
       return Promise.resolve(summarize(m))
     },
+    agentModel: (agent) => Promise.resolve(newestOptions(agent)?.find(isModelOption) ?? null),
     deleteSession(id) {
       const m = get(id)
       if (m.running || m.pending.size > 0) return Promise.reject(new ApiRequestError('stop the session before deleting it', 409, 'conflict'))

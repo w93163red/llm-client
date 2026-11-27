@@ -15,6 +15,7 @@ import type {
   LiveStatus,
   PermissionOptionKind,
   PromptFile,
+  SelectOption,
   Session,
   SessionView,
   StopReason,
@@ -138,7 +139,7 @@ const STOPPED: TurnResult = { kind: 'stopped', stopReason: 'cancelled' }
 
 const CANCELLED: RequestPermissionResponse = { outcome: { outcome: 'cancelled' } }
 
-const COMMAND_LOOKUP_SESSIONS = 20
+const AGENT_LOOKUP_SESSIONS = 20
 const UNREFERENCED_IMAGE_GRACE_MS = 60 * 60 * 1000
 
 const STOPPED_PROMPT_GRACE_MS = 10_000
@@ -191,13 +192,26 @@ export class SessionService {
     return this.#store.events(id)
   }
 
+  #newestOf(agent: AgentId): SessionView[] {
+    return this.list().filter((session) => session.agent === agent).slice(0, AGENT_LOOKUP_SESSIONS)
+  }
+
   latestCommands(agent: AgentId): AgentCommand[] {
-    const newest = this.list().filter((session) => session.agent === agent).slice(0, COMMAND_LOOKUP_SESSIONS)
-    for (const { id } of newest) {
+    for (const { id } of this.#newestOf(agent)) {
       const announced = this.#store.events(id).findLast((event) => event.kind === 'commands')
       if (announced?.kind === 'commands') return announced.commands
     }
     return []
+  }
+
+  latestModel(agent: AgentId): SelectOption | null {
+    for (const { configOptions } of this.#newestOf(agent)) {
+      const reportedModel = configOptions?.find((option): option is SelectOption => option.type === 'select' && option.category === 'model')
+      if (reportedModel === undefined) continue
+      const remembered = this.#defaults?.candidates(agent, defaultKey(reportedModel)).find((choice): choice is string => offers(reportedModel, choice) && typeof choice === 'string')
+      return remembered === undefined ? reportedModel : { ...reportedModel, currentValue: remembered }
+    }
+    return null
   }
 
   lastSeq(id: string): number {
@@ -266,9 +280,9 @@ export class SessionService {
     this.#live.set(id, live)
     this.#attach(id, live, adapter, created.sessionId)
     if (request.agentMode) await this.#chooseMode(id, live, adapter, created.sessionId, request.agentMode)
-    await this.#applyDefaultsQuietly(id, live, adapter, created.sessionId, request.agent)
+    await this.#applyDefaultsQuietly(id, live, adapter, created.sessionId, request.agent, request.model)
     this.#transition(live, 'open')
-    return this.#view(session)
+    return this.#view(this.#store.get(id) ?? session)
   }
 
   async prompt(id: string, text: string, display = text, origin?: UserOrigin, attachments: PromptAttachments = NO_ATTACHMENTS): Promise<Turn> {
@@ -857,16 +871,18 @@ export class SessionService {
     this.#append(id, problems.map((problem) => ({ kind: 'error', message: `could not restore ${problem}`, source: 'agent' })))
   }
 
-  async #applyDefaultsQuietly(id: string, live: Live, adapter: Adapter, agentSessionId: string, agent: AgentId): Promise<void> {
+  async #applyDefaultsQuietly(id: string, live: Live, adapter: Adapter, agentSessionId: string, agent: AgentId, model: string | undefined): Promise<void> {
     const defaults = this.#defaults
-    if (defaults === undefined) return
     const wants: Wants = new Map(
       view(live.reported).flatMap((option): [string, ConfigChoice[]][] => {
-        const candidates = defaults.candidates(agent, defaultKey(option))
-        return candidates.length === 0 ? [] : [[defaultKey(option), candidates]]
+        const key = defaultKey(option)
+        const candidates = [...(option.category === 'model' && model !== undefined ? [model] : []), ...(defaults?.candidates(agent, key) ?? [])]
+        return candidates.length === 0 ? [] : [[key, candidates]]
       }),
     )
-    await settle(view(live.reported), wants, defaultKey, this.#applyAndConfirm(id, live, adapter, agentSessionId))
+    const settled = await settle(view(live.reported), wants, defaultKey, this.#applyAndConfirm(id, live, adapter, agentSessionId))
+    const chosen = optionOfCategory(settled.options, 'model')
+    if (model !== undefined && chosen?.currentValue === model) await defaults?.remember(agent, defaultKey(chosen), model)
   }
 
   #applyAndConfirm(id: string, live: Live, adapter: Adapter, agentSessionId: string): (option: ConfigOption, choice: ConfigChoice) => Promise<ConfigOption[]> {
