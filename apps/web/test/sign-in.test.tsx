@@ -62,7 +62,7 @@ describe('a session event stream that closes', () => {
     vi.stubGlobal('fetch', status({ required: true, authenticated: false }))
     ClosedSource.opened.length = 0
     vi.stubGlobal('EventSource', ClosedSource)
-    createHttpApi().openEvents('s1', { onEvent: () => undefined, onReset: () => undefined, onSynced: () => undefined, onProblem: () => undefined })
+    createHttpApi().openEvents('s1', { onEvent: () => undefined, onReset: () => undefined, onSynced: () => undefined, onCursor: () => undefined, onProblem: () => undefined })
     ClosedSource.opened[0]?.fail()
     await vi.waitFor(() => { expect(sessionHasEnded()).toBe(true) })
   })
@@ -72,7 +72,7 @@ describe('a session event stream that closes', () => {
       vi.stubGlobal('fetch', status(body))
       ClosedSource.opened.length = 0
       vi.stubGlobal('EventSource', ClosedSource)
-      createHttpApi().openEvents('s1', { onEvent: () => undefined, onReset: () => undefined, onSynced: () => undefined, onProblem: () => undefined })
+      createHttpApi().openEvents('s1', { onEvent: () => undefined, onReset: () => undefined, onSynced: () => undefined, onCursor: () => undefined, onProblem: () => undefined })
       ClosedSource.opened[0]?.fail()
       await vi.waitFor(() => { expect(vi.mocked(fetch)).toHaveBeenCalledWith('/api/auth/status', { method: 'GET' }) })
       expect(sessionHasEnded()).toBe(false)

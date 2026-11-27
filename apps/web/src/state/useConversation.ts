@@ -10,13 +10,22 @@ export function useConversation(api: Api, sessionId: string | null): Conversatio
   useEffect(() => {
     dispatch({ type: 'reset' })
     if (sessionId === null) return undefined
+    let cursor: string | undefined
     const open = () =>
-      api.openEvents(sessionId, {
-        onEvent: (event) => { dispatch({ type: 'event', event }) },
-        onReset: () => { dispatch({ type: 'reset' }) },
-        onSynced: () => { dispatch({ type: 'synced' }) },
-        onProblem: (message) => { dispatch({ type: 'problem', message }) },
-      })
+      api.openEvents(
+        sessionId,
+        {
+          onEvent: (event) => { dispatch({ type: 'event', event }) },
+          onCursor: (next) => { cursor = next },
+          onReset: () => {
+            cursor = undefined
+            dispatch({ type: 'reset' })
+          },
+          onSynced: () => { dispatch({ type: 'synced' }) },
+          onProblem: (message) => { dispatch({ type: 'problem', message }) },
+        },
+        cursor,
+      )
     let close: (() => void) | null = open()
     const closeStreamForBackForwardCache = () => {
       close?.()
@@ -24,7 +33,6 @@ export function useConversation(api: Api, sessionId: string | null): Conversatio
     }
     const reopenStream = () => {
       if (close !== null) return
-      dispatch({ type: 'reset' })
       close = open()
     }
     const returnToPage = (event: PageTransitionEvent) => {
