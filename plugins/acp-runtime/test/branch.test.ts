@@ -2,8 +2,12 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { TranscriptEvent } from '@mishu/protocol'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { AgentRegistry } from '../src/agents.ts'
 import { carriedCopy, openToolEnds, planBranch, replayPreamble } from '../src/branch.ts'
-import { SessionError } from '../src/sessions.ts'
+import type { Checkpoints } from '../src/branch.ts'
+import type { SnapshotResult } from '../src/checkpoints.ts'
+import { SessionError, SessionService } from '../src/sessions.ts'
+import { SessionStore } from '../src/store.ts'
 import { boot, kinds, removeDir, tempDir, waitFor } from './helpers.ts'
 
 type Runtime = Awaited<ReturnType<typeof boot>>
@@ -360,5 +364,56 @@ describe('restoring the files', () => {
     const userId = first?.kind === 'user' ? first.id : ''
     expect(await sessions.branchPreview(id, userId)).toMatchObject({ files: { state: 'unavailable' } })
     await expect(sessions.branch(id, { userId, action: 'rewind', files: 'restore' })).rejects.toMatchObject({ code: 'bad-request' })
+  })
+})
+
+describe('the snapshot before a turn', () => {
+  async function service(checkpoints: Checkpoints, snapshotWaitMs?: number) {
+    const agents = await AgentRegistry.open({ dataDir: dir, env: { ...process.env, MISHU_DEV_FAKE_AGENT: '1' } })
+    const store = await SessionStore.open({ dir })
+    return new SessionService({ store, agents, checkpoints, ...(snapshotWaitMs === undefined ? {} : { snapshotWaitMs }) })
+  }
+
+  const never: Checkpoints = {
+    snapshot: () => new Promise<SnapshotResult>(() => undefined),
+    preview: () => Promise.resolve({ state: 'unavailable', why: 'stub' }),
+    restore: () => Promise.reject(new Error('stub')),
+    forget: () => Promise.resolve(),
+  }
+
+  it('does not hold the turn longer than the wait: the agent answers and the event says the folder was too slow', async () => {
+    const sessions = await service(never, 50)
+    const { id } = await sessions.create({ agent: 'fake', cwd })
+    await (await sessions.prompt(id, 'pong')).done
+    const events = sessions.events(id)
+    expect(events.find((e) => e.kind === 'checkpoint')).toMatchObject({ snapshot: null, why: expect.stringContaining('too long') })
+    expect(events.findLast((e) => e.kind === 'assistant')).toMatchObject({ text: 'pong' })
+    await sessions.close()
+  })
+
+  it('skips the send when Stop comes while the snapshot is still being taken, and appends nothing after the closing status', async () => {
+    const slow: Checkpoints = { ...never, snapshot: () => new Promise<SnapshotResult>((resolve) => setTimeout(resolve, 300, { ok: true, snapshot: 'a'.repeat(40) })) }
+    const sessions = await service(slow, 5_000)
+    const { id } = await sessions.create({ agent: 'fake', cwd })
+    const turn = await sessions.prompt(id, 'pong')
+    await sessions.cancel(id)
+    expect((await turn.done).kind).toBe('stopped')
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    const events = sessions.events(id)
+    expect(events.map((e) => e.kind)).toEqual(['user', 'status', 'status'])
+    expect(events.at(-1)).toMatchObject({ kind: 'status', status: { state: 'idle', stopReason: 'cancelled' } })
+    expect(sessions.get(id)?.status).toBe('idle')
+    await (await sessions.prompt(id, 'pong')).done
+    expect(sessions.events(id).findLast((e) => e.kind === 'assistant')).toMatchObject({ text: 'pong' })
+    await sessions.close()
+  })
+
+  it('writes no checkpoint event for a folder that is refused, so a folder such as /tmp adds nothing to the log', async () => {
+    const refusing: Checkpoints = { ...never, snapshot: () => Promise.resolve({ ok: false, why: 'too broad', refused: true }) }
+    const sessions = await service(refusing)
+    const { id } = await sessions.create({ agent: 'fake', cwd })
+    await (await sessions.prompt(id, 'pong')).done
+    expect(sessions.events(id).some((e) => e.kind === 'checkpoint')).toBe(false)
+    await sessions.close()
   })
 })

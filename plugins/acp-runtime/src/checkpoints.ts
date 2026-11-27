@@ -1,12 +1,12 @@
 import { spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { lstat, mkdir, readdir, readFile, realpath, rename, rm, rmdir, stat, unlink, writeFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, relative, sep } from 'node:path'
 import type { FileChanges, FilePreview } from '@mishu/protocol'
 import { hasCode } from './jsonl.ts'
 
-export type SnapshotResult = { readonly ok: true; readonly snapshot: string } | { readonly ok: false; readonly why: string }
+export type SnapshotResult = { readonly ok: true; readonly snapshot: string } | { readonly ok: false; readonly why: string; readonly refused?: true }
 
 export interface CheckpointStoreOptions {
   readonly dir: string
@@ -16,8 +16,9 @@ export interface CheckpointStoreOptions {
 }
 
 const LISTED_LIMIT = 50
+const BROAD_FOLDERS = (): readonly string[] => [homedir(), tmpdir(), '/', '/tmp', '/private/tmp', '/Users', '/home', '/var', '/private/var', '/opt', '/usr', '/etc']
 const RESOLVE_TTL_MS = 30_000
-const DEFAULT_TIMEOUT_MS = 20_000
+const DEFAULT_TIMEOUT_MS = 60_000
 const READY_FILE = 'mishu-ready'
 const TOO_LARGE_FILE = 'too-large'
 const SNAPSHOT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
@@ -93,7 +94,7 @@ interface Shadow {
   readonly rel: string
 }
 
-type Resolved = { readonly ok: true; readonly shadow: Shadow } | { readonly ok: false; readonly why: string }
+type Resolved = { readonly ok: true; readonly shadow: Shadow } | { readonly ok: false; readonly why: string; readonly refused?: true }
 
 interface Change {
   readonly kind: 'added' | 'modified' | 'deleted'
@@ -162,7 +163,7 @@ export class CheckpointStore {
     this.#dir = options.dir
     this.#env = options.env
     this.#timeoutMs = options.gitTimeoutMs ?? DEFAULT_TIMEOUT_MS
-    this.#neverRoots = options.neverRoots ?? [homedir(), '/']
+    this.#neverRoots = options.neverRoots ?? BROAD_FOLDERS()
   }
 
   async snapshot(sessionId: string, cwd: string): Promise<SnapshotResult> {
@@ -330,11 +331,11 @@ export class CheckpointStore {
     let real: string
     try {
       real = await realpath(cwd)
-      if (!(await stat(real)).isDirectory()) return { ok: false, why: 'the session folder is not a folder' }
+      if (!(await stat(real)).isDirectory()) return { ok: false, why: 'the session folder is not a folder', refused: true }
     } catch {
-      return { ok: false, why: 'the session folder does not exist' }
+      return { ok: false, why: 'the session folder does not exist', refused: true }
     }
-    if ((await this.#neverSet()).has(real)) return { ok: false, why: `${real} is too broad to snapshot` }
+    if ((await this.#neverSet()).has(real)) return { ok: false, why: `${real} is too broad to snapshot`, refused: true }
     let root = real
     try {
       const top = (await this.#run(['rev-parse', '--show-toplevel'], { cwd: real })).toString('utf8').trim()

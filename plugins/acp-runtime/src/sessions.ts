@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
 import { userInfo } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { methods, RequestError } from '@agentclientprotocol/sdk'
@@ -33,6 +32,7 @@ import type { AgentRegistry } from './agents.ts'
 import { AttachmentError, safeFileName } from './attachments.ts'
 import { attachmentsOf, carriedCopy, checkpointOf, openToolEnds, planBranch, replayPreamble } from './branch.ts'
 import type { Checkpoints } from './branch.ts'
+import type { SnapshotResult } from './checkpoints.ts'
 import type { AttachmentStore } from './attachments.ts'
 import { fromAgent, NOTHING_REPORTED, reported, settle, unmet, view, withMode, withOptions } from './config.ts'
 import type { Reported, Wants } from './config.ts'
@@ -130,6 +130,7 @@ export interface SessionServiceOptions {
   readonly attachments?: AttachmentStore
   readonly defaults?: AgentDefaults
   readonly checkpoints?: Checkpoints
+  readonly snapshotWaitMs?: number
   readonly clock?: () => number
   readonly beforeCommsPrompt?: (id: string, commsId: string) => void
 }
@@ -151,6 +152,7 @@ const AGENT_LOOKUP_SESSIONS = 20
 const UNREFERENCED_IMAGE_GRACE_MS = 60 * 60 * 1000
 
 const STOPPED_PROMPT_GRACE_MS = 10_000
+const SNAPSHOT_WAIT_MS = 3_000
 
 const SURVIVES_STOP: ReadonlySet<SessionUpdate['sessionUpdate']> = new Set(['config_option_update', 'current_mode_update'])
 
@@ -161,6 +163,7 @@ export class SessionService {
   readonly #attachments: AttachmentStore | undefined
   readonly #defaults: AgentDefaults | undefined
   readonly #checkpoints: Checkpoints | undefined
+  readonly #snapshotWaitMs: number
   readonly #clock: () => number
   readonly #beforeCommsPrompt: ((id: string, commsId: string) => void) | undefined
   readonly #live = new Map<string, Live>()
@@ -179,6 +182,7 @@ export class SessionService {
     this.#attachments = options.attachments
     this.#defaults = options.defaults
     this.#checkpoints = options.checkpoints
+    this.#snapshotWaitMs = options.snapshotWaitMs ?? SNAPSHOT_WAIT_MS
     this.#clock = options.clock ?? Date.now
     this.#beforeCommsPrompt = options.beforeCommsPrompt
     for (const session of this.#store.list()) this.#live.set(session.id, this.#freshLive(session.id))
@@ -388,9 +392,16 @@ export class SessionService {
 
   async #takeCheckpoint(id: string, userId: string, cwd: string, prompt: Prompt): Promise<void> {
     const checkpoints = this.#checkpoints
-    if (checkpoints === undefined || !existsSync(cwd)) return
-    const result = await checkpoints.snapshot(id, cwd).catch((error: unknown): { readonly ok: false; readonly why: string } => ({ ok: false, why: messageOf(error) }))
-    if (prompt.stopped || this.#store.get(id) === undefined) return
+    if (checkpoints === undefined) return
+    const taking = checkpoints.snapshot(id, cwd).catch((error: unknown): SnapshotResult => ({ ok: false, why: messageOf(error) }))
+    let timer: NodeJS.Timeout | undefined
+    const tooSlow = new Promise<SnapshotResult>((resolve) => {
+      timer = setTimeout(resolve, this.#snapshotWaitMs, { ok: false, why: 'the folder took too long to snapshot before the turn started' })
+    })
+    const result = await Promise.race([taking, tooSlow]).finally(() => {
+      clearTimeout(timer)
+    })
+    if (prompt.stopped || this.#store.get(id) === undefined || (!result.ok && result.refused === true)) return
     this.#append(id, [{ kind: 'checkpoint', userId, snapshot: result.ok ? result.snapshot : null, ...(result.ok ? {} : { why: result.why }) }])
   }
 
