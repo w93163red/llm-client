@@ -386,7 +386,7 @@ describe('the snapshot before a turn', () => {
     const { id } = await sessions.create({ agent: 'fake', cwd })
     await (await sessions.prompt(id, 'pong')).done
     const events = sessions.events(id)
-    expect(events.find((e) => e.kind === 'checkpoint')).toMatchObject({ snapshot: null, why: expect.stringContaining('too long') })
+    expect(events.find((e) => e.kind === 'checkpoint')).toMatchObject({ snapshot: null, why: 'the folder took too long to snapshot before the turn started' })
     expect(events.findLast((e) => e.kind === 'assistant')).toMatchObject({ text: 'pong' })
     await sessions.close()
   })
