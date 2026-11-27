@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { lstat, mkdir, readdir, realpath, rm, rmdir, stat, unlink, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readdir, readFile, realpath, rename, rm, rmdir, stat, unlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, relative, sep } from 'node:path'
 import type { FileChanges, FilePreview } from '@mishu/protocol'
@@ -16,6 +16,7 @@ export interface CheckpointStoreOptions {
 }
 
 const LISTED_LIMIT = 50
+const RESOLVE_TTL_MS = 30_000
 const DEFAULT_TIMEOUT_MS = 20_000
 const READY_FILE = 'mishu-ready'
 const TOO_LARGE_FILE = 'too-large'
@@ -48,6 +49,23 @@ const GIT_CONFIG = [
 
 const SHADOW_EXCLUDE = 'node_modules/\n.DS_Store\n'
 const SHADOW_ATTRIBUTES = '* -text -ident -filter -working-tree-encoding\n'
+
+async function readRef(path: string): Promise<string | undefined> {
+  try {
+    const text = (await readFile(path, 'utf8')).trim()
+    return SNAPSHOT_ID.test(text) ? text : undefined
+  } catch (error) {
+    if (hasCode(error, 'ENOENT')) return undefined
+    throw error
+  }
+}
+
+async function writeRef(path: string, commit: string): Promise<void> {
+  await mkdir(dirname(path), { recursive: true })
+  const temporary = `${path}.${randomBytes(6).toString('hex')}.tmp`
+  await writeFile(temporary, `${commit}\n`)
+  await rename(temporary, path)
+}
 
 class GitMissingError extends Error {}
 class GitTimeoutError extends Error {}
@@ -136,6 +154,7 @@ export class CheckpointStore {
   readonly #timeoutMs: number
   readonly #neverRoots: readonly string[]
   readonly #queues = new Map<string, Promise<void>>()
+  readonly #resolved = new Map<string, { readonly value: Resolved; readonly at: number }>()
   #never: Promise<ReadonlySet<string>> | undefined
   #gitMissing = false
 
@@ -299,6 +318,14 @@ export class CheckpointStore {
   }
 
   async #resolve(cwd: string): Promise<Resolved> {
+    const cached = this.#resolved.get(cwd)
+    if (cached !== undefined && Date.now() - cached.at < RESOLVE_TTL_MS) return cached.value
+    const value = await this.#resolveNow(cwd)
+    if (value.ok) this.#resolved.set(cwd, { value, at: Date.now() })
+    return value
+  }
+
+  async #resolveNow(cwd: string): Promise<Resolved> {
     if (this.#gitMissing) return { ok: false, why: WHY_MISSING_GIT }
     let real: string
     try {
@@ -384,18 +411,13 @@ export class CheckpointStore {
       const key = sessionKey(sessionId)
       const tree = await this.#captureTree(shadow, this.#indexOf(shadow, key))
       const ref = `refs/mishu/${key}`
-      let parent: string | undefined
-      try {
-        parent = (await this.#git(shadow, ['rev-parse', '-q', '--verify', `${ref}^{commit}`])).toString('utf8').trim()
-      } catch (error) {
-        if (!(error instanceof GitFailure)) throw error
-      }
+      const parent = await readRef(join(shadow.gitDir, ref))
       const commit = (
         await this.#git(shadow, ['commit-tree', tree, ...(parent ? ['-p', parent] : []), '-m', `mishu snapshot ${key}`])
       )
         .toString('utf8')
         .trim()
-      await this.#git(shadow, ['update-ref', ref, commit])
+      await writeRef(join(shadow.gitDir, ref), commit)
       return { ok: true, snapshot: commit }
     } catch (error) {
       return { ok: false, why: reason(error) }
@@ -411,12 +433,16 @@ export class CheckpointStore {
       } catch (error) {
         if (!(error instanceof GitFailure && /unable to index|Permission denied|not a regular file|does not have a commit checked out/.test(error.stderr))) throw error
       }
-      const staged = (await this.#git(shadow, ['ls-files', '-z', '-s', '--', pathspec], { env })).toString('utf8')
+      const [stagedList, ignoredList] = await Promise.all([
+        this.#git(shadow, ['ls-files', '-z', '-s', '--', pathspec], { env }),
+        this.#git(shadow, ['ls-files', '-z', '-c', '-i', '--exclude-standard', '--', pathspec], { env }),
+      ])
+      const staged = stagedList.toString('utf8')
       const gitlinks = staged
         .split('\0')
         .filter((record) => record.startsWith('160000 '))
         .map((record) => record.slice(record.indexOf('\t') + 1))
-      const ignored = (await this.#git(shadow, ['ls-files', '-z', '-c', '-i', '--exclude-standard', '--', pathspec], { env }))
+      const ignored = ignoredList
         .toString('utf8')
         .split('\0')
         .filter((path) => path !== '')
