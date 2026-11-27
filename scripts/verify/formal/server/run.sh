@@ -121,6 +121,21 @@ if [ "${1:-}" = --mutants ]; then
   mutant live-ensured-before-stopped-awaited PermissionLifecycle.tla PermissionLifecycle.cfg 'PROPERTY NextPromptStarts' 'fail (Action property NextPromptStarts is violated)' \
     '/\ ~promptWaiting
     /\ ~stoppedThisTurn' '/\ ~promptWaiting'
+  mutant stop-drops-queue PermissionLifecycle.tla PermissionCooperative.cfg 'PROPERTY QueueKeptThroughStop' 'fail (Action property QueueKeptThroughStop is violated)' \
+    "/\\ UNCHANGED <<agentToMishu, agentTurn, agentAwaitedAnswers, alive, promptsInFlight, promptsSent, nextRequestId, updatesSent, promptWaiting, queued>>" "/\\ queued' = 0
+    /\\ UNCHANGED <<agentToMishu, agentTurn, agentAwaitedAnswers, alive, promptsInFlight, promptsSent, nextRequestId, updatesSent, promptWaiting>>"
+  mutant prompt-jumps-the-queue PermissionLifecycle.tla PermissionCooperative.cfg 'PROPERTY NoJumpingTheQueue' 'fail (Action property NoJumpingTheQueue is violated)' \
+    '/\ promptsSent < MaxPrompts
+    /\ queued = 0
+    /\ ~promptWaiting' '/\ promptsSent < MaxPrompts
+    /\ ~promptWaiting'
+  mutant queued-start-before-stopped-answered PermissionLifecycle.tla PermissionCooperative.cfg 'INVARIANT OnePromptAtATime' 'fail (Invariant OnePromptAtATime is violated)' \
+    '/\ queued > 0
+    /\ ~promptWaiting
+    /\ status \in {"closed", "idle", "failed"}
+    /\ ~stoppedThisTurn' '/\ queued > 0
+    /\ ~promptWaiting
+    /\ status \in {"closed", "idle", "failed"}'
 fi
 
 if [ "$mismatches" -gt 0 ]; then

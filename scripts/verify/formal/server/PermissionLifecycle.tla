@@ -17,9 +17,10 @@ VARIABLES
     nextRequestId,
     updatesSent,
     promptWaiting,
-    stoppedThisTurn
+    stoppedThisTurn,
+    queued
 
-vars == <<status, pending, log, agentToMishu, mishuToAgent, agentTurn, agentAwaitedAnswers, alive, promptsInFlight, promptsSent, nextRequestId, updatesSent, promptWaiting, stoppedThisTurn>>
+vars == <<status, pending, log, agentToMishu, mishuToAgent, agentTurn, agentAwaitedAnswers, alive, promptsInFlight, promptsSent, nextRequestId, updatesSent, promptWaiting, stoppedThisTurn, queued>>
 
 Reqs == 1..MaxReqs
 Busy == {"running", "needs-permission"}
@@ -55,16 +56,18 @@ Init ==
     /\ updatesSent = 0
     /\ promptWaiting = FALSE
     /\ stoppedThisTurn = FALSE
+    /\ queued = 0
 
 PromptCall ==
     /\ promptsSent < MaxPrompts
+    /\ queued = 0
     /\ ~promptWaiting
     /\ ~stoppedThisTurn
     /\ status \in {"idle", "failed", "closed"}
     /\ alive
     /\ status' = IF status = "closed" THEN "idle" ELSE status
     /\ promptWaiting' = TRUE
-    /\ UNCHANGED <<pending, log, agentToMishu, mishuToAgent, agentTurn, agentAwaitedAnswers, alive, promptsInFlight, promptsSent, nextRequestId, updatesSent, stoppedThisTurn>>
+    /\ UNCHANGED <<pending, log, agentToMishu, mishuToAgent, agentTurn, agentAwaitedAnswers, alive, promptsInFlight, promptsSent, nextRequestId, updatesSent, stoppedThisTurn, queued>>
 
 PromptStart ==
     /\ promptWaiting
@@ -77,7 +80,29 @@ PromptStart ==
     /\ log' = Append(log, Msg("opened", 0))
     /\ promptsSent' = promptsSent + 1
     /\ promptWaiting' = FALSE
-    /\ UNCHANGED <<pending, agentToMishu, agentTurn, agentAwaitedAnswers, alive, nextRequestId, updatesSent, stoppedThisTurn>>
+    /\ UNCHANGED <<pending, agentToMishu, agentTurn, agentAwaitedAnswers, alive, nextRequestId, updatesSent, stoppedThisTurn, queued>>
+
+SubmitQueued ==
+    /\ promptsSent + queued < MaxPrompts
+    /\ \/ status \in Busy
+       \/ promptWaiting
+       \/ queued > 0
+    /\ queued' = queued + 1
+    /\ UNCHANGED <<status, pending, log, agentToMishu, mishuToAgent, agentTurn, agentAwaitedAnswers, alive, promptsInFlight, promptsSent, nextRequestId, updatesSent, promptWaiting, stoppedThisTurn>>
+
+QueuedStart ==
+    /\ queued > 0
+    /\ ~promptWaiting
+    /\ status \in {"closed", "idle", "failed"}
+    /\ ~stoppedThisTurn
+    /\ alive
+    /\ status' = "running"
+    /\ promptsInFlight' = promptsInFlight + 1
+    /\ mishuToAgent' = Append(mishuToAgent, Msg("prompt", 0))
+    /\ log' = Append(log, Msg("opened", 0))
+    /\ promptsSent' = promptsSent + 1
+    /\ queued' = queued - 1
+    /\ UNCHANGED <<pending, agentToMishu, agentTurn, agentAwaitedAnswers, alive, nextRequestId, updatesSent, promptWaiting, stoppedThisTurn>>
 
 PromptRefused ==
     /\ promptWaiting
@@ -85,7 +110,7 @@ PromptRefused ==
     /\ ~stoppedThisTurn
     /\ alive
     /\ promptWaiting' = FALSE
-    /\ UNCHANGED <<status, pending, log, agentToMishu, mishuToAgent, agentTurn, agentAwaitedAnswers, alive, promptsInFlight, promptsSent, nextRequestId, updatesSent, stoppedThisTurn>>
+    /\ UNCHANGED <<status, pending, log, agentToMishu, mishuToAgent, agentTurn, agentAwaitedAnswers, alive, promptsInFlight, promptsSent, nextRequestId, updatesSent, stoppedThisTurn, queued>>
 
 AgentAsks ==
     /\ alive
@@ -94,7 +119,7 @@ AgentAsks ==
     /\ agentToMishu' = Append(agentToMishu, Msg("perm", nextRequestId))
     /\ agentAwaitedAnswers' = agentAwaitedAnswers \union {nextRequestId}
     /\ nextRequestId' = nextRequestId + 1
-    /\ UNCHANGED <<status, pending, log, mishuToAgent, agentTurn, alive, promptsInFlight, promptsSent, updatesSent, promptWaiting, stoppedThisTurn>>
+    /\ UNCHANGED <<status, pending, log, mishuToAgent, agentTurn, alive, promptsInFlight, promptsSent, updatesSent, promptWaiting, stoppedThisTurn, queued>>
 
 AgentStreams ==
     /\ alive
@@ -102,14 +127,14 @@ AgentStreams ==
     /\ updatesSent < MaxUpdates
     /\ agentToMishu' = Append(agentToMishu, Msg("update", 0))
     /\ updatesSent' = updatesSent + 1
-    /\ UNCHANGED <<status, pending, log, mishuToAgent, agentTurn, agentAwaitedAnswers, alive, promptsInFlight, promptsSent, nextRequestId, promptWaiting, stoppedThisTurn>>
+    /\ UNCHANGED <<status, pending, log, mishuToAgent, agentTurn, agentAwaitedAnswers, alive, promptsInFlight, promptsSent, nextRequestId, promptWaiting, stoppedThisTurn, queued>>
 
 DeliverUpdate ==
     /\ agentToMishu # <<>>
     /\ Head(agentToMishu).k = "update"
     /\ log' = IF stoppedThisTurn THEN log ELSE Append(log, Msg("output", 0))
     /\ agentToMishu' = Tail(agentToMishu)
-    /\ UNCHANGED <<status, pending, mishuToAgent, agentTurn, agentAwaitedAnswers, alive, promptsInFlight, promptsSent, nextRequestId, updatesSent, promptWaiting, stoppedThisTurn>>
+    /\ UNCHANGED <<status, pending, mishuToAgent, agentTurn, agentAwaitedAnswers, alive, promptsInFlight, promptsSent, nextRequestId, updatesSent, promptWaiting, stoppedThisTurn, queued>>
 
 DeliverPerm ==
     /\ agentToMishu # <<>>
@@ -123,14 +148,14 @@ DeliverPerm ==
           ELSE /\ mishuToAgent' = Append(mishuToAgent, Msg("answer", r))
                /\ UNCHANGED <<pending, log, status>>
     /\ agentToMishu' = Tail(agentToMishu)
-    /\ UNCHANGED <<agentTurn, agentAwaitedAnswers, alive, promptsInFlight, promptsSent, nextRequestId, updatesSent, promptWaiting, stoppedThisTurn>>
+    /\ UNCHANGED <<agentTurn, agentAwaitedAnswers, alive, promptsInFlight, promptsSent, nextRequestId, updatesSent, promptWaiting, stoppedThisTurn, queued>>
 
 Answer ==
     /\ \E r \in pending :
         /\ ResolveAll({r})
         /\ mishuToAgent' = mishuToAgent \o Answers({r})
         /\ status' = AfterResolve({r})
-    /\ UNCHANGED <<agentToMishu, agentTurn, agentAwaitedAnswers, alive, promptsInFlight, promptsSent, nextRequestId, updatesSent, promptWaiting, stoppedThisTurn>>
+    /\ UNCHANGED <<agentToMishu, agentTurn, agentAwaitedAnswers, alive, promptsInFlight, promptsSent, nextRequestId, updatesSent, promptWaiting, stoppedThisTurn, queued>>
 
 Cancel ==
     /\ status \in Busy
@@ -141,7 +166,7 @@ Cancel ==
     /\ mishuToAgent' = mishuToAgent \o Answers(pending) \o <<Msg("cancel", 0)>>
     /\ status' = "idle"
     /\ stoppedThisTurn' = TRUE
-    /\ UNCHANGED <<agentToMishu, agentTurn, agentAwaitedAnswers, alive, promptsInFlight, promptsSent, nextRequestId, updatesSent, promptWaiting>>
+    /\ UNCHANGED <<agentToMishu, agentTurn, agentAwaitedAnswers, alive, promptsInFlight, promptsSent, nextRequestId, updatesSent, promptWaiting, queued>>
 
 AgentReads ==
     /\ alive
@@ -152,7 +177,7 @@ AgentReads ==
                              [] m.k = "cancel" /\ agentTurn = "running" -> "cancelling"
                              [] OTHER -> agentTurn
     /\ mishuToAgent' = Tail(mishuToAgent)
-    /\ UNCHANGED <<status, pending, log, agentToMishu, alive, promptsInFlight, promptsSent, nextRequestId, updatesSent, promptWaiting, stoppedThisTurn>>
+    /\ UNCHANGED <<status, pending, log, agentToMishu, alive, promptsInFlight, promptsSent, nextRequestId, updatesSent, promptWaiting, stoppedThisTurn, queued>>
 
 AgentEnds ==
     /\ alive
@@ -162,7 +187,7 @@ AgentEnds ==
     /\ agentToMishu' = Append(agentToMishu, Msg("done", 0))
     /\ agentTurn' = "none"
     /\ agentAwaitedAnswers' = {}
-    /\ UNCHANGED <<status, pending, log, mishuToAgent, alive, promptsInFlight, promptsSent, nextRequestId, updatesSent, promptWaiting, stoppedThisTurn>>
+    /\ UNCHANGED <<status, pending, log, mishuToAgent, alive, promptsInFlight, promptsSent, nextRequestId, updatesSent, promptWaiting, stoppedThisTurn, queued>>
 
 DeliverDone ==
     /\ agentToMishu # <<>>
@@ -178,7 +203,7 @@ DeliverDone ==
     /\ agentToMishu' = Tail(agentToMishu)
     /\ promptsInFlight' = promptsInFlight - 1
     /\ stoppedThisTurn' = FALSE
-    /\ UNCHANGED <<agentTurn, agentAwaitedAnswers, alive, promptsSent, nextRequestId, updatesSent, promptWaiting>>
+    /\ UNCHANGED <<agentTurn, agentAwaitedAnswers, alive, promptsSent, nextRequestId, updatesSent, promptWaiting, queued>>
 
 AgentDies ==
     /\ alive
@@ -186,7 +211,7 @@ AgentDies ==
     /\ agentToMishu' = Append(agentToMishu, Msg("gone", 0))
     /\ agentTurn' = "none"
     /\ agentAwaitedAnswers' = {}
-    /\ UNCHANGED <<status, pending, log, mishuToAgent, promptsInFlight, promptsSent, nextRequestId, updatesSent, promptWaiting, stoppedThisTurn>>
+    /\ UNCHANGED <<status, pending, log, mishuToAgent, promptsInFlight, promptsSent, nextRequestId, updatesSent, promptWaiting, stoppedThisTurn, queued>>
 
 DeliverGone ==
     /\ agentToMishu # <<>>
@@ -200,15 +225,15 @@ DeliverGone ==
     /\ agentToMishu' = Tail(agentToMishu)
     /\ promptsInFlight' = 0
     /\ stoppedThisTurn' = FALSE
-    /\ UNCHANGED <<agentTurn, agentAwaitedAnswers, alive, promptsSent, nextRequestId, updatesSent, promptWaiting>>
+    /\ UNCHANGED <<agentTurn, agentAwaitedAnswers, alive, promptsSent, nextRequestId, updatesSent, promptWaiting, queued>>
 
 Next ==
-    \/ PromptCall \/ PromptStart \/ PromptRefused \/ AgentAsks \/ AgentStreams \/ DeliverUpdate \/ DeliverPerm \/ Answer \/ Cancel
+    \/ PromptCall \/ PromptStart \/ SubmitQueued \/ QueuedStart \/ PromptRefused \/ AgentAsks \/ AgentStreams \/ DeliverUpdate \/ DeliverPerm \/ Answer \/ Cancel
     \/ AgentReads \/ AgentEnds \/ DeliverDone \/ AgentDies \/ DeliverGone
 
 Fairness ==
     /\ WF_vars(DeliverPerm) /\ WF_vars(DeliverUpdate) /\ WF_vars(AgentReads) /\ WF_vars(AgentEnds)
-    /\ WF_vars(DeliverDone) /\ WF_vars(DeliverGone)
+    /\ WF_vars(DeliverDone) /\ WF_vars(DeliverGone) /\ WF_vars(QueuedStart)
 
 Spec == Init /\ [][Next]_vars /\ Fairness
 
@@ -222,6 +247,7 @@ TypeOK ==
     /\ updatesSent \in 0..MaxUpdates
     /\ promptWaiting \in BOOLEAN
     /\ stoppedThisTurn \in BOOLEAN
+    /\ queued \in 0..MaxPrompts
 
 AnsweredAtMostOnce ==
     \A r \in Reqs : Cardinality({i \in 1..Len(log) : log[i] = Msg("resolved", r)}) <= 1
@@ -239,6 +265,18 @@ StoppedIsIdleAtOnce ==
 
 NextPromptStarts ==
     [][(promptWaiting /\ ~promptWaiting') => status' = "running"]_vars
+
+QueueKeptThroughStop ==
+    [][(~stoppedThisTurn /\ stoppedThisTurn') => queued' = queued]_vars
+
+QueuedStartIsAPrompt ==
+    [][queued' < queued => (status' = "running" /\ promptsInFlight' = promptsInFlight + 1)]_vars
+
+NoJumpingTheQueue ==
+    [][(~promptWaiting /\ promptWaiting') => queued = 0]_vars
+
+QueueSurvivesStop ==
+    [](stoppedThisTurn /\ queued > 0 => <>(status = "running" \/ ~alive))
 
 NoOutputAfterStop ==
     \A i \in 1..Len(log) :
