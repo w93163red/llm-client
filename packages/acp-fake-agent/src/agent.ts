@@ -171,15 +171,14 @@ function effortOption(id: string, model: string, current: string): SessionConfig
 }
 
 function recalled(updates: readonly SessionUpdate[]): string {
-  const messages: string[] = []
-  let last: string | undefined
+  const messages: { id: string | null | undefined; text: string }[] = []
   for (const update of updates) {
     if (update.sessionUpdate !== 'user_message_chunk' || update.content.type !== 'text') continue
-    if (update.messageId !== last) messages.push('')
-    last = update.messageId ?? undefined
-    messages[messages.length - 1] += update.content.text
+    const current = messages.at(-1)
+    if (current !== undefined && current.id === update.messageId) current.text += update.content.text
+    else messages.push({ id: update.messageId, text: update.content.text })
   }
-  return `recalled ${String(messages.length)}: ${messages.map((message, index) => `[${String(index + 1)}] ${message.replace(/\s+/g, ' ').trim()}`).join(' ')}`.slice(0, 1500)
+  return `recalled ${String(messages.length)}: ${messages.map(({ text }, index) => `[${String(index + 1)}] ${text.replace(/\s+/g, ' ').trim()}`).join(' ')}`.slice(0, 1500)
 }
 
 function promptText(blocks: readonly ContentBlock[]): string {

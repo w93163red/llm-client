@@ -217,7 +217,7 @@ describe('branching with an agent that forks at a message', () => {
     expect(lastReply(again, result.session.id)).toContain('remember plums')
     expect(lastReply(again, result.session.id)).not.toContain('remember pears')
     const events = again.sessions.events(result.session.id)
-    expect(events.filter((e) => e.kind === 'user').map((e) => (e.kind === 'user' ? e.text : ''))).toEqual(['pong', 'remember apples', 'remember plums', 'recall'])
+    expect(events.flatMap((e) => (e.kind === 'user' ? [e.text] : []))).toEqual(['pong', 'remember apples', 'remember plums', 'recall'])
   })
 })
 
