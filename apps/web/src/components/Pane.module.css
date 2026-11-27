@@ -1,0 +1,2 @@
+.pane { position: relative; flex: none; width: var(--pane-w); }
+.edge { left: 100%; }

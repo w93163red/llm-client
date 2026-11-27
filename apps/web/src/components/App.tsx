@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ConfigChoice, PermissionOptionKind, SessionView, SlotEntryView } from '@mishu/protocol'
 import type { Api } from '../api/client.ts'
-import { cx } from '../lib/cx.ts'
 import { defaultSession } from '../sessions/active.ts'
 import { childLinks, parentOf } from '../sessions/comms.ts'
 import { ApiProvider } from '../state/api-context.tsx'
+import { LayoutProvider } from '../state/layout.tsx'
 import { SkillsPageProvider } from '../state/skills-page.tsx'
 import { WritingSettingsProvider, WritingUiProvider } from '../state/writing.tsx'
 import type { Quoted, WritingUi } from '../state/writing.tsx'
@@ -29,6 +29,7 @@ import pluginViewStyles from '../plugins/PluginView.module.css'
 import { MenuProvider } from '../menu/MenuProvider.tsx'
 import { SessionMenusProvider } from '../state/session-menus.tsx'
 import { useSessionMenus } from '../state/useSessionMenus.ts'
+import { AppFrame } from './AppFrame.tsx'
 import { ConnectionBanner } from './ConnectionBanner.tsx'
 import { Conversation } from './Conversation.tsx'
 import { DeleteSessionDialog } from './DeleteSessionDialog.tsx'
@@ -205,13 +206,14 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
 
   return (
     <ApiProvider api={api}>
+      <LayoutProvider api={api}>
       <MenuProvider>
       <SessionMenusProvider value={talk.menus}>
       <WritingSettingsProvider>
       <WritingUiProvider value={writingUi}>
       <SkillsPageProvider page={skillsPageId(settingsSections)}>
       <PluginClientsProvider loaders={clients}>
-        <div className={cx(styles['app'], !sidebarOpen && styles['noSidebar'], !(panelOpen && selected !== null && !overlayOpen) && styles['noPanel'])}>
+        <AppFrame sidebarOpen={sidebarOpen} panelShown={panelOpen && selected !== null && !overlayOpen} onCloseSidebar={() => { setSidebarOpen(false) }} onClosePanel={() => { setPanelOpen(false) }}>
           <Rail theme={theme} onCycleTheme={cycleTheme} settingsOpen={settings !== null} onOpenSettings={openSettings} searchOpen={searchOpen} onOpenSearch={() => { setSearchOpen(true) }} pluginsOpen={pluginsOpen} onOpenPlugins={openPlugins} terminalOpen={terminalOpen} onToggleTerminal={() => { setTerminalOpen(!terminalOpen) }} pluginEntries={railEntries.entries} activePage={page === null ? null : slotKey(page)} onOpenPage={(entry) => { openPage(entry.plugin, entry.id) }} {...(auth.required ? { onSignOut: auth.signOut } : {})} />
           <Sidebar
             sessions={sessions}
@@ -282,13 +284,14 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
           {settings !== null && <SettingsDialog entries={settingsSections} route={settings} onClose={closeSettings} />}
           {sessionEnded && <SessionEnded />}
           <ConnectionBanner />
-        </div>
+        </AppFrame>
       </PluginClientsProvider>
       </SkillsPageProvider>
       </WritingUiProvider>
       </WritingSettingsProvider>
       </SessionMenusProvider>
       </MenuProvider>
+      </LayoutProvider>
     </ApiProvider>
   )
 }

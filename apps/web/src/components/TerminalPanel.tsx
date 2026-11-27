@@ -1,11 +1,13 @@
 import { Plus, X } from 'lucide-react'
-import { Suspense, useCallback, useEffect, useState } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { messageOf } from '@mishu/protocol'
 import type { TerminalExit, TerminalInfo } from '@mishu/protocol'
 import { cx } from '../lib/cx.ts'
 import { lazyNamed } from '../lib/lazyNamed.ts'
 import { useApi } from '../state/api-context.tsx'
+import { useHeightPane } from '../state/usePane.ts'
 import { IconButton } from './IconButton.tsx'
+import { ResizeHandle } from './ResizeHandle.tsx'
 import styles from './TerminalPanel.module.css'
 
 const TerminalView = lazyNamed(() => import('./TerminalView.tsx'), 'TerminalView')
@@ -14,6 +16,8 @@ const DEFAULT_SIZE = { cols: 80, rows: 24 }
 
 export function TerminalPanel({ sessionId, onHide }: { sessionId: string; onHide: () => void }) {
   const api = useApi()
+  const dock = useRef<HTMLElement>(null)
+  const pane = useHeightPane('terminal', dock)
   const [terminals, setTerminals] = useState<TerminalInfo[] | null>(null)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [exits, setExits] = useState<Record<string, TerminalExit>>({})
@@ -68,7 +72,15 @@ export function TerminalPanel({ sessionId, onHide }: { sessionId: string; onHide
   const active = terminals?.find((t) => t.id === activeId)
 
   return (
-    <section className={styles['dock']} aria-label="Terminal" data-testid="terminal-panel">
+    <section ref={dock} className={styles['dock']} style={pane.height === 'auto' ? undefined : { height: pane.height }} aria-label="Terminal" data-testid="terminal-panel">
+      <ResizeHandle
+        {...pane.handle}
+        label="Resize terminal"
+        onCollapse={() => {
+          pane.cancel()
+          onHide()
+        }}
+      />
       <header className={styles['head']}>
         <div className={styles['tabs']} role="tablist">
           {(terminals ?? []).map((t, index) => (

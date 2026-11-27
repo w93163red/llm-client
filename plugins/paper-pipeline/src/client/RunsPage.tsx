@@ -40,7 +40,7 @@ function RunItem({ run, selected }: { readonly run: PaperRun; readonly selected:
 }
 
 export function RunsPage() {
-  const { api } = useHost()
+  const { api, ui } = useHost()
   const runs = usePolling(() => fetchRuns(api), () => LIST_MS, 'runs')
   const chosen = useSelected()
   const [creating, setCreating] = useState(false)
@@ -50,18 +50,20 @@ export function RunsPage() {
   return (
     <div className={styles['root']}>
       <div className={styles['page']} data-testid="paper-runs">
-        <nav className={styles['list']} aria-label="Paper runs">
-          <div className={styles['top']}>
-            <span>Runs</span>
-            <button type="button" className={styles['new']} aria-label="New run" title="New run" onClick={() => { setCreating(true) }}>
-              <Plus />
-            </button>
-          </div>
-          <div className={styles['items']}>
-            {list.map((run) => <RunItem key={run.id} run={run} selected={!showNew && run.id === current?.id} />)}
-          </div>
-          {runs.error !== undefined && <p className={styles['error']} role="alert">{runs.error}</p>}
-        </nav>
+        <ui.Pane id="paperRuns" className={styles['list']}>
+          <nav className={styles['listNav']} aria-label="Paper runs">
+            <div className={styles['top']}>
+              <span>Runs</span>
+              <button type="button" className={styles['new']} aria-label="New run" title="New run" onClick={() => { setCreating(true) }}>
+                <Plus />
+              </button>
+            </div>
+            <div className={styles['items']}>
+              {list.map((run) => <RunItem key={run.id} run={run} selected={!showNew && run.id === current?.id} />)}
+            </div>
+            {runs.error !== undefined && <p className={styles['error']} role="alert">{runs.error}</p>}
+          </nav>
+        </ui.Pane>
         <main className={styles['main']}>
           {showNew ? (
             <NewRun

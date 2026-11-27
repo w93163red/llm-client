@@ -7,9 +7,10 @@ import { Disclosure } from '../components/Disclosure.tsx'
 import { Button, Input, Select } from '../components/Fields.tsx'
 import { IconButton } from '../components/IconButton.tsx'
 import { Markdown } from '../components/Markdown.tsx'
+import { Pane } from '../components/Pane.tsx'
 import { StateDot } from '../components/StateDot.tsx'
 
-const UI: ClientUi = { Button, IconButton, Input, Select, Disclosure, AgentTile, StateDot, Markdown }
+const UI: ClientUi = { Button, IconButton, Input, Select, Disclosure, AgentTile, StateDot, Markdown, Pane }
 
 const API_PATH = /^\/api\/[A-Za-z0-9._~\-/?&=%]*$/
 

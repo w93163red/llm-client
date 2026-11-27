@@ -2,8 +2,9 @@
 .dialog {
   position: relative; width: min(800px, 100%); height: min(800px, calc(100vh - 48px));
   border-radius: var(--r-panel); background: var(--bg-layer-2); box-shadow: var(--elev-prominent);
-  display: grid; grid-template-columns: 188px minmax(0, 1fr); overflow: hidden;
+  display: grid; grid-template-columns: var(--settings-nav-w, 188px) minmax(0, 1fr); overflow: hidden;
 }
+.navHandle { left: var(--settings-nav-w); }
 .nav { display: flex; flex-direction: column; gap: 2px; padding: 0 0 16px; overflow: auto; }
 .title { margin: 0; padding: 22px 12px 14px 24px; font-size: 16px; line-height: 24px; font-weight: 500; }
 .item {

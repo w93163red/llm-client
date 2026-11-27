@@ -3,8 +3,10 @@ import { useEffect, useRef, useState } from 'react'
 import { messageOf } from '@mishu/protocol'
 import type { SourcePeek as Peek } from '@mishu/protocol'
 import { useApi } from '../state/api-context.tsx'
+import { useHeightPane } from '../state/usePane.ts'
 import { useWritingUi } from '../state/writing.tsx'
 import { IconButton } from './IconButton.tsx'
+import { ResizeHandle } from './ResizeHandle.tsx'
 import styles from './PdfPanel.module.css'
 
 export interface SourceTarget {
@@ -20,6 +22,8 @@ export function SourcePeek({ sessionId, target, onClose }: { sessionId: string; 
   const [peek, setPeek] = useState<Peek | null>(null)
   const [error, setError] = useState<string | null>(null)
   const box = useRef<HTMLPreElement>(null)
+  const block = useRef<HTMLDivElement>(null)
+  const pane = useHeightPane('peek', block)
 
   useEffect(() => {
     let live = true
@@ -39,7 +43,8 @@ export function SourcePeek({ sessionId, target, onClose }: { sessionId: string; 
   }, [peek])
 
   return (
-    <div data-testid="source-peek">
+    <div ref={block} className={styles['source']} data-sized={pane.height === 'auto' ? undefined : ''} style={pane.height === 'auto' ? undefined : { height: pane.height }} data-testid="source-peek">
+      <ResizeHandle {...pane.handle} label="Resize source preview" />
       <div className={styles['hit']}>
         <code className={styles['grow']} data-testid="source-reference">{referenceOf(target)}</code>
         <button type="button" className={styles['btn']} data-testid="quote-reference" onClick={() => { quote(`${referenceOf(target)} `) }}>Send to composer</button>

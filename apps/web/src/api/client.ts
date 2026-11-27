@@ -3,6 +3,8 @@ import { createAppEvents } from './app-events.ts'
 import { ATTACHMENTS_PATH, attachmentUrl } from './attachment-url.ts'
 import { createHttpAuthApi } from './auth.ts'
 import type { AuthApi } from './auth.ts'
+import { createHttpLayoutApi } from './layout.ts'
+import type { LayoutApi } from './layout.ts'
 import { createHttpPluginsApi } from './plugins.ts'
 import type { PluginsApi } from './plugins.ts'
 import { createHttpSkillReviewApi } from './skill-review.ts'
@@ -60,6 +62,7 @@ export interface Api {
   auth: AuthApi
   skillReview: SkillReviewApi
   terminals: TerminalApi
+  layout: LayoutApi
   writing: WritingApi
   plugins: PluginsApi
   openEvents(sessionId: string, handlers: EventStreamHandlers): () => void
@@ -143,6 +146,7 @@ export function createHttpApi(clock: ReachClock = realClock): Api {
     pickFolder: pickNativeFolder,
     skillReview: createHttpSkillReviewApi(send, events),
     terminals: createHttpTerminalApi(send),
+    layout: createHttpLayoutApi(send),
     writing: createHttpWritingApi(send),
     plugins: createHttpPluginsApi(send, events),
     openEvents(id, handlers) {
