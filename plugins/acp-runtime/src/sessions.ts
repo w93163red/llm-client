@@ -300,7 +300,7 @@ export class SessionService {
 
   async submit(id: string, text: string, attachments: PromptAttachments = NO_ATTACHMENTS): Promise<Submission> {
     const { live, session } = this.#find(id)
-    const busy = live.status === 'running' || live.status === 'needs-permission' || live.promptsWaiting > 0 || live.draining || session.unsent.length > 0
+    const busy = live.status === 'running' || live.status === 'needs-permission' || live.promptsWaiting > 0 || session.unsent.length > 0
     if (!busy) return { kind: 'started', turn: await this.prompt(id, text, text, undefined, attachments) }
     const { images, files, mentions } = this.#promptBlocks(text, session.cwd, attachments)
     const message: UnsentMessage = {
@@ -405,7 +405,7 @@ export class SessionService {
     }
     if (!(await this.#awaitStoppedPrompt(live))) return { kind: 'deferred' }
     const startable = live.adapter !== null && (live.status === 'idle' || live.status === 'failed')
-    if (!startable || live.promptsWaiting > 0 || live.draining || this.queuedCount(id) > 0) return { kind: 'deferred' }
+    if (!startable || live.promptsWaiting > 0) return { kind: 'deferred' }
     return { kind: 'started', turn: await this.#startTurn(id, live, { text, display: text, attachments: NO_ATTACHMENTS, commsId }) }
   }
 

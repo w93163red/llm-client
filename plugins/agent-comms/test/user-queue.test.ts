@@ -1,6 +1,6 @@
-import { readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AttachmentsService } from '@mishu/acp-runtime'
+import { distinctPng } from '../../acp-runtime/test/helpers.ts'
 import { boot, newRoot, removeDir, tempDir, userTexts, waitFor } from './helpers.ts'
 import type { Runtime } from './helpers.ts'
 
@@ -23,13 +23,6 @@ async function start(): Promise<Runtime> {
   const runtime = await boot(dir)
   running.push(runtime)
   return runtime
-}
-
-async function crash(runtime: Runtime): Promise<void> {
-  running.splice(running.indexOf(runtime), 1)
-  await runtime.comms.dispose()
-  await runtime.sessions.close()
-  await runtime.host.dispose()
 }
 
 async function runningWithWaitingMessage(runtime: Runtime): Promise<{ target: string; message: string }> {
@@ -99,19 +92,30 @@ describe('the order of a user message queued while the session runs and a messag
     expect(userTexts(runtime.sessions, target)).toHaveLength(2)
   })
 
-  it('settles an agent message that waited behind a queued message which could not start, once the queue is dropped', async () => {
+  it('delivers an agent message that waited behind a queued message which could not start, once that message is dropped', async () => {
     const runtime = await start()
+    const attachments = runtime.host.service(AttachmentsService)
+    if (!attachments) throw new Error('no attachments service')
     const { target, message } = await runningWithWaitingMessage(runtime)
-    await runtime.sessions.submit(target, 'cannot start')
-    await crash(runtime)
-    const file = join(dir, 'sessions', `${target}.json`)
-    const stored = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>
-    await writeFile(file, JSON.stringify({ ...stored, gone: true }))
+    const image = attachments.put(distinctPng(7), 'image/png')
+    await runtime.sessions.submit(target, 'with a picture', { images: [image.id], files: [], mentions: [] })
+    attachments.remove([image.id])
 
-    const again = await start()
+    await waitFor(() => delivered(runtime, message), 'the agent message to be delivered after the drop')
 
-    await waitFor(() => again.comms.messages().find((m) => m.id === message)?.state === 'failed', 'the waiting agent message to be settled')
-    expect(again.sessions.get(target)?.unsent).toEqual([])
-    expect(again.sessions.events(target).some((e) => e.kind === 'error' && e.message.includes('cannot start'))).toBe(true)
+    expect(runtime.sessions.get(target)?.unsent).toEqual([])
+    expect(userTexts(runtime.sessions, target).map((t) => t.slice(0, 7))).toEqual(['slow', expect.stringContaining('Message') as string])
+    expect(runtime.sessions.events(target).some((e) => e.kind === 'error' && e.message.includes('with a picture'))).toBe(true)
+  })
+
+  it('does not offer an agent message to the receiver while a user message is queued for it', async () => {
+    const runtime = await start()
+    const { target } = await runningWithWaitingMessage(runtime)
+    const offers = vi.spyOn(runtime.sessions, 'promptIfIdle')
+
+    await runtime.sessions.submit(target, 'user first')
+
+    await waitFor(() => userTexts(runtime.sessions, target).includes('user first'), 'the user message to start')
+    expect(offers.mock.calls.filter(([id]) => id === target)).toEqual([])
   })
 })
