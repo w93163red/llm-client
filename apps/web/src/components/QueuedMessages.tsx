@@ -8,6 +8,8 @@ export interface QueuedMessagesProps {
   messages: readonly UnsentMessage[]
   onEdit: (messageId: string, text: string) => Promise<void>
   onRemove: (messageId: string) => Promise<void>
+  paused: boolean
+  onResume: () => Promise<void>
 }
 
 interface Editing {
@@ -20,7 +22,7 @@ function attachmentNote(message: UnsentMessage): string {
   return count === 0 ? '' : `${String(count)} attachment${count === 1 ? '' : 's'}`
 }
 
-export function QueuedMessages({ messages, onEdit, onRemove }: QueuedMessagesProps) {
+export function QueuedMessages({ messages, onEdit, onRemove, paused, onResume }: QueuedMessagesProps) {
   const [editing, setEditing] = useState<Editing | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   if (messages.length === 0) return null
@@ -40,10 +42,17 @@ export function QueuedMessages({ messages, onEdit, onRemove }: QueuedMessagesPro
     })
 
   return (
-    <div className={styles['queue']} data-testid="queued-messages" role="group" aria-label="Messages queued for after this turn">
+    <div className={styles['queue']} data-testid="queued-messages" data-paused={paused ? 'true' : 'false'} role="group" aria-label={paused ? 'Queued messages, paused' : 'Messages queued for after this turn'}>
       <div className={styles['heading']}>
         <ListEnd />
-        {`Queued, sent in order after this turn (${String(messages.length)})`}
+        <span className={styles['headingText']}>
+          {paused ? `Queue paused after Stop (${String(messages.length)}). Nothing is sent until you resume it.` : `Queued, sent in order after this turn (${String(messages.length)})`}
+        </span>
+        {paused && (
+          <button type="button" className={styles['resume']} data-testid="queued-resume" onClick={() => void attempt(onResume)}>
+            Resume queue
+          </button>
+        )}
       </div>
       {messages.map((message) => (
         <div key={message.id} className={styles['row']} data-testid="queued-message">

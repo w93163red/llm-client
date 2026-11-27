@@ -233,6 +233,14 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
       await refresh()
     }
   }, [api, refresh, selectedId])
+  const resumeQueue = useCallback(async () => {
+    if (selectedId === null) return
+    try {
+      await api.resumeQueue(selectedId)
+    } finally {
+      await refresh()
+    }
+  }, [api, refresh, selectedId])
   const setConfig = useCallback(async (configId: string, value: ConfigChoice) => {
     if (selectedId === null) return
     await api.setConfig(selectedId, configId, value)
@@ -301,6 +309,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
                 onStop={stop}
                 onEditQueued={editQueued}
                 onRemoveQueued={removeQueued}
+                onResumeQueue={resumeQueue}
                 onConfig={setConfig}
                 onAnswer={answer}
                 jump={jump?.sessionId === selected.id ? jump : undefined}

@@ -32,6 +32,12 @@ describe('http api', () => {
     expect(fetchStub.mock.calls[1]).toEqual(['/api/sessions/s%201/queue/m%2F2', { method: 'DELETE' }])
   })
 
+  it('resumes a paused queue with a POST to the session', async () => {
+    const fetchStub = stubFetch({ ok: true })
+    await createHttpApi().resumeQueue('s 1')
+    expect(fetchStub.mock.calls[0]).toEqual(['/api/sessions/s%201/resume-queue', { method: 'POST' }])
+  })
+
   it('posts the images, PDFs and mentions of a prompt under their own keys, and only the ones it has', async () => {
     const fetchStub = stubFetch(null)
     const id = 'a'.repeat(64)

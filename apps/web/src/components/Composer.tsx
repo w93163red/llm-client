@@ -50,13 +50,14 @@ export interface ComposerProps {
   onStop: () => void
   onEditQueued?: ((messageId: string, text: string) => Promise<void>) | undefined
   onRemoveQueued?: ((messageId: string) => Promise<void>) | undefined
+  onResumeQueue?: (() => Promise<void>) | undefined
   onConfig?: ((configId: string, value: ConfigChoice) => Promise<void>) | undefined
   outcome?: PromptOutcome
 }
 
 const NO_COMMANDS: readonly AgentCommand[] = []
 
-export function Composer({ session, usage, commands = NO_COMMANDS, running, onSend, onStop, onEditQueued, onRemoveQueued, onConfig, outcome }: ComposerProps) {
+export function Composer({ session, usage, commands = NO_COMMANDS, running, onSend, onStop, onEditQueued, onRemoveQueued, onResumeQueue, onConfig, outcome }: ComposerProps) {
   const [text, setText] = useState(() => peekDraft(session.id) ?? '')
   const [mentioned, setMentioned] = useState<readonly string[]>([])
   const [failure, setFailure] = useState<string | null>(null)
@@ -112,7 +113,7 @@ export function Composer({ session, usage, commands = NO_COMMANDS, running, onSe
 
   return (
     <AttachDropZone attachments={attachments} className={styles['composer']} data-testid="composer">
-      {onEditQueued !== undefined && onRemoveQueued !== undefined && <QueuedMessages messages={session.unsent} onEdit={onEditQueued} onRemove={onRemoveQueued} />}
+      {onEditQueued !== undefined && onRemoveQueued !== undefined && onResumeQueue !== undefined && <QueuedMessages messages={session.unsent} onEdit={onEditQueued} onRemove={onRemoveQueued} paused={session.queuePaused === true} onResume={onResumeQueue} />}
       <AttachmentTray attachments={attachments} />
       <MentionStrip paths={liveMentions} onRemove={(path) => { setText(withoutMention(text, path)); setMentioned((current) => current.filter((entry) => entry !== path)) }} />
       <ComposerField input={input} placeholder={placeholderFor(running ? 'Queue a message for after this turn…' : 'Ask anything…', input.mode)} rows={1} />

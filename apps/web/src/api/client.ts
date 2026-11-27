@@ -48,6 +48,7 @@ export interface Api {
   prompt(sessionId: string, text: string, attachments?: PromptAttachments): Promise<void>
   editQueued(sessionId: string, messageId: string, text: string): Promise<void>
   removeQueued(sessionId: string, messageId: string): Promise<void>
+  resumeQueue(sessionId: string): Promise<void>
   branch(sessionId: string, request: BranchRequest): Promise<BranchResponse>
   branchPreview(sessionId: string, userId: string): Promise<BranchPreviewResponse>
   undoBranchFiles(sessionId: string): Promise<void>
@@ -145,6 +146,7 @@ export function createHttpApi(clock: ReachClock = realClock): Api {
     },
     editQueued: async (id, messageId, text) => { await send(sessionPath(id, `queue/${encodeURIComponent(messageId)}`), 'POST', { text }) },
     removeQueued: async (id, messageId) => { await send(sessionPath(id, `queue/${encodeURIComponent(messageId)}`), 'DELETE') },
+    resumeQueue: async (id) => { await send(sessionPath(id, 'resume-queue'), 'POST') },
     branch: async (id, request) => BranchResponse.parse(await send(sessionPath(id, 'branch'), 'POST', request)),
     branchPreview: async (id, userId) => BranchPreviewResponse.parse(await send(`${sessionPath(id, 'branch-preview')}?${new URLSearchParams({ userId }).toString()}`, 'GET')),
     undoBranchFiles: async (id) => { await send(sessionPath(id, 'branch/undo-files'), 'POST') },

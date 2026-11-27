@@ -25,6 +25,7 @@ type Command =
   | { readonly op: 'stop'; readonly who: Who }
   | { readonly op: 'resume'; readonly who: Who }
   | { readonly op: 'queue'; readonly who: Who }
+  | { readonly op: 'resumeQueue'; readonly who: Who }
 
 const who = fc.constantFrom<Who>(0, 1, 2)
 const commands: fc.Arbitrary<Command[]> = fc.array(
@@ -46,6 +47,7 @@ const commands: fc.Arbitrary<Command[]> = fc.array(
     { arbitrary: fc.record({ op: fc.constant('stop' as const), who }), weight: 3 },
     { arbitrary: fc.record({ op: fc.constant('resume' as const), who }), weight: 2 },
     { arbitrary: fc.record({ op: fc.constant('queue' as const), who }), weight: 3 },
+    { arbitrary: fc.record({ op: fc.constant('resumeQueue' as const), who }), weight: 2 },
   ),
   { minLength: 3, maxLength: 14 },
 )
@@ -144,7 +146,7 @@ async function stopTurn(stack: Stack, id: string, held: Map<string, number>): Pr
   const before = stack.sessions.lastSeq(id)
   await stack.sessions.cancel(id)
   const closed = stack.sessions.events(id).some((e) => e.seq > before && e.kind === 'status' && e.status.state === 'idle' && e.status.stopReason === 'cancelled')
-  if (closed && stack.sessions.queuedCount(id) === 0) held.set(id, commsEventCount(stack.sessions, id))
+  if (closed) held.set(id, commsEventCount(stack.sessions, id))
 }
 
 async function userPrompt(stack: Stack, id: string, text: string, held: Map<string, number>): Promise<void> {
@@ -161,6 +163,15 @@ interface QueuedUserMessage {
   readonly session: string
   readonly text: string
   readonly waiting: readonly string[]
+}
+
+async function resumeQueue(stack: Stack, id: string, held: Map<string, number>): Promise<void> {
+  await stack.sessions.resumeQueue(id).then(
+    () => {
+      held.delete(id)
+    },
+    () => undefined,
+  )
 }
 
 async function queueUserMessage(stack: Stack, id: string, text: string, held: Map<string, number>, queuedUser: QueuedUserMessage[]): Promise<void> {
@@ -193,6 +204,16 @@ const REGRESSIONS: Command[][] = [
     { op: 'stop', who: 2 },
     { op: 'restart', lostSettles: 1, torn: false, remove: null },
     { op: 'queue', who: 2 },
+    { op: 'resumeQueue', who: 2 },
+  ],
+  [
+    { op: 'busy', who: 1 },
+    { op: 'send', pair: [0, 1] },
+    { op: 'queue', who: 1 },
+    { op: 'stop', who: 1 },
+    { op: 'queue', who: 1 },
+    { op: 'wait', ms: 60 },
+    { op: 'resumeQueue', who: 1 },
   ],
   [
     { op: 'send', pair: [0, 2] },
@@ -308,6 +329,7 @@ async function checkPromises(dir: string, { sessions, comms }: Stack, removed: R
 }
 
 async function settle(stack: Stack, held: Map<string, number>, removed: ReadonlySet<string>): Promise<void> {
+  for (const { id, queuePaused } of stack.sessions.list()) if (queuePaused === true && !removed.has(id)) await resumeQueue(stack, id, held)
   for (const id of [...held.keys()]) {
     if (removed.has(id)) held.delete(id)
     else await userPrompt(stack, id, 'resume', held)
@@ -353,6 +375,7 @@ it('NeverDuplicated, NeverDeliveredTwice, OldestFirst, NeverLost and EveryMessag
             await userPrompt(stack, id, 'slow', held)
           }
           if (command.op === 'queue' && !removed.has(ids[command.who])) await queueUserMessage(stack, ids[command.who], `uq${String(queuedCount++)}`, held, queuedUser)
+          if (command.op === 'resumeQueue' && !removed.has(ids[command.who])) await resumeQueue(stack, ids[command.who], held)
           if (command.op === 'stop' && !removed.has(ids[command.who])) await stopTurn(stack, ids[command.who], held)
           if (command.op === 'resume' && !removed.has(ids[command.who])) await userPrompt(stack, ids[command.who], 'resume', held)
           if (command.op === 'wait') {

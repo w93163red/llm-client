@@ -128,17 +128,69 @@ describe('sending while a turn runs', () => {
     await expect(runtime.sessions.editQueued(id, message.id, '  ')).rejects.toMatchObject({ code: 'bad-request' })
   })
 
-  it('keeps the queue through Stop and sends its first message next', async () => {
+  it('pauses the queue at Stop: nothing starts, the queue stays listed as paused, and resuming sends it', async () => {
     const runtime = await start()
     const id = await running1(runtime)
     await runtime.sessions.submit(id, 'after stop')
 
     await runtime.sessions.cancel(id)
 
+    expect(runtime.sessions.get(id)).toMatchObject({ queuePaused: true, unsent: [{ text: 'after stop' }] })
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    expect(runtime.sessions.get(id)?.status).toBe('idle')
+    expect(userTexts(runtime.sessions.events(id))).toEqual(['slow'])
+
+    await runtime.sessions.resumeQueue(id)
+
     await waitFor(() => userTexts(runtime.sessions.events(id)).includes('after stop'), 'the queued message to start')
     await waitFor(() => settled(runtime, id, 2), 'its turn to finish')
-    expect(runtime.sessions.get(id)?.unsent).toEqual([])
+    expect(runtime.sessions.get(id)).toMatchObject({ unsent: [], queuePaused: false })
     expect(runtime.sessions.events(id).filter((e) => e.kind === 'status' && e.status.state === 'idle').map((e) => (e.kind === 'status' && e.status.state === 'idle' ? e.status.stopReason : ''))).toEqual(['cancelled', 'end_turn'])
+  })
+
+  it('sends a message typed while the queue is paused first, and leaves the queue paused', async () => {
+    const runtime = await start()
+    const id = await running1(runtime)
+    await runtime.sessions.submit(id, 'older')
+    await runtime.sessions.cancel(id)
+
+    const typed = await runtime.sessions.submit(id, 'typed after stop')
+
+    expect(typed.kind).toBe('started')
+    await waitFor(() => settled(runtime, id, 2), 'the typed message to finish')
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(userTexts(runtime.sessions.events(id))).toEqual(['slow', 'typed after stop'])
+    expect(runtime.sessions.get(id)).toMatchObject({ queuePaused: true, unsent: [{ text: 'older' }] })
+  })
+
+  it('adds a message sent while a turn runs to a paused queue without starting anything at the end of the turn', async () => {
+    const runtime = await start()
+    const id = await running1(runtime)
+    await runtime.sessions.submit(id, 'older')
+    await runtime.sessions.cancel(id)
+    await runtime.sessions.submit(id, 'slow again')
+    await waitFor(() => runtime.sessions.get(id)?.status === 'running', 'the new turn to run')
+
+    const queued = await runtime.sessions.submit(id, 'newer')
+
+    expect(queued.kind).toBe('queued')
+    await waitFor(() => settled(runtime, id, 2), 'the new turn to end')
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(runtime.sessions.get(id)?.unsent.map((m) => m.text)).toEqual(['older', 'newer'])
+    expect(userTexts(runtime.sessions.events(id))).toEqual(['slow', 'slow again'])
+  })
+
+  it('clears the pause when the last queued message is removed, and refuses to resume an empty queue', async () => {
+    const runtime = await start()
+    const id = await running1(runtime)
+    const { message } = (await runtime.sessions.submit(id, 'only one')) as { message: { id: string } }
+    await runtime.sessions.cancel(id)
+    expect(runtime.sessions.get(id)?.queuePaused).toBe(true)
+
+    await runtime.sessions.removeQueued(id, message.id)
+
+    expect(runtime.sessions.get(id)).toMatchObject({ unsent: [], queuePaused: false })
+    await expect(runtime.sessions.resumeQueue(id)).rejects.toMatchObject({ code: 'not-found' })
   })
 
   it('survives a restart: nothing is sent while the server shuts down, the file keeps the queue, and the restarted server sends it', async () => {
@@ -156,6 +208,22 @@ describe('sending while a turn runs', () => {
     await waitFor(() => userTexts(again.sessions.events(id)).includes('second'), 'the restarted server to send the queue')
     expect(userTexts(again.sessions.events(id))).toEqual(['slow', 'before restart', 'second'])
     expect(again.sessions.get(id)?.unsent).toEqual([])
+  })
+
+  it('keeps a paused queue paused across a restart, and sends it once the user resumes', async () => {
+    const runtime = await start()
+    const id = await running1(runtime)
+    await runtime.sessions.submit(id, 'held across restart')
+    await runtime.sessions.cancel(id)
+    await stop(runtime)
+
+    const again = await start()
+
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    expect(again.sessions.get(id)).toMatchObject({ queuePaused: true, unsent: [{ text: 'held across restart' }] })
+    expect(userTexts(again.sessions.events(id))).toEqual(['slow'])
+    await again.sessions.resumeQueue(id)
+    await waitFor(() => userTexts(again.sessions.events(id)).includes('held across restart'), 'the resumed queue to send')
   })
 
   it('reports a queued message that cannot start as an error in the transcript, with its text, and goes on', async () => {
@@ -191,7 +259,7 @@ describe('sending while a turn runs', () => {
     expect(runtime.sessions.events(id).findLast((e) => e.kind === 'user')).toMatchObject({ text: 'look', images: [{ id: image.id }] })
   })
 
-  it('leaves the queue with the source session when the user rewinds it, and the branch starts with an empty queue', async () => {
+  it('leaves the paused queue with the source session when the user rewinds it, and the branch starts with an empty queue', async () => {
     const runtime = await start()
     const { id } = await runtime.sessions.create({ agent: 'fake', cwd: '/work' })
     await (await runtime.sessions.prompt(id, 'pong')).done
@@ -204,7 +272,9 @@ describe('sending while a turn runs', () => {
     const branched = await runtime.sessions.branch(id, { userId: first?.kind === 'user' ? first.id : '', action: 'rewind', files: 'keep' })
 
     expect(branched.session.unsent).toEqual([])
-    expect(runtime.sessions.get(id)?.unsent).toMatchObject([{ text: 'queued for the source' }])
+    expect(runtime.sessions.get(id)).toMatchObject({ queuePaused: true, unsent: [{ text: 'queued for the source' }] })
+    expect(runtime.sessions.get(branched.session.id)?.queuePaused).toBeUndefined()
+    await runtime.sessions.resumeQueue(id)
     await waitFor(() => userTexts(runtime.sessions.events(id)).includes('queued for the source'), 'the source to send its queued message', 15_000)
     expect(userTexts(runtime.sessions.events(branched.session.id))).not.toContain('queued for the source')
     expect(runtime.sessions.get(branched.session.id)?.unsent).toEqual([])

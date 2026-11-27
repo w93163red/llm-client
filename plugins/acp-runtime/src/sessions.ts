@@ -332,7 +332,8 @@ export class SessionService {
 
   async submit(id: string, text: string, attachments: PromptAttachments = NO_ATTACHMENTS): Promise<Submission> {
     const { live, session } = this.#find(id)
-    const busy = live.status === 'running' || live.status === 'needs-permission' || live.promptsWaiting > 0 || session.unsent.length > 0
+    const behindQueue = session.unsent.length > 0 && session.queuePaused !== true
+    const busy = live.status === 'running' || live.status === 'needs-permission' || live.promptsWaiting > 0 || behindQueue
     if (!busy) return { kind: 'started', turn: await this.prompt(id, text, text, undefined, attachments) }
     const { images, files, mentions } = this.#promptBlocks(text, session.cwd, attachments)
     const message: UnsentMessage = {
@@ -367,16 +368,29 @@ export class SessionService {
   async removeQueued(id: string, messageId: string): Promise<void> {
     const { session } = this.#find(id)
     if (!session.unsent.some((m) => m.id === messageId)) throw new SessionError('not-found', QUEUED_GONE)
-    this.#update(id, { unsent: session.unsent.filter((m) => m.id !== messageId) })
+    const remaining = session.unsent.filter((m) => m.id !== messageId)
+    this.#update(id, { unsent: remaining, ...(remaining.length === 0 ? { queuePaused: false } : {}) })
     await this.#store.flush()
   }
 
+  async resumeQueue(id: string): Promise<void> {
+    const { session } = this.#find(id)
+    if (session.unsent.length === 0) throw new SessionError('not-found', 'no message is waiting in the queue')
+    this.#update(id, { queuePaused: false })
+    await this.#store.flush()
+    void this.#drainNext(id)
+  }
+
   resumeQueued(): void {
-    for (const { id, unsent } of this.#store.list()) if (unsent.length > 0) void this.#drainNext(id)
+    for (const { id, unsent, queuePaused } of this.#store.list()) if (unsent.length > 0 && queuePaused !== true) void this.#drainNext(id)
   }
 
   #isClosing(): boolean {
     return this.#closing
+  }
+
+  #queuePaused(id: string): boolean {
+    return this.#store.get(id)?.queuePaused === true
   }
 
   #queueChanged(id: string): void {
@@ -390,7 +404,7 @@ export class SessionService {
     try {
       while (!this.#isClosing()) {
         const head = this.#store.get(id)?.unsent[0]
-        if (head === undefined || !startable(live)) break
+        if (head === undefined || this.#queuePaused(id) || !startable(live)) break
         try {
           if (await this.#startQueued(id, live, head.id)) return
         } catch (error) {
@@ -411,7 +425,7 @@ export class SessionService {
       }
       await this.#ensureLive(id)
       const message = this.#store.get(id)?.unsent.find((m) => m.id === headId)
-      if (message === undefined || this.#isClosing() || !startable(live)) return false
+      if (message === undefined || this.#isClosing() || this.#queuePaused(id) || !startable(live)) return false
       const attachments: PromptAttachments = { images: message.images.map(({ id: imageId }) => imageId), files: (message.files ?? []).map(({ id: fileId, name }) => ({ id: fileId, name })), mentions: message.mentions ?? [] }
       await this.#startTurn(id, live, { text: message.text, display: message.text, attachments, queuedId: message.id })
       return true
@@ -423,7 +437,8 @@ export class SessionService {
   #dropQueued(id: string, message: UnsentMessage, error: unknown): void {
     const session = this.#store.get(id)
     if (session === undefined) return
-    this.#update(id, { unsent: session.unsent.filter((m) => m.id !== message.id) })
+    const remaining = session.unsent.filter((m) => m.id !== message.id)
+    this.#update(id, { unsent: remaining, ...(remaining.length === 0 ? { queuePaused: false } : {}) })
     this.#append(id, [{ kind: 'error', source: 'app', message: `A queued message was not sent: ${messageOf(error)}. It said: ${message.text}` }])
   }
 
@@ -776,6 +791,7 @@ export class SessionService {
     if ((live.status !== 'running' && live.status !== 'needs-permission') || prompt === null || prompt.stopped) return
     prompt.stopped = true
     prompt.closesAgentSession = KEEPS_COMMANDS_AFTER_CANCEL.has(session.agent) && live.mapper.runsCommand()
+    if (session.unsent.length > 0) this.#update(id, { queuePaused: true })
     for (const listener of this.#stopListeners) listener(id)
     this.#closeTurn(id, live, 'cancelled')
     if (live.adapter && session.agentSessionId) {

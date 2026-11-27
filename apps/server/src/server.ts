@@ -276,6 +276,10 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     const body: PromptResponse = { ok: true, queued }
     sendJson(res, 200, body)
   })
+  router.add('POST', '/api/sessions/:id/resume-queue', async ({ params }, res) => {
+    await sessions.resumeQueue(params['id'] ?? '')
+    sendJson(res, 200, OK)
+  })
   router.add('DELETE', '/api/sessions/:id/queue/:messageId', async ({ params }, res) => {
     await sessions.removeQueued(params['id'] ?? '', params['messageId'] ?? '')
     sendJson(res, 200, OK)

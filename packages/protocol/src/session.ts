@@ -119,6 +119,7 @@ export const Session = z.object({
   started: z.boolean(),
   usage: SessionUsage.optional(),
   unsent: z.array(UnsentMessage),
+  queuePaused: z.boolean().optional(),
   gone: z.boolean(),
   finishedAt: IsoTime.optional(),
   unseen: z.boolean(),

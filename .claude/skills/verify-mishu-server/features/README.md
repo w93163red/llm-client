@@ -32,7 +32,7 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Sessions](./sessions.md) covers create, list, seen and unseen, and persistence across a server restart.
 - [Prompt streaming](./prompt-streaming.md) covers a streamed reply, cancel, and a tool that is closed when the turn ends.
 - [Stop](./stop.md) covers pressing Stop in a stream and in a tool call: idle at once, the closing `cancelled` status as the last event with nothing after it, the next prompt running clean, the tool process gone, and a second Stop changing nothing. `$S/stop.sh` runs it.
-- [Send while the agent works](./queue.md) covers a message sent during a turn: queued with 202, listed as `unsent`, changed or removed, sent after the turn one per turn in order, kept through Stop, kept on disk across a restart, and a failing send answering with the server's reason. `$S/queue.sh` runs it.
+- [Send while the agent works](./queue.md) covers a message sent during a turn: queued with 202, listed as `unsent`, changed or removed, sent after the turn one per turn in order, paused at Stop and resumed by the user, kept on disk across a restart, and a failing send answering with the server's reason. `$S/queue.sh` runs it.
 - [Permissions](./permissions.md) covers an approval request answered by option kind, allow and reject.
 - [SSE resume](./sse-resume.md) covers resuming by Last-Event-ID, the stale cursor reset, and heartbeats.
 - [Agents registry](./agents-registry.md) covers the agent list, install status and cached capabilities.

@@ -74,7 +74,7 @@ The features cover: sessions, prompt streaming, permissions, SSE resume, agents 
 
 ## Send while the agent works
 
-`$S/queue.sh` drives a message sent during a turn end to end: queued (202 with the message), listed as `unsent`, not yet in the transcript, sent after the turn, in order for several, changed and removed (404 with the reason once gone), kept through Stop, kept in the session file across `restart.sh` and sent by the restarted server, and the reasons of failing sends. It prints `PASS` or `FAIL` per check, writes `queue-summary.txt` and exits 1 on any `FAIL`. Read `features/queue.md`.
+`$S/queue.sh` drives a message sent during a turn end to end: queued (202 with the message), listed as `unsent`, not yet in the transcript, sent after the turn, in order for several, changed and removed (404 with the reason once gone), paused at Stop (nothing sent, also after 3.5 s) and sent only after `resume-queue`, a message typed while paused sent first, kept in the session file across `restart.sh` and sent by the restarted server (a paused queue stays paused), and the reasons of failing sends. It prints `PASS` or `FAIL` per check, writes `queue-summary.txt` and exits 1 on any `FAIL`. Read `features/queue.md`.
 
 ## Headless server
 

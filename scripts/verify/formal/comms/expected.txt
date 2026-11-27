@@ -76,6 +76,9 @@ CommsUserQueue CommsUserQueue OneTurnAtATime holds
 CommsUserQueue CommsUserQueue UserQueueFirst holds
 CommsUserQueue CommsUserQueue HoldHolds holds
 CommsUserQueue CommsUserQueue StopKeepsTheQueue holds
+CommsUserQueue CommsUserQueue QueuePausedByStop holds
+CommsUserQueue CommsUserQueue NoStartFromAPausedQueue holds
+CommsUserQueue CommsUserQueue OnlyTheUserResumes holds
 CommsUserQueue CommsUserQueue QueuedTurnLiftsTheHold holds
 CommsUserQueue CommsUserQueue NoStartWhileStopping holds
 CommsUserQueue CommsUserQueue UserQueueDrains holds

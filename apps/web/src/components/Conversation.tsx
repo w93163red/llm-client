@@ -26,12 +26,13 @@ export interface ConversationProps {
   onStop: () => void
   onEditQueued?: ((messageId: string, text: string) => Promise<void>) | undefined
   onRemoveQueued?: ((messageId: string) => Promise<void>) | undefined
+  onResumeQueue?: (() => Promise<void>) | undefined
   onConfig?: ((configId: string, value: ConfigChoice) => Promise<void>) | undefined
   onAnswer: (requestId: string, kind: PermissionOptionKind) => Promise<void>
   jump?: TranscriptJump | undefined
 }
 
-export function Conversation({ session, state, now, childOf, reviews, onOpenShells, onOpenWork, onSend, onStop, onEditQueued, onRemoveQueued, onConfig, onAnswer, jump }: ConversationProps) {
+export function Conversation({ session, state, now, childOf, reviews, onOpenShells, onOpenWork, onSend, onStop, onEditQueued, onRemoveQueued, onResumeQueue, onConfig, onAnswer, jump }: ConversationProps) {
   const [sends, setSends] = useState(0)
   const send = (...message: Parameters<ConversationProps['onSend']>) => {
     setSends((count) => count + 1)
@@ -71,6 +72,7 @@ export function Conversation({ session, state, now, childOf, reviews, onOpenShel
               onStop={onStop}
               onEditQueued={onEditQueued}
               onRemoveQueued={onRemoveQueued}
+              onResumeQueue={onResumeQueue}
               onConfig={onConfig}
               outcome={promptOutcome(state)}
             />

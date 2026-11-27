@@ -88,6 +88,24 @@ describe('POST /api/sessions/:id/prompt while a turn runs', () => {
     await waitFor(async () => (await userTexts(id)).join('|') === 'slow|first, changed', 'only the changed message in the log')
   }, 20_000)
 
+  it('pauses the queue at Stop, and POST resume-queue sends it; resuming an empty queue answers 404', async () => {
+    server = await startServer(dir)
+    const id = await runningSession(server)
+    await api(server, 'POST', `/api/sessions/${id}/prompt`, { text: 'after the stop' })
+
+    expect((await api(server, 'POST', `/api/sessions/${id}/cancel`)).status).toBe(200)
+
+    await new Promise((resolve) => setTimeout(resolve, 800))
+    const paused = (await api(server, 'GET', '/api/sessions')).json as { sessions: { id: string; status: string; queuePaused?: boolean; unsent: QueuedView[] }[] }
+    expect(paused.sessions.find((x) => x.id === id)).toMatchObject({ status: 'idle', queuePaused: true, unsent: [{ text: 'after the stop' }] })
+    expect((await api(server, 'POST', `/api/sessions/${id}/resume-queue`)).status).toBe(200)
+    await waitFor(async () => (await userTexts(id)).join('|') === 'slow|after the stop', 'the resumed message in the log')
+    await waitFor(async () => (await sessionOf(server as MishuServer, id)).status === 'idle', 'the resumed turn to end')
+    const empty = await api(server, 'POST', `/api/sessions/${id}/resume-queue`)
+    expect(empty.status).toBe(404)
+    expect(empty.json).toMatchObject({ error: { code: 'not-found', message: 'no message is waiting in the queue' } })
+  }, 20_000)
+
   it('answers 400 for a prompt with nothing in it', async () => {
     server = await startServer(dir)
     const id = await runningSession(server)

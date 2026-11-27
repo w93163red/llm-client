@@ -54,7 +54,7 @@ The `user` flows (`user-assign`, `user-message`, `user-guards`, `user-rename`, a
 
 The `stop` flows (`$S/stop.sh [children|earlier-child|held|held-restart|depth|all]`) press Stop through `POST /api/sessions/:id/cancel` and check that the children started in that turn stop, a child from an earlier turn does not, and waiting messages are held until the user's next prompt, also across a SIGKILL. `drive.sh all` does not run them; run `stop.sh` on its own after `launch.sh`. See `features/stop.md`.
 
-The `queue` flows (`$S/queue.sh [order|stop|removed|restart|all]`) send the user's own message to a running session that has agent messages waiting: it goes first, Stop keeps it and lifts the hold, a removed one leaves the hold, and the order survives a SIGKILL. `drive.sh all` does not run them. See `features/user-queue.md`.
+The `queue` flows (`$S/queue.sh [order|stop|typed|removed|restart|all]`) send the user's own message to a running session that has agent messages waiting: it goes first, Stop pauses it until the user resumes it, a removed one leaves the hold, and the order survives a SIGKILL. `drive.sh all` does not run them. See `features/user-queue.md`.
 
 The `reapply` flows (`reapply-queued`, `reapply-assign`) disable and enable agent comms through `/api/plugins` without stopping the server. See `features/reapply.md`. The `restart` flows (`restart-queued`, `restart-commit`, `restart-assign`, `restart-gone`) kill and relaunch the server, so `all` runs them last. See `features/restart.md`.
 

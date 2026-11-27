@@ -1,6 +1,6 @@
 # Send while the agent works
 
-A message typed and sent while the agent is still working is queued, not refused. It shows above the composer as pending with Edit and Remove, a second browser sees the same queue, it survives a reload, and the oldest queued message is sent when the turn ends, also after Stop.
+A message typed and sent while the agent is still working is queued, not refused. It shows above the composer as pending with Edit and Remove, a second browser sees the same queue, it survives a reload, and the oldest queued message is sent when the turn ends. After Stop the queue is paused and waits for the user.
 
 ## Sub-features
 
@@ -10,7 +10,7 @@ A message typed and sent while the agent is still working is queued, not refused
 - `queue-device` shows the same queue, edits and removals in a second browser with its own profile.
 - `queue-deliver` sends the oldest message when the turn ends and shows it as a user bubble in both browsers.
 - `queue-reload` keeps the queue through a reload and sends it after the turn.
-- `queue-stop` keeps the queue through Stop and sends the oldest message next.
+- `queue-stop` pauses the queue at Stop: the heading reads "Queue paused after Stop (n). Nothing is sent until you resume it." with a Resume queue button, Edit and Remove stay, nothing is sent 3.5 s later, and Resume queue sends the queue. A message typed while the queue is paused is sent at once and the older ones stay queued and paused; removing the last one clears the pause.
 - `queue-reason` shows the server's reason in the composer when a send fails: `Not sent: <reason>. Your text is back in the box.`
 
 ## How to get to it (user POV)
@@ -22,7 +22,7 @@ A message typed and sent while the agent is still working is queued, not refused
 Preconditions: a real or built run (`real-send-queue` throws in a mock run). The scenario starts a second Chrome for the second device and removes it at the end.
 
 - **Run.** `node scripts/drive.ts "$RUN" real-send-queue`.
-- **Proof.** `real-send-queue/two-queued-light.png`, `two-queued-dark.png`, `editing.png`, `delivered.png`, `after-reload.png`, `failure-reason.png`, and `second-device.png` (the second browser's view, saved in the run folder).
+- **Proof.** `real-send-queue/two-queued-light.png`, `two-queued-dark.png`, `paused-light.png`, `paused-dark.png`, `resumed.png`, `editing.png`, `delivered.png`, `after-reload.png`, `failure-reason.png`, and `second-device.png` (the second browser's view, saved in the run folder).
 
 ## Gotchas
 

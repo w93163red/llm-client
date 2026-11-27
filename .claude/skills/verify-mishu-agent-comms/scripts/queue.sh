@@ -5,6 +5,7 @@ set -uo pipefail
 until_eval() { until_true "$1" "$2" eval "$3"; }
 stop_session() { api POST "/api/sessions/$1/cancel" >/dev/null; }
 queue_text() { api POST "/api/sessions/$1/prompt" "$(jq -nc --arg t "$2" '{text:$t}')" >/dev/null; }
+paused_of() { curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq -r --arg id "$1" '.sessions[] | select(.id==$id) | (.queuePaused // false)'; }
 unsent_of() { curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq -c --arg id "$1" '.sessions[] | select(.id==$id) | [.unsent[].text]'; }
 agent_message_state() { messages_of "$1" | jq -r '[.messages[] | select(.kind=="message") | .state] | join(",")'; }
 order_of() {
@@ -47,10 +48,28 @@ flow_stop() {
   local parent=$QPARENT
   queue_text "$parent" "user after stop"
   stop_session "$parent"
-  until_eval "the user message to be sent after Stop" 20 '[ "$(order_of "$parent" queue-stop-a | cut -d"|" -f2)" = "user after stop" ]'
+  check "queue-stop: Stop pauses the user queue and keeps its message" "$(paused_of "$parent") $(unsent_of "$parent")" 'true ["user after stop"]'
+  holds_for 3 "queue-stop: for 3 s nothing starts: the parent is idle, has one user event, the user message stays queued and the agent message stays held" '[ "$(status_of "$parent") $(order_of "$parent" queue-stop-a) $(unsent_of "$parent") $(agent_message_state "$parent")" = "idle slow [\"user after stop\"] held" ]'
+  api POST "/api/sessions/$parent/resume-queue" >/dev/null
+  until_eval "the user message to be sent after Resume" 20 '[ "$(order_of "$parent" queue-stop-b | cut -d"|" -f2)" = "user after stop" ]'
   until_eval "the held agent message to be delivered" 40 '[ "$(agent_message_state "$parent")" = delivered ]'
   "$S/wait-status.sh" "$parent" idle 30 >/dev/null
-  check "queue-stop: after Stop the user message ran first, then the held agent message" "$(order_of "$parent" queue-stop-b)" "slow|user after stop|AGENT"
+  check "queue-stop: after Resume the user message ran first, then the held agent message" "$(order_of "$parent" queue-stop-c)" "slow|user after stop|AGENT"
+}
+
+flow_typed() {
+  waiting_setup queue-typed
+  local parent=$QPARENT
+  queue_text "$parent" "paused one"
+  stop_session "$parent"
+  queue_text "$parent" "typed after stop"
+  until_eval "the typed message to run" 20 '[ "$(order_of "$parent" queue-typed-a | cut -d"|" -f2)" = "typed after stop" ]'
+  "$S/wait-status.sh" "$parent" idle 30 >/dev/null
+  holds_for 3 "queue-typed: while the user queue is still paused the agent message is not delivered and the older message is not sent" '[ "$(order_of "$parent" queue-typed-b) $(agent_message_state "$parent") $(paused_of "$parent")" = "slow|typed after stop queued true" ]'
+  api POST "/api/sessions/$parent/resume-queue" >/dev/null
+  until_eval "the agent message to be delivered after Resume" 40 '[ "$(agent_message_state "$parent")" = delivered ]'
+  "$S/wait-status.sh" "$parent" idle 30 >/dev/null
+  check "queue-typed: after Resume the older message ran, then the agent message" "$(order_of "$parent" queue-typed-c)" "slow|typed after stop|paused one|AGENT"
 }
 
 flow_removed() {
@@ -80,9 +99,9 @@ flow_restart() {
 
 which=${1:-all}
 case $which in
-  order|stop|removed|restart) "flow_$which" ;;
-  all) for f in order stop removed restart; do "flow_$f"; done ;;
-  *) echo "usage: queue.sh [order|stop|removed|restart|all]" >&2; exit 2 ;;
+  order|stop|typed|removed|restart) "flow_$which" ;;
+  all) for f in order stop typed removed restart; do "flow_$f"; done ;;
+  *) echo "usage: queue.sh [order|stop|typed|removed|restart|all]" >&2; exit 2 ;;
 esac
 
 echo "pass $pass, fail $failed"

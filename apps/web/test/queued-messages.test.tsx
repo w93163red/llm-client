@@ -11,25 +11,27 @@ import { summary } from './fixtures.ts'
 
 const queued = (id: string, text: string, over: Partial<UnsentMessage> = {}): UnsentMessage => UnsentMessage.parse({ id, text, images: [], at: '2026-11-26T10:00:00.000Z', ...over })
 
-function composer(messages: readonly UnsentMessage[], over: Partial<ComposerProps> = {}) {
+function composer(messages: readonly UnsentMessage[], over: Partial<ComposerProps> = {}, paused = false) {
   const onEditQueued = vi.fn<NonNullable<ComposerProps['onEditQueued']>>(() => Promise.resolve())
   const onRemoveQueued = vi.fn<NonNullable<ComposerProps['onRemoveQueued']>>(() => Promise.resolve())
+  const onResumeQueue = vi.fn<NonNullable<ComposerProps['onResumeQueue']>>(() => Promise.resolve())
   const onSend = vi.fn<ComposerProps['onSend']>(() => Promise.resolve())
   render(
     <ApiProvider api={createMockApi()}>
       <Composer
-        session={{ ...summary('s', 'S', 'running'), unsent: [...messages] }}
+        session={{ ...summary('s', 'S', paused ? 'idle' : 'running'), unsent: [...messages], ...(paused ? { queuePaused: true } : {}) }}
         usage={null}
-        running
+        running={!paused}
         onSend={onSend}
         onStop={() => undefined}
         onEditQueued={onEditQueued}
         onRemoveQueued={onRemoveQueued}
+        onResumeQueue={onResumeQueue}
         {...over}
       />
     </ApiProvider>,
   )
-  return { onEditQueued, onRemoveQueued, onSend }
+  return { onEditQueued, onRemoveQueued, onResumeQueue, onSend }
 }
 
 describe('the composer while the agent runs', () => {
@@ -114,6 +116,42 @@ describe('the queued messages above the composer', () => {
   })
 })
 
+describe('the paused queue after Stop', () => {
+  it('says the queue is paused and that nothing is sent until the user resumes, with Edit, Remove and Resume queue', () => {
+    const { onResumeQueue } = composer([queued('a', 'first one'), queued('b', 'second one')], {}, true)
+    const group = screen.getByTestId('queued-messages')
+    expect(group.getAttribute('data-paused')).toBe('true')
+    expect(group.textContent).toContain('Queue paused after Stop (2). Nothing is sent until you resume it.')
+    expect(screen.getAllByTestId('queued-edit')).toHaveLength(2)
+    expect(screen.getAllByTestId('queued-remove')).toHaveLength(2)
+
+    fireEvent.click(screen.getByTestId('queued-resume'))
+
+    expect(onResumeQueue).toHaveBeenCalledOnce()
+  })
+
+  it('shows no Resume button for a queue that is not paused', () => {
+    composer([queued('a', 'first one')])
+    expect(screen.queryByTestId('queued-resume')).toBeNull()
+    expect(screen.getByTestId('queued-messages').getAttribute('data-paused')).toBe('false')
+  })
+
+  it("shows the server's reason when Resume fails", async () => {
+    composer([queued('a', 'first one')], { onResumeQueue: () => Promise.reject(new ApiRequestError('no message is waiting in the queue', 404, 'not-found')) }, true)
+    fireEvent.click(screen.getByTestId('queued-resume'))
+    expect((await screen.findByTestId('queued-problem')).textContent).toBe('no message is waiting in the queue')
+  })
+
+  it('still sends a message typed while the queue is paused at once', () => {
+    const { onSend } = composer([queued('a', 'older')], {}, true)
+    const box = screen.getByRole<HTMLTextAreaElement>('combobox', { name: 'Message' })
+    expect(box.placeholder).toBe('Ask anything…')
+    fireEvent.change(box, { target: { value: 'new text' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(onSend).toHaveBeenCalledOnce()
+  })
+})
+
 describe('the mock backend', () => {
   function manualClock() {
     let now = 1_700_000_000_000
@@ -154,5 +192,27 @@ describe('the mock backend', () => {
     expect(texts).toEqual(['one', 'two, edited'])
     const sent = (await api.listSessions()).find((s) => s.id === created.id)
     expect(sent?.unsent).toEqual([])
+  })
+
+  it('pauses the queue at Stop, sends nothing until it is resumed, then sends the queue', async () => {
+    const { clock, advance } = manualClock()
+    const api = createMockApi(clock)
+    const created = await api.createSession({ agent: 'claude', cwd: '/work' })
+    await api.prompt(created.id, 'one')
+    await api.prompt(created.id, 'two')
+    const texts: string[] = []
+    api.openEvents(created.id, { onEvent: (event) => { if (event.kind === 'user') texts.push(event.text) }, onReset: () => undefined, onSynced: () => undefined, onProblem: () => undefined, onCursor: () => undefined })
+
+    await api.cancel(created.id)
+    advance(20_000)
+
+    const paused = (await api.listSessions()).find((s) => s.id === created.id)
+    expect(paused).toMatchObject({ queuePaused: true, unsent: [{ text: 'two' }] })
+    expect(texts).toEqual(['one'])
+    await api.resumeQueue(created.id)
+    advance(20_000)
+    expect(texts).toEqual(['one', 'two'])
+    expect((await api.listSessions()).find((s) => s.id === created.id)?.unsent).toEqual([])
+    await expect(api.resumeQueue(created.id)).rejects.toMatchObject({ status: 404 })
   })
 })

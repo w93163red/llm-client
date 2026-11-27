@@ -31,6 +31,7 @@ export interface MockSession {
   config: Record<string, ConfigChoice>
   pending: Set<string>
   queued: UnsentMessage[]
+  paused: boolean
   firstSubscribe: (() => void) | null
 }
 
@@ -119,7 +120,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
       m.running = event.status.state === 'running'
       m.runningSince = m.running ? (m.runningSince ?? event.ts) : undefined
       if (!m.running) m.unseen = m.unseen || m.subscribers.size === 0
-      if (!m.running && m.queued.length > 0) clock.later(0, () => { startQueued(m) })
+      if (!m.running && m.queued.length > 0 && !m.paused) clock.later(0, () => { startQueued(m) })
     } else if (event.kind === 'user') m.failed = false
     else if (event.kind === 'permission.request') m.pending.add(event.requestId)
     else if (event.kind === 'permission.resolved') m.pending.delete(event.requestId)
@@ -184,7 +185,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
   }
 
   function startQueued(m: MockSession): void {
-    if (m.running || m.pending.size > 0) return
+    if (m.running || m.pending.size > 0 || m.paused) return
     const head = m.queued.shift()
     if (head !== undefined) deliverPrompt(m, head.text, head.images, head.files ?? [], head.mentions ?? [])
   }
@@ -207,6 +208,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
       updatedAt: last?.ts ?? m.base.updatedAt,
       status: liveStatus(m),
       unsent: m.queued,
+      ...(m.paused ? { queuePaused: true } : {}),
       unseen: m.unseen,
       ...(m.runningSince === undefined ? {} : { runningSince: m.runningSince }),
     }
@@ -238,6 +240,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
       config: seed.session.config,
       pending: new Set(),
       queued: [],
+      paused: false,
       firstSubscribe: seed.live === undefined ? null : () => { seed.live?.(controls(m)) },
     }
     sessions.set(seed.session.id, m)
@@ -470,7 +473,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
         const stored = attachments.get(file.id)?.stored
         return stored === undefined ? [] : [FileAttachment.parse({ ...stored, name: file.name })]
       })
-      if (m.running || m.pending.size > 0 || m.queued.length > 0) {
+      if (m.running || m.pending.size > 0 || (m.queued.length > 0 && !m.paused)) {
         const queued: UnsentMessage = {
           id: `q-${String(nextId++)}`,
           text,
@@ -496,6 +499,14 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
       const m = get(id)
       if (!m.queued.some((queued) => queued.id === messageId)) return Promise.reject(new ApiRequestError(QUEUED_GONE, 404, 'not-found'))
       m.queued = m.queued.filter((queued) => queued.id !== messageId)
+      if (m.queued.length === 0) m.paused = false
+      return Promise.resolve()
+    },
+    resumeQueue(id) {
+      const m = get(id)
+      if (m.queued.length === 0) return Promise.reject(new ApiRequestError('no message is waiting in the queue', 404, 'not-found'))
+      m.paused = false
+      if (!m.running) clock.later(0, () => { startQueued(m) })
       return Promise.resolve()
     },
     branch: branchSession,
@@ -504,6 +515,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
     cancel(id) {
       const m = get(id)
       for (const requestId of [...m.pending]) push(m, { kind: 'permission.resolved', requestId, outcome: { outcome: 'cancelled' } })
+      if (m.running && m.queued.length > 0) m.paused = true
       if (m.running) push(m, { kind: 'status', status: { state: 'idle', stopReason: 'cancelled' } })
       return Promise.resolve()
     },

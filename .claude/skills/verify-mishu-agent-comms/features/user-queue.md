@@ -1,11 +1,12 @@
 # User queue and agent messages
 
-A message the user sends to a session while it works is queued for that session and sent first when the turn ends. Messages that other agents sent to the same session wait behind it. Stop keeps the user's queue, and the hold on agent messages (decision SB5) lifts when the queued user message starts its turn.
+A message the user sends to a session while it works is queued for that session and sent first when the turn ends. Messages that other agents sent to the same session wait behind it. Stop keeps the user's queue but pauses it: nothing starts until the user resumes it, and the agent messages stay held behind it (decision SB5). After Resume the user's message runs first, which lifts the hold, and the agent messages follow.
 
 ## Sub-features
 
 - `queue-order` sends the user's queued message before an agent message that was already waiting, then the agent message, as the next turn.
-- `queue-stop` keeps the user's queued message through Stop: it runs right after the stopped turn, and the agent message that Stop held is delivered after it.
+- `queue-stop` pauses the user's queued message at Stop: for 3 s nothing starts and the agent message stays `held`; after `POST /api/sessions/:id/resume-queue` the user message runs first and the held agent message follows.
+- `queue-typed` lets a message typed after Stop run at once; while the older user queue is still paused the agent message is not delivered and the older message is not sent; after Resume the older message runs, then the agent message.
 - `queue-removed` leaves the SB5 hold untouched when the user removed the queued message before Stop: the agent message stays `held` and the session stays idle.
 - `queue-restart` proves the same order after a SIGKILL and a relaunch: the restarted server sends the user's message first, then delivers the agent message.
 
@@ -17,7 +18,7 @@ A message the user sends to a session while it works is queued for that session 
 
 Preconditions: baseline. `queue-restart` kills the server and relaunches it.
 
-- **Run it.** `scripts/queue.sh` runs the four flows, or one of `order`, `stop`, `removed`, `restart`. It prints `PASS` or `FAIL` per check and exits non-zero on a failure. `drive.sh all` does not include it.
+- **Run it.** `scripts/queue.sh` runs the five flows, or one of `order`, `stop`, `typed`, `removed`, `restart`. It prints `PASS` or `FAIL` per check and exits non-zero on a failure. `drive.sh all` does not include it.
 - **Setup.** `prompt P slow`, `POST /api/comms/sessions/P/assign` for a child, `POST /api/comms/sessions/<child>/messages {"to":"P","message":"agent says hello"}` (state `queued`), then `POST /api/sessions/P/prompt {"text":"user first"}`, which answers 202 and lists the text in `unsent` of the session.
 - **Order.** The `user` events of P read `slow`, `user first`, then the agent message (a prompt that ends with `agent says hello`), plus the child's result message.
 

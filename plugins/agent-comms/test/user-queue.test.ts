@@ -52,7 +52,7 @@ describe('the order of a user message queued while the session runs and a messag
     expect(texts).toHaveLength(3)
   })
 
-  it('sends the queued user message after Stop, and lets the held agent message follow it', async () => {
+  it('holds the user queue at Stop, keeps the agent message held behind it, and after Resume sends the user message first and then the agent message', async () => {
     const runtime = await start()
     const { target, message } = await runningWithWaitingMessage(runtime)
     await runtime.sessions.submit(target, 'the user says')
@@ -60,10 +60,34 @@ describe('the order of a user message queued while the session runs and a messag
     await runtime.sessions.cancel(target)
 
     expect(runtime.comms.messages().find((m) => m.id === message)?.state).toBe('held')
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    expect(userTexts(runtime.sessions, target)).toEqual(['slow'])
+    expect(runtime.comms.messages().find((m) => m.id === message)?.state).toBe('held')
+
+    await runtime.sessions.resumeQueue(target)
+
     await waitFor(() => delivered(runtime, message), 'the held agent message to be delivered after the user message')
     const texts = userTexts(runtime.sessions, target)
     expect(texts.slice(0, 2)).toEqual(['slow', 'the user says'])
     expect(texts[2]).toContain('from the other session')
+  })
+
+  it('does not let a message the user types after Stop release the agent message while the user queue is still paused', async () => {
+    const runtime = await start()
+    const { target, message } = await runningWithWaitingMessage(runtime)
+    await runtime.sessions.submit(target, 'paused one')
+    await runtime.sessions.cancel(target)
+
+    await runtime.sessions.submit(target, 'pong')
+
+    await waitFor(() => userTexts(runtime.sessions, target).includes('pong'), 'the typed message to start')
+    await waitFor(() => runtime.sessions.get(target)?.status === 'idle', 'the typed turn to end')
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    expect(delivered(runtime, message)).toBe(false)
+    expect(userTexts(runtime.sessions, target)).toEqual(['slow', 'pong'])
+    await runtime.sessions.resumeQueue(target)
+    await waitFor(() => delivered(runtime, message), 'the agent message after the resume')
+    expect(userTexts(runtime.sessions, target).slice(0, 3)).toEqual(['slow', 'pong', 'paused one'])
   })
 
   it('keeps the held agent message held when the queued user message is removed after Stop', async () => {

@@ -9,6 +9,7 @@ init_checks "$MISHU_VERIFY_EVID/queue-summary.txt"
 
 status_of() { curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq -r --arg id "$1" '.sessions[] | select(.id == $id) | .status'; }
 unsent_of() { curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq -c --arg id "$1" '.sessions[] | select(.id == $id) | [.unsent[].text]'; }
+paused_of() { curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq -r --arg id "$1" '.sessions[] | select(.id == $id) | (.queuePaused // false)'; }
 unsent_ids() { curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq -r --arg id "$1" '.sessions[] | select(.id == $id) | .unsent[].id'; }
 log_events() {
   "$S/sse.sh" "$1" "$2" 1 >/dev/null
@@ -89,10 +90,32 @@ send_prompt "$ID" '{"text":"slow"}'
 wait_running "$ID" >/dev/null
 send_prompt "$ID" '{"text":"after the stop"}'
 check "e: Stop answers 200 with a message queued" env EXPECT=200 "$S/call.sh" POST "/api/sessions/$ID/cancel"
-check "e: the queued message is kept through Stop and sent next" wait_texts "$ID" '["slow","after the stop"]' stop-after
-check "e: the first turn closed cancelled, the queued one ended end_turn" \
+check "e: the session reads idle at once" test "$(status_of "$ID")" = idle
+check "e: the queue is kept and marked paused" test "$(paused_of "$ID")" = true
+check "e: the queued message is still listed" test "$(unsent_of "$ID")" = '["after the stop"]'
+sleep 3.5
+check "e: 3.5 s after Stop nothing was sent: the session is idle and the transcript has only the first message" test "$(status_of "$ID") $(user_texts "$ID" stop-held)" = 'idle ["slow"]'
+check "e: the queue is still paused and listed after the wait" test "$(paused_of "$ID") $(unsent_of "$ID")" = 'true ["after the stop"]'
+check "e: resume-queue answers 200" env EXPECT=200 "$S/call.sh" POST "/api/sessions/$ID/resume-queue"
+check "e: after Resume the queued message is sent" wait_texts "$ID" '["slow","after the stop"]' stop-after
+check "e: the first turn closed cancelled, the resumed one ended end_turn" \
   jq -e -s '[.[] | select(.kind == "status" and .status.state == "idle") | .status.stopReason] == ["cancelled", "end_turn"]' "$MISHU_VERIFY_EVID/events-stop-after.jsonl"
 "$S/wait-status.sh" "$ID" idle 15 >/dev/null
+check "e: the pause is gone and the queue is empty" test "$(paused_of "$ID") $(unsent_of "$ID")" = 'false []'
+check "e: resuming an empty queue answers 404 with the reason" test "$(post_raw POST "/api/sessions/$ID/resume-queue" '' stop-resume-empty)" = 404
+check "e: the reason says nothing is waiting" test "$(reason_of stop-resume-empty)" = 'no message is waiting in the queue'
+
+ID=$(new_session fake /tmp queue-stop-typed)
+send_prompt "$ID" '{"text":"slow"}'
+wait_running "$ID" >/dev/null
+send_prompt "$ID" '{"text":"older queued"}'
+api POST "/api/sessions/$ID/cancel" >/dev/null
+TYPED=$(post_raw POST "/api/sessions/$ID/prompt" '{"text":"typed after stop"}' stop-typed)
+check "e2: a message typed after Stop is accepted and sent at once (no queued field)" test "$TYPED $(jq -c 'has("queued")' "$MISHU_VERIFY_EVID/stop-typed.json")" = '202 false'
+check "e2: it runs before the older queued message" wait_texts "$ID" '["slow","typed after stop"]' stop-typed-after
+"$S/wait-status.sh" "$ID" idle 15 >/dev/null
+sleep 2
+check "e2: the older message stays queued and paused after the typed turn ends" test "$(paused_of "$ID") $(unsent_of "$ID") $(status_of "$ID")" = 'true ["older queued"] idle'
 
 check "f: a prompt for an unknown session answers 404 with a reason, not a fixed sentence" test "$(post_raw POST /api/sessions/nobody/prompt '{"text":"x"}' fail-unknown)" = 404
 check "f: the reason names the session" jq -e '.error.message | test("no session nobody")' "$MISHU_VERIFY_EVID/fail-unknown.json"
@@ -124,6 +147,18 @@ check "h: each of the two user messages has a checkpoint event" jq -e -s '[.[] |
 BRANCH=$(post_raw POST "/api/sessions/$ID/branch" "$(jq -nc --slurpfile e "$MISHU_VERIFY_EVID/events-checkpoint-final.jsonl" '{userId: ([$e[] | select(.kind == "user")] | last | .id), action: "rewind", files: "keep"}')" checkpoint-branch)
 check "h: the queued message can be rewound to (branch answers 201 and hands back its text as the draft)" test "$BRANCH" = 201
 check "h: the branch starts with an empty queue and the draft is the queued text" jq -e '.session.unsent == [] and .draft == "queued with a checkpoint"' "$MISHU_VERIFY_EVID/checkpoint-branch.json"
+
+ID=$(new_session fake /tmp queue-restart-paused)
+send_prompt "$ID" '{"text":"slow"}'
+wait_running "$ID" >/dev/null
+send_prompt "$ID" '{"text":"paused across restart"}'
+api POST "/api/sessions/$ID/cancel" >/dev/null
+check "i: the paused queue is in the session file before the restart" test "$(jq -c '[.queuePaused, [.unsent[].text]]' "$MISHU_VERIFY_DATA/sessions/$ID.json")" = '[true,["paused across restart"]]'
+"$S/restart.sh" >/dev/null
+sleep 3
+check "i: the restarted server did not send the paused queue" test "$(user_texts "$ID" restart-paused) $(paused_of "$ID") $(unsent_of "$ID")" = '["slow"] true ["paused across restart"]'
+api POST "/api/sessions/$ID/resume-queue" >/dev/null
+check "i: after Resume the restarted server sends it" wait_texts "$ID" '["slow","paused across restart"]' restart-paused-after
 
 echo "evidence: $MISHU_VERIFY_EVID ($FAILS failed)" | tee -a "$SUMMARY"
 [ "$FAILS" = 0 ]
