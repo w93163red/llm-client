@@ -1,4 +1,4 @@
-import { Workflow } from 'lucide-react'
+import { GitBranch, Workflow } from 'lucide-react'
 import type { SessionView } from '@mishu/protocol'
 import { formatCompact, secondsBetween } from '../lib/format.ts'
 import { cx } from '../lib/cx.ts'
@@ -40,6 +40,7 @@ export function SessionRow({ session, selected, subagents, now, onSelect, onOpen
         <StateDot kind={dotKind(session)} />
         <AgentTile agent={session.agent} />
         <span className={styles['title']}>{session.title}</span>
+        {session.branch !== undefined && <GitBranch className={styles['branchMark']} aria-label="A branch of another session" data-testid="branch-mark" />}
       </button>
       {subagents.length > 0 && (
         <button

@@ -12,6 +12,7 @@ import {
   AddPluginRequest,
   AgentId,
   AskAgentRequest,
+  BranchRequest,
   CreateSessionRequest,
   EditQueuedRequest,
   FILE_LIMITS,
@@ -29,7 +30,7 @@ import {
 import { AddSourceRequest, AdoptRequest, AutoUpdateRequest, ResetSourceRequest, RestoreRequest, ReviewSettingsPatch, SkillReviewError, SkillReviewKey } from '@mishu/skill-review'
 import { TerminalsService } from '@mishu/terminal'
 import { WritingKey } from '@mishu/writing'
-import type { AgentCommandsResponse, AgentsResponse, ApiErrorCode, AskAgentResponse, AuthStatus, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, PluginsFrame, PromptResponse, SearchResponse, SendCommsMessageResponse, SessionsResponse, SetConfigResponse, SlotResponse } from '@mishu/protocol'
+import type { AgentCommandsResponse, AgentModelResponse, AgentsResponse, ApiErrorCode, AskAgentResponse, AuthStatus, BranchPreviewResponse, BranchResponse, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, PluginsFrame, PromptResponse, SearchResponse, SendCommsMessageResponse, SessionsResponse, SetConfigResponse, SlotResponse } from '@mishu/protocol'
 import { serveAppEvents } from './app-events.ts'
 import { AuthGate, publicOriginsOf } from './auth/index.ts'
 import type { AuthOptions } from './auth/index.ts'
@@ -242,6 +243,12 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     const body: AgentCommandsResponse = { commands: sessions.latestCommands(id.data) }
     sendJson(res, 200, body)
   })
+  router.add('GET', '/api/agents/:id/model', ({ params }, res) => {
+    const id = AgentId.safeParse(params['id'])
+    if (!id.success) throw new HttpError('not-found', `unknown agent ${params['id'] ?? ''}`)
+    const body: AgentModelResponse = { option: sessions.latestModel(id.data) }
+    sendJson(res, 200, body)
+  })
   router.add('GET', '/api/sessions', (_ctx, res) => {
     const body: SessionsResponse = { sessions: sessions.list() }
     sendJson(res, 200, body)
@@ -271,6 +278,21 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   })
   router.add('DELETE', '/api/sessions/:id/queue/:messageId', async ({ params }, res) => {
     await sessions.removeQueued(params['id'] ?? '', params['messageId'] ?? '')
+    sendJson(res, 200, OK)
+  })
+  router.add('POST', '/api/sessions/:id/branch', async ({ req, params }, res) => {
+    const request = await readJson(req, BranchRequest)
+    const body: BranchResponse = await sessions.branch(params['id'] ?? '', request)
+    sendJson(res, 201, body)
+  })
+  router.add('GET', '/api/sessions/:id/branch-preview', async ({ url, params }, res) => {
+    const userId = url.searchParams.get('userId') ?? ''
+    if (userId === '') throw new HttpError('bad-request', 'userId is required')
+    const body: BranchPreviewResponse = await sessions.branchPreview(params['id'] ?? '', userId)
+    sendJson(res, 200, body)
+  })
+  router.add('POST', '/api/sessions/:id/branch/undo-files', async ({ params }, res) => {
+    await sessions.undoBranchFiles(params['id'] ?? '')
     sendJson(res, 200, OK)
   })
   router.add('DELETE', '/api/sessions/:id', async ({ params }, res) => {

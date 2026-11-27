@@ -1,9 +1,17 @@
 import type { SessionConfigOption, ToolCallContent } from '@agentclientprotocol/sdk'
-import type { PiAssistantMessage, PiUsage } from './pi.ts'
+import type { PiAssistantMessage, PiForkPoint, PiUsage } from './pi.ts'
 import type { FileReader } from './tools.ts'
 
 export const messageId = (ordinal: number, contentIndex: number): string => `pi-${String(ordinal)}-${String(contentIndex)}`
 export const thoughtId = (ordinal: number, contentIndex: number): string => `pi-${String(ordinal)}-${String(contentIndex)}t`
+
+const MESSAGE_ID = /^pi-(\d+)-(\d+)(t?)$/
+
+export function parseMessageId(id: string): PiForkPoint | undefined {
+  const match = MESSAGE_ID.exec(id)
+  if (match === null) return undefined
+  return { ordinal: Number(match[1]), index: Number(match[2]), thought: match[3] === 't' }
+}
 
 export type TurnEnd = { readonly kind: 'stopped'; readonly stopReason: 'end_turn' | 'max_tokens' | 'cancelled' } | { readonly kind: 'failed'; readonly message: string }
 

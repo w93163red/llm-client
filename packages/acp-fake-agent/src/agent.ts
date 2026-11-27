@@ -8,6 +8,7 @@ import { promisify } from 'node:util'
 import { agent, methods, RequestError } from '@agentclientprotocol/sdk'
 import type { AgentApp, AgentContext, AvailableCommand, ContentBlock, McpServer, PermissionOption, RequestPermissionOutcome, SessionCapabilities, SessionConfigOption, SessionUpdate, StopReason } from '@agentclientprotocol/sdk'
 import { z } from 'zod'
+import { agentWorkFlow } from './agent-work.ts'
 import { parseToolDirective } from './directive.ts'
 import { callMcpTool } from './mcp-call.ts'
 
@@ -53,10 +54,18 @@ const execFileAsync = promisify(execFile)
 const TPM_ERROR =
   'rate limit exceeded: Request too large for gpt-6.1-sol in organization org-PLACEHOLDER on tokens per min (TPM): Limit 10000, Requested 18451. The input or output tokens must be reduced in order to run successfully.'
 const SHELL_PROMPT = /^[ \t]*run-shell[ \t]+(.+)$/im
+const WORK_PROMPT = /^[ \t]*run-work\b(.*)$/im
+const SUBAGENT_PROMPT = /^[ \t]*run-subagents\b(.*)$/im
+const AGENT_WORK_PROMPT = /^[ \t]*run-agent-work\b(.*)$/im
 const IGNORE_STOP_PROMPT = /^[ \t]*ignore-stop[ \t]+(\d+)[ \t]*$/im
 const STREAM_PROMPT = /^[ \t]*stream-chunks[ \t]+(\d+)[ \t]+(\d+)[ \t]+((?:message|thought|plan)(?:,(?:message|thought|plan))*)[ \t]*\n([\s\S]*)$/
 
-const ForkParams = z.object({ sessionId: z.string().min(1), cwd: z.string().min(1) })
+const ForkParams = z.object({
+  sessionId: z.string().min(1),
+  cwd: z.string().min(1),
+  _meta: z.object({ jetbrains: z.object({ air: z.object({ fork: z.object({ version: z.literal(1), messageId: z.string().min(1) }).optional() }).optional() }).optional() }).optional(),
+})
+const RECALL_PROMPT = /(?:^|\n)recall[ \t]*$/i
 
 const FORK_CAPABILITY = { fork: {} } as SessionCapabilities
 
@@ -163,6 +172,17 @@ function effortOption(id: string, model: string, current: string): SessionConfig
     currentValue: current,
     options: effortValues(model).map((value) => ({ value, name: value.charAt(0).toUpperCase() + value.slice(1) })),
   }
+}
+
+function recalled(updates: readonly SessionUpdate[]): string {
+  const messages: { id: string | null | undefined; text: string }[] = []
+  for (const update of updates) {
+    if (update.sessionUpdate !== 'user_message_chunk' || update.content.type !== 'text') continue
+    const current = messages.at(-1)
+    if (current !== undefined && current.id === update.messageId) current.text += update.content.text
+    else messages.push({ id: update.messageId, text: update.content.text })
+  }
+  return `recalled ${String(messages.length)}: ${messages.map(({ text }, index) => `[${String(index + 1)}] ${text.replace(/\s+/g, ' ').trim()}`).join(' ')}`.slice(0, 1500)
 }
 
 function promptText(blocks: readonly ContentBlock[]): string {
@@ -532,6 +552,76 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     return 'end_turn'
   }
 
+  async function stampedSteps(client: AgentContext, sessionId: string, parent: string, tag: string, command: string): Promise<void> {
+    const meta = { _meta: { claudeCode: { parentToolUseId: parent } } }
+    const callId = `t-${randomUUID()}`
+    await emit(client, sessionId, { sessionUpdate: 'agent_thought_chunk', messageId: `th-${randomUUID()}`, content: { type: 'text', text: `${tag} is looking around.` }, ...meta }, true)
+    await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId: callId, title: `Run ${command}`, kind: 'execute', status: 'in_progress', rawInput: { command }, ...meta }, true)
+    await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId: callId, status: 'completed', rawOutput: `${tag} ran ${command}`, ...meta }, true)
+    const readId = `t-${randomUUID()}`
+    await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId: readId, title: `Read ${tag}.ts`, kind: 'read', status: 'completed', rawInput: { file_path: `${tag}.ts` }, rawOutput: 'contents', ...meta }, true)
+    await emit(client, sessionId, { sessionUpdate: 'agent_message_chunk', messageId: `m-${randomUUID()}`, content: { type: 'text', text: `${tag} found what it needed.` }, ...meta }, true)
+  }
+
+  async function subagentFlow(client: AgentContext, sessionId: string, options: string, signal: AbortSignal): Promise<StopReason> {
+    const launches = [['Explore', 'Find the routes'], ['Plan', 'Draft the plan']] as const
+    const ids = launches.map(() => `t-${randomUUID()}`)
+    await say(client, sessionId, 'Starting two subagents.')
+    for (const [i, [type, description]] of launches.entries()) {
+      await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId: ids[i] ?? '', title: 'Task', kind: 'think', status: 'pending', rawInput: {} }, true)
+      await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId: ids[i] ?? '', status: 'in_progress', rawInput: { subagent_type: type, description, prompt: `${description} in this repository.` } }, true)
+    }
+    await Promise.all(launches.map(([type], i) => stampedSteps(client, sessionId, ids[i] ?? '', type, `scan ${type.toLowerCase()}`)))
+    if (/\bhold\b/.test(options)) await sleep(60_000, signal)
+    if (signal.aborted) return 'cancelled'
+    for (const [i, [type]] of launches.entries()) await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId: ids[i] ?? '', status: 'completed', rawOutput: `${type} is done` }, true)
+    await say(client, sessionId, 'Both subagents finished.')
+    return 'end_turn'
+  }
+
+  function agentWork(client: AgentContext, sessionId: string, options: string, signal: AbortSignal): Promise<StopReason> {
+    return agentWorkFlow(
+      {
+        emit: (update) => emit(client, sessionId, update, true),
+        say: (text) => say(client, sessionId, text),
+        sleep: (ms) => sleep(ms, signal),
+        aborted: () => signal.aborted,
+        later: (ms, run) => {
+          setTimeout(() => { void run() }, ms).unref()
+        },
+      },
+      options,
+    )
+  }
+
+  async function workFlow(client: AgentContext, sessionId: string, options: string, signal: AbortSignal): Promise<StopReason> {
+    const pause = () => sleep(40, signal)
+    const tool = async (title: string, kind: 'read' | 'execute', rawInput: Record<string, string>, status: 'completed' | 'failed'): Promise<void> => {
+      const toolCallId = `t-${randomUUID()}`
+      await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId, title, kind, status: 'in_progress', rawInput }, true)
+      await pause()
+      await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status, rawOutput: status === 'failed' ? 'exit status 1' : 'ok' }, true)
+    }
+    await emit(client, sessionId, { sessionUpdate: 'agent_thought_chunk', messageId: `th-${randomUUID()}`, content: { type: 'text', text: 'Looking at the config first.' } }, true)
+    await say(client, sessionId, 'Let me read the config.')
+    await tool('Read config.json', 'read', { file_path: 'config.json' }, 'completed')
+    await say(client, sessionId, 'Now the tests.')
+    await tool('Run npm test', 'execute', { command: 'npm test' }, 'completed')
+    if (/\bfail\b/.test(options)) await tool('Run npm run lint', 'execute', { command: 'npm run lint' }, 'failed')
+    if (/\bask\b/.test(options)) {
+      const stopped = await editFlow(client, sessionId, signal)
+      if (stopped === 'cancelled') return stopped
+    }
+    if (/\bhold\b/.test(options)) {
+      const toolCallId = `t-${randomUUID()}`
+      await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId, title: 'Run npm run watch', kind: 'execute', status: 'in_progress', rawInput: { command: 'npm run watch' } }, true)
+      await sleep(60_000, signal)
+      if (signal.aborted) return 'cancelled'
+    }
+    await say(client, sessionId, 'All done.')
+    return 'end_turn'
+  }
+
   async function ignoreStopFlow(client: AgentContext, sessionId: string, totalMs: number): Promise<StopReason> {
     const toolCallId = `t-${randomUUID()}`
     const messageId = `m-${randomUUID()}`
@@ -560,6 +650,12 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     if (hooked !== undefined) return hooked
     const ignoreStop = IGNORE_STOP_PROMPT.exec(text)
     if (ignoreStop?.[1] !== undefined) return ignoreStopFlow(client, sessionId, Number(ignoreStop[1]))
+    const subagents = SUBAGENT_PROMPT.exec(text)
+    if (subagents) return subagentFlow(client, sessionId, subagents[1] ?? '', signal)
+    const agentWorkDirective = AGENT_WORK_PROMPT.exec(text)
+    if (agentWorkDirective) return agentWork(client, sessionId, agentWorkDirective[1] ?? '', signal)
+    const work = WORK_PROMPT.exec(text)
+    if (work) return workFlow(client, sessionId, work[1] ?? '', signal)
     const stream = STREAM_PROMPT.exec(text)
     if (stream?.[1] !== undefined && stream[2] !== undefined && stream[3] !== undefined && stream[4] !== undefined) {
       return streamFlow(client, sessionId, Math.max(1, Number(stream[1])), Number(stream[2]), stream[3].split(','), stream[4], signal)
@@ -651,6 +747,10 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       await say(client, sessionId, `model: ${session.model}`)
       return 'end_turn'
     }
+    if (RECALL_PROMPT.test(text)) {
+      await say(client, sessionId, recalled(session.updates))
+      return 'end_turn'
+    }
     if (lower.includes('pong')) {
       await say(client, sessionId, 'pong')
       return 'end_turn'
@@ -688,7 +788,14 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       if (!fork) throw RequestError.methodNotFound('session/fork')
       const source = find(params.sessionId)
       const sessionId = `fake-${randomUUID()}`
-      const copy: Live = { cwd: params.cwd, model: source.model, mode: source.mode, updates: [...source.updates], turn: null }
+      const at = params._meta?.jetbrains?.air?.fork?.messageId
+      let updates = [...source.updates]
+      if (at !== undefined) {
+        const last = updates.findLastIndex((update) => update.sessionUpdate === 'agent_message_chunk' && update.messageId === at)
+        if (last < 0) throw RequestError.invalidParams({ messageId: at }, `Fork point message ${at} was not found in session ${params.sessionId}`)
+        updates = updates.slice(0, last + 1)
+      }
+      const copy: Live = { cwd: params.cwd, model: source.model, mode: source.mode, updates, turn: null }
       sessions.set(sessionId, copy)
       persist(sessionId, copy)
       return { sessionId, configOptions: configOptions(copy), ...modeState(copy) }

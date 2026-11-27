@@ -21,6 +21,7 @@ function indexable(text: string): string {
 
 export function docOf(event: TranscriptEvent): DocDraft | null {
   const { seq, ts } = event
+  if (event.carried === true) return null
   switch (event.kind) {
     case 'user':
       return event.origin === undefined && event.text !== '' ? { seq, ts, kind: 'user', anchor: `user:${event.id}`, text: indexable(event.text) } : null

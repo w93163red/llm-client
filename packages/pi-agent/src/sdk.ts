@@ -2,6 +2,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createAgentSession, createCodemodeExtension, createMcpExtension, createToolSearchExtension, DefaultResourceLoader, getAgentDir, ModelRuntime, SessionManager, SettingsManager } from '@earendil-works/pi-coding-agent'
 import type { AgentSession, ExtensionFactory } from '@earendil-works/pi-coding-agent'
+import { forkLeaf } from './fork.ts'
 import type { PiCommand, PiEvent, PiHost, PiImage, PiMcpServer, PiMessage, PiModel, PiSessionPort, PiSessionRequest, PiThinkingLevel, PiUsage, ToolGate } from './pi.ts'
 
 // Pi blocks the call when a tool_call handler throws, so a failing gate never lets a tool through.
@@ -151,6 +152,17 @@ export async function createSdkHost(options: SdkHostOptions = {}): Promise<PiHos
         const dir = sessionDirLikePiCli(settings)
         const file = SessionManager.findById(request.cwd, id, dir)
         return file === undefined ? undefined : SessionManager.open(file, dir, request.cwd)
+      }),
+    fork: (id, request, point) =>
+      start(request, (settings) => {
+        const dir = sessionDirLikePiCli(settings)
+        const file = SessionManager.findById(request.cwd, id, dir)
+        if (file === undefined) return undefined
+        const copy = SessionManager.open(file, dir, request.cwd)
+        const leaf = point === undefined ? copy.getLeafId() : forkLeaf(copy.getBranch(), point)
+        if (leaf === null) return SessionManager.create(request.cwd, dir)
+        copy.createBranchedSession(leaf)
+        return copy
       }),
   }
 }

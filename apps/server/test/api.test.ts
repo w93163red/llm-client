@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { AgentsResponse, SessionsResponse, SessionView, SetConfigResponse, SlotResponse } from '@mishu/protocol'
+import { AgentModelResponse, AgentsResponse, SessionsResponse, SessionView, SetConfigResponse, SlotResponse } from '@mishu/protocol'
 import type { PermissionOptionKind } from '@mishu/protocol'
 import { builtins } from '../src/builtins.ts'
 import { resolveConfig } from '../src/index.ts'
@@ -412,6 +412,31 @@ describe('GET /api/agents/:id/commands', () => {
     await createSession()
     expect(await api(server, 'GET', '/api/agents/fake/commands')).toEqual({ status: 200, json: { commands: [] } })
     expect(await api(server, 'GET', '/api/agents/nope/commands')).toEqual({ status: 404, json: { error: { code: 'not-found', message: 'unknown agent nope' } } })
+  })
+})
+
+describe('GET /api/agents/:id/model', () => {
+  const modelOf = async (agent: string) => AgentModelResponse.parse((await api(server, 'GET', `/api/agents/${agent}/model`)).json).option
+
+  it('answers null before any session of the agent, and not-found for an unknown agent', async () => {
+    expect(await api(server, 'GET', '/api/agents/fake/model')).toEqual({ status: 200, json: { option: null } })
+    expect(await api(server, 'GET', '/api/agents/nope/model')).toEqual({ status: 404, json: { error: { code: 'not-found', message: 'unknown agent nope' } } })
+  })
+
+  it('lists the models of the last session, current on the one a new session was started with', async () => {
+    await createSession()
+    expect(await modelOf('fake')).toMatchObject({ id: 'model', category: 'model', currentValue: 'fake-fast' })
+
+    const started = await api(server, 'POST', '/api/sessions', { agent: 'fake', cwd: '/work', model: 'fake-smart' })
+
+    expect(started.status).toBe(201)
+    expect(SessionView.parse(started.json).configOptions?.find((o) => o.id === 'model')?.currentValue).toBe('fake-smart')
+    expect(await modelOf('fake')).toMatchObject({ currentValue: 'fake-smart' })
+    expect(await modelOf('codex')).toBeNull()
+  })
+
+  it('refuses an empty model when a session is created', async () => {
+    expect((await api(server, 'POST', '/api/sessions', { agent: 'fake', cwd: '/work', model: '' })).status).toBe(400)
   })
 })
 

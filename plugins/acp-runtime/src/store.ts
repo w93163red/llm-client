@@ -183,6 +183,16 @@ export class SessionStore {
     return added
   }
 
+  seed(id: string, events: readonly TranscriptEvent[]): void {
+    const entry = this.#entry(id)
+    if (entry.events.length > 0 || entry.listeners.size > 0) throw new Error(`session ${id} already has a transcript`)
+    const parsed = events.map((event) => TranscriptEvent.parse(event))
+    entry.events.push(...parsed)
+    entry.lastSeq = parsed.at(-1)?.seq ?? 0
+    const lines = parsed.map((event) => `${JSON.stringify(event)}\n`).join('')
+    if (lines !== '') entry.lastEventsWrite = this.#enqueue(() => appendFile(this.#eventsPath(id), lines))
+  }
+
   async appendDurably(id: string, drafts: readonly EventDraft[], ts: string): Promise<void> {
     const entry = this.#entry(id)
     if (drafts.length === 0) return

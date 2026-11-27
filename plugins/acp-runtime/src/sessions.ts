@@ -2,11 +2,14 @@ import { randomUUID } from 'node:crypto'
 import { userInfo } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { methods, RequestError } from '@agentclientprotocol/sdk'
-import type { ContentBlock, McpServer, PermissionOption, RequestPermissionRequest, RequestPermissionResponse, SessionUpdate } from '@agentclientprotocol/sdk'
-import { defaultKey, FileAttachment, ImageAttachment, ImageMime, messageOf, offers, optionOfCategory, PluginPageHash, SessionId, supportsAdditionalDirectories } from '@mishu/protocol'
+import type { ContentBlock, McpServer, PermissionOption, RequestPermissionRequest, RequestPermissionResponse, SessionConfigOption, SessionModeState, SessionUpdate } from '@agentclientprotocol/sdk'
+import { defaultKey, FileAttachment, ImageAttachment, ImageMime, messageOf, offers, optionOfCategory, PluginPageHash, SessionId, supportsAdditionalDirectories, supportsFork, TranscriptEvent } from '@mishu/protocol'
 import type {
   AgentCommand,
   AgentId,
+  BranchContext,
+  BranchPreviewResponse,
+  BranchRequest,
   ConfigChoice,
   ConfigOption,
   CreateSessionRequest,
@@ -15,6 +18,7 @@ import type {
   LiveStatus,
   PermissionOptionKind,
   PromptFile,
+  SelectOption,
   Session,
   SessionView,
   StopReason,
@@ -22,11 +26,15 @@ import type {
   UnsentMessage,
   UserOrigin,
 } from '@mishu/protocol'
+import { z } from 'zod'
 import { Adapter } from './adapter.ts'
 import type { SessionSink } from './adapter.ts'
-import { KEEPS_COMMANDS_AFTER_CANCEL } from './agents.ts'
+import { FORKS_AT_MESSAGE, KEEPS_COMMANDS_AFTER_CANCEL } from './agents.ts'
 import type { AgentRegistry } from './agents.ts'
 import { AttachmentError, safeFileName } from './attachments.ts'
+import { attachmentsOf, carriedCopy, checkpointOf, openToolEnds, planBranch, replayPreamble } from './branch.ts'
+import type { Checkpoints } from './branch.ts'
+import type { SnapshotResult } from './checkpoints.ts'
 import type { AttachmentStore } from './attachments.ts'
 import { fromAgent, NOTHING_REPORTED, reported, settle, unmet, view, withMode, withOptions } from './config.ts'
 import type { Reported, Wants } from './config.ts'
@@ -44,6 +52,8 @@ import type { SessionStore } from './store.ts'
 import { titleFromPrompt } from './title.ts'
 
 export { SessionError }
+
+const ForkResponse = z.object({ sessionId: z.string().min(1), configOptions: z.array(z.custom<SessionConfigOption>()).nullish(), modes: z.custom<SessionModeState>().nullish() })
 
 export interface PromptAttachments {
   readonly images: readonly string[]
@@ -117,6 +127,7 @@ interface Live {
   opening: Promise<void> | null
   promptsWaiting: number
   draining: boolean
+  settling: NodeJS.Timeout | null
 }
 
 export interface SessionServiceOptions {
@@ -125,6 +136,8 @@ export interface SessionServiceOptions {
   readonly mcp?: McpServerRegistry
   readonly attachments?: AttachmentStore
   readonly defaults?: AgentDefaults
+  readonly checkpoints?: Checkpoints
+  readonly snapshotWaitMs?: number
   readonly clock?: () => number
   readonly beforeCommsPrompt?: (id: string, commsId: string) => void
 }
@@ -146,10 +159,13 @@ const STOPPED: TurnResult = { kind: 'stopped', stopReason: 'cancelled' }
 
 const CANCELLED: RequestPermissionResponse = { outcome: { outcome: 'cancelled' } }
 
-const COMMAND_LOOKUP_SESSIONS = 20
+const AGENT_LOOKUP_SESSIONS = 20
 const UNREFERENCED_IMAGE_GRACE_MS = 60 * 60 * 1000
 
 const STOPPED_PROMPT_GRACE_MS = 10_000
+const SNAPSHOT_WAIT_MS = 3_000
+
+const LATE_TEXT_QUIET_MS = 150
 
 const SURVIVES_STOP: ReadonlySet<SessionUpdate['sessionUpdate']> = new Set(['config_option_update', 'current_mode_update'])
 
@@ -159,6 +175,8 @@ export class SessionService {
   readonly #mcp: McpServerRegistry | undefined
   readonly #attachments: AttachmentStore | undefined
   readonly #defaults: AgentDefaults | undefined
+  readonly #checkpoints: Checkpoints | undefined
+  readonly #snapshotWaitMs: number
   readonly #clock: () => number
   readonly #beforeCommsPrompt: ((id: string, commsId: string) => void) | undefined
   readonly #live = new Map<string, Live>()
@@ -178,6 +196,8 @@ export class SessionService {
     this.#mcp = options.mcp
     this.#attachments = options.attachments
     this.#defaults = options.defaults
+    this.#checkpoints = options.checkpoints
+    this.#snapshotWaitMs = options.snapshotWaitMs ?? SNAPSHOT_WAIT_MS
     this.#clock = options.clock ?? Date.now
     this.#beforeCommsPrompt = options.beforeCommsPrompt
     for (const session of this.#store.list()) this.#live.set(session.id, this.#freshLive(session.id))
@@ -199,13 +219,26 @@ export class SessionService {
     return this.#store.events(id)
   }
 
+  #newestOf(agent: AgentId): SessionView[] {
+    return this.list().filter((session) => session.agent === agent).slice(0, AGENT_LOOKUP_SESSIONS)
+  }
+
   latestCommands(agent: AgentId): AgentCommand[] {
-    const newest = this.list().filter((session) => session.agent === agent).slice(0, COMMAND_LOOKUP_SESSIONS)
-    for (const { id } of newest) {
+    for (const { id } of this.#newestOf(agent)) {
       const announced = this.#store.events(id).findLast((event) => event.kind === 'commands')
       if (announced?.kind === 'commands') return announced.commands
     }
     return []
+  }
+
+  latestModel(agent: AgentId): SelectOption | null {
+    for (const { configOptions } of this.#newestOf(agent)) {
+      const reportedModel = configOptions?.find((option): option is SelectOption => option.type === 'select' && option.category === 'model')
+      if (reportedModel === undefined) continue
+      const remembered = this.#defaults?.candidates(agent, defaultKey(reportedModel)).find((choice): choice is string => offers(reportedModel, choice) && typeof choice === 'string')
+      return remembered === undefined ? reportedModel : { ...reportedModel, currentValue: remembered }
+    }
+    return null
   }
 
   lastSeq(id: string): number {
@@ -281,9 +314,9 @@ export class SessionService {
     this.#live.set(id, live)
     this.#attach(id, live, adapter, created.sessionId)
     if (request.agentMode) await this.#chooseMode(id, live, adapter, created.sessionId, request.agentMode)
-    await this.#applyDefaultsQuietly(id, live, adapter, created.sessionId, request.agent)
+    await this.#applyDefaultsQuietly(id, live, adapter, created.sessionId, request.agent, request.model)
     this.#transition(live, 'open')
-    return this.#view(session)
+    return this.#view(this.#store.get(id) ?? session)
   }
 
   async prompt(id: string, text: string, display = text, origin?: UserOrigin, attachments: PromptAttachments = NO_ATTACHMENTS): Promise<Turn> {
@@ -437,22 +470,32 @@ export class SessionService {
     const { session } = this.#find(id)
     const adapter = live.adapter
     if (adapter === null || session.agentSessionId === undefined) throw new SessionError('conflict', 'session has no live agent')
-    const { blocks, images, files, mentions } = this.#promptBlocks(text, session.cwd, attachments)
+    const replay = session.branch?.replayPending === true ? replayPreamble(this.#store.events(id)) : ''
+    const { blocks, images, files, mentions } = this.#promptBlocks(replay + text, session.cwd, attachments)
     this.#transition(live, 'prompt')
     live.runningSince = this.#iso()
     const { prompt, answered } = this.#openPrompt()
     live.prompt = prompt
     const retitle = !session.titleLocked && !session.started && titleFromPrompt(text) !== ''
-    this.#update(id, { started: true, ...(retitle ? { title: titleFromPrompt(text) } : {}), ...(queuedId === undefined ? {} : { unsent: session.unsent.filter((m) => m.id !== queuedId) }) })
+    this.#update(id, {
+      started: true,
+      ...(retitle ? { title: titleFromPrompt(text) } : {}),
+      ...(session.branch?.replayPending === true ? { branch: { ...session.branch, replayPending: false } } : {}),
+      ...(queuedId === undefined ? {} : { unsent: session.unsent.filter((m) => m.id !== queuedId) }),
+    })
+    const userId = randomUUID()
     const opening: EventDraft[] = [
-      { kind: 'user', id: randomUUID(), text: display, images, ...(files.length > 0 ? { files } : {}), ...(mentions.length > 0 ? { mentions } : {}), ...(origin ? { origin } : {}), ...(commsId ? { commsId } : {}) },
+      { kind: 'user', id: userId, text: display, images, ...(files.length > 0 ? { files } : {}), ...(mentions.length > 0 ? { mentions } : {}), ...(origin ? { origin } : {}), ...(commsId ? { commsId } : {}) },
       { kind: 'status', status: { state: 'running' } },
     ]
     const written = commsId === undefined ? null : this.#writeCommsEventDurably(id, commsId, opening)
     if (written === null) this.#append(id, opening)
+    const snapshot = origin === undefined && commsId === undefined ? this.#takeCheckpoint(id, userId, session.cwd, prompt) : null
     const agentSessionId = session.agentSessionId
     const send = () => adapter.agent.request(methods.agent.session.prompt, { sessionId: agentSessionId, prompt: blocks })
-    const done = (written ? written.then(send) : send())
+    const sendUnlessStopped = (): ReturnType<typeof send> | Promise<{ stopReason: StopReason }> => (prompt.stopped ? Promise.resolve({ stopReason: 'cancelled' }) : send())
+    const ready = written !== null && snapshot !== null ? Promise.all([written, snapshot]) : (written ?? snapshot)
+    const done = (ready === null ? send() : ready.then(snapshot === null ? send : sendUnlessStopped))
       .then(
         (response): TurnResult => this.#finishTurn(id, live, prompt, response.stopReason),
         async (error: unknown): Promise<TurnResult> => {
@@ -470,6 +513,158 @@ export class SessionService {
     void done.finally(() => this.#turns.delete(done))
     await written
     return { done }
+  }
+
+  async #takeCheckpoint(id: string, userId: string, cwd: string, prompt: Prompt): Promise<void> {
+    const checkpoints = this.#checkpoints
+    if (checkpoints === undefined) return
+    const taking = checkpoints.snapshot(id, cwd).catch((error: unknown): SnapshotResult => ({ ok: false, why: messageOf(error) }))
+    let timer: NodeJS.Timeout | undefined
+    const tooSlow = new Promise<SnapshotResult>((resolve) => {
+      timer = setTimeout(resolve, this.#snapshotWaitMs, { ok: false, why: 'the folder took too long to snapshot before the turn started' })
+    })
+    const result = await Promise.race([taking, tooSlow]).finally(() => {
+      clearTimeout(timer)
+    })
+    if (prompt.stopped || this.#store.get(id) === undefined || (!result.ok && result.refused === true)) return
+    this.#append(id, [{ kind: 'checkpoint', userId, snapshot: result.ok ? result.snapshot : null, ...(result.ok ? {} : { why: result.why }) }])
+  }
+
+  async branch(id: string, request: BranchRequest): Promise<{ session: SessionView; draft?: string; sent: boolean }> {
+    const { session: source, live } = this.#find(id)
+    if (live.status === 'running' || live.status === 'needs-permission') throw new SessionError('conflict', 'stop the turn first')
+    if (source.parent !== undefined) throw new SessionError('conflict', 'this is a sub-session another agent started; branch its parent session instead')
+    const events = this.#store.events(id)
+    const plan = planBranch(events, request.userId)
+    if (plan === undefined) throw new SessionError('not-found', `no message ${request.userId} in this session`)
+    if (plan.user.origin !== undefined || plan.user.commsId !== undefined) throw new SessionError('bad-request', 'only a message you sent can be edited or rewound to')
+    const sends = request.action !== 'rewind'
+    const text = request.action === 'edit' ? (request.text ?? '') : plan.user.text
+    const attachments = attachmentsOf(plan.user)
+    if (sends) this.#promptBlocks(text, source.cwd, attachments)
+    const snapshot = request.files === 'restore' ? this.#snapshotOf(events, plan.user.id) : undefined
+    const entry = this.#agents.get(source.agent)
+    if (!entry || !this.#agents.isInstalled(source.agent)) throw new SessionError('agent-unavailable', `${source.agent} is not installed`)
+    const adapter = await this.#adapter(source.agent)
+    const newId = SessionId.parse(randomUUID())
+    const mcpServers = this.#mcpServers(adapter, { id: newId, agent: source.agent })
+    let context: BranchContext = plan.turns === 0 ? 'fresh' : 'replayed'
+    let carried = plan.before
+    let notice: string | undefined
+    let agentSessionId: string | undefined
+    let reportedOptions: Reported = NOTHING_REPORTED
+    const { native } = plan
+    if (native !== null && !native.fromReplayedContext && FORKS_AT_MESSAGE.has(source.agent) && supportsFork(adapter.capabilities) && source.agentSessionId !== undefined) {
+      try {
+        await this.#ensureLive(id)
+        const forked = await this.#forkAt(adapter, source, mcpServers, native.forkMessageId)
+        agentSessionId = forked.sessionId
+        reportedOptions = forked.reported
+        context = 'forked'
+        carried = native.carried
+        if (native.dropped > 0) notice = `${String(native.dropped)} earlier message${native.dropped === 1 ? '' : 's'} the agent never answered ${native.dropped === 1 ? 'is' : 'are'} not carried over.`
+      } catch (error) {
+        notice = `The agent could not cut its memory at this point (${messageOf(error)}), so the earlier messages are sent to it as text instead.`
+      }
+    }
+    if (agentSessionId === undefined) {
+      const created = await this.#call(() => adapter.agent.request(methods.agent.session.new, { cwd: source.cwd, mcpServers, ...this.#attachmentDirectories(adapter) }))
+      agentSessionId = created.sessionId
+      reportedOptions = reported(created)
+    }
+    let undoSnapshot: string | undefined
+    if (snapshot !== undefined) {
+      try {
+        const restored = await this.#checkpoints?.restore(newId, source.cwd, snapshot)
+        if (restored?.undo.ok === true) undoSnapshot = restored.undo.snapshot
+      } catch (error) {
+        await adapter.agent.request(methods.agent.session.close, { sessionId: agentSessionId }).catch(() => undefined)
+        throw new SessionError('conflict', `could not restore the files: ${messageOf(error)}`)
+      }
+    }
+    const now = this.#iso()
+    const keepsTitle = plan.turns > 0
+    const branch = { from: source.id, beforeUserId: plan.user.id, context, replayPending: context === 'replayed', filesRestored: snapshot !== undefined, ...(undoSnapshot === undefined ? {} : { undoSnapshot }) }
+    const session: Session = {
+      id: newId,
+      agent: source.agent,
+      agentSessionId,
+      owner: source.owner,
+      cwd: source.cwd,
+      extraDirs: source.extraDirs,
+      appMode: source.appMode,
+      ...(source.agentMode ? { agentMode: source.agentMode } : {}),
+      config: { ...source.config },
+      configOptions: view(reportedOptions),
+      title: keepsTitle ? source.title : 'New session',
+      titleLocked: keepsTitle,
+      started: context === 'forked',
+      unsent: [],
+      gone: false,
+      unseen: false,
+      archivedAt: null,
+      branch,
+      createdAt: now,
+      updatedAt: now,
+    }
+    this.#store.save(session)
+    const branchEvent: EventDraft = { kind: 'branch', from: source.id, fromTitle: source.title, beforeUserId: plan.user.id, context, filesRestored: snapshot !== undefined, ...(notice === undefined ? {} : { notice }) }
+    const seeded = carriedCopy(carried, openToolEnds(carried))
+    this.#store.seed(newId, [...seeded, TranscriptEvent.parse({ ...branchEvent, seq: seeded.length + 1, ts: now })])
+    const fresh = this.#freshLive(newId)
+    fresh.reported = reportedOptions
+    this.#live.set(newId, fresh)
+    this.#attach(newId, fresh, adapter, agentSessionId)
+    await this.#restoreSettings(newId, fresh, adapter, session, agentSessionId)
+    this.#transition(fresh, 'open')
+    if (!sends) return { session: this.#view(session), draft: plan.user.text, sent: false }
+    await this.prompt(newId, text, text, undefined, attachments)
+    return { session: this.get(newId) ?? this.#view(session), sent: true }
+  }
+
+  #snapshotOf(events: readonly TranscriptEvent[], userId: string): string {
+    if (this.#checkpoints === undefined) throw new SessionError('bad-request', 'this server keeps no file snapshots')
+    const found = checkpointOf(events, userId)
+    if (found === undefined) throw new SessionError('bad-request', 'no file snapshot was taken at this message')
+    if (found.snapshot === null) throw new SessionError('bad-request', `no file snapshot at this message: ${found.why ?? 'it could not be taken'}`)
+    return found.snapshot
+  }
+
+  async #forkAt(adapter: Adapter, source: Session, mcpServers: McpServer[], messageId: string): Promise<{ sessionId: string; reported: Reported }> {
+    const params = { sessionId: source.agentSessionId, cwd: source.cwd, mcpServers, ...this.#attachmentDirectories(adapter), _meta: { jetbrains: { air: { fork: { version: 1, messageId } } } } }
+    const response = ForkResponse.parse(await this.#call(() => adapter.agent.request('session/fork', params)))
+    return { sessionId: response.sessionId, reported: reported({ configOptions: response.configOptions ?? null, modes: response.modes ?? null }) }
+  }
+
+  async branchPreview(id: string, userId: string): Promise<BranchPreviewResponse> {
+    const { session, live } = this.#find(id)
+    const events = this.#store.events(id)
+    const plan = planBranch(events, userId)
+    if (plan === undefined) throw new SessionError('not-found', `no message ${userId} in this session`)
+    const capabilities = live.adapter?.capabilities ?? this.#agents.get(session.agent)?.capabilities
+    const { native } = plan
+    const context: BranchContext = plan.turns === 0 ? 'fresh' : native !== null && !native.fromReplayedContext && FORKS_AT_MESSAGE.has(session.agent) && supportsFork(capabilities) ? 'forked' : 'replayed'
+    const found = checkpointOf(events, userId)
+    if (this.#checkpoints === undefined) return { context, files: { state: 'unavailable', why: 'this server keeps no file snapshots' } }
+    if (found === undefined) return { context, files: { state: 'unavailable', why: 'no file snapshot was taken at this message' } }
+    if (found.snapshot === null) return { context, files: { state: 'unavailable', why: found.why ?? 'the snapshot could not be taken' } }
+    return { context, files: await this.#checkpoints.preview(session.cwd, found.snapshot) }
+  }
+
+  async undoBranchFiles(id: string): Promise<void> {
+    const { session, live } = this.#find(id)
+    const { branch } = session
+    if (branch?.undoSnapshot === undefined || this.#checkpoints === undefined) throw new SessionError('bad-request', 'this session has no file restore to undo')
+    if (live.status === 'running' || live.status === 'needs-permission') throw new SessionError('conflict', 'stop the turn first')
+    const events = this.#store.events(id)
+    const marker = events.findLastIndex((event) => event.kind === 'branch')
+    if (events.slice(marker + 1).some((event) => event.kind === 'user')) throw new SessionError('conflict', 'the session has moved on since the files were restored')
+    try {
+      await this.#checkpoints.restore(id, session.cwd, branch.undoSnapshot)
+    } catch (error) {
+      throw new SessionError('conflict', `could not undo the file restore: ${messageOf(error)}`)
+    }
+    this.#update(id, { branch: { from: branch.from, beforeUserId: branch.beforeUserId, context: branch.context, replayPending: branch.replayPending, filesRestored: branch.filesRestored } })
   }
 
   #openPrompt(): { prompt: Prompt; answered: () => void } {
@@ -537,9 +732,11 @@ export class SessionService {
     if (live.status === 'running' || live.status === 'needs-permission') throw new SessionError('conflict', 'stop the session before deleting it')
     const own = this.#attachmentsOf(id)
     live.detach?.()
+    if (live.settling !== null) clearTimeout(live.settling)
     this.#live.delete(id)
     this.#store.delete(id)
     this.#waiting.delete(id)
+    void this.#checkpoints?.forget(id)
     await this.#store.flush()
     const shared = this.#referencedAttachments()
     this.#attachments?.remove([...own].filter((image) => !shared.has(image)))
@@ -644,6 +841,7 @@ export class SessionService {
     for (const live of this.#live.values()) {
       for (const pending of live.pending.values()) pending.resolve(CANCELLED)
       live.pending.clear()
+      if (live.settling !== null) clearTimeout(live.settling)
     }
     const adapters = await Promise.allSettled([...this.#adapters.values()])
     await Promise.all(adapters.flatMap((a) => (a.status === 'fulfilled' ? [a.value.close()] : [])))
@@ -666,6 +864,7 @@ export class SessionService {
       opening: null,
       promptsWaiting: 0,
       draining: false,
+      settling: null,
     }
   }
 
@@ -805,6 +1004,21 @@ export class SessionService {
       }
     }
     this.#append(id, drafts)
+    if (!this.#turnOpen(live)) this.#settleLateText(id, live)
+  }
+
+  #turnOpen(live: Live): boolean {
+    return live.status === 'running' || live.status === 'needs-permission'
+  }
+
+  #settleLateText(id: string, live: Live): void {
+    if (live.settling !== null) clearTimeout(live.settling)
+    live.settling = setTimeout(() => {
+      live.settling = null
+      if (this.#turnOpen(live) || !this.#live.has(id)) return
+      this.#append(id, live.mapper.settleMessages())
+    }, LATE_TEXT_QUIET_MS)
+    live.settling.unref()
   }
 
   #onPermission(id: string, live: Live, request: RequestPermissionRequest, signal: AbortSignal): Promise<RequestPermissionResponse> {
@@ -953,16 +1167,18 @@ export class SessionService {
     this.#append(id, problems.map((problem) => ({ kind: 'error', message: `could not restore ${problem}`, source: 'agent' })))
   }
 
-  async #applyDefaultsQuietly(id: string, live: Live, adapter: Adapter, agentSessionId: string, agent: AgentId): Promise<void> {
+  async #applyDefaultsQuietly(id: string, live: Live, adapter: Adapter, agentSessionId: string, agent: AgentId, model: string | undefined): Promise<void> {
     const defaults = this.#defaults
-    if (defaults === undefined) return
     const wants: Wants = new Map(
       view(live.reported).flatMap((option): [string, ConfigChoice[]][] => {
-        const candidates = defaults.candidates(agent, defaultKey(option))
-        return candidates.length === 0 ? [] : [[defaultKey(option), candidates]]
+        const key = defaultKey(option)
+        const candidates = [...(option.category === 'model' && model !== undefined ? [model] : []), ...(defaults?.candidates(agent, key) ?? [])]
+        return candidates.length === 0 ? [] : [[key, candidates]]
       }),
     )
-    await settle(view(live.reported), wants, defaultKey, this.#applyAndConfirm(id, live, adapter, agentSessionId))
+    const settled = await settle(view(live.reported), wants, defaultKey, this.#applyAndConfirm(id, live, adapter, agentSessionId))
+    const chosen = optionOfCategory(settled.options, 'model')
+    if (model !== undefined && chosen?.currentValue === model) await defaults?.remember(agent, defaultKey(chosen), model)
   }
 
   #applyAndConfirm(id: string, live: Live, adapter: Adapter, agentSessionId: string): (option: ConfigOption, choice: ConfigChoice) => Promise<ConfigOption[]> {

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { AgentId, AgentRegistryEntry } from './agents.ts'
-import { ConfigChoice, ConfigOption } from './config.ts'
-import { AbsolutePath, FILE_LIMITS, IMAGE_LIMITS, ImageId, IsoTime, Session, UnsentMessage } from './session.ts'
+import { ConfigChoice, ConfigOption, SelectOption } from './config.ts'
+import { AbsolutePath, BranchContext, FILE_LIMITS, IMAGE_LIMITS, ImageId, IsoTime, Session, UnsentMessage } from './session.ts'
 import { AgentCommand, PermissionOptionKind } from './transcript.ts'
 
 export const LiveStatus = z.enum(['idle', 'running', 'needs-permission', 'failed', 'closed'])
@@ -35,6 +35,7 @@ export const CreateSessionRequest = z.object({
   cwd: AbsolutePath,
   title: z.string().min(1).optional(),
   agentMode: z.string().min(1).optional(),
+  model: z.string().min(1).optional(),
 })
 export type CreateSessionRequest = z.infer<typeof CreateSessionRequest>
 
@@ -59,6 +60,35 @@ export type PromptResponse = z.infer<typeof PromptResponse>
 export const EditQueuedRequest = z.object({ text: z.string() })
 export type EditQueuedRequest = z.infer<typeof EditQueuedRequest>
 
+export const BranchAction = z.enum(['edit', 'rewind', 'retry'])
+export type BranchAction = z.infer<typeof BranchAction>
+
+export const BranchRequest = z
+  .object({
+    userId: z.string().min(1),
+    action: BranchAction,
+    text: z.string().optional(),
+    files: z.enum(['keep', 'restore']).default('keep'),
+  })
+  .refine((request) => request.action !== 'edit' || (request.text ?? '').trim() !== '', 'an edit needs the new text')
+export type BranchRequest = z.infer<typeof BranchRequest>
+
+export const BranchResponse = z.object({ session: SessionView, draft: z.string().optional(), sent: z.boolean() })
+export type BranchResponse = z.infer<typeof BranchResponse>
+
+export const FileChanges = z.object({ added: z.array(z.string()), modified: z.array(z.string()), deleted: z.array(z.string()), more: z.number().int().nonnegative() })
+export type FileChanges = z.infer<typeof FileChanges>
+
+export const FilePreview = z.discriminatedUnion('state', [
+  z.object({ state: z.literal('restorable'), changes: FileChanges }),
+  z.object({ state: z.literal('unchanged') }),
+  z.object({ state: z.literal('unavailable'), why: z.string().min(1) }),
+])
+export type FilePreview = z.infer<typeof FilePreview>
+
+export const BranchPreviewResponse = z.object({ context: BranchContext, files: FilePreview })
+export type BranchPreviewResponse = z.infer<typeof BranchPreviewResponse>
+
 export const FILE_LIST_LIMIT = { default: 50, max: 200 } as const
 
 export const FileListResponse = z.object({ files: z.array(z.string().min(1)), truncated: z.boolean() })
@@ -66,6 +96,9 @@ export type FileListResponse = z.infer<typeof FileListResponse>
 
 export const AgentCommandsResponse = z.object({ commands: z.array(AgentCommand) })
 export type AgentCommandsResponse = z.infer<typeof AgentCommandsResponse>
+
+export const AgentModelResponse = z.object({ option: SelectOption.nullable() })
+export type AgentModelResponse = z.infer<typeof AgentModelResponse>
 
 export const RenameSessionRequest = z.object({ title: z.string().trim().min(1).max(200) })
 export type RenameSessionRequest = z.infer<typeof RenameSessionRequest>

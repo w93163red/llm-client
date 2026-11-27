@@ -18,7 +18,11 @@ import { useSessionEnded } from '../state/session-guard.ts'
 import { useAuth } from '../state/useAuth.ts'
 import { useComms } from '../state/useComms.ts'
 import { useConversation } from '../state/useConversation.ts'
+import { liveStatusOf } from '../sessions/branches.ts'
+import { useBranching } from '../state/useBranching.ts'
 import { useDeleteSession } from '../state/useDeleteSession.ts'
+import { MessageActionsProvider } from '../state/message-actions.tsx'
+import type { MessageActions } from '../state/message-actions.tsx'
 import { useOpenTerminals } from '../state/terminalOpen.ts'
 import { useReviewLog } from '../state/useReviewLog.ts'
 import { useSlot, useSlotState } from '../state/useSlot.ts'
@@ -31,6 +35,7 @@ import { MenuProvider } from '../menu/MenuProvider.tsx'
 import { SessionMenusProvider } from '../state/session-menus.tsx'
 import { useSessionMenus } from '../state/useSessionMenus.ts'
 import { AppFrame } from './AppFrame.tsx'
+import { BranchDialogHost } from './BranchDialogs.tsx'
 import { ConnectionBanner } from './ConnectionBanner.tsx'
 import { Conversation } from './Conversation.tsx'
 import { DeleteSessionDialog } from './DeleteSessionDialog.tsx'
@@ -135,6 +140,10 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
     select(sessionId)
   }, [select])
 
+  const jumpTo = useCallback((sessionId: string, anchor: string) => {
+    setJump((previous) => ({ sessionId, anchor, nonce: (previous?.nonce ?? 0) + 1 }))
+  }, [])
+
   const showTab = useCallback((key: string) => {
     setPanelTab(key)
     setPanelOpen(true)
@@ -168,10 +177,13 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
     if (typeof opensOnChip === 'string') showTab(opensOnChip)
   }, [select, showTab, opensOnChip])
 
+  const liveSelected = useMemo(() => liveStatusOf(selected, conversation), [selected, conversation])
+  const branching = useBranching({ api, sessions, selected: liveSelected, select, refresh })
+
   const talk = useSessionMenus({
     api,
     sessions,
-    selected,
+    selected: liveSelected,
     commsEnabled: typeof opensOnChip === 'string',
     select,
     refresh,
@@ -179,7 +191,12 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
     quote,
     showTab,
     onTalked: () => { setCommsNonce((nonce) => nonce + 1) },
+    branching: branching.menu,
   })
+  const messageActions = useMemo<MessageActions | null>(
+    () => (branching.actions === null ? null : { ...branching.actions, copy: talk.copy }),
+    [branching.actions, talk.copy],
+  )
 
   const sessionsKey = sessions.map((session) => `${session.id}:${session.status}:${session.runningSince ?? ''}`).join('|')
   const comms = useComms(api, selectedId, `${sessionsKey}#${String(conversation.lastSeq)}#${String(commsNonce)}`)
@@ -232,6 +249,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
       <LayoutProvider api={api}>
       <MenuProvider>
       <SessionMenusProvider value={talk.menus}>
+      <MessageActionsProvider value={messageActions}>
       <WritingSettingsProvider>
       <WritingUiProvider value={writingUi}>
       <SkillsPageProvider page={skillsPageId(settingsSections)}>
@@ -278,6 +296,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
                 childOf={childOf}
                 reviews={reviews}
                 onOpenShells={() => { showTab('core/shells') }}
+                onOpenWork={() => { showTab('core/agents') }}
                 onSend={send}
                 onStop={stop}
                 onEditQueued={editQueued}
@@ -301,9 +320,11 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
               now={now}
               onSelectTab={setPanelTab}
               onClose={() => { setPanelOpen(false) }}
+              onJump={(anchor) => { jumpTo(selected.id, anchor) }}
             />
           )}
           <SessionDialogHost api={api} talk={talk} />
+          <BranchDialogHost api={api} branching={branching} />
           {deletion.pending !== null && <DeleteSessionDialog session={deletion.pending} onConfirm={deletion.confirm} onCancel={deletion.cancel} />}
           {searchOpen && <SearchPalette api={api} onClose={() => { setSearchOpen(false) }} onPick={pickResult} />}
           {settings !== null && <SettingsDialog entries={settingsSections} route={settings} onClose={closeSettings} />}
@@ -314,6 +335,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
       </SkillsPageProvider>
       </WritingUiProvider>
       </WritingSettingsProvider>
+      </MessageActionsProvider>
       </SessionMenusProvider>
       </MenuProvider>
       </LayoutProvider>

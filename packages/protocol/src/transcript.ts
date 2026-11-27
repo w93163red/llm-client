@@ -1,12 +1,15 @@
 import { z } from 'zod'
-import { FileAttachment, ImageAttachment, IsoTime } from './session.ts'
+import { BranchContext, FileAttachment, ImageAttachment, IsoTime } from './session.ts'
 import { ToolTerminal } from './terminal.ts'
 
 const envelope = {
   seq: z.number().int().nonnegative(),
   ts: IsoTime,
   scope: z.string().min(1).optional(),
+  carried: z.literal(true).optional(),
 }
+
+const parent = z.string().min(1).optional()
 
 const event = <K extends string, B extends z.ZodRawShape>(kind: K, body: B) =>
   z.object({ ...envelope, kind: z.literal(kind), ...body })
@@ -22,6 +25,15 @@ export const ToolContent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('diff'), path: z.string().min(1), oldText: z.string().nullable(), newText: z.string() }),
 ])
 export type ToolContent = z.infer<typeof ToolContent>
+
+export const SubagentFacts = z.object({
+  background: z.boolean().optional(),
+  agentType: z.string().min(1).optional(),
+  durationMs: z.number().nonnegative().optional(),
+  tokens: z.number().int().nonnegative().optional(),
+  report: z.string().optional(),
+})
+export type SubagentFacts = z.infer<typeof SubagentFacts>
 
 export const PermissionOptionKind = z.enum(['allow_once', 'allow_always', 'reject_once', 'reject_always'])
 export type PermissionOptionKind = z.infer<typeof PermissionOptionKind>
@@ -61,13 +73,15 @@ export const TranscriptEvent = z.discriminatedUnion('kind', [
     origin: UserOrigin.optional(),
     commsId: z.string().min(1).optional(),
   }),
-  event('assistant.delta', { messageId: z.string().min(1), text: z.string() }),
-  event('assistant', { messageId: z.string().min(1), text: z.string() }),
-  event('reasoning.delta', { messageId: z.string().min(1), text: z.string() }),
-  event('tool.start', { toolCallId: z.string().min(1), title: z.string(), toolKind: ToolKind, rawInput: z.unknown().optional() }),
+  event('assistant.delta', { messageId: z.string().min(1), text: z.string(), parentToolCallId: parent }),
+  event('assistant', { messageId: z.string().min(1), text: z.string(), parentToolCallId: parent }),
+  event('reasoning.delta', { messageId: z.string().min(1), text: z.string(), parentToolCallId: parent }),
+  event('tool.start', { toolCallId: z.string().min(1), title: z.string(), toolKind: ToolKind, rawInput: z.unknown().optional(), parentToolCallId: parent }),
   event('tool.update', {
     toolCallId: z.string().min(1),
     status: ToolStatus,
+    rawInput: z.unknown().optional(),
+    subagent: SubagentFacts.optional(),
     content: z.array(ToolContent),
     output: z.string().optional(),
     terminal: ToolTerminal.optional(),
@@ -87,6 +101,7 @@ export const TranscriptEvent = z.discriminatedUnion('kind', [
         status: z.enum(['pending', 'in_progress', 'completed']),
       }),
     ),
+    parentToolCallId: parent,
   }),
   event('permission.request', {
     requestId: z.string().min(1),
@@ -111,6 +126,15 @@ export const TranscriptEvent = z.discriminatedUnion('kind', [
   event('commands', { commands: z.array(AgentCommand) }),
   event('queued', { id: z.string().min(1), text: z.string(), steering: z.boolean() }),
   event('unsent', { id: z.string().min(1), text: z.string(), steering: z.boolean() }),
+  event('checkpoint', { userId: z.string().min(1), snapshot: z.string().min(1).nullable(), why: z.string().min(1).optional() }),
+  event('branch', {
+    from: z.string().min(1),
+    fromTitle: z.string(),
+    beforeUserId: z.string().min(1),
+    context: BranchContext,
+    filesRestored: z.boolean(),
+    notice: z.string().min(1).optional(),
+  }),
   event('error', {
     message: z.string(),
     source: z.enum(['prompt', 'agent', 'app']),

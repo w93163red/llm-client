@@ -305,6 +305,7 @@ describe('the Markdown panel', () => {
             now={0}
             onSelectTab={() => undefined}
             onClose={() => undefined}
+            onJump={() => undefined}
           />
         </WritingSettingsProvider>
       </ApiProvider>,

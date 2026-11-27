@@ -30,7 +30,9 @@ function manualClock(start: number) {
   return { clock, advance }
 }
 
-function watch(api: ReturnType<typeof createMockApi>, id: string) {
+function watch(api: ReturnType<typeof createMockApi>, id: string, after?: string) {
+  let cursor: string | undefined
+  let resets = 0
   let state: ConversationState = initialConversation
   const events: TranscriptEvent[] = []
   const handlers: EventStreamHandlers = {
@@ -38,14 +40,15 @@ function watch(api: ReturnType<typeof createMockApi>, id: string) {
       events.push(event)
       state = conversationReducer(state, { type: 'event', event })
     },
-    onReset: () => undefined,
+    onReset: () => { resets++ },
     onSynced: () => {
       state = conversationReducer(state, { type: 'synced' })
     },
+    onCursor: (next) => { cursor = next },
     onProblem: () => undefined,
   }
-  const close = api.openEvents(id, handlers)
-  return { state: () => state, events, close }
+  const close = api.openEvents(id, handlers, after)
+  return { state: () => state, events, close, cursor: () => cursor, resets: () => resets }
 }
 
 const START = Date.parse('2026-11-10T12:00:00.000Z')
@@ -79,6 +82,28 @@ describe('mock backend', () => {
     advance(1)
     expect(view.state().synced).toBe(true)
     expect(view.state().permissions.map((p) => p.requestId)).toEqual(['perm-1'])
+  })
+
+  it('resumes after a cursor with only the newer events, and replays from a cursor it does not know after a reset', () => {
+    const { clock, advance } = manualClock(START)
+    const api = createMockApi(clock)
+    const first = watch(api, 's-tracing')
+    advance(1)
+    const cursor = first.cursor()
+    expect(cursor).toMatch(/^00000000\.[0-9]+$/)
+    first.close()
+
+    const resumed = watch(api, 's-tracing', cursor)
+    advance(1)
+    expect(resumed.events).toEqual([])
+    expect(resumed.resets()).toBe(0)
+    expect(resumed.state().synced).toBe(true)
+    resumed.close()
+
+    const stale = watch(api, 's-tracing', 'deadbeef.3')
+    advance(1)
+    expect(stale.resets()).toBe(1)
+    expect(stale.events).toEqual(first.events)
   })
 
   it('applies an Allow once answer: the approval clears and the run finishes idle', async () => {
@@ -179,5 +204,17 @@ describe('mock backend', () => {
     const names = (await api.agentCommands('codex')).map((command) => command.name)
     expect(names).toContain('review')
     expect(view.state().commands.map((command) => command.name)).toEqual(names)
+  })
+})
+
+describe('the mock model route', () => {
+  it('answers the model list of an agent that has sessions and null for one that has none, and starts a new session on the model asked for', async () => {
+    const api = createMockApi()
+    expect(await api.agentModel('codex')).toBeNull()
+    expect(await api.agentModel('claude')).toMatchObject({ category: 'model', currentValue: 'claude-opus-5-5' })
+
+    const created = await api.createSession({ agent: 'claude', cwd: '/Users/demo/code/relay-sdk', model: 'claude-sonnet-5' })
+
+    expect(created.configOptions?.find((option) => option.category === 'model')?.currentValue).toBe('claude-sonnet-5')
   })
 })

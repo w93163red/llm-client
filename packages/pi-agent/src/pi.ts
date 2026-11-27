@@ -73,8 +73,17 @@ export interface PiSessionPort {
   close(): Promise<void>
 }
 
+export interface PiForkPoint {
+  readonly ordinal: number
+  readonly index: number
+  readonly thought: boolean
+}
+
+export class PiForkPointMissing extends Error {}
+
 export interface PiHost {
   models(): Promise<readonly PiModel[]>
   create(request: PiSessionRequest): Promise<PiSessionPort>
   open(id: string, request: PiSessionRequest): Promise<PiSessionPort | undefined>
+  fork(id: string, request: PiSessionRequest, point: PiForkPoint | undefined): Promise<PiSessionPort | undefined>
 }

@@ -1,4 +1,4 @@
-import { AgentCommandsResponse, AgentsResponse, ApiError, AskAgentResponse, AuthStatus, CommsMessagesResponse, CommsTeamsResponse, FileListResponse, FolderListing, FolderPickResponse, SearchResponse, SendCommsMessageResponse, SessionsResponse, SessionView, SetConfigResponse, SlotResponse, StoredAttachment, TranscriptEvent } from '@mishu/protocol'
+import { AgentCommandsResponse, AgentModelResponse, AgentsResponse, ApiError, AskAgentResponse, AuthStatus, BranchPreviewResponse, BranchResponse, CommsMessagesResponse, CommsTeamsResponse, FileListResponse, FolderListing, FolderPickResponse, SearchResponse, SendCommsMessageResponse, SessionsResponse, SessionView, SetConfigResponse, SlotResponse, StoredAttachment, TranscriptEvent } from '@mishu/protocol'
 import { createAppEvents } from './app-events.ts'
 import { ATTACHMENTS_PATH, attachmentUrl } from './attachment-url.ts'
 import { NO_ATTACHMENTS } from '../attachments/prompt.ts'
@@ -21,7 +21,7 @@ import { ApiRequestError } from './request-error.ts'
 import { realClock, reachServer } from './reach.ts'
 import type { ReachClock } from './reach.ts'
 import type { SkillReviewApi } from './skill-review.ts'
-import type { AgentCommand, AgentId, AgentInfo, AskAgentRequest, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, PermissionAnswerRequest, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
+import type { AgentCommand, AgentId, AgentInfo, AskAgentRequest, BranchRequest, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, PermissionAnswerRequest, SelectOption, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
 
 export { ApiRequestError }
 
@@ -29,6 +29,7 @@ export interface EventStreamHandlers {
   onEvent(event: TranscriptEvent): void
   onReset(): void
   onSynced(): void
+  onCursor(cursor: string): void
   onProblem(message: string): void
 }
 
@@ -47,10 +48,14 @@ export interface Api {
   prompt(sessionId: string, text: string, attachments?: PromptAttachments): Promise<void>
   editQueued(sessionId: string, messageId: string, text: string): Promise<void>
   removeQueued(sessionId: string, messageId: string): Promise<void>
+  branch(sessionId: string, request: BranchRequest): Promise<BranchResponse>
+  branchPreview(sessionId: string, userId: string): Promise<BranchPreviewResponse>
+  undoBranchFiles(sessionId: string): Promise<void>
   uploadAttachment(attachment: Blob): Promise<StoredAttachment>
   attachmentUrl(attachmentId: string): string
   listFiles(cwd: string, query: string): Promise<FileListResponse>
   agentCommands(agent: AgentId): Promise<AgentCommand[]>
+  agentModel(agent: AgentId): Promise<SelectOption | null>
   cancel(sessionId: string): Promise<void>
   answerPermission(sessionId: string, answer: PermissionAnswerRequest): Promise<void>
   markSeen(sessionId: string): Promise<void>
@@ -71,7 +76,7 @@ export interface Api {
   layout: LayoutApi
   writing: WritingApi
   plugins: PluginsApi
-  openEvents(sessionId: string, handlers: EventStreamHandlers): () => void
+  openEvents(sessionId: string, handlers: EventStreamHandlers, after?: string): () => void
 }
 
 const LOGIN_CHECK_PATH = '/api/auth/status'
@@ -140,11 +145,15 @@ export function createHttpApi(clock: ReachClock = realClock): Api {
     },
     editQueued: async (id, messageId, text) => { await send(sessionPath(id, `queue/${encodeURIComponent(messageId)}`), 'POST', { text }) },
     removeQueued: async (id, messageId) => { await send(sessionPath(id, `queue/${encodeURIComponent(messageId)}`), 'DELETE') },
+    branch: async (id, request) => BranchResponse.parse(await send(sessionPath(id, 'branch'), 'POST', request)),
+    branchPreview: async (id, userId) => BranchPreviewResponse.parse(await send(`${sessionPath(id, 'branch-preview')}?${new URLSearchParams({ userId }).toString()}`, 'GET')),
+    undoBranchFiles: async (id) => { await send(sessionPath(id, 'branch/undo-files'), 'POST') },
     uploadAttachment: async (attachment) =>
       StoredAttachment.parse(await read(ATTACHMENTS_PATH, 'POST', await reach('POST', () => fetch(ATTACHMENTS_PATH, { method: 'POST', headers: { 'content-type': attachment.type }, body: attachment })))),
     attachmentUrl,
     listFiles: async (cwd, query) => FileListResponse.parse(await send(`/api/files?${new URLSearchParams({ cwd, q: query }).toString()}`, 'GET')),
     agentCommands: async (agent) => AgentCommandsResponse.parse(await send(`/api/agents/${encodeURIComponent(agent)}/commands`, 'GET')).commands,
+    agentModel: async (agent) => AgentModelResponse.parse(await send(`/api/agents/${encodeURIComponent(agent)}/model`, 'GET')).option,
     cancel: async (id) => { await send(sessionPath(id, 'cancel'), 'POST', {}) },
     answerPermission: async (id, answer) => { await send(sessionPath(id, 'permission'), 'POST', answer) },
     markSeen: async (id) => { await send(sessionPath(id, 'seen'), 'POST', {}) },
@@ -166,11 +175,14 @@ export function createHttpApi(clock: ReachClock = realClock): Api {
     layout: createHttpLayoutApi(send),
     writing: createHttpWritingApi(send),
     plugins: createHttpPluginsApi(send, events),
-    openEvents(id, handlers) {
-      const source = new EventSource(sessionPath(id, 'events'))
+    openEvents(id, handlers, after) {
+      const source = new EventSource(after === undefined ? sessionPath(id, 'events') : `${sessionPath(id, 'events')}?after=${encodeURIComponent(after)}`)
       source.addEventListener('message', (message: MessageEvent<string>) => {
         const parsed = TranscriptEvent.safeParse(parseJson(message.data))
-        if (parsed.success) handlers.onEvent(parsed.data)
+        if (parsed.success) {
+          handlers.onEvent(parsed.data)
+          if (message.lastEventId !== '') handlers.onCursor(message.lastEventId)
+        }
         else handlers.onProblem('The server sent an event this client does not understand.')
       })
       source.addEventListener('reset', () => { handlers.onReset() })

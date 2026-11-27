@@ -50,6 +50,25 @@ function view(state: ConversationState, handlers: Partial<{ onAnswer: (id: strin
   )
 }
 
+describe('the work strip', () => {
+  const planning = stateFrom([{ kind: 'status', status: { state: 'running' } }, { kind: 'plan', entries: [{ content: 'Read the config', priority: 'medium', status: 'in_progress' }] }])
+
+  it('shows above the composer while the agent has an item open, and opens the Work tab', () => {
+    const onOpenWork = vi.fn()
+    render(
+      <Conversation session={summary('main', 'Fix', 'running')} state={planning} now={NOW} childOf={() => undefined} onOpenShells={() => undefined} onOpenWork={onOpenWork} onSend={() => Promise.resolve()} onStop={() => undefined} onAnswer={() => Promise.resolve()} />,
+    )
+    fireEvent.click(screen.getByTestId('work-strip'))
+    expect(screen.getByTestId('work-strip').textContent).toContain('Current: Read the config')
+    expect(onOpenWork).toHaveBeenCalledOnce()
+  })
+
+  it('is not shown without a way to open the tab', () => {
+    view(planning)
+    expect(screen.queryByTestId('work-strip')).toBeNull()
+  })
+})
+
 describe('approval card', () => {
   it('replaces the composer while a request is pending and shows the diff and the three answers', () => {
     view(stateFrom(waitingForEdit))

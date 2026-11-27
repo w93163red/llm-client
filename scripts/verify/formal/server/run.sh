@@ -63,6 +63,7 @@ check_tlc PermissionCooperative "$HERE/PermissionLifecycle.tla" "$HERE/Permissio
 check_prop resume.prop resume.prop.ts pass
 check_prop survives.prop survives.prop.ts pass
 check_prop gate.prop gate.prop.ts pass
+check_prop branch.prop branch.prop.ts pass
 
 if [ "${1:-}" = --mutants ]; then
   mutant epoch-ignored ServerEvents.tla ServerEvents.cfg 'INVARIANT OneEpoch' 'fail (Invariant OneEpoch is violated)' \

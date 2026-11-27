@@ -1,6 +1,6 @@
-import { AgentInfo, FileAttachment, ImageAttachment, Session, SessionId, StoredAttachment, TranscriptEvent } from '@mishu/protocol'
-import { MARK_CLOSE, MARK_OPEN, MAX_HITS_PER_GROUP } from '@mishu/protocol'
-import type { AgentId, AskAgentRequest, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, LiveStatus, PermissionAnswerRequest, SearchGroup, SearchHit, SessionView, SlotEntryView, SlotName, TeamNode, UnsentMessage } from '@mishu/protocol'
+import { AgentInfo, Branch, FileAttachment, ImageAttachment, Session, SessionId, StoredAttachment, TranscriptEvent } from '@mishu/protocol'
+import { Epoch, MARK_CLOSE, MARK_OPEN, MAX_HITS_PER_GROUP, formatCursor, parseCursor } from '@mishu/protocol'
+import type { AgentId, AskAgentRequest, BranchPreviewResponse, BranchRequest, BranchResponse, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, LiveStatus, PermissionAnswerRequest, SearchGroup, SearchHit, SelectOption, SessionView, SlotEntryView, SlotName, TeamNode, UnsentMessage } from '@mishu/protocol'
 import { attachmentUrl } from './attachment-url.ts'
 import { reportSessionEnded } from '../state/session-guard.ts'
 import { ApiRequestError } from './client.ts'
@@ -19,6 +19,7 @@ import type { HistoryStep, NewEvent, ScriptControls, SessionSeed } from './mock-
 
 export interface MockSession {
   readonly base: Session
+  branch: Branch | undefined
   readonly events: TranscriptEvent[]
   readonly subscribers: Set<EventStreamHandlers>
   failed: boolean
@@ -36,6 +37,24 @@ export interface MockSession {
 export interface MockClock {
   now: () => number
   later: (ms: number, task: () => void) => void
+}
+
+const isModelOption = (option: ConfigOption): option is SelectOption => option.type === 'select' && option.category === 'model'
+
+const MOCK_EPOCH = Epoch.parse('00000000')
+
+function deliver(handlers: EventStreamHandlers, event: TranscriptEvent): void {
+  handlers.onEvent(event)
+  handlers.onCursor(formatCursor({ epoch: MOCK_EPOCH, seq: event.seq }))
+}
+
+function replayFrom(events: readonly TranscriptEvent[], after: string | undefined, handlers: EventStreamHandlers): void {
+  const cursor = after === undefined ? null : parseCursor(after)
+  const resumable = cursor !== null && cursor.epoch === MOCK_EPOCH && cursor.seq <= (events.at(-1)?.seq ?? 0)
+  if (after !== undefined && !resumable) handlers.onReset()
+  const seen = resumable ? cursor.seq : -1
+  for (const event of events) if (event.seq > seen) deliver(handlers, event)
+  handlers.onSynced()
 }
 
 const WORDS_PER_CHUNK = 3
@@ -92,7 +111,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
     const parsed = TranscriptEvent.parse({ ...event, seq: m.events.length, ts: iso(atMs) })
     m.events.push(parsed)
     track(m, parsed)
-    for (const handlers of m.subscribers) handlers.onEvent(parsed)
+    for (const handlers of m.subscribers) deliver(handlers, parsed)
   }
 
   function track(m: MockSession, event: TranscriptEvent): void {
@@ -149,16 +168,17 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
     push(m, { kind: 'status', status: { state: 'idle', stopReason: 'failed' } })
   }
 
-  function deliver(m: MockSession, text: string, images: ImageAttachment[], files: FileAttachment[], mentions: readonly string[]): void {
+  function deliverPrompt(m: MockSession, text: string, images: readonly ImageAttachment[], files: readonly FileAttachment[], mentions: readonly string[]): void {
     push(m, {
       kind: 'user',
       id: `u-${String(m.events.length)}`,
       text,
-      images,
-      ...(files.length > 0 ? { files } : {}),
+      images: [...images],
+      ...(files.length > 0 ? { files: [...files] } : {}),
       ...(mentions.length > 0 ? { mentions: [...mentions] } : {}),
     })
     if (!m.events.some((event) => event.kind === 'title')) push(m, { kind: 'title', text: text.slice(0, 48) })
+    if (m.running) return
     if (/\bfail\b/i.test(text) || (images.length > 0 && /rejectimages/i.test(text))) fail(m)
     else reply(m, text)
   }
@@ -166,7 +186,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
   function startQueued(m: MockSession): void {
     if (m.running || m.pending.size > 0) return
     const head = m.queued.shift()
-    if (head !== undefined) deliver(m, head.text, head.images, head.files ?? [], head.mentions ?? [])
+    if (head !== undefined) deliverPrompt(m, head.text, head.images, head.files ?? [], head.mentions ?? [])
   }
 
   function liveStatus(m: MockSession): LiveStatus {
@@ -180,6 +200,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
     return {
       ...m.base,
       title: m.title,
+      ...(m.branch === undefined ? {} : { branch: m.branch }),
       config: m.config,
       configOptions: m.options,
       started: m.events.some((event) => event.kind === 'user'),
@@ -191,6 +212,11 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
     }
   }
 
+  function newestOptions(agent: AgentId): ConfigOption[] | undefined {
+    const newest = [...sessions.values()].map(summarize).filter((view) => view.agent === agent && view.configOptions?.some(isModelOption) === true).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    return newest[0]?.configOptions
+  }
+
   const controls = (m: MockSession): ScriptControls => ({
     push: (event) => { push(m, event) },
     stream: (messageId, text, done) => { stream(m, messageId, text, done) },
@@ -200,6 +226,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
   function add(seed: SessionSeed): MockSession {
     const m: MockSession = {
       base: seed.session,
+      branch: seed.session.branch,
       events: [],
       subscribers: new Set(),
       failed: false,
@@ -320,6 +347,68 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
     return Promise.resolve(sent)
   }
 
+  const userAt = (m: MockSession, userId: string) => m.events.findIndex((event) => event.kind === 'user' && event.id === userId)
+
+  function refused(m: MockSession): ApiRequestError | null {
+    if (m.base.parent !== undefined) return new ApiRequestError('this session was started by another agent; branch its parent session instead', 409, 'conflict')
+    if (m.running || m.pending.size > 0) return new ApiRequestError('stop the turn first', 409, 'conflict')
+    return null
+  }
+
+  function contextAt(m: MockSession, at: number): Branch['context'] {
+    if (!m.events.slice(0, at).some((event) => event.kind === 'user')) return 'fresh'
+    return m.base.agent === 'claude' ? 'forked' : 'replayed'
+  }
+
+  function previewBranch(id: string, userId: string): Promise<BranchPreviewResponse> {
+    const m = get(id)
+    const at = userAt(m, userId)
+    if (at < 0) return Promise.reject(new ApiRequestError(`no message ${userId} in this session`, 404, 'not-found'))
+    const snapshot = m.events.some((event) => event.kind === 'checkpoint' && event.userId === userId && event.snapshot !== null)
+    return Promise.resolve({
+      context: contextAt(m, at),
+      files: snapshot
+        ? { state: 'restorable', changes: { added: ['docs/retry.md'], modified: ['packages/client/src/retry.ts', 'packages/client/test/retry.test.ts'], deleted: [], more: 0 } }
+        : { state: 'unavailable', why: 'No file snapshot was taken before this message.' },
+    })
+  }
+
+  function branchSession(id: string, request: BranchRequest): Promise<BranchResponse> {
+    const source = get(id)
+    const blocked = refused(source)
+    if (blocked !== null) return Promise.reject(blocked)
+    const at = userAt(source, request.userId)
+    const original = source.events[at]
+    if (original?.kind !== 'user') return Promise.reject(new ApiRequestError(`no message ${request.userId} in this session`, 404, 'not-found'))
+    const filesRestored = request.files === 'restore' && source.events.some((event) => event.kind === 'checkpoint' && event.userId === request.userId && event.snapshot !== null)
+    const branch = Branch.parse({
+      from: id,
+      beforeUserId: request.userId,
+      context: contextAt(source, at),
+      replayPending: false,
+      filesRestored,
+      ...(filesRestored ? { undoSnapshot: `mock-undo-${String(nextId)}` } : {}),
+    })
+    const childId = SessionId.parse(`s-new-${String(nextId++)}`)
+    const base = Session.parse({ ...newSession(childId, source.base.agent, source.base.cwd, `${source.title} (branch)`, iso(clock.now())), titleLocked: true })
+    const m = add({ session: base, history: [], unseen: false })
+    m.options = source.options
+    m.config = source.config
+    m.branch = branch
+    for (const event of source.events.slice(0, at)) push(m, { ...event, carried: true }, Date.parse(event.ts))
+    push(m, { kind: 'branch', from: id, fromTitle: source.title, beforeUserId: request.userId, context: branch.context, filesRestored })
+    if (request.action === 'rewind') return Promise.resolve({ session: summarize(m), draft: original.text, sent: false })
+    deliverPrompt(m, request.action === 'edit' ? (request.text ?? original.text) : original.text, original.images, original.files ?? [], original.mentions ?? [])
+    return Promise.resolve({ session: summarize(m), sent: true })
+  }
+
+  function undoFiles(id: string): Promise<void> {
+    const m = get(id)
+    if (m.branch?.undoSnapshot === undefined) return Promise.reject(new ApiRequestError('this session has no file restore to undo', 409, 'conflict'))
+    m.branch = Branch.parse({ from: m.branch.from, beforeUserId: m.branch.beforeUserId, context: m.branch.context, replayPending: m.branch.replayPending, filesRestored: true })
+    return Promise.resolve()
+  }
+
   function renameSession(id: string, title: string): Promise<void> {
     const m = get(id)
     m.title = title
@@ -352,8 +441,11 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
       const id = SessionId.parse(`s-new-${String(nextId++)}`)
       const base = Session.parse(newSession(id, request.agent, request.cwd, request.title ?? 'New session', now))
       const m = add({ session: base, history: announcedCommands(clock.now()), unseen: false })
+      const { model } = request
+      m.options = (newestOptions(request.agent) ?? []).map((o) => (model !== undefined && isModelOption(o) ? { ...o, currentValue: model } : o))
       return Promise.resolve(summarize(m))
     },
+    agentModel: (agent) => Promise.resolve(newestOptions(agent)?.find(isModelOption) ?? null),
     deleteSession(id) {
       const m = get(id)
       if (m.running || m.pending.size > 0) return Promise.reject(new ApiRequestError('stop the session before deleting it', 409, 'conflict'))
@@ -390,7 +482,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
         m.queued.push(queued)
         return Promise.resolve()
       }
-      deliver(m, text, refs, documents, mentions)
+      deliverPrompt(m, text, refs, documents, mentions)
       return Promise.resolve()
     },
     editQueued(id, messageId, text) {
@@ -406,6 +498,9 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
       m.queued = m.queued.filter((queued) => queued.id !== messageId)
       return Promise.resolve()
     },
+    branch: branchSession,
+    branchPreview: previewBranch,
+    undoBranchFiles: undoFiles,
     cancel(id) {
       const m = get(id)
       for (const requestId of [...m.pending]) push(m, { kind: 'permission.resolved', requestId, outcome: { outcome: 'cancelled' } })
@@ -468,13 +563,12 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
     layout: createMockLayout(),
     writing: createMockWriting(),
     plugins: createMockPlugins(plugins),
-    openEvents(id, handlers) {
+    openEvents(id, handlers, after) {
       const m = get(id)
       let open = true
       clock.later(0, () => {
         if (!open) return
-        for (const event of m.events) handlers.onEvent(event)
-        handlers.onSynced()
+        replayFrom(m.events, after, handlers)
         m.subscribers.add(handlers)
         const script = m.firstSubscribe
         m.firstSubscribe = null

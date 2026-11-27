@@ -1,6 +1,7 @@
-import { ArrowUp, Bot, Check, ChevronDown, ShieldCheck } from 'lucide-react'
+import { ArrowUp, Bot, Check, ChevronDown, Cpu, ShieldCheck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { AgentCommand, AgentId, AgentInfo, SessionView } from '@mishu/protocol'
+import { valueLabel } from '@mishu/protocol'
+import type { AgentCommand, AgentId, AgentInfo, SelectOption, SessionView } from '@mishu/protocol'
 import type { Api } from '../api/client.ts'
 import { useAttachments } from '../attachments/useAttachments.ts'
 import { mentionsStillIn, withoutMention } from '../composer/completion.ts'
@@ -13,6 +14,7 @@ import { AgentTile } from './AgentTile.tsx'
 import { AttachButton, AttachDropZone, AttachmentTray } from './Attachments.tsx'
 import { MentionStrip } from './Chips.tsx'
 import { ComposerField } from './ComposerField.tsx'
+import { ValueList } from './ConfigSettings.tsx'
 import { FolderField } from './FolderField.tsx'
 import { SettingsPopover } from './SettingsPopover.tsx'
 import { SettingsBack, SettingsRow, SettingsSwitchRow } from './SettingsRows.tsx'
@@ -25,6 +27,7 @@ export interface NewSessionProps {
 }
 
 const INSTALL_POLL_MS = 1000
+const MODEL_PAGE = 'model'
 
 const NO_COMMANDS: readonly AgentCommand[] = []
 
@@ -36,6 +39,8 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
   const [text, setText] = useState('')
   const [mentioned, setMentioned] = useState<readonly string[]>([])
   const [announced, setAnnounced] = useState<{ readonly agent: AgentId; readonly commands: readonly AgentCommand[] } | null>(null)
+  const [offered, setOffered] = useState<{ readonly agent: AgentId; readonly option: SelectOption | null } | null>(null)
+  const [pickedModel, setPickedModel] = useState<{ readonly agent: AgentId; readonly value: string } | null>(null)
   const [askFirst, setAskFirst] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
@@ -67,12 +72,17 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
     }
   }, [api, installing])
 
+  const chooseAgent = (id: AgentId) => {
+    setPickedAgent(id)
+    setPickedModel(null)
+  }
+
   const install = (id: AgentId) => {
     setInstallError(null)
     api.installAgent(id).then(
       (loaded) => {
         setAgents(loaded)
-        setPickedAgent(id)
+        chooseAgent(id)
       },
       (error: unknown) => { setInstallError(error instanceof Error ? error.message : 'Could not start the install.') },
     )
@@ -83,6 +93,9 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
   const cwd = typedCwd ?? defaults?.cwd ?? ''
   const recents = recentFolders(sessions)
   const chosen = agents?.find((entry) => entry.id === agent)
+  const fetchedModel = offered !== null && offered.agent === agent ? offered.option : null
+  const modelPick = pickedModel !== null && pickedModel.agent === agent ? pickedModel.value : null
+  const modelOption = fetchedModel !== null && modelPick !== null ? { ...fetchedModel, currentValue: modelPick } : fetchedModel
   const strictModeId = chosen?.strictMode.via === 'session-mode' ? chosen.strictMode.modeId : null
   const folderProblem = cwdProblem(cwd)
   const message = text.trim()
@@ -99,6 +112,7 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
         agent: chosen.id,
         cwd: cwd.trim(),
         ...(askFirst && strictModeId !== null ? { agentMode: strictModeId } : {}),
+        ...(modelPick === null ? {} : { model: modelPick }),
       })
       await api.prompt(created.current.id, message, { images: attachments.images, files: attachments.files, mentions: mentionsStillIn(message, mentioned) })
       onCreated(created.current)
@@ -114,6 +128,16 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
     let current = true
     api.agentCommands(agent).then(
       (commands) => { if (current) setAnnounced({ agent, commands }) },
+      () => undefined,
+    )
+    return () => { current = false }
+  }, [api, agent])
+
+  useEffect(() => {
+    if (agent === null) return undefined
+    let current = true
+    api.agentModel(agent).then(
+      (option) => { if (current) setOffered({ agent, option }) },
       () => undefined,
     )
     return () => { current = false }
@@ -157,7 +181,7 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
               trigger={
                 <>
                   {chosen !== undefined && <AgentTile agent={chosen.id} />}
-                  <span className={styles['summary']}>{chosen === undefined ? 'No agent available' : `${AGENT_NAMES[chosen.id]}${askFirst && strictModeId !== null ? ', Ask first' : ''}`}</span>
+                  <span className={styles['summary']}>{chosen === undefined ? 'No agent available' : [AGENT_NAMES[chosen.id], ...(modelOption === null ? [] : [valueLabel(modelOption)]), ...(askFirst && strictModeId !== null ? ['Ask first'] : [])].join(', ')}</span>
                   <ChevronDown className={styles['chev']} />
                 </>
               }
@@ -166,6 +190,7 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
               popoverTestId="session-popover"
               placement="below"
               disabled={created.current !== null}
+              {...(modelOption === null ? {} : { modelPage: MODEL_PAGE })}
             >
               {(nav) =>
                 nav.page === 'agent' && agents !== null ? (
@@ -192,7 +217,7 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
                                 if (canInstall(entry)) install(entry.id)
                                 return
                               }
-                              setPickedAgent(entry.id)
+                              chooseAgent(entry.id)
                               nav.back()
                             }}
                           >
@@ -210,6 +235,8 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
                       })}
                     </div>
                   </>
+                ) : nav.page === MODEL_PAGE && modelOption !== null ? (
+                  <ValueList option={modelOption} back={nav.back} onPick={(value) => { if (agent !== null) setPickedModel({ agent, value }) }} />
                 ) : (
                   <>
                     <SettingsRow
@@ -222,6 +249,18 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
                       disabled={agents === null}
                       onOpen={() => { nav.go('agent') }}
                     />
+                    {modelOption !== null && (
+                      <SettingsRow
+                        rowKey="model"
+                        testId="model-picker"
+                        icon={<Cpu />}
+                        name="Model"
+                        value={valueLabel(modelOption)}
+                        valueTestId="model-current"
+                        title={modelOption.description}
+                        onOpen={() => { nav.go(MODEL_PAGE) }}
+                      />
+                    )}
                     {strictModeId !== null && (
                       <SettingsSwitchRow
                         rowKey="strict"

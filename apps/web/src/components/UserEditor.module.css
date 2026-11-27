@@ -1,0 +1,17 @@
+.editor { align-self: flex-end; width: min(560px, 100%); display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: var(--r-xl); background: var(--bubble); box-shadow: inset 0 0 0 var(--hairline) var(--border-l4); }
+.field { width: 100%; min-height: 24px; max-height: 320px; padding: 0; border: 0; resize: none; background: transparent; color: var(--label-primary); font: inherit; font-size: 14px; line-height: 22px; }
+.field:focus-visible { outline: none; }
+.editor:focus-within { box-shadow: inset 0 0 0 1.5px var(--focus-halo); }
+.note { font-size: 12px; line-height: 18px; color: var(--label-tertiary); overflow-wrap: anywhere; }
+.files { display: flex; flex-direction: column; gap: 4px; }
+.check { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 18px; color: var(--label-secondary); cursor: pointer; }
+.check input { margin: 2px 0 0; flex: none; }
+.link { padding: 0; border: 0; background: none; color: var(--link); font: inherit; cursor: pointer; }
+.link:hover { text-decoration: underline; }
+.link:focus-visible { outline: 2px solid var(--focus-halo); outline-offset: 2px; border-radius: var(--r-sm); }
+.failure { padding: 6px 8px; border-radius: var(--r-md); font-size: 12px; line-height: 17px; color: var(--error); background: var(--error-tertiary); overflow-wrap: anywhere; }
+.actions { display: flex; justify-content: flex-end; gap: 8px; }
+.cancel, .send { height: 28px; padding: 0 12px; border-radius: var(--r-md); font-size: 13px; font-weight: 500; }
+.cancel { background: var(--bg-module); color: var(--label-primary); }
+.send { background: var(--ink); color: var(--label-on-ink); }
+.cancel:disabled, .send:disabled { opacity: .55; cursor: not-allowed; }

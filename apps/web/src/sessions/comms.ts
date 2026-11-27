@@ -29,6 +29,11 @@ export function tasksOf(team: TeamNode): TeamNode[] {
   return membersOf(team).slice(1)
 }
 
+export function delegatedBy(teams: readonly TeamNode[], sessionId: string): TeamNode[] {
+  const team = teamOf(teams, sessionId)
+  return (team === null ? undefined : findNode(team, sessionId))?.children.slice() ?? []
+}
+
 export function findNode(team: TeamNode, id: string): TeamNode | undefined {
   return membersOf(team).find((node) => node.id === id)
 }

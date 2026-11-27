@@ -183,6 +183,77 @@ describe('fake agent', () => {
     expect(textOf(h.updates, 'agent_message_chunk')).toBe('Started a background shell')
   })
 
+  it('runs a work turn with thinking, short text between tool calls, a failing tool and a permission, then the answer', async () => {
+    const h = start()
+    const id = await h.newSession()
+
+    const stop = await h.prompt(id, 'run-work fail ask')
+
+    expect(stop).toBe('end_turn')
+    expect(h.updates[0]?.sessionUpdate).toBe('agent_thought_chunk')
+    expect(h.updates.filter((u) => u.sessionUpdate === 'tool_call').map((u) => u.kind)).toEqual(['read', 'execute', 'execute', 'edit'])
+    expect(h.updates.some((u) => u.sessionUpdate === 'tool_call_update' && u.status === 'failed')).toBe(true)
+    expect(h.offered.length).toBeGreaterThan(0)
+    expect(textOf(h.updates, 'agent_message_chunk')).toContain('All done.')
+  })
+
+  it('runs two parallel subagents whose steps name their Task tool call as the parent', async () => {
+    const h = start()
+    const id = await h.newSession()
+
+    await h.prompt(id, 'run-subagents')
+
+    const tasks = h.updates.filter((u) => u.sessionUpdate === 'tool_call' && u.title === 'Task').map((u) => (u.sessionUpdate === 'tool_call' ? u.toolCallId : ''))
+    expect(tasks).toHaveLength(2)
+    const parentOf = (u: SessionUpdate): unknown => (u._meta?.['claudeCode'] as { parentToolUseId?: string } | undefined)?.parentToolUseId
+    const stamped = h.updates.filter((u) => parentOf(u) !== undefined)
+    expect(new Set(stamped.map(parentOf))).toEqual(new Set(tasks))
+    expect(stamped.map((u) => u.sessionUpdate)).toEqual(expect.arrayContaining(['agent_thought_chunk', 'tool_call', 'tool_call_update', 'agent_message_chunk']))
+    expect(h.updates.filter((u) => u.sessionUpdate === 'tool_call_update' && u.status === 'completed' && tasks.includes(u.toolCallId)).length).toBe(2)
+    expect(h.updates.some((u) => u.sessionUpdate === 'tool_call_update' && typeof u.rawInput === 'object' && u.rawInput !== null && 'subagent_type' in u.rawInput)).toBe(true)
+    expect(textOf(h.updates, 'agent_message_chunk')).toContain('Both subagents finished.')
+  })
+
+  it('runs a plan with updates and two parallel subagents, one launched in the background', async () => {
+    const h = start()
+    const id = await h.newSession()
+
+    await h.prompt(id, 'run-agent-work')
+
+    const plans = h.updates.flatMap((u) => (u.sessionUpdate === 'plan' ? [u.entries.map((e) => e.status)] : []))
+    expect(plans.at(0)).toEqual(['pending', 'pending', 'pending'])
+    expect(plans.at(-1)).toEqual(['completed', 'completed', 'completed'])
+    expect(plans).toHaveLength(4)
+    const tasks = h.updates.flatMap((u) => (u.sessionUpdate === 'tool_call' && u.title === 'Task' ? [u.toolCallId] : []))
+    expect(tasks).toHaveLength(2)
+    const responses = h.updates.flatMap((u) => {
+      const claude = u._meta?.['claudeCode'] as { toolResponse?: { isAsync?: boolean } } | undefined
+      return claude?.toolResponse === undefined ? [] : [claude.toolResponse.isAsync === true ? 'async' : 'sync']
+    })
+    expect(responses.sort()).toEqual(['async', 'sync'])
+    const handback = h.updates.find((u) => u.sessionUpdate === 'tool_call' && u.title === 'SubagentHandback')
+    expect((handback?._meta?.['claudeCode'] as { parentToolUseId?: string } | undefined)?.parentToolUseId).toBe(tasks[1])
+  })
+
+  it('sends the background subagent report after the turn ended with "late", the other shapes with "todowrite" and "codex"', async () => {
+    const h = start()
+    const id = await h.newSession()
+
+    await h.prompt(id, 'run-agent-work late')
+    const before = h.updates.length
+    await vi.waitFor(() => { expect(textOf(h.updates, 'agent_message_chunk')).toContain('The background subagent reported') })
+    expect(h.updates.length).toBeGreaterThan(before)
+
+    const todo = start()
+    await todo.prompt(await todo.newSession(), 'run-agent-work todowrite')
+    expect(todo.updates.some((u) => u.sessionUpdate === 'plan')).toBe(false)
+    expect(todo.updates.filter((u) => u.sessionUpdate === 'tool_call' && u.title === 'todowrite')).toHaveLength(4)
+
+    const codex = start()
+    await codex.prompt(await codex.newSession(), 'run-agent-work codex')
+    expect(codex.updates.flatMap((u) => (u.sessionUpdate === 'tool_call' ? [u.title] : []))).toEqual(expect.arrayContaining(['Start subagent read_config', 'Start subagent watch_build', 'wait', 'Complete subagent read_config', 'Complete subagent watch_build']))
+  })
+
   it('stops a slow prompt with "cancelled" when session/cancel arrives', async () => {
     const h = start()
     const id = await h.newSession()

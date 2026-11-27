@@ -1,5 +1,7 @@
 import { Wrench, X } from 'lucide-react'
+import { useMemo } from 'react'
 import type { SlotEntryView } from '@mishu/protocol'
+import { deriveAgentWork } from '../conversation/agent-work.ts'
 import type { ConversationState } from '../conversation/reducer.ts'
 import { cx } from '../lib/cx.ts'
 import { IconButton } from './IconButton.tsx'
@@ -20,6 +22,7 @@ export interface SidePanelProps {
   now: number
   onSelectTab: (key: string) => void
   onClose: () => void
+  onJump: (anchor: string) => void
 }
 
 function labelOf(entry: SlotEntryView): string {
@@ -29,9 +32,11 @@ function labelOf(entry: SlotEntryView): string {
 
 const COMPACT_TAB_COUNT = 5
 
-export function SidePanel({ sessionId, tabs, activeTab, conversation, agent, comms, now, onSelectTab, onClose }: SidePanelProps) {
+export function SidePanel({ sessionId, tabs, activeTab, conversation, agent, comms, now, onSelectTab, onClose, onJump }: SidePanelProps) {
   const clients = usePluginClients()
-  const context: PanelContext = { sessionId, blocks: conversation.blocks, agent, now, comms }
+  const { blocks, turnEnds } = conversation
+  const work = useMemo(() => deriveAgentWork({ blocks, turnEnds }), [blocks, turnEnds])
+  const context: PanelContext = { sessionId, blocks, agent, now, comms, work, onJump }
   const shown = tabs.filter((entry) => PANEL_VIEWS[slotKey(entry)]?.visible?.(context) ?? (entry.payload['visibleFor'] !== 'team' || inATeam(context)))
   const activeEntry = shown.find((entry) => slotKey(entry) === activeTab) ?? shown[0]
   const compact = shown.length >= COMPACT_TAB_COUNT

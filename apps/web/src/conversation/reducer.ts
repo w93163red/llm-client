@@ -1,4 +1,4 @@
-import type { AgentCommand, FileAttachment, ImageAttachment, PermissionOptionKind, TerminalExit, ToolContent, ToolKind, ToolStatus, ToolTerminal, TranscriptEvent, TurnOutcome, UserOrigin } from '@mishu/protocol'
+import type { AgentCommand, BranchContext, FileAttachment, ImageAttachment, PermissionOptionKind, SubagentFacts, TerminalExit, ToolContent, ToolKind, ToolStatus, ToolTerminal, TranscriptEvent, TurnOutcome, UserOrigin } from '@mishu/protocol'
 
 export interface UserBlock {
   readonly type: 'user'
@@ -9,9 +9,21 @@ export interface UserBlock {
   readonly images?: readonly ImageAttachment[]
   readonly files?: readonly FileAttachment[]
   readonly mentions?: readonly string[]
+  readonly snapshot?: boolean
+}
+
+export interface BranchBlock {
+  readonly type: 'branch'
+  readonly from: string
+  readonly fromTitle: string
+  readonly beforeUserId: string
+  readonly context: BranchContext
+  readonly filesRestored: boolean
+  readonly notice?: string
 }
 
 export interface AssistantBlock {
+  readonly parent?: string
   readonly type: 'assistant'
   readonly messageId: string
   readonly text: string
@@ -19,6 +31,7 @@ export interface AssistantBlock {
 }
 
 export interface ReasoningBlock {
+  readonly parent?: string
   readonly type: 'reasoning'
   readonly messageId: string
   readonly text: string
@@ -33,6 +46,7 @@ export interface TerminalOutput {
 }
 
 export interface ToolBlock {
+  readonly parent?: string
   readonly type: 'tool'
   readonly toolCallId: string
   readonly title: string
@@ -44,10 +58,13 @@ export interface ToolBlock {
   readonly terminal: TerminalOutput | null
   readonly durationMs: number | null
   readonly startedAt: string
+  readonly subagent?: SubagentFacts
 }
 
 export interface PlanBlock {
+  readonly parent?: string
   readonly type: 'plan'
+  readonly turn: number
   readonly entries: readonly { readonly content: string; readonly status: 'pending' | 'in_progress' | 'completed' }[]
 }
 
@@ -59,7 +76,7 @@ export interface ErrorBlock {
   readonly pickModel?: true
 }
 
-export type Block = UserBlock | AssistantBlock | ReasoningBlock | ToolBlock | PlanBlock | ErrorBlock
+export type Block = UserBlock | AssistantBlock | ReasoningBlock | ToolBlock | PlanBlock | ErrorBlock | BranchBlock
 
 export interface PendingPermission {
   readonly requestId: string
@@ -75,6 +92,7 @@ export type RunState =
 export interface TurnEnd {
   readonly at: string
   readonly blocks: number
+  readonly outcome: TurnOutcome
 }
 
 export interface ConversationState {
@@ -107,6 +125,8 @@ export const initialConversation: ConversationState = {
   synced: false,
 }
 
+const parentOf = (parent: string | undefined) => (parent === undefined ? {} : { parent })
+
 function indexOfMessage(blocks: readonly Block[], type: 'assistant' | 'reasoning', messageId: string): number {
   return blocks.findLastIndex((block) => block.type === type && block.messageId === messageId)
 }
@@ -124,11 +144,12 @@ function appendDelta(
   type: 'assistant' | 'reasoning',
   messageId: string,
   text: string,
+  parent: string | undefined,
 ): Block[] {
   const index = indexOfMessage(blocks, type, messageId)
   const existing = blocks[index]
   if (existing?.type === type) return replaceAt(blocks, index, { ...existing, text: existing.text + text, streaming: true })
-  return [...blocks, { type, messageId, text, streaming: true }]
+  return [...blocks, { type, messageId, text, streaming: true, ...parentOf(parent) }]
 }
 
 function stopStreaming(blocks: readonly Block[]): readonly Block[] {
@@ -178,12 +199,12 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
     case 'user':
       return { ...state, blocks: [...blocks, { type: 'user', id: event.id, text: event.text, at: event.ts, ...(event.origin ? { origin: event.origin } : {}), ...(event.images.length > 0 ? { images: event.images } : {}), ...(event.files === undefined || event.files.length === 0 ? {} : { files: event.files }), ...(event.mentions === undefined || event.mentions.length === 0 ? {} : { mentions: event.mentions }) }] }
     case 'assistant.delta':
-      return { ...state, blocks: appendDelta(blocks, 'assistant', event.messageId, event.text) }
+      return { ...state, blocks: appendDelta(blocks, 'assistant', event.messageId, event.text, event.parentToolCallId) }
     case 'reasoning.delta':
-      return { ...state, blocks: appendDelta(blocks, 'reasoning', event.messageId, event.text) }
+      return { ...state, blocks: appendDelta(blocks, 'reasoning', event.messageId, event.text, event.parentToolCallId) }
     case 'assistant': {
       const index = indexOfMessage(blocks, 'assistant', event.messageId)
-      const complete: AssistantBlock = { type: 'assistant', messageId: event.messageId, text: event.text, streaming: false }
+      const complete: AssistantBlock = { type: 'assistant', messageId: event.messageId, text: event.text, streaming: false, ...parentOf(event.parentToolCallId) }
       return { ...state, blocks: index < 0 ? [...blocks, complete] : replaceAt(blocks, index, complete) }
     }
     case 'tool.start':
@@ -194,6 +215,7 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
           title: event.title,
           toolKind: event.toolKind,
           rawInput: event.rawInput,
+          ...parentOf(event.parentToolCallId),
           status: tool.status === 'pending' ? 'in_progress' : tool.status,
         })),
       }
@@ -203,9 +225,11 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
         blocks: updateTool(blocks, event.toolCallId, event.ts, (tool) => ({
           ...tool,
           status: event.status,
+          rawInput: event.rawInput === undefined ? tool.rawInput : event.rawInput,
           content: event.content.length > 0 ? event.content : tool.content,
           output: event.output ?? tool.output,
           terminal: event.terminal === undefined ? tool.terminal : withTerminal(tool.terminal, event.terminal),
+          ...(event.subagent === undefined ? {} : { subagent: { ...tool.subagent, ...event.subagent } }),
         })),
       }
     case 'tool.end':
@@ -219,8 +243,8 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
         })),
       }
     case 'plan': {
-      const plan: PlanBlock = { type: 'plan', entries: event.entries }
-      const index = blocks.findLastIndex((block) => block.type === 'plan')
+      const plan: PlanBlock = { type: 'plan', turn: state.turnEnds.length, entries: event.entries, ...parentOf(event.parentToolCallId) }
+      const index = blocks.findLastIndex((block) => block.type === 'plan' && block.parent === event.parentToolCallId)
       return { ...state, blocks: index < 0 ? [...blocks, plan] : replaceAt(blocks, index, plan) }
     }
     case 'permission.request':
@@ -241,7 +265,7 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
             ...state,
             run: { state: 'idle', stopReason: event.status.stopReason },
             blocks: markFailedTurn(stopStreaming(blocks), event.status.stopReason),
-            turnEnds: [...state.turnEnds, { at: event.ts, blocks: blocks.length }],
+            turnEnds: [...state.turnEnds, { at: event.ts, blocks: blocks.length, outcome: event.status.stopReason }],
           }
     case 'title':
       return { ...state, title: event.text }
@@ -259,6 +283,16 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
     }
     case 'commands':
       return { ...state, commands: event.commands }
+    case 'checkpoint': {
+      const index = blocks.findLastIndex((block) => block.type === 'user' && block.id === event.userId)
+      const user = blocks[index]
+      return user?.type === 'user' ? { ...state, blocks: replaceAt(blocks, index, { ...user, snapshot: event.snapshot !== null }) } : state
+    }
+    case 'branch':
+      return {
+        ...state,
+        blocks: [...blocks, { type: 'branch', from: event.from, fromTitle: event.fromTitle, beforeUserId: event.beforeUserId, context: event.context, filesRestored: event.filesRestored, ...(event.notice === undefined ? {} : { notice: event.notice }) }],
+      }
     case 'queued':
     case 'unsent':
       return state

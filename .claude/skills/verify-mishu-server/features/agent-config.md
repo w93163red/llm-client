@@ -12,9 +12,11 @@ A client reads the config options an agent advertises from the session (`configO
 - `carry` shows Codex's options and a custom `collaboration_mode` category, no error for an effort Codex does not offer, and an effort chosen in Codex carrying to the other agent whose effort has another id.
 - `mode` keeps an explicit mode, saves a changed mode as `agentMode`, never inherits it, and sets and restores a mode that is only a session mode.
 
+- `model-before-session` reads the models of an agent that already ran from `GET /api/agents/:id/model` (null for an agent that never ran, 404 for an unknown one), creates a session with `model`, checks the create reply, the stored session and the agent itself, a model the agent does not offer (the remembered one stays, no error), an empty model (400), and the route after a restart.
+
 ## How to get to it (user POV)
 
-- `GET /api/sessions` (`configOptions`, `config`, `agentMode`) and `POST /api/sessions/:id/config {"configId","value"}`, where `value` is a string or a boolean.
+- `GET /api/agents/:id/model` (the select option with `category: "model"` of the newest session of that agent, current on the remembered value, or `null`), `POST /api/sessions` with an optional `model`, `GET /api/sessions` (`configOptions`, `config`, `agentMode`) and `POST /api/sessions/:id/config {"configId","value"}`, where `value` is a string or a boolean.
 
 ## Driving it with curl helpers
 

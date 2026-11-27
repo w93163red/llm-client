@@ -6,6 +6,8 @@ func fail(_ message: String) -> Never {
   exit(1)
 }
 
+setvbuf(stdout, nil, _IOLBF, 0)
+
 let usage = "usage: webkit-menu <url> <width> <height> <wait-selector> <step>... where a step is wait:<ms>, rightclick:<selector>[@dx,dy], rightclickat:<x>,<y>, key:<name>, eval:<label>=<js>, shot:<path>, native:<label>, hover:<selector>[@dx,dy], press:<selector>[@dx,dy], moveby:<dx>,<dy>, release or dblclick:<selector>[@dx,dy]; drag:<selector>@<dx>,<dy> is press, six moves and release from the element's centre; reload:<wait-selector> reloads the page; dragfrom:<selector>@<fx>,<fy>@<dx>,<dy> presses at an offset from the centre; posts:<label> prints what the page posted to the shell (the environment variable WEBKIT_SHELL=1 registers the handler the macOS shell has); the environment variable WEBKIT_DPR=2 runs the page at a device scale factor of 2"
 let args = CommandLine.arguments
 if args.count < 6 { fail(usage) }

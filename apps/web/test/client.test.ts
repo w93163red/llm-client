@@ -56,6 +56,15 @@ describe('http api', () => {
     expect(commands.mock.calls[0]?.[0]).toBe('/api/agents/pi/commands')
   })
 
+  it('asks the model route for an agent and reads a null option as no model', async () => {
+    const option = { id: 'model', name: 'Model', category: 'model', source: 'config-option', type: 'select', currentValue: 'a', options: [{ value: 'a', name: 'A' }] }
+    const listed = stubFetch({ option })
+    expect(await createHttpApi().agentModel('pi')).toEqual(option)
+    expect(listed.mock.calls[0]?.[0]).toBe('/api/agents/pi/model')
+    stubFetch({ option: null })
+    expect(await createHttpApi().agentModel('pi')).toBeNull()
+  })
+
   it('deletes a session with DELETE on its own route, and reports the 409 text of the server', async () => {
     const fetchStub = stubFetch(null)
     await createHttpApi().deleteSession('s 1')
@@ -131,8 +140,8 @@ class FakeEventSource {
     this.listeners.set(name, [...(this.listeners.get(name) ?? []), listener])
   }
 
-  emit(name: string, data = '') {
-    for (const listener of this.listeners.get(name) ?? []) listener(new MessageEvent(name, { data }))
+  emit(name: string, data = '', lastEventId = '') {
+    for (const listener of this.listeners.get(name) ?? []) listener(new MessageEvent(name, { data, lastEventId }))
   }
 
   close() {
@@ -141,15 +150,16 @@ class FakeEventSource {
 }
 
 describe('event stream', () => {
-  function open() {
+  function open(after?: string) {
     vi.stubGlobal('EventSource', FakeEventSource)
     const seen: string[] = []
     const stop = createHttpApi().openEvents('s1', {
       onEvent: (event) => seen.push(`event:${event.kind}:${String(event.seq)}`),
       onReset: () => seen.push('reset'),
       onSynced: () => seen.push('synced'),
+      onCursor: (cursor) => seen.push(`cursor:${cursor}`),
       onProblem: (message) => seen.push(`problem:${message}`),
-    })
+    }, after)
     const source = FakeEventSource.last
     if (source === null) throw new Error('no stream was opened')
     return { seen, stop, source }
@@ -163,6 +173,17 @@ describe('event stream', () => {
     source.emit('synced')
     source.emit('reset')
     expect(seen).toEqual(['event:user:0', 'synced', 'reset'])
+  })
+
+  it('reports the id of each event as the cursor, after the event', () => {
+    const { seen, source } = open()
+    const next = eventStream()
+    source.emit('message', JSON.stringify(next({ kind: 'user', id: 'u1', text: 'hi', images: [] })), 'a1b2c3d4.0')
+    expect(seen).toEqual(['event:user:0', 'cursor:a1b2c3d4.0'])
+  })
+
+  it('opens the stream after a cursor when given one', () => {
+    expect(open('a1b2c3d4.7').source.url).toBe('/api/sessions/s1/events?after=a1b2c3d4.7')
   })
 
   it('reports an event it cannot parse instead of delivering it', () => {

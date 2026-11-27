@@ -4,8 +4,10 @@
   background-image: linear-gradient(180deg, var(--sidebar-wash-top) 0, transparent 34%, transparent 64%, var(--sidebar-wash-bottom) 100%);
   background-attachment: fixed;
 }
-.top { height: 52px; flex: none; display: flex; align-items: center; justify-content: flex-end; padding: 0 10px; }
-.brand { display: flex; align-items: center; gap: 8px; padding: 0 12px 0 14px; height: 36px; flex: none; }
+.top { position: absolute; top: 0; right: 0; height: 52px; flex: none; display: flex; align-items: center; justify-content: flex-end; padding: 0 10px; }
+.brand { display: flex; align-items: center; gap: 8px; padding: 0 48px 0 14px; height: 52px; flex: none; }
+:global(:root[data-shell]) .top { position: static; }
+:global(:root[data-shell]) .brand { padding-right: 12px; height: 36px; }
 .mark { width: 22px; height: 22px; border-radius: 7px; background: var(--ink); color: var(--label-on-ink); display: grid; place-items: center; flex: none; }
 .mark svg { width: 14px; height: 14px; }
 .brandName { font-size: 15px; line-height: 22px; font-weight: 600; letter-spacing: .01em; }
@@ -40,6 +42,7 @@
 .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .waiting { flex: none; font-size: 11px; line-height: 16px; color: var(--warn-label); }
 .time { flex: none; font-size: 11px; line-height: 16px; color: var(--label-tertiary); font-variant-numeric: tabular-nums; }
+.branchMark { flex: none; width: 12px; height: 12px; margin-left: 4px; color: var(--label-tertiary); }
 .kids {
   flex: none; display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 5px; border-radius: 6px;
   font-size: 11px; color: var(--label-tertiary); font-variant-numeric: tabular-nums;

@@ -5,8 +5,14 @@ export {
   ApiError,
   ApiErrorCode,
   AuthStatus,
+  BranchAction,
+  BranchPreviewResponse,
+  BranchRequest,
+  BranchResponse,
   CreateSessionRequest,
   EditQueuedRequest,
+  FileChanges,
+  FilePreview,
   FolderListing,
   FolderPickResponse,
   LiveStatus,
@@ -14,6 +20,7 @@ export {
   PermissionAnswerRequest,
   PluginPageHash,
   AgentCommandsResponse,
+  AgentModelResponse,
   FILE_LIST_LIMIT,
   FileListResponse,
   PromptFile,
@@ -30,12 +37,12 @@ export {
   SyncedFrame,
 } from './api.ts'
 export { LAYOUT_IDS, LayoutId, LayoutPatchRequest, LayoutPx, LayoutResponse, LayoutSizes } from './layout.ts'
-export { ConfigChoice, ConfigGroup, ConfigOption, ConfigValue, defaultKey, offers, optionOfCategory, selectSections, selectValues, valueLabel } from './config.ts'
+export { ConfigChoice, ConfigGroup, ConfigOption, ConfigValue, defaultKey, offers, optionOfCategory, SelectOption, selectSections, selectValues, valueLabel } from './config.ts'
 export { AgentCapabilities, AgentId, AgentRegistryEntry, StrictMode, supportsAdditionalDirectories, supportsFork } from './agents.ts'
 export { Epoch, formatCursor, newEpoch, parseCursor, resolveCursor } from './cursor.ts'
 export type { Cursor, CursorResolution } from './cursor.ts'
 export { BundlePath, Grants, HostApiVersion, PluginManifest, PluginName, ServiceName } from './manifest.ts'
-export { ATTACHMENT_TYPES, AbsolutePath, AttachmentMime, Delegation, DelegationKind, DocumentMime, FILE_LIMITS, FileAttachment, IMAGE_LIMITS, ImageAttachment, ImageId, ImageMime, IsoTime, Session, SessionId, SessionUsage, StoredAttachment, UnsentMessage } from './session.ts'
+export { ATTACHMENT_TYPES, AbsolutePath, AttachmentMime, Branch, BranchContext, Delegation, DelegationKind, DocumentMime, FILE_LIMITS, FileAttachment, IMAGE_LIMITS, ImageAttachment, ImageId, ImageMime, IsoTime, Session, SessionId, SessionUsage, StoredAttachment, UnsentMessage } from './session.ts'
 export type { AttachmentType } from './session.ts'
 export { isSlotName, RailBadge, SLOTS } from './slots.ts'
 export type { SlotName, SlotPayload } from './slots.ts'
@@ -45,6 +52,7 @@ export {
   RetryHint,
   RunStatus,
   StopReason,
+  SubagentFacts,
   ToolContent,
   ToolKind,
   ToolStatus,
