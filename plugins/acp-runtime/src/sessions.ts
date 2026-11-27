@@ -32,7 +32,8 @@ import type { AgentRegistry } from './agents.ts'
 import { AttachmentError, safeFileName } from './attachments.ts'
 import { attachmentsOf, carriedCopy, checkpointOf, openToolEnds, planBranch, replayPreamble } from './branch.ts'
 import type { Checkpoints } from './branch.ts'
-import type { SnapshotResult } from './checkpoints.ts'
+import { retainedSnapshots } from './checkpoint-retention.ts'
+import type { CleanupReport, SnapshotResult } from './checkpoints.ts'
 import type { AttachmentStore } from './attachments.ts'
 import { fromAgent, NOTHING_REPORTED, reported, settle, unmet, view, withMode, withOptions } from './config.ts'
 import type { Reported, Wants } from './config.ts'
@@ -619,6 +620,18 @@ export class SessionService {
     const shared = this.#referencedAttachments()
     this.#attachments?.remove([...own].filter((image) => !shared.has(image)))
     for (const listener of this.#removedListeners) listener(id)
+  }
+
+  async cleanupCheckpoints(): Promise<CleanupReport | undefined> {
+    const cleanup = this.#checkpoints?.cleanup?.bind(this.#checkpoints)
+    if (cleanup === undefined || this.#turnsOpen()) return undefined
+    const sessions = this.#store.list()
+    const { snapshots, sessions: kept } = retainedSnapshots(sessions.map((session) => ({ session, events: this.#store.events(session.id) })), this.#clock())
+    return cleanup({ snapshots, sessions: kept, folders: sessions.map((session) => session.cwd), yieldIf: () => this.#turnsOpen() })
+  }
+
+  #turnsOpen(): boolean {
+    return [...this.#live.values()].some((live) => this.#turnOpen(live)) || this.#turns.size > 0
   }
 
   sweepAttachments(graceMs = UNREFERENCED_IMAGE_GRACE_MS): number {

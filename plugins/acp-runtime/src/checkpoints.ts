@@ -1,9 +1,11 @@
 import { spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { lstat, mkdir, readdir, readFile, realpath, rename, rm, rmdir, stat, unlink, writeFile } from 'node:fs/promises'
+import type { Dirent } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, relative, sep } from 'node:path'
 import type { FileChanges, FilePreview } from '@mishu/protocol'
+import { WHY_CLEANED_UP } from './checkpoint-retention.ts'
 import { hasCode } from './jsonl.ts'
 
 export type SnapshotResult = { readonly ok: true; readonly snapshot: string } | { readonly ok: false; readonly why: string; readonly refused?: true }
@@ -12,14 +14,41 @@ export interface CheckpointStoreOptions {
   readonly dir: string
   readonly env?: NodeJS.ProcessEnv
   readonly gitTimeoutMs?: number
+  readonly cleanupTimeoutMs?: number
+  readonly cleanupBudgetMs?: number
+  readonly clock?: () => number
   readonly neverRoots?: readonly string[]
+}
+
+export interface CleanupRequest {
+  readonly snapshots: ReadonlySet<string>
+  readonly sessions: ReadonlySet<string>
+  readonly folders: readonly string[]
+  readonly yieldIf?: () => boolean
+}
+
+export interface CleanupReport {
+  readonly folders: number
+  readonly removedFolders: number
+  readonly keptSnapshots: number
+  readonly bytesBefore: number
+  readonly bytesAfter: number
+  readonly stopped: boolean
+  readonly problems: readonly string[]
 }
 
 const LISTED_LIMIT = 50
 const BROAD_FOLDERS = (): readonly string[] => [homedir(), tmpdir(), '/', '/tmp', '/private/tmp', '/Users', '/home', '/var', '/private/var', '/opt', '/usr', '/etc']
 const RESOLVE_TTL_MS = 30_000
 const DEFAULT_TIMEOUT_MS = 60_000
+const CLEANUP_TIMEOUT_MS = 120_000
+const CLEANUP_BUDGET_MS = 600_000
+const RECENT_MS = 3_600_000
 const READY_FILE = 'mishu-ready'
+const ROOT_FILE = 'mishu-root'
+const KEEP_REF = 'refs/mishu-keep'
+const SHALLOW_FILE = 'shallow'
+const TEMPORARY_INDEX = /^index-tmp-[0-9a-f]{16}$/
 const TOO_LARGE_FILE = 'too-large'
 const SNAPSHOT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
 const PLAIN_SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
@@ -27,7 +56,7 @@ const PLAIN_SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
 const WHY_MISSING_GIT = 'git is not installed'
 const WHY_TOO_SLOW = 'the folder took too long to snapshot'
 const WHY_TOO_LARGE = 'this folder is too large to snapshot'
-const WHY_GONE = 'that snapshot no longer exists'
+const WHY_GONE = WHY_CLEANED_UP
 
 const IDENTITY = {
   GIT_AUTHOR_NAME: 'mishu',
@@ -85,7 +114,11 @@ interface RunOptions {
   readonly cwd: string
   readonly env?: Record<string, string>
   readonly input?: string
+  readonly timeoutMs?: number
+  readonly signal?: AbortSignal
 }
+
+type GitOptions = Omit<RunOptions, 'cwd'>
 
 interface Shadow {
   readonly gitDir: string
@@ -149,11 +182,63 @@ async function exists(path: string): Promise<boolean> {
   }
 }
 
+async function readRoot(gitDir: string): Promise<string | undefined> {
+  try {
+    const text = (await readFile(join(gitDir, ROOT_FILE), 'utf8')).trim()
+    return text === '' ? undefined : text
+  } catch (error) {
+    if (hasCode(error, 'ENOENT')) return undefined
+    throw error
+  }
+}
+
+async function folderGone(root: string): Promise<boolean> {
+  try {
+    await stat(root)
+    return false
+  } catch (error) {
+    if (!hasCode(error, 'ENOENT')) return false
+  }
+  try {
+    await stat(dirname(root))
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function diskUse(path: string): Promise<number> {
+  let entries: Dirent[]
+  try {
+    entries = await readdir(path, { withFileTypes: true })
+  } catch {
+    return 0
+  }
+  let total = 0
+  for (const entry of entries) {
+    const full = join(path, entry.name)
+    try {
+      const info = await lstat(full)
+      total += info.blocks * 512
+      if (info.isDirectory()) total += await diskUse(full)
+    } catch {
+      continue
+    }
+  }
+  return total
+}
+
 export class CheckpointStore {
   readonly #dir: string
   readonly #env: NodeJS.ProcessEnv | undefined
   readonly #timeoutMs: number
+  readonly #cleanupTimeoutMs: number
+  readonly #cleanupBudgetMs: number
   readonly #neverRoots: readonly string[]
+  readonly #clock: () => number
+  readonly #stopping = new AbortController()
+  readonly #recent = new Map<string, number>()
+  #cleaning: Promise<CleanupReport> | undefined
   readonly #queues = new Map<string, Promise<void>>()
   readonly #resolved = new Map<string, { readonly value: Resolved; readonly at: number }>()
   #never: Promise<ReadonlySet<string>> | undefined
@@ -163,6 +248,9 @@ export class CheckpointStore {
     this.#dir = options.dir
     this.#env = options.env
     this.#timeoutMs = options.gitTimeoutMs ?? DEFAULT_TIMEOUT_MS
+    this.#cleanupTimeoutMs = options.cleanupTimeoutMs ?? CLEANUP_TIMEOUT_MS
+    this.#cleanupBudgetMs = options.cleanupBudgetMs ?? CLEANUP_BUDGET_MS
+    this.#clock = options.clock ?? Date.now
     this.#neverRoots = options.neverRoots ?? BROAD_FOLDERS()
   }
 
@@ -234,6 +322,132 @@ export class CheckpointStore {
     }
   }
 
+  close(): void {
+    this.#stopping.abort()
+  }
+
+  cleanup(request: CleanupRequest): Promise<CleanupReport> {
+    this.#cleaning ??= this.#cleanupAll(request).finally(() => {
+      this.#cleaning = undefined
+    })
+    return this.#cleaning
+  }
+
+  async #cleanupAll(request: CleanupRequest): Promise<CleanupReport> {
+    const deadline = Date.now() + this.#cleanupBudgetMs
+    const bytesBefore = await diskUse(this.#dir)
+    const problems: string[] = []
+    let names: string[]
+    try {
+      names = (await readdir(this.#dir)).filter((name) => name.endsWith('.git'))
+    } catch (error) {
+      if (hasCode(error, 'ENOENT')) return { folders: 0, removedFolders: 0, keptSnapshots: 0, bytesBefore, bytesAfter: bytesBefore, stopped: false, problems }
+      throw error
+    }
+    await this.#adoptRoots(names, request.folders)
+    let removedFolders = 0
+    let keptSnapshots = 0
+    let stopped = false
+    for (const name of names) {
+      if (this.#stopping.signal.aborted || Date.now() > deadline || request.yieldIf?.() === true) {
+        stopped = true
+        break
+      }
+      const gitDir = join(this.#dir, name)
+      try {
+        const kept = await this.#enqueue(gitDir, () => this.#collect(gitDir, request))
+        if (kept === undefined) removedFolders += 1
+        else keptSnapshots += kept
+      } catch (error) {
+        problems.push(`${name}: ${reason(error)}`)
+      }
+    }
+    return { folders: names.length, removedFolders, keptSnapshots, bytesBefore, bytesAfter: await diskUse(this.#dir), stopped, problems }
+  }
+
+  #recentSnapshots(): string[] {
+    const cutoff = this.#clock() - RECENT_MS
+    for (const [snapshot, at] of this.#recent) if (at < cutoff) this.#recent.delete(snapshot)
+    return [...this.#recent.keys()]
+  }
+
+  async #adoptRoots(names: readonly string[], folders: readonly string[]): Promise<void> {
+    const rootless = new Set<string>()
+    for (const name of names) if ((await readRoot(join(this.#dir, name))) === undefined) rootless.add(join(this.#dir, name))
+    if (rootless.size === 0) return
+    for (const folder of new Set(folders)) {
+      const resolved = await this.#resolve(folder)
+      if (resolved.ok && rootless.has(resolved.shadow.gitDir)) {
+        const { shadow } = resolved
+        await this.#enqueue(shadow.gitDir, async () => {
+          if (await exists(join(shadow.gitDir, READY_FILE))) await this.#adoptRoot(shadow)
+        })
+        rootless.delete(shadow.gitDir)
+      }
+    }
+  }
+
+  #gitIn(gitDir: string, args: readonly string[], options: GitOptions = {}): Promise<Buffer> {
+    return this.#run([`--git-dir=${gitDir}`, ...args], { cwd: this.#dir, timeoutMs: this.#cleanupTimeoutMs, signal: this.#stopping.signal, ...options })
+  }
+
+  async #collect(gitDir: string, request: CleanupRequest): Promise<number | undefined> {
+    const root = await readRoot(gitDir)
+    const ready = await exists(join(gitDir, READY_FILE))
+    const tooLarge = await exists(join(gitDir, TOO_LARGE_FILE))
+    const keep = ready ? await this.#present(gitDir, [...request.snapshots, ...this.#recentSnapshots()]) : []
+    if ((root !== undefined && (await folderGone(root))) || (keep.length === 0 && !tooLarge)) {
+      await rm(gitDir, { recursive: true, force: true })
+      return undefined
+    }
+    const keys = new Set([...request.sessions].map(sessionKey))
+    const trees = await this.#settleIndexes(gitDir, keys)
+    const tree = (await this.#gitIn(gitDir, ['mktree'], { input: trees.map(([name, id]) => `040000 tree ${id}\t${name}\n`).join('') })).toString('utf8').trim()
+    const stamp = 'mishu <mishu@localhost> 0 +0000'
+    const text = `tree ${tree}\n${keep.map((id) => `parent ${id}\n`).join('')}author ${stamp}\ncommitter ${stamp}\n\nmishu keep\n`
+    const keepCommit = (await this.#gitIn(gitDir, ['hash-object', '-t', 'commit', '-w', '--stdin'], { input: text })).toString('utf8').trim()
+    const keepSet = new Set(keep)
+    const edits = [`update ${KEEP_REF} ${keepCommit}\n`]
+    for (const line of (await this.#gitIn(gitDir, ['for-each-ref', '--format=%(refname) %(objectname)', 'refs/mishu'])).toString('utf8').split('\n')) {
+      const [ref, id] = line.split(' ')
+      if (ref === undefined || id === undefined) continue
+      if (!keys.has(ref.slice('refs/mishu/'.length)) || !keepSet.has(id)) edits.push(`delete ${ref}\n`)
+    }
+    await this.#gitIn(gitDir, ['update-ref', '--stdin'], { input: edits.join('') })
+    const shallow = join(gitDir, SHALLOW_FILE)
+    await writeFile(`${shallow}.tmp`, keep.map((id) => `${id}\n`).join(''))
+    await rename(`${shallow}.tmp`, shallow)
+    await this.#gitIn(gitDir, ['repack', '-a', '-d', '-q'])
+    await this.#gitIn(gitDir, ['prune', '--expire=now'])
+    return keep.length
+  }
+
+  async #present(gitDir: string, ids: readonly string[]): Promise<string[]> {
+    const wanted = [...new Set(ids.filter((id) => SNAPSHOT_ID.test(id)))]
+    if (wanted.length === 0) return []
+    const answer = (await this.#gitIn(gitDir, ['cat-file', '--batch-check=%(objecttype) %(objectname)'], { input: `${wanted.join('\n')}\n` })).toString('utf8')
+    return answer.split('\n').flatMap((line) => (line.startsWith('commit ') ? [line.slice('commit '.length)] : []))
+  }
+
+  async #settleIndexes(gitDir: string, keys: ReadonlySet<string>): Promise<Array<readonly [string, string]>> {
+    const trees: Array<readonly [string, string]> = []
+    for (const name of await readdir(gitDir)) {
+      if (!name.startsWith('index-')) continue
+      const index = join(gitDir, name)
+      if (TEMPORARY_INDEX.test(name) || name.endsWith('.lock') || !keys.has(name.slice('index-'.length))) {
+        await rm(index, { force: true })
+        continue
+      }
+      try {
+        trees.push([name, (await this.#gitIn(gitDir, ['write-tree'], { env: { GIT_INDEX_FILE: index } })).toString('utf8').trim()])
+      } catch (error) {
+        if (!(error instanceof GitFailure)) throw error
+        await rm(index, { force: true })
+      }
+    }
+    return trees
+  }
+
   #enqueue<T>(key: string, task: () => Promise<T>): Promise<T> {
     const previous = this.#queues.get(key) ?? Promise.resolve()
     const result = previous.then(task)
@@ -272,20 +486,30 @@ export class CheckpointStore {
         if (settled) return
         settled = true
         clearTimeout(timer)
+        options.signal?.removeEventListener('abort', abort)
         action()
+      }
+      const kill = (): void => {
+        if (child.pid === undefined) return
+        try {
+          process.kill(-child.pid, 'SIGKILL')
+        } catch {
+          child.kill('SIGKILL')
+        }
+      }
+      const abort = (): void => {
+        finish(() => {
+          kill()
+          reject(new GitTimeoutError(`git ${args[0] ?? ''} was stopped`))
+        })
       }
       const timer = setTimeout(() => {
         finish(() => {
-          if (child.pid !== undefined) {
-            try {
-              process.kill(-child.pid, 'SIGKILL')
-            } catch {
-              child.kill('SIGKILL')
-            }
-          }
+          kill()
           reject(new GitTimeoutError(`git ${args[0] ?? ''} timed out`))
         })
-      }, this.#timeoutMs)
+      }, options.timeoutMs ?? this.#timeoutMs)
+      options.signal?.addEventListener('abort', abort, { once: true })
       child.stdout?.on('data', (chunk: Buffer) => out.push(chunk))
       child.stderr?.on('data', (chunk: Buffer) => err.push(chunk))
       child.on('error', (error) => {
@@ -384,14 +608,22 @@ export class CheckpointStore {
 
   async #ensureRepo(shadow: Shadow): Promise<void> {
     const ready = join(shadow.gitDir, READY_FILE)
-    if (await exists(ready)) return
+    if (await exists(ready)) {
+      await this.#adoptRoot(shadow)
+      return
+    }
     await mkdir(this.#dir, { recursive: true })
     await this.#run(['init', '--bare', '-q', '--template=', shadow.gitDir], { cwd: this.#dir })
     await this.#run([`--git-dir=${shadow.gitDir}`, 'config', 'core.bare', 'false'], { cwd: this.#dir })
     await mkdir(join(shadow.gitDir, 'info'), { recursive: true })
     await writeFile(join(shadow.gitDir, 'info', 'exclude'), SHADOW_EXCLUDE)
     await writeFile(join(shadow.gitDir, 'info', 'attributes'), SHADOW_ATTRIBUTES)
+    await writeFile(join(shadow.gitDir, ROOT_FILE), shadow.root)
     await writeFile(ready, '')
+  }
+
+  async #adoptRoot(shadow: Shadow): Promise<void> {
+    if ((await readRoot(shadow.gitDir)) === undefined) await writeFile(join(shadow.gitDir, ROOT_FILE), shadow.root)
   }
 
   async #requireUsable(shadow: Shadow, snapshot: string): Promise<void> {
@@ -419,6 +651,7 @@ export class CheckpointStore {
         .toString('utf8')
         .trim()
       await writeRef(join(shadow.gitDir, ref), commit)
+      this.#recent.set(commit, this.#clock())
       return { ok: true, snapshot: commit }
     } catch (error) {
       return { ok: false, why: reason(error) }

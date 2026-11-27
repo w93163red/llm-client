@@ -1,6 +1,6 @@
 import { TranscriptEvent } from '@mishu/protocol'
 import type { EventDraft, FileChanges, FilePreview, PromptFile, TranscriptEventOf } from '@mishu/protocol'
-import type { SnapshotResult } from './checkpoints.ts'
+import type { CleanupReport, CleanupRequest, SnapshotResult } from './checkpoints.ts'
 import type { PromptAttachments } from './sessions.ts'
 
 export interface Checkpoints {
@@ -8,6 +8,7 @@ export interface Checkpoints {
   preview(cwd: string, snapshot: string): Promise<FilePreview>
   restore(sessionId: string, cwd: string, snapshot: string): Promise<{ readonly undo: SnapshotResult; readonly changes: FileChanges }>
   forget(sessionId: string): Promise<void>
+  cleanup?(request: CleanupRequest): Promise<CleanupReport>
 }
 
 export type UserEvent = TranscriptEventOf<'user'>
