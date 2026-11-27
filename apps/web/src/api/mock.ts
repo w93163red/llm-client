@@ -165,7 +165,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
     push(m, { kind: 'status', status: { state: 'idle', stopReason: 'failed' } })
   }
 
-  function deliver(m: MockSession, text: string, images: readonly ImageAttachment[], files: readonly FileAttachment[], mentions: readonly string[]): void {
+  function deliverPrompt(m: MockSession, text: string, images: readonly ImageAttachment[], files: readonly FileAttachment[], mentions: readonly string[]): void {
     push(m, {
       kind: 'user',
       id: `u-${String(m.events.length)}`,
@@ -387,7 +387,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
     for (const event of source.events.slice(0, at)) push(m, { ...event, carried: true }, Date.parse(event.ts))
     push(m, { kind: 'branch', from: id, fromTitle: source.title, beforeUserId: request.userId, context: branch.context, filesRestored })
     if (request.action === 'rewind') return Promise.resolve({ session: summarize(m), draft: original.text, sent: false })
-    deliver(m, request.action === 'edit' ? (request.text ?? original.text) : original.text, original.images, original.files ?? [], original.mentions ?? [])
+    deliverPrompt(m, request.action === 'edit' ? (request.text ?? original.text) : original.text, original.images, original.files ?? [], original.mentions ?? [])
     return Promise.resolve({ session: summarize(m), sent: true })
   }
 
@@ -459,7 +459,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
         const stored = attachments.get(file.id)?.stored
         return stored === undefined ? [] : [FileAttachment.parse({ ...stored, name: file.name })]
       })
-      deliver(m, text, refs, documents, mentions)
+      deliverPrompt(m, text, refs, documents, mentions)
       return Promise.resolve()
     },
     branch: branchSession,

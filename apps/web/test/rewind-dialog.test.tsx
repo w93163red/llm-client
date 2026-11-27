@@ -197,7 +197,7 @@ describe('the mock backend', () => {
     expect(sent).toBe(false)
     expect(branched.branch).toEqual({ from: 's-rewind', beforeUserId: 'u2', context: 'forked', replayPending: false, filesRestored: true, undoSnapshot: expect.any(String) as string })
     const seen: string[] = []
-    const close = api.openEvents(branched.id, { onEvent: (event) => { seen.push(`${event.kind}${event.carried === true ? '*' : ''}`) }, onReset: () => undefined, onSynced: () => undefined, onProblem: () => undefined })
+    const close = api.openEvents(branched.id, { onEvent: (event) => { seen.push(`${event.kind}${event.carried === true ? '*' : ''}`) }, onReset: () => undefined, onSynced: () => undefined, onCursor: () => undefined, onProblem: () => undefined })
     await waitFor(() => { expect(seen.at(-1)).toBe('branch') })
     close()
     expect(seen).toEqual(['commands*', 'user*', 'status*', 'assistant*', 'status*', 'branch'])
