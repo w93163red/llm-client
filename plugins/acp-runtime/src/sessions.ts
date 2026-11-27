@@ -337,7 +337,6 @@ export class SessionService {
     if (!session.unsent.some((m) => m.id === messageId)) throw new SessionError('not-found', QUEUED_GONE)
     this.#update(id, { unsent: session.unsent.filter((m) => m.id !== messageId) })
     await this.#store.flush()
-    this.#queueChanged(id)
   }
 
   resumeQueued(): void {

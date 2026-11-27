@@ -70,6 +70,16 @@ describe('sending while a turn runs', () => {
     expect(runtime.sessions.events(id).findLast((e) => e.kind === 'assistant')).toMatchObject({ text: 'pong' })
   })
 
+  it('has written the message to the session file by the time submit answers', async () => {
+    const runtime = await start()
+    const id = await running1(runtime)
+
+    await runtime.sessions.submit(id, 'on disk now')
+
+    const onDisk = JSON.parse(await readFile(join(dir, 'sessions', `${id}.json`), 'utf8')) as { unsent: { text: string }[] }
+    expect(onDisk.unsent.map((m) => m.text)).toEqual(['on disk now'])
+  })
+
   it('sends several queued messages one turn each, oldest first', async () => {
     const runtime = await start()
     const id = await running1(runtime)

@@ -1,3 +1,5 @@
+import { readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { boot, newRoot, removeDir, tempDir, userTexts, waitFor } from './helpers.ts'
 import type { Runtime } from './helpers.ts'
@@ -21,6 +23,13 @@ async function start(): Promise<Runtime> {
   const runtime = await boot(dir)
   running.push(runtime)
   return runtime
+}
+
+async function crash(runtime: Runtime): Promise<void> {
+  running.splice(running.indexOf(runtime), 1)
+  await runtime.comms.dispose()
+  await runtime.sessions.close()
+  await runtime.host.dispose()
 }
 
 async function runningWithWaitingMessage(runtime: Runtime): Promise<{ target: string; message: string }> {
@@ -88,5 +97,21 @@ describe('the order of a user message queued while the session runs and a messag
 
     await waitFor(() => delivered(runtime, message), 'the agent message to be delivered')
     expect(userTexts(runtime.sessions, target)).toHaveLength(2)
+  })
+
+  it('settles an agent message that waited behind a queued message which could not start, once the queue is dropped', async () => {
+    const runtime = await start()
+    const { target, message } = await runningWithWaitingMessage(runtime)
+    await runtime.sessions.submit(target, 'cannot start')
+    await crash(runtime)
+    const file = join(dir, 'sessions', `${target}.json`)
+    const stored = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>
+    await writeFile(file, JSON.stringify({ ...stored, gone: true }))
+
+    const again = await start()
+
+    await waitFor(() => again.comms.messages().find((m) => m.id === message)?.state === 'failed', 'the waiting agent message to be settled')
+    expect(again.sessions.get(target)?.unsent).toEqual([])
+    expect(again.sessions.events(target).some((e) => e.kind === 'error' && e.message.includes('cannot start'))).toBe(true)
   })
 })
