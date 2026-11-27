@@ -13,6 +13,7 @@ export {
   PermissionAnswerRequest,
   PluginPageHash,
   AgentCommandsResponse,
+  AgentModelResponse,
   FILE_LIST_LIMIT,
   FileListResponse,
   PromptFile,
@@ -28,7 +29,7 @@ export {
   SyncedFrame,
 } from './api.ts'
 export { LAYOUT_IDS, LayoutId, LayoutPatchRequest, LayoutPx, LayoutResponse, LayoutSizes } from './layout.ts'
-export { ConfigChoice, ConfigGroup, ConfigOption, ConfigValue, defaultKey, offers, optionOfCategory, selectSections, selectValues, valueLabel } from './config.ts'
+export { ConfigChoice, ConfigGroup, ConfigOption, ConfigValue, defaultKey, offers, optionOfCategory, SelectOption, selectSections, selectValues, valueLabel } from './config.ts'
 export { AgentCapabilities, AgentId, AgentRegistryEntry, StrictMode, supportsAdditionalDirectories, supportsFork } from './agents.ts'
 export { Epoch, formatCursor, newEpoch, parseCursor, resolveCursor } from './cursor.ts'
 export type { Cursor, CursorResolution } from './cursor.ts'

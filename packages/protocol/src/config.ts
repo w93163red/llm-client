@@ -17,8 +17,11 @@ const optionBase = {
   source: ConfigSource,
 }
 
+export const SelectOption = z.object({ ...optionBase, type: z.literal('select'), currentValue: z.string(), options: z.union([z.array(ConfigValue), z.array(ConfigGroup)]) })
+export type SelectOption = z.infer<typeof SelectOption>
+
 export const ConfigOption = z.discriminatedUnion('type', [
-  z.object({ ...optionBase, type: z.literal('select'), currentValue: z.string(), options: z.union([z.array(ConfigValue), z.array(ConfigGroup)]) }),
+  SelectOption,
   z.object({ ...optionBase, type: z.literal('boolean'), currentValue: z.boolean() }),
 ])
 export type ConfigOption = z.infer<typeof ConfigOption>
@@ -28,14 +31,14 @@ export type ConfigChoice = z.infer<typeof ConfigChoice>
 
 const isGroup = (entry: ConfigValue | ConfigGroup): entry is ConfigGroup => 'group' in entry
 
-export function selectSections(option: Extract<ConfigOption, { type: 'select' }>): { group: ConfigGroup | null; values: ConfigValue[] }[] {
+export function selectSections(option: SelectOption): { group: ConfigGroup | null; values: ConfigValue[] }[] {
   const entries: readonly (ConfigValue | ConfigGroup)[] = option.options
   const groups = entries.filter(isGroup)
   if (groups.length > 0) return groups.map((group) => ({ group, values: group.options }))
   return [{ group: null, values: entries.filter((entry): entry is ConfigValue => !isGroup(entry)) }]
 }
 
-export function selectValues(option: Extract<ConfigOption, { type: 'select' }>): ConfigValue[] {
+export function selectValues(option: SelectOption): ConfigValue[] {
   return selectSections(option).flatMap((section) => section.values)
 }
 
