@@ -68,6 +68,8 @@ The features cover: sessions, prompt streaming, permissions, SSE resume, agents 
 
 ## Stop
 
+`$S/branch.sh fake|claude|codex|opencode|pi` drives edit, rewind (with and without files), retry, the refusals and a restart through the HTTP API and asks the agent what the earlier message said; launch with `MISHU_FAKE_FORK=1` for the fake agent. Read `features/branch.md`.
+
 `$S/stop.sh` drives Stop against the fake agent in the middle of a stream (`ignore-stop 2500`) and of a tool call (`run-shell sleep 3<5 digits>`): the session reads idle right after Stop, the closing `cancelled` status stays the last event 3.5 s later with no delta, message, reasoning, tool, plan or usage event after it, a `pong` sent after Stop (also at once) shows only `pong`, the sleep process is gone within 3 s with its tool row `ok:false`, and a second Stop changes nothing. It prints `PASS` or `FAIL` per check, writes `stop-summary.txt` and exits 1 on any `FAIL`. Read `features/stop.md`.
 
 ## Headless server
@@ -128,4 +130,4 @@ It kills the recorded pid and the processes below it, never anything matched by 
 
 ## Helpers
 
-Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `search.sh`, `restart.sh` (optionally followed by a command to run while the server is down), `corrupt-line.sh`, `cleanup.sh`, `attachments.sh`, `upload.sh`, `make-png.ts`, `real-images.sh`, `composer-files.sh`, `real-composer-files.sh`, `make-pdf.ts`, `terminals.sh`, `terminal-ws.ts`, `stop.sh`, `markdown.sh`, `agent-config.sh`, `headless.sh`, `open-network.sh`, `real-codex.sh`, `real-pi.sh` and `pi-default-dir.ts`. `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh`, `sse.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.
+Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `search.sh`, `restart.sh` (optionally followed by a command to run while the server is down), `corrupt-line.sh`, `cleanup.sh`, `attachments.sh`, `upload.sh`, `make-png.ts`, `real-images.sh`, `composer-files.sh`, `real-composer-files.sh`, `branch.sh`, `make-pdf.ts`, `terminals.sh`, `terminal-ws.ts`, `stop.sh`, `markdown.sh`, `agent-config.sh`, `headless.sh`, `open-network.sh`, `real-codex.sh`, `real-pi.sh` and `pi-default-dir.ts`. `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh`, `sse.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.
