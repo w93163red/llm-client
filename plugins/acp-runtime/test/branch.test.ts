@@ -172,6 +172,7 @@ describe('branching with an agent that forks at a message', () => {
     const result = await runtime.sessions.branch(id, { userId: users[1]?.id ?? '', action: 'rewind', files: 'keep' })
     expect(result).toMatchObject({ sent: false, draft: 'remember apples' })
     expect(result.session.status).toBe('idle')
+    expect(result.session.started, 'a forked agent session is already started').toBe(true)
     expect(runtime.sessions.events(result.session.id).filter((e) => e.kind === 'user' && e.carried !== true)).toHaveLength(0)
     await (await runtime.sessions.prompt(result.session.id, 'recall')).done
     const recalled = lastReply(runtime, result.session.id)
@@ -308,7 +309,7 @@ describe('branching and the agent session behind it', () => {
     const result = await again.sessions.branch(id, { userId: users[2]?.id ?? '', action: 'rewind', files: 'keep' })
     expect(result.session.branch).toMatchObject({ context: 'replayed', replayPending: true })
     expect(result.session.started).toBe(false)
-    const note = again.sessions.events(result.session.id).find((e) => e.kind === 'branch')
+    const note = again.sessions.events(result.session.id).findLast((e) => e.kind === 'branch')
     expect(note).toMatchObject({ notice: expect.stringContaining('could not cut') as unknown })
   })
 
@@ -325,7 +326,7 @@ describe('branching and the agent session behind it', () => {
     const own = again.sessions.events(replayed.session.id).flatMap((e) => (e.kind === 'user' && e.carried !== true ? [e.id] : []))
     const second = await again.sessions.branch(replayed.session.id, { userId: own[0] ?? '', action: 'rewind', files: 'keep' })
     expect(second.session.branch?.context).toBe('replayed')
-    const note = again.sessions.events(second.session.id).find((e) => e.kind === 'branch')
+    const note = again.sessions.events(second.session.id).findLast((e) => e.kind === 'branch')
     expect(note && 'notice' in note ? note.notice : undefined, 'no native fork was attempted, so nothing failed').toBeUndefined()
   })
 })
