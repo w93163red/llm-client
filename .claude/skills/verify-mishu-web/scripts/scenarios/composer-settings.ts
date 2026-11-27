@@ -19,10 +19,15 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
     await shot(`${theme}-new-session-agents`)
     await pickAgentInSettings(page, 'codex')
     check(`${theme}: picking an agent returns to the options, where Ask before edits is offered`, (await page.count('[data-testid="strict-toggle"]')) === 1)
+    const modelRow = (await page.count('[data-testid="model-picker"]')) === 1
     await key(page, 'ArrowDown', 40)
+    if (modelRow) {
+      check(`${theme}: ArrowDown moves focus to the Model row an agent that already ran has`, (await focused(page)) === 'model-picker', await focused(page))
+      await key(page, 'ArrowDown', 40)
+    }
     check(`${theme}: ArrowDown moves focus to the next row`, (await focused(page)) === 'strict-toggle', await focused(page))
     await page.pressEnter()
-    check(`${theme}: Enter on the switch turns it on and the control says so`, ((await page.text('[data-testid="session-settings"]')) ?? '').includes('Codex, Ask first'), await page.text('[data-testid="session-settings"]'))
+    check(`${theme}: Enter on the switch turns it on and the control says so`, /^Codex(, [^,]+)?, Ask first$/.test(((await page.text('[data-testid="session-settings"]')) ?? '').trim()), await page.text('[data-testid="session-settings"]'))
     await shot(`${theme}-new-session-ask-first`)
     await closeSettings(page)
     check(`${theme}: Escape closes the popover and focus returns to the control`, (await focused(page)) === 'session-settings', await focused(page))
