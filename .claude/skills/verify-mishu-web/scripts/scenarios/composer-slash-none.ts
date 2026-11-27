@@ -1,4 +1,4 @@
-import { gotoFresh, MENU, measureShell, snapEveryView, startFreshFakeSession } from '../composer.ts'
+import { clearField, gotoFresh, MENU, measureShell, snapEveryView, startFreshFakeSession } from '../composer.ts'
 import { gate, MESSAGE, pickWelcomeAgent } from '../scenario.ts'
 import type { RunInfo, Scenario } from '../scenario.ts'
 
@@ -27,4 +27,5 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   check('the welcome composer opens no menu for an agent that announced no commands', (await page.count(MENU)) === 0)
   await snapEveryView({ page, shot, check }, 'slash-none-welcome', { shell })
   await gate(step, 'the welcome composer still accepts the text', `document.querySelector(${JSON.stringify(MESSAGE)}).value === '/'`)
+  await clearField(page, MESSAGE)
 }
