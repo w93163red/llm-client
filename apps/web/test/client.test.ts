@@ -48,6 +48,15 @@ describe('http api', () => {
     expect(commands.mock.calls[0]?.[0]).toBe('/api/agents/pi/commands')
   })
 
+  it('asks the model route for an agent and reads a null option as no model', async () => {
+    const option = { id: 'model', name: 'Model', category: 'model', source: 'config-option', type: 'select', currentValue: 'a', options: [{ value: 'a', name: 'A' }] }
+    const listed = stubFetch({ option })
+    expect(await createHttpApi().agentModel('pi')).toEqual(option)
+    expect(listed.mock.calls[0]?.[0]).toBe('/api/agents/pi/model')
+    stubFetch({ option: null })
+    expect(await createHttpApi().agentModel('pi')).toBeNull()
+  })
+
   it('deletes a session with DELETE on its own route, and reports the 409 text of the server', async () => {
     const fetchStub = stubFetch(null)
     await createHttpApi().deleteSession('s 1')

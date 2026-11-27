@@ -181,3 +181,15 @@ describe('mock backend', () => {
     expect(view.state().commands.map((command) => command.name)).toEqual(names)
   })
 })
+
+describe('the mock model route', () => {
+  it('answers the model list of an agent that has sessions and null for one that has none, and starts a new session on the model asked for', async () => {
+    const api = createMockApi()
+    expect(await api.agentModel('codex')).toBeNull()
+    expect(await api.agentModel('claude')).toMatchObject({ category: 'model', currentValue: 'claude-opus-5-5' })
+
+    const created = await api.createSession({ agent: 'claude', cwd: '/Users/demo/code/relay-sdk', model: 'claude-sonnet-5' })
+
+    expect(created.configOptions?.find((option) => option.category === 'model')?.currentValue).toBe('claude-sonnet-5')
+  })
+})

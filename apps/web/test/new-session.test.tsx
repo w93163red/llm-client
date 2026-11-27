@@ -1,11 +1,12 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { AgentInfo } from '@mishu/protocol'
-import type { SessionView } from '@mishu/protocol'
+import type { SelectOption, SessionView } from '@mishu/protocol'
 import { createMockApi } from '../src/api/mock.ts'
 import type { Api } from '../src/api/client.ts'
 import { NO_ATTACHMENTS } from '../src/attachments/prompt.ts'
 import { NewSession } from '../src/components/NewSession.tsx'
+import { requestModelPicker } from '../src/lib/model-picker.ts'
 import { newSessionDefaults } from '../src/sessions/newSession.ts'
 import { summary } from './fixtures.ts'
 
@@ -16,6 +17,7 @@ function stubApi(over: Partial<Api> = {}): Api {
   return {
     ...createMockApi(),
     listAgents: () => Promise.resolve([agent('claude', true), agent('codex', false)]),
+    agentModel: () => Promise.resolve(null),
     ...over,
   }
 }
@@ -206,5 +208,110 @@ describe('installing an agent from the picker', () => {
     await openAgentList()
     fireEvent.click(screen.getByTestId('agent-option-codex'))
     await screen.findByText('codex is not installed by Mishu')
+  })
+})
+
+describe('NewSession model picker', () => {
+  const modelOption = (current: string, names: Record<string, string> = { 'm-fast': 'Fast', 'm-smart': 'Smart' }): SelectOption => ({
+    id: 'model',
+    name: 'Model',
+    category: 'model',
+    source: 'config-option',
+    type: 'select',
+    currentValue: current,
+    options: Object.entries(names).map(([value, name]) => ({ value, name })),
+  })
+  const bothAgents = () => Promise.resolve([agent('claude', true), agent('codex', true)])
+  const created = summary('s9', 'New session', 'idle')
+
+  async function startWith(api: Api) {
+    render(<NewSession api={api} sessions={[]} onCreated={() => undefined} />)
+    await screen.findByText('Claude Code')
+    fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '/work/app' } })
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'pong' } })
+  }
+
+  it('has no Model row for an agent that never ran, and asks nothing of it', async () => {
+    const agentModel = vi.fn<Api['agentModel']>(() => Promise.resolve(null))
+    await startWith(stubApi({ agentModel }))
+    await waitFor(() => { expect(agentModel).toHaveBeenCalledWith('claude') })
+
+    fireEvent.click(screen.getByTestId('session-settings'))
+
+    expect(screen.queryByTestId('model-picker')).toBeNull()
+    expect(screen.getByTestId('session-settings').textContent).not.toContain('Fast')
+  })
+
+  it('shows the Model row with the remembered model, names it in the control, and sends no model when none was picked', async () => {
+    const createSession = vi.fn<Api['createSession']>(() => Promise.resolve(created))
+    await startWith(stubApi({ createSession, agentModel: () => Promise.resolve(modelOption('m-fast')) }))
+
+    fireEvent.click(screen.getByTestId('session-settings'))
+    await screen.findByTestId('model-picker')
+
+    expect(screen.getByTestId('model-current').textContent).toBe('Fast')
+    expect(screen.getByTestId('session-settings').textContent).toContain('Claude Code, Fast')
+    fireEvent.click(screen.getByTestId('start-button'))
+    await waitFor(() => { expect(createSession).toHaveBeenCalledOnce() })
+    expect(createSession).toHaveBeenCalledWith({ agent: 'claude', cwd: '/work/app' })
+  })
+
+  it('sends the picked model with the create request and shows it in the row and the control', async () => {
+    const createSession = vi.fn<Api['createSession']>(() => Promise.resolve(created))
+    await startWith(stubApi({ createSession, agentModel: () => Promise.resolve(modelOption('m-fast')) }))
+
+    fireEvent.click(screen.getByTestId('session-settings'))
+    fireEvent.click(await screen.findByTestId('model-picker'))
+    fireEvent.click(screen.getByTestId('config-value-m-smart'))
+
+    expect(screen.getByTestId('model-current').textContent).toBe('Smart')
+    expect(screen.getByTestId('session-settings').textContent).toContain('Claude Code, Smart')
+    fireEvent.click(screen.getByTestId('start-button'))
+    await waitFor(() => { expect(createSession).toHaveBeenCalledOnce() })
+    expect(createSession).toHaveBeenCalledWith({ agent: 'claude', cwd: '/work/app', model: 'm-smart' })
+  })
+
+  it('drops the pick when the agent changes, and asks the new agent for its own models', async () => {
+    const createSession = vi.fn<Api['createSession']>(() => Promise.resolve(created))
+    const agentModel = vi.fn<Api['agentModel']>((id) => Promise.resolve(id === 'claude' ? modelOption('m-fast') : modelOption('c-low', { 'c-low': 'Low', 'c-high': 'High' })))
+    await startWith(stubApi({ createSession, agentModel, listAgents: bothAgents }))
+    fireEvent.click(screen.getByTestId('session-settings'))
+    fireEvent.click(await screen.findByTestId('model-picker'))
+    fireEvent.click(screen.getByTestId('config-value-m-smart'))
+
+    fireEvent.click(screen.getByTestId('agent-picker'))
+    fireEvent.click(screen.getByTestId('agent-option-codex'))
+    await waitFor(() => { expect(screen.getByTestId('model-current').textContent).toBe('Low') })
+    expect(screen.getByTestId('session-settings').textContent).toContain('Codex, Low')
+
+    fireEvent.click(screen.getByTestId('agent-picker'))
+    fireEvent.click(screen.getByTestId('agent-option-claude'))
+    await waitFor(() => { expect(screen.getByTestId('model-current').textContent).toBe('Fast') })
+    fireEvent.click(screen.getByTestId('start-button'))
+    await waitFor(() => { expect(createSession).toHaveBeenCalledOnce() })
+    expect(createSession).toHaveBeenCalledWith({ agent: 'claude', cwd: '/work/app' })
+  })
+
+  it('shows no model of the previous agent while the new agent has not answered yet', async () => {
+    const agentModel = vi.fn<Api['agentModel']>((id) => (id === 'claude' ? Promise.resolve(modelOption('m-fast')) : new Promise<SelectOption | null>(() => undefined)))
+    await startWith(stubApi({ agentModel, listAgents: bothAgents }))
+    fireEvent.click(screen.getByTestId('session-settings'))
+    await screen.findByTestId('model-picker')
+
+    fireEvent.click(screen.getByTestId('agent-picker'))
+    fireEvent.click(screen.getByTestId('agent-option-codex'))
+
+    await waitFor(() => { expect(agentModel).toHaveBeenCalledWith('codex') })
+    expect(screen.queryByTestId('model-picker')).toBeNull()
+    expect(screen.getByTestId('session-settings').textContent).toBe('Codex')
+  })
+
+  it('opens the model page from the model-picker shortcut', async () => {
+    await startWith(stubApi({ agentModel: () => Promise.resolve(modelOption('m-fast')) }))
+    await waitFor(() => { expect(screen.getByTestId('session-settings').textContent).toContain('Claude Code, Fast') })
+
+    act(() => { requestModelPicker() })
+
+    expect(await screen.findByTestId('config-menu-model')).toBeTruthy()
   })
 })
