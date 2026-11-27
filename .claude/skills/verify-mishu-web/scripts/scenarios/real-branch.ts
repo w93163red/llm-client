@@ -1,10 +1,9 @@
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { awaitIdle, gate, sendInComposer, sessionIdOf, sleep, startSessionFromWelcome } from '../scenario.ts'
 import type { Page } from '../cdp.ts'
 import type { Scenario, ScenarioContext } from '../scenario.ts'
 
-const USER_BARS = '[data-testid="user-bar"]'
 const BUBBLES = '[data-testid="user-bubble"]'
 const TURN_MS = 20000
 
@@ -109,17 +108,16 @@ export const run: Scenario = async (context) => {
   await shot('rewind-dialog')
   await page.click('[data-testid="dialog-confirm"]')
   await sessionChanged(page, source)
-  const rewound = await sessionIdOf(page)
   await page.waitForSelector('[data-testid="branch-marker"]')
   await gate(context, 'the original text is in the composer of the rewound session', `document.querySelector('textarea[aria-label=Message]')?.value === 'remember quokka-2'`)
   check('the rewound session holds only the first message', JSON.stringify(await bubbles(page)) === JSON.stringify(['remember zebra-1']), await bubbles(page))
   const restored = await page.eval<string>('(async () => (await (await fetch("/api/sessions")).json()).sessions.length.toString())()')
-  check('files were restored on disk to the state before the replaced message', (await import('node:fs')).readFileSync(notes, 'utf8') === 'v1', (await import('node:fs')).readFileSync(notes, 'utf8'))
+  check('files were restored on disk to the state before the replaced message', readFileSync(notes, 'utf8') === 'v1', readFileSync(notes, 'utf8'))
   check('the marker offers to undo the file restore', (await page.count('[data-testid="branch-undo-files"]')) === 1)
   await looks(context, 'rewound')
   await page.click('[data-testid="branch-undo-files"]')
   await page.waitFor('document.querySelector("[data-testid=branch-undo-files]") === null', 10000)
-  check('undo brought the files back', (await import('node:fs')).readFileSync(notes, 'utf8') === 'v2 after the second turn', restored)
+  check('undo brought the files back', readFileSync(notes, 'utf8') === 'v2 after the second turn', restored)
 
   await page.goto(`${base}?theme=light#/sessions/${edited}`)
   await page.waitForSelector('[data-testid="branch-marker"]')
