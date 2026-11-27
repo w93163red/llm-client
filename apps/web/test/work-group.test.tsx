@@ -141,3 +141,61 @@ describe('a search jump into a group', () => {
     expect(scrolled.map((element) => element.getAttribute('data-anchor'))).toEqual(['assistant:a1'])
   })
 })
+
+const task = (id: string, type: string, description: string) => ({ kind: 'tool.start', toolCallId: id, title: 'Task', toolKind: 'think', rawInput: { subagent_type: type, description } })
+const within_ = (parent: string, body: Record<string, unknown>) => ({ ...body, parentToolCallId: parent })
+const subagents = () => screen.getAllByTestId('subagent-group')
+const toggle = (element: HTMLElement) => { fireEvent.click(within(element).getAllByRole('button')[0] as HTMLElement) }
+
+describe('subagent steps under their Task row', () => {
+  const turn = [
+    user, running, task('k1', 'Explore', 'Find routes'), task('k2', 'Plan', 'Draft the plan'),
+    within_('k1', read('c1', 'router.ts')), within_('k1', done('c1')), within_('k2', run('c2', 'ls')), within_('k1', read('c3', 'app.ts')), within_('k1', done('c3')), within_('k2', done('c2')),
+    within_('k1', say('m1', 'Subagent notes that are long. '.repeat(20))),
+    done('k1'), done('k2'), say('a1', 'All done.'), idle,
+  ]
+
+  it('shows each Task row with its own collapsed group, named by what the subagent did', () => {
+    render(<Transcript {...props} state={replay(...turn)} />)
+    toggle(screen.getByTestId('work-group'))
+
+    expect(screen.getAllByTestId('tool-row').map((row) => row.textContent)).toEqual([expect.stringContaining('Explore') as unknown, expect.stringContaining('Plan') as unknown])
+    expect(subagents().map((group) => within(group).getAllByRole('button')[0]?.textContent)).toEqual([
+      expect.stringContaining('Explore: Read 2 files') as unknown,
+      expect.stringContaining('Plan: Ran 1 command') as unknown,
+    ])
+    expect(subagents().every((group) => within(group).getAllByRole('button')[0]?.getAttribute('aria-expanded') === 'false')).toBe(true)
+  })
+
+  it('keeps what a subagent says inside its group and out of the answer', () => {
+    render(<Transcript {...props} state={replay(...turn)} />)
+    toggle(screen.getByTestId('work-group'))
+    expect(screen.getAllByTestId('assistant-text').map((text) => text.textContent.trim())).toEqual(['All done.'])
+
+    toggle(subagents()[0] as HTMLElement)
+    expect(screen.getAllByTestId('assistant-text').map((text) => text.textContent.trim().slice(0, 16))).toEqual(['Subagent notes t', 'All done.'])
+  })
+
+  it('opens the whole path for a search jump into a subagent step', () => {
+    const state = replay(...turn)
+    const { rerender } = render(<Transcript {...props} state={state} sessionId="s" />)
+    rerender(<Transcript {...props} state={state} sessionId="s" jump={{ anchor: 'tool:c3', nonce: 1 }} />)
+
+    expect(scrolled.map((element) => element.getAttribute('data-anchor'))).toEqual(['tool:c3'])
+    expect(subagents()[0]?.getAttribute('data-status')).toBe('done')
+  })
+
+  it('opens the group of a subagent that waits for approval', () => {
+    const request = { kind: 'permission.request', requestId: 'p1', title: 'Run rm', toolCallId: 'c2', options: [{ optionId: 'o', name: 'Allow', kind: 'allow_once' }] }
+    render(<Transcript {...props} state={replay(user, running, task('k1', 'Explore', 'Find'), within_('k1', read('c1', 'a.ts')), within_('k1', done('c1')), within_('k1', run('c2', 'rm x')), request)} />)
+
+    expect(screen.queryByTestId('work-group')).toBeNull()
+    expect(within(subagents()[0] as HTMLElement).getAllByRole('button')[0]?.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getAllByTestId('tool-row').at(-1)?.textContent).toContain('waiting for approval')
+  })
+
+  it('shows the running subagent step in the header of its group while the turn runs', () => {
+    render(<Transcript {...props} state={replay(user, running, task('k1', 'Explore', 'Find'), within_('k1', run('c1', 'npm test')))} />)
+    expect(within(subagents()[0] as HTMLElement).getAllByRole('button')[0]?.textContent).toBe('WorkingRun npm test')
+  })
+})

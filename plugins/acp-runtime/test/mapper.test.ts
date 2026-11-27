@@ -503,3 +503,56 @@ describe('replay of a user message with images', () => {
     expect(drafts).toEqual([{ kind: 'user', id: 'u1', text: 'see [@image](https://example.com/a.png)', images: [] }])
   })
 })
+
+describe('subagent updates', () => {
+  const stamped = (parentToolUseId: string): { _meta: { claudeCode: { parentToolUseId: string } } } => ({ _meta: { claudeCode: { parentToolUseId } } })
+
+  it('names the Task tool call as the parent of a subagent tool call, thought, plan and text', () => {
+    const mapper = new UpdateMapper()
+    const drafts = run(mapper, [
+      { sessionUpdate: 'tool_call', toolCallId: 'k1', title: 'Task', kind: 'think', status: 'pending', rawInput: {} },
+      { sessionUpdate: 'tool_call', toolCallId: 'c1', title: 'Read a.ts', kind: 'read', status: 'pending', rawInput: { file_path: 'a.ts' }, ...stamped('k1') },
+      { sessionUpdate: 'agent_thought_chunk', messageId: 'th1', content: { type: 'text', text: 'hm' }, ...stamped('k1') },
+      { sessionUpdate: 'plan', entries: [{ content: 'a', priority: 'low', status: 'pending' }], ...stamped('k1') },
+      { sessionUpdate: 'agent_message_chunk', messageId: 'm1', content: { type: 'text', text: 'found' }, ...stamped('k1') },
+    ])
+    expect(drafts.map((draft) => [draft.kind, 'parentToolCallId' in draft ? draft.parentToolCallId : undefined])).toEqual([
+      ['tool.start', undefined], ['tool.start', 'k1'], ['reasoning.delta', 'k1'], ['plan', 'k1'], ['assistant.delta', 'k1'],
+    ])
+    expect(mapper.endTurn().filter((draft) => draft.kind === 'assistant')).toEqual([{ kind: 'assistant', messageId: 'm1', text: 'found', parentToolCallId: 'k1' }])
+  })
+
+  it('keeps the text of two parallel subagents and the parent apart, though their chunks interleave', () => {
+    const mapper = new UpdateMapper()
+    const drafts = run(mapper, [
+      { ...chunk('p1', 'root '), },
+      { ...chunk('a1', 'one '), ...stamped('k1') },
+      { ...chunk('b1', 'two '), ...stamped('k2') },
+      { ...chunk('a1', 'again'), ...stamped('k1') },
+      { ...chunk('p1', 'more') },
+    ])
+    expect(drafts.filter((draft) => draft.kind === 'assistant')).toEqual([])
+    expect(mapper.endTurn()).toEqual([
+      { kind: 'assistant', messageId: 'p1', text: 'root more' },
+      { kind: 'assistant', messageId: 'a1', text: 'one again', parentToolCallId: 'k1' },
+      { kind: 'assistant', messageId: 'b1', text: 'two ', parentToolCallId: 'k2' },
+    ])
+  })
+
+  it('sends the input of a tool call once it changes, and not again while it holds', () => {
+    const mapper = new UpdateMapper()
+    const drafts = run(mapper, [
+      { sessionUpdate: 'tool_call', toolCallId: 'k1', title: 'Task', kind: 'think', status: 'pending', rawInput: {} },
+      { sessionUpdate: 'tool_call_update', toolCallId: 'k1', rawInput: { subagent_type: 'Explore' } },
+      { sessionUpdate: 'tool_call_update', toolCallId: 'k1', rawInput: { subagent_type: 'Explore' } },
+      { sessionUpdate: 'tool_call_update', toolCallId: 'k1', status: 'completed' },
+    ])
+    expect(drafts.filter((draft) => draft.kind === 'tool.update').map((draft) => ('rawInput' in draft ? draft.rawInput : 'none'))).toEqual([{ subagent_type: 'Explore' }, 'none', 'none'])
+  })
+
+  it('writes events that read back through the protocol, parent included', () => {
+    const mapper = new UpdateMapper()
+    const drafts = run(mapper, [{ sessionUpdate: 'tool_call', toolCallId: 'c1', title: 'Read', kind: 'read', status: 'pending', rawInput: {}, ...stamped('k1') }])
+    expect(drafts.map((draft, seq) => TranscriptEvent.parse({ seq, ts: '2026-11-10T22:41:00.000Z', ...draft }))[0]).toMatchObject({ parentToolCallId: 'k1' })
+  })
+})

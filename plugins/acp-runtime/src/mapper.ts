@@ -6,6 +6,7 @@ import { PREVIEW_LIMIT, previewOutput } from './preview.ts'
 
 interface OpenTool {
   readonly startedAt: number
+  rawInput: string
   readonly toolKind: ToolKind
   status: ToolStatus
   output: string
@@ -15,10 +16,13 @@ interface OpenTool {
 
 interface Accumulating {
   readonly id: string
+  readonly parent: string | undefined
   text: string
 }
 
-interface AccumulatingUser extends Accumulating {
+interface AccumulatingUser {
+  readonly id: string
+  text: string
   readonly images: ImageAttachment[]
 }
 
@@ -35,14 +39,20 @@ type IdlessKind = 'message' | 'thought'
 
 class IdlessIds {
   #count = { message: 0, thought: 0 }
-  #current: { message: string | null; thought: string | null } = { message: null, thought: null }
+  #current = new Map<string, string>()
 
-  ofThisTurn(kind: IdlessKind): string {
-    return (this.#current[kind] ??= `${kind}-${String(++this.#count[kind])}`)
+  ofThisTurn(kind: IdlessKind, lane: string): string {
+    const key = `${lane}\u0000${kind}`
+    let id = this.#current.get(key)
+    if (id === undefined) {
+      id = `${kind}-${String(++this.#count[kind])}`
+      this.#current.set(key, id)
+    }
+    return id
   }
 
   endTurn(): void {
-    this.#current = { message: null, thought: null }
+    this.#current.clear()
   }
 
   restartCounting(): void {
@@ -115,6 +125,17 @@ function terminalOf(meta: Record<string, unknown> | null | undefined): ToolTermi
   }
 }
 
+const ROOT_LANE = ''
+
+function parentOf(update: { readonly _meta?: { readonly [key: string]: unknown } | null }): string | undefined {
+  const claude = update._meta?.['claudeCode']
+  if (typeof claude !== 'object' || claude === null || !('parentToolUseId' in claude)) return undefined
+  const { parentToolUseId } = claude
+  return typeof parentToolUseId === 'string' && parentToolUseId !== '' ? parentToolUseId : undefined
+}
+
+const withParent = (parent: string | undefined) => (parent === undefined ? {} : { parentToolCallId: parent })
+
 function isSystemError(update: SessionUpdate): boolean {
   const meta = update._meta
   if (typeof meta !== 'object' || meta === null) return false
@@ -128,7 +149,7 @@ export class UpdateMapper {
   readonly #now: () => number
   readonly #open = new Map<string, OpenTool>()
   readonly #ended = new Set<string>()
-  #message: Accumulating | null = null
+  readonly #messages = new Map<string, Accumulating>()
   readonly #closedText = new Map<string, string>()
   #user: AccumulatingUser | null = null
   #anonymousUsers = 0
@@ -221,15 +242,15 @@ export class UpdateMapper {
   #mapOther(update: SessionUpdate): EventDraft[] {
     switch (update.sessionUpdate) {
       case 'agent_message_chunk':
-        return update.content.type === 'text' ? this.#chunk(update.messageId, update.content.text, false) : []
+        return update.content.type === 'text' ? this.#chunk(update.messageId, update.content.text, false, parentOf(update)) : []
       case 'agent_thought_chunk':
-        return update.content.type === 'text' ? this.#chunk(update.messageId, update.content.text, true) : []
+        return update.content.type === 'text' ? this.#chunk(update.messageId, update.content.text, true, parentOf(update)) : []
       case 'tool_call':
         return this.#toolCall(update)
       case 'tool_call_update':
         return this.#toolUpdate(update)
       case 'plan':
-        return [{ kind: 'plan', entries: update.entries.map(({ content, priority, status }) => ({ content, priority, status })) }]
+        return [{ kind: 'plan', entries: update.entries.map(({ content, priority, status }) => ({ content, priority, status })), ...withParent(parentOf(update)) }]
       case 'available_commands_update':
         return [
           {
@@ -254,33 +275,36 @@ export class UpdateMapper {
     }
   }
 
-  #chunk(messageId: string | null | undefined, text: string, thought: boolean): EventDraft[] {
+  #chunk(messageId: string | null | undefined, text: string, thought: boolean, parent: string | undefined): EventDraft[] {
+    const lane = parent ?? ROOT_LANE
     if (thought) {
-      const id = messageId ?? this.#idless.ofThisTurn('thought')
-      return this.#replay?.known.thoughtIds.has(id) ? [] : [{ kind: 'reasoning.delta', messageId: id, text }]
+      const id = messageId ?? this.#idless.ofThisTurn('thought', lane)
+      return this.#replay?.known.thoughtIds.has(id) ? [] : [{ kind: 'reasoning.delta', messageId: id, text, ...withParent(parent) }]
     }
-    const id = messageId ?? this.#message?.id ?? this.#idless.ofThisTurn('message')
+    const open = this.#messages.get(lane)
+    const id = messageId ?? open?.id ?? this.#idless.ofThisTurn('message', lane)
     if (this.#replay?.known.messageIds.has(id)) return []
-    const drafts = this.#message && this.#message.id !== id ? this.#closeMessage() : []
-    this.#message ??= { id, text: this.#closedText.get(id) ?? '' }
-    this.#message.text += text
-    drafts.push({ kind: 'assistant.delta', messageId: id, text })
+    const drafts = open && open.id !== id ? this.#closeMessage(lane) : []
+    const message = this.#messages.get(lane) ?? { id, parent, text: this.#closedText.get(id) ?? '' }
+    this.#messages.set(lane, message)
+    message.text += text
+    drafts.push({ kind: 'assistant.delta', messageId: id, text, ...withParent(parent) })
     return drafts
   }
 
   #closeAgentOutput(): EventDraft[] {
     this.#idless.endTurn()
-    const drafts = this.#closeMessage()
+    const drafts = [...this.#messages.keys()].flatMap((lane) => this.#closeMessage(lane))
     this.#closedText.clear()
     return drafts
   }
 
-  #closeMessage(): EventDraft[] {
-    const message = this.#message
-    this.#message = null
-    if (message === null) return []
+  #closeMessage(lane: string): EventDraft[] {
+    const message = this.#messages.get(lane)
+    this.#messages.delete(lane)
+    if (message === undefined) return []
     this.#closedText.set(message.id, message.text)
-    const drafts: EventDraft[] = [{ kind: 'assistant', messageId: message.id, text: message.text }]
+    const drafts: EventDraft[] = [{ kind: 'assistant', messageId: message.id, text: message.text, ...withParent(message.parent) }]
     if (this.#systemError) {
       this.#systemError = false
       const { message: failure, notices, pickModel } = describeFailure(message.text)
@@ -297,7 +321,7 @@ export class UpdateMapper {
   }
 
   #openTool(toolKind: ToolKind, status: ToolStatus, output: string): OpenTool {
-    return { startedAt: this.#now(), toolKind, status, output, terminalOutput: '', terminalLength: 0 }
+    return { startedAt: this.#now(), rawInput: '', toolKind, status, output, terminalOutput: '', terminalLength: 0 }
   }
 
   #toolCall(update: Extract<SessionUpdate, { sessionUpdate: 'tool_call' }>): EventDraft[] {
@@ -306,8 +330,9 @@ export class UpdateMapper {
     const tool = this.#openTool(update.kind ?? 'other', update.status ?? 'pending', outputOf(update) ?? '')
     this.#open.set(toolCallId, tool)
     const drafts: EventDraft[] = [
-      { kind: 'tool.start', toolCallId, title: update.title, toolKind: update.kind ?? 'other', rawInput: update.rawInput },
+      { kind: 'tool.start', toolCallId, title: update.title, toolKind: update.kind ?? 'other', rawInput: update.rawInput, ...withParent(parentOf(update)) },
     ]
+    tool.rawInput = JSON.stringify(update.rawInput ?? null)
     const terminal = terminalOf(update._meta)
     if (terminal !== undefined) {
       keepTerminalText(tool, terminal.data)
@@ -329,8 +354,12 @@ export class UpdateMapper {
       const kind: ToolKind = update.kind ?? 'other'
       tool = this.#openTool(kind, 'pending', '')
       this.#open.set(toolCallId, tool)
-      drafts.push({ kind: 'tool.start', toolCallId, title: update.title ?? toolCallId, toolKind: kind, rawInput: update.rawInput })
+      drafts.push({ kind: 'tool.start', toolCallId, title: update.title ?? toolCallId, toolKind: kind, rawInput: update.rawInput, ...withParent(parentOf(update)) })
+      tool.rawInput = JSON.stringify(update.rawInput ?? null)
     }
+    const input = update.rawInput === undefined || update.rawInput === null ? undefined : JSON.stringify(update.rawInput)
+    const changedInput = input !== undefined && input !== tool.rawInput
+    if (changedInput) tool.rawInput = input
     tool.status = update.status ?? tool.status
     const output = outputOf(update)
     if (output !== undefined) tool.output = output
@@ -340,6 +369,7 @@ export class UpdateMapper {
       kind: 'tool.update',
       toolCallId,
       status: tool.status,
+      ...(changedInput ? { rawInput: update.rawInput } : {}),
       content: contentOf(update.content),
       ...(output === undefined ? {} : { output: previewOutput(output).output }),
       ...(terminal === undefined ? {} : { terminal }),

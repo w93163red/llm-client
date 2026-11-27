@@ -2,6 +2,7 @@ import { Brain, FilePenLine, FileText, FileSearch, Globe, PanelRight, Repeat, Se
 import type { LucideIcon } from 'lucide-react'
 import { Suspense, useState } from 'react'
 import type { AgentId, ToolKind } from '@mishu/protocol'
+import { isSubagentTool, subagentLabel } from '../conversation/work.ts'
 import { diffsOf, isBackgroundShell, isRunning, markdownPathOf, pdfPathOf, summarizeTool } from '../conversation/derive.ts'
 import type { ToolBlock } from '../conversation/reducer.ts'
 import { formatElapsed, secondsBetween } from '../lib/format.ts'
@@ -85,7 +86,7 @@ export function ToolRow({ tool, child, waitingForApproval, now, onOpenShells }: 
       testId="tool-row"
       status={tool.status}
       icon={delegation === null ? ICONS[tool.toolKind] : Send}
-      title={delegation === null ? (tool.title === '' ? tool.toolKind : tool.title) : delegationTitle(delegation.via, agentArg)}
+      title={delegation !== null ? delegationTitle(delegation.via, agentArg) : isSubagentTool(tool) ? subagentLabel(tool) : tool.title === '' ? tool.toolKind : tool.title}
       summary={summaryText ?? (waitingForApproval ? 'waiting for approval' : undefined)}
       {...(meta === undefined ? {} : { meta })}
       {...(diffs.length > 0 ? { counts: { added: diffs.reduce((n, d) => n + d.added, 0), removed: diffs.reduce((n, d) => n + d.removed, 0) } } : {})}
