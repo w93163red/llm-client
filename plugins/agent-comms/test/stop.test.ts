@@ -68,8 +68,38 @@ describe('Stop on a session that started children', () => {
 
     const children = childrenOf(runtime.sessions, root.id)
     expect(children.map((child) => child.status)).not.toContain('running')
+    expect(children.flatMap((child) => userTexts(runtime.sessions, child.id))).toEqual([])
     expect(runtime.comms.messages().filter((m) => m.kind === 'result')).toEqual([])
     expect(userTexts(runtime.sessions, root.id)).toEqual(['slow'])
+  })
+
+  it('stops a child whose first prompt was still being sent when Stop arrived', async () => {
+    const runtime = await start()
+    const root = await newRoot(runtime)
+    const turn = await runtime.sessions.prompt(root.id, 'slow')
+    await waitFor(() => hasDelta(runtime, root.id), 'the parent to stream')
+    const prompt = runtime.sessions.prompt.bind(runtime.sessions)
+    let release = (): void => undefined
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    runtime.sessions.prompt = async (id, ...rest) => {
+      if (id !== root.id) await gate
+      return prompt(id, ...rest)
+    }
+
+    const asked = runtime.comms.askAgent(root.id, { agent: 'fake', prompt: 'slow' })
+    await waitFor(() => childrenOf(runtime.sessions, root.id).length === 1, 'the child to exist')
+    await runtime.sessions.cancel(root.id)
+    await turn.done
+    release()
+    await asked
+    await settle(700)
+
+    const [child] = childrenOf(runtime.sessions, root.id)
+    expect(child?.status).toBe('idle')
+    expect(runtime.sessions.events(child?.id ?? '').findLast((e) => e.kind === 'status')).toMatchObject({ status: { stopReason: 'cancelled' } })
+    expect(runtime.comms.messages().filter((m) => m.kind === 'result')).toEqual([])
   })
 
   it('refuses the tool calls of a session that is not running a turn, such as one that reach the server after the stop', async () => {
