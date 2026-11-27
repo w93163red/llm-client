@@ -596,4 +596,23 @@ describe('OpenCode child sessions', () => {
     const text = run(other, [{ sessionUpdate: 'agent_message_chunk', messageId: 'm', content: { type: 'text', text: 'hi' }, ...child('ses_A', 'ses_root', 'Find') }])
     expect(text).toEqual([{ kind: 'assistant.delta', messageId: 'm', text: 'hi', parentToolCallId: 'call_a' }])
   })
+
+  it('gives two parallel subagents with the same description each their own children', () => {
+    const mapper = new UpdateMapper()
+    const drafts = run(mapper, [
+      ...task('call_a', 'Same'),
+      ...task('call_b', 'Same'),
+      { sessionUpdate: 'tool_call', toolCallId: 'ses_A:call_1', title: 'x', kind: 'read', status: 'pending', ...child('ses_A', 'ses_root', 'Same') },
+      { sessionUpdate: 'tool_call', toolCallId: 'ses_B:call_1', title: 'x', kind: 'read', status: 'pending', ...child('ses_B', 'ses_root', 'Same') },
+    ])
+    expect(parents(drafts).slice(2)).toEqual([['ses_A:call_1', 'call_a'], ['ses_B:call_1', 'call_b']])
+  })
+
+  it('forgets the children of one turn at its end, so another turn can reuse a session id', () => {
+    const mapper = new UpdateMapper()
+    run(mapper, [...task('call_a', 'Find'), { sessionUpdate: 'tool_call', toolCallId: 'ses_A:call_1', title: 'x', kind: 'read', status: 'pending', ...child('ses_A', 'ses_root', 'Find') }])
+    mapper.endTurn()
+    const drafts = run(mapper, [...task('call_z', 'Find'), { sessionUpdate: 'tool_call', toolCallId: 'ses_A:call_2', title: 'x', kind: 'read', status: 'pending', ...child('ses_A', 'ses_root', 'Find') }])
+    expect(parents(drafts).slice(1)).toEqual([['ses_A:call_2', 'call_z']])
+  })
 })

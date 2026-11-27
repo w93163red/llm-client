@@ -214,3 +214,17 @@ describe('the header of a group that waits', () => {
     expect(header().textContent).toBe('WorkingEdit notes.txt')
   })
 })
+
+describe('the open state of a group', () => {
+  it('belongs to its session: the same tool ids in another session open closed', () => {
+    const state = replay(user, running, read('t1', 'a.ts'), done('t1'), read('t2', 'b.ts'), done('t2'))
+    const { rerender } = render(<Transcript {...props} state={state} sessionId="a" />)
+    fireEvent.click(header())
+    expect(header().getAttribute('aria-expanded')).toBe('true')
+
+    rerender(<Transcript {...props} state={state} sessionId="b" />)
+    expect(header().getAttribute('aria-expanded')).toBe('false')
+    rerender(<Transcript {...props} state={state} sessionId="a" />)
+    expect(header().getAttribute('aria-expanded')).toBe('true')
+  })
+})

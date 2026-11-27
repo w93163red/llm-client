@@ -225,3 +225,29 @@ describe('the subagent row of OpenCode', () => {
     expect(step?.type === 'subagent' ? subagentLabel(step.task) : '').toBe('general')
   })
 })
+
+describe('subagent rows as the agents send them', () => {
+  it('knows a Claude Code Task row by its name before its input or any step has arrived', () => {
+    const group = groupOf({ kind: 'tool.start', toolCallId: 'k1', title: 'Task', toolKind: 'think', rawInput: {} }, tool('t1', 'read'))
+    expect(group.steps.map((step) => step.type)).toEqual(['subagent', 'tool'])
+  })
+
+  it('knows an OpenCode subagent row by its name before its child session has sent a step', () => {
+    const group = groupOf({ kind: 'tool.start', toolCallId: 'k1', title: 'subagent', toolKind: 'think', rawInput: {} }, tool('t1', 'read'))
+    expect(group.steps.map((step) => step.type)).toEqual(['subagent', 'tool'])
+  })
+
+  it('does not take a plain thinking tool for a subagent', () => {
+    expect(groupOf({ ...tool('k1', 'think'), title: 'Plan' }, tool('t1', 'read')).steps.map((step) => step.type)).toEqual(['tool', 'tool'])
+  })
+
+  it('is live while a thought streams, with no tool running', () => {
+    expect(workStatus(groupOf(think('r1'), tool('t1', 'read'), end('t1')), new Set(), true).live).toBe(true)
+  })
+
+  it('counts a failed or running Task row itself, though it has no steps', () => {
+    const failed = groupOf(task('k1'), end('k1', false), tool('t1', 'read'))
+    expect(workStatus(failed, new Set(), false).failed).toBe(1)
+    expect(workStatus(groupOf(task('k1'), tool('t1', 'read')), new Set(['k1']), false).waiting).toBe(true)
+  })
+})
