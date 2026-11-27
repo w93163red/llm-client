@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Drives the file-snapshot cleanup through the real server with the fake agent: nine sessions over three working folders, deletes, an archived and an aged session, then a restart with the cleanup running every second.
-# Launches its own server, with a cleanup every second after the restart, and removes it at the end.
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 need curl jq node git
@@ -27,7 +25,7 @@ user_ids() { jq -rs '[.[] | select(.kind=="user")] | .[].id' "$MISHU_VERIFY_EVID
 branch() { api POST "/api/sessions/$1/branch" "$2"; }
 preview() { api GET "/api/sessions/$1/branch-preview?userId=$2"; }
 
-turn() { # session folder label k
+turn() {
   local id=$1 dir=$2 label=$3 k=$4
   head -c 110000 /dev/urandom | base64 >"$dir/data.bin"
   echo "$label-v$k" >"$dir/notes.txt"
@@ -35,7 +33,7 @@ turn() { # session folder label k
   send_prompt "$id" '{"text":"pong"}'
   "$S/wait-status.sh" "$id" idle 60 >/dev/null
 }
-state_is() { # label k: notes.txt and data.bin of W1 equal the recorded state
+state_is() {
   local want; want=$(cat "$EXP/$1-$2")
   [ "$(cat "$W1/notes.txt") $(shasum -a 256 <"$W1/data.bin" | cut -d' ' -f1)" = "$want" ]
 }
@@ -55,7 +53,6 @@ for name in A1 A2 A3 A4 A5 A6 B1 B2 C1; do sevents "$(idof $name)" "src-$name"; 
 check "every turn of A4 has a snapshot" test "$(jq -rs '[.[] | select(.kind=="checkpoint" and .snapshot!=null)] | length' "$MISHU_VERIFY_EVID/src-A4.jsonl")" = $N
 check "the shadow folders exist for the three working folders" test "$(ls "$CK" | rg -c '\.git$')" = 3
 
-# an undo point: a rewind of A4 with files, made from a known folder state
 echo "UNDO-ME" >"$W1/notes.txt"; head -c 1000 /dev/urandom | base64 >"$W1/data.bin"
 UNDO_NOTES=$(cat "$W1/notes.txt"); UNDO_DATA=$(shasum -a 256 <"$W1/data.bin" | cut -d' ' -f1)
 read -ra A4U <<<"$(user_ids src-A4 | tr '\n' ' ')"
@@ -63,7 +60,6 @@ R1=$(branch "$(idof A4)" "$(jq -nc --arg u "${A4U[2]}" '{userId:$u,action:"rewin
 check "a rewind of A4 with files made a branch with an undo snapshot" test -n "$R1" -a "$R1" != null
 check "the folder is at A4 message 3 after that rewind" state_is A4 3
 
-# a branch of A3 that carries A3's checkpoints, then A3 goes away
 read -ra A3U <<<"$(user_ids src-A3 | tr '\n' ' ')"
 R3=$(branch "$(idof A3)" "$(jq -nc --arg u "${A3U[5]}" '{userId:$u,action:"rewind",files:"keep"}')" | jq -r .session.id)
 check "a branch R3 of A3 was made before message 6" test -n "$R3" -a "$R3" != null
@@ -75,7 +71,6 @@ rm -rf "$W3"
 SIZE_BEFORE=$(kib "$CK")
 echo "checkpoint store before cleanup: ${SIZE_BEFORE} KiB, $(find "$CK" -type f | wc -l | tr -d ' ') files" | tee -a "$OUT"
 
-# archive A5 and age A6 on disk while the server is stopped, then start with the cleanup running every second
 cat >"$MISHU_VERIFY_SCRATCH/edit.sh" <<EDIT
 d=$MISHU_VERIFY_DATA/sessions
 jq '.archivedAt="2026-11-01T00:00:00.000Z"' "\$d/$(idof A5).json" >"\$d/x.json" && mv "\$d/x.json" "\$d/$(idof A5).json"
@@ -98,7 +93,6 @@ check "the shadow folder of the deleted working folder (W3) is gone" test ! -e "
 check "the shadow folder of W1 is still there and git finds no damage in it" bash -c "git --git-dir='$(shadow "$W1")' fsck --no-dangling 2>&1 | rg -v '^notice' | wc -l | rg -q '^ *0$'"
 check "no loose snapshot garbage is left: the store is packed" test "$(git --git-dir="$(shadow "$W1")" count-objects -v | awk '/^count:/{print $2}')" -lt 20
 
-# every remaining rewind point restores, while the cleanup keeps running every second
 sevents "$(idof A4)" A4-now
 read -ra A4U <<<"$(user_ids A4-now | tr '\n' ' ')"
 check "A4 still lists its ten messages" test "${#A4U[@]}" = $N
@@ -110,11 +104,9 @@ for k in $(seq 1 $N); do
   check "A4 message $k restored the exact files" state_is A4 "$k"
 done
 
-# the undo point of R1 survived
 api POST "/api/sessions/$R1/branch/undo-files" >/dev/null
 check "the undo of R1 still works after the cleanup" bash -c "[ \"\$(cat '$W1/notes.txt')\" = '$UNDO_NOTES' ] && [ \"\$(shasum -a 256 <'$W1/data.bin' | cut -d' ' -f1)\" = '$UNDO_DATA' ]"
 
-# the carried checkpoints of the deleted source A3 still restore through R3
 sevents "$R3" R3-now
 read -ra R3U <<<"$(jq -rs '[.[] | select(.kind=="user" and .carried==true)] | .[].id' "$MISHU_VERIFY_EVID/R3-now.jsonl" | tr '\n' ' ')"
 check "R3 carries five messages of the deleted A3" test "${#R3U[@]}" = 5
@@ -123,7 +115,6 @@ for k in 1 3 5; do
   check "R3 carried message $k restores A3's files" state_is A3 "$k"
 done
 
-# the archived and the aged sessions lose the file restore and say so; the conversation rewind works
 for name in A5 A6; do
   sevents "$(idof $name)" "$name-now"
   u=$(user_ids "$name-now" | sed -n 2p)
@@ -134,7 +125,6 @@ for name in A5 A6; do
   check "$name rewind of the conversation only still works" test "$(jq -r .session.id <<<"$(branch "$(idof $name)" "$(jq -nc --arg u "$u" '{userId:$u,action:"rewind",files:"keep"}')")")" != null
 done
 
-# a restart in between, then a new turn and a new rewind point
 MISHU_DEV_CHECKPOINT_CLEANUP_MS=1000 "$S/restart.sh" >/dev/null
 load_state
 for k in 1 6 10; do
