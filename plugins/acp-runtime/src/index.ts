@@ -10,6 +10,8 @@ import { SessionStore } from './store.ts'
 
 export { AgentNotManagedError, AgentRegistry } from './agents.ts'
 export { AttachmentError, AttachmentStore } from './attachments.ts'
+export { CheckpointStore } from './checkpoints.ts'
+export type { CheckpointStoreOptions, SnapshotResult } from './checkpoints.ts'
 export { readJsonlCuttingTornTail, syncToDisk } from './jsonl.ts'
 export { McpServerRegistry } from './mcp.ts'
 export { resolveMention } from './mentions.ts'
