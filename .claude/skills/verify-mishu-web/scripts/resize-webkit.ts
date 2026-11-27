@@ -39,7 +39,6 @@ const PANEL = HANDLE('panel')
 const ACTIVE = HANDLE('active')
 const TERMINAL = HANDLE('terminal')
 
-// One object with every size the script reads, so each step is a single eval.
 const GEOMETRY = `(() => {
   const box = (s) => { const e = document.querySelector(s); if (e === null) return null; const r = e.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) } }
   const now = (id) => Number(document.querySelector('[data-resize-id="' + id + '"]')?.getAttribute('aria-valuenow') ?? NaN)
@@ -103,7 +102,6 @@ for (const dpr of [1, 2]) {
     const url = sessionUrl(theme)
     const at = (label: string) => `${tag}: ${label}`
 
-    // Launch 1: a fresh WKWebView drags the four handles, with real mouse events, and reloads.
     const first = webkit(url, SIDEBAR, [
       `eval:rest=${GEOMETRY}`,
       `shot:${file('rest')}`,
@@ -144,7 +142,6 @@ for (const dpr of [1, 2]) {
     const stored = storedSizes(data)
     check(at('layout.json holds the four sizes'), stored !== null && stored.sidebar === terminalDragged.sidebar && stored.panel === terminalDragged.panel && stored.terminal === 360 && stored.active === terminalDragged.active, stored)
 
-    // Launch 2: a new web view is a new origin and storage, as the macOS app has at each launch. The sizes come from the server.
     const second = webkit(url, SIDEBAR, [
       'wait:1200',
       `eval:fresh=${GEOMETRY}`,
@@ -200,9 +197,7 @@ for (const dpr of [1, 2]) {
   await Promise.all(['sidebar', 'panel', 'active', 'terminal'].map((id) => post('/layout', { id, size: null })))
 }
 
-// Launch 3: the page inside a WKWebView with the shell's bridge. A press 6 px under the top edge, where the title row is a drag region, must reach the handle.
-// The shell asks for a window drag on a mousemove with buttons=1, and WebKit reports buttons=0 for the events a script sends it, so no wails:drag can be provoked here.
-// The press itself is what decides: the page arms a window drag only when the mousedown target computes --wails-draggable: drag.
+// WebKit reports buttons=0 for the events a script sends, and the shell starts a window drag only on a mousemove with buttons=1, so no wails:drag can be provoked here.
 const DOWNS = `(window.__downs = [], document.addEventListener('mousedown', (e) => window.__downs.push({ id: e.target.closest('[data-resize-id]')?.getAttribute('data-resize-id') ?? null, drag: getComputedStyle(e.target).getPropertyValue('--wails-draggable').trim(), detail: e.detail, button: e.button }), true), true)`
 for (const theme of ['light', 'dark']) {
   const top = (selector: string) => `(() => { const r = document.querySelector('${selector}').getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, 6); return { id: e?.closest('[data-resize-id]')?.getAttribute('data-resize-id') ?? null, drag: e === null ? '' : getComputedStyle(e).getPropertyValue('--wails-draggable').trim() } })()`

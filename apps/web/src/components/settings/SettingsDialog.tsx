@@ -30,7 +30,6 @@ export function SettingsDialog({ entries, route, onClose }: SettingsDialogProps)
   const dialog = useRef<HTMLDivElement>(null)
   const { width } = useElementSize(() => dialog.current)
   const { min, max: ceiling } = LAYOUT_SPECS.settingsNav
-  // The page keeps PAGE_MIN, so a saved width cannot squeeze it out in a narrow window.
   const max = width > 0 ? Math.max(min, Math.min(ceiling, width - PAGE_MIN)) : ceiling
   const navSize = Math.min(nav.size, max)
   const navWidth = { '--settings-nav-w': `${String(navSize)}px` } as CSSProperties

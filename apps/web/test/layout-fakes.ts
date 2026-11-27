@@ -9,7 +9,6 @@ export interface Write {
   readonly size: number | null
 }
 
-/** A layout api that keeps what was saved and records every write. */
 export function recordingLayout(initial: LayoutSizes = {}) {
   let sizes: LayoutSizes = { ...initial }
   const writes: Write[] = []
@@ -29,10 +28,6 @@ type Box = { width: number; height: number }
 
 const SIZE_PROPS = ['offsetWidth', 'offsetHeight'] as const
 
-/**
- * jsdom has no layout. This gives chosen elements a size and runs the ResizeObserver callbacks of whoever watches them.
- * Call `restore` after the test.
- */
 export function fakeBoxes() {
   const boxes = new Map<Element, Box>()
   const watchers = new Set<{ readonly callback: () => void; readonly targets: Set<Element> }>()
@@ -51,7 +46,6 @@ export function fakeBoxes() {
   })
 
   return {
-    /** Sizes an element and tells its observers. */
     set(element: Element, box: Box) {
       boxes.set(element, box)
       for (const watcher of watchers) if (watcher.targets.has(element)) watcher.callback()
@@ -63,7 +57,6 @@ export function fakeBoxes() {
   }
 }
 
-/** The declarations of one rule of a stylesheet under src/components, for the layout jsdom cannot compute. `selector` is the rule's selector text exactly as written. */
 export function cssRule(file: string, selector: string): Record<string, string> {
   const css = readFileSync(join(import.meta.dirname, '../src/components', file), 'utf8')
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

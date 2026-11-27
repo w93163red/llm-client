@@ -174,7 +174,6 @@ describe('ResizeHandle pointer', () => {
     expect(handle.hasAttribute('data-resizing')).toBe(false)
     fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 100 })
     expect(handle.hasAttribute('data-resizing')).toBe(true)
-    // jsdom reads the prefixed and the plain property as one, so a spy shows that WebKit and Firefox each get theirs.
     expect(set).toHaveBeenCalledWith('user-select', 'none')
     expect(set).toHaveBeenCalledWith('-webkit-user-select', 'none')
     expect(root.getPropertyValue('user-select')).toBe('none')

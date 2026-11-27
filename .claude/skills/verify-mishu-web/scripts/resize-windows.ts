@@ -10,7 +10,6 @@ async function layoutOf(rig: Rig, id: PaneId): Promise<number | undefined> {
   return api.sizes[id]
 }
 
-/** The two outer panes at three window widths: the main column keeps 360 where the minima allow it, and the window never decides what is saved. */
 export async function windowChecks(rig: Rig): Promise<void> {
   const { page, check, shot } = rig.ctx
   const panel = PANES.panel
@@ -64,7 +63,6 @@ async function dblReset(rig: Rig, id: PaneId): Promise<void> {
   }
 }
 
-/** A device scale factor of 2: a drag of N CSS px still moves the boundary N CSS px. */
 export async function dprChecks(rig: Rig): Promise<void> {
   const { page, check } = rig.ctx
   await setViewport(page, 1440, 900, 2)
@@ -85,7 +83,6 @@ export async function dprChecks(rig: Rig): Promise<void> {
   await setViewport(page, 1440, 900, 1)
 }
 
-/** The press 6 px under the top edge, where the shell's title row is a drag region, must reach the handle. */
 export async function titlebarChecks(rig: Rig): Promise<void> {
   const { page, check } = rig.ctx
   const registered = (await page.send('Page.addScriptToEvaluateOnNewDocument', { source: SHELL_BRIDGE })) as { identifier: string }
@@ -157,7 +154,8 @@ const FLOATING = `(() => {
   }
 })()`
 
-/** Windows too narrow for the panes and the 360 px main column: the panel, then the sidebar, float over the main column and the grid keeps the room. */
+const BOTH_MINIMA_FIT = 536
+
 async function narrowChecks(rig: Rig): Promise<void> {
   const { page, check, shot } = rig.ctx
   const panel = PANES.panel
@@ -166,10 +164,9 @@ async function narrowChecks(rig: Rig): Promise<void> {
   await setViewport(page, 1440, 900)
   for (const pane of [sidebar, panel]) await dblReset(rig, pane.id)
   await sleep(300)
-  // The panel's default of 380 within what the window leaves: the sidebar's width, or its minimum where it floats too.
-  const DEFAULT_PANEL: Readonly<Record<number, number>> = { 800: 380, 716: 380, 600: 344, 500: 280 }
+  const PANEL_WIDTH_BY_WINDOW: Readonly<Record<number, number>> = { 800: 380, 716: 380, 600: 344, 500: 280 }
   for (const width of [800, 716, 600, 500]) {
-    const wantPanel = DEFAULT_PANEL[width] ?? 380
+    const wantPanel = PANEL_WIDTH_BY_WINDOW[width] ?? 380
     const t = `${String(width)} px wide`
     await setViewport(page, width, 700)
     await sleep(400)
@@ -177,8 +174,7 @@ async function narrowChecks(rig: Rig): Promise<void> {
     const bothFloat = width < 616
     check(`${t}, both panes open: the main column keeps ${String(Math.round(f.main.width))} px (not under ${String(MAIN_MIN)}), nothing scrolls sideways`, f.main.width >= MAIN_MIN - 1 && !f.overflow, f)
     check(`${t}: the panel floats over the right edge at ${String(Math.round(f.panel?.width ?? 0))} px (its saved width within what the window has left), with a shadow`, f.appOverlay.panel && f.panel?.position === 'absolute' && near(f.panel.right, width) && f.panel.shadow !== 'none' && f.panel.width >= panel.min - 1, f)
-    // Under 536 px two floating panes cannot both keep their minimum: the sidebar sits above the panel and covers the first tab until it is closed.
-    const covered = bothFloat && width < 536
+    const covered = bothFloat && width < BOTH_MINIMA_FIT
     if (!covered) check(`${t}: the panel's first tab and its middle are the elements under the pointer, so it can be read and used`, f.panel?.tabHit === true && f.panel.centreHit, f.panel)
     check(`${t}: ${bothFloat ? 'the sidebar floats over the left edge from the rail as well' : 'the sidebar keeps its grid column'}`, f.appOverlay.sidebar === bothFloat && (f.sidebar?.position === 'absolute') === bothFloat, f.sidebar)
     if (bothFloat) {

@@ -9,10 +9,8 @@ const STATUS = '[data-testid="latex-status"]'
 const PDF_CANVAS = '[data-testid="pdf-panel"] .page canvas'
 const PEEK_HANDLE = '[data-testid="source-peek"] [data-resize-id="peek"]'
 
-/** Writes the LaTeX fixture the source peek needs into the folder the real session runs in. */
 export const writePeekPaper = (rig: Rig): PaperFacts => writePaper(rig.ctx.run.workspace)
 
-/** The peek opens from a double click on the built PDF: build, Show PDF, a double click on a heading, Show. */
 export function peekEnv(rig: Rig, paper: PaperFacts): Env {
   const { page, check } = rig.ctx
   const step = { page, check }

@@ -239,7 +239,6 @@ describe('placeOuter', () => {
   })
 
   it('floats the sidebar too when its minimum does not fit beside the main column', () => {
-    // 544 of room: the panel takes 344 and the sidebar its minimum, so neither covers the other's buttons.
     expect(placeOuter({ app: 600, rail, sidebar: 280, panel: 380 })).toEqual({ sidebar: 200, panel: 344, sidebarOverlay: true, panelOverlay: true })
     expect(placeOuter({ app: 500, rail, sidebar: 280, panel: null })).toMatchObject({ sidebarOverlay: true, panel: null })
     expect(placeOuter({ app: 616, rail, sidebar: 280, panel: null }).sidebarOverlay).toBe(false)

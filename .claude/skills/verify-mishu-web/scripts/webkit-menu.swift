@@ -102,7 +102,6 @@ func centre(of selectorAndOffset: String, then use: @escaping (NSPoint) -> Void)
   }
 }
 
-/// Presses at `from`, drags to `to` in six moves and releases there.
 func drag(from: NSPoint, to: NSPoint, then next: @escaping () -> Void) {
   send(.mouseMoved, at: from)
   send(.leftMouseDown, at: from)

@@ -9,7 +9,7 @@
 .app > aside[aria-label="Sessions"] { grid-column: 2; }
 .main { grid-column: 3; }
 .app > [data-testid="side-panel"] { grid-column: 4; }
-/* A pane that does not fit beside the main column's minimum floats over the main column. Its grid column is 0, so main keeps the whole row. An absolute grid item is placed against its grid area, so the sidebar's left is the rail's edge and the panel's right is the window's. */
+/* An absolutely positioned grid item is placed against its grid area, so left: 0 is the rail's edge for the sidebar and right: 0 the window's edge for the panel. */
 .app[data-sidebar-overlay] > aside[aria-label="Sessions"] { position: absolute; z-index: 16; top: 0; bottom: 0; left: 0; width: var(--sidebar-w); box-shadow: var(--elev-panel); }
 .app[data-panel-overlay] > [data-testid="side-panel"] { position: absolute; z-index: 15; top: 0; bottom: 0; right: 0; width: var(--panel-w); box-shadow: var(--elev-panel); }
 .main { position: relative; display: flex; flex-direction: column; min-width: 0; background: var(--bg-base); }

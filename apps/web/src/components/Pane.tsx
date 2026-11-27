@@ -8,10 +8,6 @@ import styles from './Pane.module.css'
 
 const LABELS: Record<PluginPaneId, string> = { paperRuns: 'Resize runs list' }
 
-/**
- * A plugin's resizable column. It sets its width through `--pane-w`, so a plugin that stacks the column in a narrow layout
- * overrides `width` on its own class and hides `[data-resize-id]` inside it.
- */
 export function Pane({ id, className, children }: PaneProps) {
   const pane = usePane(id)
   const spec = LAYOUT_SPECS[id]

@@ -9,17 +9,15 @@ export interface PaneDef {
   readonly id: PaneId
   readonly label: string
   readonly axis: 'width' | 'height'
-  /** +1 when moving the pointer right or down grows the pane. */
   readonly sign: 1 | -1
   readonly def: number | 'auto'
   readonly min: number
   readonly max: number
   readonly collapse: boolean
-  /** The element whose box the handle sizes. */
   readonly box: string
 }
 
-// The numbers come from the design table in .work/briefs/resizable-sidebars-design.md, not from apps/web/src/lib/layout.ts, so a wrong spec in the product is a failure.
+// Written out here and not imported from apps/web/src/lib/layout.ts, so a wrong spec in the product fails the check.
 export const PANES: Readonly<Record<PaneId, PaneDef>> = {
   sidebar: { id: 'sidebar', label: 'Resize sessions sidebar', axis: 'width', sign: 1, def: 280, min: 200, max: 480, collapse: true, box: 'aside[aria-label="Sessions"]' },
   panel: { id: 'panel', label: 'Resize side panel', axis: 'width', sign: -1, def: 380, min: 280, max: 800, collapse: true, box: '[data-testid="side-panel"]' },
@@ -31,6 +29,7 @@ export const PANES: Readonly<Record<PaneId, PaneDef>> = {
 }
 
 export const MAIN_MIN = 360
+const SETTINGS_PAGE_MIN = 320
 export const handle = (id: PaneId) => `[data-resize-id="${id}"]`
 
 export interface Pt {
@@ -67,7 +66,6 @@ export async function doubleClickAt(page: Page, at: Pt): Promise<void> {
 
 const STEPS = 6
 
-/** Presses at `from`, moves by (dx, dy) in steps, releases. The end point is held inside the window, so a far drag stops at the window edge. */
 export async function dragBy(page: Page, from: Pt, dx: number, dy: number): Promise<Pt> {
   const { w, h } = await page.eval<{ w: number; h: number }>('({ w: innerWidth, h: innerHeight })')
   const end = { x: Math.max(1, Math.min(w - 1, from.x + dx)), y: Math.max(1, Math.min(h - 1, from.y + dy)) }
@@ -127,7 +125,6 @@ export const focusHandle = (page: Page, id: PaneId) => page.eval(`document.query
 
 export const handleCentre = (page: Page, id: PaneId) => centreOf(page, handle(id))
 
-/** The pane's current size in CSS px, or -1 when it is not on screen. */
 export function sizeOf(page: Page, def: PaneDef): Promise<number> {
   return page.eval<number>(`(() => {
     const e = document.querySelector(${json(def.box)})
@@ -172,7 +169,6 @@ export function geometry(page: Page): Promise<Geometry> {
 
 const clamp = (n: number, min: number, max: number) => Math.round(Math.max(min, Math.min(max, n)))
 
-/** The largest size the pane may reach now, from the container the pane sits in and the other pane that shares the row. */
 export async function expectedMax(page: Page, def: PaneDef): Promise<number> {
   if (def.id === 'sidebar' || def.id === 'panel') {
     const g = await geometry(page)
@@ -181,7 +177,7 @@ export async function expectedMax(page: Page, def: PaneDef): Promise<number> {
   }
   if (def.id === 'settingsNav') {
     const dialog = await page.eval<number>('document.querySelector(\'[data-testid="settings"]\').getBoundingClientRect().width')
-    return Math.max(def.min, Math.min(def.max, dialog - 320))
+    return Math.max(def.min, Math.min(def.max, dialog - SETTINGS_PAGE_MIN))
   }
   if (def.id === 'paperRuns') return def.max
   const container = await page.eval<number>(`document.querySelector(${json(def.box)}).parentElement.getBoundingClientRect().height`)

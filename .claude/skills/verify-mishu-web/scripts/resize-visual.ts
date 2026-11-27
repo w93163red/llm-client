@@ -23,10 +23,8 @@ interface Misses {
   readonly focus: unknown[]
 }
 
-/** The crop of a tall width handle is centred near its top, where the pane has content, not on the empty middle. */
-const cropCentre = (info: HandleInfo | null, c: Pt): Pt => (info === null || info.rect.height < info.rect.width ? c : { x: c.x, y: Math.min(c.y, info.rect.top + 220) })
+const cropCentreNearTop = (info: HandleInfo | null, c: Pt): Pt => (info === null || info.rect.height < info.rect.width ? c : { x: c.x, y: Math.min(c.y, info.rect.top + 220) })
 
-/** A hover, drag and focus state of one handle, in both themes at 1x and 2x, as crops around the boundary. */
 async function handleStates(rig: Rig, def: PaneDef, env: Env): Promise<void> {
   const { page, check } = rig.ctx
   const misses: Misses = { rest: [], hover: [], drag: [], focus: [] }
@@ -40,7 +38,7 @@ async function handleStates(rig: Rig, def: PaneDef, env: Env): Promise<void> {
       const tag = `${def.id}-${theme}-${String(factor)}x`
       const shotOf = (state: string, at: Pt) => cropShot(page, join(rig.dir, `${tag}-${state}.png`), at, CROP_W, CROP_H)
       const c = await handleCentre(page, def.id)
-      const view = cropCentre(await handleInfo(page, def.id), c)
+      const view = cropCentreNearTop(await handleInfo(page, def.id), c)
       await hoverAt(page, AWAY)
       await sleep(TRANSITION_MS)
       await shotOf('rest', view)
@@ -72,7 +70,7 @@ async function handleStates(rig: Rig, def: PaneDef, env: Env): Promise<void> {
       await sleep(TRANSITION_MS)
       const focused = await handleInfo(page, def.id)
       if (focused?.focused !== true || !focused.focusVisible || focused.line === OFF) misses.focus.push([tag, focused?.focused, focused?.focusVisible, focused?.line])
-      await shotOf('focus', cropCentre(focused, await handleCentre(page, def.id)))
+      await shotOf('focus', cropCentreNearTop(focused, await handleCentre(page, def.id)))
       await page.eval('document.activeElement?.blur()')
     }
   }
@@ -85,7 +83,6 @@ async function handleStates(rig: Rig, def: PaneDef, env: Env): Promise<void> {
   await setViewport(page, 1440, 900, 1)
 }
 
-/** The collapsed and the reopened window, full size, for the three panes that close. */
 async function collapsedStates(rig: Rig, def: PaneDef, env: Env): Promise<void> {
   const { page, check } = rig.ctx
   if (env.reopen === undefined) return

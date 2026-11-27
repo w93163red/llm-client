@@ -3,7 +3,7 @@ import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react'
 import type { LayoutId } from '@mishu/protocol'
 import { cx } from '../lib/cx.ts'
 import { dragSize, keySize } from '../lib/layout.ts'
-import type { LayoutAxis } from '../lib/layout.ts'
+import type { DeltaSign, LayoutAxis } from '../lib/layout.ts'
 import styles from './ResizeHandle.module.css'
 
 export const KEY_COMMIT_DELAY_MS = 250
@@ -15,14 +15,11 @@ export interface ResizeHandleProps {
   value: number
   min: number
   max: number
-  /** +1 when moving the pointer right or down grows the pane, -1 when it shrinks it. */
-  sign: 1 | -1
-  /** The pane's size right now, read when a drag starts. Pass it when `value` is not the rendered size, for example a pane that sizes itself to its content. */
+  sign: DeltaSign
   measure?: () => number
   onResize: (px: number) => void
   onCommit: (px: number) => void
   onReset: () => void
-  /** Present only for a pane that closes when dragged far below its minimum. */
   onCollapse?: () => void
   className?: string | undefined
   style?: CSSProperties | undefined
@@ -40,9 +37,22 @@ interface PendingKey {
   readonly size: number
 }
 
-// jsdom has no pointer capture API, so the calls are optional.
-function pointerCapture(target: HTMLElement): Partial<Pick<HTMLElement, 'setPointerCapture' | 'releasePointerCapture'>> {
-  return target
+function capturePointer(target: HTMLElement, pointerId: number) {
+  try {
+    target.setPointerCapture(pointerId)
+  } catch {
+    return false
+  }
+  return true
+}
+
+function releasePointer(target: HTMLElement, pointerId: number) {
+  try {
+    target.releasePointerCapture(pointerId)
+  } catch {
+    return false
+  }
+  return true
 }
 
 function setDocumentDragging(dragging: boolean, axis: LayoutAxis) {
@@ -92,22 +102,14 @@ export function ResizeHandle(props: ResizeHandleProps) {
     drag.current = null
     setDocumentDragging(false, axis)
     setDragging(false)
-    try {
-      pointerCapture(target).releasePointerCapture?.(current.pointerId)
-    } catch {
-      // Nothing was captured.
-    }
+    releasePointer(target, current.pointerId)
     if (commit && current.last !== null) latest.current.onCommit(current.last)
   }
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
     if (event.button !== 0 || drag.current !== null) return
     event.currentTarget.focus({ preventScroll: true })
-    try {
-      pointerCapture(event.currentTarget).setPointerCapture?.(event.pointerId)
-    } catch {
-      // A synthetic pointer has no active pointer to capture; the drag still follows the handle's own events.
-    }
+    capturePointer(event.currentTarget, event.pointerId)
     flushKey()
     drag.current = {
       pointerId: event.pointerId,

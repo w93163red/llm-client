@@ -7,13 +7,9 @@ export interface ElementSize {
 
 const UNMEASURED: ElementSize = { width: 0, height: 0 }
 
-/**
- * The border-box size of an element, kept current by a ResizeObserver. It is 0 by 0 until measured, which is also all it ever reports where layout does not exist (jsdom).
- * `resolve` is read once, after the first render, so it may reach the element through a ref.
- */
-export function useElementSize(resolve: () => HTMLElement | null): ElementSize {
+export function useElementSize(resolveOnMount: () => HTMLElement | null): ElementSize {
   const [size, setSize] = useState(UNMEASURED)
-  const resolver = useRef(resolve)
+  const resolver = useRef(resolveOnMount)
 
   useLayoutEffect(() => {
     const element = resolver.current()

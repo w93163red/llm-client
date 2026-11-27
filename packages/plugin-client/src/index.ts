@@ -67,6 +67,7 @@ export type DotKind = 'ongoing' | 'warn' | 'error' | 'done' | 'idle'
 /** The panes a plugin page may declare. The host owns the size, the handle and where the size is saved. */
 export type PluginPaneId = Extract<LayoutId, 'paperRuns'>
 
+/** The column sets its width through `--pane-w`. A page that stacks it in a narrow layout overrides `width` on its own class and hides `[data-resize-id]` inside it. */
 export interface PaneProps {
   readonly id: PluginPaneId
   readonly className?: string | undefined

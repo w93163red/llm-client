@@ -19,16 +19,12 @@ export interface Rig {
   readonly name: string
   readonly dir: string
   readonly url: (hash: string) => string
-  /** The LaTeX fixture of a real run, which the source preview needs. */
   paper?: PaperFacts
-  /** The session page the sidebar, panel, Active list and terminal belong to. */
   home: string
 }
 
-/** How to bring one pane on screen, close it, and open it again the way a user does. */
 export interface Env {
   readonly open: () => Promise<void>
-  /** Leaves the screen that holds the pane so that coming back mounts it again. */
   readonly leave: () => Promise<void>
   readonly reopen?: () => Promise<void>
 }
@@ -41,7 +37,6 @@ export async function readSize(page: Page, def: PaneDef): Promise<number> {
   return Math.round(await sizeOf(page, def))
 }
 
-/** Waits for the box to reach `want`, then for aria-valuenow to catch up: the value is read from a ResizeObserver, one frame behind the box. */
 async function waitSize(page: Page, def: PaneDef, want: number): Promise<number> {
   await until(async () => near(await readSize(page, def), want))
   await until(async () => near(await valueNow(page, def.id), await readSize(page, def)), 1000)
@@ -52,7 +47,6 @@ function waitStored(rig: Rig, id: PaneId, want: number | undefined): Promise<boo
   return until(() => stored(rig, id) === want)
 }
 
-/** A check about <data dir>/layout.json. The mock keeps sizes in the page, so a mock run has no such check. */
 async function serverCheck(rig: Rig, label: string, id: PaneId, want: number | undefined): Promise<void> {
   if (rig.mocked) return
   rig.ctx.check(label, await waitStored(rig, id, want), stored(rig, id))
@@ -222,7 +216,6 @@ export function makeRig(ctx: ScenarioContext, mocked: boolean, name: string): Ri
 export async function prepareSession(rig: Rig): Promise<void> {
   const { page, base, run } = rig.ctx
   if (rig.mocked) return
-  // A run directory may hold sizes from an earlier drive. Every pane starts from its default.
   for (const id of Object.keys(PANES)) await fetch(`${base}api/layout`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, size: null }) })
   const session = await startFakeSession({ page, base, run, message: 'resize' })
   rig.home = rig.url(`#/sessions/${session.id}`)
@@ -239,7 +232,6 @@ export async function openHome(rig: Rig): Promise<void> {
   const { page } = rig.ctx
   const here = await page.eval<boolean>(`location.hash === ${JSON.stringify(new URL(rig.home).hash)} && document.querySelector('[data-testid="active-list"]') !== null`)
   if (!here) await page.goto(rig.home)
-  // The composer is there once the session has loaded, which is when the rail knows whether this session's terminal is open.
   await page.waitFor('document.querySelector("[data-testid=active-list]") !== null && document.querySelector("[data-resize-id=sidebar]") !== null && document.querySelector("[data-testid=composer], [data-testid=approval-card]") !== null', 15000)
 }
 
@@ -248,10 +240,9 @@ export async function leaveHome(rig: Rig): Promise<void> {
   await sleep(300)
 }
 
-/** The rail button is the truth about whether the dock is meant to be open: the panel itself arrives a moment after a reload. */
 export async function ensureTerminal(page: Page): Promise<void> {
-  const open = await page.eval<boolean>('document.querySelector("[data-testid=rail-terminal]")?.getAttribute("aria-current") === "page"')
-  if (!open) await page.click('[data-testid="rail-terminal"]')
+  const railSaysOpen = await page.eval<boolean>('document.querySelector("[data-testid=rail-terminal]")?.getAttribute("aria-current") === "page"')
+  if (!railSaysOpen) await page.click('[data-testid="rail-terminal"]')
   await page.waitForSelector('[data-testid="terminal-panel"]', 15000)
 }
 

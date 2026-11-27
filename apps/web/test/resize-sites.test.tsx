@@ -186,7 +186,6 @@ describe('the sidebar and panel handles', () => {
     const fake = recordingLayout()
     const { root } = frame(fake)
     act(() => { boxes.set(root, { width: 1000, height: 700 }) })
-    // 1000 wide with no rail leaves 640 for both panes: 280 + 380 is 660, so the panel gives up 20.
     expect(width(root, '--sidebar-w')).toBe('280px')
     expect(width(root, '--panel-w')).toBe('360px')
     expect(handleOf('sidebar').getAttribute('aria-valuemax')).toBe('280')
@@ -198,7 +197,6 @@ describe('the sidebar and panel handles', () => {
     const { root } = frame(fake)
     act(() => { boxes.set(root, { width: 1000, height: 700 }) })
     expect(root.hasAttribute('data-panel-overlay')).toBe(false)
-    // 700 wide: 200 (sidebar minimum) + 360 (main) leave 140, under the panel minimum of 280.
     act(() => { boxes.set(root, { width: 700, height: 700 }) })
     expect(root.hasAttribute('data-panel-overlay')).toBe(true)
     expect(root.hasAttribute('data-sidebar-overlay')).toBe(false)
@@ -219,10 +217,8 @@ describe('the sidebar and panel handles', () => {
     expect(root.hasAttribute('data-panel-overlay')).toBe(true)
     expect(width(root, '--sidebar-col')).toBe('0px')
     expect(width(root, '--panel-col')).toBe('0px')
-    // 500 of room (no rail in jsdom): the sidebar takes its minimum and the panel the 300 px left, so neither covers the other's buttons.
     expect(width(root, '--sidebar-w')).toBe('200px')
     expect(width(root, '--panel-w')).toBe('300px')
-    // Each leaves the other its minimum.
     expect(handleOf('sidebar').getAttribute('aria-valuemax')).toBe('220')
     expect(handleOf('panel').getAttribute('aria-valuemax')).toBe('300')
   })
@@ -240,7 +236,6 @@ describe('the sidebar and panel handles', () => {
     const { root } = frame(fake)
     root.style.setProperty('--rail-w', '60px')
     act(() => { boxes.set(root, { width: 1000, height: 700 }) })
-    // 1000 - 60 - 360 leaves 580 for 280 + 380, so the panel gives up 80.
     expect(width(root, '--sidebar-w')).toBe('280px')
     expect(width(root, '--panel-w')).toBe('300px')
   })

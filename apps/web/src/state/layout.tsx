@@ -5,9 +5,7 @@ import type { LayoutApi } from '../api/layout.ts'
 
 export interface LayoutState {
   readonly sizes: LayoutSizes
-  /** False until the saved sizes have loaded or failed to load. Hide the panes until then so they do not jump. */
   readonly ready: boolean
-  /** Null resets the pane to its default. */
   readonly save: (id: LayoutId, size: number | null) => void
 }
 
