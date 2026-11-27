@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { boot, newRoot, removeDir, tempDir, userTexts, waitFor } from './helpers.ts'
+import { boot, childrenOf, newRoot, removeDir, tempDir, userTexts, waitFor } from './helpers.ts'
 import type { Runtime } from './helpers.ts'
 
 let dir = ''
@@ -50,6 +50,24 @@ describe('Stop on a session that started children', () => {
     expect(runtime.comms.messages().filter((m) => m.kind === 'result')).toEqual([])
     expect(userTexts(runtime.sessions, root.id)).toEqual(['slow'])
     expect(runtime.sessions.get(root.id)?.status).toBe('idle')
+  })
+
+  it('stops a child that was still being created when Stop arrived', async () => {
+    const runtime = await start()
+    const root = await newRoot(runtime)
+    const turn = await runtime.sessions.prompt(root.id, 'slow')
+    await waitFor(() => hasDelta(runtime, root.id), 'the parent to stream')
+
+    const asked = runtime.comms.askAgent(root.id, { agent: 'fake', prompt: 'slow' })
+    await runtime.sessions.cancel(root.id)
+    await turn.done
+    await asked
+    await settle(700)
+
+    const children = childrenOf(runtime.sessions, root.id)
+    expect(children.map((child) => child.status)).not.toContain('running')
+    expect(runtime.comms.messages().filter((m) => m.kind === 'result')).toEqual([])
+    expect(userTexts(runtime.sessions, root.id)).toEqual(['slow'])
   })
 
   it('leaves a child that an earlier turn started', async () => {

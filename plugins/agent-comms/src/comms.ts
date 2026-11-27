@@ -140,6 +140,7 @@ export class Comms {
   readonly #watchedChildren = new Map<string, () => void>()
   readonly #onProblem: (message: string) => void
   readonly #stoppedWithParent = new Set<string>()
+  readonly #stoppedTurns = new Map<string, string>()
   #stopStatus: () => void = () => undefined
   #stopStops: () => void = () => undefined
   #stopReady: () => void = () => undefined
@@ -306,6 +307,8 @@ export class Comms {
   ): Promise<Refusal | Spawned> {
     const caller = this.#sessions.get(callerId)
     if (!caller) return refused(`unknown calling session ${callerId}`, 'not-found')
+    const turnStart = caller.runningSince
+    const callerStopped = (): boolean => turnStart !== undefined && this.#stoppedTurns.get(callerId) === turnStart
     const depth = depthOf(new Map(this.#sessions.list().map((s) => [s.id, s])), callerId)
     if (depth >= MAX_DEPTH) return refused(`refused: this session is at depth ${String(depth)} and the cap is ${String(MAX_DEPTH)}, so it cannot start another session`)
     const agent = AgentId.safeParse(request.agent)
@@ -318,8 +321,13 @@ export class Comms {
         { parent: SessionId.parse(callerId), delegation: { via: mode, prompt: request.prompt } },
       )
       const childId = child.id
+      if (callerStopped()) {
+        this.#sessions.endDelegation(childId)
+        return refused(`session ${callerId} was stopped before ${agent.data} started`)
+      }
       const baseline = this.#sessions.lastSeq(childId)
       const turn = await this.#sessions.prompt(childId, frameTask(caller, request.prompt, mode, origin))
+      if (callerStopped()) this.#stopWithCaller(childId)
       const done = turn.done.then(
         (outcome) => outcome,
         (error: unknown): TurnResult => ({ kind: 'failed', message: error instanceof Error ? error.message : String(error) }),
@@ -443,13 +451,17 @@ export class Comms {
     this.#queue.hold(id, stopped?.status)
     const since = stopped?.runningSince
     if (since === undefined) return
+    this.#stoppedTurns.set(id, since)
     for (const child of this.#unendedDelegations()) {
-      if (child.parent !== id || child.createdAt < since) continue
-      this.#stoppedWithParent.add(child.id)
-      this.#sessions.cancel(child.id).catch((error: unknown) => {
-        this.#onProblem(`session ${child.id} was not stopped with its caller: ${error instanceof Error ? error.message : String(error)}`)
-      })
+      if (child.parent === id && child.createdAt >= since) this.#stopWithCaller(child.id)
     }
+  }
+
+  #stopWithCaller(childId: string): void {
+    this.#stoppedWithParent.add(childId)
+    this.#sessions.cancel(childId).catch((error: unknown) => {
+      this.#onProblem(`session ${childId} was not stopped with its caller: ${error instanceof Error ? error.message : String(error)}`)
+    })
   }
 
   #track<T>(work: Promise<T>): Promise<T> {
