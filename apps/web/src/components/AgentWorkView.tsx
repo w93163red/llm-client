@@ -61,19 +61,22 @@ function Section({ icon: Icon, title, sub, children }: { icon: LucideIcon; title
 
 function SubagentRow({ subagent, now, onJump }: { subagent: SubagentEntry; now: number; onJump: AgentWorkViewProps['onJump'] }) {
   const elapsed = elapsedOf(subagent, now)
+  const meta = [subagent.steps > 0 ? plural(subagent.steps, 'step', 'steps') : '', subagent.tokens === null ? '' : `${String(Math.round(subagent.tokens / 100) / 10)}k tokens`].filter((part) => part !== '').join(', ')
   return (
     <button type="button" className={styles['row']} data-testid="subagent-row" data-subagent-id={subagent.id} data-state={subagent.state} data-background={subagent.background} title="Show in the transcript" onClick={() => { onJump(subagent.anchor) }}>
       <span className={styles['t1']}>
         <StateDot kind={SUBAGENT_DOT[subagent.state]} />
         <span className={styles['label']}>{subagent.label}</span>
         <span className={styles['title']}>{subagent.description}</span>
-      </span>
-      <span className={styles['t2']}>
-        {subagent.background && <span className={styles['tag']}>background</span>}
-        <span className={styles['grow']}>{[subagent.steps > 0 ? plural(subagent.steps, 'step', 'steps') : '', subagent.tokens === null ? '' : `${String(Math.round(subagent.tokens / 100) / 10)}k tokens`].filter((part) => part !== '').join(', ')}</span>
         <span className={styles['state']} data-testid="subagent-state">{subagent.state}</span>
         {elapsed !== '' && <span className={styles['el']}>{elapsed}</span>}
       </span>
+      {(subagent.background || meta !== '') && (
+        <span className={styles['t2']}>
+          {subagent.background && <span className={styles['tag']}>background</span>}
+          <span className={styles['grow']}>{meta}</span>
+        </span>
+      )}
       {subagent.report !== null && <span className={styles['report']}>{subagent.report}</span>}
     </button>
   )

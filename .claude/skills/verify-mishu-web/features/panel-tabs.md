@@ -22,7 +22,7 @@ The right panel shows chip tabs fed by the `panel.tab` slot: Shells, Review and 
 Preconditions: fresh page load.
 
 - **Run.** `node scripts/drive.ts "$RUN" panel-tabs`.
-- **Tabs.** The `[role=tab]` texts inside `[data-testid="side-panel"]` read `Shells2`, `Review1`, `Files`, `Tasks3`, `Messages1` for `Fix flaky retry test`, and `Shells`, `Review1`, `Files` for `Add request tracing hooks`.
+- **Tabs.** The `[role=tab]` texts inside `[data-testid="side-panel"]` read `Work1`, `Shells2`, `Review1`, `Files`, `Tasks3`, `Messages1` for `Fix flaky retry test`, and `Shells`, `Review1`, `Files` for `Add request tracing hooks`.
 - **Switch.** Click `[data-testid="panel-tab-review"]`, then `[data-testid="panel-tab-files"]`. `review-view` and `files-view` appear.
 - **Chip.** Click `[data-testid="child-chip"]`. `[data-testid="tasks-view"]` lists three `[data-testid="task-row"]` links, and no `panel-tab-subagent` exists. Click `[data-testid="panel-tab-messages"]` for one queued and one delivered `[data-testid="message-row"]`.
 - **Close.** Click `button[aria-label="Close side panel"]`. `[data-testid="side-panel"]` is gone. Click `button[aria-label="Show side panel"]` and it returns.

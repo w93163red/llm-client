@@ -55,6 +55,11 @@ describe('the task list', () => {
     expect(work.tasks?.map((entry) => entry.status)).toEqual(['in_progress', 'pending'])
   })
 
+  it('shows an item left in progress by an earlier turn as stopped when a later turn is cancelled before it updated the plan', () => {
+    const work = derive([running(0), plan(['in_progress']), idle('end_turn', 2), running(3), idle('cancelled', 4)])
+    expect(work.tasks?.map((entry) => entry.status)).toEqual(['stopped'])
+  })
+
   it('keeps an in-progress item as it is when the turn ended normally', () => {
     const work = derive([running(0), plan(['in_progress']), idle('end_turn', 3)])
     expect(work.tasks?.map((entry) => entry.status)).toEqual(['in_progress'])

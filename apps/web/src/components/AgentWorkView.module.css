@@ -20,12 +20,12 @@
 .row:hover { background: var(--hover); }
 .t1, .t2 { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .t1 { font-size: 13px; line-height: 20px; }
-.t2 { font-size: 12px; line-height: 18px; color: var(--label-tertiary); }
+.t2 { padding-left: 18px; font-size: 12px; line-height: 18px; color: var(--label-tertiary); }
 .label { padding: 0 7px; border-radius: 999px; font-size: 11px; line-height: 17px; background: var(--bg-module); color: var(--label-secondary); white-space: nowrap; }
 .title, .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tag { padding: 0 7px; border-radius: 999px; font-size: 11px; line-height: 17px; background: var(--bg-module); color: var(--label-secondary); white-space: nowrap; }
-.state { white-space: nowrap; }
-.el { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.state { white-space: nowrap; font-size: 12px; color: var(--label-tertiary); }
+.el { font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 12px; color: var(--label-tertiary); }
 .report { font-size: 12px; line-height: 17px; color: var(--label-secondary); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .row[data-state="failed"] .state { color: var(--error); }
 .row[data-state="stopped"] .state { color: var(--warn); }

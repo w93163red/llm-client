@@ -56,8 +56,8 @@ function taskStatus(value: unknown): TaskStatus {
   return value === 'cancelled' ? 'stopped' : 'pending'
 }
 
-function entriesOf(source: readonly { content: string; status: unknown }[], end: TurnEnd | undefined): TaskEntry[] {
-  const stopped = end?.outcome === 'cancelled'
+function entriesOf(source: readonly { content: string; status: unknown }[], endsSince: readonly TurnEnd[]): TaskEntry[] {
+  const stopped = endsSince.some((end) => end.outcome === 'cancelled')
   return source.map(({ content, status }, index) => {
     const state = taskStatus(status)
     return { index, content, status: stopped && state === 'in_progress' ? 'stopped' : state }
@@ -79,12 +79,12 @@ function mainPlan(blocks: readonly Block[]): PlanBlock | undefined {
 
 function tasksOf({ blocks, turnEnds }: WorkState): readonly TaskEntry[] | null {
   const plan = mainPlan(blocks)
-  if (plan !== undefined && plan.entries.length > 0) return entriesOf(plan.entries, turnEnds[plan.turn])
+  if (plan !== undefined && plan.entries.length > 0) return entriesOf(plan.entries, turnEnds.slice(plan.turn))
   const index = blocks.findLastIndex((block) => block.type === 'tool' && block.parent === undefined && block.title === 'todowrite')
   const tool = blocks[index]
   if (tool?.type !== 'tool') return null
   const items = todowriteItems(tool)
-  return items.length === 0 ? null : entriesOf(items, turnEndOf(turnEnds, index))
+  return items.length === 0 ? null : entriesOf(items, turnEnds.slice(turnEnds.filter((end) => end.blocks <= index).length))
 }
 
 const isoPlus = (iso: string, ms: number): string => new Date(Date.parse(iso) + ms).toISOString()
@@ -108,7 +108,7 @@ function subagentEntry(blocks: readonly Block[], turnEnds: readonly TurnEnd[], t
   const background = field(tool.rawInput, 'run_in_background') === true || facts?.background === true
   const end = turnEndOf(turnEnds, index)
   const last = turnEnds.at(-1)
-  const late = end !== undefined && end === last && children.some(({ at }) => at >= end.blocks)
+  const late = end !== undefined && end.outcome !== 'cancelled' && end === last && children.some(({ at }) => at >= end.blocks)
   const report = text(handback?.rawInput, 'message') ?? facts?.report ?? null
   const base = {
     id: tool.toolCallId,

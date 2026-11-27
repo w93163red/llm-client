@@ -46,6 +46,21 @@ WORK=$(jsonl "$ID" work)
 check "a plain work turn carries no parent on any event" test "$(jq -rs '[.[] | select(.parentToolCallId != null)] | length' "$WORK")" = 0
 check "the failing tool ended with ok false" jq -es 'any(.[]; .kind=="tool.end" and .ok==false)' "$WORK"
 
+ID=$(new_session fake /tmp agent-work)
+send_prompt "$ID" '{"text":"run-agent-work late"}'
+check "an agent-work turn with a late background report reaches idle" wait_idle "$ID"
+sleep 1
+LATE=$(jsonl "$ID" agent-work)
+check "the foreground subagent's result facts are in the log: status, tokens, duration and report" jq -es '
+  [.[] | select(.kind=="tool.update" and .subagent.status == "completed")] | length == 1 and (.[0].subagent | .tokens == 12400 and .durationMs == 1800 and (.report | test("found the routes")))' "$LATE"
+check "the background launch carries background true" jq -es '[.[] | select(.kind=="tool.update" and .subagent.background == true)] | length == 1' "$LATE"
+check "the plan arrives as three updates of one list before the late report" jq -es '[.[] | select(.kind=="plan" and .parentToolCallId == null)] | length == 3' "$LATE"
+check "text after the turn's idle event is closed by an assistant event with the same message id (GWF2)" jq -es '
+  ([.[] | .kind == "status" and .status.state == "idle"] | index(true)) as $idle
+  | [.[$idle + 1:][] | select(.kind == "assistant.delta") | .messageId] as $open
+  | [.[$idle + 1:][] | select(.kind == "assistant") | .messageId] as $closed
+  | ($open | length) > 0 and ($open | unique | sort) == ($closed | unique | sort)' "$LATE"
+
 echo "== result: $FAILS failed"
 echo "evidence: $MISHU_VERIFY_EVID"
 [ "$FAILS" = 0 ]
