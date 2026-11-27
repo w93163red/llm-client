@@ -3,7 +3,7 @@ import type { KeyboardEvent, ReactNode } from 'react'
 import { useHost } from '@mishu/plugin-client'
 import { fileHref } from './api.ts'
 import { Mark } from './Glyph.tsx'
-import { edgePath, lanesWidth, laneCenter, nodeX, OVERVIEW_SCALE, LANE_W } from './geometry.ts'
+import { edgePath, lanesWidth, laneCenter, nodeX, OVERVIEW_SCALE, LANE_W, railPath } from './geometry.ts'
 import { agentName } from './labels.ts'
 import { detailOf, formatDuration, LANE_NAMES, LANES, nodeLabel } from './lanes.ts'
 import type { LaneEdge, LaneGraph, LaneHead, LaneId, LaneNode } from './lanes.ts'
@@ -86,6 +86,26 @@ export function LaneCanvas({ graph, ys, height, focus, selected, hovered, arrivi
       {[...leaders].map(([y, x]) => <line key={y} className={styles['leader']} x1={0} x2={Math.max(0, x - 13)} y1={y} y2={y} />)}
       {bandY !== undefined && <rect className={styles['band']} x={0} y={bandY - 13} width={lanesWidth()} height={26} rx={6} />}
       <g>
+        {graph.rails.map((rail) => {
+          const first = byId.get(rail.first)
+          const last = byId.get(rail.last)
+          const yFirst = first === undefined ? undefined : ys.get(first.rowId)
+          const yLast = last === undefined ? undefined : ys.get(last.rowId)
+          if (yFirst === undefined || yLast === undefined) return null
+          return (
+            <path
+              key={rail.id}
+              className={cx(styles['edge'], styles['sideRail'], focus !== undefined && focus !== rail.lane && styles['dim'])}
+              d={railPath({ lane: rail.lane, slot: rail.slot, yFirst, yLast, forkFromNode: rail.forkFromNode, mergeIntoNode: rail.mergeIntoNode })}
+              data-kind="rail"
+              data-lane={rail.lane}
+              data-slot={rail.slot}
+              data-nodes={rail.nodes.join(' ')}
+              data-fork-from-node={String(rail.forkFromNode)}
+              data-merge-into-node={String(rail.mergeIntoNode)}
+            />
+          )
+        })}
         {graph.edges.map((edge) => {
           const a = byId.get(edge.from)
           const b = byId.get(edge.to)
@@ -123,6 +143,7 @@ export function LaneCanvas({ graph, ys, height, focus, selected, hovered, arrivi
             data-row={node.rowId}
             data-lane={node.lane}
             data-kind={node.kind}
+            data-slot={node.slot}
             data-state={node.state}
             data-count={node.acts.length}
             onClick={select}
@@ -147,7 +168,6 @@ export function LaneCanvas({ graph, ys, height, focus, selected, hovered, arrivi
 export function Legend({ graph }: { readonly graph: LaneGraph }) {
   const kinds = new Set(graph.nodes.map((n) => n.kind))
   const states = new Set(graph.nodes.map((n) => n.state))
-  const edgeKinds = new Set(graph.edges.map((e) => e.kind))
   const grouped = graph.nodes.some((n) => n.acts.length > 1)
   const entry = (key: string, text: string, draw: ReactNode) => (
     <span key={key} data-legend={key}>
@@ -165,8 +185,8 @@ export function Legend({ graph }: { readonly graph: LaneGraph }) {
   if (states.has('next')) items.push(entry('next', 'Not reached yet', <Mark kind="artifact" state="next" />))
   if (states.has('stopped')) items.push(entry('stopped', 'Stopped', <Mark kind="artifact" state="stopped" />))
   if (grouped) items.push(entry('count', 'Collapsed row: steps inside, best and last score', <Mark kind="verdict" state="done" count={3} />))
-  if (edgeKinds.has('retry')) items.push(entry('retry', 'Sent back', <path className={cx(styles['edge'], styles['e-retry'])} d="M-9 -7C-9 0 9 -2 9 7" />))
-  if (edgeKinds.has('fork') || edgeKinds.has('merge')) items.push(entry('rails', 'Extra round or parallel attempt', <><path className={cx(styles['edge'], styles['e-rail'])} d="M-5 -9V9" /><path className={styles['edge']} d="M-5 -7C-5 -2 6 -3 6 1V9" /></>))
+  if (graph.edges.some((e) => e.kind === 'retry')) items.push(entry('retry', 'Sent back', <path className={cx(styles['edge'], styles['e-retry'])} d="M-9 -7C-9 0 9 -2 9 7" />))
+  if (graph.rails.length > 0) items.push(entry('rails', 'Extra round or parallel attempt', <><path className={styles['railBg']} d="M-5 -9V9" /><path className={styles['edge']} d="M-5 -9C-5 -5 5 -5 5 -1V1C5 5 -5 5 -5 9" /></>))
   if (states.has('next')) items.push(entry('ahead', 'Path ahead', <path className={cx(styles['edge'], styles['toNext'])} d="M-9 0H9" />))
   return <div className={styles['legend']} role="group" aria-label="Legend" data-testid="paper-legend">{items}</div>
 }

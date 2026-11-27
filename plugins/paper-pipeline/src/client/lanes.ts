@@ -5,7 +5,7 @@ import type { NodeState, Row } from './model.ts'
 export type LaneId = 'candidate' | 'critic' | 'refine' | 'you'
 export type GlyphKind = 'start' | 'artifact' | 'verdict' | 'wait' | 'error'
 export type ActState = 'done' | 'now' | 'next' | 'stopped'
-export type EdgeKind = 'flow' | 'retry' | 'rail' | 'fork' | 'merge'
+export type EdgeKind = 'flow' | 'retry'
 export type LaneStatus = 'Running' | 'Waiting' | 'Completed' | 'Failed' | 'Stopped' | 'Not started'
 
 export const LANES: readonly LaneId[] = ['candidate', 'critic', 'refine', 'you']
@@ -34,6 +34,7 @@ export interface LaneNode {
   readonly slot: number
   readonly order: number
   readonly stage: string
+  readonly round: number
   readonly acts: readonly Act[]
   readonly best?: number
   readonly last?: number
@@ -45,6 +46,17 @@ export interface LaneEdge {
   readonly to: string
   readonly kind: EdgeKind
   readonly tone: ActState
+}
+
+export interface LaneRail {
+  readonly id: string
+  readonly lane: LaneId
+  readonly slot: number
+  readonly first: string
+  readonly last: string
+  readonly forkFromNode: boolean
+  readonly mergeIntoNode: boolean
+  readonly nodes: readonly string[]
 }
 
 export interface LaneHead {
@@ -60,6 +72,7 @@ export interface LaneGraph {
   readonly heads: readonly LaneHead[]
   readonly nodes: readonly LaneNode[]
   readonly edges: readonly LaneEdge[]
+  readonly rails: readonly LaneRail[]
   readonly acts: readonly Act[]
 }
 
@@ -100,6 +113,8 @@ function collect(rows: readonly Row[]): Act[] {
 }
 
 const stageOf = (act: Act): string => (act.row.step === undefined ? '' : `${String(act.row.step.pass)}/${act.row.step.stage}`)
+
+const roundIndex = (act: Act): number => act.row.step?.round ?? -1
 
 const roundOf = (act: Act): string => `${String(act.row.step?.pass)}/${act.row.step?.stage ?? ''}/${String(act.row.step?.round)}`
 
@@ -281,7 +296,7 @@ function nodesOf(placed: readonly Placement[], order: ReadonlyMap<string, number
     const own = first.host.id === first.act.rowId
     let node: LaneNode
     if (members.length === 1) {
-      node = { id: first.act.id, rowId: first.host.id, lane: first.act.lane, kind: first.act.kind, state: first.act.state, slot: own ? first.act.slot : 0, order: order.get(first.host.id) ?? 0, stage: stageOf(first.act), acts }
+      node = { id: first.act.id, rowId: first.host.id, lane: first.act.lane, kind: first.act.kind, state: first.act.state, slot: own ? first.act.slot : 0, order: order.get(first.host.id) ?? 0, stage: stageOf(first.act), round: roundIndex(first.act), acts }
     } else {
       const scores = acts.flatMap((act) => (act.row.step?.score === undefined ? [] : [act.row.step.score]))
       const base = acts.find((a) => a.kind === 'wait') ?? acts[0]
@@ -294,6 +309,7 @@ function nodesOf(placed: readonly Placement[], order: ReadonlyMap<string, number
         slot: 0,
         order: order.get(first.host.id) ?? 0,
         stage: stageOf(first.act),
+        round: roundIndex(first.act),
         acts,
         ...(scores.length === 0 ? {} : { best: Math.max(...scores), last: scores.at(-1) ?? 0 }),
       }
@@ -305,30 +321,29 @@ function nodesOf(placed: readonly Placement[], order: ReadonlyMap<string, number
   return { nodes, of }
 }
 
-const PRIORITY: Readonly<Record<EdgeKind, number>> = { retry: 3, fork: 2, merge: 2, flow: 1, rail: 0 }
+const PRIORITY: Readonly<Record<EdgeKind, number>> = { retry: 2, flow: 1 }
 
-function railEdges(nodes: readonly LaneNode[]): { from: LaneNode; to: LaneNode; kind: EdgeKind }[] {
-  const out: { from: LaneNode; to: LaneNode; kind: EdgeKind }[] = []
+function railsOf(nodes: readonly LaneNode[]): LaneRail[] {
+  const rails: LaneRail[] = []
   for (const lane of LANES) {
     const seq = nodes.filter((n) => n.lane === lane)
-    seq.forEach((cur, i) => {
-      const prev = seq[i - 1]
-      if (prev === undefined) return
-      if (prev.slot === cur.slot) {
-        if (cur.slot !== 0) out.push({ from: prev, to: cur, kind: 'rail' })
-      } else {
-        if (cur.slot !== 0) {
-          const lastMain = seq.slice(0, i).findLast((n) => n.slot === 0 && n.stage === cur.stage)
-          if (lastMain !== undefined) out.push({ from: lastMain, to: cur, kind: 'fork' })
-        }
-        if (prev.slot !== 0) {
-          const nextMain = seq.slice(i).find((n) => n.slot === 0 && n.stage === prev.stage)
-          if (nextMain !== undefined) out.push({ from: prev, to: nextMain, kind: 'merge' })
+    let start = 0
+    while (start < seq.length) {
+      const head = seq[start]
+      let end = start
+      while (seq[end + 1] !== undefined && seq[end + 1]?.stage === head?.stage && seq[end + 1]?.round === head?.round) end += 1
+      const region = seq.slice(start, end + 1)
+      const first = region[0]
+      const last = region.at(-1)
+      if (first !== undefined && last !== undefined) {
+        for (const slot of [...new Set(region.map((n) => n.slot))].filter((n) => n !== 0).sort((a, b) => a - b)) {
+          rails.push({ id: `rail:${lane}:${first.id}:${String(slot)}`, lane, slot, first: first.id, last: last.id, forkFromNode: first.slot === 0, mergeIntoNode: last.slot === 0, nodes: region.filter((n) => n.slot === slot).map((n) => n.id) })
         }
       }
-    })
+      start = end + 1
+    }
   }
-  return out
+  return rails
 }
 
 function headOf(lane: LaneId, nodes: readonly LaneNode[]): LaneHead {
@@ -370,8 +385,7 @@ export function buildLanes(rows: readonly Row[], opened: Readonly<Record<string,
     best.set(key, { id: key, from: from.id, to: to.id, kind, tone: to.state })
   }
   for (const link of actLinks(acts)) add(of.get(link.from.id), of.get(link.to.id), link.kind)
-  for (const edge of railEdges(nodes)) add(edge.from, edge.to, edge.kind)
-  return { heads: LANES.map((lane) => headOf(lane, nodes)), nodes, edges: [...best.values()], acts }
+  return { heads: LANES.map((lane) => headOf(lane, nodes)), nodes, edges: [...best.values()], rails: railsOf(nodes), acts }
 }
 
 export function nodeLabel(node: LaneNode): string {

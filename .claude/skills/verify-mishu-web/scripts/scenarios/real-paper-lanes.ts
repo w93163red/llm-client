@@ -37,6 +37,51 @@ const crowding = `(() => {
   return { count: pts.length, min, pair }
 })()`
 
+const railProblems = `(() => {
+  const svg = document.querySelector(${JSON.stringify(LANES)})
+  const box = svg.getBoundingClientRect()
+  const mains = [...svg.querySelectorAll(':scope > line')].slice(0, 4).map((l) => Number(l.getAttribute('x1')))
+  const lanes = ['candidate', 'critic', 'refine', 'you']
+  const problems = []
+  const rails = [...svg.querySelectorAll('path[data-kind="rail"]')]
+  for (const p of rails) {
+    const name = p.dataset.lane + ' slot ' + p.dataset.slot + ' ' + p.dataset.nodes.split(' ')[0]
+    const d = p.getAttribute('d')
+    const curves = (d.match(/C/g) || []).length
+    if ((d.match(/M/g) || []).length !== 1 || curves !== 2) problems.push(name + ': not one fork and one merge in one path (' + d + ')')
+    const total = p.getTotalLength()
+    const main = mains[lanes.indexOf(p.dataset.lane)]
+    const start = p.getPointAtLength(0)
+    const end = p.getPointAtLength(total)
+    if (Math.abs(start.x - main) > 0.5 || Math.abs(end.x - main) > 0.5) problems.push(name + ': does not leave and rejoin the main rail')
+    let gap = 0
+    let prev = start
+    const pts = []
+    for (let t = 0.5; t <= total; t += 0.5) { const q = p.getPointAtLength(t); gap = Math.max(gap, Math.hypot(q.x - prev.x, q.y - prev.y)); prev = q; pts.push(q) }
+    if (gap > 1) problems.push(name + ': gap of ' + gap.toFixed(2) + ' px along the path')
+    const ids = p.dataset.nodes.split(' ')
+    for (const id of ids) {
+      const g = svg.querySelector('[data-node="' + CSS.escape(id) + '"]') || [...svg.querySelectorAll('[data-testid="paper-node"]')].find((n) => n.dataset.node === id)
+      const r = g.querySelector('circle').getBoundingClientRect()
+      const cx = r.left + r.width / 2 - box.left
+      const cy = r.top + r.height / 2 - box.top
+      const near = Math.min(...pts.map((q) => Math.hypot(q.x - cx, q.y - cy)))
+      if (near > 1) problems.push(name + ': node ' + id + ' is ' + near.toFixed(1) + ' px off its rail')
+    }
+    const firstNode = [...svg.querySelectorAll('[data-testid="paper-node"]')].find((n) => n.dataset.node === ids[0])
+    const lastNode = [...svg.querySelectorAll('[data-testid="paper-node"]')].find((n) => n.dataset.node === ids[ids.length - 1])
+    const y0 = firstNode.querySelector('circle').getBoundingClientRect().top + 13 - box.top
+    const y1 = lastNode.querySelector('circle').getBoundingClientRect().top + 13 - box.top
+    if (start.y > y0 + 0.5 || end.y < y1 - 0.5) problems.push(name + ': the rail does not enclose its nodes')
+  }
+  return { rails: rails.length, problems }
+})()`
+
+async function railsWhole(page: Page, label: string, check: Check, atLeast: number): Promise<void> {
+  const found = await page.eval<{ rails: number; problems: string[] }>(railProblems)
+  check(`${label}: ${String(found.rails)} side rails, each one path with one fork and one merge, joined to the main rail at both ends, with no gap along it and every node of its slot on it`, found.rails >= atLeast && found.problems.length === 0, found.problems.slice(0, 4))
+}
+
 async function aligned(page: Page, label: string, check: Check): Promise<void> {
   const rows = await page.eval<{ id: string; off?: number; missing?: boolean }[]>(alignment)
   const bad = rows.filter((r) => r.missing === true || (r.off ?? 99) > 1)
@@ -127,7 +172,8 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
     await sleep(500)
     await inBothThemes(themes, 'running-expanded-tall')
     await aligned(page, 'running, every row open (tall)', check)
-    check('the parallel tasks of the subset stage fork a side rail in the Candidate and the Critic lane', await page.eval<boolean>(`document.querySelectorAll('${LANES} path[data-kind="fork"]').length >= 6`))
+    await railsWhole(page, 'running, every row open', check, 6)
+    check('the parallel tasks of the subset stage have a side rail per slot in both the Candidate and the Critic lane', await page.eval<boolean>(`['candidate', 'critic'].every((lane) => document.querySelectorAll('${LANES} path[data-kind="rail"][data-lane="' + lane + '"]').length >= 3)`))
     check('a back edge and a Reject that leads to the next round are drawn as sent-back curves', await page.eval<boolean>(`document.querySelectorAll('${LANES} path[data-kind="retry"]').length >= 4`))
     await size(page, 1440, 900)
 
@@ -187,6 +233,7 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
     await sleep(500)
     await shot('finished-expanded-tall-light')
     await aligned(page, 'finished, every row open (tall)', check)
+    await railsWhole(page, 'finished, every row open', check, 6)
     await size(page, 1440, 900)
     if (haveWebKit) webkit(dir, helper, runUrl, 'webkit-finished-wide', 1440, '-', check)
 

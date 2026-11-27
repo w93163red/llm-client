@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { edgePath, LANE_W, laneCenter, nodeX } from '../src/client/geometry.ts'
+import { edgePath, LANE_W, laneCenter, nodeX, railPath } from '../src/client/geometry.ts'
 
 describe('where a node and its curve sit in a lane', () => {
   it('centres the main rail in its lane and puts side rails either side of it', () => {
@@ -11,12 +11,19 @@ describe('where a node and its curve sit in a lane', () => {
     expect(xs.every((x) => Math.abs(x - laneCenter('critic')) < LANE_W / 2 - 8)).toBe(true)
   })
 
-  it('draws a fork that leaves the main rail just above the branch node, so long rails do not pile up', () => {
-    expect(edgePath('fork', { x: 36, y: 10 }, { x: 47, y: 300 })).toMatch(/^M36 264C36 282 47 282 47 300$/)
+  it('draws a parallel slot as one path: out of the main rail, down its own line, and back', () => {
+    const d = railPath({ lane: 'candidate', slot: 1, yFirst: 100, yLast: 400, forkFromNode: true, mergeIntoNode: false })
+    expect(d).toBe('M36 100C36 112 48 112 48 124L48 400C48 412 36 412 36 424')
+    expect(d.match(/C/g)).toHaveLength(2)
   })
 
-  it('draws a merge that leaves the branch node and joins the main rail just below it', () => {
-    expect(edgePath('merge', { x: 47, y: 100 }, { x: 36, y: 400 })).toMatch(/^M47 100C47 118 36 118 36 136$/)
+  it('starts a rail above its first node when that node is already on the side, and ends it on the last node of the main rail', () => {
+    expect(railPath({ lane: 'critic', slot: 2, yFirst: 100, yLast: 400, forkFromNode: false, mergeIntoNode: true })).toBe('M108 76C108 88 96 88 96 100L96 376C96 388 108 388 108 400')
+  })
+
+  it('squeezes the curves of a short rail so they do not cross', () => {
+    const d = railPath({ lane: 'candidate', slot: 1, yFirst: 100, yLast: 128, forkFromNode: true, mergeIntoNode: true })
+    expect(d).toBe('M36 100C36 107 48 107 48 114L48 114C48 121 36 121 36 128')
   })
 
   it('draws a join in the same row as a straight line, and a sent-back one as an arc over it', () => {

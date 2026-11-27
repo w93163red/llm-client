@@ -57,30 +57,43 @@ describe('where a lane forks and merges', () => {
     expect(['s0', 's1', 'k1-e0', 's2'].map((task) => node(graph, `${SUBSET}/subset-critic/${task}`).slot)).toEqual([0, 1, 2, 3])
   })
 
-  it('forks the Critic lane too when its sessions run in parallel, and merges it into the next round', () => {
-    expect(edgeKinds(graph, `${SUBSET}/subset-critic/s0`, `${SUBSET}/subset-critic/s1`)).toEqual(['fork'])
-    expect(edgeKinds(graph, `${SUBSET}/subset-critic/s2`, 'p0/subset/r1/subset-critic/s0')).toEqual(['merge'])
+  const railsOf = (g: LaneGraph, lane: string, stage: string) => g.rails.filter((r) => r.lane === lane && node(g, r.first).stage === stage)
+
+  it('runs each parallel slot as one rail from a single fork to a single merge, in the Critic lane too', () => {
+    const critic = railsOf(graph, 'critic', '0/subset').filter((r) => node(graph, r.first).round === 0)
+    expect(critic.map((r) => r.slot)).toEqual([1, 2, 3])
+    expect(critic.map((r) => r.nodes)).toEqual(['s1', 'k1-e0', 's2'].map((task) => [`${SUBSET}/subset-critic/${task}`]))
+    expect(critic.every((r) => r.first === `${SUBSET}/subset-critic/s0` && r.last === `${SUBSET}/subset-critic/s2` && r.forkFromNode && !r.mergeIntoNode)).toBe(true)
+    const candidate = railsOf(graph, 'candidate', '0/subset').filter((r) => node(graph, r.first).round === 0)
+    expect(candidate.map((r) => r.slot)).toEqual([1, 2, 3])
   })
 
-  it('forks from the planner into the parallel coders and joins them at the critic', () => {
-    const planner = `${ABLATION}/ablation-planner`
-    expect(edgeKinds(graph, planner, `${ABLATION}/ablation-coder/a1`)).toEqual(['fork'])
+  it('forks from the planner into the parallel coders, and the coders flow into the critic', () => {
+    const rails = railsOf(graph, 'candidate', '0/ablation')
+    expect(rails.map((r) => `${String(r.slot)}:${r.first.split('/').at(-1) ?? ''}`)).toEqual(['1:ablation-planner', '2:ablation-planner'])
+    expect(rails.every((r) => r.forkFromNode && !r.mergeIntoNode && r.last === `${ABLATION}/ablation-coder/a2`)).toBe(true)
     expect(edgeKinds(graph, `${ABLATION}/ablation-coder/a2`, `${ABLATION}/ablation-critic`)).toEqual(['flow'])
     expect(node(graph, `${ABLATION}/ablation-critic`).slot).toBe(0)
   })
 
   it('does not run a rail from one stage into the next', () => {
-    expect(graph.edges.filter((e) => e.kind === 'merge' || e.kind === 'fork').every((e) => node(graph, e.from).stage === node(graph, e.to).stage)).toBe(true)
+    expect(graph.rails.length).toBeGreaterThan(0)
+    expect(graph.rails.every((r) => node(graph, r.first).stage === node(graph, r.last).stage && node(graph, r.first).round === node(graph, r.last).round)).toBe(true)
   })
 
-  it('rides a later round of a candidate on a side rail', () => {
+  it('lists every node of a slot on its rail and no other', () => {
+    expect(graph.rails.every((r) => r.nodes.every((id) => node(graph, id).slot === r.slot && node(graph, id).lane === r.lane))).toBe(true)
+    expect(graph.nodes.filter((n) => n.slot !== 0).every((n) => graph.rails.some((r) => r.nodes.includes(n.id)))).toBe(true)
+  })
+
+  it('rides a later round of a candidate on a side rail that forks and merges around it', () => {
     const edited = graphOf('finished', undefined, (trajectory, run) => {
       for (const side of [trajectory.passes[0]?.stages.find((s) => s.stage === 'limitations')?.rounds[1]?.sessions[0]]) if (side !== undefined) side.side = 'candidate'
       const entry = run.passes[0]?.stages.find((s) => s.stage === 'limitations')?.rounds[1]?.sessions[0]
       if (entry !== undefined) entry.side = 'candidate'
     })
     expect(node(edited, 'p0/limitations/r1/limitation-extractor').slot).toBe(1)
-    expect(edgeKinds(edited, 'p0/limitations/r0/limitation-extractor', 'p0/limitations/r1/limitation-extractor')).toEqual(['fork'])
+    expect(edited.rails.find((r) => r.nodes.includes('p0/limitations/r1/limitation-extractor'))).toMatchObject({ forkFromNode: false, mergeIntoNode: false })
   })
 })
 
