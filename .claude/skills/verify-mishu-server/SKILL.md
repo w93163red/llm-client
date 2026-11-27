@@ -7,7 +7,7 @@ description: Use to prove the Mishu server works by driving its real HTTP and SS
 
 Mishu's server (`apps/server`) is a plain Node HTTP server. A user, or the web client, touches it through a JSON API and one SSE stream per session. This skill starts a real instance, drives that API with `curl`, and keeps the responses and SSE transcripts as proof. The agent behind it is the scripted fake ACP agent (`packages/acp-fake-agent`), so a run needs no login and no network.
 
-Prerequisites on the machine: `node` 24 or newer, `npm`, `curl`, `jq`, `lsof`. Run every command from any directory inside the repo; the scripts find the repo themselves.
+Prerequisites on the machine: `node` 24 or newer, `npm`, `curl`, `jq`, `lsof`, `perl` (millisecond clock of `stop.sh`). Run every command from any directory inside the repo; the scripts find the repo themselves.
 
 All scripts live in `.claude/skills/verify-mishu-server/scripts/`. In the commands below, `S` means that directory:
 
@@ -65,6 +65,10 @@ The features cover: sessions, prompt streaming, permissions, SSE resume, agents 
 `$S/search.sh` runs the whole search feature as checks: English and Chinese hits (3 and 2 characters), a title hit, a restart, a deleted `search.db` rebuilt from the event files, and a removed session. `MISHU_VERIFY_RM="<paths relative to the data dir>" $S/restart.sh` removes files while the server is stopped; that is the only way these scripts touch the data dir.
 
 `$S/agent-config.sh` drives the config options end to end (stored options, the confirmed value, restore in the agent's order after a restart, defaults, the effort carrying between agents, the mode). Launch with `MISHU_DEV_FAKE_CODEX=1 MISHU_DEV_FAKE_MODES=1`; read `features/agent-config.md`.
+
+## Stop
+
+`$S/stop.sh` drives Stop against the fake agent in the middle of a stream (`ignore-stop 2500`) and of a tool call (`run-shell sleep 3<5 digits>`): the session reads idle right after Stop, the closing `cancelled` status stays the last event 3.5 s later with no delta, message, reasoning, tool, plan or usage event after it, a `pong` sent after Stop (also at once) shows only `pong`, the sleep process is gone within 3 s with its tool row `ok:false`, and a second Stop changes nothing. It prints `PASS` or `FAIL` per check, writes `stop-summary.txt` and exits 1 on any `FAIL`. Read `features/stop.md`.
 
 ## Headless server
 
@@ -124,4 +128,4 @@ It kills the recorded pid and the processes below it, never anything matched by 
 
 ## Helpers
 
-Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `search.sh`, `restart.sh` (optionally followed by a command to run while the server is down), `corrupt-line.sh`, `cleanup.sh`, `attachments.sh`, `upload.sh`, `make-png.ts`, `real-images.sh`, `composer-files.sh`, `real-composer-files.sh`, `make-pdf.ts`, `terminals.sh`, `terminal-ws.ts`, `markdown.sh`, `agent-config.sh`, `headless.sh`, `open-network.sh`, `real-codex.sh`, `real-pi.sh` and `pi-default-dir.ts`. `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh`, `sse.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.
+Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `search.sh`, `restart.sh` (optionally followed by a command to run while the server is down), `corrupt-line.sh`, `cleanup.sh`, `attachments.sh`, `upload.sh`, `make-png.ts`, `real-images.sh`, `composer-files.sh`, `real-composer-files.sh`, `make-pdf.ts`, `terminals.sh`, `terminal-ws.ts`, `stop.sh`, `markdown.sh`, `agent-config.sh`, `headless.sh`, `open-network.sh`, `real-codex.sh`, `real-pi.sh` and `pi-default-dir.ts`. `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh`, `sse.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.

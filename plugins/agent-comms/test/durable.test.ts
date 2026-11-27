@@ -419,6 +419,38 @@ describe('the message log', () => {
     }
   })
 
+  it('keeps a hold across a reopen and a compaction, shows the waiting messages as held, and lifts it on resume', async () => {
+    const settled = Array.from({ length: COMPACT_ABOVE_LINES }, (_, i) => `s${String(i)}`)
+    await write([sent('m1'), { op: 'hold', to: 'b', at: clock() }, ...settled.flatMap((id) => [sent(id), delivered(id)])])
+    const queue = await open()
+    const waiting = (q: MessageQueue) => q.list().filter((m) => m.state !== 'delivered').map((m) => [m.id, m.state])
+    expect(queue.isHeld('b')).toBe(true)
+    expect(waiting(queue)).toEqual([['m1', 'held']])
+    expect(await queue.enqueue({ from: SessionId.parse('a'), to: SessionId.parse('b'), kind: 'message', text: 'later' }, 'idle')).toMatchObject({ state: 'held' })
+
+    await queue.compact(() => false)
+    expect((await logLines()).length).toBeLessThan(COMPACT_ABOVE_LINES)
+    const reopened = await open()
+    expect(reopened.isHeld('b')).toBe(true)
+
+    reopened.resume('b', 'idle')
+    await reopened.drained()
+    expect(waiting(reopened).map(([, state]) => state)).toEqual(['queued', 'queued'])
+    expect((await open()).isHeld('b')).toBe(false)
+  })
+
+  it('writes a hold and its resume to the log', async () => {
+    const queue = await open()
+    queue.hold('b', 'idle')
+    await queue.drained()
+    expect((await open()).isHeld('b')).toBe(true)
+
+    queue.resume('b', 'idle')
+    await queue.drained()
+    expect((await open()).isHeld('b')).toBe(false)
+    expect(await ops()).toEqual(['hold', 'resume'])
+  })
+
   it('cuts a torn last line and keeps every whole record', async () => {
     await write([sent('m1'), delivered('m1'), sent('m2')], '{"op":"delivered","id":"m2","a')
 

@@ -5,7 +5,7 @@ import { conversationReducer, initialConversation } from '../../src/conversation
 import type { ConversationState } from '../../src/conversation/reducer.ts'
 import { withReviews } from '../../src/conversation/reviews.ts'
 import type { ReviewLogEntry } from '../../src/api/skill-review.ts'
-import { BASE, fold, narrate, scriptArbitrary, serverLog } from './server-log.ts'
+import { BASE, delivered, fold, narrate, scriptArbitrary, serverLog } from './server-log.ts'
 import type { Script, Shape } from './server-log.ts'
 
 const RUNS = 400
@@ -13,7 +13,7 @@ const RUNS = 400
 function said(script: Script, kind: 'message' | 'thought'): string[] {
   const texts = new Map<string, string>()
   for (const turn of script.turns) {
-    for (const step of turn.steps) {
+    for (const step of delivered(turn)) {
       if (step.type === 'chunk' && step.kind === kind) texts.set(step.key, (texts.get(step.key) ?? '') + step.text)
     }
   }
@@ -51,7 +51,7 @@ describe.each(shapes)('transcript integrity: $name', ({ shape }) => {
         expect(shown(state, 'assistant'), story).toEqual(said(script, 'message'))
         expect(shown(state, 'reasoning'), story).toEqual(said(script, 'thought'))
         expect(state.blocks.flatMap((b) => (b.type === 'user' ? [b.text] : [])), story).toEqual(script.turns.map((turn) => turn.prompt))
-        const called = new Set(script.turns.flatMap((turn) => turn.steps.flatMap((step) => (step.type === 'tool' ? [step.toolCallId] : []))))
+        const called = new Set(script.turns.flatMap((turn) => delivered(turn).flatMap((step) => (step.type === 'tool' ? [step.toolCallId] : []))))
         expect(tools(state.blocks).map((tool) => tool.toolCallId).sort(), story).toEqual([...called].sort())
       }),
       { numRuns: RUNS },
@@ -87,6 +87,40 @@ describe('turn end', () => {
           const story = `after #${String(end)}, server log:\n${narrate(events.slice(0, end))}`
           expect(state.run, story).toEqual({ state: 'idle', stopReason: outcome === 'fail' ? 'failed' : outcome })
           expect(streaming, story).toEqual([])
+        }
+      }),
+      { numRuns: RUNS },
+    )
+  })
+})
+
+describe('stop while the agent is still streaming', () => {
+  it('shows the run idle and cancelled at the closing event, with nothing streaming, and none of what the agent said after the stop', () => {
+    fc.assert(
+      fc.property(scriptArbitrary(everyShape), (script) => {
+        const { events, turnEnds } = serverLog(script)
+        const state = fold(events)
+        const shownText = state.blocks.flatMap((b) => (b.type === 'assistant' || b.type === 'reasoning' ? [b.text] : []))
+        const shownTools = new Set(tools(state.blocks).map((tool) => tool.toolCallId))
+        for (const [t, turn] of script.turns.entries()) {
+          const late = turn.steps.slice(turn.stopAfter)
+          if (late.length === 0) continue
+          const end = turnEnds[t] ?? 0
+          const atClose = fold(events.slice(0, end))
+          const streaming = atClose.blocks.flatMap((b) => ((b.type === 'assistant' || b.type === 'reasoning') && b.streaming ? [b.messageId] : []))
+          const story = `stopped turn ${String(t)} after ${String(turn.stopAfter)} of ${String(turn.steps.length)} updates, server log:\n${narrate(events)}`
+          expect(atClose.run, story).toEqual({ state: 'idle', stopReason: 'cancelled' })
+          expect(streaming, story).toEqual([])
+          const kept = new Set(delivered(turn).flatMap((step) => (step.type === 'chunk' ? [step.text] : [])))
+          for (const step of late) {
+            if (step.type === 'chunk' && !kept.has(step.text)) {
+              expect(shownText.filter((text) => text.includes(step.text)), `late chunk ${JSON.stringify(step.text)} is shown; ${story}`).toEqual([])
+            }
+          }
+          const keptTools = new Set(delivered(turn).flatMap((step) => (step.type === 'tool' ? [step.toolCallId] : [])))
+          for (const step of late) {
+            if (step.type === 'tool' && !keptTools.has(step.toolCallId)) expect(shownTools.has(step.toolCallId), `late tool ${step.toolCallId} is shown; ${story}`).toBe(false)
+          }
         }
       }),
       { numRuns: RUNS },

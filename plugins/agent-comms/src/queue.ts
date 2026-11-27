@@ -22,6 +22,8 @@ const LogRecord = z.discriminatedUnion('op', [
     key: z.string().min(1).optional(),
   }),
   z.object({ op: z.literal('delivered'), id: z.string().min(1), at: IsoTime }),
+  z.object({ op: z.literal('hold'), to: SessionId, at: IsoTime }),
+  z.object({ op: z.literal('resume'), to: SessionId, at: IsoTime }),
   z.object({ op: z.literal('failed'), id: z.string().min(1), at: IsoTime, reason: z.string() }),
 ])
 type LogRecord = z.infer<typeof LogRecord>
@@ -45,12 +47,13 @@ export interface QueueOptions {
   readonly onProblem: (message: string) => void
 }
 
-function waitingState(receiver: LiveStatus | undefined): CommsMessageState {
+function waitingState(receiver: LiveStatus | undefined, held: boolean): CommsMessageState {
+  if (held) return 'held'
   return receiver === 'needs-permission' ? 'blocked' : 'queued'
 }
 
 function isWaiting(message: CommsMessage): boolean {
-  return message.state === 'queued' || message.state === 'blocked'
+  return message.state === 'queued' || message.state === 'blocked' || message.state === 'held'
 }
 
 function recordsOf({ message, key }: Stored): LogRecord[] {
@@ -78,6 +81,7 @@ export class MessageQueue {
   readonly #messages = new Map<string, Stored>()
   readonly #keys = new Set<string>()
   readonly #claimed = new Set<string>()
+  readonly #held = new Set<string>()
   readonly #readyListeners = new Set<(to: string) => void>()
   #lines = 0
   #writes: Promise<void> = Promise.resolve()
@@ -99,6 +103,7 @@ export class MessageQueue {
       if (record.success) queue.#apply(record.data)
       else options.onProblem(`skipped ${path}:${String(index + 1)}: ${record.error.issues[0]?.message ?? 'not a comms record'}`)
     }
+    for (const to of queue.#held) queue.refresh(to, undefined)
     return queue
   }
 
@@ -110,7 +115,8 @@ export class MessageQueue {
       this.#messages.delete(stored.message.id)
       if (stored.key !== undefined) this.#keys.delete(stored.key)
     }
-    const records = [...this.#messages.values()].flatMap(recordsOf)
+    const at = this.#clock()
+    const records = [...this.#messages.values()].flatMap(recordsOf).concat([...this.#held].map((to): LogRecord => ({ op: 'hold', to: SessionId.parse(to), at })))
     await writeFile(`${this.#path}.tmp`, records.map(lineOf).join(''))
     await syncToDisk(`${this.#path}.tmp`)
     await rename(`${this.#path}.tmp`, this.#path)
@@ -132,7 +138,7 @@ export class MessageQueue {
       if (key !== undefined) this.#keys.delete(key)
       throw error
     }
-    const created: CommsMessage = { id, ...fields, state: waitingState(receiver), createdAt }
+    const created: CommsMessage = { id, ...fields, state: waitingState(receiver, this.#held.has(message.to)), createdAt }
     this.#messages.set(id, { message: created, key })
     this.#ready(message.to)
     return created
@@ -152,8 +158,25 @@ export class MessageQueue {
 
   refresh(to: string, receiver: LiveStatus | undefined): void {
     for (const stored of this.#messages.values()) {
-      if (stored.message.to === to && isWaiting(stored.message)) stored.message = { ...stored.message, state: waitingState(receiver) }
+      if (stored.message.to === to && isWaiting(stored.message)) stored.message = { ...stored.message, state: waitingState(receiver, this.#held.has(to)) }
     }
+  }
+
+  hold(to: string, receiver: LiveStatus | undefined): void {
+    if (this.#held.has(to)) return
+    this.#held.add(to)
+    void this.#append({ op: 'hold', to: SessionId.parse(to), at: this.#clock() })
+    this.refresh(to, receiver)
+  }
+
+  resume(to: string, receiver: LiveStatus | undefined): void {
+    if (!this.#held.delete(to)) return
+    void this.#append({ op: 'resume', to: SessionId.parse(to), at: this.#clock() })
+    this.refresh(to, receiver)
+  }
+
+  isHeld(to: string): boolean {
+    return this.#held.has(to)
   }
 
   markDelivered(id: string, at = this.#clock()): void {
@@ -213,6 +236,14 @@ export class MessageQueue {
   }
 
   #apply(record: LogRecord): void {
+    if (record.op === 'hold') {
+      this.#held.add(record.to)
+      return
+    }
+    if (record.op === 'resume') {
+      this.#held.delete(record.to)
+      return
+    }
     if (record.op === 'sent') {
       if (this.#messages.has(record.id)) return
       const { id, from, to, kind, origin, text, createdAt, key } = record

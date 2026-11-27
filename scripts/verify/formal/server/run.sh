@@ -89,20 +89,38 @@ if [ "${1:-}" = --mutants ]; then
   mutant answer-twice PermissionLifecycle.tla PermissionCooperative.cfg 'INVARIANT AnsweredAtMostOnce' 'fail (Invariant AnsweredAtMostOnce is violated)' \
     "/\\ pending' = pending \\ S" "/\\ pending' = pending"
   mutant prompt-while-running PermissionLifecycle.tla PermissionCooperative.cfg 'INVARIANT OnePromptAtATime' 'fail (Invariant OnePromptAtATime is violated)' \
-    '/\ status \in {"idle", "failed"}' '/\ status \in {"idle", "failed", "running"}'
+    '/\ status \in {"idle", "failed"}' '/\ status \in {"idle", "failed", "running"}' \
+    '/\ status \in {"idle", "failed", "closed"}' '/\ status \in {"idle", "failed", "closed", "running"}'
   mutant fail-keeps-pending PermissionLifecycle.tla PermissionCooperative.cfg 'INVARIANT NoneLeftPending' 'fail (Invariant NoneLeftPending is violated)' \
     "promptsInFlight > 0
        THEN /\\ ResolveAll(pending)" "promptsInFlight > 0
        THEN /\\ ResolveAll({})"
   mutant late-request-stored PermissionLifecycle.tla PermissionCooperative.cfg 'PROPERTY StopEndsTurn' 'fail (Temporal properties were violated)' \
-    'IN IF status \in Busy /\ ~stoppedThisTurn' 'IN IF status \in Busy'
-  mutant late-request-stored-and-kept PermissionLifecycle.tla PermissionLifecycle.cfg 'INVARIANT NoneLeftPending' 'fail (Invariant NoneLeftPending is violated)' \
-    'IN IF status \in Busy /\ ~stoppedThisTurn' 'IN IF status \in Busy' \
-    '    /\ Head(agentToMishu).k = "done"
-    /\ IF status \in Busy
-       THEN /\ ResolveAll(pending)' '    /\ Head(agentToMishu).k = "done"
-    /\ IF status \in Busy
-       THEN /\ ResolveAll({})'
+    'IN IF status \in Busy /\ ~stoppedThisTurn' 'IN IF TRUE'
+  mutant late-request-appended PermissionLifecycle.tla PermissionCooperative.cfg 'INVARIANT NoOutputAfterStop' 'fail (Invariant NoOutputAfterStop is violated)' \
+    'IN IF status \in Busy /\ ~stoppedThisTurn' 'IN IF TRUE'
+  mutant late-update-appended PermissionLifecycle.tla PermissionCooperative.cfg 'INVARIANT NoOutputAfterStop' 'fail (Invariant NoOutputAfterStop is violated)' \
+    "log' = IF stoppedThisTurn THEN log ELSE Append(log, Msg(\"output\", 0))" "log' = Append(log, Msg(\"output\", 0))"
+  mutant stop-keeps-pending PermissionLifecycle.tla PermissionLifecycle.cfg 'INVARIANT NoneLeftPending' 'fail (Invariant NoneLeftPending is violated)' \
+    "/\\ pending' = {}
+    /\\ log' = log \\o Resolved(pending)" "/\\ pending' = pending
+    /\\ log' = log"
+  mutant stop-leaves-turn-running PermissionLifecycle.tla PermissionCooperative.cfg 'PROPERTY StopEndsTurn' 'fail (Temporal properties were violated)' \
+    "/\\ status' = \"idle\"
+    /\\ stoppedThisTurn' = TRUE" "/\\ status' = AfterResolve(pending)
+    /\\ stoppedThisTurn' = TRUE"
+  mutant stop-not-idle-at-once PermissionLifecycle.tla PermissionCooperative.cfg 'PROPERTY StoppedIsIdleAtOnce' 'fail (Action property StoppedIsIdleAtOnce is violated)' \
+    "/\\ status' = \"idle\"
+    /\\ stoppedThisTurn' = TRUE" "/\\ status' = AfterResolve(pending)
+    /\\ stoppedThisTurn' = TRUE"
+  mutant prompt-before-stopped-answered PermissionLifecycle.tla PermissionCooperative.cfg 'INVARIANT OnePromptAtATime' 'fail (Invariant OnePromptAtATime is violated)' \
+    '/\ ~promptWaiting
+    /\ ~stoppedThisTurn' '/\ ~promptWaiting' \
+    '/\ status \in {"idle", "failed"}
+    /\ ~stoppedThisTurn' '/\ status \in {"idle", "failed"}'
+  mutant live-ensured-before-stopped-awaited PermissionLifecycle.tla PermissionLifecycle.cfg 'PROPERTY NextPromptStarts' 'fail (Action property NextPromptStarts is violated)' \
+    '/\ ~promptWaiting
+    /\ ~stoppedThisTurn' '/\ ~promptWaiting'
 fi
 
 if [ "$mismatches" -gt 0 ]; then

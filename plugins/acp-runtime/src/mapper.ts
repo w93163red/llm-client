@@ -6,6 +6,7 @@ import { PREVIEW_LIMIT, previewOutput } from './preview.ts'
 
 interface OpenTool {
   readonly startedAt: number
+  readonly toolKind: ToolKind
   status: ToolStatus
   output: string
   terminalOutput: string
@@ -160,6 +161,10 @@ export class UpdateMapper {
     return this.#mapUserChunk(update)
   }
 
+  runsCommand(): boolean {
+    return [...this.#open.values()].some((tool) => tool.toolKind === 'execute')
+  }
+
   endTurn(): EventDraft[] {
     const drafts = this.#closeAgentOutput()
     if (this.#systemError) {
@@ -291,14 +296,14 @@ export class UpdateMapper {
     return drafts
   }
 
-  #openTool(status: ToolStatus, output: string): OpenTool {
-    return { startedAt: this.#now(), status, output, terminalOutput: '', terminalLength: 0 }
+  #openTool(toolKind: ToolKind, status: ToolStatus, output: string): OpenTool {
+    return { startedAt: this.#now(), toolKind, status, output, terminalOutput: '', terminalLength: 0 }
   }
 
   #toolCall(update: Extract<SessionUpdate, { sessionUpdate: 'tool_call' }>): EventDraft[] {
     const { toolCallId } = update
     if (this.#replay?.known.toolCallIds.has(toolCallId) || this.#open.has(toolCallId) || this.#ended.has(toolCallId)) return []
-    const tool = this.#openTool(update.status ?? 'pending', outputOf(update) ?? '')
+    const tool = this.#openTool(update.kind ?? 'other', update.status ?? 'pending', outputOf(update) ?? '')
     this.#open.set(toolCallId, tool)
     const drafts: EventDraft[] = [
       { kind: 'tool.start', toolCallId, title: update.title, toolKind: update.kind ?? 'other', rawInput: update.rawInput },
@@ -322,7 +327,7 @@ export class UpdateMapper {
     let tool = this.#open.get(toolCallId)
     if (tool === undefined) {
       const kind: ToolKind = update.kind ?? 'other'
-      tool = this.#openTool('pending', '')
+      tool = this.#openTool(kind, 'pending', '')
       this.#open.set(toolCallId, tool)
       drafts.push({ kind: 'tool.start', toolCallId, title: update.title ?? toolCallId, toolKind: kind, rawInput: update.rawInput })
     }

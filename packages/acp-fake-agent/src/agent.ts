@@ -1,4 +1,5 @@
 import { execFile, spawn } from 'node:child_process'
+import type { ChildProcess } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -52,6 +53,7 @@ const execFileAsync = promisify(execFile)
 const TPM_ERROR =
   'rate limit exceeded: Request too large for gpt-6.1-sol in organization org-PLACEHOLDER on tokens per min (TPM): Limit 10000, Requested 18451. The input or output tokens must be reduced in order to run successfully.'
 const SHELL_PROMPT = /^[ \t]*run-shell[ \t]+(.+)$/im
+const IGNORE_STOP_PROMPT = /^[ \t]*ignore-stop[ \t]+(\d+)[ \t]*$/im
 const STREAM_PROMPT = /^[ \t]*stream-chunks[ \t]+(\d+)[ \t]+(\d+)[ \t]+((?:message|thought|plan)(?:,(?:message|thought|plan))*)[ \t]*\n([\s\S]*)$/
 
 const ForkParams = z.object({ sessionId: z.string().min(1), cwd: z.string().min(1) })
@@ -259,6 +261,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
   }
   let terminalOutput = false
   const sessions = new Map<string, Live>()
+  const commands = new Map<string, Set<ChildProcess>>()
   if (stateDir) mkdirSync(stateDir, { recursive: true })
 
   const file = (id: string) => join(stateDir ?? '', `${id}.json`)
@@ -451,10 +454,23 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', content: [{ type: 'terminal', terminalId: toolCallId }], _meta: { terminal_exit: { terminal_id: toolCallId, exit_code: 0, signal: null } } }, true)
   }
 
+  async function backgroundShell(sessionId: string, command: string, signal: AbortSignal): Promise<{ code: number; stdout: string }> {
+    const child = spawn('/bin/sh', ['-c', command], { detached: true, stdio: ['ignore', 'pipe', 'ignore'] })
+    const running = commands.get(sessionId) ?? new Set<ChildProcess>()
+    running.add(child)
+    commands.set(sessionId, running)
+    let stdout = ''
+    child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString('utf8') })
+    const exited = new Promise<number>((resolve) => child.once('exit', (code) => { running.delete(child); resolve(code ?? 1) }))
+    const aborted = new Promise<null>((resolve) => { signal.addEventListener('abort', () => { resolve(null) }, { once: true }) })
+    const code = await Promise.race([exited, aborted])
+    return { code: code ?? 1, stdout }
+  }
+
   async function shellFlow(client: AgentContext, sessionId: string, command: string, signal: AbortSignal): Promise<StopReason> {
     const toolCallId = `t-${randomUUID()}`
     await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId, title: command, kind: 'execute', status: 'in_progress', rawInput: { command } }, true)
-    const result = await execFileAsync('/bin/sh', ['-c', command], { signal }).then(
+    const result = await (codex ? backgroundShell(sessionId, command, signal) : execFileAsync('/bin/sh', ['-c', command], { signal })).then(
       ({ stdout }) => ({ code: 0, stdout }),
       (error: unknown) => {
         const { code, stdout } = error as { code?: unknown; stdout?: unknown }
@@ -516,6 +532,21 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     return 'end_turn'
   }
 
+  async function ignoreStopFlow(client: AgentContext, sessionId: string, totalMs: number): Promise<StopReason> {
+    const toolCallId = `t-${randomUUID()}`
+    const messageId = `m-${randomUUID()}`
+    const thoughtId = `th-${randomUUID()}`
+    await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId, title: 'ignore-stop tool', kind: 'execute', status: 'in_progress' }, true)
+    const until = Date.now() + totalMs
+    for (let i = 1; Date.now() < until; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 40))
+      await emit(client, sessionId, { sessionUpdate: 'agent_thought_chunk', messageId: thoughtId, content: { type: 'text', text: `late thought ${String(i)} ` } }, true)
+      await emit(client, sessionId, { sessionUpdate: 'agent_message_chunk', messageId, content: { type: 'text', text: `late text ${String(i)} ` } }, true)
+    }
+    await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', rawOutput: 'late tool output' }, true)
+    return 'end_turn'
+  }
+
   async function hookFlow(client: AgentContext, sessionId: string, hook: string, text: string, signal: AbortSignal): Promise<StopReason | undefined> {
     const ran = await runHook(hook, find(sessionId).cwd, text, signal)
     if (signal.aborted) return 'cancelled'
@@ -527,6 +558,8 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
   async function runPrompt(client: AgentContext, sessionId: string, text: string, signal: AbortSignal, otherwise?: () => Promise<StopReason>): Promise<StopReason> {
     const hooked = promptHook === undefined ? undefined : await hookFlow(client, sessionId, promptHook, text, signal)
     if (hooked !== undefined) return hooked
+    const ignoreStop = IGNORE_STOP_PROMPT.exec(text)
+    if (ignoreStop?.[1] !== undefined) return ignoreStopFlow(client, sessionId, Number(ignoreStop[1]))
     const stream = STREAM_PROMPT.exec(text)
     if (stream?.[1] !== undefined && stream[2] !== undefined && stream[3] !== undefined && stream[4] !== undefined) {
       return streamFlow(client, sessionId, Math.max(1, Number(stream[1])), Number(stream[2]), stream[3].split(','), stream[4], signal)
@@ -638,7 +671,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
           loadSession: true,
           promptCapabilities: { image: images, audio: false, embeddedContext: false },
           mcpCapabilities: { http: true, sse: false },
-          ...(fork || additionalDirectories ? { sessionCapabilities: { ...(fork ? FORK_CAPABILITY : {}), ...(additionalDirectories ? { additionalDirectories: {} } : {}) } } : {}),
+          ...(fork || additionalDirectories || codex ? { sessionCapabilities: { ...(fork ? FORK_CAPABILITY : {}), ...(additionalDirectories ? { additionalDirectories: {} } : {}), ...(codex ? { close: {} } : {}) } } : {}),
         },
       }
     })
@@ -714,6 +747,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       if (sent.length > 0 && (rejectImages || /\brejectimages?\b/i.test(text))) {
         throw RequestError.invalidRequest(undefined, 'The current model does not support image input')
       }
+      if (session.turn !== null) throw RequestError.invalidRequest(undefined, 'a prompt is already running in this session')
       const turn = new AbortController()
       session.turn = turn
       try {
@@ -734,6 +768,14 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       } finally {
         session.turn = null
       }
+    })
+    .onRequest(methods.agent.session.close, ({ params }) => {
+      for (const child of commands.get(params.sessionId) ?? []) {
+        if (child.pid !== undefined) process.kill(-child.pid, 'SIGKILL')
+      }
+      commands.delete(params.sessionId)
+      sessions.delete(params.sessionId)
+      return {}
     })
     .onNotification(methods.agent.session.cancel, ({ params }) => {
       sessions.get(params.sessionId)?.turn?.abort()

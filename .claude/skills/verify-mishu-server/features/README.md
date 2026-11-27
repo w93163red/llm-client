@@ -13,7 +13,7 @@ This directory is the maintained source for verifying what a client of the Mishu
 
 - `S=.claude/skills/verify-mishu-server/scripts` and `. .scratch/verify-server/current.env` before the recipes.
 - Create sessions with `agent` `fake` and `cwd` `/tmp`. The fake agent never touches `cwd`.
-- The fake agent picks its behaviour from the prompt text: `pong` replies "pong"; a prompt containing `edit` asks for permission; `slow` streams for about 2 s; `orphan` leaves a tool open; `big` makes a 2500-character tool output; `title` sets the session title; `fail` makes the prompt fail; `crash` kills the adapter; `ask now wait`, `ask now abandon`, `ask after-stop wait` and `ask after-stop abandon` ask for permission, either at once or only after the agent has read Stop, and either wait for the answer or end the turn without it.
+- The fake agent picks its behaviour from the prompt text: `pong` replies "pong"; a prompt containing `edit` asks for permission; `slow` streams for about 2 s; `orphan` leaves a tool open; `big` makes a 2500-character tool output; `title` sets the session title; `fail` makes the prompt fail; `crash` kills the adapter; `ask now wait`, `ask now abandon`, `ask after-stop wait` and `ask after-stop abandon` ask for permission, either at once or only after the agent has read Stop, and either wait for the answer or end the turn without it; `ignore-stop <ms>` keeps streaming a tool call, thought and message chunks for <ms> after Stop; `run-shell <command>` runs the command through `/bin/sh` as a tool and kills it when cancelled.
 - Use `wait-status.sh` instead of fixed sleeps.
 
 ## Proof and skip reporting
@@ -31,6 +31,7 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 
 - [Sessions](./sessions.md) covers create, list, seen and unseen, and persistence across a server restart.
 - [Prompt streaming](./prompt-streaming.md) covers a streamed reply, cancel, and a tool that is closed when the turn ends.
+- [Stop](./stop.md) covers pressing Stop in a stream and in a tool call: idle at once, the closing `cancelled` status as the last event with nothing after it, the next prompt running clean, the tool process gone, and a second Stop changing nothing. `$S/stop.sh` runs it.
 - [Permissions](./permissions.md) covers an approval request answered by option kind, allow and reject.
 - [SSE resume](./sse-resume.md) covers resuming by Last-Event-ID, the stale cursor reset, and heartbeats.
 - [Agents registry](./agents-registry.md) covers the agent list, install status and cached capabilities.

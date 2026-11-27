@@ -139,7 +139,10 @@ export class Comms {
   readonly #inFlight = new Set<Promise<unknown>>()
   readonly #watchedChildren = new Map<string, () => void>()
   readonly #onProblem: (message: string) => void
+  readonly #stoppedWithParent = new Set<string>()
+  readonly #stoppedTurns = new Map<string, string>()
   #stopStatus: () => void = () => undefined
+  #stopStops: () => void = () => undefined
   #stopReady: () => void = () => undefined
   #successor: Comms | undefined
   #disposed = false
@@ -171,6 +174,7 @@ export class Comms {
   async dispose(): Promise<void> {
     this.#disposed = true
     this.#stopStatus()
+    this.#stopStops()
     this.#stopReady()
     for (const unsubscribe of this.#watchedChildren.values()) unsubscribe()
     this.#watchedChildren.clear()
@@ -189,6 +193,11 @@ export class Comms {
 
   teams(): TeamNode[] {
     return buildTeams(this.#sessions.list())
+  }
+
+  refuseUnlessRunning(callerId: string): Refusal | undefined {
+    if (this.#sessions.get(callerId)?.runningSince !== undefined) return undefined
+    return refused(`session ${callerId} is not running a turn, so its tool call is refused`)
   }
 
   async handoff(callerId: string, request: HandoffRequest, signal: AbortSignal): Promise<ToolOutcome> {
@@ -239,6 +248,10 @@ export class Comms {
     void turn.done
       .then(async (outcome) => {
         if (this.#disposed) return
+        if (this.#stoppedWithParent.delete(child.id)) {
+          this.#sessions.endDelegation(child.id)
+          return
+        }
         const result = this.#resultOf(child.id, outcome, baseline)
         await this.#queue.enqueue({ from: child.id, to: SessionId.parse(callerId), kind: 'result', text: result.text, key: resultKey(child.id) }, this.#sessions.get(callerId)?.status)
         this.#sessions.endDelegation(child.id)
@@ -299,6 +312,8 @@ export class Comms {
   ): Promise<Refusal | Spawned> {
     const caller = this.#sessions.get(callerId)
     if (!caller) return refused(`unknown calling session ${callerId}`, 'not-found')
+    const turnStart = caller.runningSince
+    const callerStopped = (): boolean => turnStart !== undefined && this.#stoppedTurns.get(callerId) === turnStart
     const depth = depthOf(new Map(this.#sessions.list().map((s) => [s.id, s])), callerId)
     if (depth >= MAX_DEPTH) return refused(`refused: this session is at depth ${String(depth)} and the cap is ${String(MAX_DEPTH)}, so it cannot start another session`)
     const agent = AgentId.safeParse(request.agent)
@@ -311,8 +326,13 @@ export class Comms {
         { parent: SessionId.parse(callerId), delegation: { via: mode, prompt: request.prompt } },
       )
       const childId = child.id
+      if (callerStopped()) {
+        this.#sessions.endDelegation(childId)
+        return refused(`session ${callerId} was stopped before ${agent.data} started`)
+      }
       const baseline = this.#sessions.lastSeq(childId)
       const turn = await this.#sessions.prompt(childId, frameTask(caller, request.prompt, mode, origin))
+      if (callerStopped()) this.#stopWithCaller(childId)
       const done = turn.done.then(
         (outcome) => outcome,
         (error: unknown): TurnResult => ({ kind: 'failed', message: error instanceof Error ? error.message : String(error) }),
@@ -407,7 +427,7 @@ export class Comms {
   }
 
   async #settleDelegation(child: SessionView, turn: DelegatedTurn | Unanswered): Promise<void> {
-    if (child.delegation?.via === 'assign' && child.parent !== undefined) {
+    if (child.delegation?.via === 'assign' && child.parent !== undefined && !this.#stoppedWithParent.has(child.id)) {
       const text = typeof turn === 'string' ? unansweredText(child, turn) : this.#resultOf(child.id, turn.outcome, turn.baseline).text
       await this.#queue.enqueue({ from: child.id, to: child.parent, kind: 'result', text, key: resultKey(child.id) }, this.#sessions.get(child.parent)?.status)
     }
@@ -416,8 +436,12 @@ export class Comms {
 
   #startPumping(): void {
     this.#stopStatus = this.#sessions.onStatus((id, status) => {
+      if (status === 'running') this.#queue.resume(id, status)
       this.#queue.refresh(id, status)
       void this.#pump(id)
+    })
+    this.#stopStops = this.#sessions.onStop((id) => {
+      this.#onStopped(id)
     })
     this.#stopReady = this.#queue.onReady((to) => void this.#pump(to))
     const receivers = [...new Set(this.#queue.waiting().map((m) => m.to))]
@@ -425,6 +449,24 @@ export class Comms {
       for (let to = receivers.shift(); to !== undefined; to = receivers.shift()) await this.#pump(to)
     }
     for (let i = 0; i < Math.min(STARTUP_DELIVERY_LANES, receivers.length); i++) void lane()
+  }
+
+  #onStopped(id: string): void {
+    const stopped = this.#sessions.get(id)
+    this.#queue.hold(id, stopped?.status)
+    const since = stopped?.runningSince
+    if (since === undefined) return
+    this.#stoppedTurns.set(id, since)
+    for (const child of this.#unendedDelegations()) {
+      if (child.parent === id && child.createdAt >= since) this.#stopWithCaller(child.id)
+    }
+  }
+
+  #stopWithCaller(childId: string): void {
+    this.#stoppedWithParent.add(childId)
+    this.#sessions.cancel(childId).catch((error: unknown) => {
+      this.#onProblem(`session ${childId} was not stopped with its caller: ${error instanceof Error ? error.message : String(error)}`)
+    })
   }
 
   #track<T>(work: Promise<T>): Promise<T> {
@@ -441,7 +483,7 @@ export class Comms {
   async #deliverOldest(to: string): Promise<void> {
     if (this.#disposed) return
     const status = this.#sessions.get(to)?.status
-    if (!isDeliverable(status)) return
+    if (!isDeliverable(status) || this.#queue.isHeld(to)) return
     const message = this.#queue.oldestWaiting(to)
     if (!message || !this.#queue.claim(to)) return
     try {

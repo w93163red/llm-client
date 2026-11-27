@@ -3,7 +3,7 @@ import { AgentId } from './agents.ts'
 import { LiveStatus, SessionView } from './api.ts'
 import { AbsolutePath, DelegationKind, IsoTime, SessionId } from './session.ts'
 
-export const CommsMessageState = z.enum(['queued', 'blocked', 'delivered', 'failed'])
+export const CommsMessageState = z.enum(['queued', 'blocked', 'held', 'delivered', 'failed'])
 export type CommsMessageState = z.infer<typeof CommsMessageState>
 
 export const CommsMessage = z.object({

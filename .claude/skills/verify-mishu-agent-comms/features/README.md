@@ -30,3 +30,4 @@ Each feature file starts with an H1 and one paragraph on the user-visible behavi
 - [Disable and enable](./reapply.md) covers agent comms turned off and on inside one running server: a message that waited through it and an assign child that kept running.
 - [User-started assign and send message](./user-actions.md) covers the routes behind the context menus: a sub-session started by the user, a user message to a session that S may address, their guards and the durable queue, and rename.
 - [Restart](./restart.md) covers the durable queue: a SIGKILL before delivery, a kill between the transcript write and the prompt, an assign result lost in a restart, and a receiver deleted while the server is down.
+- [Stop](./stop.md) covers Stop on a session that started children or has messages waiting: the children of that turn stop with it, a child from an earlier turn does not, waiting messages are held and delivered after the user's next prompt, also across a SIGKILL.

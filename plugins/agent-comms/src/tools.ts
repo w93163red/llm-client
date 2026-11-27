@@ -26,7 +26,7 @@ function result({ ok, text }: ToolOutcome): CallToolResult {
   return { content: [{ type: 'text', text }], ...(ok ? {} : { isError: true }) }
 }
 
-export type CommsTools = Pick<Comms, 'handoff' | 'assign' | 'sendMessage' | 'listAgents'>
+export type CommsTools = Pick<Comms, 'handoff' | 'assign' | 'sendMessage' | 'listAgents' | 'refuseUnlessRunning'>
 
 export function createCommsServer(comms: CommsTools, callerId: string): McpServer {
   const server = new McpServer({ name: 'mishu-agent-comms', version: '0.0.0' })
@@ -38,7 +38,7 @@ export function createCommsServer(comms: CommsTools, callerId: string): McpServe
       inputSchema: HandoffInput,
     },
     async ({ agent, prompt, timeout_seconds, cwd }, ctx) =>
-      result(await comms.handoff(callerId, { agent, prompt, timeoutSeconds: timeout_seconds, cwd }, ctx.mcpReq.signal)),
+      result(comms.refuseUnlessRunning(callerId) ?? (await comms.handoff(callerId, { agent, prompt, timeoutSeconds: timeout_seconds, cwd }, ctx.mcpReq.signal))),
   )
   server.registerTool(
     'assign',
@@ -47,7 +47,7 @@ export function createCommsServer(comms: CommsTools, callerId: string): McpServe
         'Start a new Mishu session with another coding agent and return its session id at once. The child\'s final answer arrives later as a message that starts a new turn of this session.',
       inputSchema: AssignInput,
     },
-    async ({ agent, prompt, cwd }) => result(await comms.assign(callerId, { agent, prompt, cwd })),
+    async ({ agent, prompt, cwd }) => result(comms.refuseUnlessRunning(callerId) ?? (await comms.assign(callerId, { agent, prompt, cwd }))),
   )
   server.registerTool(
     'send_message',
@@ -56,7 +56,7 @@ export function createCommsServer(comms: CommsTools, callerId: string): McpServe
         'Send a message to another Mishu session. It is delivered as a prompt when the receiver is idle, oldest first. You may message the session that started you and sessions you started.',
       inputSchema: SendInput,
     },
-    async ({ message, to }) => result(await comms.sendMessage(callerId, { message, to })),
+    async ({ message, to }) => result(comms.refuseUnlessRunning(callerId) ?? (await comms.sendMessage(callerId, { message, to }))),
   )
   server.registerTool(
     'list_agents',

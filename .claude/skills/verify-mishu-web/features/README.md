@@ -39,6 +39,7 @@ Each feature file starts with an H1 and one paragraph. It then uses exactly four
 - [Active list](./active-list.md) covers ordering, the second line and opening a session from a row.
 - [Failed turn](./failed-turn.md) covers the `Turn failed.` row, the idle composer, the `Failed` marker, reload replay and recovery, in mock and real runs.
 - [Stop during a permission request](./stop-during-permission.md) covers Stop on the approval card, a request that arrives after Stop and reload, against the real server.
+- [Stop](./stop.md) covers Stop in the composer ending the turn at once and completely: Send back within 500 ms, no late text or thought after it, a running tool row shown failed and its shell killed, a `pong` sent right after a Stop answered by exactly `pong`, the same transcript after a reload, and the Messages tab row `held` for a message to a stopped session. Scenarios `real-stop` and `real-stop-held`.
 - [Streaming chat](./streaming-chat.md) covers streamed markdown, tool rows, the working row and sending a message.
 - [Approval card](./approval-card.md) covers the permission card replacing the composer and answering it.
 - [New session](./new-session.md) covers the welcome screen: folder, agent picker with not-installed agents disabled, first message.

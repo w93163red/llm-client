@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync as writeFileSyncNow } from 'node:fs'
 import { open, readFile, rm, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { methods } from '@agentclientprotocol/sdk'
@@ -403,6 +404,136 @@ describe('permissions', () => {
     runtime.sessions.answerPermission(id, request.requestId, 'allow_once')
 
     expect(await second.done).toEqual({ kind: 'stopped', stopReason: 'end_turn' })
+  })
+})
+
+describe('Stop with an agent that keeps sending after session/cancel', () => {
+  const lateOutput = (runtime: Runtime, id: string) => {
+    const events = runtime.sessions.events(id)
+    const stoppedAt = events.findIndex((e) => e.kind === 'status' && e.status.state === 'idle')
+    return events.slice(stoppedAt + 1).filter((e) => e.kind === 'assistant.delta' || e.kind === 'assistant' || e.kind === 'reasoning.delta' || e.kind === 'tool.start' || e.kind === 'tool.update' || e.kind === 'tool.end' || e.kind === 'plan')
+  }
+
+  it('ends the turn at once and appends no text, thought or tool output after the stop', async () => {
+    const runtime = await start()
+    const { id } = await newFake(runtime)
+    const turn = await runtime.sessions.prompt(id, 'ignore-stop 800')
+    await waitFor(() => runtime.sessions.events(id).some((e) => e.kind === 'assistant.delta'), 'the first delta')
+
+    await runtime.sessions.cancel(id)
+
+    expect(runtime.sessions.get(id)?.status).toBe('idle')
+    expect(runtime.sessions.events(id).at(-1)).toMatchObject({ kind: 'status', status: { state: 'idle', stopReason: 'cancelled' } })
+    const countAtStop = runtime.sessions.events(id).length
+    expect(await turn.done).toEqual({ kind: 'stopped', stopReason: 'cancelled' })
+    expect(lateOutput(runtime, id)).toEqual([])
+    expect(runtime.sessions.events(id).slice(countAtStop)).toEqual([])
+    expect(runtime.sessions.events(id).filter((e) => e.kind === 'tool.end')).toMatchObject([{ ok: false }])
+  })
+
+  it('holds the next prompt until the agent has answered the stopped one, and keeps the old output out of the new turn', async () => {
+    const runtime = await start()
+    const { id } = await newFake(runtime)
+    const first = await runtime.sessions.prompt(id, 'ignore-stop 600')
+    await waitFor(() => runtime.sessions.events(id).some((e) => e.kind === 'assistant.delta'), 'the first delta')
+    await runtime.sessions.cancel(id)
+
+    const second = await runtime.sessions.prompt(id, 'pong')
+    expect(await first.done).toEqual({ kind: 'stopped', stopReason: 'cancelled' })
+    expect(await second.done).toEqual({ kind: 'stopped', stopReason: 'end_turn' })
+
+    const events = runtime.sessions.events(id)
+    const secondUser = events.findLastIndex((e) => e.kind === 'user')
+    const text = events.slice(secondUser).flatMap((e) => (e.kind === 'assistant' ? [e.text] : []))
+    expect(text).toEqual(['pong'])
+    expect(lateOutput(runtime, id).filter((e) => events.indexOf(e) < secondUser)).toEqual([])
+  })
+})
+
+describe('a message delivered while Stop is waiting for the agent', () => {
+  it('starts only after the agent has answered the stopped prompt, and carries none of its output', async () => {
+    const runtime = await start()
+    const { id } = await newFake(runtime)
+    const first = await runtime.sessions.prompt(id, 'ignore-stop 600')
+    await waitFor(() => runtime.sessions.events(id).some((e) => e.kind === 'assistant.delta'), 'the first delta')
+    await runtime.sessions.cancel(id)
+
+    const offer = await runtime.sessions.promptIfIdle(id, 'pong')
+
+    expect(offer.kind).toBe('started')
+    if (offer.kind !== 'started') return
+    expect(await first.done).toEqual({ kind: 'stopped', stopReason: 'cancelled' })
+    expect(await offer.turn.done).toEqual({ kind: 'stopped', stopReason: 'end_turn' })
+    const events = runtime.sessions.events(id)
+    const user = events.findLastIndex((e) => e.kind === 'user')
+    expect(events.slice(user).flatMap((e) => (e.kind === 'assistant' ? [e.text] : []))).toEqual(['pong'])
+  })
+})
+
+describe('Stop on an agent that leaves a running command behind', () => {
+  const alive = (pattern: string): boolean => {
+    try {
+      execFileSync('pgrep', ['-f', pattern])
+      return true
+    } catch {
+      return false
+    }
+  }
+  const newCodex = (runtime: Runtime) => runtime.sessions.create({ agent: 'codex', cwd: '/work', title: 'codex' })
+  const command = `sleep ${String(30000 + Math.floor(Math.random() * 60000))}`
+  afterEach(() => {
+    try {
+      execFileSync('pkill', ['-f', command])
+    } catch {
+      return
+    }
+  })
+
+  it('closes the agent session so the command ends, then reopens it for the next prompt without repeating the history', async () => {
+    const runtime = await start({ MISHU_DEV_FAKE_CODEX: '1' })
+    const { id } = await newCodex(runtime)
+    await (await runtime.sessions.prompt(id, 'pong')).done
+    const turn = await runtime.sessions.prompt(id, `run-shell ${command}`)
+    await waitFor(() => alive(command) && runtime.sessions.events(id).some((e) => e.kind === 'tool.start'), 'the command to run')
+
+    await runtime.sessions.cancel(id)
+    expect(await turn.done).toEqual({ kind: 'stopped', stopReason: 'cancelled' })
+
+    expect(alive(command)).toBe(false)
+    expect(runtime.sessions.get(id)?.status).toBe('closed')
+    const before = runtime.sessions.events(id).length
+    expect(await (await runtime.sessions.prompt(id, 'pong')).done).toEqual({ kind: 'stopped', stopReason: 'end_turn' })
+    const events = runtime.sessions.events(id)
+    expect(events.flatMap((e) => (e.kind === 'user' ? [e.text] : []))).toEqual(['pong', `run-shell ${command}`, 'pong'])
+    expect(events.slice(before).filter((e) => e.kind === 'assistant')).toMatchObject([{ text: 'pong' }])
+  })
+
+  it('starts a prompt typed while Stop is still closing the agent session', async () => {
+    const runtime = await start({ MISHU_DEV_FAKE_CODEX: '1' })
+    const { id } = await newCodex(runtime)
+    await (await runtime.sessions.prompt(id, 'pong')).done
+    const turn = await runtime.sessions.prompt(id, `run-shell ${command}`)
+    await waitFor(() => alive(command) && runtime.sessions.events(id).some((e) => e.kind === 'tool.start'), 'the command to run')
+
+    const stopping = runtime.sessions.cancel(id)
+    const next = await runtime.sessions.prompt(id, 'pong')
+    await stopping
+    await turn.done
+
+    expect(await next.done).toEqual({ kind: 'stopped', stopReason: 'end_turn' })
+    expect(alive(command)).toBe(false)
+  })
+
+  it('leaves the session open when no command was running', async () => {
+    const runtime = await start({ MISHU_DEV_FAKE_CODEX: '1' })
+    const { id } = await newCodex(runtime)
+    const turn = await runtime.sessions.prompt(id, 'slow')
+    await waitFor(() => runtime.sessions.events(id).some((e) => e.kind === 'assistant.delta'), 'the first delta')
+
+    await runtime.sessions.cancel(id)
+    await turn.done
+
+    expect(runtime.sessions.get(id)?.status).toBe('idle')
   })
 })
 

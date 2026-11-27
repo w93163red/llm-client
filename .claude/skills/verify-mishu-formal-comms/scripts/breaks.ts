@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { runBreaks } from '../../../../scripts/verify/breaks.ts'
 import type { Break as BaseBreak, Verdict } from '../../../../scripts/verify/breaks.ts'
 
-type Guard = { readonly test: string; readonly name: string } | { readonly property: 'durable' } | { readonly spec: 'CommsDelivery' | 'CommsDelegation' | 'CommsStartup'; readonly rule: string }
+type Guard = { readonly test: string; readonly name: string } | { readonly property: 'durable' } | { readonly spec: 'CommsDelivery' | 'CommsDelegation' | 'CommsDelegationStop' | 'CommsStartup'; readonly rule: string }
 
 interface Break extends BaseBreak {
   readonly guard: Guard
@@ -17,8 +17,10 @@ const STORE = 'plugins/acp-runtime/src/store.ts'
 const COMMS = 'plugins/agent-comms/src/comms.ts'
 const QUEUE = 'plugins/agent-comms/src/queue.ts'
 const PLUGIN = 'plugins/agent-comms/src/index.ts'
+const TOOLS = 'plugins/agent-comms/src/tools.ts'
 const RUNTIME_TEST = 'plugins/acp-runtime/test/sessions.test.ts'
 const COMMS_TEST = 'plugins/agent-comms/test/durable.test.ts'
+const STOP_TEST = 'plugins/agent-comms/test/stop.test.ts'
 
 const BREAKS: readonly Break[] = [
   {
@@ -155,6 +157,167 @@ const BREAKS: readonly Break[] = [
     guard: { test: RUNTIME_TEST, name: 'fsyncs the transcript' },
   },
   {
+    name: 'a pump delivers to a receiver that is held',
+    file: COMMS,
+    from: '    if (!isDeliverable(status) || this.#queue.isHeld(to)) return\n',
+    to: '    if (!isDeliverable(status)) return\n',
+    guard: { test: STOP_TEST, name: 'holds them, starts no turn by itself' },
+  },
+  {
+    name: 'a pump delivers to a receiver that is held (property)',
+    file: COMMS,
+    from: '    if (!isDeliverable(status) || this.#queue.isHeld(to)) return\n',
+    to: '    if (!isDeliverable(status)) return\n',
+    guard: { property: 'durable' },
+  },
+  {
+    name: 'the user turn that follows a stop does not lift the hold',
+    file: COMMS,
+    from: "      if (status === 'running') this.#queue.resume(id, status)\n",
+    to: '',
+    guard: { test: STOP_TEST, name: 'holds them, starts no turn by itself' },
+  },
+  {
+    name: 'a restart forgets the holds in the log',
+    file: QUEUE,
+    from: '      this.#held.add(record.to)\n',
+    to: '',
+    guard: { test: COMMS_TEST, name: 'keeps a hold across a reopen and a compaction' },
+  },
+  {
+    name: 'a restart forgets the holds in the log (property)',
+    file: QUEUE,
+    from: '      this.#held.add(record.to)\n',
+    to: '',
+    guard: { property: 'durable' },
+  },
+  {
+    name: 'a compaction drops the holds',
+    file: QUEUE,
+    from: ".concat([...this.#held].map((to): LogRecord => ({ op: 'hold', to: SessionId.parse(to), at })))\n",
+    to: '\n',
+    guard: { test: COMMS_TEST, name: 'keeps a hold across a reopen and a compaction' },
+  },
+  {
+    name: 'a stop leaves the children of its turn running',
+    file: COMMS,
+    from: 'this.#sessions.cancel(childId).catch(',
+    to: 'Promise.resolve().catch(',
+    guard: { test: STOP_TEST, name: 'stops the children started in that turn' },
+  },
+  {
+    name: 'a child stopped with its parent still queues its result',
+    file: COMMS,
+    from: '        if (this.#stoppedWithParent.delete(child.id)) {\n          this.#sessions.endDelegation(child.id)\n          return\n        }\n',
+    to: '',
+    guard: { test: STOP_TEST, name: 'stops the children started in that turn' },
+  },
+  {
+    name: 'a spawn does not look at its caller\'s Stop after the child was created',
+    file: COMMS,
+    from: '      if (callerStopped()) {\n',
+    to: "      if (callerStopped() && childId === '') {\n",
+    guard: { test: STOP_TEST, name: 'still being created' },
+  },
+  {
+    name: 'a spawn does not stop a child whose first prompt was being sent when its caller was stopped',
+    file: COMMS,
+    from: '      if (callerStopped()) this.#stopWithCaller(childId)\n',
+    to: '',
+    guard: { test: STOP_TEST, name: 'first prompt was still being sent' },
+  },
+  {
+    name: 'a Stop leaves no record of the stopped turn for a spawn that is still running',
+    file: COMMS,
+    from: '    this.#stoppedTurns.set(id, since)\n',
+    to: '',
+    guard: { test: STOP_TEST, name: 'first prompt was still being sent' },
+  },
+  {
+    name: 'a tool call from a session with no running turn is not refused',
+    file: COMMS,
+    from: '    if (this.#sessions.get(callerId)?.runningSince !== undefined) return undefined\n',
+    to: '    return undefined\n',
+    guard: { test: STOP_TEST, name: 'refuses the tool calls of a session that is not running a turn' },
+  },
+  {
+    name: 'handoff does not refuse a call from a session with no running turn',
+    file: TOOLS,
+    from: 'comms.refuseUnlessRunning(callerId) ?? (await comms.handoff(',
+    to: '(await comms.handoff(',
+    guard: { test: STOP_TEST, name: 'answers an error to the handoff, assign and send_message' },
+  },
+  {
+    name: 'assign does not refuse a call from a session with no running turn',
+    file: TOOLS,
+    from: 'comms.refuseUnlessRunning(callerId) ?? (await comms.assign(',
+    to: '(await comms.assign(',
+    guard: { test: STOP_TEST, name: 'answers an error to the handoff, assign and send_message' },
+  },
+  {
+    name: 'send_message does not refuse a call from a session with no running turn',
+    file: TOOLS,
+    from: 'comms.refuseUnlessRunning(callerId) ?? (await comms.sendMessage(',
+    to: '(await comms.sendMessage(',
+    guard: { test: STOP_TEST, name: 'answers an error to the handoff, assign and send_message' },
+  },
+  {
+    name: 'model: a spawn never sees its caller\'s Stop',
+    file: `${MODELS}/CommsDelegation.tla`,
+    from: '  /\\ call[s].turn /= 0\n  /\\ call[s].turn = turns[s]\n',
+    to: '  /\\ FALSE\n',
+    guard: { spec: 'CommsDelegationStop', rule: 'NoChildOfAStoppedTurnRuns' },
+  },
+  {
+    name: 'model: a child that started after its caller was stopped keeps running',
+    file: `${MODELS}/CommsDelegation.tla`,
+    from: '         stop == CallerStopped(s)\n',
+    to: '         stop == FALSE\n',
+    guard: { spec: 'CommsDelegationStop', rule: 'NoChildOfAStoppedTurnRuns' },
+  },
+  {
+    name: 'model: a tool call from a session with no running turn is not refused',
+    file: `${MODELS}/CommsDelegation.tla`,
+    from: '  /\\ origin = "agent" => st[s] \\in Busy\n',
+    to: '',
+    guard: { spec: 'CommsDelegationStop', rule: 'NoChildOfAStoppedTurnRuns' },
+  },
+  {
+    name: 'model: a pump delivers to a receiver that is held',
+    file: `${MODELS}/CommsDelivery.tla`,
+    from: '  /\\ IF ~enabled \\/ delivering \\/ ~Deliverable(Head(sync).s) \\/ held \\/ ~\\E m \\in Msgs : Waiting(m)',
+    to: '  /\\ IF ~enabled \\/ delivering \\/ ~Deliverable(Head(sync).s) \\/ ~\\E m \\in Msgs : Waiting(m)',
+    guard: { spec: 'CommsDelivery', rule: 'HeldIsNeverDelivered' },
+  },
+  {
+    name: 'model: a restart forgets the hold',
+    file: `${MODELS}/CommsDelivery.tla`,
+    from: "  /\\ held' = heldLog\n",
+    to: "  /\\ held' = FALSE\n",
+    guard: { spec: 'CommsDelivery', rule: 'HoldSurvivesRestart' },
+  },
+  {
+    name: 'model: a restart shows a held message as queued',
+    file: `${MODELS}/CommsDelivery.tla`,
+    from: '    [] heldLog -> "held"\n',
+    to: '',
+    guard: { spec: 'CommsDelivery', rule: 'HeldWhileWaitingOnUser' },
+  },
+  {
+    name: 'model: a stop leaves the child it cancelled running',
+    file: `${MODELS}/CommsDelegation.tla`,
+    from: '     IN /\\ st\' = [x \\in Ids |-> IF x \\in stoppedNow THEN "idle" ELSE st[x]]',
+    to: '     IN /\\ st\' = [x \\in Ids |-> IF x = s THEN "idle" ELSE st[x]]',
+    guard: { spec: 'CommsDelegationStop', rule: 'StopCancelsRunningChildren' },
+  },
+  {
+    name: 'model: a child stopped with its parent still queues its result',
+    file: `${MODELS}/CommsDelegation.tla`,
+    from: '     ELSE IF call[s].pc = "assigned" /\\ enabled /\\ s \\in adopted /\\ c \\notin stoppedWith\n',
+    to: '     ELSE IF call[s].pc = "assigned" /\\ enabled /\\ s \\in adopted\n',
+    guard: { spec: 'CommsDelegationStop', rule: 'StoppedParentGetsNoResult' },
+  },
+  {
     name: 'model: a failed write sends the prompt',
     file: `${MODELS}/CommsDelivery.tla`,
     from: '  /\\ \\E settleBeforeTurnFail \\in BOOLEAN :\n       mq\' = IF settleBeforeTurnFail THEN <<Cont("settle", "none"), Cont("turnfail", "none")>> ELSE <<Cont("turnfail", "none"), Cont("settle", "none")>>\n  /\\ outcome\' = "write-failed"\n',
@@ -171,7 +334,7 @@ const BREAKS: readonly Break[] = [
   {
     name: 'model: enable leaves every waiting message queued',
     file: `${MODELS}/CommsDelivery.tla`,
-    from: '    [] OTHER -> WaitingState(status)',
+    from: '    [] OTHER -> WaitingState(status, held)',
     to: '    [] OTHER -> "queued"',
     guard: { spec: 'CommsDelivery', rule: 'HeldWhileWaitingOnUser' },
   },
@@ -231,7 +394,8 @@ function tlc(spec: string, rule: string): Verdict {
   const kind = base.slice(base.search(/^PROPERT/m)).includes(`  ${rule}\n`) ? 'PROPERTY' : 'INVARIANT'
   const cfg = join(dir, `${spec}-${rule}.cfg`)
   writeFileSync(cfg, `${base.slice(0, base.search(/^INVARIANT/m))}CHECK_DEADLOCK FALSE\n${kind} ${rule}\n`)
-  const run = spawnSync(join(repo, 'scripts/verify/formal/tlc.sh'), [`${spec}.tla`, cfg], { cwd: join(repo, MODELS), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  const model = spec.startsWith('CommsDelegation') ? 'CommsDelegation' : spec
+  const run = spawnSync(join(repo, 'scripts/verify/formal/tlc.sh'), [`${model}.tla`, cfg], { cwd: join(repo, MODELS), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
   const out = `${run.stdout}${run.stderr}`
   return { red: /is violated|Temporal properties were violated/.test(out), line: firstLine(out, /is violated|Temporal properties were violated/) }
 }

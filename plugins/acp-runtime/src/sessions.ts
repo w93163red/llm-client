@@ -23,6 +23,7 @@ import type {
 } from '@mishu/protocol'
 import { Adapter } from './adapter.ts'
 import type { SessionSink } from './adapter.ts'
+import { KEEPS_COMMANDS_AFTER_CANCEL } from './agents.ts'
 import type { AgentRegistry } from './agents.ts'
 import { AttachmentError, safeFileName } from './attachments.ts'
 import type { AttachmentStore } from './attachments.ts'
@@ -93,6 +94,12 @@ interface PendingPermission {
   readonly resolve: (response: RequestPermissionResponse) => void
 }
 
+interface Prompt {
+  stopped: boolean
+  closesAgentSession: boolean
+  readonly settled: Promise<void>
+}
+
 interface Live {
   readonly id: string
   status: LiveStatus
@@ -101,7 +108,7 @@ interface Live {
   readonly mapper: UpdateMapper
   reported: Reported
   readonly pending: Map<string, PendingPermission>
-  stopRequested: boolean
+  prompt: Prompt | null
   detach: (() => void) | null
   opening: Promise<void> | null
   promptsWaiting: number
@@ -124,10 +131,18 @@ export interface CreateOptions {
 
 export type StatusListener = (id: string, status: LiveStatus) => void
 
+export type StopListener = (id: string) => void
+
+const STOPPED: TurnResult = { kind: 'stopped', stopReason: 'cancelled' }
+
 const CANCELLED: RequestPermissionResponse = { outcome: { outcome: 'cancelled' } }
 
 const COMMAND_LOOKUP_SESSIONS = 20
 const UNREFERENCED_IMAGE_GRACE_MS = 60 * 60 * 1000
+
+const STOPPED_PROMPT_GRACE_MS = 10_000
+
+const SURVIVES_STOP: ReadonlySet<SessionUpdate['sessionUpdate']> = new Set(['config_option_update', 'current_mode_update'])
 
 export class SessionService {
   readonly #store: SessionStore
@@ -141,6 +156,7 @@ export class SessionService {
   readonly #adapters = new Map<AgentId, Promise<Adapter>>()
   readonly #turns = new Set<Promise<TurnResult>>()
   readonly #statusListeners = new Set<StatusListener>()
+  readonly #stopListeners = new Set<StopListener>()
   readonly #removedListeners = new Set<(id: string) => void>()
   readonly #waiting = new Map<string, { readonly reason: string | undefined; readonly page: PluginPageHash | undefined }>()
   readonly #commsWrites = new Map<string, TrackedCommsWrite>()
@@ -200,6 +216,13 @@ export class SessionService {
     }
   }
 
+  onStop(listener: StopListener): () => void {
+    this.#stopListeners.add(listener)
+    return () => {
+      this.#stopListeners.delete(listener)
+    }
+  }
+
   async create(request: CreateSessionRequest, options: CreateOptions = {}): Promise<SessionView> {
     const entry = this.#agents.get(request.agent)
     if (!entry) throw new SessionError('not-found', `unknown agent ${request.agent}`)
@@ -249,6 +272,7 @@ export class SessionService {
     const { live } = this.#find(id)
     live.promptsWaiting += 1
     try {
+      if (!(await this.#awaitStoppedPrompt(live))) throw new SessionError('conflict', 'the agent has not yet finished stopping the previous turn; try again in a moment')
       await this.#ensureLive(id)
       return await this.#startTurn(id, live, { text, display, origin, attachments })
     } finally {
@@ -264,6 +288,7 @@ export class SessionService {
       if (prior.kind === 'written') return { kind: 'in-transcript', at: prior.at }
       if (prior.kind === 'failed') throw prior.error
     }
+    if (!(await this.#awaitStoppedPrompt(live))) return { kind: 'deferred' }
     const startable = live.adapter !== null && (live.status === 'idle' || live.status === 'failed')
     if (!startable || live.promptsWaiting > 0) return { kind: 'deferred' }
     return { kind: 'started', turn: await this.#startTurn(id, live, { text, display: text, attachments: NO_ATTACHMENTS, commsId }) }
@@ -300,6 +325,8 @@ export class SessionService {
     const { blocks, images, files, mentions } = this.#promptBlocks(text, session.cwd, attachments)
     this.#transition(live, 'prompt')
     live.runningSince = this.#iso()
+    const { prompt, answered } = this.#openPrompt()
+    live.prompt = prompt
     const retitle = !session.titleLocked && !session.started && titleFromPrompt(text) !== ''
     this.#update(id, { started: true, ...(retitle ? { title: titleFromPrompt(text) } : {}) })
     const opening: EventDraft[] = [
@@ -312,16 +339,54 @@ export class SessionService {
     const send = () => adapter.agent.request(methods.agent.session.prompt, { sessionId: agentSessionId, prompt: blocks })
     const done = (written ? written.then(send) : send())
       .then(
-        (response): TurnResult => this.#finishTurn(id, live, response.stopReason),
+        (response): TurnResult => this.#finishTurn(id, live, prompt, response.stopReason),
         async (error: unknown): Promise<TurnResult> => {
           const failure = await this.#explainFailure(adapter, error)
-          return this.#failTurn(id, live, failure.message, failure.source)
+          return this.#failTurn(id, live, prompt, failure.message, failure.source)
         },
       )
+      .finally(async () => {
+        if (prompt.closesAgentSession) await this.#closeAgentSession(live, adapter, agentSessionId)
+        if (live.prompt === prompt) live.prompt = null
+        answered()
+      })
     this.#turns.add(done)
     void done.finally(() => this.#turns.delete(done))
     await written
     return { done }
+  }
+
+  #openPrompt(): { prompt: Prompt; answered: () => void } {
+    let answered = (): void => undefined
+    const settled = new Promise<void>((resolve) => {
+      answered = resolve
+    })
+    return { prompt: { stopped: false, closesAgentSession: false, settled }, answered }
+  }
+
+  async #closeAgentSession(live: Live, adapter: Adapter, agentSessionId: string): Promise<void> {
+    const closed = await adapter.agent.request(methods.agent.session.close, { sessionId: agentSessionId }).then(
+      () => true,
+      () => false,
+    )
+    if (!closed || live.adapter !== adapter) return
+    live.detach?.()
+    live.detach = null
+    live.adapter = null
+    if (live.status === 'idle') this.#transition(live, 'close')
+  }
+
+  async #awaitStoppedPrompt(live: Live): Promise<boolean> {
+    const { prompt } = live
+    if (prompt === null || !prompt.stopped) return true
+    let timer: NodeJS.Timeout | undefined
+    const late = new Promise<'late'>((resolve) => {
+      timer = setTimeout(resolve, STOPPED_PROMPT_GRACE_MS, 'late')
+    })
+    const outcome = await Promise.race([prompt.settled, late]).finally(() => {
+      clearTimeout(timer)
+    })
+    return outcome !== 'late'
   }
 
   commsWrite(id: string, commsId: string): CommsWrite {
@@ -395,9 +460,12 @@ export class SessionService {
 
   async cancel(id: string): Promise<void> {
     const { live, session } = this.#find(id)
-    if (live.status !== 'running' && live.status !== 'needs-permission') return
-    live.stopRequested = true
-    for (const [requestId, pending] of live.pending) this.#resolvePermission(id, live, requestId, pending, CANCELLED)
+    const { prompt } = live
+    if ((live.status !== 'running' && live.status !== 'needs-permission') || prompt === null || prompt.stopped) return
+    prompt.stopped = true
+    prompt.closesAgentSession = KEEPS_COMMANDS_AFTER_CANCEL.has(session.agent) && live.mapper.runsCommand()
+    for (const listener of this.#stopListeners) listener(id)
+    this.#closeTurn(id, live, 'cancelled')
     if (live.adapter && session.agentSessionId) {
       await live.adapter.agent.notify(methods.agent.session.cancel, { sessionId: session.agentSessionId })
     }
@@ -476,7 +544,7 @@ export class SessionService {
       mapper: new UpdateMapper(this.#clock, this.#imageIntake()),
       reported: NOTHING_REPORTED,
       pending: new Map(),
-      stopRequested: false,
+      prompt: null,
       detach: null,
       opening: null,
       promptsWaiting: 0,
@@ -602,6 +670,7 @@ export class SessionService {
   #onUpdate(id: string, live: Live, update: SessionUpdate): void {
     const session = this.#store.get(id)
     if (!session) return
+    if (live.prompt?.stopped === true && !SURVIVES_STOP.has(update.sessionUpdate)) return
     if (update.sessionUpdate === 'config_option_update') {
       this.#saveReportedOptions(id, live, withOptions(live.reported, fromAgent(update.configOptions)))
       return
@@ -621,7 +690,7 @@ export class SessionService {
   }
 
   #onPermission(id: string, live: Live, request: RequestPermissionRequest, signal: AbortSignal): Promise<RequestPermissionResponse> {
-    if ((live.status !== 'running' && live.status !== 'needs-permission') || live.stopRequested) return Promise.resolve(CANCELLED)
+    if ((live.status !== 'running' && live.status !== 'needs-permission') || live.prompt?.stopped === true) return Promise.resolve(CANCELLED)
     const requestId = randomUUID()
     return new Promise((resolve) => {
       live.pending.set(requestId, { options: request.options, resolve })
@@ -655,16 +724,20 @@ export class SessionService {
 
   #settlePermissions(id: string, live: Live): void {
     for (const [requestId, pending] of live.pending) this.#resolvePermission(id, live, requestId, pending, CANCELLED)
-    live.stopRequested = false
   }
 
-  #finishTurn(id: string, live: Live, stopReason: StopReason): TurnResult {
-    if (live.status !== 'running' && live.status !== 'needs-permission') return { kind: 'stopped', stopReason }
+  #closeTurn(id: string, live: Live, stopReason: StopReason): void {
     this.#settlePermissions(id, live)
     const closing = live.mapper.finishTurn(stopReason)
     this.#transition(live, 'done')
     this.#append(id, closing)
     this.#update(id, { finishedAt: this.#iso(), unseen: true })
+  }
+
+  #finishTurn(id: string, live: Live, prompt: Prompt, stopReason: StopReason): TurnResult {
+    if (prompt.stopped) return STOPPED
+    if (live.status !== 'running' && live.status !== 'needs-permission') return { kind: 'stopped', stopReason }
+    this.#closeTurn(id, live, stopReason)
     return { kind: 'stopped', stopReason }
   }
 
@@ -674,7 +747,8 @@ export class SessionService {
     return { message: messageOf(error), source: 'prompt' }
   }
 
-  #failTurn(id: string, live: Live, message: string, source: 'prompt' | 'agent'): TurnResult {
+  #failTurn(id: string, live: Live, prompt: Prompt, message: string, source: 'prompt' | 'agent'): TurnResult {
+    if (prompt.stopped) return STOPPED
     if (live.status !== 'running' && live.status !== 'needs-permission') return { kind: 'failed', message }
     this.#settlePermissions(id, live)
     const closing = live.mapper.failTurn(message, source)
