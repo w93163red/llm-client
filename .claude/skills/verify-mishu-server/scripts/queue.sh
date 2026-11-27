@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+set -uo pipefail
+. "$(dirname "$0")/lib.sh"
+need curl jq
+load_state
+
+S=$SKILL_DIR/scripts
+init_checks "$MISHU_VERIFY_EVID/queue-summary.txt"
+
+status_of() { curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq -r --arg id "$1" '.sessions[] | select(.id == $id) | .status'; }
+unsent_of() { curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq -c --arg id "$1" '.sessions[] | select(.id == $id) | [.unsent[].text]'; }
+unsent_ids() { curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq -r --arg id "$1" '.sessions[] | select(.id == $id) | .unsent[].id'; }
+log_events() {
+  "$S/sse.sh" "$1" "$2" 1 >/dev/null
+  grep '^data: {"seq"' "$MISHU_VERIFY_EVID/sse-$2.txt" | sed 's/^data: //' >"$MISHU_VERIFY_EVID/events-$2.jsonl"
+}
+user_texts() { log_events "$1" "$2"; jq -c -s '[.[] | select(.kind == "user") | .text]' <"$MISHU_VERIFY_EVID/events-$2.jsonl"; }
+wait_unsent() {
+  for _ in $(seq 150); do
+    [ "$(unsent_of "$1")" = "$2" ] && return 0
+    sleep 0.1
+  done
+  return 1
+}
+wait_texts() {
+  for _ in $(seq 60); do
+    [ "$(user_texts "$1" "$3")" = "$2" ] && return 0
+    sleep 0.2
+  done
+  return 1
+}
+wait_running() {
+  for _ in $(seq 100); do
+    [ "$(status_of "$1")" = running ] && return 0
+    sleep 0.1
+  done
+  return 1
+}
+reason_of() { jq -r '.error.message' <"$MISHU_VERIFY_EVID/$1.json"; }
+post_raw() {
+  local code
+  code=$(curl -sS -X "$1" -o "$MISHU_VERIFY_EVID/$4.json" -w '%{http_code}' -H 'content-type: application/json' --data "$3" "$MISHU_VERIFY_URL$2")
+  echo "$code" >"$MISHU_VERIFY_EVID/$4.status.txt"
+  echo "$code"
+}
+
+echo "queue.sh against $MISHU_VERIFY_URL" | tee "$SUMMARY"
+
+ID=$(new_session fake /tmp queue-basic)
+send_prompt "$ID" '{"text":"slow"}'
+check "a: the first turn runs" wait_running "$ID"
+SENT=$(post_raw POST "/api/sessions/$ID/prompt" '{"text":"pong"}' basic-queued)
+check "a: a prompt sent during the run answers 202, not an error" test "$SENT" = 202
+check "a: the answer carries the queued message" jq -e '.ok == true and .queued.text == "pong" and (.queued.id | length > 0)' "$MISHU_VERIFY_EVID/basic-queued.json"
+check "a: GET /api/sessions lists it as unsent, still waiting" test "$(unsent_of "$ID")" = '["pong"]'
+check "a: it is not yet in the transcript" test "$(user_texts "$ID" basic-early)" = '["slow"]'
+check "b: the turn ends and the queued message is sent after it" wait_texts "$ID" '["slow","pong"]' basic-after
+check "b: the queue is empty again" test "$(unsent_of "$ID")" = '[]'
+check "b: the session goes idle" "$S/wait-status.sh" "$ID" idle 15
+check "b: the second turn answered pong" jq -e -s '[.[] | select(.kind == "assistant")] | last | .text == "pong"' "$MISHU_VERIFY_EVID/events-basic-after.jsonl"
+
+ID=$(new_session fake /tmp queue-order)
+send_prompt "$ID" '{"text":"slow"}'
+wait_running "$ID" >/dev/null
+for text in first second third; do send_prompt "$ID" "{\"text\":\"$text\"}"; done
+check "c: three queued messages are listed oldest first" test "$(unsent_of "$ID")" = '["first","second","third"]'
+check "c: they are sent one turn each, in order" wait_texts "$ID" '["slow","first","second","third"]' order-after
+"$S/wait-status.sh" "$ID" idle 30 >/dev/null
+
+ID=$(new_session fake /tmp queue-change)
+send_prompt "$ID" '{"text":"slow"}'
+wait_running "$ID" >/dev/null
+send_prompt "$ID" '{"text":"draft"}'
+send_prompt "$ID" '{"text":"oops"}'
+FIRST=$(unsent_ids "$ID" | sed -n 1p)
+SECOND=$(unsent_ids "$ID" | sed -n 2p)
+check "d: a queued message is changed in place (200)" test "$(post_raw POST "/api/sessions/$ID/queue/$FIRST" '{"text":"final"}' change-text)" = 200
+check "d: a queued message is removed (200)" test "$(post_raw DELETE "/api/sessions/$ID/queue/$SECOND" '' change-remove)" = 200
+check "d: the queue now holds only the changed text" test "$(unsent_of "$ID")" = '["final"]'
+check "d: removing it again answers 404 with the reason" test "$(post_raw DELETE "/api/sessions/$ID/queue/$SECOND" '' change-gone)" = 404
+check "d: the reason names what happened" test "$(reason_of change-gone)" = 'that message is no longer queued: it was already sent or removed'
+check "d: an empty replacement answers 400 with a reason" test "$(post_raw POST "/api/sessions/$ID/queue/$FIRST" '{"text":"  "}' change-blank)" = 400
+check "d: only the changed message is sent, the removed one never" wait_texts "$ID" '["slow","final"]' change-after
+"$S/wait-status.sh" "$ID" idle 15 >/dev/null
+check "d: changing a message that was already sent answers 404 with the reason" test "$(post_raw POST "/api/sessions/$ID/queue/$FIRST" '{"text":"late"}' change-late)" = 404
+
+ID=$(new_session fake /tmp queue-stop)
+send_prompt "$ID" '{"text":"slow"}'
+wait_running "$ID" >/dev/null
+send_prompt "$ID" '{"text":"after the stop"}'
+check "e: Stop answers 200 with a message queued" env EXPECT=200 "$S/call.sh" POST "/api/sessions/$ID/cancel"
+check "e: the queued message is kept through Stop and sent next" wait_texts "$ID" '["slow","after the stop"]' stop-after
+check "e: the first turn closed cancelled, the queued one ended end_turn" \
+  jq -e -s '[.[] | select(.kind == "status" and .status.state == "idle") | .status.stopReason] == ["cancelled", "end_turn"]' "$MISHU_VERIFY_EVID/events-stop-after.jsonl"
+"$S/wait-status.sh" "$ID" idle 15 >/dev/null
+
+check "f: a prompt for an unknown session answers 404 with a reason, not a fixed sentence" test "$(post_raw POST /api/sessions/nobody/prompt '{"text":"x"}' fail-unknown)" = 404
+check "f: the reason names the session" jq -e '.error.message | test("no session nobody")' "$MISHU_VERIFY_EVID/fail-unknown.json"
+check "f: an empty prompt answers 400 with a reason" test "$(post_raw POST "/api/sessions/$ID/prompt" '{"text":" "}' fail-empty)" = 400
+check "f: the reason says what is missing" jq -e '.error.message | length > 0' "$MISHU_VERIFY_EVID/fail-empty.json"
+
+ID=$(new_session fake /tmp queue-restart)
+send_prompt "$ID" '{"text":"slow"}'
+wait_running "$ID" >/dev/null
+send_prompt "$ID" '{"text":"survives restart"}'
+send_prompt "$ID" '{"text":"and this one"}'
+ON_DISK=$(jq -c '[.unsent[].text]' "$MISHU_VERIFY_DATA/sessions/$ID.json")
+check "g: the queue is in the session file before the restart" test "$ON_DISK" = '["survives restart","and this one"]'
+"$S/restart.sh" >/dev/null
+check "g: the restarted server sends the queue, in order" wait_texts "$ID" '["slow","survives restart","and this one"]' restart-after
+check "g: the queue is empty after it" wait_unsent "$ID" '[]'
+
+echo "evidence: $MISHU_VERIFY_EVID ($FAILS failed)" | tee -a "$SUMMARY"
+[ "$FAILS" = 0 ]

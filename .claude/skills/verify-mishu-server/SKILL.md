@@ -70,6 +70,10 @@ The features cover: sessions, prompt streaming, permissions, SSE resume, agents 
 
 `$S/stop.sh` drives Stop against the fake agent in the middle of a stream (`ignore-stop 2500`) and of a tool call (`run-shell sleep 3<5 digits>`): the session reads idle right after Stop, the closing `cancelled` status stays the last event 3.5 s later with no delta, message, reasoning, tool, plan or usage event after it, a `pong` sent after Stop (also at once) shows only `pong`, the sleep process is gone within 3 s with its tool row `ok:false`, and a second Stop changes nothing. It prints `PASS` or `FAIL` per check, writes `stop-summary.txt` and exits 1 on any `FAIL`. Read `features/stop.md`.
 
+## Send while the agent works
+
+`$S/queue.sh` drives a message sent during a turn end to end: queued (202 with the message), listed as `unsent`, not yet in the transcript, sent after the turn, in order for several, changed and removed (404 with the reason once gone), kept through Stop, kept in the session file across `restart.sh` and sent by the restarted server, and the reasons of failing sends. It prints `PASS` or `FAIL` per check, writes `queue-summary.txt` and exits 1 on any `FAIL`. Read `features/queue.md`.
+
 ## Headless server
 
 `$S/headless.sh` runs the headless feature end to end (read `features/headless.md`): it refuses to start on 0.0.0.0 without a password, then starts `node apps/server/src/main.ts` with a password hash under a scratch HOME, drives login, a fake-agent turn, SSE, logout, the rate limit and an unauthenticated attempt, and stops its own server when done. It needs no `launch.sh`. It binds 127.0.0.1 only, unless `MISHU_VERIFY_LAN=1` is set, which binds 0.0.0.0 and drives the machine's LAN address; leave that off unless the user agreed to a bind on the network. `node $S/breaks-auth.ts` breaks 40 lines of the sign-in code one at a time and expects the matching unit or API test to go red (it needs a clean `git diff` of the files it touches).

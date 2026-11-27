@@ -200,6 +200,22 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
   const stop = useCallback(() => {
     if (selectedId !== null) void api.cancel(selectedId).then(refresh)
   }, [api, refresh, selectedId])
+  const editQueued = useCallback(async (messageId: string, text: string) => {
+    if (selectedId === null) return
+    try {
+      await api.editQueued(selectedId, messageId, text)
+    } finally {
+      await refresh()
+    }
+  }, [api, refresh, selectedId])
+  const removeQueued = useCallback(async (messageId: string) => {
+    if (selectedId === null) return
+    try {
+      await api.removeQueued(selectedId, messageId)
+    } finally {
+      await refresh()
+    }
+  }, [api, refresh, selectedId])
   const setConfig = useCallback(async (configId: string, value: ConfigChoice) => {
     if (selectedId === null) return
     await api.setConfig(selectedId, configId, value)
@@ -264,6 +280,8 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
                 onOpenShells={() => { showTab('core/shells') }}
                 onSend={send}
                 onStop={stop}
+                onEditQueued={editQueued}
+                onRemoveQueued={removeQueued}
                 onConfig={setConfig}
                 onAnswer={answer}
                 jump={jump?.sessionId === selected.id ? jump : undefined}

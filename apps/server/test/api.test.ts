@@ -177,15 +177,13 @@ describe('errors', () => {
     expect(await raw.json()).toEqual({ error: { code: 'bad-request', message: 'request body is not valid JSON' } })
   })
 
-  it('answers 409 for a second prompt while one runs, and 400 for a kind the request did not offer', async () => {
+  it('queues a second prompt while one waits for permission, and answers 404 for a request id the session never made', async () => {
     const id = await createSession()
     await api(server, 'POST', `/api/sessions/${id}/prompt`, { text: 'edit notes' })
     await waitFor(async () => (await statusOf(id)) === 'needs-permission', 'needs-permission')
 
-    expect(await api(server, 'POST', `/api/sessions/${id}/prompt`, { text: 'again' })).toEqual({
-      status: 409,
-      json: { error: { code: 'conflict', message: 'session is needs-permission; "prompt" is not allowed' } },
-    })
+    const queued = await api(server, 'POST', `/api/sessions/${id}/prompt`, { text: 'again' })
+    expect(queued).toMatchObject({ status: 202, json: { ok: true, queued: { text: 'again' } } })
     expect((await api(server, 'POST', `/api/sessions/${id}/permission`, { requestId: 'nope', kind: 'allow_once' })).status).toBe(404)
     await api(server, 'POST', `/api/sessions/${id}/cancel`)
   })

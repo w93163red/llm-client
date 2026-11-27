@@ -45,6 +45,8 @@ export interface Api {
   deleteSession(sessionId: string): Promise<void>
   renameSession(sessionId: string, title: string): Promise<void>
   prompt(sessionId: string, text: string, attachments?: PromptAttachments): Promise<void>
+  editQueued(sessionId: string, messageId: string, text: string): Promise<void>
+  removeQueued(sessionId: string, messageId: string): Promise<void>
   uploadAttachment(attachment: Blob): Promise<StoredAttachment>
   attachmentUrl(attachmentId: string): string
   listFiles(cwd: string, query: string): Promise<FileListResponse>
@@ -136,6 +138,8 @@ export function createHttpApi(clock: ReachClock = realClock): Api {
         ...(mentions.length > 0 ? { mentions } : {}),
       })
     },
+    editQueued: async (id, messageId, text) => { await send(sessionPath(id, `queue/${encodeURIComponent(messageId)}`), 'POST', { text }) },
+    removeQueued: async (id, messageId) => { await send(sessionPath(id, `queue/${encodeURIComponent(messageId)}`), 'DELETE') },
     uploadAttachment: async (attachment) =>
       StoredAttachment.parse(await read(ATTACHMENTS_PATH, 'POST', await reach('POST', () => fetch(ATTACHMENTS_PATH, { method: 'POST', headers: { 'content-type': attachment.type }, body: attachment })))),
     attachmentUrl,

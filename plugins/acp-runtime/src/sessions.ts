@@ -19,6 +19,7 @@ import type {
   SessionView,
   StopReason,
   TranscriptEvent,
+  UnsentMessage,
   UserOrigin,
 } from '@mishu/protocol'
 import { Adapter } from './adapter.ts'
@@ -71,6 +72,7 @@ interface TurnRequest {
   readonly origin?: UserOrigin | undefined
   readonly attachments: PromptAttachments
   readonly commsId?: string | undefined
+  readonly queuedId?: string | undefined
 }
 
 export class TranscriptWriteError extends Error {
@@ -83,6 +85,8 @@ export class TranscriptWriteError extends Error {
 type TrackedCommsWrite = { readonly kind: 'pending' } | { readonly kind: 'failed'; readonly error: TranscriptWriteError }
 
 export type CommsWrite = TrackedCommsWrite | { readonly kind: 'none' } | { readonly kind: 'written'; readonly at: string }
+
+export type Submission = { readonly kind: 'started'; readonly turn: Turn } | { readonly kind: 'queued'; readonly message: UnsentMessage }
 
 export type TurnOffer =
   | { readonly kind: 'started'; readonly turn: Turn }
@@ -112,6 +116,7 @@ interface Live {
   detach: (() => void) | null
   opening: Promise<void> | null
   promptsWaiting: number
+  draining: boolean
 }
 
 export interface SessionServiceOptions {
@@ -132,6 +137,10 @@ export interface CreateOptions {
 export type StatusListener = (id: string, status: LiveStatus) => void
 
 export type StopListener = (id: string) => void
+
+export type QueueListener = (id: string) => void
+
+const QUEUED_GONE = 'that message is no longer queued: it was already sent or removed'
 
 const STOPPED: TurnResult = { kind: 'stopped', stopReason: 'cancelled' }
 
@@ -157,9 +166,11 @@ export class SessionService {
   readonly #turns = new Set<Promise<TurnResult>>()
   readonly #statusListeners = new Set<StatusListener>()
   readonly #stopListeners = new Set<StopListener>()
+  readonly #queueListeners = new Set<QueueListener>()
   readonly #removedListeners = new Set<(id: string) => void>()
   readonly #waiting = new Map<string, { readonly reason: string | undefined; readonly page: PluginPageHash | undefined }>()
   readonly #commsWrites = new Map<string, TrackedCommsWrite>()
+  #closing = false
 
   constructor(options: SessionServiceOptions) {
     this.#store = options.store
@@ -223,6 +234,13 @@ export class SessionService {
     }
   }
 
+  onQueueChange(listener: QueueListener): () => void {
+    this.#queueListeners.add(listener)
+    return () => {
+      this.#queueListeners.delete(listener)
+    }
+  }
+
   async create(request: CreateSessionRequest, options: CreateOptions = {}): Promise<SessionView> {
     const entry = this.#agents.get(request.agent)
     if (!entry) throw new SessionError('not-found', `unknown agent ${request.agent}`)
@@ -280,6 +298,104 @@ export class SessionService {
     }
   }
 
+  async submit(id: string, text: string, attachments: PromptAttachments = NO_ATTACHMENTS): Promise<Submission> {
+    const { live, session } = this.#find(id)
+    const busy = live.status === 'running' || live.status === 'needs-permission' || live.promptsWaiting > 0 || live.draining || session.unsent.length > 0
+    if (!busy) return { kind: 'started', turn: await this.prompt(id, text, text, undefined, attachments) }
+    const { images, files, mentions } = this.#promptBlocks(text, session.cwd, attachments)
+    const message: UnsentMessage = {
+      id: randomUUID(),
+      text,
+      images,
+      ...(files.length > 0 ? { files } : {}),
+      ...(mentions.length > 0 ? { mentions } : {}),
+      at: this.#iso(),
+    }
+    this.#update(id, { unsent: [...session.unsent, message] })
+    await this.#store.flush()
+    void this.#drainNext(id)
+    return { kind: 'queued', message }
+  }
+
+  queuedCount(id: string): number {
+    return this.#store.get(id)?.unsent.length ?? 0
+  }
+
+  async editQueued(id: string, messageId: string, text: string): Promise<UnsentMessage> {
+    const { session } = this.#find(id)
+    const message = session.unsent.find((m) => m.id === messageId)
+    if (message === undefined) throw new SessionError('not-found', QUEUED_GONE)
+    if (text.trim() === '' && message.images.length === 0 && (message.files ?? []).length === 0) throw new SessionError('bad-request', 'a queued message needs text, an image or a file; remove it instead')
+    const edited: UnsentMessage = { ...message, text }
+    this.#update(id, { unsent: session.unsent.map((m) => (m.id === messageId ? edited : m)) })
+    await this.#store.flush()
+    return edited
+  }
+
+  async removeQueued(id: string, messageId: string): Promise<void> {
+    const { session } = this.#find(id)
+    if (!session.unsent.some((m) => m.id === messageId)) throw new SessionError('not-found', QUEUED_GONE)
+    this.#update(id, { unsent: session.unsent.filter((m) => m.id !== messageId) })
+    await this.#store.flush()
+    this.#queueChanged(id)
+  }
+
+  resumeQueued(): void {
+    for (const { id, unsent } of this.#store.list()) if (unsent.length > 0) void this.#drainNext(id)
+  }
+
+  #isClosing(): boolean {
+    return this.#closing
+  }
+
+  #queueChanged(id: string): void {
+    for (const listener of this.#queueListeners) listener(id)
+  }
+
+  async #drainNext(id: string): Promise<void> {
+    const live = this.#live.get(id)
+    if (live === undefined || live.draining || this.#isClosing()) return
+    live.draining = true
+    try {
+      while (!this.#isClosing()) {
+        const head = this.#store.get(id)?.unsent[0]
+        if (head === undefined || !startable(live)) break
+        try {
+          if (await this.#startQueued(id, live, head.id)) return
+        } catch (error) {
+          this.#dropQueued(id, head, error)
+        }
+      }
+    } finally {
+      live.draining = false
+    }
+    if (this.queuedCount(id) === 0) this.#queueChanged(id)
+  }
+
+  async #startQueued(id: string, live: Live, headId: string): Promise<boolean> {
+    live.promptsWaiting += 1
+    try {
+      while (!(await this.#awaitStoppedPrompt(live))) {
+        if (this.#isClosing() || !this.#store.get(id)?.unsent.some((m) => m.id === headId)) return false
+      }
+      await this.#ensureLive(id)
+      const message = this.#store.get(id)?.unsent.find((m) => m.id === headId)
+      if (message === undefined || this.#isClosing() || !startable(live)) return false
+      const attachments: PromptAttachments = { images: message.images.map(({ id: imageId }) => imageId), files: (message.files ?? []).map(({ id: fileId, name }) => ({ id: fileId, name })), mentions: message.mentions ?? [] }
+      await this.#startTurn(id, live, { text: message.text, display: message.text, attachments, queuedId: message.id })
+      return true
+    } finally {
+      live.promptsWaiting -= 1
+    }
+  }
+
+  #dropQueued(id: string, message: UnsentMessage, error: unknown): void {
+    const session = this.#store.get(id)
+    if (session === undefined) return
+    this.#update(id, { unsent: session.unsent.filter((m) => m.id !== message.id) })
+    this.#append(id, [{ kind: 'error', source: 'app', message: `A queued message was not sent: ${messageOf(error)}. It said: ${message.text}` }])
+  }
+
   async promptIfIdle(id: string, text: string, commsId?: string): Promise<TurnOffer> {
     const { live } = this.#find(id)
     await this.#ensureLive(id)
@@ -290,7 +406,7 @@ export class SessionService {
     }
     if (!(await this.#awaitStoppedPrompt(live))) return { kind: 'deferred' }
     const startable = live.adapter !== null && (live.status === 'idle' || live.status === 'failed')
-    if (!startable || live.promptsWaiting > 0) return { kind: 'deferred' }
+    if (!startable || live.promptsWaiting > 0 || live.draining || this.queuedCount(id) > 0) return { kind: 'deferred' }
     return { kind: 'started', turn: await this.#startTurn(id, live, { text, display: text, attachments: NO_ATTACHMENTS, commsId }) }
   }
 
@@ -318,7 +434,7 @@ export class SessionService {
     return { blocks, images, files, mentions: resolved.map(({ relative }) => relative) }
   }
 
-  async #startTurn(id: string, live: Live, { text, display, origin, attachments, commsId }: TurnRequest): Promise<Turn> {
+  async #startTurn(id: string, live: Live, { text, display, origin, attachments, commsId, queuedId }: TurnRequest): Promise<Turn> {
     const { session } = this.#find(id)
     const adapter = live.adapter
     if (adapter === null || session.agentSessionId === undefined) throw new SessionError('conflict', 'session has no live agent')
@@ -328,7 +444,7 @@ export class SessionService {
     const { prompt, answered } = this.#openPrompt()
     live.prompt = prompt
     const retitle = !session.titleLocked && !session.started && titleFromPrompt(text) !== ''
-    this.#update(id, { started: true, ...(retitle ? { title: titleFromPrompt(text) } : {}) })
+    this.#update(id, { started: true, ...(retitle ? { title: titleFromPrompt(text) } : {}), ...(queuedId === undefined ? {} : { unsent: session.unsent.filter((m) => m.id !== queuedId) }) })
     const opening: EventDraft[] = [
       { kind: 'user', id: randomUUID(), text: display, images, ...(files.length > 0 ? { files } : {}), ...(mentions.length > 0 ? { mentions } : {}), ...(origin ? { origin } : {}), ...(commsId ? { commsId } : {}) },
       { kind: 'status', status: { state: 'running' } },
@@ -349,6 +465,7 @@ export class SessionService {
         if (prompt.closesAgentSession) await this.#closeAgentSession(live, adapter, agentSessionId)
         if (live.prompt === prompt) live.prompt = null
         answered()
+        void this.#drainNext(id)
       })
     this.#turns.add(done)
     void done.finally(() => this.#turns.delete(done))
@@ -524,6 +641,7 @@ export class SessionService {
   }
 
   async close(): Promise<void> {
+    this.#closing = true
     for (const live of this.#live.values()) {
       for (const pending of live.pending.values()) pending.resolve(CANCELLED)
       live.pending.clear()
@@ -548,6 +666,7 @@ export class SessionService {
       detach: null,
       opening: null,
       promptsWaiting: 0,
+      draining: false,
     }
   }
 
@@ -898,6 +1017,10 @@ export class SessionService {
     }
     this.#update(id, { config, ...(agentMode === undefined ? {} : { agentMode }) })
   }
+}
+
+function startable(live: Live): boolean {
+  return live.status === 'idle' || live.status === 'failed' || live.status === 'closed'
 }
 
 function describe(configId: string, choice: ConfigChoice): string {

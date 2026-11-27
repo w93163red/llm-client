@@ -1,0 +1,19 @@
+.queue { display: flex; flex-direction: column; gap: 4px; padding: 0 12px; }
+.heading { display: flex; align-items: center; gap: 6px; padding: 0 6px; font-size: 12px; line-height: 16px; color: var(--label-tertiary); }
+.heading svg { width: 13px; height: 13px; flex: none; }
+.row {
+  display: flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 4px 4px 10px; border-radius: var(--r-lg);
+  background: var(--bg-module); box-shadow: inset 0 0 0 var(--hairline) var(--border-l3); font-size: 13px; line-height: 18px; color: var(--label-secondary);
+}
+.text { flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note { flex: none; font-size: 12px; color: var(--label-tertiary); }
+.icon { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; color: var(--label-secondary); }
+.icon svg { width: 13px; height: 13px; }
+.icon:hover, .icon:focus-visible { color: var(--label-primary); background: var(--hover); }
+.edit {
+  flex: 1; min-width: 0; resize: vertical; padding: 4px 6px; border-radius: var(--r-sm); background: var(--input-major); color: var(--label-primary);
+  font: inherit; box-shadow: inset 0 0 0 var(--hairline) var(--border-l3);
+}
+.action { flex: none; height: 24px; padding: 0 8px; border-radius: var(--r-sm); font-size: 12px; color: var(--label-primary); background: var(--selector); }
+.action:hover, .action:focus-visible { background: var(--hover); }
+.problem { padding: 0 6px; font-size: 12px; color: var(--error); }

@@ -144,6 +144,7 @@ export class Comms {
   #stopStatus: () => void = () => undefined
   #stopStops: () => void = () => undefined
   #stopReady: () => void = () => undefined
+  #stopQueue: () => void = () => undefined
   #successor: Comms | undefined
   #disposed = false
 
@@ -176,6 +177,7 @@ export class Comms {
     this.#stopStatus()
     this.#stopStops()
     this.#stopReady()
+    this.#stopQueue()
     for (const unsubscribe of this.#watchedChildren.values()) unsubscribe()
     this.#watchedChildren.clear()
     await Promise.allSettled(this.#inFlight)
@@ -444,6 +446,7 @@ export class Comms {
       this.#onStopped(id)
     })
     this.#stopReady = this.#queue.onReady((to) => void this.#pump(to))
+    this.#stopQueue = this.#sessions.onQueueChange((id) => void this.#pump(id))
     const receivers = [...new Set(this.#queue.waiting().map((m) => m.to))]
     const lane = async () => {
       for (let to = receivers.shift(); to !== undefined; to = receivers.shift()) await this.#pump(to)
@@ -483,7 +486,7 @@ export class Comms {
   async #deliverOldest(to: string): Promise<void> {
     if (this.#disposed) return
     const status = this.#sessions.get(to)?.status
-    if (!isDeliverable(status) || this.#queue.isHeld(to)) return
+    if (!isDeliverable(status) || this.#queue.isHeld(to) || this.#sessions.queuedCount(to) > 0) return
     const message = this.#queue.oldestWaiting(to)
     if (!message || !this.#queue.claim(to)) return
     try {

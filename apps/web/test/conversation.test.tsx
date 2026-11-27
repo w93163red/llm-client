@@ -174,7 +174,7 @@ describe('composer', () => {
     const box = screen.getByRole('combobox', { name: 'Message' })
     fireEvent.change(box, { target: { value: 'keep me' } })
     fireEvent.keyDown(box, { key: 'Enter' })
-    expect((await screen.findByRole('alert')).textContent).toBe('Not sent: the server did not take the message. Your text is back in the box.')
+    expect((await screen.findByRole('alert')).textContent).toBe('Not sent: down. Your text is back in the box.')
     expect((box as HTMLTextAreaElement).value).toBe('keep me')
   })
 })

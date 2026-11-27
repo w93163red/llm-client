@@ -13,6 +13,7 @@ import {
   AgentId,
   AskAgentRequest,
   CreateSessionRequest,
+  EditQueuedRequest,
   FILE_LIMITS,
   isSlotName,
   messageOf,
@@ -28,7 +29,7 @@ import {
 import { AddSourceRequest, AdoptRequest, AutoUpdateRequest, ResetSourceRequest, RestoreRequest, ReviewSettingsPatch, SkillReviewError, SkillReviewKey } from '@mishu/skill-review'
 import { TerminalsService } from '@mishu/terminal'
 import { WritingKey } from '@mishu/writing'
-import type { AgentCommandsResponse, AgentsResponse, ApiErrorCode, AskAgentResponse, AuthStatus, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, PluginsFrame, SearchResponse, SendCommsMessageResponse, SessionsResponse, SetConfigResponse, SlotResponse } from '@mishu/protocol'
+import type { AgentCommandsResponse, AgentsResponse, ApiErrorCode, AskAgentResponse, AuthStatus, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, PluginsFrame, PromptResponse, SearchResponse, SendCommsMessageResponse, SessionsResponse, SetConfigResponse, SlotResponse } from '@mishu/protocol'
 import { serveAppEvents } from './app-events.ts'
 import { AuthGate, publicOriginsOf } from './auth/index.ts'
 import type { AuthOptions } from './auth/index.ts'
@@ -258,8 +259,19 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     : undefined
   router.add('POST', '/api/sessions/:id/prompt', async ({ req, params }, res) => {
     const { text, images, files, mentions } = await readJson(req, PromptRequest)
-    await sessions.prompt(params['id'] ?? '', text, text, undefined, { images, files, mentions })
-    sendJson(res, 202, OK)
+    const submission = await sessions.submit(params['id'] ?? '', text, { images, files, mentions })
+    const body: PromptResponse = submission.kind === 'queued' ? { ok: true, queued: submission.message } : OK
+    sendJson(res, 202, body)
+  })
+  router.add('POST', '/api/sessions/:id/queue/:messageId', async ({ req, params }, res) => {
+    const { text } = await readJson(req, EditQueuedRequest)
+    const queued = await sessions.editQueued(params['id'] ?? '', params['messageId'] ?? '', text)
+    const body: PromptResponse = { ok: true, queued }
+    sendJson(res, 200, body)
+  })
+  router.add('DELETE', '/api/sessions/:id/queue/:messageId', async ({ params }, res) => {
+    await sessions.removeQueued(params['id'] ?? '', params['messageId'] ?? '')
+    sendJson(res, 200, OK)
   })
   router.add('DELETE', '/api/sessions/:id', async ({ params }, res) => {
     const id = params['id'] ?? ''

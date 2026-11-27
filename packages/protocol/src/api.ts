@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { AgentId, AgentRegistryEntry } from './agents.ts'
 import { ConfigChoice, ConfigOption } from './config.ts'
-import { AbsolutePath, FILE_LIMITS, IMAGE_LIMITS, ImageId, IsoTime, Session } from './session.ts'
+import { AbsolutePath, FILE_LIMITS, IMAGE_LIMITS, ImageId, IsoTime, Session, UnsentMessage } from './session.ts'
 import { AgentCommand, PermissionOptionKind } from './transcript.ts'
 
 export const LiveStatus = z.enum(['idle', 'running', 'needs-permission', 'failed', 'closed'])
@@ -52,6 +52,12 @@ export const PromptRequest = z
   })
   .refine((prompt) => prompt.text.trim() !== '' || prompt.images.length > 0 || prompt.files.length > 0, 'a prompt needs text, an image or a file')
 export type PromptRequest = z.infer<typeof PromptRequest>
+
+export const PromptResponse = z.object({ ok: z.literal(true), queued: UnsentMessage.optional() })
+export type PromptResponse = z.infer<typeof PromptResponse>
+
+export const EditQueuedRequest = z.object({ text: z.string() })
+export type EditQueuedRequest = z.infer<typeof EditQueuedRequest>
 
 export const FILE_LIST_LIMIT = { default: 50, max: 200 } as const
 

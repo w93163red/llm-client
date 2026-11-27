@@ -16,7 +16,7 @@ export { resolveMention } from './mentions.ts'
 export type { ResolvedMention } from './mentions.ts'
 export type { McpServerSource, McpSessionInfo } from './mcp.ts'
 export { NO_ATTACHMENTS, SessionError, SessionService, TranscriptWriteError } from './sessions.ts'
-export type { CommsWrite, CreateOptions, PromptAttachments, StatusListener, StopListener, Turn, TurnOffer, TurnResult } from './sessions.ts'
+export type { CommsWrite, CreateOptions, PromptAttachments, QueueListener, StatusListener, StopListener, Submission, Turn, TurnOffer, TurnResult } from './sessions.ts'
 export type { SideTurn, SideTurnOptions, SideTurnPermission, SideTurnResult } from './side-turn.ts'
 
 export const AgentsService = defineService('agents', (value): value is AgentRegistry => value instanceof AgentRegistry)
@@ -55,6 +55,7 @@ export function acpRuntime({ dataDir, env = process.env }: AcpRuntimeOptions): B
       ctx.provide(AttachmentsService, attachments)
       ctx.provide(SessionsService, sessions)
       ctx.provide(McpServersService, mcp)
+      sessions.resumeQueued()
       ctx.effect(() => () => {
         void sessions.close()
       })

@@ -1,6 +1,6 @@
 import { AgentInfo, FileAttachment, ImageAttachment, Session, SessionId, StoredAttachment, TranscriptEvent } from '@mishu/protocol'
 import { MARK_CLOSE, MARK_OPEN, MAX_HITS_PER_GROUP } from '@mishu/protocol'
-import type { AgentId, AskAgentRequest, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, LiveStatus, PermissionAnswerRequest, SearchGroup, SearchHit, SessionView, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
+import type { AgentId, AskAgentRequest, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, LiveStatus, PermissionAnswerRequest, SearchGroup, SearchHit, SessionView, SlotEntryView, SlotName, TeamNode, UnsentMessage } from '@mishu/protocol'
 import { attachmentUrl } from './attachment-url.ts'
 import { reportSessionEnded } from '../state/session-guard.ts'
 import { ApiRequestError } from './client.ts'
@@ -29,6 +29,7 @@ export interface MockSession {
   options: ConfigOption[]
   config: Record<string, ConfigChoice>
   pending: Set<string>
+  queued: UnsentMessage[]
   firstSubscribe: (() => void) | null
 }
 
@@ -38,6 +39,8 @@ export interface MockClock {
 }
 
 const WORDS_PER_CHUNK = 3
+
+const QUEUED_GONE = 'that message is no longer queued: it was already sent or removed'
 const CHUNK_MS = 70
 
 const AGENTS: AgentInfo[] = (['claude', 'codex', 'opencode', 'dsh', 'pi'] as const).map((id) =>
@@ -98,6 +101,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
       m.running = event.status.state === 'running'
       m.runningSince = m.running ? (m.runningSince ?? event.ts) : undefined
       if (!m.running) m.unseen = m.unseen || m.subscribers.size === 0
+      if (!m.running && m.queued.length > 0) clock.later(0, () => { startQueued(m) })
     } else if (event.kind === 'user') m.failed = false
     else if (event.kind === 'permission.request') m.pending.add(event.requestId)
     else if (event.kind === 'permission.resolved') m.pending.delete(event.requestId)
@@ -146,6 +150,26 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
     push(m, { kind: 'status', status: { state: 'idle', stopReason: 'failed' } })
   }
 
+  function deliver(m: MockSession, text: string, images: ImageAttachment[], files: FileAttachment[], mentions: readonly string[]): void {
+    push(m, {
+      kind: 'user',
+      id: `u-${String(m.events.length)}`,
+      text,
+      images,
+      ...(files.length > 0 ? { files } : {}),
+      ...(mentions.length > 0 ? { mentions: [...mentions] } : {}),
+    })
+    if (!m.events.some((event) => event.kind === 'title')) push(m, { kind: 'title', text: text.slice(0, 48) })
+    if (/\bfail\b/i.test(text) || (images.length > 0 && /rejectimages/i.test(text))) fail(m)
+    else reply(m, text)
+  }
+
+  function startQueued(m: MockSession): void {
+    if (m.running || m.pending.size > 0) return
+    const head = m.queued.shift()
+    if (head !== undefined) deliver(m, head.text, head.images, head.files ?? [], head.mentions ?? [])
+  }
+
   function liveStatus(m: MockSession): LiveStatus {
     if (m.pending.size > 0) return 'needs-permission'
     if (m.running) return 'running'
@@ -162,6 +186,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
       started: m.events.some((event) => event.kind === 'user'),
       updatedAt: last?.ts ?? m.base.updatedAt,
       status: liveStatus(m),
+      unsent: m.queued,
       unseen: m.unseen,
       ...(m.runningSince === undefined ? {} : { runningSince: m.runningSince }),
     }
@@ -186,6 +211,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
       options: seed.session.configOptions ?? [],
       config: seed.session.config,
       pending: new Set(),
+      queued: [],
       firstSubscribe: seed.live === undefined ? null : () => { seed.live?.(controls(m)) },
     }
     sessions.set(seed.session.id, m)
@@ -353,18 +379,32 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
         const stored = attachments.get(file.id)?.stored
         return stored === undefined ? [] : [FileAttachment.parse({ ...stored, name: file.name })]
       })
-      push(m, {
-        kind: 'user',
-        id: `u-${String(m.events.length)}`,
-        text,
-        images: refs,
-        ...(documents.length > 0 ? { files: documents } : {}),
-        ...(mentions.length > 0 ? { mentions: [...mentions] } : {}),
-      })
-      if (!m.events.some((event) => event.kind === 'title')) push(m, { kind: 'title', text: text.slice(0, 48) })
-      if (m.running) return Promise.resolve()
-      if (/\bfail\b/i.test(text) || (refs.length > 0 && /rejectimages/i.test(text))) fail(m)
-      else reply(m, text)
+      if (m.running || m.pending.size > 0 || m.queued.length > 0) {
+        const queued: UnsentMessage = {
+          id: `q-${String(nextId++)}`,
+          text,
+          images: refs,
+          ...(documents.length > 0 ? { files: documents } : {}),
+          ...(mentions.length > 0 ? { mentions: [...mentions] } : {}),
+          at: iso(clock.now()),
+        }
+        m.queued.push(queued)
+        return Promise.resolve()
+      }
+      deliver(m, text, refs, documents, mentions)
+      return Promise.resolve()
+    },
+    editQueued(id, messageId, text) {
+      const m = get(id)
+      const at = m.queued.findIndex((queued) => queued.id === messageId)
+      if (at < 0) return Promise.reject(new ApiRequestError(QUEUED_GONE, 404, 'not-found'))
+      m.queued[at] = { ...m.queued[at] as UnsentMessage, text }
+      return Promise.resolve()
+    },
+    removeQueued(id, messageId) {
+      const m = get(id)
+      if (!m.queued.some((queued) => queued.id === messageId)) return Promise.reject(new ApiRequestError(QUEUED_GONE, 404, 'not-found'))
+      m.queued = m.queued.filter((queued) => queued.id !== messageId)
       return Promise.resolve()
     },
     cancel(id) {
