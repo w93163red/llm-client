@@ -121,6 +121,7 @@ interface Live {
   detach: (() => void) | null
   opening: Promise<void> | null
   promptsWaiting: number
+  settling: NodeJS.Timeout | null
 }
 
 export interface SessionServiceOptions {
@@ -153,6 +154,8 @@ const UNREFERENCED_IMAGE_GRACE_MS = 60 * 60 * 1000
 
 const STOPPED_PROMPT_GRACE_MS = 10_000
 const SNAPSHOT_WAIT_MS = 3_000
+
+const LATE_TEXT_QUIET_MS = 150
 
 const SURVIVES_STOP: ReadonlySet<SessionUpdate['sessionUpdate']> = new Set(['config_option_update', 'current_mode_update'])
 
@@ -607,6 +610,7 @@ export class SessionService {
     if (live.status === 'running' || live.status === 'needs-permission') throw new SessionError('conflict', 'stop the session before deleting it')
     const own = this.#attachmentsOf(id)
     live.detach?.()
+    if (live.settling !== null) clearTimeout(live.settling)
     this.#live.delete(id)
     this.#store.delete(id)
     this.#waiting.delete(id)
@@ -714,6 +718,7 @@ export class SessionService {
     for (const live of this.#live.values()) {
       for (const pending of live.pending.values()) pending.resolve(CANCELLED)
       live.pending.clear()
+      if (live.settling !== null) clearTimeout(live.settling)
     }
     const adapters = await Promise.allSettled([...this.#adapters.values()])
     await Promise.all(adapters.flatMap((a) => (a.status === 'fulfilled' ? [a.value.close()] : [])))
@@ -735,6 +740,7 @@ export class SessionService {
       detach: null,
       opening: null,
       promptsWaiting: 0,
+      settling: null,
     }
   }
 
@@ -874,6 +880,21 @@ export class SessionService {
       }
     }
     this.#append(id, drafts)
+    if (!this.#turnOpen(live)) this.#settleLateText(id, live)
+  }
+
+  #turnOpen(live: Live): boolean {
+    return live.status === 'running' || live.status === 'needs-permission'
+  }
+
+  #settleLateText(id: string, live: Live): void {
+    if (live.settling !== null) clearTimeout(live.settling)
+    live.settling = setTimeout(() => {
+      live.settling = null
+      if (this.#turnOpen(live) || !this.#live.has(id)) return
+      this.#append(id, live.mapper.settleMessages())
+    }, LATE_TEXT_QUIET_MS)
+    live.settling.unref()
   }
 
   #onPermission(id: string, live: Live, request: RequestPermissionRequest, signal: AbortSignal): Promise<RequestPermissionResponse> {

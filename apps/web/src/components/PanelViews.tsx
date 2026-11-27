@@ -1,14 +1,16 @@
-import { BookOpen, FileText, GitCompare, Files, ListChecks, MessagesSquare, Sigma, SquareTerminal } from 'lucide-react'
+import { BookOpen, FileText, GitCompare, Files, ListChecks, MessagesSquare, Sigma, SquareTerminal, Workflow } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import type { AgentId } from '@mishu/protocol'
+import type { AgentId, TeamNode } from '@mishu/protocol'
+import type { AgentWork } from '../conversation/agent-work.ts'
 import { backgroundShells, changedFiles, diffsOf, isRunning, summarizeTool, tools, touchedPaths } from '../conversation/derive.ts'
 import type { Block, ToolBlock } from '../conversation/reducer.ts'
 import { formatElapsed, secondsBetween } from '../lib/format.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
-import { membersOf, tasksOf, teamOf, waitingCount } from '../sessions/comms.ts'
+import { delegatedBy, membersOf, tasksOf, teamOf, waitingCount } from '../sessions/comms.ts'
 import { AgentTile } from './AgentTile.tsx'
+import { AgentWorkView, workCount } from './AgentWorkView.tsx'
 import { MessagesView, TasksView } from './CommsViews.tsx'
 import type { CommsContext } from './CommsViews.tsx'
 import { DiffCard } from './DiffCard.tsx'
@@ -24,6 +26,8 @@ export interface PanelContext {
   agent: AgentId
   now: number
   comms: CommsContext
+  work: AgentWork
+  onJump: (anchor: string) => void
 }
 
 export interface PanelView {
@@ -132,7 +136,17 @@ function teamSize({ comms }: PanelContext): number {
 
 export const inATeam = (context: PanelContext) => teamSize(context) > 1
 
+const delegatedOf = ({ comms }: PanelContext): TeamNode[] => delegatedBy(comms.teams, comms.sessionId)
+
+export const hasWork = (context: PanelContext): boolean => context.work.tasks !== null || context.work.subagents.length > 0 || delegatedOf(context).length > 0
+
 export const PANEL_VIEWS: Readonly<Record<string, PanelView>> = {
+  'core/agents': {
+    icon: Workflow,
+    visible: hasWork,
+    count: (context) => workCount(context.work, delegatedOf(context)),
+    View: (context) => <AgentWorkView work={context.work} delegated={delegatedOf(context)} now={context.now} onJump={context.onJump} />,
+  },
   'core/shells': { icon: SquareTerminal, count: ({ blocks }) => backgroundShells(blocks).length, View: ShellsView },
   'core/review': { icon: GitCompare, count: ({ blocks }) => changedFiles(blocks).length, View: ReviewView },
   'core/files': { icon: Files, count: () => null, View: FilesView },

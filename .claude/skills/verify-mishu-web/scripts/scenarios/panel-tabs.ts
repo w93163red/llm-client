@@ -5,7 +5,7 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
   await page.goto(mockUrl(base, '&theme=light'))
   await page.waitForSelector('[data-testid="side-panel"]')
   const tabs = await page.texts('[data-testid="side-panel"] [role=tab]')
-  check('chip tabs come from the slots: Shells, Review, Files, then Tasks and Messages for a team', tabs.join('|') === 'Shells2|Review1|Files|Tasks3|Messages1', tabs)
+  check('chip tabs come from the slots: Work (its delegated sessions), Shells, Review, Files, then Tasks and Messages for a team', tabs.join('|') === 'Work1|Shells2|Review1|Files|Tasks3|Messages1', tabs)
   check('Shells lists the background shells', (await page.count('[data-testid="shell-row"]')) === 2)
   await shot('shells')
 

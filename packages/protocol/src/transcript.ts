@@ -26,6 +26,15 @@ export const ToolContent = z.discriminatedUnion('type', [
 ])
 export type ToolContent = z.infer<typeof ToolContent>
 
+export const SubagentFacts = z.object({
+  background: z.boolean().optional(),
+  agentType: z.string().min(1).optional(),
+  durationMs: z.number().nonnegative().optional(),
+  tokens: z.number().int().nonnegative().optional(),
+  report: z.string().optional(),
+})
+export type SubagentFacts = z.infer<typeof SubagentFacts>
+
 export const PermissionOptionKind = z.enum(['allow_once', 'allow_always', 'reject_once', 'reject_always'])
 export type PermissionOptionKind = z.infer<typeof PermissionOptionKind>
 
@@ -72,6 +81,7 @@ export const TranscriptEvent = z.discriminatedUnion('kind', [
     toolCallId: z.string().min(1),
     status: ToolStatus,
     rawInput: z.unknown().optional(),
+    subagent: SubagentFacts.optional(),
     content: z.array(ToolContent),
     output: z.string().optional(),
     terminal: ToolTerminal.optional(),

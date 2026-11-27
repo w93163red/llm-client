@@ -8,6 +8,7 @@ import { promisify } from 'node:util'
 import { agent, methods, RequestError } from '@agentclientprotocol/sdk'
 import type { AgentApp, AgentContext, AvailableCommand, ContentBlock, McpServer, PermissionOption, RequestPermissionOutcome, SessionCapabilities, SessionConfigOption, SessionUpdate, StopReason } from '@agentclientprotocol/sdk'
 import { z } from 'zod'
+import { agentWorkFlow } from './agent-work.ts'
 import { parseToolDirective } from './directive.ts'
 import { callMcpTool } from './mcp-call.ts'
 
@@ -55,6 +56,7 @@ const TPM_ERROR =
 const SHELL_PROMPT = /^[ \t]*run-shell[ \t]+(.+)$/im
 const WORK_PROMPT = /^[ \t]*run-work\b(.*)$/im
 const SUBAGENT_PROMPT = /^[ \t]*run-subagents\b(.*)$/im
+const AGENT_WORK_PROMPT = /^[ \t]*run-agent-work\b(.*)$/im
 const IGNORE_STOP_PROMPT = /^[ \t]*ignore-stop[ \t]+(\d+)[ \t]*$/im
 const STREAM_PROMPT = /^[ \t]*stream-chunks[ \t]+(\d+)[ \t]+(\d+)[ \t]+((?:message|thought|plan)(?:,(?:message|thought|plan))*)[ \t]*\n([\s\S]*)$/
 
@@ -577,6 +579,21 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     return 'end_turn'
   }
 
+  function agentWork(client: AgentContext, sessionId: string, options: string, signal: AbortSignal): Promise<StopReason> {
+    return agentWorkFlow(
+      {
+        emit: (update) => emit(client, sessionId, update, true),
+        say: (text) => say(client, sessionId, text),
+        sleep: (ms) => sleep(ms, signal),
+        aborted: () => signal.aborted,
+        later: (ms, run) => {
+          setTimeout(() => { void run() }, ms).unref()
+        },
+      },
+      options,
+    )
+  }
+
   async function workFlow(client: AgentContext, sessionId: string, options: string, signal: AbortSignal): Promise<StopReason> {
     const pause = () => sleep(40, signal)
     const tool = async (title: string, kind: 'read' | 'execute', rawInput: Record<string, string>, status: 'completed' | 'failed'): Promise<void> => {
@@ -635,6 +652,8 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     if (ignoreStop?.[1] !== undefined) return ignoreStopFlow(client, sessionId, Number(ignoreStop[1]))
     const subagents = SUBAGENT_PROMPT.exec(text)
     if (subagents) return subagentFlow(client, sessionId, subagents[1] ?? '', signal)
+    const agentWorkDirective = AGENT_WORK_PROMPT.exec(text)
+    if (agentWorkDirective) return agentWork(client, sessionId, agentWorkDirective[1] ?? '', signal)
     const work = WORK_PROMPT.exec(text)
     if (work) return workFlow(client, sessionId, work[1] ?? '', signal)
     const stream = STREAM_PROMPT.exec(text)

@@ -50,6 +50,7 @@ export {
   RetryHint,
   RunStatus,
   StopReason,
+  SubagentFacts,
   ToolContent,
   ToolKind,
   ToolStatus,
