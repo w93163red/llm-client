@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -189,10 +189,12 @@ describe('CheckpointStore.cleanup', () => {
   it('keeps the blobs of the index of a kept session, so the next snapshot does not hit a missing object', async () => {
     const dir = await folder()
     const checkpoints = store()
+    const longAgo = new Date('2020-01-01T00:00:00Z')
     await put(dir, 'a.txt', noise())
     await put(dir, 'b.txt', 'small')
     const first = await take(checkpoints, 's1', dir)
     await put(dir, 'a.txt', noise())
+    await utimes(join(dir, 'a.txt'), longAgo, longAgo)
     const second = await take(checkpoints, 's1', dir)
     hoursPass(2)
 
