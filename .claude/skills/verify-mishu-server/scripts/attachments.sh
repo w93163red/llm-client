@@ -42,12 +42,12 @@ check "fetch: the content type is image/png" grep -qi '^content-type: image/png'
 check "fetch: an unknown id is 404" test "$(EXPECT=404 api GET "/api/attachments/$(printf '0%.0s' $(seq 1 64))" | jq -r .error.code)" = not-found
 
 echo "== 2. what an upload may not be"
-check "refuse: a type outside png, jpeg, gif and webp" test "$(EXPECT=400 "$S/upload.sh" "$FIX/a.png" image/svg+xml 2>/dev/null | jq -r .error.message)" = "image/svg+xml is not an image type Mishu accepts (png, jpeg, gif, webp)"
-check "refuse: bytes that are not the declared image" test "$(EXPECT=400 "$S/upload.sh" "$FIX/fake.png" image/png 2>/dev/null | jq -r .error.message)" = "the bytes are not an image, not image/png"
-check "refuse: an image over its own 4 MiB cap" test "$(EXPECT=400 "$S/upload.sh" "$FIX/huge.png" image/png 2>/dev/null | jq -r .error.message)" = "request body is larger than 4194304 bytes"
+check "refuse: a type outside the accepted table" test "$(EXPECT=400 "$S/upload.sh" "$FIX/a.png" image/svg+xml 2>/dev/null | jq -r .error.message)" = "image/svg+xml is not a type Mishu accepts (png, jpeg, gif, webp, pdf)"
+check "refuse: bytes that are not the declared type" test "$(EXPECT=400 "$S/upload.sh" "$FIX/fake.png" image/png 2>/dev/null | jq -r .error.message)" = "the bytes are not a type Mishu accepts, not image/png"
+check "refuse: an image over its own 4 MiB cap" test "$(EXPECT=400 "$S/upload.sh" "$FIX/huge.png" image/png 2>/dev/null | jq -r .error.message)" = "a png is larger than 4194304 bytes"
 node -e "process.stdout.write(JSON.stringify({text:'x'.repeat(1024*1024+1)}))" >"$FIX/big.json"
 check "refuse: a prompt body over 1 MiB is still refused" test "$(curl -sS -X POST -H 'content-type: application/json' --data-binary "@$FIX/big.json" "$MISHU_VERIFY_URL/api/sessions/none/prompt" | jq -r .error.message)" = "request body is larger than 1048576 bytes"
-check "refuse: an empty prompt" test "$(EXPECT=400 api POST /api/sessions/none/prompt '{"text":" ","images":[]}' | jq -r .error.message)" = "a prompt needs text or an image"
+check "refuse: an empty prompt" test "$(EXPECT=400 api POST /api/sessions/none/prompt '{"text":" ","images":[]}' | jq -r .error.message)" = "a prompt needs text, an image or a file"
 
 echo "== 3. send: the agent sees the exact bytes and the log keeps a reference only"
 ONE=$(new_session)
