@@ -47,12 +47,15 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
 
   const allowed = await strictRun('allow', 'allow_once')
   check('allow: notes.txt holds hello world', existsSync(allowed) && readFileSync(allowed, 'utf8').includes('hello world'))
+  const openGroups = () => page.eval('[...document.querySelectorAll("[data-testid=work-group] button[aria-expanded=false]")].forEach((button) => button.click())')
+  await openGroups()
   const allowStatuses = await page.eval<string[]>('[...document.querySelectorAll("[data-testid=tool-row]")].map((e) => e.dataset.status)')
   check('allow: no tool row is left running', allowStatuses.length > 0 && allowStatuses.every((s) => s === 'completed' || s === 'failed'), allowStatuses)
   check('allow: the edit row finished completed', allowStatuses.includes('completed'), allowStatuses)
 
   const rejected = await strictRun('reject', 'reject_once')
   check('reject: notes.txt was not written', !existsSync(rejected))
+  await openGroups()
   const rejectStatuses = await page.eval<string[]>('[...document.querySelectorAll("[data-testid=tool-row]")].map((e) => e.dataset.status)')
   check('reject: no tool row is stuck running', rejectStatuses.every((s) => s === 'completed' || s === 'failed'), rejectStatuses)
   check('reject: the edit row ended failed', rejectStatuses.includes('failed'), rejectStatuses)

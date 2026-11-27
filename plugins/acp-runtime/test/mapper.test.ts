@@ -556,3 +556,44 @@ describe('subagent updates', () => {
     expect(drafts.map((draft, seq) => TranscriptEvent.parse({ seq, ts: '2026-11-10T22:41:00.000Z', ...draft }))[0]).toMatchObject({ parentToolCallId: 'k1' })
   })
 })
+
+describe('OpenCode child sessions', () => {
+  const child = (id: string, parentID: string, title: string) => ({ _meta: { 'opencode/child-session': { id, parentID, depth: 1, title } } })
+  const task = (toolCallId: string, description: string): SessionUpdate[] => [
+    { sessionUpdate: 'tool_call', toolCallId, title: 'subagent', kind: 'think', status: 'pending', rawInput: {} },
+    { sessionUpdate: 'tool_call_update', toolCallId, status: 'in_progress', rawInput: { agent: 'general', description, prompt: 'p' } },
+  ]
+  const parents = (drafts: EventDraft[]) => drafts.flatMap((draft) => (draft.kind === 'tool.start' ? [[draft.toolCallId, draft.parentToolCallId ?? null]] : []))
+
+  it('puts the steps of a child session under the subagent call whose description is the child title', () => {
+    const mapper = new UpdateMapper()
+    const drafts = run(mapper, [
+      ...task('call_a', 'Find routes'),
+      ...task('call_b', 'Read config'),
+      { sessionUpdate: 'tool_call', toolCallId: 'ses_B:call_1', title: 'Read config: read', kind: 'read', status: 'pending', ...child('ses_B', 'ses_root', 'Read config') },
+      { sessionUpdate: 'tool_call', toolCallId: 'ses_A:call_2', title: 'Find routes: shell', kind: 'execute', status: 'pending', ...child('ses_A', 'ses_root', 'Find routes') },
+      { sessionUpdate: 'tool_call', toolCallId: 'ses_B:call_3', title: 'Read config: read', kind: 'read', status: 'pending', ...child('ses_B', 'ses_root', 'Read config') },
+    ])
+    expect(parents(drafts)).toEqual([['call_a', null], ['call_b', null], ['ses_B:call_1', 'call_b'], ['ses_A:call_2', 'call_a'], ['ses_B:call_3', 'call_b']])
+  })
+
+  it('takes the only open subagent call when the child title differs, and nests a grandchild under the call inside its parent child session', () => {
+    const mapper = new UpdateMapper()
+    const drafts = run(mapper, [
+      ...task('call_a', 'Outer'),
+      { sessionUpdate: 'tool_call', toolCallId: 'ses_A:call_inner', title: 'subagent', kind: 'think', status: 'pending', rawInput: {}, ...child('ses_A', 'ses_root', 'Outer (@general subagent)') },
+      { sessionUpdate: 'tool_call_update', toolCallId: 'ses_A:call_inner', status: 'in_progress', rawInput: { description: 'Inner' }, ...child('ses_A', 'ses_root', 'Outer (@general subagent)') },
+      { sessionUpdate: 'tool_call', toolCallId: 'ses_B:call_1', title: 'Inner: read', kind: 'read', status: 'pending', ...child('ses_B', 'ses_A', 'Inner') },
+    ])
+    expect(parents(drafts)).toEqual([['call_a', null], ['ses_A:call_inner', 'call_a'], ['ses_B:call_1', 'ses_A:call_inner']])
+  })
+
+  it('leaves a child step with no matching subagent call at the top, and gives its text the same parent', () => {
+    const mapper = new UpdateMapper()
+    expect(parents(run(mapper, [{ sessionUpdate: 'tool_call', toolCallId: 'ses_X:call_1', title: 'x', kind: 'read', status: 'pending', ...child('ses_X', 'ses_root', 'x') }]))).toEqual([['ses_X:call_1', null]])
+    const other = new UpdateMapper()
+    run(other, task('call_a', 'Find'))
+    const text = run(other, [{ sessionUpdate: 'agent_message_chunk', messageId: 'm', content: { type: 'text', text: 'hi' }, ...child('ses_A', 'ses_root', 'Find') }])
+    expect(text).toEqual([{ kind: 'assistant.delta', messageId: 'm', text: 'hi', parentToolCallId: 'call_a' }])
+  })
+})

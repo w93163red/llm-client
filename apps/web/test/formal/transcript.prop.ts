@@ -4,6 +4,7 @@ import { isRunning, tools } from '../../src/conversation/derive.ts'
 import { conversationReducer, initialConversation } from '../../src/conversation/reducer.ts'
 import type { ConversationState } from '../../src/conversation/reducer.ts'
 import { withReviews } from '../../src/conversation/reviews.ts'
+import { leaves, segmentBlocks } from '../../src/conversation/work.ts'
 import type { ReviewLogEntry } from '../../src/api/skill-review.ts'
 import { BASE, delivered, fold, narrate, scriptArbitrary, serverLog } from './server-log.ts'
 import type { Script, Shape } from './server-log.ts'
@@ -151,6 +152,21 @@ describe('review timeline', () => {
         expect(timeline.flatMap((item) => (item.type === 'review' ? [item.entry] : [])).sort((a, b) => a.at.localeCompare(b.at))).toEqual(
           [...entries].sort((a, b) => a.at.localeCompare(b.at)),
         )
+      }),
+      { numRuns: RUNS },
+    )
+  })
+})
+
+describe('work grouping', () => {
+  it('places every block of the timeline exactly once and in order, whatever the stream holds', () => {
+    fc.assert(
+      fc.property(scriptArbitrary(everyShape), (script) => {
+        const state = fold(serverLog(script).events)
+        const segments = segmentBlocks(withReviews(state.blocks, state.turnEnds, []))
+        const flat = segments.flatMap((segment) => (segment.kind === 'block' ? [segment.block] : [...leaves(segment.group.steps)]))
+        expect(flat).toEqual(state.blocks)
+        for (const segment of segments) if (segment.kind === 'work') expect(segment.group.steps.length).toBeGreaterThan(0)
       }),
       { numRuns: RUNS },
     )

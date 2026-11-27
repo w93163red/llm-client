@@ -143,7 +143,7 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, o
           if (segment.kind === 'work') {
             const { group } = segment
             const [only] = group.steps
-            const live = index === segments.length - 1 && state.run.state === 'running'
+            const live = state.run.state === 'running'
             if (group.steps.length === 1 && only !== undefined) return <div key={group.key} className={styles['proc']}>{stepRenderer(live)(only, 0)}</div>
             return (
               <div key={group.key} className={styles['proc']}>

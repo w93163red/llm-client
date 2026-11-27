@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { TranscriptEvent } from '@mishu/protocol'
 import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
 import type { ConversationState } from '../src/conversation/reducer.ts'
-import { currentStep, groupsHolding, isNarration, segmentBlocks, subagentGroup, workStatus, workSummary } from '../src/conversation/work.ts'
+import { currentStep, groupsHolding, isNarration, segmentBlocks, subagentGroup, subagentLabel, workStatus, workSummary } from '../src/conversation/work.ts'
 import type { Segment, WorkGroup } from '../src/conversation/work.ts'
 
 const TS = '2026-11-20T10:00:00.000Z'
@@ -201,5 +201,23 @@ describe('subagent nesting', () => {
     const segments = segmentsOf(user('u1'), task('k1'), inside('k1', tool('c1', 'read')), end('c1'), end('k1'))
     expect(groupsHolding(segments, 'tool:c1')).toEqual(['tool:k1', 'sub:k1'])
     expect(groupsHolding(segments, 'tool:k1')).toEqual(['tool:k1'])
+  })
+})
+
+describe('workSummary for the subagent tools of Codex and Claude Code', () => {
+  it('counts a Codex subagent once, by its start, and leaves out the wait and complete rows and a subagent hand-back', () => {
+    const activity = (id: string, kind: string, title: string) => ({ kind: 'tool.start', toolCallId: id, title, toolKind: 'other', rawInput: { agentPath: '/root/a', activityKind: kind } })
+    const group = groupOf(activity('a1', 'started', 'Start subagent a'), activity('a2', 'completed', 'Complete subagent a'), tool('t1', 'read'), { ...tool('h1', 'other'), title: 'SubagentHandback' })
+    expect(workSummary(group)).toBe('Ran 1 subagent, read 1 file')
+  })
+})
+
+describe('the subagent row of OpenCode', () => {
+  it('is a subagent step named by its agent, and takes the steps its child session sent', () => {
+    const open = { kind: 'tool.start', toolCallId: 'call_a', title: 'subagent', toolKind: 'think', rawInput: { agent: 'general', description: 'Read hello' } }
+    const group = groupOf(open, inside('call_a', tool('ses_B:c1', 'read')), tool('t9', 'read'))
+    expect(group.steps.map((step) => step.type)).toEqual(['subagent', 'tool'])
+    const step = group.steps[0]
+    expect(step?.type === 'subagent' ? subagentLabel(step.task) : '').toBe('general')
   })
 })

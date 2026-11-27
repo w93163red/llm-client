@@ -8,7 +8,12 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
   check('working row names the agent, elapsed time and background shells', /^Claude Code is working, \d+m \d+s1 shell in background$/.test(working ?? ''), working)
   await page.waitFor('[...document.querySelectorAll("[data-testid=assistant-text]")].some((e) => e.textContent.includes("stress loop is still going"))', 15000)
   check('assistant text streamed in as markdown with inline code', (await page.count('[data-testid="assistant-text"] code')) >= 2)
-  check('tool rows exist, one per call', (await page.count('[data-testid="tool-row"]')) === 8, await page.count('[data-testid="tool-row"]'))
+  const groups = await page.count('[data-testid="work-group"]')
+  check('runs of work steps are collapsed into groups, so fewer than 8 tool rows show', groups > 0 && (await page.count('[data-testid="tool-row"]')) < 8, { groups, rows: await page.count('[data-testid="tool-row"]') })
+  await shot('collapsed')
+  await page.eval('[...document.querySelectorAll("[data-testid=work-group] button[aria-expanded=false]")].forEach((button) => button.click())')
+  check('tool rows exist once the groups are open, one per call', (await page.count('[data-testid="tool-row"]')) === 8, await page.count('[data-testid="tool-row"]'))
+  await shot('expanded')
 
   await page.click('button[aria-label="New session"]')
   await page.waitForSelector('[data-testid="new-session"]')

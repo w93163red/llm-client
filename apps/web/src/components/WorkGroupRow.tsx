@@ -23,7 +23,7 @@ export function WorkGroupRow({ group, prefix, status, open, onToggle, children }
       status={live ? 'running' : 'done'}
       icon={Layers}
       title={live ? 'Working' : `${prefix === undefined ? '' : `${prefix}: `}${workSummary(group)}`}
-      summary={live ? currentStep(group) : note}
+      summary={waiting || !live ? note : currentStep(group)}
       open={open}
       onToggle={onToggle}
       tone={tone}

@@ -38,11 +38,11 @@ function inputField(tool: ToolBlock, key: string): string | undefined {
 }
 
 export function isSubagentTool(tool: ToolBlock): boolean {
-  return inputField(tool, 'subagent_type') !== undefined || (tool.toolKind === 'think' && (tool.title === 'Task' || tool.title === 'Agent'))
+  return inputField(tool, 'subagent_type') !== undefined || (tool.toolKind === 'think' && (tool.title === 'Task' || tool.title === 'Agent' || tool.title === 'subagent'))
 }
 
 export function subagentLabel(tool: ToolBlock): string {
-  return inputField(tool, 'subagent_type') ?? 'Subagent'
+  return inputField(tool, 'subagent_type') ?? inputField(tool, 'agent') ?? 'Subagent'
 }
 
 function isProcess(item: Item): item is ProcessBlock {
@@ -158,7 +158,10 @@ interface Count {
 
 const plural = (n: number, one: string, many: string) => `${String(n)} ${n === 1 ? one : many}`
 
-function toolCount(tool: ToolBlock): { id: string; make: Count['noun'] } {
+function toolCount(tool: ToolBlock): { id: string; make: Count['noun'] } | null {
+  const activity = inputField(tool, 'activityKind')
+  if (activity !== undefined) return activity === 'started' ? { id: 'subagent', make: (n) => `ran ${plural(n, 'subagent', 'subagents')}` } : null
+  if (tool.title === 'SubagentHandback') return null
   if (delegationOf(tool) !== null) return { id: 'delegate', make: (n) => `delegated ${plural(n, 'task', 'tasks')}` }
   switch (tool.toolKind) {
     case 'read': return { id: 'read', make: (n) => `read ${plural(n, 'file', 'files')}` }
@@ -186,8 +189,8 @@ export function workSummary(group: WorkGroup): string {
     else if (step.type === 'plan') add('plan', (n) => `updated the plan${n === 1 ? '' : ` ${String(n)} times`}`)
     else if (step.type === 'subagent') add('subagent', (n) => `ran ${plural(n, 'subagent', 'subagents')}`)
     else if (step.type === 'tool') {
-      const { id, make } = toolCount(step)
-      add(id, make)
+      const counted = toolCount(step)
+      if (counted !== null) add(counted.id, counted.make)
     }
   }
   const parts = [...counts.values()].map(({ noun, n }) => noun(n))
@@ -198,7 +201,7 @@ export function workSummary(group: WorkGroup): string {
 function toolLine(tool: ToolBlock): string {
   const summary = summarizeTool(tool)
   const title = tool.title === '' ? tool.toolKind : tool.title
-  return summary.kind === 'none' ? title : `${title} ${summary.text}`
+  return summary.kind === 'none' || title.includes(summary.text) ? title : `${title} ${summary.text}`
 }
 
 export function currentStep(group: WorkGroup): string {

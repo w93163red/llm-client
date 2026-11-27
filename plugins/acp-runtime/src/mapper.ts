@@ -134,6 +134,32 @@ function parentOf(update: { readonly _meta?: { readonly [key: string]: unknown }
   return typeof parentToolUseId === 'string' && parentToolUseId !== '' ? parentToolUseId : undefined
 }
 
+interface ChildSession {
+  readonly id: string
+  readonly parentId: string | undefined
+  readonly title: string | undefined
+}
+
+function childSessionOf(update: { readonly _meta?: { readonly [key: string]: unknown } | null }): ChildSession | undefined {
+  const child = update._meta?.['opencode/child-session']
+  if (typeof child !== 'object' || child === null) return undefined
+  const { id, parentID, title } = child as Record<string, unknown>
+  if (typeof id !== 'string' || id === '') return undefined
+  return { id, parentId: typeof parentID === 'string' ? parentID : undefined, title: typeof title === 'string' ? title : undefined }
+}
+
+const scopeOf = (toolCallId: string): string => (toolCallId.includes(':') ? (toolCallId.split(':')[0] ?? ROOT_LANE) : ROOT_LANE)
+
+function descriptionOf(rawInput: string): string | undefined {
+  try {
+    const input: unknown = JSON.parse(rawInput)
+    const description = typeof input === 'object' && input !== null ? (input as Record<string, unknown>)['description'] : undefined
+    return typeof description === 'string' ? description : undefined
+  } catch {
+    return undefined
+  }
+}
+
 const withParent = (parent: string | undefined) => (parent === undefined ? {} : { parentToolCallId: parent })
 
 function isSystemError(update: SessionUpdate): boolean {
@@ -150,6 +176,8 @@ export class UpdateMapper {
   readonly #open = new Map<string, OpenTool>()
   readonly #ended = new Set<string>()
   readonly #messages = new Map<string, Accumulating>()
+  readonly #childParents = new Map<string, string>()
+  readonly #claimed = new Set<string>()
   readonly #closedText = new Map<string, string>()
   #user: AccumulatingUser | null = null
   #anonymousUsers = 0
@@ -194,6 +222,8 @@ export class UpdateMapper {
     }
     for (const [toolCallId, tool] of this.#open) drafts.push(this.#end(toolCallId, tool, false))
     this.#open.clear()
+    this.#childParents.clear()
+    this.#claimed.clear()
     return drafts
   }
 
@@ -242,15 +272,15 @@ export class UpdateMapper {
   #mapOther(update: SessionUpdate): EventDraft[] {
     switch (update.sessionUpdate) {
       case 'agent_message_chunk':
-        return update.content.type === 'text' ? this.#chunk(update.messageId, update.content.text, false, parentOf(update)) : []
+        return update.content.type === 'text' ? this.#chunk(update.messageId, update.content.text, false, this.#parentOf(update)) : []
       case 'agent_thought_chunk':
-        return update.content.type === 'text' ? this.#chunk(update.messageId, update.content.text, true, parentOf(update)) : []
+        return update.content.type === 'text' ? this.#chunk(update.messageId, update.content.text, true, this.#parentOf(update)) : []
       case 'tool_call':
         return this.#toolCall(update)
       case 'tool_call_update':
         return this.#toolUpdate(update)
       case 'plan':
-        return [{ kind: 'plan', entries: update.entries.map(({ content, priority, status }) => ({ content, priority, status })), ...withParent(parentOf(update)) }]
+        return [{ kind: 'plan', entries: update.entries.map(({ content, priority, status }) => ({ content, priority, status })), ...withParent(this.#parentOf(update)) }]
       case 'available_commands_update':
         return [
           {
@@ -273,6 +303,22 @@ export class UpdateMapper {
       default:
         return []
     }
+  }
+
+  #parentOf(update: { readonly _meta?: { readonly [key: string]: unknown } | null }): string | undefined {
+    const stamped = parentOf(update)
+    if (stamped !== undefined) return stamped
+    const child = childSessionOf(update)
+    if (child === undefined) return undefined
+    const known = this.#childParents.get(child.id)
+    if (known !== undefined) return known
+    const scope = child.parentId !== undefined && this.#childParents.has(child.parentId) ? child.parentId : ROOT_LANE
+    const open = [...this.#open].filter(([id, tool]) => tool.toolKind === 'think' && !this.#claimed.has(id) && scopeOf(id) === scope)
+    const match = open.find(([, tool]) => child.title !== undefined && descriptionOf(tool.rawInput) === child.title) ?? (open.length === 1 ? open[0] : undefined)
+    if (match === undefined) return undefined
+    this.#claimed.add(match[0])
+    this.#childParents.set(child.id, match[0])
+    return match[0]
   }
 
   #chunk(messageId: string | null | undefined, text: string, thought: boolean, parent: string | undefined): EventDraft[] {
@@ -330,7 +376,7 @@ export class UpdateMapper {
     const tool = this.#openTool(update.kind ?? 'other', update.status ?? 'pending', outputOf(update) ?? '')
     this.#open.set(toolCallId, tool)
     const drafts: EventDraft[] = [
-      { kind: 'tool.start', toolCallId, title: update.title, toolKind: update.kind ?? 'other', rawInput: update.rawInput, ...withParent(parentOf(update)) },
+      { kind: 'tool.start', toolCallId, title: update.title, toolKind: update.kind ?? 'other', rawInput: update.rawInput, ...withParent(this.#parentOf(update)) },
     ]
     tool.rawInput = JSON.stringify(update.rawInput ?? null)
     const terminal = terminalOf(update._meta)
@@ -354,7 +400,7 @@ export class UpdateMapper {
       const kind: ToolKind = update.kind ?? 'other'
       tool = this.#openTool(kind, 'pending', '')
       this.#open.set(toolCallId, tool)
-      drafts.push({ kind: 'tool.start', toolCallId, title: update.title ?? toolCallId, toolKind: kind, rawInput: update.rawInput, ...withParent(parentOf(update)) })
+      drafts.push({ kind: 'tool.start', toolCallId, title: update.title ?? toolCallId, toolKind: kind, rawInput: update.rawInput, ...withParent(this.#parentOf(update)) })
       tool.rawInput = JSON.stringify(update.rawInput ?? null)
     }
     const input = update.rawInput === undefined || update.rawInput === null ? undefined : JSON.stringify(update.rawInput)
