@@ -97,6 +97,29 @@ describe('the sent-back curves', () => {
     expect(edgeKinds(graph, 'p0/limitations/r0/limitation-verifier', 'p0/limitations/r1/limitation-extractor')).toEqual(['retry'])
     expect(edgeKinds(graph, 'p0/subset/r0/subset-critic/s0', 'p0/subset/r1/subset-engineer/s0')).toEqual(['retry'])
   })
+
+  it('counts a later round as a send back even when the critic names no outcome', () => {
+    expect(edgeKinds(graph, 'p0/seed-ideas/r0/novelty-checker', 'p0/seed-ideas/r1/idea-generator')).toEqual(['retry'])
+  })
+
+  it('counts a critic that leads into a candidate of the next round as a send back too', () => {
+    const edited = graphOf('finished', undefined, (trajectory, run) => {
+      const stage = trajectory.passes[0]?.stages.find((s) => s.stage === 'limitations')
+      for (const s of stage?.rounds[0]?.sessions ?? []) delete s.outcome
+      const next = stage?.rounds[1]?.sessions[0]
+      if (next !== undefined) next.side = 'candidate'
+      const entry = run.passes[0]?.stages.find((s) => s.stage === 'limitations')?.rounds[1]?.sessions[0]
+      if (entry !== undefined) entry.side = 'candidate'
+    })
+    expect(edgeKinds(edited, 'p0/limitations/r0/limitation-verifier', 'p0/limitations/r1/limitation-extractor')).toEqual(['retry'])
+  })
+
+  it('counts a critic that leads into the Refine lane as a send back whatever its outcome', () => {
+    const edited = graphOf('finished', undefined, (trajectory) => {
+      for (const stage of trajectory.passes[0]?.stages ?? []) for (const round of stage.rounds) for (const s of round.sessions) if (s.role === 'ablation-critic') delete s.outcome
+    })
+    expect(edgeKinds(edited, `${ABLATION}/ablation-critic`, `${ABLATION}/full-set-engineer`)).toEqual(['retry'])
+  })
 })
 
 describe('a collapsed row takes the nodes of its children', () => {
@@ -207,6 +230,6 @@ describe('what a click on a node shows', () => {
   })
 
   it('formats a duration for the pane', () => {
-    expect([formatDuration(4000), formatDuration(192000), formatDuration(3_900_000)]).toEqual(['4 s', '3 min 12 s', '1 h 05 min'])
+    expect([formatDuration(4000), formatDuration(30_000), formatDuration(192000), formatDuration(3_900_000)]).toEqual(['4 s', '30 s', '3 min 12 s', '1 h 05 min'])
   })
 })
