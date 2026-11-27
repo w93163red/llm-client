@@ -261,7 +261,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
   }
   let terminalOutput = false
   const sessions = new Map<string, Live>()
-  const commands = new Map<string, Set<ChildProcess>>()
+  const shellChildren = new Map<string, Set<ChildProcess>>()
   if (stateDir) mkdirSync(stateDir, { recursive: true })
 
   const file = (id: string) => join(stateDir ?? '', `${id}.json`)
@@ -456,9 +456,9 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
 
   async function backgroundShell(sessionId: string, command: string, signal: AbortSignal): Promise<{ code: number; stdout: string }> {
     const child = spawn('/bin/sh', ['-c', command], { detached: true, stdio: ['ignore', 'pipe', 'ignore'] })
-    const running = commands.get(sessionId) ?? new Set<ChildProcess>()
+    const running = shellChildren.get(sessionId) ?? new Set<ChildProcess>()
     running.add(child)
-    commands.set(sessionId, running)
+    shellChildren.set(sessionId, running)
     let stdout = ''
     child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString('utf8') })
     const exited = new Promise<number>((resolve) => child.once('exit', (code) => { running.delete(child); resolve(code ?? 1) }))
@@ -770,10 +770,10 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       }
     })
     .onRequest(methods.agent.session.close, ({ params }) => {
-      for (const child of commands.get(params.sessionId) ?? []) {
+      for (const child of shellChildren.get(params.sessionId) ?? []) {
         if (child.pid !== undefined) process.kill(-child.pid, 'SIGKILL')
       }
-      commands.delete(params.sessionId)
+      shellChildren.delete(params.sessionId)
       sessions.delete(params.sessionId)
       return {}
     })
