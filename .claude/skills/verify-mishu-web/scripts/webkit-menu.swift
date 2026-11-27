@@ -48,7 +48,6 @@ let window = NSWindow(contentRect: NSRect(x: -9000, y: -9000, width: width, heig
 let bridge = Bridge()
 let configuration = WKWebViewConfiguration()
 if ProcessInfo.processInfo.environment["WEBKIT_SHELL"] == "1" {
-  // The page talks to the macOS shell through window.webkit.messageHandlers.external, so a handler of that name makes it behave as inside the shell and records what it posts.
   configuration.userContentController.add(bridge, name: "external")
 }
 let web = Probe(frame: NSRect(x: 0, y: 0, width: width, height: height), configuration: configuration)
@@ -56,7 +55,6 @@ window.contentView = web
 window.orderBack(nil)
 window.makeFirstResponder(web)
 if scale != 1 {
-  // A session without a display has no 2x screen, so the scale is set on the web view itself (WebKit's own override, the one its Web Inspector uses).
   let setter = NSSelectorFromString("_setOverrideDeviceScaleFactor:")
   guard web.responds(to: setter) else { fail("this WebKit has no _setOverrideDeviceScaleFactor:") }
   typealias SetScale = @convention(c) (AnyObject, Selector, CGFloat) -> Void

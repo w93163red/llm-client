@@ -17,7 +17,6 @@ export interface PaneDef {
   readonly box: string
 }
 
-// Written out here and not imported from apps/web/src/lib/layout.ts, so a wrong spec in the product fails the check.
 export const PANES: Readonly<Record<PaneId, PaneDef>> = {
   sidebar: { id: 'sidebar', label: 'Resize sessions sidebar', axis: 'width', sign: 1, def: 280, min: 200, max: 480, collapse: true, box: 'aside[aria-label="Sessions"]' },
   panel: { id: 'panel', label: 'Resize side panel', axis: 'width', sign: -1, def: 380, min: 280, max: 800, collapse: true, box: '[data-testid="side-panel"]' },

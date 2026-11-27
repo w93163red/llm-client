@@ -183,7 +183,6 @@ for (const dpr of [1, 2]) {
     const reset = geometry(second, 'reset')
     check(at(`a double click on each handle resets it (sidebar ${String(reset.sidebar)}, panel ${String(reset.panel)}, active ${String(reset.active)}, terminal ${String(reset.terminal)})`), near(reset.sidebar, 280) && near(reset.panel, 380) && near(reset.active, rest.active) && reset.terminal !== null && near(reset.terminal, 300), reset)
     const focus = second.out.get('focus') as { focused: boolean; visible: boolean; line: string }
-    // :focus-visible never matches in this offscreen WKWebView, even after Shift+Tab, so the drawn focus line is checked in Chrome only.
     check(at('the sidebar handle holds keyboard focus, and the arrow keys below act on it'), focus.focused, focus)
     const right = geometry(second, 'right')
     check(at(`ArrowRight moves the boundary 8 px (${String(right.sidebar)})`), near(right.sidebar, 288) && near(right.now.sidebar, 288), right)
@@ -197,7 +196,6 @@ for (const dpr of [1, 2]) {
   await Promise.all(['sidebar', 'panel', 'active', 'terminal'].map((id) => post('/layout', { id, size: null })))
 }
 
-// WebKit reports buttons=0 for the events a script sends, and the shell starts a window drag only on a mousemove with buttons=1, so no wails:drag can be provoked here.
 const DOWNS = `(window.__downs = [], document.addEventListener('mousedown', (e) => window.__downs.push({ id: e.target.closest('[data-resize-id]')?.getAttribute('data-resize-id') ?? null, drag: getComputedStyle(e.target).getPropertyValue('--wails-draggable').trim(), detail: e.detail, button: e.button }), true), true)`
 for (const theme of ['light', 'dark']) {
   const top = (selector: string) => `(() => { const r = document.querySelector('${selector}').getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, 6); return { id: e?.closest('[data-resize-id]')?.getAttribute('data-resize-id') ?? null, drag: e === null ? '' : getComputedStyle(e).getPropertyValue('--wails-draggable').trim() } })()`
