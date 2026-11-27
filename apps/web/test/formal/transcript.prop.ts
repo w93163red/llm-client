@@ -164,7 +164,7 @@ describe('work grouping', () => {
       fc.property(scriptArbitrary(everyShape), (script) => {
         const state = fold(serverLog(script).events)
         const segments = segmentBlocks(withReviews(state.blocks, state.turnEnds, []))
-        const flat = segments.flatMap((segment) => (segment.kind === 'block' ? [segment.block] : [...leaves(segment.group.steps)]))
+        const flat: unknown[] = segments.flatMap((segment): unknown[] => (segment.kind === 'block' ? [segment.block] : [...leaves(segment.group.steps)]))
         expect(flat).toEqual(state.blocks)
         for (const segment of segments) if (segment.kind === 'work') expect(segment.group.steps.length).toBeGreaterThan(0)
       }),
