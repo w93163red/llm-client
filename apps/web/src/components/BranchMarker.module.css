@@ -1,0 +1,13 @@
+.marker { margin: 24px 0 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--label-tertiary); font-size: 12px; line-height: 18px; text-align: center; }
+.rule { display: flex; align-items: center; gap: 10px; width: 100%; }
+.rule::before, .rule::after { content: ''; flex: 1; border-top: var(--hairline) solid var(--border-l2); }
+.rule > span { max-width: 70%; overflow-wrap: anywhere; }
+.link { color: var(--link); text-decoration: none; }
+.link:hover { text-decoration: underline; }
+.link:focus-visible { outline: 2px solid var(--focus-halo); outline-offset: 2px; border-radius: var(--r-sm); }
+.line { max-width: 100%; overflow-wrap: anywhere; }
+.undo { padding: 0; border: 0; background: none; color: var(--link); font: inherit; cursor: pointer; }
+.undo:hover:not(:disabled) { text-decoration: underline; }
+.undo:disabled { opacity: .55; cursor: not-allowed; }
+.undo:focus-visible { outline: 2px solid var(--focus-halo); outline-offset: 2px; border-radius: var(--r-sm); }
+.failure { color: var(--error); }

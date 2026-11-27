@@ -1,0 +1,11 @@
+.bar { display: inline-flex; align-items: center; gap: 2px; opacity: 0; transition: opacity .12s; }
+[data-bar-host]:hover .bar, [data-bar-host]:focus-within .bar { opacity: 1; }
+.btn {
+  width: 24px; height: 24px; border-radius: var(--r-sm); display: inline-grid; place-items: center; flex: none;
+  color: var(--label-tertiary); background: transparent; cursor: pointer;
+}
+.btn svg { width: 14px; height: 14px; }
+.btn[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+@media (hover: hover) { .btn:not([aria-disabled="true"]):hover { background: var(--hover); color: var(--label-primary); } }
+.btn:focus-visible { outline: 2px solid var(--focus-halo); outline-offset: -1px; }
+@media (hover: none), (max-width: 640px) { .bar { opacity: 1; } }

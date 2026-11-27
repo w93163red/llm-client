@@ -1,0 +1,7 @@
+.switch { display: inline-flex; align-items: center; gap: 0; color: var(--label-tertiary); }
+.count { min-width: 28px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+.arrow { width: 22px; height: 24px; border-radius: var(--r-sm); display: inline-grid; place-items: center; color: inherit; background: transparent; cursor: pointer; }
+.arrow svg { width: 14px; height: 14px; }
+.arrow:disabled { opacity: .35; cursor: default; }
+@media (hover: hover) { .arrow:not(:disabled):hover { background: var(--hover); color: var(--label-primary); } }
+.arrow:focus-visible { outline: 2px solid var(--focus-halo); outline-offset: -1px; }
