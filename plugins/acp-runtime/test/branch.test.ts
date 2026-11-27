@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { TranscriptEvent } from '@mishu/protocol'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -146,7 +146,9 @@ describe('branching with an agent that forks at a message', () => {
     expect(events.map((e) => e.seq)).toEqual(events.map((_, i) => i + 1))
     expect(events.slice(0, marker).flatMap((e) => (e.kind === 'user' ? [e.text] : []))).toEqual(['pong', 'remember apples'])
     expect(events[marker]).toMatchObject({ kind: 'branch', from: id, context: 'forked', filesRestored: false })
+    expect(events[marker - 1]?.kind, 'the carried log ends at the last agent message the fork keeps').toBe('assistant')
     expect(events.slice(marker + 1).find((e) => e.kind === 'user')).toMatchObject({ text: 'remember plums' })
+    expect(runtime.sessions.get(branched.id), 'a forked branch is a started session that keeps its title').toMatchObject({ started: true, title: 'pong', titleLocked: true })
     await (await runtime.sessions.prompt(branched.id, 'recall')).done
     const recalled = lastReply(runtime, branched.id)
     expect(recalled).toContain('remember apples')
@@ -277,6 +279,54 @@ describe('branching with an agent that cannot cut its memory', () => {
     const { id, users } = await say3(runtime)
     const result = await runtime.sessions.branch(id, { userId: users[2]?.id ?? '', action: 'rewind', files: 'keep' })
     expect(result.session.branch?.context).toBe('replayed')
+  })
+})
+
+describe('branching and the agent session behind it', () => {
+  it('gives a replayed branch the settings the source had, since its agent session is new', async () => {
+    const runtime = await start({ MISHU_FAKE_FORK: '1', MISHU_DEV_FAKE_MODES: '1' })
+    const { sessions } = runtime
+    const { id } = await sessions.create({ agent: 'opencode', cwd })
+    await (await sessions.prompt(id, 'pong')).done
+    await sessions.setConfig(id, 'model', 'fake-smart')
+    await (await sessions.prompt(id, 'pong again')).done
+    const second = sessions.events(id).flatMap((e) => (e.kind === 'user' ? [e.id] : []))[1] ?? ''
+    const result = await sessions.branch(id, { userId: second, action: 'rewind', files: 'keep' })
+    expect(result.session.branch?.context).toBe('replayed')
+    await (await sessions.prompt(result.session.id, 'settings')).done
+    expect(lastReply(runtime, result.session.id)).toContain('model=fake-smart')
+  })
+
+  it('falls back to text with a notice when the agent cannot find the message, and starts the branch unstarted', async () => {
+    const first = await start({})
+    const { id, users } = await say3(first)
+    await first.sessions.close()
+    await first.host.dispose()
+    running.length = 0
+    await rm(join(dir, 'fake-agent'), { recursive: true, force: true })
+    const again = await start()
+    const result = await again.sessions.branch(id, { userId: users[2]?.id ?? '', action: 'rewind', files: 'keep' })
+    expect(result.session.branch).toMatchObject({ context: 'replayed', replayPending: true })
+    expect(result.session.started).toBe(false)
+    const note = again.sessions.events(result.session.id).find((e) => e.kind === 'branch')
+    expect(note).toMatchObject({ notice: expect.stringContaining('could not cut') as unknown })
+  })
+
+  it('does not try a native fork at an agent message that was itself carried into a replayed branch', async () => {
+    const first = await start({})
+    const { id, users } = await say3(first)
+    const replayed = await first.sessions.branch(id, { userId: users[2]?.id ?? '', action: 'edit', text: 'remember plums', files: 'keep' })
+    await whenIdle(first, replayed.session.id)
+    expect(replayed.session.branch?.context).toBe('replayed')
+    await first.sessions.close()
+    await first.host.dispose()
+    running.length = 0
+    const again = await start()
+    const own = again.sessions.events(replayed.session.id).flatMap((e) => (e.kind === 'user' && e.carried !== true ? [e.id] : []))
+    const second = await again.sessions.branch(replayed.session.id, { userId: own[0] ?? '', action: 'rewind', files: 'keep' })
+    expect(second.session.branch?.context).toBe('replayed')
+    const note = again.sessions.events(second.session.id).find((e) => e.kind === 'branch')
+    expect(note && 'notice' in note ? note.notice : undefined, 'no native fork was attempted, so nothing failed').toBeUndefined()
   })
 })
 
@@ -421,8 +471,31 @@ describe('the snapshot before a turn', () => {
     expect(events.map((e) => e.kind)).toEqual(['user', 'status', 'status'])
     expect(events.at(-1)).toMatchObject({ kind: 'status', status: { state: 'idle', stopReason: 'cancelled' } })
     expect(sessions.get(id)?.status).toBe('idle')
+    await (await sessions.prompt(id, 'recall')).done
+    expect(sessions.events(id).findLast((e) => e.kind === 'assistant')).toMatchObject({ text: 'recalled 1: [1] recall' })
+    await sessions.close()
+  })
+
+  it('refuses a file restore when the snapshot at that message could not be taken, and says why', async () => {
+    const failing: Checkpoints = { ...never, snapshot: () => Promise.resolve({ ok: false, why: 'git is not installed' }) }
+    const sessions = await service(failing)
+    const { id } = await sessions.create({ agent: 'fake', cwd })
     await (await sessions.prompt(id, 'pong')).done
-    expect(sessions.events(id).findLast((e) => e.kind === 'assistant')).toMatchObject({ text: 'pong' })
+    const first = sessions.events(id).find((e) => e.kind === 'user')
+    const userId = first?.kind === 'user' ? first.id : ''
+    await expect(sessions.branch(id, { userId, action: 'rewind', files: 'restore' })).rejects.toMatchObject({ code: 'bad-request', message: expect.stringContaining('git is not installed') as unknown })
+    await sessions.close()
+  })
+
+  it('takes no snapshot for a message an agent or a service sent', async () => {
+    let taken = 0
+    const counting: Checkpoints = { ...never, snapshot: () => { taken += 1; return Promise.resolve({ ok: true, snapshot: 'b'.repeat(40) }) } }
+    const sessions = await service(counting)
+    const { id } = await sessions.create({ agent: 'fake', cwd })
+    await (await sessions.prompt(id, 'pong', 'review', 'skill-review')).done
+    expect(taken).toBe(0)
+    await (await sessions.prompt(id, 'pong')).done
+    expect(taken).toBe(1)
     await sessions.close()
   })
 
