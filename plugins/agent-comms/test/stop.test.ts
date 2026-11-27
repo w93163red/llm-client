@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { AgentCommsService } from '../src/index.ts'
+import { Comms } from '../src/comms.ts'
 import { boot, childrenOf, newRoot, removeDir, tempDir, userTexts, waitFor } from './helpers.ts'
 import type { Runtime } from './helpers.ts'
 
@@ -68,6 +70,22 @@ describe('Stop on a session that started children', () => {
     expect(children.map((child) => child.status)).not.toContain('running')
     expect(runtime.comms.messages().filter((m) => m.kind === 'result')).toEqual([])
     expect(userTexts(runtime.sessions, root.id)).toEqual(['slow'])
+  })
+
+  it('refuses the tool calls of a session that is not running a turn, such as one that reach the server after the stop', async () => {
+    const runtime = await start()
+    const root = await newRoot(runtime)
+    const comms = runtime.host.service(AgentCommsService)
+    const turn = await runtime.sessions.prompt(root.id, 'slow')
+    await waitFor(() => hasDelta(runtime, root.id), 'the parent to stream')
+    expect(comms).toBeInstanceOf(Comms)
+    if (!(comms instanceof Comms)) return
+    expect(comms.refuseUnlessRunning(root.id)).toBeUndefined()
+
+    await runtime.sessions.cancel(root.id)
+    await turn.done
+
+    expect(comms.refuseUnlessRunning(root.id)).toMatchObject({ ok: false, text: expect.stringContaining('is not running a turn') as unknown })
   })
 
   it('leaves a child that an earlier turn started', async () => {

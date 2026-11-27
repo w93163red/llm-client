@@ -150,6 +150,7 @@ const declarationsOnly: CommsTools = {
   assign: () => Promise.resolve(NOT_CALLED),
   sendMessage: () => Promise.resolve(NOT_CALLED),
   listAgents: () => NOT_CALLED,
+  refuseUnlessRunning: () => undefined,
 }
 
 async function commsToolTokens(tokenizer: Tokenizer): Promise<number> {

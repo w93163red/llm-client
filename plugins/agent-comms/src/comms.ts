@@ -195,6 +195,11 @@ export class Comms {
     return buildTeams(this.#sessions.list())
   }
 
+  refuseUnlessRunning(callerId: string): Refusal | undefined {
+    if (this.#sessions.get(callerId)?.runningSince !== undefined) return undefined
+    return refused(`session ${callerId} is not running a turn, so its tool call is refused`)
+  }
+
   async handoff(callerId: string, request: HandoffRequest, signal: AbortSignal): Promise<ToolOutcome> {
     const spawned = await this.#track(this.#spawn(callerId, request, 'handoff', 'agent'))
     if (!('turn' in spawned)) return spawned
