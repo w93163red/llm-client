@@ -7,7 +7,7 @@ need curl jq node git
 S=$SKILL_DIR/scripts
 export MISHU_FAKE_FORK=1
 export MISHU_DEV_CHECKPOINT_CLEANUP_MS=3600000
-cd "$REPO"
+cd "$REPO" || exit 1
 LAUNCH_OUT=$(mktemp)
 "$S/launch.sh" >"$LAUNCH_OUT" 2>&1 || { cat "$LAUNCH_OUT"; rm -f "$LAUNCH_OUT"; exit 1; }
 cat "$LAUNCH_OUT"
@@ -43,7 +43,7 @@ state_is() { # label k: notes.txt and data.bin of W1 equal the recorded state
 idof() { local v=ID_$1; echo "${!v}"; }
 for name in A1 A2 A3 A4 A5 A6; do eval "ID_$name=$(new_session fake "$W1" "$name")"; done
 for name in B1 B2; do eval "ID_$name=$(new_session fake "$W2" "$name")"; done
-ID_C1=$(new_session fake "$W3" C1)
+eval "ID_C1=$(new_session fake "$W3" C1)"
 check "nine sessions were created" test "$(for n in A1 A2 A3 A4 A5 A6 B1 B2 C1; do idof $n; done | rg -vc '^null$')" = 9
 
 N=10
@@ -58,13 +58,13 @@ check "the shadow folders exist for the three working folders" test "$(ls "$CK" 
 # an undo point: a rewind of A4 with files, made from a known folder state
 echo "UNDO-ME" >"$W1/notes.txt"; head -c 1000 /dev/urandom | base64 >"$W1/data.bin"
 UNDO_NOTES=$(cat "$W1/notes.txt"); UNDO_DATA=$(shasum -a 256 <"$W1/data.bin" | cut -d' ' -f1)
-A4U=($(user_ids src-A4))
+read -ra A4U <<<"$(user_ids src-A4 | tr '\n' ' ')"
 R1=$(branch "$(idof A4)" "$(jq -nc --arg u "${A4U[2]}" '{userId:$u,action:"rewind",files:"restore"}')" | jq -r .session.id)
 check "a rewind of A4 with files made a branch with an undo snapshot" test -n "$R1" -a "$R1" != null
 check "the folder is at A4 message 3 after that rewind" state_is A4 3
 
 # a branch of A3 that carries A3's checkpoints, then A3 goes away
-A3U=($(user_ids src-A3))
+read -ra A3U <<<"$(user_ids src-A3 | tr '\n' ' ')"
 R3=$(branch "$(idof A3)" "$(jq -nc --arg u "${A3U[5]}" '{userId:$u,action:"rewind",files:"keep"}')" | jq -r .session.id)
 check "a branch R3 of A3 was made before message 6" test -n "$R3" -a "$R3" != null
 
@@ -85,7 +85,7 @@ EDIT
 MISHU_DEV_CHECKPOINT_CLEANUP_MS=1000 "$S/restart.sh" bash "$MISHU_VERIFY_SCRATCH/edit.sh" >/dev/null
 load_state
 LOG=$(ls -t "$MISHU_VERIFY_EVID"/server*.log | head -1)
-for i in $(seq 1 60); do rg -q '^checkpoints: ' "$LOG" && break; sleep 1; done
+for _ in $(seq 1 60); do rg -q '^checkpoints: ' "$LOG" && break; sleep 1; done
 sleep 2
 rg '^checkpoints: ' "$LOG" | tee -a "$OUT"
 check "the server logged the size line of a cleanup" rg -q '^checkpoints: [0-9.]+ MB in [0-9]+ folder.*\(was [0-9.]+ MB\)' "$LOG"
@@ -100,7 +100,7 @@ check "no loose snapshot garbage is left: the store is packed" test "$(git --git
 
 # every remaining rewind point restores, while the cleanup keeps running every second
 sevents "$(idof A4)" A4-now
-A4U=($(user_ids A4-now))
+read -ra A4U <<<"$(user_ids A4-now | tr '\n' ' ')"
 check "A4 still lists its ten messages" test "${#A4U[@]}" = $N
 for k in $(seq 1 $N); do
   u=${A4U[$((k-1))]}
@@ -116,7 +116,7 @@ check "the undo of R1 still works after the cleanup" bash -c "[ \"\$(cat '$W1/no
 
 # the carried checkpoints of the deleted source A3 still restore through R3
 sevents "$R3" R3-now
-R3U=($(jq -rs '[.[] | select(.kind=="user" and .carried==true)] | .[].id' "$MISHU_VERIFY_EVID/R3-now.jsonl"))
+read -ra R3U <<<"$(jq -rs '[.[] | select(.kind=="user" and .carried==true)] | .[].id' "$MISHU_VERIFY_EVID/R3-now.jsonl" | tr '\n' ' ')"
 check "R3 carries five messages of the deleted A3" test "${#R3U[@]}" = 5
 for k in 1 3 5; do
   api POST "/api/sessions/$R3/branch" "$(jq -nc --arg u "${R3U[$((k-1))]}" '{userId:$u,action:"rewind",files:"restore"}')" >/dev/null
