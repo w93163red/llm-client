@@ -149,7 +149,7 @@ describe('the mock backend', () => {
     await expect(api.removeQueued(created.id, waiting[1]?.id ?? '')).rejects.toMatchObject({ status: 404 })
 
     const texts: string[] = []
-    api.openEvents(created.id, { onEvent: (event) => { if (event.kind === 'user') texts.push(event.text) }, onReset: () => undefined, onSynced: () => undefined, onProblem: () => undefined })
+    api.openEvents(created.id, { onEvent: (event) => { if (event.kind === 'user') texts.push(event.text) }, onReset: () => undefined, onSynced: () => undefined, onProblem: () => undefined, onCursor: () => undefined })
     advance(20_000)
     expect(texts).toEqual(['one', 'two, edited'])
     const sent = (await api.listSessions()).find((s) => s.id === created.id)

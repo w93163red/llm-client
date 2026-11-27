@@ -22,7 +22,6 @@ import type {
   Session,
   SessionView,
   StopReason,
-  TranscriptEvent,
   UnsentMessage,
   UserOrigin,
 } from '@mishu/protocol'

@@ -190,4 +190,23 @@ describe('sending while a turn runs', () => {
     await waitFor(() => settled(runtime, id, 2), 'the turn to finish')
     expect(runtime.sessions.events(id).findLast((e) => e.kind === 'user')).toMatchObject({ text: 'look', images: [{ id: image.id }] })
   })
+
+  it('leaves the queue with the source session when the user rewinds it, and the branch starts with an empty queue', async () => {
+    const runtime = await start()
+    const { id } = await runtime.sessions.create({ agent: 'fake', cwd: '/work' })
+    await (await runtime.sessions.prompt(id, 'pong')).done
+    const first = runtime.sessions.events(id).find((e) => e.kind === 'user')
+    await runtime.sessions.submit(id, 'ignore-stop 3000')
+    await waitFor(() => runtime.sessions.get(id)?.status === 'running', 'the stubborn turn to run')
+    await runtime.sessions.submit(id, 'queued for the source')
+    await runtime.sessions.cancel(id)
+
+    const branched = await runtime.sessions.branch(id, { userId: first?.kind === 'user' ? first.id : '', action: 'rewind', files: 'keep' })
+
+    expect(branched.session.unsent).toEqual([])
+    expect(runtime.sessions.get(id)?.unsent).toMatchObject([{ text: 'queued for the source' }])
+    await waitFor(() => userTexts(runtime.sessions.events(id)).includes('queued for the source'), 'the source to send its queued message', 15_000)
+    expect(userTexts(runtime.sessions.events(branched.session.id))).not.toContain('queued for the source')
+    expect(runtime.sessions.get(branched.session.id)?.unsent).toEqual([])
+  }, 30_000)
 })
