@@ -103,5 +103,6 @@ export const run: Scenario = async (context) => {
   await gate(context, 'a failed send shows the server reason', 'document.querySelector("[role=alert]")?.textContent === "Not sent: the agent has not yet finished stopping the previous turn; try again in a moment. Your text is back in the box."', 5000)
   check('the text is back in the box', await page.eval<boolean>(`document.querySelector(${JSON.stringify(MESSAGE)}).value === 'will fail'`))
   await shot('failure-reason')
+  await page.reload()
   await sleep(100)
 }
