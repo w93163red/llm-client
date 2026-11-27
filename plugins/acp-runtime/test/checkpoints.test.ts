@@ -289,6 +289,23 @@ describe('CheckpointStore in a git repository', () => {
     await expect(stat(join(dir, 'sub/n.txt'))).rejects.toThrow()
   })
 
+  it('snapshots and restores a folder that the enclosing repository ignores as a whole', async () => {
+    const dir = await repo()
+    await put(dir, '.gitignore', 'scratch/\n')
+    const sub = join(dir, 'scratch', 'work')
+    await put(sub, 'a.txt', 'a v1')
+    await put(sub, '.gitignore', '*.tmp\n')
+    await put(sub, 'x.tmp', 'ignored v1')
+    const checkpoints = store()
+    const snapshot = await take(checkpoints, 's1', sub)
+    expect(shadowGit(sub, 'ls-tree', '-r', '--name-only', snapshot).split('\n').filter(Boolean)).toEqual(['.gitignore', 'a.txt'])
+    await put(sub, 'a.txt', 'a v2')
+    await put(sub, 'x.tmp', 'ignored v2')
+    await checkpoints.restore('s1', sub, snapshot)
+    expect(await readFile(join(sub, 'a.txt'), 'utf8')).toBe('a v1')
+    expect(await readFile(join(sub, 'x.tmp'), 'utf8')).toBe('ignored v2')
+  })
+
   it('does not touch the user repository: status, refs and the index file stay the same', async () => {
     const dir = await repo()
     await put(dir, 'tracked.txt', 'v1')

@@ -313,13 +313,28 @@ export class CheckpointStore {
       const top = (await this.#run(['rev-parse', '--show-toplevel'], { cwd: real })).toString('utf8').trim()
       const realTop = await realpath(top)
       const rel = relative(realTop, real)
-      if (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)) root = realTop
+      if (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel) && !(await this.#ignoredByRepository(real))) root = realTop
     } catch (error) {
       if (error instanceof GitMissingError) return { ok: false, why: WHY_MISSING_GIT }
       if (error instanceof GitTimeoutError) return { ok: false, why: WHY_TOO_SLOW }
       if (!(error instanceof GitFailure)) return { ok: false, why: reason(error) }
     }
     return { ok: true, shadow: { gitDir: join(this.#dir, `${sha1(root)}.git`), root, cwd: real, rel: fromRoot(root, real) } }
+  }
+
+  async #ignoredByRepository(real: string): Promise<boolean> {
+    if (real === (await this.#topOf(real))) return false
+    try {
+      await this.#run(['--no-literal-pathspecs', 'check-ignore', '-q', '--', real], { cwd: real })
+      return true
+    } catch (error) {
+      if (error instanceof GitFailure && error.code === 1) return false
+      throw error
+    }
+  }
+
+  async #topOf(real: string): Promise<string> {
+    return realpath((await this.#run(['rev-parse', '--show-toplevel'], { cwd: real })).toString('utf8').trim())
   }
 
   #pathspec(shadow: Shadow): string {
