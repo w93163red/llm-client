@@ -5,7 +5,7 @@ description: Model-check the agent-to-agent promises of plugins/agent-comms with
 
 # Verify Mishu agent-comms formally
 
-Three TLA+ models describe how `plugins/agent-comms` and `SessionService` interleave on the Node event loop, including a server that dies at any point and starts again on the same files. TLC checks every order of their steps within the bounds below. A fast-check property, `durable.prop.ts`, runs the same promises on the real queue, runtime and fake agent across crashes. A pass covers the models, the property and the bounds, not all of Mishu.
+Four TLA+ models describe how `plugins/agent-comms` and `SessionService` interleave on the Node event loop, including a server that dies at any point and starts again on the same files. TLC checks every order of their steps within the bounds below. A fast-check property, `durable.prop.ts`, runs the same promises on the real queue, runtime and fake agent across crashes. A pass covers the models, the property and the bounds, not all of Mishu.
 
 ## Run
 
@@ -17,7 +17,7 @@ npm run verify:formal:comms -- durable            # only the fast-check property
 
 `run.sh` checks each rule in its own TLC run through the shared runner `scripts/verify/formal/tlc.sh` (tla2tools 1.7.4, pinned by sha256, cached in `~/.cache/mishu-formal`, Java 21). It compares each verdict with `scripts/verify/formal/comms/expected.txt`, whose lines read `spec cfg rule verdict`. TLC's RMI port binds loopback only and a watcher stops the run if it does not; the details are in `verify-mishu-formal-shell`.
 
-- Exit 0. Every verdict matches `expected.txt`, and the property holds. A rule recorded as `breaks` would be a known finding. Today 72 of the 73 lines are `holds` and one, `CommsDelegation CommsDelegationStopReapply NoChildOfAStoppedTurnRuns`, is `breaks` (the open finding below). The whole run takes about 85 minutes (measured, 10 cores, nothing else running: `CommsDelivery` about 30 minutes, `CommsDelegation` the rest). The `EveryCallAnswers` lines are the longest, 5 minutes in `CommsDelegation`, `CommsDelegationStop` and `CommsDelegationStopRestart`, 20 to 30 in `CommsDelegationStopReapply` and `CommsDelegationStopTurns`; every other rule takes seconds to 3 minutes.
+- Exit 0. Every verdict matches `expected.txt`, and the property holds. A rule recorded as `breaks` would be a known finding. Today 81 of the 82 lines are `holds` and one, `CommsDelegation CommsDelegationStopReapply NoChildOfAStoppedTurnRuns`, is `breaks` (the open finding below). The whole run takes about 85 minutes (measured, 10 cores, nothing else running: `CommsDelivery` about 30 minutes, `CommsDelegation` the rest). The `EveryCallAnswers` lines are the longest, 5 minutes in `CommsDelegation`, `CommsDelegationStop` and `CommsDelegationStopRestart`, 20 to 30 in `CommsDelegationStopReapply` and `CommsDelegationStopTurns`; every other rule takes seconds to 3 minutes.
 - `MISHU_FORMAL_RUNS` (default 12) sets the number of random cases of the property, on top of the scripts in `REGRESSIONS` (`fast-check` counts its `examples` inside `numRuns`, so the file adds their number to it), and `MISHU_FORMAL_SEED` replays one. Each case boots the stack up to six times, about 2 s.
 - Exit 1. A line is marked `MISMATCH`. Either a rule that held now breaks (a new bug or a model that no longer fits the code) or a rule recorded as `breaks` now holds (the code was fixed, so change its line to `holds`).
 - Exit 2. TLC did not finish. The log path is printed.
@@ -28,6 +28,8 @@ Regression seeds. Each seed below once failed and is also kept as a script in `R
 |---|---|---|
 | -1594619051 | `breakDisk` b twice, restart, send b to root, send root to a, re-apply | A harness error. The second `breakDisk` moved the first one's directory to the aside path and `repairDisk` restored that directory as the events file, so the store skipped session b on the restart (`unknown calling session`). |
 | -1630323882 | send root to b, send root to a, `busy` b, re-apply (awaited), `breakDisk` b | A harness error. `breakDisk` renamed the events file and then made a directory, and the store's queued append recreated the file between the two calls (`EEXIST`). |
+
+`durable.prop.ts` has a `queue` command that sends a message to a receiver through `SessionService.submit` (the route behind the composer). Its checks: a message queued while an agent message was waiting runs before it (`UserQueueFirst`), is in the transcript once and, by the end, at all (`UserQueueNeverDuplicated`, `UserQueueNeverLost`, not for a session whose events file was broken or removed), and the queue is empty at the end; a Stop with a queued message does not record a hold, because the queued turn lifts it. `open` calls `resumeQueued()` as the plugin does.
 
 The context menus add two entry points, `Comms.askAgent` and `Comms.sendFromUser`. They run the same private steps as the agent tools (`#startAssigned` behind `assign`, `#send` behind `send_message`), so the `Assign` and `SendMessage` actions of the models stand for both callers. The only difference is the `origin` field of a message and the framing text, which no model rule reads. A change that gives the user routes their own queue, depth or allow-list code needs a model change.
 
@@ -65,6 +67,8 @@ TLC output goes to `.scratch/formal-comms/run-<time>/<Cfg>-<Rule>.out` (gitignor
 | CommsStartup | AtMostLanesOpening | The startup pump opens at most `STARTUP_DELIVERY_LANES` (2) receivers' sessions at once. | A restart with many waiting receivers starts every agent and `session/load` at once. |
 | CommsStartup | LaneHoldsOnlyAnOpening | A lane waits only while its receiver opens, never for a whole turn. | One long turn holds back every other receiver. |
 | CommsStartup | EveryReceiverGetsItsMessage | Every receiver with a waiting message at startup gets it, also one that was busy when its lane came. | A message waits until the next restart. |
+| CommsUserQueue | UserQueueFirst, HoldHolds, StopKeepsTheQueue, QueuedTurnLiftsTheHold, NoStartWhileStopping, OneTurnAtATime | A message the user queued for a running session starts before any agent message waiting for it; a Stop hold keeps agent messages back; Stop keeps the user's queue; a queued user turn lifts the hold; nothing starts while a stopped prompt is still open. | An agent message overtakes the user's own, or wakes a session the user stopped. |
+| CommsUserQueue | UserQueueDrains, AgentMessageFollowsTheQueue | The user's queue empties, and an agent message that is not held is delivered once it has. | A queued message or an agent message waits forever. |
 | all | NoDeadlock | The model never reaches a state with no step out. | |
 
 `CommsDeliveryOpen` is `CommsDelivery` with `CONSTRAINT ReceiverStaysOpen`, meaning no `#open` is in flight. It was added while NeverLost and UserPromptNeverPreempted broke in the full model, so that they could still catch new bugs outside `#open`. It stays as a cheap smaller scope.
@@ -222,6 +226,7 @@ Files: `plugins/agent-comms/src/comms.ts`, `queue.ts`, `team.ts`, `plugins/acp-r
 
   A restart, a re-apply and a Stop in one run is not checked: it is 14 million states with `MaxTurns = 1`, more with two turns. Each pair is covered by a config above.
 - `CommsDelivery` adds `MaxReapplies = 1` and `MaxWriteFails = 1`. The Stop adds `MaxStops = 1`: about 5.5 million states (about 220,000 for `CommsDeliveryOpen`; 561,000 and 44,000 before the Stop). A user prompt to a held receiver is not counted in `MaxUser` while agent comms is enabled, because only such a prompt can lift the hold.
+- `CommsUserQueue` has one receiver, up to 3 user messages, 2 agent messages and 2 Stops: 327 states. It has no `NoDeadlock` line: the model ends in a state where a held receiver waits for the user, on purpose. The queue itself is `Session.unsent`; the decisions are SQ1 to SQ10.
 - `CommsStartup` has `R = 3` receivers, each with one waiting message, some busy at startup, every order of the startup list, and `StartupLanes = 2` of `MaxLaneSlots = 3`: about 2,300 states.
 - `durable.prop.ts` has a root and two children, scripts of 3 to 14 commands (send, busy turn, wait, crash, re-apply with or without waiting for the old dispose, a transcript file that is read-only until the next restart), checked after every wait, re-apply and restart on one snapshot read after the agent's files, crashes that drop up to three trailing settle records and may tear the last line, and deleted sessions. It never loses a `sent` record, since the sender is answered only after that write.
 - A restart loses no completed write. A `sent` or `failed` record and the comms user event are fsynced before Mishu answers or prompts (DQ19); a `delivered` record is not, because the transcript decides it.
