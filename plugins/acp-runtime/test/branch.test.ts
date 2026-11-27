@@ -499,6 +499,27 @@ describe('the snapshot before a turn', () => {
     await sessions.close()
   })
 
+  it('previews fresh before the first message and replayed for an agent that cannot cut its memory', async () => {
+    const runtime = await start({ MISHU_FAKE_FORK: '1', MISHU_DEV_FAKE_MODES: '1' })
+    const { id, users } = await say3(runtime, 'opencode')
+    expect((await runtime.sessions.branchPreview(id, users[0]?.id ?? '')).context).toBe('fresh')
+    expect((await runtime.sessions.branchPreview(id, users[2]?.id ?? '')).context).toBe('replayed')
+    const native = await start()
+    const other = await say3(native)
+    expect((await native.sessions.branchPreview(other.id, other.users[2]?.id ?? '')).context).toBe('forked')
+  })
+
+  it('forgets the snapshots of a session when it is deleted', async () => {
+    const forgotten: string[] = []
+    const watching: Checkpoints = { ...never, snapshot: () => Promise.resolve({ ok: true, snapshot: 'c'.repeat(40) }), forget: (sessionId) => { forgotten.push(sessionId); return Promise.resolve() } }
+    const sessions = await service(watching)
+    const { id } = await sessions.create({ agent: 'fake', cwd })
+    await (await sessions.prompt(id, 'pong')).done
+    await sessions.delete(id)
+    expect(forgotten).toEqual([id])
+    await sessions.close()
+  })
+
   it('writes no checkpoint event for a folder that is refused, so a folder such as /tmp adds nothing to the log', async () => {
     const refusing: Checkpoints = { ...never, snapshot: () => Promise.resolve({ ok: false, why: 'too broad', refused: true }) }
     const sessions = await service(refusing)

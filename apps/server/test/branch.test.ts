@@ -121,4 +121,21 @@ describe('POST /api/sessions/:id/branch', () => {
     expect(found.groups).toHaveLength(1)
     expect(found.groups[0]?.sessionId).toBe(id)
   })
+
+  it('still finds a message once after a restart rebuilds the index from the logs, the carried copy left out', async () => {
+    const { id, users } = await talk()
+    const branched = BranchResponse.parse((await api(server, 'POST', `/api/sessions/${id}/branch`, { userId: users[2], action: 'rewind' })).json)
+    await server.close()
+    server = await startServer(dir, { env: { ...process.env, HOME: join(dir, 'home'), MISHU_DEV_FAKE_AGENT: '1', ...FORK } })
+    await api(server, 'POST', `/api/sessions/${branched.session.id}/prompt`, { text: 'remember zebra-7431 again' })
+    await idle(branched.session.id)
+    let found = SearchResponse.parse((await api(server, 'GET', '/api/search?q=zebra-7431')).json)
+    await waitFor(async () => {
+      found = SearchResponse.parse((await api(server, 'GET', '/api/search?q=zebra-7431')).json)
+      return !found.indexing
+    }, 'search catch-up')
+    const hitsIn = (session: string) => found.groups.find((group) => group.sessionId === session)?.hits.length ?? 0
+    expect(hitsIn(id)).toBe(2)
+    expect(hitsIn(branched.session.id), 'only the message typed in the branch, not the carried copy of the original').toBe(2)
+  })
 })

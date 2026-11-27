@@ -306,6 +306,18 @@ describe('CheckpointStore in a git repository', () => {
     expect(await readFile(join(sub, 'x.tmp'), 'utf8')).toBe('ignored v2')
   })
 
+  it('drops a file from the next snapshot once .gitignore starts ignoring it', async () => {
+    const dir = await repo()
+    await put(dir, 'a.txt', 'a')
+    await put(dir, 'secret.env', 'token')
+    const checkpoints = store()
+    const first = await take(checkpoints, 's1', dir)
+    expect(shadowGit(dir, 'ls-tree', '-r', '--name-only', first).split('\n').filter(Boolean)).toEqual(['a.txt', 'secret.env'])
+    await put(dir, '.gitignore', '*.env\n')
+    const second = await take(checkpoints, 's1', dir)
+    expect(shadowGit(dir, 'ls-tree', '-r', '--name-only', second).split('\n').filter(Boolean)).toEqual(['.gitignore', 'a.txt'])
+  })
+
   it('does not touch the user repository: status, refs and the index file stay the same', async () => {
     const dir = await repo()
     await put(dir, 'tracked.txt', 'v1')
@@ -452,6 +464,7 @@ describe('CheckpointStore sessions and the environment', () => {
     const defaults = new CheckpointStore({ dir: storeDir })
     expect((await defaults.snapshot('s1', homedir())).ok).toBe(false)
     expect((await defaults.snapshot('s1', '/')).ok).toBe(false)
+    expect((await defaults.snapshot('s1', tmpdir())).ok, 'the temp folder itself is too broad, a folder inside it is not').toBe(false)
     expect((await defaults.snapshot('s1', dir)).ok).toBe(true)
 
     const missing = await store().snapshot('s1', join(scratch, 'does-not-exist'))
