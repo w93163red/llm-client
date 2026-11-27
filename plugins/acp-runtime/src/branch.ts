@@ -1,8 +1,7 @@
 import { TranscriptEvent } from '@mishu/protocol'
 import type { EventDraft, FileChanges, FilePreview, PromptFile, TranscriptEventOf } from '@mishu/protocol'
+import type { SnapshotResult } from './checkpoints.ts'
 import type { PromptAttachments } from './sessions.ts'
-
-export type SnapshotResult = { readonly ok: true; readonly snapshot: string } | { readonly ok: false; readonly why: string }
 
 export interface Checkpoints {
   snapshot(sessionId: string, cwd: string): Promise<SnapshotResult>

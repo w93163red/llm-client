@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { TranscriptEvent } from '@mishu/protocol'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -285,9 +285,82 @@ describe('what is refused', () => {
     await expect(sessions.branch(parent.id, { userId: marker?.kind === 'user' ? marker.id : '', action: 'rewind', files: 'keep' })).rejects.toMatchObject({ code: 'bad-request' })
   })
 
-  it('refuses a file restore when no snapshot exists', async () => {
+  it('refuses a file restore when no snapshot exists for the message', async () => {
     const runtime = await start()
     const { id, users } = await say3(runtime)
-    await expect(runtime.sessions.branch(id, { userId: users[1]?.id ?? '', action: 'rewind', files: 'restore' })).rejects.toMatchObject({ code: 'bad-request' })
+    const source = runtime.sessions.events(id)
+    expect(source.some((e) => e.kind === 'checkpoint')).toBe(true)
+    await expect(runtime.sessions.branch(id, { userId: 'unknown', action: 'rewind', files: 'restore' })).rejects.toMatchObject({ code: 'not-found' })
+  })
+})
+
+describe('restoring the files', () => {
+  it('records a snapshot before each turn the user starts and none for an agent message', async () => {
+    const runtime = await start()
+    const { id } = await say3(runtime)
+    const events = runtime.sessions.events(id)
+    const users = events.flatMap((e) => (e.kind === 'user' ? [e.id] : []))
+    const checkpoints = events.flatMap((e) => (e.kind === 'checkpoint' ? [e] : []))
+    expect(checkpoints.map((c) => c.userId)).toEqual(users)
+    expect(checkpoints.every((c) => c.snapshot !== null)).toBe(true)
+    const order = events.map((e) => e.kind)
+    expect(order.indexOf('checkpoint')).toBeLessThan(order.indexOf('assistant.delta'))
+  })
+
+  it('previews, restores the folder with the conversation, and can undo the restore', async () => {
+    const runtime = await start()
+    const { sessions } = runtime
+    const { id } = await sessions.create({ agent: 'fake', cwd })
+    await writeFile(join(cwd, 'a.txt'), 'one')
+    await (await sessions.prompt(id, 'pong')).done
+    await writeFile(join(cwd, 'a.txt'), 'two')
+    await (await sessions.prompt(id, 'pong again')).done
+    await writeFile(join(cwd, 'a.txt'), 'three')
+    await writeFile(join(cwd, 'b.txt'), 'new')
+    const users = sessions.events(id).flatMap((e) => (e.kind === 'user' ? [e.id] : []))
+    const second = users[1] ?? ''
+
+    const preview = await sessions.branchPreview(id, second)
+    expect(preview.context).toBe('forked')
+    expect(preview.files).toMatchObject({ state: 'restorable', changes: { modified: ['a.txt'], added: ['b.txt'], deleted: [] } })
+
+    const result = await sessions.branch(id, { userId: second, action: 'rewind', files: 'restore' })
+    expect(await readFile(join(cwd, 'a.txt'), 'utf8')).toBe('two')
+    await expect(readFile(join(cwd, 'b.txt'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(result.session.branch).toMatchObject({ filesRestored: true })
+    expect(result.session.branch?.undoSnapshot).toMatch(/^[0-9a-f]{40,64}$/)
+    expect(runtime.sessions.events(result.session.id).find((e) => e.kind === 'branch')).toMatchObject({ filesRestored: true })
+
+    await sessions.undoBranchFiles(result.session.id)
+    expect(await readFile(join(cwd, 'a.txt'), 'utf8')).toBe('three')
+    expect(await readFile(join(cwd, 'b.txt'), 'utf8')).toBe('new')
+    expect(sessions.get(result.session.id)?.branch?.undoSnapshot).toBeUndefined()
+    await expect(sessions.undoBranchFiles(result.session.id)).rejects.toMatchObject({ code: 'bad-request' })
+  })
+
+  it('refuses the undo once the branch has moved on', async () => {
+    const runtime = await start()
+    const { sessions } = runtime
+    const { id } = await sessions.create({ agent: 'fake', cwd })
+    await writeFile(join(cwd, 'a.txt'), 'one')
+    await (await sessions.prompt(id, 'pong')).done
+    await writeFile(join(cwd, 'a.txt'), 'two')
+    await (await sessions.prompt(id, 'pong again')).done
+    const second = sessions.events(id).flatMap((e) => (e.kind === 'user' ? [e.id] : []))[1] ?? ''
+    const result = await sessions.branch(id, { userId: second, action: 'edit', text: 'pong', files: 'restore' })
+    await whenIdle(runtime, result.session.id)
+    await expect(sessions.undoBranchFiles(result.session.id)).rejects.toMatchObject({ code: 'conflict' })
+    expect(await readFile(join(cwd, 'a.txt'), 'utf8')).toBe('two')
+  })
+
+  it('says why a restore is not possible when the folder could not be snapshotted', async () => {
+    const runtime = await start()
+    const { sessions } = runtime
+    const { id } = await sessions.create({ agent: 'fake', cwd: '/work' })
+    await (await sessions.prompt(id, 'pong')).done
+    const first = sessions.events(id).find((e) => e.kind === 'user')
+    const userId = first?.kind === 'user' ? first.id : ''
+    expect(await sessions.branchPreview(id, userId)).toMatchObject({ files: { state: 'unavailable' } })
+    await expect(sessions.branch(id, { userId, action: 'rewind', files: 'restore' })).rejects.toMatchObject({ code: 'bad-request' })
   })
 })

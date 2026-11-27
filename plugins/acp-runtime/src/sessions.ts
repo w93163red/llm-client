@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { userInfo } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { methods, RequestError } from '@agentclientprotocol/sdk'
@@ -387,7 +388,7 @@ export class SessionService {
 
   async #takeCheckpoint(id: string, userId: string, cwd: string, prompt: Prompt): Promise<void> {
     const checkpoints = this.#checkpoints
-    if (checkpoints === undefined) return
+    if (checkpoints === undefined || !existsSync(cwd)) return
     const result = await checkpoints.snapshot(id, cwd).catch((error: unknown): { readonly ok: false; readonly why: string } => ({ ok: false, why: messageOf(error) }))
     if (prompt.stopped || this.#store.get(id) === undefined) return
     this.#append(id, [{ kind: 'checkpoint', userId, snapshot: result.ok ? result.snapshot : null, ...(result.ok ? {} : { why: result.why }) }])
