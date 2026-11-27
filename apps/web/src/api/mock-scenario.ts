@@ -288,6 +288,35 @@ function permissionSession(now: number): SessionSeed {
   }
 }
 
+function rewindSession(now: number): SessionSeed {
+  const step = timeline(now - 30 * MINUTE)
+  const path = 'packages/client/src/retry.ts'
+  return {
+    session: sessionOf({ id: 's-rewind', agent: 'claude', cwd: RELAY, title: 'Document the retry options', updatedAt: now - 25 * MINUTE }),
+    unseen: false,
+    history: [
+      step({ kind: 'commands', commands: [...MOCK_COMMANDS] }, 0),
+      step({ kind: 'user', id: 'u1', text: 'List the options that `retry()` accepts.', images: [] }),
+      step({ kind: 'status', status: { state: 'running' } }),
+      step({ kind: 'assistant', messageId: 'm1', text: '`retry()` takes `attempts`, `baseMs` and `jitter`.' }, 2 * SECOND),
+      step({ kind: 'status', status: { state: 'idle', stopReason: 'end_turn' } }),
+      step({ kind: 'user', id: 'u2', text: 'Add a `random` option so tests can fix the jitter, and write it up in the docs.', images: [] }, MINUTE),
+      step({ kind: 'checkpoint', userId: 'u2', snapshot: 'mock-snapshot-u2' }, 0),
+      step({ kind: 'status', status: { state: 'running' } }),
+      step({ kind: 'tool.start', toolCallId: 'w-edit-1', title: 'Edit', toolKind: 'edit', rawInput: { file_path: path } }),
+      step({
+        kind: 'tool.update',
+        toolCallId: 'w-edit-1',
+        status: 'completed',
+        content: [{ type: 'diff', path, oldText: COMPUTE_DELAY_BEFORE, newText: COMPUTE_DELAY_AFTER }],
+      }),
+      step({ kind: 'tool.end', toolCallId: 'w-edit-1', ok: true, output: 'edited', fullOutputLength: 6, durationMs: 22 }),
+      step({ kind: 'assistant', messageId: 'm2', text: 'Added `random` to `computeDelay()` and documented it in `docs/retry.md`.' }, 2 * SECOND),
+      step({ kind: 'status', status: { state: 'idle', stopReason: 'end_turn' } }),
+    ],
+  }
+}
+
 function childSessions(now: number, parent: string): SessionSeed[] {
   const review = timeline(now - 41 * SECOND)
   const search = timeline(now - 9 * MINUTE)
@@ -345,6 +374,7 @@ export function seedScenario(now: number): SessionSeed[] {
   return [
     main,
     permissionSession(now),
+    rewindSession(now),
     ...childSessions(now, main.session.id),
     simple('s-jitter', 'opencode', RELAY, 'Add backoff jitter option', 2 * HOUR, now),
     simple('s-vitest', 'codex', RELAY, 'Bump vitest to 3.2', DAY, now),

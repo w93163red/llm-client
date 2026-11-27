@@ -1,5 +1,7 @@
-import { Bot, Copy, CornerLeftUp, FolderOpen, Hash, Link2, ListTree, Pencil, Quote, Send, SquareArrowOutUpRight, Square, Trash2 } from 'lucide-react'
+import { Bot, Copy, CornerLeftUp, FolderOpen, Hash, Link2, ListTree, Pencil, Quote, RotateCcw, Send, SquareArrowOutUpRight, Square, Trash2, Undo2 } from 'lucide-react'
 import type { SessionView } from '@mishu/protocol'
+import { branchBlockedReason, NOTHING_TO_RETRY } from '../sessions/branches.ts'
+import type { RetryPoint } from '../sessions/branches.ts'
 import { deleteBlocker } from '../sessions/remove.ts'
 import { delegationDepth, MAX_DELEGATION_DEPTH, parentOf, relativesOf } from '../sessions/comms.ts'
 import { item, SEPARATOR, withoutDanglingSeparators } from './entries.ts'
@@ -16,6 +18,9 @@ export interface MenuDeps {
   readonly ask: (from: SessionView, prompt: string) => void
   readonly message: (from: SessionView, to: readonly SessionView[], text: string) => void
   readonly quote: (text: string) => void
+  readonly edit: (userId: string) => void
+  readonly rewind: (user: { readonly id: string; readonly snapshot: boolean }) => void
+  readonly retry: (point: RetryPoint) => void
 }
 
 export type MessageKind = 'user' | 'assistant' | 'tool'
@@ -26,6 +31,8 @@ export interface MessageTarget {
   readonly math?: string | undefined
   readonly link?: string | undefined
   readonly child?: { readonly id: string; readonly title: string } | undefined
+  readonly user?: { readonly id: string; readonly snapshot: boolean } | undefined
+  readonly retry?: RetryPoint | null | undefined
 }
 
 const RUNNING = new Set<SessionView['status']>(['running', 'needs-permission'])
@@ -94,7 +101,26 @@ export function sessionEntries(session: SessionView, deps: MenuDeps): MenuEntry[
   ])
 }
 
+const withSeparator = (entries: MenuEntry[]): MenuEntry[] => (entries.length === 0 ? [] : [SEPARATOR, ...entries])
+
 const COPY_LABEL: Record<MessageKind, string> = { user: 'Copy message', assistant: 'Copy message', tool: 'Copy tool call' }
+
+function branchEntries(target: MessageTarget, session: SessionView | null, deps: MenuDeps): MenuEntry[] {
+  if (session === null) return []
+  const blocked = branchBlockedReason(session)
+  const { user, retry } = target
+  return [
+    ...(user === undefined
+      ? []
+      : [
+          item('edit', 'Edit message', { icon: Pencil, disabledReason: blocked, run: () => { deps.edit(user.id) } }),
+          item('rewind', 'Rewind to before this message', { icon: Undo2, disabledReason: blocked, run: () => { deps.rewind(user) } }),
+        ]),
+    ...(retry === undefined
+      ? []
+      : [item('retry', 'Retry', { icon: RotateCcw, disabledReason: blocked ?? (retry === null ? NOTHING_TO_RETRY : undefined), run: () => { if (retry !== null) deps.retry(retry) } })]),
+  ]
+}
 
 export function messageEntries(target: MessageTarget, session: SessionView | null, deps: MenuDeps): MenuEntry[] {
   const text = target.text
@@ -106,6 +132,7 @@ export function messageEntries(target: MessageTarget, session: SessionView | nul
     ...(target.math === undefined ? [] : [item('copy-math', 'Copy LaTeX', { icon: Copy, run: () => { deps.copy(target.math ?? '') } })]),
     ...(target.link === undefined ? [] : [item('copy-link', 'Copy link', { icon: Link2, run: () => { deps.copy(target.link ?? '') } })]),
     item('quote', 'Quote in the composer', { icon: Quote, run: () => { deps.quote(quoteBlock(text)) } }),
+    ...withSeparator(branchEntries(target, session, deps)),
     ...agents,
     ...(child === undefined ? [] : [SEPARATOR, item('open-child', `Open sub-session "${child.title}"`, { icon: SquareArrowOutUpRight, run: () => { deps.open(child.id) } })]),
   ])

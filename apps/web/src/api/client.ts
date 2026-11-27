@@ -1,4 +1,4 @@
-import { AgentCommandsResponse, AgentModelResponse, AgentsResponse, ApiError, AskAgentResponse, AuthStatus, CommsMessagesResponse, CommsTeamsResponse, FileListResponse, FolderListing, FolderPickResponse, SearchResponse, SendCommsMessageResponse, SessionsResponse, SessionView, SetConfigResponse, SlotResponse, StoredAttachment, TranscriptEvent } from '@mishu/protocol'
+import { AgentCommandsResponse, AgentModelResponse, AgentsResponse, ApiError, AskAgentResponse, AuthStatus, BranchPreviewResponse, BranchResponse, CommsMessagesResponse, CommsTeamsResponse, FileListResponse, FolderListing, FolderPickResponse, SearchResponse, SendCommsMessageResponse, SessionsResponse, SessionView, SetConfigResponse, SlotResponse, StoredAttachment, TranscriptEvent } from '@mishu/protocol'
 import { createAppEvents } from './app-events.ts'
 import { ATTACHMENTS_PATH, attachmentUrl } from './attachment-url.ts'
 import { NO_ATTACHMENTS } from '../attachments/prompt.ts'
@@ -21,7 +21,7 @@ import { ApiRequestError } from './request-error.ts'
 import { realClock, reachServer } from './reach.ts'
 import type { ReachClock } from './reach.ts'
 import type { SkillReviewApi } from './skill-review.ts'
-import type { AgentCommand, AgentId, AgentInfo, AskAgentRequest, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, PermissionAnswerRequest, SelectOption, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
+import type { AgentCommand, AgentId, AgentInfo, AskAgentRequest, BranchRequest, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, PermissionAnswerRequest, SelectOption, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
 
 export { ApiRequestError }
 
@@ -45,6 +45,9 @@ export interface Api {
   deleteSession(sessionId: string): Promise<void>
   renameSession(sessionId: string, title: string): Promise<void>
   prompt(sessionId: string, text: string, attachments?: PromptAttachments): Promise<void>
+  branch(sessionId: string, request: BranchRequest): Promise<BranchResponse>
+  branchPreview(sessionId: string, userId: string): Promise<BranchPreviewResponse>
+  undoBranchFiles(sessionId: string): Promise<void>
   uploadAttachment(attachment: Blob): Promise<StoredAttachment>
   attachmentUrl(attachmentId: string): string
   listFiles(cwd: string, query: string): Promise<FileListResponse>
@@ -137,6 +140,9 @@ export function createHttpApi(clock: ReachClock = realClock): Api {
         ...(mentions.length > 0 ? { mentions } : {}),
       })
     },
+    branch: async (id, request) => BranchResponse.parse(await send(sessionPath(id, 'branch'), 'POST', request)),
+    branchPreview: async (id, userId) => BranchPreviewResponse.parse(await send(`${sessionPath(id, 'branch-preview')}?${new URLSearchParams({ userId }).toString()}`, 'GET')),
+    undoBranchFiles: async (id) => { await send(sessionPath(id, 'branch/undo-files'), 'POST') },
     uploadAttachment: async (attachment) =>
       StoredAttachment.parse(await read(ATTACHMENTS_PATH, 'POST', await reach('POST', () => fetch(ATTACHMENTS_PATH, { method: 'POST', headers: { 'content-type': attachment.type }, body: attachment })))),
     attachmentUrl,

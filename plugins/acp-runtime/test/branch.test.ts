@@ -285,11 +285,9 @@ describe('what is refused', () => {
     await expect(sessions.branch(parent.id, { userId: marker?.kind === 'user' ? marker.id : '', action: 'rewind', files: 'keep' })).rejects.toMatchObject({ code: 'bad-request' })
   })
 
-  it('refuses a file restore when no snapshot exists for the message', async () => {
+  it('refuses a file restore for a message that is not in the session', async () => {
     const runtime = await start()
-    const { id, users } = await say3(runtime)
-    const source = runtime.sessions.events(id)
-    expect(source.some((e) => e.kind === 'checkpoint')).toBe(true)
+    const { id } = await say3(runtime)
     await expect(runtime.sessions.branch(id, { userId: 'unknown', action: 'rewind', files: 'restore' })).rejects.toMatchObject({ code: 'not-found' })
   })
 })

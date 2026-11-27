@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FocusEvent, SyntheticEvent } from 'react'
 import type { AgentCommand } from '@mishu/protocol'
 import { useMaybeApi } from '../state/api-context.tsx'
@@ -42,6 +42,7 @@ export interface ComposerInput {
   } | null
   readonly note: string | null
   readonly ghost: string | null
+  readonly focusEnd: () => void
 }
 
 export interface ComposerInputOptions {
@@ -93,6 +94,13 @@ export function useComposerInput({ text, setText, commands, cwd, onMention, onSe
     pendingCaret.current = null
     element.current.setSelectionRange(target, target)
   }, [text])
+
+  const focusEnd = useCallback(() => {
+    const field = element.current
+    if (field === null) return
+    field.focus({ preventScroll: true })
+    field.setSelectionRange(field.value.length, field.value.length)
+  }, [])
 
   const pick = (index: number) => {
     if (trigger === null || content === null) return
@@ -148,5 +156,6 @@ export function useComposerInput({ text, setText, commands, cwd, onMention, onSe
     menu: content === null ? null : { id: listId, content, active, hover: (index) => { setCursor({ key: cursorKey, index }) }, pick },
     note,
     ghost: hintGhost(text, commands),
+    focusEnd,
   }
 }

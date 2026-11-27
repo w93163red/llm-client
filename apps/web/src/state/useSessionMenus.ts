@@ -4,6 +4,7 @@ import type { Api } from '../api/client.ts'
 import { copyText } from '../lib/clipboard.ts'
 import { messageEntries, sessionEntries } from '../menu/builders.ts'
 import type { MenuDeps } from '../menu/builders.ts'
+import type { BranchMenuActions } from './useBranching.ts'
 import type { SessionMenus } from './session-menus.tsx'
 
 export type SessionDialogState =
@@ -23,6 +24,7 @@ export interface SessionMenusOptions {
   readonly quote: (text: string) => void
   readonly showTab: (key: string) => void
   readonly onTalked: () => void
+  readonly branching: BranchMenuActions
 }
 
 export interface SessionMenusState {
@@ -31,13 +33,14 @@ export interface SessionMenusState {
   readonly closeDialog: () => void
   readonly renamed: () => void
   readonly talked: (from: SessionView, tab: string) => void
+  readonly copy: (text: string) => void
 }
 
 export const TASKS_TAB = 'agent-comms/tasks'
 export const MESSAGES_TAB = 'agent-comms/messages'
 
 export function useSessionMenus(options: SessionMenusOptions): SessionMenusState {
-  const { api, sessions, selected, commsEnabled, select, refresh, requestDelete, quote, showTab, onTalked } = options
+  const { api, sessions, selected, commsEnabled, select, refresh, requestDelete, quote, showTab, onTalked, branching } = options
   const [dialog, setDialog] = useState<SessionDialogState | null>(null)
   const closeDialog = useCallback(() => { setDialog(null) }, [])
 
@@ -53,8 +56,9 @@ export function useSessionMenus(options: SessionMenusOptions): SessionMenusState
       ask: (from, prompt) => { setDialog({ kind: 'ask', from, prompt }) },
       message: (from, to, text) => { setDialog({ kind: 'message', from, to, text }) },
       quote,
+      ...branching,
     }),
-    [api, sessions, commsEnabled, select, refresh, requestDelete, quote],
+    [api, sessions, commsEnabled, select, refresh, requestDelete, quote, branching],
   )
 
   const menus = useMemo<SessionMenus>(
@@ -77,5 +81,5 @@ export function useSessionMenus(options: SessionMenusOptions): SessionMenusState
     void refresh()
   }, [select, showTab, onTalked, refresh])
 
-  return { menus, dialog, closeDialog, renamed, talked }
+  return { menus, dialog, closeDialog, renamed, talked, copy: deps.copy }
 }

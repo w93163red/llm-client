@@ -8,6 +8,7 @@ import { mentionsStillIn, withoutMention } from '../composer/completion.ts'
 import { placeholderFor, sendKeyLabel } from '../composer/sendKey.ts'
 import { useComposerInput } from '../composer/useComposerInput.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
+import { peekDraft, takeDraft } from '../state/draft.ts'
 import { useWritingUi } from '../state/writing.tsx'
 import { AgentTile } from './AgentTile.tsx'
 import { AttachButton, AttachDropZone, AttachmentTray } from './Attachments.tsx'
@@ -52,7 +53,7 @@ export interface ComposerProps {
 const NO_COMMANDS: readonly AgentCommand[] = []
 
 export function Composer({ session, usage, commands = NO_COMMANDS, running, onSend, onStop, onConfig, outcome }: ComposerProps) {
-  const [text, setText] = useState('')
+  const [text, setText] = useState(() => peekDraft(session.id) ?? '')
   const [mentioned, setMentioned] = useState<readonly string[]>([])
   const [failure, setFailure] = useState<string | null>(null)
   const { quoted } = useWritingUi()
@@ -100,6 +101,10 @@ export function Composer({ session, usage, commands = NO_COMMANDS, running, onSe
     onSend: () => { void send() },
   })
   const liveMentions = mentionsStillIn(text, mentioned)
+  const { focusEnd } = input
+  useEffect(() => {
+    if (takeDraft(session.id) !== undefined) focusEnd()
+  }, [session.id, focusEnd])
 
   return (
     <AttachDropZone attachments={attachments} className={styles['composer']} data-testid="composer">

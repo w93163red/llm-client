@@ -2,6 +2,8 @@ import { ArrowDown } from 'lucide-react'
 import { Fragment, useEffect, useRef } from 'react'
 import type { AgentId } from '@mishu/protocol'
 import { backgroundShells, isRunning } from '../conversation/derive.ts'
+import { firstUserAfterBranch, retryPoint, versionGroups } from '../sessions/branches.ts'
+import { useMessageActions } from '../state/message-actions.tsx'
 import type { ConversationState } from '../conversation/reducer.ts'
 import { withReviews } from '../conversation/reviews.ts'
 import type { TimelineBlock } from '../conversation/reviews.ts'
@@ -14,15 +16,19 @@ import { useMathFences } from '../math/fences.ts'
 import { linkOf, mathOf, toolCopyText } from '../menu/targets.ts'
 import { useRovingAnchors } from '../menu/useRovingAnchors.ts'
 import { useSurfaceMenus } from '../state/session-menus.tsx'
+import { BranchMarker } from './BranchMarker.tsx'
 import { ImageStrip } from './ImageStrip.tsx'
 import { Markdown } from './Markdown.tsx'
 import { MathText } from './MathText.tsx'
+import { ReplyBar, UserBar } from './MessageBar.tsx'
 import { PlanRow } from './PlanRow.tsx'
 import { ReasoningRow } from './ReasoningRow.tsx'
 import { ReviewMarker, ReviewRow } from './ReviewRow.tsx'
 import { ToolRow } from './ToolRow.tsx'
 import { UserAttachments } from './UserAttachments.tsx'
+import { UserEditor } from './UserEditor.tsx'
 import type { ChildLink } from './ToolRow.tsx'
+import { VersionSwitch } from './VersionSwitch.tsx'
 import { WorkingRow } from './WorkingRow.tsx'
 import styles from './Transcript.module.css'
 
@@ -73,6 +79,7 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, o
   useMathFences()
   const scroller = useRef<HTMLDivElement>(null)
   const { onMessage } = useSurfaceMenus()
+  const actions = useMessageActions()
   useRovingAnchors(scroller)
   const column = useRef<HTMLDivElement>(null)
   const { following, follow, release } = useFollowTail(scroller, column)
@@ -102,6 +109,11 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, o
   const waiting = new Set(state.permissions.map((permission) => permission.toolCallId))
   const runningShells = backgroundShells(state.blocks).filter(isRunning).length
   const segments = segmentBlocks(withReviews(state.blocks, state.turnEnds, reviews))
+  const replacementId = firstUserAfterBranch(state.blocks)
+  const point = retryPoint(state.blocks)
+  const lastReply = state.blocks.findLastIndex((candidate) => candidate.type === 'assistant')
+  const lastReplyBlock = lastReply > state.blocks.findLastIndex((candidate) => candidate.type === 'user') ? state.blocks[lastReply] : undefined
+  const lastReplyId = lastReplyBlock?.type === 'assistant' ? lastReplyBlock.messageId : undefined
 
   return (
     <div ref={scroller} className={cx(styles['scroller'], 'scroll')} data-testid="transcript">
@@ -133,24 +145,41 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, o
           }
           const { block } = segment
           if (block.type === 'review') return <ReviewRow key={block.entry.id} entry={block.entry} />
-          if (block.type === 'branch') return <div key={`branch-${block.beforeUserId}`} data-testid="branch-marker">Branched from {block.fromTitle}</div>
+          if (block.type === 'branch') return <BranchMarker key={`branch-${block.beforeUserId}`} block={block} />
           if (block.type === 'user' && block.origin === 'skill-review') return <ReviewMarker key={block.id} text={block.text} />
           if (block.type === 'user') {
+            const editing = actions?.editing === block.id
+            const versions = actions === null ? [] : versionGroups(actions.sessions, actions.session, block.id, block.id === replacementId)
             return (
               <div
                 key={block.id}
                 className={styles['turn']}
                 data-anchor={`user:${block.id}`}
-                onContextMenu={(event) => { onMessage(event, { kind: 'user', text: block.text, math: mathOf(event.target), link: linkOf(event.target) }) }}
+                data-bar-host=""
+                onContextMenu={(event) => { onMessage(event, { kind: 'user', text: block.text, math: mathOf(event.target), link: linkOf(event.target), ...(actions === null ? {} : { user: { id: block.id, snapshot: block.snapshot === true } }) }) }}
               >
                 {block.images !== undefined && <ImageStrip images={block.images} />}
-                {(block.text !== '' || (block.images === undefined && block.files === undefined)) && <div className={cx(styles['bubble'], 'math-scope')} data-testid="user-bubble"><MathText text={block.text} /></div>}
+                {editing && <UserEditor block={block} />}
+                {!editing && (block.text !== '' || (block.images === undefined && block.files === undefined)) && <div className={cx(styles['bubble'], 'math-scope')} data-testid="user-bubble"><MathText text={block.text} /></div>}
                 {(block.files !== undefined || block.mentions !== undefined) && <UserAttachments files={block.files ?? []} mentions={block.mentions ?? []} />}
-                <div className={styles['meta']}>{formatClock(block.at)}</div>
+                <div className={styles['meta']}>
+                  {versions.map((group) => <VersionSwitch key={group.siblings.map((sibling) => sibling.id).join(',')} group={group} onOpen={actions?.open ?? (() => undefined)} />)}
+                  {!editing && <UserBar block={block} />}
+                  <span>{formatClock(block.at)}</span>
+                </div>
               </div>
             )
           }
-          if (block.type === 'assistant') return <Markdown key={block.messageId} text={block.text} streaming={block.streaming} anchor={`assistant:${block.messageId}`} />
+          if (block.type === 'assistant') {
+            const last = block.messageId === lastReplyId
+            if (!last || actions === null) return <Markdown key={block.messageId} text={block.text} streaming={block.streaming} anchor={`assistant:${block.messageId}`} />
+            return (
+              <div key={block.messageId} data-bar-host="">
+                <Markdown text={block.text} streaming={block.streaming} anchor={`assistant:${block.messageId}`} retry={point} />
+                <div className={styles['replyFoot']}>{point !== null && state.run.state === 'idle' && <ReplyBar text={block.text} point={point} />}</div>
+              </div>
+            )
+          }
           return (
             <Fragment key={`error-${String(index)}`}>
               {block.notices?.map((notice) => (
