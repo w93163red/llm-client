@@ -69,6 +69,7 @@ It found and then confirmed the fix for a failed prompt (`please fail`, which le
 | Covered code | Run or modelled | Check |
 |---|---|---|
 | apps/web/src/conversation/reducer.ts: `conversationReducer`, `applyEvent`, `appendDelta`, `stopStreaming`, `updateTool` | run | transcript.prop.ts, stream.prop.tsx |
+| apps/web/src/conversation/reducer.ts: `applyEvent` cases `checkpoint` (sets `UserBlock.snapshot`) and `branch` (one `BranchBlock`) | the carried turns, then one marker, then the new turns | transcript.prop.ts `a branched session` (carried turns shown once in order, exactly one branch block, the new turns once, a snapshot flag only on the user message its checkpoint names) |
 | apps/web/src/conversation/derive.ts: `isRunning`, `tools` | run | transcript.prop.ts (tool rows) |
 | apps/web/src/conversation/reviews.ts: `withReviews` | run | transcript.prop.ts (review timeline) |
 | apps/web/src/conversation/work.ts: `segmentBlocks`, `nestSubagents`, `leaves` | run | transcript.prop.ts (work grouping: every block once, in order; the generated logs carry no parent, so the nesting itself is covered by `work.test.ts`) |

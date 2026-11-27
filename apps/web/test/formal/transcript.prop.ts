@@ -172,3 +172,35 @@ describe('work grouping', () => {
     )
   })
 })
+
+const TS = '2026-11-11T00:00:00.000Z'
+
+describe('a branched session', () => {
+  it('shows the carried turns once, then the branch marker once, then the new turns once, and attaches a checkpoint to its user message only', () => {
+    fc.assert(
+      fc.property(scriptArbitrary(everyShape), fc.array(fc.string({ minLength: 1, maxLength: 12 }), { minLength: 0, maxLength: 4 }), (script, fresh) => {
+        const source = serverLog(script).events
+        const carried = source.map((event, index) => ({ ...event, seq: index + 1, carried: true as const }))
+        const firstUser = carried.find((event) => event.kind === 'user')
+        const marker = { kind: 'branch' as const, seq: carried.length + 1, ts: TS, from: 'source', fromTitle: 'Source', beforeUserId: 'replaced', context: 'forked' as const, filesRestored: false }
+        const later = fresh.flatMap((text, index) => [
+          { kind: 'user' as const, id: `fresh-u-${String(index)}`, text, images: [], seq: 0, ts: TS },
+          { kind: 'checkpoint' as const, userId: `fresh-u-${String(index)}`, snapshot: `snap-${String(index)}`, seq: 0, ts: TS },
+          { kind: 'assistant' as const, messageId: `fresh-m-${String(index)}`, text: `reply ${text}`, seq: 0, ts: TS },
+        ])
+        const events = [...carried, marker, ...later].map((event, index) => ({ ...event, seq: index + 1 }))
+        const state = fold(events)
+        const story = `branched log:\n${narrate(events)}`
+        const branches = state.blocks.flatMap((block, index) => (block.type === 'branch' ? [index] : []))
+        expect(branches, story).toHaveLength(1)
+        const before = state.blocks.slice(0, branches[0])
+        expect(before.flatMap((b) => (b.type === 'user' ? [b.text] : [])), story).toEqual(script.turns.map((turn) => turn.prompt))
+        expect(state.blocks.slice((branches[0] ?? 0) + 1).flatMap((b) => (b.type === 'user' ? [b.text] : [])), story).toEqual(fresh)
+        const snapshots = state.blocks.flatMap((b) => (b.type === 'user' && b.snapshot === true ? [b.id] : []))
+        expect(snapshots, story).toEqual(fresh.map((_, index) => `fresh-u-${String(index)}`))
+        expect(firstUser === undefined || state.blocks.some((b) => b.type === 'user' && b.id === firstUser.id && b.snapshot !== true), story).toBe(true)
+      }),
+      { numRuns: RUNS },
+    )
+  })
+})
