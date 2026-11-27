@@ -1,6 +1,6 @@
 import { stripVTControlCharacters } from 'node:util'
 import type { SessionUpdate, ToolCallContent, ToolCallUpdate } from '@agentclientprotocol/sdk'
-import type { EventDraft, ImageAttachment, StopReason, ToolContent, ToolKind, ToolStatus, ToolTerminal, TranscriptEvent } from '@mishu/protocol'
+import type { EventDraft, ImageAttachment, StopReason, SubagentFacts, ToolContent, ToolKind, ToolStatus, ToolTerminal, TranscriptEvent } from '@mishu/protocol'
 import { describeFailure } from './failure.ts'
 import { PREVIEW_LIMIT, previewOutput } from './preview.ts'
 
@@ -134,6 +134,37 @@ function parentOf(update: { readonly _meta?: { readonly [key: string]: unknown }
   return typeof parentToolUseId === 'string' && parentToolUseId !== '' ? parentToolUseId : undefined
 }
 
+const REPORT_LIMIT = 4000
+
+const nonNegative = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined)
+const nonEmpty = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined)
+
+function subagentOf(update: { readonly _meta?: { readonly [key: string]: unknown } | null }): SubagentFacts | undefined {
+  const claude = update._meta?.['claudeCode']
+  if (typeof claude !== 'object' || claude === null || !('toolResponse' in claude)) return undefined
+  const { toolResponse } = claude
+  if (typeof toolResponse !== 'object' || toolResponse === null) return undefined
+  const response = toolResponse as Record<string, unknown>
+  if (nonEmpty(response['agentId']) === undefined) return undefined
+  const report = recordField(response, 'handbackReport')?.['text']
+  const tokens = nonNegative(response['totalTokens'])
+  const toolUses = nonNegative(response['totalToolUseCount'])
+  const durationMs = nonNegative(response['totalDurationMs'])
+  const status = nonEmpty(response['status'])
+  const agentType = nonEmpty(response['agentType'])
+  const model = nonEmpty(response['resolvedModel'])
+  return {
+    ...(response['isAsync'] === true ? { background: true } : {}),
+    ...(status === undefined ? {} : { status }),
+    ...(agentType === undefined ? {} : { agentType }),
+    ...(durationMs === undefined ? {} : { durationMs }),
+    ...(tokens === undefined ? {} : { tokens: Math.trunc(tokens) }),
+    ...(toolUses === undefined ? {} : { toolUses: Math.trunc(toolUses) }),
+    ...(model === undefined ? {} : { model }),
+    ...(typeof report === 'string' && report !== '' ? { report: report.slice(0, REPORT_LIMIT) } : {}),
+  }
+}
+
 interface ChildSession {
   readonly id: string
   readonly parentId: string | undefined
@@ -208,6 +239,14 @@ export class UpdateMapper {
       return [...closedUser, ...this.#mapOther(update)]
     }
     return this.#mapUserChunk(update)
+  }
+
+  get replaying(): boolean {
+    return this.#replay !== null
+  }
+
+  settleMessages(): EventDraft[] {
+    return [...this.#messages.keys()].flatMap((lane) => this.#closeMessage(lane))
   }
 
   runsCommand(): boolean {
@@ -411,11 +450,13 @@ export class UpdateMapper {
     if (output !== undefined) tool.output = output
     const terminal = terminalOf(update._meta)
     keepTerminalText(tool, terminal?.data)
+    const subagent = subagentOf(update)
     drafts.push({
       kind: 'tool.update',
       toolCallId,
       status: tool.status,
       ...(changedInput ? { rawInput: update.rawInput } : {}),
+      ...(subagent === undefined ? {} : { subagent }),
       content: contentOf(update.content),
       ...(output === undefined ? {} : { output: previewOutput(output).output }),
       ...(terminal === undefined ? {} : { terminal }),

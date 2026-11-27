@@ -762,6 +762,25 @@ describe('unseen with a frozen clock', () => {
   })
 })
 
+describe('text that arrives after the turn ended', () => {
+  it('closes the message once the text stops, so no streaming message is left open (GWF2)', async () => {
+    const runtime = await start()
+    const { id } = await newFake(runtime, 'late')
+
+    await (await runtime.sessions.prompt(id, 'run-agent-work late')).done
+    const idle = runtime.sessions.events(id).findLastIndex((e) => e.kind === 'status' && e.status.state === 'idle')
+    await waitFor(() => runtime.sessions.events(id).some((e, i) => i > idle && e.kind === 'assistant' && e.text.includes('The background subagent reported')), 'the late text to close')
+
+    const events = runtime.sessions.events(id)
+    const late = events.slice(idle + 1)
+    expect(late.some((e) => e.kind === 'assistant.delta')).toBe(true)
+    const deltas = new Set(late.flatMap((e) => (e.kind === 'assistant.delta' ? [e.messageId] : [])))
+    const closed = new Set(late.flatMap((e) => (e.kind === 'assistant' ? [e.messageId] : [])))
+    expect(closed).toEqual(deltas)
+    expect(events.filter((e) => e.kind === 'status' && e.status.state === 'idle')).toHaveLength(1)
+  })
+})
+
 describe('create', () => {
   it('refuses an agent whose binary is not installed', async () => {
     const runtime = await start({ PATH: '/nonexistent' })

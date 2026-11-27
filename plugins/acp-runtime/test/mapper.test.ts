@@ -616,3 +616,40 @@ describe('OpenCode child sessions', () => {
     expect(parents(drafts).slice(1)).toEqual([['ses_A:call_2', 'call_z']])
   })
 })
+
+describe('a subagent result', () => {
+  const response = (toolResponse: Record<string, unknown>): SessionUpdate => ({ sessionUpdate: 'tool_call_update', toolCallId: 'k1', _meta: { claudeCode: { toolName: 'Agent', toolResponse } } })
+  const facts = (drafts: EventDraft[]) => drafts.flatMap((draft) => (draft.kind === 'tool.update' && draft.subagent !== undefined ? [draft.subagent] : []))
+
+  it('keeps the small facts of a finished foreground subagent and its handed-back report', () => {
+    const mapper = new UpdateMapper()
+    mapper.map({ sessionUpdate: 'tool_call', toolCallId: 'k1', title: 'Task', kind: 'think', status: 'pending' })
+    const drafts = mapper.map(response({ status: 'completed', agentId: 'a1', agentType: 'Explore', totalDurationMs: 3782, totalTokens: 26000, totalToolUseCount: 1, resolvedModel: 'claude-opus-5-5', handbackReport: { text: 'one entry' }, prompt: 'secret prompt' }))
+    expect(facts(drafts)).toEqual([{ status: 'completed', agentType: 'Explore', durationMs: 3782, tokens: 26000, toolUses: 1, model: 'claude-opus-5-5', report: 'one entry' }])
+  })
+
+  it('marks a launch that returned at once as background', () => {
+    const mapper = new UpdateMapper()
+    mapper.map({ sessionUpdate: 'tool_call', toolCallId: 'k1', title: 'Task', kind: 'think', status: 'pending' })
+    expect(facts(mapper.map(response({ isAsync: true, status: 'async_launched', agentId: 'a1' })))).toEqual([{ background: true, status: 'async_launched' }])
+  })
+
+  it('ignores the tool response of a tool that is not a subagent, and caps a long report', () => {
+    const mapper = new UpdateMapper()
+    mapper.map({ sessionUpdate: 'tool_call', toolCallId: 'k1', title: 'Bash', kind: 'execute', status: 'pending' })
+    expect(facts(mapper.map(response({ stdout: 'x', interrupted: false })))).toEqual([])
+    const long = facts(mapper.map(response({ agentId: 'a1', handbackReport: { text: 'x'.repeat(9000) } })))
+    expect(long[0]?.report).toHaveLength(4000)
+  })
+})
+
+describe('settling a message after the turn', () => {
+  it('closes the open message without ending the turn, and the same id continues the text', () => {
+    const mapper = new UpdateMapper()
+    run(mapper, [chunk(null, 'The build '), chunk(null, 'is green.')])
+    expect(mapper.settleMessages()).toEqual([{ kind: 'assistant', messageId: 'message-1', text: 'The build is green.' }])
+    expect(mapper.settleMessages()).toEqual([])
+    run(mapper, [chunk(null, ' Done.')])
+    expect(mapper.settleMessages()).toEqual([{ kind: 'assistant', messageId: 'message-1', text: 'The build is green. Done.' }])
+  })
+})
