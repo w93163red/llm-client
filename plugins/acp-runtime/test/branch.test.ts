@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AgentRegistry } from '../src/agents.ts'
 import { carriedCopy, openToolEnds, planBranch, replayPreamble } from '../src/branch.ts'
 import type { Checkpoints } from '../src/branch.ts'
-import type { SnapshotResult } from '../src/checkpoints.ts'
+import type { CleanupRequest, SnapshotResult } from '../src/checkpoints.ts'
 import { SessionError, SessionService } from '../src/sessions.ts'
 import { SessionStore } from '../src/store.ts'
 import { AttachmentsService } from '../src/index.ts'
@@ -518,6 +518,50 @@ describe('the snapshot before a turn', () => {
     await (await sessions.prompt(id, 'pong')).done
     await sessions.delete(id)
     expect(forgotten).toEqual([id])
+    await sessions.close()
+  })
+
+  it('hands the cleanup the snapshots and session folders it still reaches, and nothing of a deleted session', async () => {
+    const requests: CleanupRequest[] = []
+    const cleaning: Checkpoints = {
+      ...never,
+      snapshot: () => Promise.resolve({ ok: true, snapshot: 'd'.repeat(40) }),
+      cleanup: (request) => {
+        requests.push(request)
+        return Promise.resolve({ folders: 0, removedFolders: 0, keptSnapshots: 0, bytesBefore: 0, bytesAfter: 0, stopped: false, problems: [] })
+      },
+    }
+    const sessions = await service(cleaning)
+    const { id } = await sessions.create({ agent: 'fake', cwd })
+    await (await sessions.prompt(id, 'pong')).done
+    await sessions.cleanupCheckpoints()
+    expect([...(requests[0]?.snapshots ?? [])]).toEqual(['d'.repeat(40)])
+    expect([...(requests[0]?.sessions ?? [])]).toEqual([id])
+    expect(requests[0]?.folders).toEqual([cwd])
+    await sessions.delete(id)
+    await sessions.cleanupCheckpoints()
+    expect(requests[1]?.snapshots.size).toBe(0)
+    await sessions.close()
+  })
+
+  it('does not clean while a turn is open, and asks the cleanup to stop when one opens', async () => {
+    let asked: (() => boolean) | undefined
+    const cleaning: Checkpoints = {
+      ...never,
+      snapshot: () => new Promise<SnapshotResult>((resolve) => setTimeout(resolve, 200, { ok: true, snapshot: 'e'.repeat(40) })),
+      cleanup: (request) => {
+        asked = request.yieldIf
+        return Promise.resolve({ folders: 0, removedFolders: 0, keptSnapshots: 0, bytesBefore: 0, bytesAfter: 0, stopped: false, problems: [] })
+      },
+    }
+    const sessions = await service(cleaning, 5_000)
+    const { id } = await sessions.create({ agent: 'fake', cwd })
+    expect(await sessions.cleanupCheckpoints()).toBeDefined()
+    expect(asked?.()).toBe(false)
+    const turn = await sessions.prompt(id, 'pong')
+    expect(asked?.()).toBe(true)
+    expect(await sessions.cleanupCheckpoints()).toBeUndefined()
+    await turn.done
     await sessions.close()
   })
 

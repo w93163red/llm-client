@@ -3,6 +3,8 @@ import { defineService } from '@mishu/plugin-host'
 import type { BuiltinPlugin } from '@mishu/plugin-host'
 import { AgentRegistry } from './agents.ts'
 import { AttachmentStore } from './attachments.ts'
+import { CheckpointCleaner } from './checkpoint-cleaner.ts'
+import type { CheckpointCleanerOptions } from './checkpoint-cleaner.ts'
 import { CheckpointStore } from './checkpoints.ts'
 import { AgentDefaults } from './defaults.ts'
 import { McpServerRegistry } from './mcp.ts'
@@ -42,6 +44,11 @@ function devKillBeforeCommsPrompt(env: NodeJS.ProcessEnv): Pick<SessionServiceOp
   }
 }
 
+function devCleanupTiming(env: NodeJS.ProcessEnv): Pick<CheckpointCleanerOptions, 'everyMs' | 'checkMs' | 'firstCheckMs'> {
+  const ms = Number(env['MISHU_DEV_CHECKPOINT_CLEANUP_MS'])
+  return Number.isInteger(ms) && ms > 0 ? { everyMs: ms, checkMs: ms, firstCheckMs: ms } : {}
+}
+
 export function acpRuntime({ dataDir, env = process.env }: AcpRuntimeOptions): BuiltinPlugin {
   return {
     essential: true,
@@ -53,14 +60,19 @@ export function acpRuntime({ dataDir, env = process.env }: AcpRuntimeOptions): B
       const mcp = new McpServerRegistry()
       const defaults = await AgentDefaults.open(dataDir)
       const attachments = new AttachmentStore(dataDir)
-      const sessions = new SessionService({ store, agents, mcp, attachments, defaults, checkpoints: new CheckpointStore({ dir: join(dataDir, 'checkpoints'), env }), ...devKillBeforeCommsPrompt(env) })
+      const checkpoints = new CheckpointStore({ dir: join(dataDir, 'checkpoints'), env })
+      const sessions = new SessionService({ store, agents, mcp, attachments, defaults, checkpoints, ...devKillBeforeCommsPrompt(env) })
       sessions.sweepAttachments()
+      const cleaner = new CheckpointCleaner({ run: () => sessions.cleanupCheckpoints(), stateFile: join(dataDir, 'checkpoints', 'last-cleanup'), log: (line) => { console.log(line) }, ...devCleanupTiming(env) })
+      cleaner.start()
       ctx.provide(AgentsService, agents)
       ctx.provide(AttachmentsService, attachments)
       ctx.provide(SessionsService, sessions)
       ctx.provide(McpServersService, mcp)
       sessions.resumeQueued()
       ctx.effect(() => () => {
+        checkpoints.close()
+        void cleaner.stop()
         void sessions.close()
       })
     },
