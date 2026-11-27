@@ -1,6 +1,7 @@
 import { client, methods } from '@agentclientprotocol/sdk'
 import type { AgentApp, AnyMessage, ClientConnection, PermissionOptionKind, RequestPermissionRequest, SessionUpdate, Stream } from '@agentclientprotocol/sdk'
-import type { PiAssistantMessage, PiCommand, PiEvent, PiHost, PiImage, PiMessage, PiModel, PiSessionPort, PiSessionRequest, PiThinkingLevel, PiUsage } from '../src/pi.ts'
+import { PiForkPointMissing } from '../src/pi.ts'
+import type { PiAssistantMessage, PiCommand, PiEvent, PiForkPoint, PiHost, PiImage, PiMessage, PiModel, PiSessionPort, PiSessionRequest, PiThinkingLevel, PiUsage } from '../src/pi.ts'
 
 const USAGE = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }
 
@@ -137,6 +138,7 @@ export class StubHost implements PiHost {
   available: PiModel[]
   script: Script = () => Promise.resolve()
   announced: readonly PiCommand[] = []
+  readonly forks: (PiForkPoint | undefined)[] = []
   #count = 0
 
   constructor(available: PiModel[] = [model('p', 'm1'), model('p', 'm2', ['text', 'image'])]) {
@@ -164,6 +166,25 @@ export class StubHost implements PiHost {
     reopened.announced = this.announced
     this.sessions.set(id, reopened)
     return Promise.resolve(reopened)
+  }
+
+  fork(id: string, request: PiSessionRequest, point: PiForkPoint | undefined): Promise<PiSessionPort | undefined> {
+    const known = this.sessions.get(id)
+    if (known === undefined) return Promise.resolve(undefined)
+    this.forks.push(point)
+    let kept = known.saved
+    if (point !== undefined) {
+      const assistants = known.saved.flatMap((message, at) => (message.role === 'assistant' ? [at] : []))
+      const at = assistants[point.ordinal]
+      if (at === undefined) return Promise.reject(new PiForkPointMissing())
+      const next = known.saved.findIndex((message, i) => i > at && message.role === 'user')
+      kept = known.saved.slice(0, next < 0 ? undefined : next)
+    }
+    const copy = new StubSession(`stub-${String(++this.#count)}`, request, this.available)
+    copy.saved = [...kept]
+    copy.script = (...args) => this.script(...args)
+    this.sessions.set(copy.id, copy)
+    return Promise.resolve(copy)
   }
 
   get(id: string): StubSession {

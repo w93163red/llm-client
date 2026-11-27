@@ -40,12 +40,12 @@ async function failure(promise: Promise<unknown>): Promise<RequestError> {
 }
 
 describe('initialize', () => {
-  it('advertises loading a session, image prompts and HTTP MCP, and no more', async () => {
+  it('advertises loading a session, forking one, image prompts and HTTP MCP, and no more', async () => {
     const { harness } = setup()
 
     const init = await harness.connection.agent.request(methods.agent.initialize, { protocolVersion: 1 })
 
-    expect(init.agentCapabilities).toEqual({ loadSession: true, promptCapabilities: { image: true, audio: false, embeddedContext: false }, mcpCapabilities: { http: true, sse: false } })
+    expect(init.agentCapabilities).toEqual({ loadSession: true, sessionCapabilities: { fork: {} }, promptCapabilities: { image: true, audio: false, embeddedContext: false }, mcpCapabilities: { http: true, sse: false } })
   })
 })
 
@@ -468,6 +468,85 @@ describe('session/load', () => {
 
     expect(first.closed).toBe(true)
     expect(host.get(sessionId)).not.toBe(first)
+  })
+})
+
+describe('session/fork', () => {
+  const fork = (harness: Harness, params: Record<string, unknown>) => harness.connection.agent.request<{ sessionId: string; configOptions?: { id: string }[]; modes?: { currentModeId: string } }>('session/fork', params)
+  const at = (messageId: string) => ({ _meta: { jetbrains: { air: { fork: { version: 1, messageId } } } } })
+
+  async function threeTurns() {
+    const world = setup()
+    const { sessionId } = await begin(world.harness)
+    world.host.get(sessionId).saved = [user('one'), assistant([{ type: 'text', text: 'a' }]), user('two'), assistant([{ type: 'thinking', thinking: 'hm' }, { type: 'text', text: 'b' }]), user('three'), assistant([{ type: 'text', text: 'c' }])]
+    return { ...world, sessionId }
+  }
+
+  it('opens a new session that is active at once, answers like session/new, and replays nothing', async () => {
+    const { host, harness, sessionId } = await threeTurns()
+    harness.updates.length = 0
+
+    const forked = await fork(harness, { sessionId, cwd: '/work', mcpServers: [{ type: 'http', name: 'mishu-agent-comms', url: 'http://127.0.0.1:5/mcp/s1', headers: [] }] })
+
+    expect(forked.sessionId).not.toBe(sessionId)
+    expect(forked.modes?.currentModeId).toBe('auto')
+    expect(forked.configOptions?.map((o) => o.id)).toEqual(['model', 'thinking_level'])
+    expect(harness.updates).toEqual([])
+    expect(host.get(forked.sessionId).request.mcpServers.map((s) => s.name)).toEqual(['mishu-agent-comms'])
+    expect(host.forks).toEqual([undefined])
+    expect(host.get(forked.sessionId).saved).toHaveLength(6)
+    await prompt(harness, forked.sessionId, 'next')
+    expect(host.get(forked.sessionId).prompts).toEqual(['next'])
+  })
+
+  it('maps the message id of the vendor key back to an assistant message, a thought id included, and cuts after that turn', async () => {
+    const { host, harness, sessionId } = await threeTurns()
+
+    const text = await fork(harness, { sessionId, cwd: '/work', ...at('pi-0-0') })
+    const thought = await fork(harness, { sessionId, cwd: '/work', ...at('pi-1-0t') })
+
+    expect(host.forks).toEqual([{ ordinal: 0, index: 0, thought: false }, { ordinal: 1, index: 0, thought: true }])
+    expect(host.get(text.sessionId).saved).toHaveLength(2)
+    expect(host.get(thought.sessionId).saved).toHaveLength(4)
+  })
+
+  it('answers invalid params, naming the message, for an id that is not one the bridge sent or that no assistant message holds', async () => {
+    const { host, harness, sessionId } = await threeTurns()
+
+    const wrongShape = await failure(fork(harness, { sessionId, cwd: '/work', ...at('nope-123') }))
+    const wrongOrdinal = await failure(fork(harness, { sessionId, cwd: '/work', ...at('pi-9-0') }))
+
+    expect(wrongShape.code).toBe(-32602)
+    expect(wrongShape.message).toContain(`Fork point message nope-123 was not found in session ${sessionId}`)
+    expect(wrongShape.data).toEqual({ messageId: 'nope-123' })
+    expect(wrongOrdinal.code).toBe(-32602)
+    expect(wrongOrdinal.message).toContain('pi-9-0')
+    expect(host.sessions.size).toBe(1)
+  })
+
+  it('answers that the session is not found for an id Pi has no file for', async () => {
+    const { harness } = setup()
+    await harness.connection.agent.request(methods.agent.initialize, { protocolVersion: 1 })
+
+    const error = await failure(fork(harness, { sessionId: 'nope', cwd: '/work' }))
+
+    expect(error.code).toBe(-32002)
+  })
+
+  it('leaves a running source session running', async () => {
+    const { host, harness, sessionId } = await threeTurns()
+    const source = host.get(sessionId)
+    let finish: () => void = () => undefined
+    host.script = () => new Promise<void>((resolve) => { finish = resolve })
+    const running = prompt(harness, sessionId, 'long')
+    await vi.waitFor(() => { expect(source.prompts).toEqual(['long']) })
+
+    await fork(harness, { sessionId, cwd: '/work' })
+
+    expect(source.aborted).toBe(0)
+    expect(source.closed).toBe(false)
+    finish()
+    expect((await running).stopReason).toBe('end_turn')
   })
 })
 

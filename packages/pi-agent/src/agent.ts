@@ -1,14 +1,16 @@
 import { fileURLToPath } from 'node:url'
 import { agent, methods, RequestError } from '@agentclientprotocol/sdk'
-import type { AgentApp, AgentContext, AvailableCommand, ContentBlock, McpServer, PermissionOption, SessionConfigOption, SessionModeState, SessionUpdate, StopReason } from '@agentclientprotocol/sdk'
+import type { AgentApp, AgentContext, AvailableCommand, ContentBlock, McpServer, PermissionOption, SessionCapabilities, SessionConfigOption, SessionModeState, SessionUpdate, StopReason } from '@agentclientprotocol/sdk'
+import { z } from 'zod'
 import { updatesFor } from './mapping.ts'
 import { piMcpServers } from './mcp.ts'
 import { configOptions, DEFAULT_MODE, MODEL_OPTION, ModeId, modeState, modelValue, THINKING_OPTION } from './options.ts'
-import type { GateCall, GateVerdict, PiHost, PiImage, PiModel, PiSessionPort, PiSessionRequest, PiThinkingLevel, ToolGate } from './pi.ts'
+import { PiForkPointMissing } from './pi.ts'
+import type { GateCall, GateVerdict, PiForkPoint, PiHost, PiImage, PiModel, PiSessionPort, PiSessionRequest, PiThinkingLevel, ToolGate } from './pi.ts'
 import { assistantCount, replayUpdates } from './replay.ts'
 import { changesThings, describeTool, readPriorText } from './tools.ts'
 import type { FileReader } from './tools.ts'
-import { Turn } from './turn.ts'
+import { parseMessageId, Turn } from './turn.ts'
 
 const NO_LOGIN =
   "Pi has no model to use. Log in with `pi` and then /login, set the API key variable of a provider, or describe a provider in Pi's models.json (Pi's docs/providers.md and docs/models.md explain each), then start the session again."
@@ -20,6 +22,28 @@ const PERMISSION_OPTIONS: readonly PermissionOption[] = [
 ]
 
 const ALLOW: GateVerdict = { allow: true }
+
+const FORK_CAPABILITY = { fork: {} } as SessionCapabilities
+
+const ForkMeta = z.looseObject({
+  jetbrains: z.looseObject({ air: z.looseObject({ fork: z.looseObject({ version: z.literal(1), messageId: z.string().min(1) }).optional() }).optional() }).optional(),
+})
+
+const ForkParams = z.object({
+  sessionId: z.string().min(1),
+  cwd: z.string().min(1),
+  mcpServers: z.array(z.custom<McpServer>((value) => typeof value === 'object' && value !== null && 'name' in value)).default([]),
+  _meta: ForkMeta.nullish(),
+})
+
+const missingForkPoint = (messageId: string, sessionId: string): RequestError => RequestError.invalidParams({ messageId }, `Fork point message ${messageId} was not found in session ${sessionId}`)
+
+function forkPoint(messageId: string | undefined, sessionId: string): PiForkPoint | undefined {
+  if (messageId === undefined) return undefined
+  const point = parseMessageId(messageId)
+  if (point === undefined) throw missingForkPoint(messageId, sessionId)
+  return point
+}
 
 export interface PiAgentOptions {
   readonly host: PiHost
@@ -178,6 +202,7 @@ export function createPiAgent({ host, files = { read: readPriorText } }: PiAgent
         agentInfo: { name: 'mishu-pi-agent', version: '0.0.0' },
         agentCapabilities: {
           loadSession: true,
+          sessionCapabilities: FORK_CAPABILITY,
           promptCapabilities: { image: true, audio: false, embeddedContext: false },
           mcpCapabilities: { http: true, sse: false },
         },
@@ -200,6 +225,21 @@ export function createPiAgent({ host, files = { read: readPriorText } }: PiAgent
         announceCommands(live)
         await live.outbox.flush()
         return { configOptions: optionsOf(live), modes: modesOf(live) }
+      })
+      .onRequest('session/fork', ForkParams, async ({ params, client }) => {
+        const messageId = params._meta?.jetbrains?.air?.fork?.messageId
+        const point = forkPoint(messageId, params.sessionId)
+        let live: Live | undefined
+        try {
+          live = await adopt(client, params.cwd, params.mcpServers, (request) => host.fork(params.sessionId, request, point))
+        } catch (error) {
+          if (error instanceof PiForkPointMissing && messageId !== undefined) throw missingForkPoint(messageId, params.sessionId)
+          throw error
+        }
+        if (live === undefined) throw RequestError.sessionNotFound(params.sessionId)
+        announceCommands(live)
+        await live.outbox.flush()
+        return { sessionId: live.port.id, configOptions: optionsOf(live), modes: modesOf(live) }
       })
       .onRequest(methods.agent.session.setMode, ({ params }) => {
         const mode = ModeId.safeParse(params.modeId)

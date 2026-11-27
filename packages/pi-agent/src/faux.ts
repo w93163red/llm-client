@@ -26,6 +26,15 @@ function toolResults(messages: Parameters<FauxResponseFactory>[0]['messages']): 
   return out
 }
 
+function remembered(messages: Parameters<FauxResponseFactory>[0]['messages']): string {
+  const lines = messages.slice(0, -1).flatMap((message) => {
+    if (message.role === 'assistant' || message.role === 'system') return []
+    const text = typeof message.content === 'string' ? message.content : message.content.map((block) => (block.type === 'text' ? block.text : '')).join('')
+    return [message.role === 'toolResult' ? `${message.toolName}: ${text}` : text]
+  })
+  return `remembered:\n${lines.join('\n')}`
+}
+
 const reply: FauxResponseFactory = (context) => {
   const results = toolResults(context.messages)
   if (results.length > 0) return fauxAssistantMessage(fauxText(`tool results:\n${results.join('\n')}`))
@@ -36,6 +45,7 @@ const reply: FauxResponseFactory = (context) => {
   })
   if (calls.length > 0) return fauxAssistantMessage(calls, { stopReason: 'toolUse' })
   if (text.startsWith('think ')) return fauxAssistantMessage([fauxThinking(`considering: ${text.slice(6)}`), fauxText(text.slice(6))])
+  if (text.trim() === 'recall') return fauxAssistantMessage(fauxText(remembered(context.messages)))
   if (text.trim() === 'long') return fauxAssistantMessage(fauxText('word '.repeat(LONG_WORDS)))
   return fauxAssistantMessage(fauxText(text.toLowerCase().includes('pong') ? 'pong' : `echo: ${text}`))
 }
