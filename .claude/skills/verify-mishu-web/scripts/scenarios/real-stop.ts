@@ -6,7 +6,7 @@ import type { Scenario, ScenarioContext } from '../scenario.ts'
 const TRANSCRIPT = '[data-testid="transcript"]'
 const SETTLE_MS = 500
 const QUIET_MS = 4000
-const OPEN_TOOL = '[data-testid="tool-row"][data-status="in_progress"], [data-testid="tool-row"][data-status="pending"]'
+const OPEN_TOOL = '[data-testid="tool-row"][data-status="in_progress"], [data-testid="tool-row"][data-status="pending"], [data-testid="work-group"][data-status="running"]'
 const IDLE_UI = `document.querySelector('[data-testid="send-button"]') !== null && document.querySelector('[data-testid="stop-button"]') === null && document.querySelector('[data-testid="working-row"]') === null && document.querySelector(${JSON.stringify(OPEN_TOOL)}) === null`
 
 interface LogEvent {

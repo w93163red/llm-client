@@ -183,6 +183,37 @@ describe('fake agent', () => {
     expect(textOf(h.updates, 'agent_message_chunk')).toBe('Started a background shell')
   })
 
+  it('runs a work turn with thinking, short text between tool calls, a failing tool and a permission, then the answer', async () => {
+    const h = start()
+    const id = await h.newSession()
+
+    const stop = await h.prompt(id, 'run-work fail ask')
+
+    expect(stop).toBe('end_turn')
+    expect(h.updates[0]?.sessionUpdate).toBe('agent_thought_chunk')
+    expect(h.updates.filter((u) => u.sessionUpdate === 'tool_call').map((u) => u.kind)).toEqual(['read', 'execute', 'execute', 'edit'])
+    expect(h.updates.some((u) => u.sessionUpdate === 'tool_call_update' && u.status === 'failed')).toBe(true)
+    expect(h.offered.length).toBeGreaterThan(0)
+    expect(textOf(h.updates, 'agent_message_chunk')).toContain('All done.')
+  })
+
+  it('runs two parallel subagents whose steps name their Task tool call as the parent', async () => {
+    const h = start()
+    const id = await h.newSession()
+
+    await h.prompt(id, 'run-subagents')
+
+    const tasks = h.updates.filter((u) => u.sessionUpdate === 'tool_call' && u.title === 'Task').map((u) => (u.sessionUpdate === 'tool_call' ? u.toolCallId : ''))
+    expect(tasks).toHaveLength(2)
+    const parentOf = (u: SessionUpdate): unknown => (u._meta?.['claudeCode'] as { parentToolUseId?: string } | undefined)?.parentToolUseId
+    const stamped = h.updates.filter((u) => parentOf(u) !== undefined)
+    expect(new Set(stamped.map(parentOf))).toEqual(new Set(tasks))
+    expect(stamped.map((u) => u.sessionUpdate)).toEqual(expect.arrayContaining(['agent_thought_chunk', 'tool_call', 'tool_call_update', 'agent_message_chunk']))
+    expect(h.updates.filter((u) => u.sessionUpdate === 'tool_call_update' && u.status === 'completed' && tasks.includes(u.toolCallId)).length).toBe(2)
+    expect(h.updates.some((u) => u.sessionUpdate === 'tool_call_update' && typeof u.rawInput === 'object' && u.rawInput !== null && 'subagent_type' in u.rawInput)).toBe(true)
+    expect(textOf(h.updates, 'agent_message_chunk')).toContain('Both subagents finished.')
+  })
+
   it('stops a slow prompt with "cancelled" when session/cancel arrives', async () => {
     const h = start()
     const id = await h.newSession()

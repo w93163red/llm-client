@@ -23,6 +23,7 @@ export interface BranchBlock {
 }
 
 export interface AssistantBlock {
+  readonly parent?: string
   readonly type: 'assistant'
   readonly messageId: string
   readonly text: string
@@ -30,6 +31,7 @@ export interface AssistantBlock {
 }
 
 export interface ReasoningBlock {
+  readonly parent?: string
   readonly type: 'reasoning'
   readonly messageId: string
   readonly text: string
@@ -44,6 +46,7 @@ export interface TerminalOutput {
 }
 
 export interface ToolBlock {
+  readonly parent?: string
   readonly type: 'tool'
   readonly toolCallId: string
   readonly title: string
@@ -58,6 +61,7 @@ export interface ToolBlock {
 }
 
 export interface PlanBlock {
+  readonly parent?: string
   readonly type: 'plan'
   readonly entries: readonly { readonly content: string; readonly status: 'pending' | 'in_progress' | 'completed' }[]
 }
@@ -118,6 +122,8 @@ export const initialConversation: ConversationState = {
   synced: false,
 }
 
+const parentOf = (parent: string | undefined) => (parent === undefined ? {} : { parent })
+
 function indexOfMessage(blocks: readonly Block[], type: 'assistant' | 'reasoning', messageId: string): number {
   return blocks.findLastIndex((block) => block.type === type && block.messageId === messageId)
 }
@@ -135,11 +141,12 @@ function appendDelta(
   type: 'assistant' | 'reasoning',
   messageId: string,
   text: string,
+  parent: string | undefined,
 ): Block[] {
   const index = indexOfMessage(blocks, type, messageId)
   const existing = blocks[index]
   if (existing?.type === type) return replaceAt(blocks, index, { ...existing, text: existing.text + text, streaming: true })
-  return [...blocks, { type, messageId, text, streaming: true }]
+  return [...blocks, { type, messageId, text, streaming: true, ...parentOf(parent) }]
 }
 
 function stopStreaming(blocks: readonly Block[]): readonly Block[] {
@@ -189,12 +196,12 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
     case 'user':
       return { ...state, blocks: [...blocks, { type: 'user', id: event.id, text: event.text, at: event.ts, ...(event.origin ? { origin: event.origin } : {}), ...(event.images.length > 0 ? { images: event.images } : {}), ...(event.files === undefined || event.files.length === 0 ? {} : { files: event.files }), ...(event.mentions === undefined || event.mentions.length === 0 ? {} : { mentions: event.mentions }) }] }
     case 'assistant.delta':
-      return { ...state, blocks: appendDelta(blocks, 'assistant', event.messageId, event.text) }
+      return { ...state, blocks: appendDelta(blocks, 'assistant', event.messageId, event.text, event.parentToolCallId) }
     case 'reasoning.delta':
-      return { ...state, blocks: appendDelta(blocks, 'reasoning', event.messageId, event.text) }
+      return { ...state, blocks: appendDelta(blocks, 'reasoning', event.messageId, event.text, event.parentToolCallId) }
     case 'assistant': {
       const index = indexOfMessage(blocks, 'assistant', event.messageId)
-      const complete: AssistantBlock = { type: 'assistant', messageId: event.messageId, text: event.text, streaming: false }
+      const complete: AssistantBlock = { type: 'assistant', messageId: event.messageId, text: event.text, streaming: false, ...parentOf(event.parentToolCallId) }
       return { ...state, blocks: index < 0 ? [...blocks, complete] : replaceAt(blocks, index, complete) }
     }
     case 'tool.start':
@@ -205,6 +212,7 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
           title: event.title,
           toolKind: event.toolKind,
           rawInput: event.rawInput,
+          ...parentOf(event.parentToolCallId),
           status: tool.status === 'pending' ? 'in_progress' : tool.status,
         })),
       }
@@ -214,6 +222,7 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
         blocks: updateTool(blocks, event.toolCallId, event.ts, (tool) => ({
           ...tool,
           status: event.status,
+          rawInput: event.rawInput === undefined ? tool.rawInput : event.rawInput,
           content: event.content.length > 0 ? event.content : tool.content,
           output: event.output ?? tool.output,
           terminal: event.terminal === undefined ? tool.terminal : withTerminal(tool.terminal, event.terminal),
@@ -230,8 +239,8 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
         })),
       }
     case 'plan': {
-      const plan: PlanBlock = { type: 'plan', entries: event.entries }
-      const index = blocks.findLastIndex((block) => block.type === 'plan')
+      const plan: PlanBlock = { type: 'plan', entries: event.entries, ...parentOf(event.parentToolCallId) }
+      const index = blocks.findLastIndex((block) => block.type === 'plan' && block.parent === event.parentToolCallId)
       return { ...state, blocks: index < 0 ? [...blocks, plan] : replaceAt(blocks, index, plan) }
     }
     case 'permission.request':

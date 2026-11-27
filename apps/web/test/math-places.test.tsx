@@ -30,6 +30,8 @@ function shown(node: React.ReactNode) {
   )
 }
 
+const openWork = () => { fireEvent.click(within(screen.getByTestId('work-group')).getAllByRole('button')[0] as HTMLElement) }
+
 const tex = (root: ParentNode): string[] => Array.from(root.querySelectorAll('annotation'), (annotation) => annotation.textContent)
 
 beforeAll(async () => {
@@ -66,6 +68,7 @@ describe('math in every place of a transcript', () => {
 
   it('draws math in a thinking row, in its summary and when it is opened', () => {
     shown(<Transcript state={state} agent="claude" now={0} onOpenShells={() => undefined} />)
+    openWork()
 
     const row = screen.getByTestId('reasoning-row')
     expect(tex(row)).toEqual(['\\alpha'])
@@ -75,6 +78,7 @@ describe('math in every place of a transcript', () => {
 
   it('draws math in a plan row once it is opened', () => {
     shown(<Transcript state={state} agent="claude" now={0} onOpenShells={() => undefined} />)
+    openWork()
 
     const row = screen.getByTestId('plan-row')
     fireEvent.click(within(row).getAllByRole('button')[0] as HTMLElement)
@@ -139,6 +143,7 @@ describe('equation numbers', () => {
       { kind: 'assistant', messageId: 'a1', text: 'd $w$' },
     )
     shown(<Transcript state={state} agent="claude" now={0} onOpenShells={() => undefined} />)
+    openWork()
     for (const row of ['reasoning-row', 'plan-row']) fireEvent.click(within(screen.getByTestId(row)).getAllByRole('button')[0] as HTMLElement)
 
     const scopes = Array.from(document.querySelectorAll('.math-scope'), (element) => element.tagName + ':' + (element.getAttribute('data-testid') ?? ''))

@@ -71,10 +71,11 @@ It found and then confirmed the fix for a failed prompt (`please fail`, which le
 | apps/web/src/conversation/reducer.ts: `conversationReducer`, `applyEvent`, `appendDelta`, `stopStreaming`, `updateTool` | run | transcript.prop.ts, stream.prop.tsx |
 | apps/web/src/conversation/derive.ts: `isRunning`, `tools` | run | transcript.prop.ts (tool rows) |
 | apps/web/src/conversation/reviews.ts: `withReviews` | run | transcript.prop.ts (review timeline) |
+| apps/web/src/conversation/work.ts: `segmentBlocks`, `nestSubagents`, `leaves` | run | transcript.prop.ts (work grouping: every block once, in order; the generated logs carry no parent, so the nesting itself is covered by `work.test.ts`) |
 | apps/web/src/state/useConversation.ts: `useConversation` | run | stream.prop.tsx |
 | apps/web/src/api/client.ts: `createHttpApi().openEvents` | run | stream.prop.tsx |
 | packages/protocol/src/cursor.ts: `resolveCursor`, `formatCursor` | run | stream.prop.tsx |
-| plugins/acp-runtime/src/mapper.ts: `UpdateMapper` (`map`, `endTurn`, `finishTurn`, `failTurn`, `startReplay`, `endReplay`), `knownHistory` | run | transcript.prop.ts |
+| plugins/acp-runtime/src/mapper.ts: `UpdateMapper` (`map`, `endTurn`, `finishTurn`, `failTurn`, `startReplay`, `endReplay`), `knownHistory`; the message lanes (one open message for the root and one for each parent tool call) and `parentToolCallId` | run | transcript.prop.ts (the generated updates carry no parent, so the lanes are covered by `mapper.test.ts`) |
 | plugins/acp-runtime/src/sessions.ts: `prompt` (user + running) | modelled in `serverLog` | transcript.prop.ts |
 | plugins/acp-runtime/src/sessions.ts: `#closeTurn` (the closing events of `cancel`), `#finishTurn`, `#failTurn`, `#load` | `#closeTurn` calls the run `finishTurn`; `#finishTurn` and `#failTurn` now do nothing for a stopped prompt (so a Stop writes its closing events once, at the Stop, and the agent's later answer writes none), and that is why the generator closes a stopped turn at the Stop; their own ordering is covered by sessions.test.ts | transcript.prop.ts |
 | plugins/acp-runtime/src/sessions.ts: `#onUpdate` (the stopped-prompt gate, `SURVIVES_STOP`) | modelled in `serverLog` (`delivered`): the late updates are not mapped | transcript.prop.ts (stopped turn) |
