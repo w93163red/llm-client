@@ -142,6 +142,16 @@ describe('subagents of Claude Code and OpenCode', () => {
     expect(derive([...launched, idle('end_turn', 4)]).subagents[0]?.state).toBe('done')
   })
 
+  it('does not keep a background subagent running when a cancelled turn is followed by a stray step', () => {
+    const work = derive([running(0), task('k1', 1, { subagent_type: 'general-purpose', description: 'Watch', run_in_background: true }), end('k1', 2), idle('cancelled', 3), child('c1', 'k1', 4)])
+    expect(work.subagents[0]?.state).toBe('stopped')
+  })
+
+  it('merges the facts of several updates of one subagent', () => {
+    const [entry] = derive([task('k1', 1, { subagent_type: 'general-purpose', description: 'Watch' }), facts('k1', 2, { background: true }), facts('k1', 3, { tokens: 900 })]).subagents
+    expect(entry).toMatchObject({ background: true, tokens: 900 })
+  })
+
   it('keeps a background subagent running when its steps arrive after the turn went idle', () => {
     const work = derive([running(0), task('k1', 1, { subagent_type: 'general-purpose', description: 'Watch', run_in_background: true }), end('k1', 2), idle('end_turn', 3), child('c1', 'k1', 4)])
     expect(work.subagents[0]?.state).toBe('running')

@@ -707,7 +707,7 @@ export class SessionService {
       }
     }
     this.#append(id, drafts)
-    if (!this.#turnOpen(live) && !live.mapper.replaying) this.#settleLateText(id, live)
+    if (!this.#turnOpen(live)) this.#settleLateText(id, live)
   }
 
   #turnOpen(live: Live): boolean {
@@ -719,7 +719,7 @@ export class SessionService {
     if (live.settling !== null) clearTimeout(live.settling)
     live.settling = setTimeout(() => {
       live.settling = null
-      if (this.#turnOpen(live) || live.mapper.replaying || !this.#live.has(id)) return
+      if (this.#turnOpen(live) || !this.#live.has(id)) return
       this.#append(id, live.mapper.settleMessages())
     }, LATE_TEXT_QUIET_MS)
     live.settling.unref()

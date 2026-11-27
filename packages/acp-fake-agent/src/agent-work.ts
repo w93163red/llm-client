@@ -108,7 +108,11 @@ export async function agentWorkFlow(io: WorkIo, options: string): Promise<StopRe
   await finishForeground(io, foreground)
   const closeBackground = async () => {
     await handback(io, background.id, 'The build is green.')
-    await io.say('The background subagent reported: the build is green.')
+    const messageId = `m-${randomUUID()}`
+    for (const text of ['The background ', 'subagent reported: ', 'the build ', 'is green.']) {
+      await io.emit({ sessionUpdate: 'agent_message_chunk', messageId, content: { type: 'text', text } })
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
   }
   if (has('late')) {
     io.later(300, closeBackground)

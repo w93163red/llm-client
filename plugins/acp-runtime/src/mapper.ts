@@ -241,10 +241,6 @@ export class UpdateMapper {
     return this.#mapUserChunk(update)
   }
 
-  get replaying(): boolean {
-    return this.#replay !== null
-  }
-
   settleMessages(): EventDraft[] {
     return [...this.#messages.keys()].flatMap((lane) => this.#closeMessage(lane))
   }

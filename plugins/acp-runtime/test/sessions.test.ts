@@ -779,6 +779,22 @@ describe('text that arrives after the turn ended', () => {
     expect(closed).toEqual(deltas)
     expect(events.filter((e) => e.kind === 'status' && e.status.state === 'idle')).toHaveLength(1)
   })
+
+  it('leaves the message open when the user starts the next turn before the text pauses', async () => {
+    const runtime = await start()
+    const { id } = await newFake(runtime, 'late')
+
+    await (await runtime.sessions.prompt(id, 'run-agent-work late')).done
+    await waitFor(() => runtime.sessions.events(id).some((e) => e.kind === 'assistant.delta'), 'the late text to start')
+    const next = await runtime.sessions.prompt(id, 'run-agent-work hold')
+    await new Promise((resolve) => setTimeout(resolve, 500))
+
+    const events = runtime.sessions.events(id)
+    const running = events.findLastIndex((e) => e.kind === 'status' && e.status.state === 'running')
+    expect(events.slice(running).some((e) => e.kind === 'assistant')).toBe(false)
+    await runtime.sessions.cancel(id)
+    await next.done
+  })
 })
 
 describe('create', () => {
