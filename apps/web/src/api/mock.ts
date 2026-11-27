@@ -185,7 +185,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
   }
 
   function startQueued(m: MockSession): void {
-    if (m.running || m.pending.size > 0 || m.paused) return
+    if (m.running || m.pending.size > 0) return
     const head = m.queued.shift()
     if (head !== undefined) deliverPrompt(m, head.text, head.images, head.files ?? [], head.mentions ?? [])
   }

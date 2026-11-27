@@ -382,7 +382,7 @@ export class SessionService {
   }
 
   resumeQueued(): void {
-    for (const { id, unsent, queuePaused } of this.#store.list()) if (unsent.length > 0 && queuePaused !== true) void this.#drainNext(id)
+    for (const { id, unsent } of this.#store.list()) if (unsent.length > 0) void this.#drainNext(id)
   }
 
   #isClosing(): boolean {
