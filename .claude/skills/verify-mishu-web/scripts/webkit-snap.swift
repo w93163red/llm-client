@@ -32,7 +32,11 @@ func literal(_ value: String) -> String {
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 let window = NSWindow(contentRect: NSRect(x: -9000, y: -9000, width: width, height: height), styleMask: [.titled], backing: .buffered, defer: false)
-let web = WKWebView(frame: NSRect(x: 0, y: 0, width: width, height: height))
+let configuration = WKWebViewConfiguration()
+if let early = ProcessInfo.processInfo.environment["MISHU_SNAP_SCRIPT"] {
+  configuration.userContentController.addUserScript(WKUserScript(source: early, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+}
+let web = WKWebView(frame: NSRect(x: 0, y: 0, width: width, height: height), configuration: configuration)
 window.contentView = web
 window.orderBack(nil)
 let loaded = Loaded()
