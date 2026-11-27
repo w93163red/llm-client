@@ -10,6 +10,7 @@ import { nativeReport, productionClosure } from '../scripts/package/natives.ts'
 import { ChecksumError, NODE_SHA256, nodeTarball, verifyChecksum } from '../scripts/package/node-runtime.ts'
 import { infoPlist, parseArch, parseTarget, serverLauncher, shellJson } from '../scripts/package/package.ts'
 import { notarizationRequest, notarizeCommands, signPlan } from '../scripts/package/sign.ts'
+import { buildVersion, versionFrom } from '../scripts/package/version.ts'
 
 let dir = ''
 beforeEach(async () => {
@@ -146,9 +147,60 @@ describe('bundle metadata', () => {
     expect(infoPlist('1.2.3')).toContain('<string>app.mishu.shell</string>')
   })
 
+  it('gives the build number its own value apart from the short version', () => {
+    expect(infoPlist('1.2.3', '417')).toContain('<key>CFBundleVersion</key><string>417</string>')
+    expect(infoPlist('1.2.3', '417')).toContain('<key>CFBundleShortVersionString</key><string>1.2.3</string>')
+    expect(infoPlist('1.2.3')).toContain('<key>CFBundleVersion</key><string>1.2.3</string>')
+  })
+
   it('reads --arch and refuses other values', () => {
     expect(parseArch(['--arch', 'x64'])).toBe('x64')
     expect(() => parseArch(['--arch', 'universal'])).toThrow('--arch must be arm64 or x64')
+  })
+})
+
+describe('the version from git describe', () => {
+  it('is the tag exactly when the build sits on it', () => {
+    expect(versionFrom('v0.1.1-0-g77f2683\n', 412)).toEqual({ short: '0.1.1', bundle: '0.1.1', deb: '0.1.1', file: '0.1.1' })
+  })
+
+  it('is the next patch, dev tagged, after a tag', () => {
+    expect(versionFrom('v0.1.1-3-g77f2683', 412)).toEqual({
+      short: '0.1.2',
+      bundle: '412',
+      deb: '0.1.2~dev3+g77f2683',
+      file: '0.1.2-dev3',
+    })
+  })
+
+  it('carries the patch past 9 as a number, not text', () => {
+    expect(versionFrom('v1.4.9-1-gabc1234', 7).short).toBe('1.4.10')
+  })
+
+  it('marks a dirty tree, even on the tag itself', () => {
+    expect(versionFrom('v0.1.1-2-g77f2683-dirty', 9)).toEqual({
+      short: '0.1.2',
+      bundle: '9',
+      deb: '0.1.2~dev2+g77f2683.dirty',
+      file: '0.1.2-dev2-dirty',
+    })
+    expect(versionFrom('v0.1.1-0-g77f2683-dirty', 9).deb).toBe('0.1.2~dev0+g77f2683.dirty')
+  })
+
+  it('refuses a describe string that is not a version tag', () => {
+    expect(() => versionFrom('77f2683', 1)).toThrow(/git fetch --tags.*MISHU_VERSION/)
+    expect(() => versionFrom('0.1.1-0-g77f2683', 1)).toThrow(/not v<x.y.z>/)
+    expect(() => versionFrom('v1.0.0-rc1-2-g77f2683', 1)).toThrow(/not v<x.y.z>/)
+  })
+
+  it('takes MISHU_VERSION over git, with or without the v', () => {
+    expect(buildVersion({ MISHU_VERSION: '2.0.1' }, '/nonexistent')).toEqual({ short: '2.0.1', bundle: '2.0.1', deb: '2.0.1', file: '2.0.1' })
+    expect(buildVersion({ MISHU_VERSION: 'v2.0.1' }, '/nonexistent').short).toBe('2.0.1')
+    expect(() => buildVersion({ MISHU_VERSION: '2.0' }, '/nonexistent')).toThrow('MISHU_VERSION must be x.y.z, got "2.0"')
+  })
+
+  it('fails outside a git checkout and names both fixes', () => {
+    expect(() => buildVersion({}, tmpdir())).toThrow(/git describe .* failed: .*git fetch --tags.* or set MISHU_VERSION/)
   })
 })
 
