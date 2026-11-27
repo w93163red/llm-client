@@ -5,7 +5,13 @@ export {
   ApiError,
   ApiErrorCode,
   AuthStatus,
+  BranchAction,
+  BranchPreviewResponse,
+  BranchRequest,
+  BranchResponse,
   CreateSessionRequest,
+  FileChanges,
+  FilePreview,
   FolderListing,
   FolderPickResponse,
   LiveStatus,
@@ -34,7 +40,7 @@ export { AgentCapabilities, AgentId, AgentRegistryEntry, StrictMode, supportsAdd
 export { Epoch, formatCursor, newEpoch, parseCursor, resolveCursor } from './cursor.ts'
 export type { Cursor, CursorResolution } from './cursor.ts'
 export { BundlePath, Grants, HostApiVersion, PluginManifest, PluginName, ServiceName } from './manifest.ts'
-export { ATTACHMENT_TYPES, AbsolutePath, AttachmentMime, Delegation, DelegationKind, DocumentMime, FILE_LIMITS, FileAttachment, IMAGE_LIMITS, ImageAttachment, ImageId, ImageMime, IsoTime, Session, SessionId, SessionUsage, StoredAttachment, UnsentMessage } from './session.ts'
+export { ATTACHMENT_TYPES, AbsolutePath, AttachmentMime, Branch, BranchContext, Delegation, DelegationKind, DocumentMime, FILE_LIMITS, FileAttachment, IMAGE_LIMITS, ImageAttachment, ImageId, ImageMime, IsoTime, Session, SessionId, SessionUsage, StoredAttachment, UnsentMessage } from './session.ts'
 export type { AttachmentType } from './session.ts'
 export { isSlotName, RailBadge, SLOTS } from './slots.ts'
 export type { SlotName, SlotPayload } from './slots.ts'

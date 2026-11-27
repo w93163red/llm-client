@@ -90,6 +90,19 @@ export const Delegation = z.object({
 })
 export type Delegation = z.infer<typeof Delegation>
 
+export const BranchContext = z.enum(['forked', 'replayed', 'fresh'])
+export type BranchContext = z.infer<typeof BranchContext>
+
+export const Branch = z.object({
+  from: SessionId,
+  beforeUserId: z.string().min(1),
+  context: BranchContext,
+  replayPending: z.boolean(),
+  filesRestored: z.boolean(),
+  undoSnapshot: z.string().min(1).optional(),
+})
+export type Branch = z.infer<typeof Branch>
+
 export const Session = z.object({
   id: SessionId,
   agent: AgentId,
@@ -112,6 +125,7 @@ export const Session = z.object({
   archivedAt: IsoTime.nullable(),
   parent: SessionId.optional(),
   delegation: Delegation.optional(),
+  branch: Branch.optional(),
   createdAt: IsoTime,
   updatedAt: IsoTime,
 })

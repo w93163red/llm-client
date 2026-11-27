@@ -1,4 +1,4 @@
-import type { AgentCommand, FileAttachment, ImageAttachment, PermissionOptionKind, TerminalExit, ToolContent, ToolKind, ToolStatus, ToolTerminal, TranscriptEvent, TurnOutcome, UserOrigin } from '@mishu/protocol'
+import type { AgentCommand, BranchContext, FileAttachment, ImageAttachment, PermissionOptionKind, TerminalExit, ToolContent, ToolKind, ToolStatus, ToolTerminal, TranscriptEvent, TurnOutcome, UserOrigin } from '@mishu/protocol'
 
 export interface UserBlock {
   readonly type: 'user'
@@ -9,6 +9,17 @@ export interface UserBlock {
   readonly images?: readonly ImageAttachment[]
   readonly files?: readonly FileAttachment[]
   readonly mentions?: readonly string[]
+  readonly snapshot?: boolean
+}
+
+export interface BranchBlock {
+  readonly type: 'branch'
+  readonly from: string
+  readonly fromTitle: string
+  readonly beforeUserId: string
+  readonly context: BranchContext
+  readonly filesRestored: boolean
+  readonly notice?: string
 }
 
 export interface AssistantBlock {
@@ -59,7 +70,7 @@ export interface ErrorBlock {
   readonly pickModel?: true
 }
 
-export type Block = UserBlock | AssistantBlock | ReasoningBlock | ToolBlock | PlanBlock | ErrorBlock
+export type Block = UserBlock | AssistantBlock | ReasoningBlock | ToolBlock | PlanBlock | ErrorBlock | BranchBlock
 
 export interface PendingPermission {
   readonly requestId: string
@@ -259,6 +270,16 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
     }
     case 'commands':
       return { ...state, commands: event.commands }
+    case 'checkpoint': {
+      const index = blocks.findLastIndex((block) => block.type === 'user' && block.id === event.userId)
+      const user = blocks[index]
+      return user?.type === 'user' ? { ...state, blocks: replaceAt(blocks, index, { ...user, snapshot: event.snapshot !== null }) } : state
+    }
+    case 'branch':
+      return {
+        ...state,
+        blocks: [...blocks, { type: 'branch', from: event.from, fromTitle: event.fromTitle, beforeUserId: event.beforeUserId, context: event.context, filesRestored: event.filesRestored, ...(event.notice === undefined ? {} : { notice: event.notice }) }],
+      }
     case 'queued':
     case 'unsent':
       return state

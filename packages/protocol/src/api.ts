@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { AgentId, AgentRegistryEntry } from './agents.ts'
 import { ConfigChoice, ConfigOption, SelectOption } from './config.ts'
-import { AbsolutePath, FILE_LIMITS, IMAGE_LIMITS, ImageId, IsoTime, Session } from './session.ts'
+import { AbsolutePath, BranchContext, FILE_LIMITS, IMAGE_LIMITS, ImageId, IsoTime, Session } from './session.ts'
 import { AgentCommand, PermissionOptionKind } from './transcript.ts'
 
 export const LiveStatus = z.enum(['idle', 'running', 'needs-permission', 'failed', 'closed'])
@@ -53,6 +53,35 @@ export const PromptRequest = z
   })
   .refine((prompt) => prompt.text.trim() !== '' || prompt.images.length > 0 || prompt.files.length > 0, 'a prompt needs text, an image or a file')
 export type PromptRequest = z.infer<typeof PromptRequest>
+
+export const BranchAction = z.enum(['edit', 'rewind', 'retry'])
+export type BranchAction = z.infer<typeof BranchAction>
+
+export const BranchRequest = z
+  .object({
+    userId: z.string().min(1),
+    action: BranchAction,
+    text: z.string().optional(),
+    files: z.enum(['keep', 'restore']).default('keep'),
+  })
+  .refine((request) => request.action !== 'edit' || (request.text ?? '').trim() !== '', 'an edit needs the new text')
+export type BranchRequest = z.infer<typeof BranchRequest>
+
+export const BranchResponse = z.object({ session: SessionView, draft: z.string().optional(), sent: z.boolean() })
+export type BranchResponse = z.infer<typeof BranchResponse>
+
+export const FileChanges = z.object({ added: z.array(z.string()), modified: z.array(z.string()), deleted: z.array(z.string()), more: z.number().int().nonnegative() })
+export type FileChanges = z.infer<typeof FileChanges>
+
+export const FilePreview = z.discriminatedUnion('state', [
+  z.object({ state: z.literal('restorable'), changes: FileChanges }),
+  z.object({ state: z.literal('unchanged') }),
+  z.object({ state: z.literal('unavailable'), why: z.string().min(1) }),
+])
+export type FilePreview = z.infer<typeof FilePreview>
+
+export const BranchPreviewResponse = z.object({ context: BranchContext, files: FilePreview })
+export type BranchPreviewResponse = z.infer<typeof BranchPreviewResponse>
 
 export const FILE_LIST_LIMIT = { default: 50, max: 200 } as const
 

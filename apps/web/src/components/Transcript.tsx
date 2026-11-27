@@ -26,7 +26,7 @@ import type { ChildLink } from './ToolRow.tsx'
 import { WorkingRow } from './WorkingRow.tsx'
 import styles from './Transcript.module.css'
 
-type ProcessBlock = Exclude<TimelineBlock, { type: 'user' | 'assistant' | 'error' | 'review' }>
+type ProcessBlock = Exclude<TimelineBlock, { type: 'user' | 'assistant' | 'error' | 'review' | 'branch' }>
 
 type Segment =
   | { kind: 'block'; block: Exclude<TimelineBlock, ProcessBlock> }
@@ -35,7 +35,7 @@ type Segment =
 export function segmentBlocks(blocks: readonly TimelineBlock[]): Segment[] {
   const segments: Segment[] = []
   for (const block of blocks) {
-    if (block.type === 'user' || block.type === 'assistant' || block.type === 'error' || block.type === 'review') {
+    if (block.type === 'user' || block.type === 'assistant' || block.type === 'error' || block.type === 'review' || block.type === 'branch') {
       segments.push({ kind: 'block', block })
       continue
     }
@@ -133,6 +133,7 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, o
           }
           const { block } = segment
           if (block.type === 'review') return <ReviewRow key={block.entry.id} entry={block.entry} />
+          if (block.type === 'branch') return <div key={`branch-${block.beforeUserId}`} data-testid="branch-marker">Branched from {block.fromTitle}</div>
           if (block.type === 'user' && block.origin === 'skill-review') return <ReviewMarker key={block.id} text={block.text} />
           if (block.type === 'user') {
             return (

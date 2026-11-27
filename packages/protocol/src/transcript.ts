@@ -1,11 +1,12 @@
 import { z } from 'zod'
-import { FileAttachment, ImageAttachment, IsoTime } from './session.ts'
+import { BranchContext, FileAttachment, ImageAttachment, IsoTime } from './session.ts'
 import { ToolTerminal } from './terminal.ts'
 
 const envelope = {
   seq: z.number().int().nonnegative(),
   ts: IsoTime,
   scope: z.string().min(1).optional(),
+  carried: z.literal(true).optional(),
 }
 
 const event = <K extends string, B extends z.ZodRawShape>(kind: K, body: B) =>
@@ -111,6 +112,15 @@ export const TranscriptEvent = z.discriminatedUnion('kind', [
   event('commands', { commands: z.array(AgentCommand) }),
   event('queued', { id: z.string().min(1), text: z.string(), steering: z.boolean() }),
   event('unsent', { id: z.string().min(1), text: z.string(), steering: z.boolean() }),
+  event('checkpoint', { userId: z.string().min(1), snapshot: z.string().min(1).nullable(), why: z.string().min(1).optional() }),
+  event('branch', {
+    from: z.string().min(1),
+    fromTitle: z.string(),
+    beforeUserId: z.string().min(1),
+    context: BranchContext,
+    filesRestored: z.boolean(),
+    notice: z.string().min(1).optional(),
+  }),
   event('error', {
     message: z.string(),
     source: z.enum(['prompt', 'agent', 'app']),
