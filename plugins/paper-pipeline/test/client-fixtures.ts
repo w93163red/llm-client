@@ -29,7 +29,7 @@ export function runOf(name: Fixture, options: RunOptions = {}): PaperRun {
           const state = options.state?.(session.key) ?? (session.state === 'pending' ? undefined : 'ended')
           if (state === undefined) return []
           count += 1
-          return [{ role: session.role, side: session.side, agent: session.a2 === 'claude-code' ? 'claude' : 'opencode', session: SessionId.parse(`s${String(count)}`), key: session.key, ...(session.task === undefined ? {} : { task: session.task }), state }]
+          return [{ role: session.role, side: session.side, agent: session.a2 === 'claude-code' ? 'claude' : 'opencode', session: SessionId.parse(`s${String(count)}`), key: session.key, ...(session.task === undefined ? {} : { task: session.task }), state, startedAt: '2026-11-23T10:00:00.000Z', files: [] }]
         }),
       })),
     })),

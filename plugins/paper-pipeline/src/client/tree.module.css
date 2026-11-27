@@ -1,10 +1,10 @@
 .tree, .tree ol { list-style: none; padding: 0; margin: 0; }
 .tree ol { margin-left: 29px; border-left: 1.5px solid var(--border-l2); }
-.tree { margin-top: 24px; }
+.tree { margin-top: 0; padding-top: 10px; }
 .node { margin: 0; }
 .group, .pass { margin-top: 8px; }
 .group > .r .nm, .pass > .r .nm { font-weight: 600; }
-.r { display: grid; grid-template-columns: 16px 12px minmax(0, 1fr) auto; column-gap: 8px; padding: 3px 0; align-items: start; }
+.r { border-radius: 6px; transition: opacity var(--t) var(--ease); display: grid; grid-template-columns: 16px 12px minmax(0, 1fr) auto; column-gap: 8px; padding: 3px 0; align-items: start; }
 .toggle { all: unset; box-sizing: border-box; width: 16px; height: 22px; display: flex; align-items: center; justify-content: center; color: var(--label-caption); cursor: pointer; border-radius: var(--r-xs); }
 .toggle:hover { color: var(--label-primary); }
 .toggle:focus-visible { outline: 2px solid var(--business); outline-offset: 1px; }
@@ -49,3 +49,10 @@
   .tree ol { margin-left: 21px; }
   .body { padding-left: 36px; }
 }
+
+.hl { background: var(--hover); }
+.sel { background: var(--active); }
+.noFocus { opacity: .42; }
+.overview .r { padding: 1px 0; }
+.overview .group, .overview .pass { margin-top: 4px; }
+.overview .node:not(.session) > .r .ses, .overview .note, .overview .files, .overview .budget { display: none; }

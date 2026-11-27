@@ -5,6 +5,7 @@ The client of the plugin (`plugins/paper-pipeline/src/client/`) draws a run from
 ## Sub-features
 
 - `views-trajectory` answers `GET /api/paper/runs/:id/trajectory` with `{run, trajectory}`: the run view, and what the upstream `pipeline.py status <run>` printed (passes, stages, rounds, sessions, verdicts, scores, notes, artifacts, the audits in `export`). Mishu does not derive the tree; a status outside `research-pipeline/1` is answered 409 with the reason.
+- `views-sessions` adds to each role session of the run view the facts the lane graph's detail pane shows: `startedAt` (the task's first event, or the session's creation), `endedAt` once its turn ended, and `files`, the paths its edit tools wrote inside the run folder, relative to it.
 - `views-file` answers `GET /api/paper/runs/:id/file?path=<path in the run folder>` with a file of that run, so a browser on another machine can read a critic's text or download the exported paper. A `.pdf` is `application/pdf`; every other file is `text/plain; charset=utf-8` with `nosniff`. A path outside the run folder (a `..` path, an absolute path, a link that leaves it) is 403, a folder is 400, a missing file is 404.
 - `views-slots` contributes the `run` panel tab (`visibleFor: team`, so it shows on a session that has an agent-comms team), the `runs` rail entry and the `settings` page.
 

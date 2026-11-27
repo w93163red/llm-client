@@ -74,6 +74,57 @@ describe('the paper run page', () => {
   })
 })
 
+describe('the task lanes beside the tree', () => {
+  const run = runOf('running', { state: (key) => (key === 'p0/ablation/r0/ablation-critic' ? 'working' : undefined) })
+  const RunsPage = client.views['runs'] as () => ReactNode
+  const routes = { 'GET /api/paper/runs': { runs: [run] }, 'GET /api/paper/runs/demo/trajectory': { run, trajectory: trajectoryOf('running') } }
+
+  const showLanes = async (): Promise<void> => {
+    const { wrap } = world(routes)
+    render(wrap(<RunsPage />))
+    await screen.findByTestId('paper-status')
+    expect(screen.queryByTestId('paper-lanes')).toBeNull()
+    fireEvent.click(screen.getByTestId('paper-lanes-toggle'))
+  }
+
+  it('starts on the tree alone when the run view is narrow, and a toggle brings the lanes in', async () => {
+    await showLanes()
+    expect(screen.getByTestId('paper-lanes')).toBeTruthy()
+    expect(screen.getByTestId('paper-lanes-toggle').textContent).toBe('Hide lanes')
+  })
+
+  it('draws a head for each lane with its status, and a node for each session of the rows in view', async () => {
+    await showLanes()
+
+    expect(screen.getAllByTestId('paper-lane-head').map((head) => `${head.dataset['lane'] ?? ''}:${head.dataset['status'] ?? ''}`)).toEqual(['candidate:Completed', 'critic:Running', 'refine:Completed', 'you:Completed'])
+    const critic = screen.getAllByTestId('paper-node').find((node) => node.dataset['node'] === 'p0/ablation/r0/ablation-critic')
+    expect(critic?.dataset).toMatchObject({ lane: 'critic', kind: 'verdict', state: 'now', row: 'p0/ablation/r0/ablation-critic' })
+  })
+
+  it('opens the detail of a node with its session, and closes it', async () => {
+    await showLanes()
+    fireEvent.click(screen.getAllByTestId('paper-node').find((node) => node.dataset['node'] === 'p0/ablation/r0/ablation-critic') as Element)
+
+    const pane = await screen.findByTestId('paper-node-pane')
+    expect(within(pane).getByText('Ablation critic, OpenCode')).toBeTruthy()
+    expect(within(pane).getByTestId('paper-node-session').getAttribute('href')).toMatch(/^#\/sessions\/s\d+$/)
+    fireEvent.click(within(pane).getByRole('button', { name: 'Close the detail' }))
+    expect(screen.queryByTestId('paper-node-pane')).toBeNull()
+  })
+
+  it('focuses a lane from its head, and hides the lanes on request', async () => {
+    await showLanes()
+    const head = screen.getAllByTestId('paper-lane-head')[1] as HTMLElement
+    fireEvent.click(head)
+    expect(head.getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByTestId('paper-all-lanes'))
+    expect(head.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(screen.getByTestId('paper-lanes-toggle'))
+    expect(screen.queryByTestId('paper-lanes')).toBeNull()
+    expect(screen.getByTestId('paper-lanes-toggle').textContent).toBe('Show lanes')
+  })
+})
+
 describe('arriving from a waiting row of the sidebar', () => {
   const waiting = runOf('running', { status: 'waiting', gates: [{ id: 'g9', kind: 'new-data', pass: 0, round: 0, taskIds: ['t1'], plan: '/runs/pass-0/tasks.json' }] })
   const routes = { 'GET /api/paper/runs': { runs: [waiting] }, 'GET /api/paper/runs/demo/trajectory': { run: waiting, trajectory: trajectoryOf('running') } }

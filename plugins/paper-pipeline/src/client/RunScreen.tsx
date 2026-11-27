@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useState } from 'react'
 import { LoaderCircle } from 'lucide-react'
 import { useHost } from '@mishu/plugin-client'
 import { fetchTrajectory, fileHref, messageOf, stopRun, usePolling } from './api.ts'
 import { Decision } from './Decision.tsx'
 import { buildModel } from './model.ts'
-import type { RunModel } from './model.ts'
-import { Tree } from './Tree.tsx'
+import type { Row, RunModel } from './model.ts'
+import { Process } from './Process.tsx'
 import { cx } from './cx.ts'
 import styles from './screen.module.css'
 
@@ -34,6 +34,24 @@ function StopButton({ id, onStopped }: { readonly id: string; readonly onStopped
       {error !== undefined && <span className={styles['error']} role="alert">{error}</span>}
     </span>
   )
+}
+
+function withChildren(rows: readonly Row[]): Row[] {
+  return rows.flatMap((row) => (row.children.length > 0 ? [row, ...withChildren(row.children)] : []))
+}
+
+function useWidth(): { readonly width: number | undefined; readonly ref: (el: HTMLElement | null) => void } {
+  const [el, setEl] = useState<HTMLElement | null>(null)
+  const [width, setWidth] = useState<number>()
+  useLayoutEffect(() => {
+    if (el === null) return undefined
+    const measure = (): void => { setWidth(Math.round(el.getBoundingClientRect().width)) }
+    measure()
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure)
+    observer?.observe(el)
+    return () => { observer?.disconnect() }
+  }, [el])
+  return { width, ref: setEl }
 }
 
 function goToDecision(): void {
@@ -78,6 +96,7 @@ export function RunScreen({ id }: { readonly id: string }) {
   const { api, sessionHref } = useHost()
   const polled = usePolling(() => fetchTrajectory(api, id), (data) => (data === undefined || data.run.status === 'working' || data.run.status === 'waiting' ? LIVE_MS : IDLE_MS), id)
   const [opened, setOpened] = useState<Readonly<Record<string, boolean>>>({})
+  const { width, ref: screen } = useWidth()
   const model = useMemo(() => (polled.data === undefined ? undefined : buildModel(polled.data.run, polled.data.trajectory)), [polled.data])
   if (model === undefined || polled.data === undefined) {
     return (
@@ -89,7 +108,7 @@ export function RunScreen({ id }: { readonly id: string }) {
   const { run } = polled.data
   const live = run.status === 'working' || run.status === 'waiting'
   return (
-    <div className={styles['screen']} data-testid="paper-run" data-run={run.id} data-status={run.status}>
+    <div className={styles['screen']} ref={screen} data-testid="paper-run" data-run={run.id} data-status={run.status}>
       <div className={styles['col']}>
         <header className={styles['head']}>
           <div>
@@ -114,12 +133,16 @@ export function RunScreen({ id }: { readonly id: string }) {
           </ul>
         )}
         {model.looseGates.map((gate) => <Decision key={gate.id} runId={run.id} dir={run.dir} gate={gate} onAnswered={polled.reload} />)}
-        <Tree
+        <Process
           runId={run.id}
           dir={run.dir}
+          runSession={run.session}
           rows={model.rows}
           opened={opened}
+          width={width}
+          live={live}
           onToggle={(row, open) => { setOpened((previous) => ({ ...previous, [row]: open })) }}
+          onSetAll={(open) => { setOpened(Object.fromEntries(withChildren(model.rows).map((row) => [row.id, open]))) }}
           onAnswered={polled.reload}
         />
         <Checks model={model} />

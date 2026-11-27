@@ -129,6 +129,7 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
     await gate(step, 'answering the gate clears the waiting mark from the Active list, the folder list and the rail badge', `(() => { const r = ${gatedRows}; return r.active.every((a) => a.group !== 'needs-you') && r.folder.every((f) => f.text === null) && r.badge === null })()`, 15000)
 
     await page.send('Emulation.setDeviceMetricsOverride', { width: 720, height: 900, deviceScaleFactor: 1, mobile: false })
+    await gate(step, 'at 720 px wide the lanes step aside for the tree, and a toggle keeps them one click away', `!document.querySelector('[data-testid="paper-lanes"]') && !!document.querySelector('[data-testid="paper-lanes-toggle"]')`)
     check('at 720 px wide the run page has no horizontal scroll', await page.eval<boolean>(`(() => { const el = document.querySelector(${JSON.stringify(RUN)}); return el.scrollWidth <= el.clientWidth })()`))
     await shot('narrow')
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })

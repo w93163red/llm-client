@@ -16,6 +16,11 @@ export interface TreeProps {
   readonly opened: Readonly<Record<string, boolean>>
   readonly onToggle: (id: string, open: boolean) => void
   readonly onAnswered: () => void
+  readonly selectedRow?: string | undefined
+  readonly hoveredRow?: string | undefined
+  readonly focusRows?: ReadonlySet<string> | undefined
+  readonly overview?: boolean
+  readonly onHover?: (rowId: string | undefined) => void
 }
 
 function Working() {
@@ -79,10 +84,11 @@ function hasBody(row: Row): boolean {
 function RowView({ row, props }: { readonly row: Row; readonly props: TreeProps }) {
   const open = props.opened[row.id] ?? row.open
   const expandable = row.children.length > 0 || hasBody(row)
+  const faded = props.focusRows !== undefined && !props.focusRows.has(row.id) && row.kind !== 'group' && row.kind !== 'pass'
   const word = row.state === 'done' || row.state === 'next' ? row.result : row.kind === 'session' || row.kind === 'input' ? stateWord(row.state) : [stateWord(row.state), row.result].filter((part) => part !== '').join(', ')
   return (
     <li className={cx(styles['node'], styles[row.kind], styles[`s-${row.state}`])} data-testid="paper-row" data-row-id={row.id} data-kind={row.kind} data-state={row.state}>
-      <div className={styles['r']}>
+      <div className={cx(styles['r'], props.hoveredRow === row.id && styles['hl'], props.selectedRow === row.id && styles['sel'], faded && styles['noFocus'])} data-row={row.id}>
         {expandable ? (
           <button type="button" className={styles['toggle']} aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} ${row.title}`} onClick={() => { props.onToggle(row.id, !open) }}>
             {open ? <ChevronDown /> : <ChevronRight />}
@@ -90,7 +96,7 @@ function RowView({ row, props }: { readonly row: Row; readonly props: TreeProps 
         ) : (
           <span />
         )}
-        <span className={styles['dot']} aria-hidden />
+        <span className={styles['dot']} aria-hidden data-dot={row.id} />
         <span className={styles['nm']}>
           {row.number !== undefined && <span className={styles['no']}>{row.number}</span>}
           {namedByChip(row) ? null : row.title}
@@ -110,7 +116,12 @@ function RowView({ row, props }: { readonly row: Row; readonly props: TreeProps 
 
 export function Tree(props: TreeProps) {
   return (
-    <ol className={styles['tree']} aria-label="The pipeline, Table 1 of the ScientistTwo paper">
+    <ol
+      className={cx(styles['tree'], props.overview === true && styles['overview'])}
+      aria-label="The pipeline, Table 1 of the ScientistTwo paper"
+      onMouseOver={(event) => { props.onHover?.((event.target as Element).closest('[data-row]')?.getAttribute('data-row') ?? undefined) }}
+      onMouseLeave={() => { props.onHover?.(undefined) }}
+    >
       {props.rows.map((row) => <RowView key={row.id} row={row} props={props} />)}
     </ol>
   )

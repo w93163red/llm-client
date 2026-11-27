@@ -294,6 +294,10 @@ flow_views() {
     "$(jq -r '[.run.passes[].stages[].rounds[].sessions[].key | split("~")[0]] | unique | sort | join(" ")' "$traj")" \
     "$(jq -r '[.trajectory.passes[].stages[].rounds[].sessions[] | select(.state=="done") | .key] | unique | sort | join(" ")' "$traj")"
   check "views: the trajectory carries the critic's verdict and note that the run view lacks" "$(jq -r '[.trajectory.passes[0].stages[] | select(.stage=="ablation") | .rounds[0].sessions[] | select(.role=="ablation-critic") | "\(.verdict) \(.outcome) \(.note)"] | join("")' "$traj")" "refine refine canned"
+  check "views: every role session of the run view says when it started, and a finished run has an end time no earlier than the start for each" \
+    "$(jq -r '[.run.passes[].stages[].rounds[].sessions[] | select((.startedAt | type) != "string" or (.endedAt != null and .endedAt < .startedAt) or (.state == "ended" and (.endedAt | type) != "string"))] | length' "$traj")" 0
+  check "views: every role session of the run view lists the files it wrote as an array of paths relative to the run folder" \
+    "$(jq -r '[.run.passes[].stages[].rounds[].sessions[] | select((.files | type) != "array" or any(.files[]; startswith("/") or startswith("..")))] | length' "$traj")" 0
   check "views: the export names the paper, and the file route serves it as a PDF" \
     "$(curl -sS -o /dev/null -w '%{http_code} %{content_type}' "$MISHU_VERIFY_URL/api/paper/runs/$id/file?path=$(jq -rn --arg p "$(jq -r .trajectory.export.paper "$traj")" '$p | @uri')")" "200 application/pdf"
   check "views: the file route serves a text artifact as plain text, whatever its name" \

@@ -73,6 +73,9 @@ export const PaperRoleSession = z.object({
   key: z.string(),
   task: z.string().optional(),
   state: PaperRoleSessionState,
+  startedAt: IsoTime,
+  endedAt: IsoTime.optional(),
+  files: z.array(z.string()),
 })
 export type PaperRoleSession = z.infer<typeof PaperRoleSession>
 

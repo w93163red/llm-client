@@ -1,4 +1,4 @@
-import type { AgentId, PaperGate, PaperRoleSession, PaperRun, PaperStatusPass, PaperStatusRound, PaperStatusSession, PaperStatusStage, PaperTrajectory } from '@mishu/protocol'
+import type { AgentId, PaperGate, PaperOutcome, PaperRoleSession, PaperRoleSide, PaperRun, PaperStatusPass, PaperStatusRound, PaperStatusSession, PaperStatusStage, PaperTrajectory } from '@mishu/protocol'
 import { agentName, capitalize, groupNumber, groupTitle, OUTCOME_WORDS, PASS_CAUSES, roleLabel, STAGE_LABELS, stageTitle } from './labels.ts'
 
 export type NodeState = 'done' | 'now' | 'waiting' | 'next' | 'problem' | 'stopped'
@@ -22,9 +22,26 @@ export interface Detail {
   readonly session?: string
 }
 
+export interface Step {
+  readonly key: string
+  readonly role: string
+  readonly side: PaperRoleSide
+  readonly pass: number
+  readonly stage: string
+  readonly round: number
+  readonly task?: string
+  readonly outcome?: PaperOutcome
+  readonly score?: number
+  readonly verdict?: string
+  readonly artifact?: string
+  readonly invalid: boolean
+  readonly live?: PaperRoleSession
+}
+
 export interface Row {
   readonly id: string
   readonly kind: RowKind
+  readonly step?: Step
   readonly number?: string
   readonly title: string
   readonly result: string
@@ -201,8 +218,29 @@ function aggregate(states: readonly NodeState[]): NodeState {
   return states.every((s) => s === 'next') ? 'next' : 'now'
 }
 
+function stepOf(s: PaperStatusSession, live: PaperRoleSession | undefined): Step | undefined {
+  const key = parseKey(s.key)
+  if (key === undefined) return undefined
+  return {
+    key: s.key,
+    role: s.role,
+    side: s.side,
+    pass: key.pass,
+    stage: key.stage,
+    round: key.round,
+    ...(key.task === undefined ? {} : { task: key.task }),
+    ...(s.outcome === undefined ? {} : { outcome: s.outcome }),
+    ...(s.score === undefined ? {} : { score: s.score }),
+    ...(s.verdict === undefined ? {} : { verdict: s.verdict }),
+    ...(s.state === 'pending' ? {} : { artifact: s.artifact }),
+    invalid: s.state === 'invalid',
+    ...(live === undefined ? {} : { live }),
+  }
+}
+
 function sessionRow(s: PaperStatusSession, live: PaperRoleSession | undefined, stage: string, children: readonly Row[]): Row {
   const state = sessionState(s, live)
+  const step = stepOf(s, live)
   const detail: Detail = {
     ...(s.note === undefined ? {} : { note: s.note }),
     ...(s.error === undefined ? {} : { error: s.error }),
@@ -212,6 +250,7 @@ function sessionRow(s: PaperStatusSession, live: PaperRoleSession | undefined, s
   return {
     id: s.key,
     kind: 'session',
+    ...(step === undefined ? {} : { step }),
     title: roleLabel(s.role),
     result: sessionResult(s, live, stage),
     made: chipsOf([{ s, live }], s.side === 'critic' ? 'judged' : 'made'),
