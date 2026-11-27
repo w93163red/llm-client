@@ -4,7 +4,7 @@ import type { Block } from '../src/conversation/reducer.ts'
 import { messageEntries } from '../src/menu/builders.ts'
 import type { MenuDeps } from '../src/menu/builders.ts'
 import type { MenuItem } from '../src/menu/entries.ts'
-import { branchBlockedReason, changeCount, filesChange, firstUserAfterBranch, NOTHING_TO_RETRY, retryPoint, STOP_FIRST, SUB_SESSION, versionGroups } from '../src/sessions/branches.ts'
+import { branchBlockedReason, changeCount, filesChange, firstUserAfterBranch, liveStatusOf, NOTHING_TO_RETRY, retryPoint, STOP_FIRST, SUB_SESSION, versionGroups } from '../src/sessions/branches.ts'
 import { peekDraft, setDraft, takeDraft } from '../src/state/draft.ts'
 import { summary } from './fixtures.ts'
 
@@ -143,5 +143,27 @@ describe('message menu entries', () => {
   it('adds nothing to an assistant message that is not the last reply, or without a session', () => {
     expect(byId(messageEntries({ kind: 'assistant', text: 'x' }, summary('a', 'A', 'idle'), deps()), 'retry')).toBeUndefined()
     expect(byId(messageEntries({ kind: 'user', text: 'hi', user: { id: 'u', snapshot: false } }, null, deps()), 'edit')).toBeUndefined()
+  })
+})
+
+describe('liveStatusOf', () => {
+  const session = { id: 's', status: 'running' } as unknown as SessionView
+  const idle = { synced: true, run: { state: 'idle' as const, stopReason: null }, permissions: [] }
+
+  it('trusts the live conversation over the polled list: idle at once after a turn ends', () => {
+    expect(liveStatusOf(session, idle)?.status).toBe('idle')
+    expect(branchBlockedReason(liveStatusOf(session, idle) as SessionView)).toBeUndefined()
+  })
+
+  it('shows running before the list notices, and needs-permission when one waits', () => {
+    const idleSession = { ...session, status: 'idle' } as SessionView
+    const running = { synced: true, run: { state: 'running' as const, since: 'x' }, permissions: [] }
+    expect(liveStatusOf(idleSession, running)?.status).toBe('running')
+    expect(liveStatusOf(idleSession, { ...running, permissions: [{ requestId: 'r', title: '', options: [], toolCallId: null }] })?.status).toBe('needs-permission')
+  })
+
+  it('keeps the polled status before the conversation has synced, and null for no session', () => {
+    expect(liveStatusOf(session, { ...idle, synced: false })).toBe(session)
+    expect(liveStatusOf(null, idle)).toBeNull()
   })
 })

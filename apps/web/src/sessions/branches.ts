@@ -1,5 +1,5 @@
 import type { BranchContext, FileChanges, SessionView } from '@mishu/protocol'
-import type { Block } from '../conversation/reducer.ts'
+import type { Block, ConversationState } from '../conversation/reducer.ts'
 
 export const STOP_FIRST = 'Stop the turn first'
 export const SUB_SESSION = 'This is a sub-session another agent started; branch its parent session instead'
@@ -74,3 +74,9 @@ export function changeCount(changes: FileChanges): number {
 }
 
 export const filesChange = (count: number): string => `${String(count)} ${count === 1 ? 'file changes' : 'files change'}`
+
+export function liveStatusOf(session: SessionView | null, conversation: Pick<ConversationState, 'synced' | 'run' | 'permissions'>): SessionView | null {
+  if (session === null || !conversation.synced) return session
+  const status: SessionView['status'] = conversation.run.state === 'running' ? (conversation.permissions.length > 0 ? 'needs-permission' : 'running') : RUNNING.has(session.status) ? 'idle' : session.status
+  return status === session.status ? session : { ...session, status }
+}

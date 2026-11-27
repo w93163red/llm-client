@@ -18,6 +18,7 @@ import { useSessionEnded } from '../state/session-guard.ts'
 import { useAuth } from '../state/useAuth.ts'
 import { useComms } from '../state/useComms.ts'
 import { useConversation } from '../state/useConversation.ts'
+import { liveStatusOf } from '../sessions/branches.ts'
 import { useBranching } from '../state/useBranching.ts'
 import { useDeleteSession } from '../state/useDeleteSession.ts'
 import { MessageActionsProvider } from '../state/message-actions.tsx'
@@ -172,12 +173,13 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
     if (typeof opensOnChip === 'string') showTab(opensOnChip)
   }, [select, showTab, opensOnChip])
 
-  const branching = useBranching({ api, sessions, selected, select, refresh })
+  const liveSelected = useMemo(() => liveStatusOf(selected, conversation), [selected, conversation])
+  const branching = useBranching({ api, sessions, selected: liveSelected, select, refresh })
 
   const talk = useSessionMenus({
     api,
     sessions,
-    selected,
+    selected: liveSelected,
     commsEnabled: typeof opensOnChip === 'string',
     select,
     refresh,
