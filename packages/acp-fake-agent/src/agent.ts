@@ -53,6 +53,8 @@ const execFileAsync = promisify(execFile)
 const TPM_ERROR =
   'rate limit exceeded: Request too large for gpt-6.1-sol in organization org-PLACEHOLDER on tokens per min (TPM): Limit 10000, Requested 18451. The input or output tokens must be reduced in order to run successfully.'
 const SHELL_PROMPT = /^[ \t]*run-shell[ \t]+(.+)$/im
+const WORK_PROMPT = /^[ \t]*run-work\b(.*)$/im
+const SUBAGENT_PROMPT = /^[ \t]*run-subagents\b(.*)$/im
 const IGNORE_STOP_PROMPT = /^[ \t]*ignore-stop[ \t]+(\d+)[ \t]*$/im
 const STREAM_PROMPT = /^[ \t]*stream-chunks[ \t]+(\d+)[ \t]+(\d+)[ \t]+((?:message|thought|plan)(?:,(?:message|thought|plan))*)[ \t]*\n([\s\S]*)$/
 
@@ -532,6 +534,61 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     return 'end_turn'
   }
 
+  async function stampedSteps(client: AgentContext, sessionId: string, parent: string, tag: string, command: string): Promise<void> {
+    const meta = { _meta: { claudeCode: { parentToolUseId: parent } } }
+    const callId = `t-${randomUUID()}`
+    await emit(client, sessionId, { sessionUpdate: 'agent_thought_chunk', messageId: `th-${randomUUID()}`, content: { type: 'text', text: `${tag} is looking around.` }, ...meta }, true)
+    await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId: callId, title: `Run ${command}`, kind: 'execute', status: 'in_progress', rawInput: { command }, ...meta }, true)
+    await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId: callId, status: 'completed', rawOutput: `${tag} ran ${command}`, ...meta }, true)
+    const readId = `t-${randomUUID()}`
+    await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId: readId, title: `Read ${tag}.ts`, kind: 'read', status: 'completed', rawInput: { file_path: `${tag}.ts` }, rawOutput: 'contents', ...meta }, true)
+    await emit(client, sessionId, { sessionUpdate: 'agent_message_chunk', messageId: `m-${randomUUID()}`, content: { type: 'text', text: `${tag} found what it needed.` }, ...meta }, true)
+  }
+
+  async function subagentFlow(client: AgentContext, sessionId: string, options: string, signal: AbortSignal): Promise<StopReason> {
+    const launches = [['Explore', 'Find the routes'], ['Plan', 'Draft the plan']] as const
+    const ids = launches.map(() => `t-${randomUUID()}`)
+    await say(client, sessionId, 'Starting two subagents.')
+    for (const [i, [type, description]] of launches.entries()) {
+      await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId: ids[i] ?? '', title: 'Task', kind: 'think', status: 'pending', rawInput: {} }, true)
+      await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId: ids[i] ?? '', status: 'in_progress', rawInput: { subagent_type: type, description, prompt: `${description} in this repository.` } }, true)
+    }
+    await Promise.all(launches.map(([type], i) => stampedSteps(client, sessionId, ids[i] ?? '', type, `scan ${type.toLowerCase()}`)))
+    if (/\bhold\b/.test(options)) await sleep(60_000, signal)
+    if (signal.aborted) return 'cancelled'
+    for (const [i, [type]] of launches.entries()) await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId: ids[i] ?? '', status: 'completed', rawOutput: `${type} is done` }, true)
+    await say(client, sessionId, 'Both subagents finished.')
+    return 'end_turn'
+  }
+
+  async function workFlow(client: AgentContext, sessionId: string, options: string, signal: AbortSignal): Promise<StopReason> {
+    const pause = () => sleep(40, signal)
+    const tool = async (title: string, kind: 'read' | 'execute', rawInput: Record<string, string>, status: 'completed' | 'failed'): Promise<void> => {
+      const toolCallId = `t-${randomUUID()}`
+      await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId, title, kind, status: 'in_progress', rawInput }, true)
+      await pause()
+      await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status, rawOutput: status === 'failed' ? 'exit status 1' : 'ok' }, true)
+    }
+    await emit(client, sessionId, { sessionUpdate: 'agent_thought_chunk', messageId: `th-${randomUUID()}`, content: { type: 'text', text: 'Looking at the config first.' } }, true)
+    await say(client, sessionId, 'Let me read the config.')
+    await tool('Read config.json', 'read', { file_path: 'config.json' }, 'completed')
+    await say(client, sessionId, 'Now the tests.')
+    await tool('Run npm test', 'execute', { command: 'npm test' }, 'completed')
+    if (/\bfail\b/.test(options)) await tool('Run npm run lint', 'execute', { command: 'npm run lint' }, 'failed')
+    if (/\bask\b/.test(options)) {
+      const stopped = await editFlow(client, sessionId, signal)
+      if (stopped === 'cancelled') return stopped
+    }
+    if (/\bhold\b/.test(options)) {
+      const toolCallId = `t-${randomUUID()}`
+      await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId, title: 'Run npm run watch', kind: 'execute', status: 'in_progress', rawInput: { command: 'npm run watch' } }, true)
+      await sleep(60_000, signal)
+      if (signal.aborted) return 'cancelled'
+    }
+    await say(client, sessionId, 'All done.')
+    return 'end_turn'
+  }
+
   async function ignoreStopFlow(client: AgentContext, sessionId: string, totalMs: number): Promise<StopReason> {
     const toolCallId = `t-${randomUUID()}`
     const messageId = `m-${randomUUID()}`
@@ -560,6 +617,10 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     if (hooked !== undefined) return hooked
     const ignoreStop = IGNORE_STOP_PROMPT.exec(text)
     if (ignoreStop?.[1] !== undefined) return ignoreStopFlow(client, sessionId, Number(ignoreStop[1]))
+    const subagents = SUBAGENT_PROMPT.exec(text)
+    if (subagents) return subagentFlow(client, sessionId, subagents[1] ?? '', signal)
+    const work = WORK_PROMPT.exec(text)
+    if (work) return workFlow(client, sessionId, work[1] ?? '', signal)
     const stream = STREAM_PROMPT.exec(text)
     if (stream?.[1] !== undefined && stream[2] !== undefined && stream[3] !== undefined && stream[4] !== undefined) {
       return streamFlow(client, sessionId, Math.max(1, Number(stream[1])), Number(stream[2]), stream[3].split(','), stream[4], signal)

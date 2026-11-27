@@ -8,6 +8,8 @@ const envelope = {
   scope: z.string().min(1).optional(),
 }
 
+const parent = z.string().min(1).optional()
+
 const event = <K extends string, B extends z.ZodRawShape>(kind: K, body: B) =>
   z.object({ ...envelope, kind: z.literal(kind), ...body })
 
@@ -61,13 +63,14 @@ export const TranscriptEvent = z.discriminatedUnion('kind', [
     origin: UserOrigin.optional(),
     commsId: z.string().min(1).optional(),
   }),
-  event('assistant.delta', { messageId: z.string().min(1), text: z.string() }),
-  event('assistant', { messageId: z.string().min(1), text: z.string() }),
-  event('reasoning.delta', { messageId: z.string().min(1), text: z.string() }),
-  event('tool.start', { toolCallId: z.string().min(1), title: z.string(), toolKind: ToolKind, rawInput: z.unknown().optional() }),
+  event('assistant.delta', { messageId: z.string().min(1), text: z.string(), parentToolCallId: parent }),
+  event('assistant', { messageId: z.string().min(1), text: z.string(), parentToolCallId: parent }),
+  event('reasoning.delta', { messageId: z.string().min(1), text: z.string(), parentToolCallId: parent }),
+  event('tool.start', { toolCallId: z.string().min(1), title: z.string(), toolKind: ToolKind, rawInput: z.unknown().optional(), parentToolCallId: parent }),
   event('tool.update', {
     toolCallId: z.string().min(1),
     status: ToolStatus,
+    rawInput: z.unknown().optional(),
     content: z.array(ToolContent),
     output: z.string().optional(),
     terminal: ToolTerminal.optional(),
@@ -87,6 +90,7 @@ export const TranscriptEvent = z.discriminatedUnion('kind', [
         status: z.enum(['pending', 'in_progress', 'completed']),
       }),
     ),
+    parentToolCallId: parent,
   }),
   event('permission.request', {
     requestId: z.string().min(1),

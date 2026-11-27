@@ -273,6 +273,7 @@ describe('right-clicking a message', () => {
 
   it('copies a tool call as its title, command and output, and offers the sub-session a delegation row started', async () => {
     await openApp('#/sessions/s-fix-flaky')
+    for (const group of await screen.findAllByTestId('work-group')) fireEvent.click(within(group).getAllByRole('button')[0] as HTMLElement)
     const rows = await screen.findAllByTestId('tool-row')
     const run = rows.find((candidate) => candidate.textContent.includes('pnpm tsc --noEmit')) as HTMLElement
     expect(fireEvent.contextMenu(run)).toBe(false)

@@ -213,3 +213,31 @@ describe('commands and the attachments of a user message', () => {
     expect(state.blocks[1]).not.toHaveProperty('mentions')
   })
 })
+
+describe('subagent steps', () => {
+  it('keeps the parent tool call on text, thinking, tools and plans, and keeps one plan for each parent', () => {
+    const state = run([
+      { kind: 'tool.start', toolCallId: 'k1', title: 'Task', toolKind: 'think', rawInput: {} },
+      { kind: 'plan', entries: [{ content: 'top', priority: 'high', status: 'pending' }] },
+      { kind: 'plan', entries: [{ content: 'inner', priority: 'high', status: 'pending' }], parentToolCallId: 'k1' },
+      { kind: 'plan', entries: [{ content: 'top 2', priority: 'high', status: 'pending' }] },
+      { kind: 'tool.start', toolCallId: 'c1', title: 'Read', toolKind: 'read', rawInput: {}, parentToolCallId: 'k1' },
+      { kind: 'reasoning.delta', messageId: 'r1', text: 'hm', parentToolCallId: 'k1' },
+      { kind: 'assistant.delta', messageId: 'm1', text: 'found', parentToolCallId: 'k1' },
+      { kind: 'assistant', messageId: 'm1', text: 'found it', parentToolCallId: 'k1' },
+    ])
+    expect(state.blocks.map((block) => [block.type, 'parent' in block ? block.parent : undefined])).toEqual([
+      ['tool', undefined], ['plan', undefined], ['plan', 'k1'], ['tool', 'k1'], ['reasoning', 'k1'], ['assistant', 'k1'],
+    ])
+    expect(state.blocks.flatMap((block) => (block.type === 'plan' ? [block.entries[0]?.content] : []))).toEqual(['top 2', 'inner'])
+  })
+
+  it('takes the input a later update brings, so the Task row learns its type', () => {
+    const state = run([
+      { kind: 'tool.start', toolCallId: 'k1', title: 'Task', toolKind: 'think', rawInput: {} },
+      { kind: 'tool.update', toolCallId: 'k1', status: 'pending', content: [], rawInput: { subagent_type: 'Explore', description: 'Find' } },
+      { kind: 'tool.update', toolCallId: 'k1', status: 'in_progress', content: [] },
+    ])
+    expect(state.blocks[0]).toMatchObject({ rawInput: { subagent_type: 'Explore', description: 'Find' } })
+  })
+})
