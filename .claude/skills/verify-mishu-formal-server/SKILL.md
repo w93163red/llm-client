@@ -65,7 +65,7 @@ Before you call it a bug, walk the path against the code:
 
 ## Coverage record
 
-Sync commit: `82b6284` (the models were rechecked against `recoverEvents`, `saveCopy`, `cancel`, `#closeTurn`, `#finishTurn`, `#failTurn`, `#onUpdate`, `#awaitStoppedPrompt`, `prompt`, `#closeAgentSession`, `#onPermission` and `#settlePermissions`). At that commit the verification describes these functions. When any of them changes, rerun this skill, recheck the coverage record below, and move the sync commit only after the run matches and the record still holds.
+Sync commit: `5fc20bb` (rewind-and-edit: `SessionStore.seed`, `SessionService.branch`, `#takeCheckpoint` and the pre-send gate of `#startTurn` were added; the coverage rows above name them, `branch.prop.ts` is new and `npm run verify:formal:server` matches). Earlier text: `82b6284` (the models were rechecked against `recoverEvents`, `saveCopy`, `cancel`, `#closeTurn`, `#finishTurn`, `#failTurn`, `#onUpdate`, `#awaitStoppedPrompt`, `prompt`, `#closeAgentSession`, `#onPermission` and `#settlePermissions`). At that commit the verification describes these functions. When any of them changes, rerun this skill, recheck the coverage record below, and move the sync commit only after the run matches and the record still holds.
 
 | Code | Checked by |
 |---|---|
