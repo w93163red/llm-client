@@ -431,10 +431,11 @@ export class CheckpointStore {
 
   async #settleIndexes(gitDir: string, keys: ReadonlySet<string>): Promise<Array<readonly [string, string]>> {
     const trees: Array<readonly [string, string]> = []
-    for (const name of await readdir(gitDir)) {
-      if (!name.startsWith('index-')) continue
+    const names = (await readdir(gitDir)).filter((name) => name.startsWith('index-'))
+    for (const name of names.filter((candidate) => TEMPORARY_INDEX.test(candidate) || candidate.endsWith('.lock'))) await rm(join(gitDir, name), { force: true })
+    for (const name of names.filter((candidate) => !TEMPORARY_INDEX.test(candidate) && !candidate.endsWith('.lock'))) {
       const index = join(gitDir, name)
-      if (TEMPORARY_INDEX.test(name) || name.endsWith('.lock') || !keys.has(name.slice('index-'.length))) {
+      if (!keys.has(name.slice('index-'.length))) {
         await rm(index, { force: true })
         continue
       }
@@ -473,6 +474,10 @@ export class CheckpointStore {
   #run(args: readonly string[], options: RunOptions): Promise<Buffer> {
     const fullArgs = [...GIT_CONFIG.flatMap((setting) => ['-c', setting]), '--literal-pathspecs', ...args]
     return new Promise((resolve, reject) => {
+      if (options.signal?.aborted === true) {
+        reject(new GitTimeoutError(`git ${args[0] ?? ''} was stopped`))
+        return
+      }
       const child = spawn('git', fullArgs, {
         cwd: options.cwd,
         env: this.#childEnv(options.env),
