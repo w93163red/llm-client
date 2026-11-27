@@ -13,7 +13,7 @@ The web client shows a session as a fold of server events. A bug here shows a us
 npm run verify:formal:web
 ```
 
-It takes about 8 s. The default vitest timeout of 5 s made the stream test flaky on a busy machine (it runs 3 to 6 s), so the config sets 60 s. It runs vitest with `apps/web/test/formal/vitest.config.ts` and fast-check 4.10.2 (pinned in `apps/web/package.json`). `npm test` does not run these files (`*.prop.ts`, `*.prop.tsx`).
+It takes about 8 s. It runs vitest with `apps/web/test/formal/vitest.config.ts` and fast-check 4.10.2 (pinned in `apps/web/package.json`). `npm test` does not run these files (`*.prop.ts`, `*.prop.tsx`).
 
 ## The properties
 

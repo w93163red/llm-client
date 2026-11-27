@@ -62,21 +62,15 @@ Init ==
 
 DelegationEnded(c) == IF call[parent[c]].mode = "handoff" THEN ended[c] ELSE endedDisk[c]
 
-\* runningSince of the caller when #spawn starts, as a turn number: 0 when the caller has no running turn (a user-started
-\* assign on an idle session). An agent's call from a session with no running turn is possible only without the guard of
-\* StartDelegation; it gets MaxTurns + 1, which no turn equals (callerStopped() is false, as with no runningSince) but which
-\* still marks the call as one of the caller's turn for `born`.
-CallTurn(s, origin) == IF st[s] \in Busy THEN turns[s] ELSE IF origin = "agent" THEN MaxTurns + 1 ELSE 0
+AgentCallOutsideTurn == MaxTurns + 1
 
-\* Comms.#spawn's callerStopped(): the Stop of the turn the call was made in was seen by the instance that runs the spawn.
-\* seenNow is the enabled instance's #stoppedTurns, seenOld the one a disable left behind for the spawns still creating.
+CallTurn(s, origin) == IF st[s] \in Busy THEN turns[s] ELSE IF origin = "agent" THEN AgentCallOutsideTurn ELSE 0
+
 CallerStopped(s) ==
   /\ call[s].turn /= 0
   /\ call[s].turn = turns[s]
   /\ s \in (IF s \in staleSpawns THEN seenOld ELSE seenNow)
 
-\* An agent's tool call is answered with an error unless its session runs a turn (Comms.refuseUnlessRunning);
-\* the user's assign (Comms.askAgent) has no such guard.
 StartDelegation(s, mode, origin) ==
   /\ enabled
   /\ s \in live
@@ -93,7 +87,6 @@ StartDelegation(s, mode, origin) ==
   /\ UNCHANGED ownershipVars
   /\ UNCHANGED <<stopVars, settleVars>>
 
-\* #spawn after sessions.create: a caller that was stopped meanwhile gets a refusal and the child is never prompted.
 ChildCreated(s) ==
   /\ call[s].pc = "creating"
   /\ call[s].child = 0
@@ -101,8 +94,6 @@ ChildCreated(s) ==
        /\ \A d \in Ids \ live : c <= d
        /\ live' = live \cup {c}
        /\ parent' = [parent EXCEPT ![c] = s]
-       \* An agent's call belongs to the current turn of its caller, running or not (a call after the Stop claims the
-       \* stopped turn); a user's assign on an idle session belongs to no turn.
        /\ born' = [born EXCEPT ![c] = IF call[s].turn = 0 THEN 0 ELSE turns[s]]
        /\ IF CallerStopped(s)
           THEN /\ st' = [st EXCEPT ![c] = "idle"]
@@ -119,9 +110,6 @@ ChildCreated(s) ==
   /\ UNCHANGED adopted
   /\ UNCHANGED <<turns, stoppedWith, stopping, stops, stoppedTurn, stoppedKids, seenNow, seenOld, settleVars>>
 
-\* #spawn after sessions.prompt(child): a caller that was stopped while the child started has the child stopped at once
-\* (#stopWithCaller); the agent answers the cancelled prompt later (StoppedAnswers). A stale spawn flags the child in its
-\* own disposed instance, which no longer settles the child (stoppedWith stays as it is).
 ChildStarts(s) ==
   /\ call[s].pc = "creating"
   /\ call[s].child /= 0
