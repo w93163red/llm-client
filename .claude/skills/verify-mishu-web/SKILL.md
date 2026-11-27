@@ -169,7 +169,7 @@ Same runner as the folder picker breaks. Sixteen breaks change the retry loop, t
 node .claude/skills/verify-mishu-web/scripts/breaks-streams.ts [word...]
 ```
 
-Nine breaks, each guarded by a vitest file: the keep-alive timeout of the server (`apps/server/test/keep-alive.test.ts`, about 7 s per break) and the hidden-tab release of the app event stream and the session stream (`apps/web/test/app-events.test.tsx`, `apps/web/test/useConversation.test.tsx`). Dropping the `removeEventListener` in `releaseWhileHidden` is not a break: the resume guard makes a leaked listener do nothing.
+Sixteen breaks, each guarded by a vitest file: the keep-alive timeout of the server (`apps/server/test/keep-alive.test.ts`, about 7 s per break) and the hidden-tab release of the app event stream and the session stream (`apps/web/test/app-events.test.tsx`, `apps/web/test/useConversation.test.tsx`), and the resume after a cursor: the hook reopening with a reset, passing no cursor, never recording it or keeping it after a reset, the client dropping `?after=` or the event id, and the mock replaying everything or not resetting on an unknown cursor (`apps/web/test/client.test.ts`, `apps/web/test/mock.test.ts`). Expect `16 of 16 breaks caught`. Dropping the `removeEventListener` in `releaseWhileHidden` is not a break: the resume guard makes a leaked listener do nothing.
 
 ## Break each context menu check once
 
