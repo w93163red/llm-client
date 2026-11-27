@@ -1,6 +1,6 @@
 ---
 name: verify-mishu-server
-description: Use to prove the Mishu server works by driving its real HTTP and SSE API with curl against the fake ACP agent. Launches `npm run dev:server` on a free port with a throwaway data dir, runs a doctor check, drives sessions, prompt streaming, permissions, SSE resume, the agents registry, global search, image attachments, the Markdown preview routes, the per-session terminals and the headless server with a password (loopback only unless `MISHU_VERIFY_LAN=1`), saves evidence, and cleans up only what it started. Reach for it after any change under apps/server, plugins/acp-runtime, packages/acp-fake-agent or the protocol API types.
+description: Use to prove the Mishu server works by driving its real HTTP and SSE API with curl against the fake ACP agent. Launches `npm run dev:server` on a free port with a throwaway data dir, runs a doctor check, drives sessions, prompt streaming, permissions, SSE resume, the agents registry, global search, image and PDF attachments, the Markdown preview routes, `@` file mentions and slash commands of the composer, the per-session terminals and the headless server with a password (loopback only unless `MISHU_VERIFY_LAN=1`), saves evidence, and cleans up only what it started. Reach for it after any change under apps/server, plugins/acp-runtime, packages/acp-fake-agent or the protocol API types.
 ---
 
 # Verify the Mishu server
@@ -46,7 +46,7 @@ Read `features/README.md`, then the feature file that matches the change. Each f
 - `$S/call.sh METHOD PATH [JSON]` sends one request and saves request, status and body as numbered files in the evidence dir. Stdout is the body; the status line goes to stderr. `EXPECT=404 $S/call.sh ...` requires a specific status.
 - `$S/wait-status.sh SESSION_ID STATUS [SECONDS]` waits until `GET /api/sessions` shows that live status.
 - `$S/sse.sh SESSION_ID NAME [SECONDS] [LAST_EVENT_ID]` reads the event stream and saves the raw frames as `sse-NAME.txt`.
-- `$S/restart.sh` stops our server and starts a new one on the same port and data dir (and the same `MISHU_DEV_FAKE_CODEX`, which `launch.sh` records in `current.env`), to prove state survives a restart and that old cursors reset. Arguments after `restart.sh` run as a command while the server is stopped.
+- `$S/restart.sh` stops our server and starts a new one on the same port and data dir (and the same `MISHU_DEV_FAKE_CODEX`, `MISHU_DEV_FAKE_MODES` and `MISHU_FAKE_COMMANDS`, which `launch.sh` records in `current.env`; `MISHU_VERIFY_UNSET="NAME ..."` leaves those variables out of that one restart), to prove state survives a restart and that old cursors reset. Arguments after `restart.sh` run as a command while the server is stopped.
 
 A minimal pass over the main path:
 
@@ -94,6 +94,10 @@ The features cover: sessions, prompt streaming, permissions, SSE resume, agents 
 
 `$S/real-images.sh codex|claude` sends one small image to the real adapter and records what it said it saw. It refuses to run unless `MISHU_REAL_CODEX=1` or `MISHU_REAL_CLAUDE=1` is set and the server was launched with `MISHU_VERIFY_REAL_AGENTS=1`. Read `features/attachments.md` first.
 
+## Composer files and completion
+
+`MISHU_FAKE_COMMANDS=1 $S/launch.sh`, then `$S/composer-files.sh` runs the composer feature as checks (read `features/composer-files.md`): PDF upload, sniff, cap, send, replay and delete; the file list behind `@`; a mention in a prompt and the refusal of every path that escapes the session folder; the agent's slash commands and their route across a restart. `$S/real-composer-files.sh claude|codex|opencode|pi` has one real agent read an uploaded PDF and an `@` file and quote a line from each. It refuses to run unless `MISHU_REAL_CLAUDE=1`, `MISHU_REAL_CODEX=1`, `MISHU_REAL_OPENCODE=1` or `MISHU_REAL_PI=1` is set and the server was launched with `MISHU_VERIFY_REAL_AGENTS=1` (Pi: without it, on a copy of the user's Pi config); `real-composer-files.sh fake` rehearses it offline.
+
 ## Evidence
 
 Evidence goes to `<main checkout>/.work/verify-evidence/server/<timestamp>/` (override the root with `MISHU_VERIFY_EVIDENCE_ROOT`). A run leaves:
@@ -120,4 +124,4 @@ It kills the recorded pid and the processes below it, never anything matched by 
 
 ## Helpers
 
-Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `search.sh`, `restart.sh` (optionally followed by a command to run while the server is down), `corrupt-line.sh`, `cleanup.sh`, `attachments.sh`, `upload.sh`, `make-png.ts`, `real-images.sh`, `terminals.sh`, `terminal-ws.ts`, `markdown.sh`, `agent-config.sh`, `headless.sh`, `open-network.sh`, `real-codex.sh`, `real-pi.sh` and `pi-default-dir.ts`. `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh`, `sse.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.
+Every script in `scripts/` is executable and invoked above: `launch.sh`, `doctor.sh`, `call.sh`, `wait-status.sh`, `sse.sh`, `search.sh`, `restart.sh` (optionally followed by a command to run while the server is down), `corrupt-line.sh`, `cleanup.sh`, `attachments.sh`, `upload.sh`, `make-png.ts`, `real-images.sh`, `composer-files.sh`, `real-composer-files.sh`, `make-pdf.ts`, `terminals.sh`, `terminal-ws.ts`, `markdown.sh`, `agent-config.sh`, `headless.sh`, `open-network.sh`, `real-codex.sh`, `real-pi.sh` and `pi-default-dir.ts`. `lib.sh` is sourced by the others. `call.sh`, `wait-status.sh`, `sse.sh` and `cleanup.sh` are links to `scripts/verify/`, and the shared `scripts/verify/common.sh` (evidence root, free ports, the retry when a picked port is taken, process-tree stop) is sourced by `lib.sh`.

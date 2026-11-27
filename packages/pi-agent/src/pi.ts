@@ -50,6 +50,12 @@ export interface PiSessionRequest {
   readonly gate: ToolGate
 }
 
+export interface PiCommand {
+  readonly name: string
+  readonly description: string
+  readonly hint?: string
+}
+
 export interface PiSessionPort {
   readonly id: string
   subscribe(listener: (event: PiEvent) => void): () => void
@@ -63,6 +69,7 @@ export interface PiSessionPort {
   setThinkingLevel(level: PiThinkingLevel): void
   usage(): PiUsage | undefined
   history(): readonly PiMessage[]
+  commands(): readonly PiCommand[]
   close(): Promise<void>
 }
 

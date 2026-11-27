@@ -38,9 +38,9 @@ afterEach(() => { vi.unstubAllGlobals() })
 
 describe('the composer with config chips and attachments', () => {
   it('keeps the chips usable while a failed upload blocks Send', async () => {
-    const uploadImage = vi.fn<Api['uploadImage']>(() => Promise.reject(new Error('too large')))
+    const uploadAttachment = vi.fn<Api['uploadAttachment']>(() => Promise.reject(new Error('too large')))
     const onConfig = vi.fn<NonNullable<ComposerProps['onConfig']>>(() => Promise.resolve())
-    mount({ ...createMockApi(), listAgents: () => Promise.resolve([claude]), uploadImage }, onConfig)
+    mount({ ...createMockApi(), listAgents: () => Promise.resolve([claude]), uploadAttachment }, onConfig)
     await waitFor(() => { expect(screen.getByTestId<HTMLButtonElement>('attach-button').disabled).toBe(false) })
 
     paste([png('big.png')])
@@ -56,8 +56,8 @@ describe('the composer with config chips and attachments', () => {
   })
 
   it('shows a refused change in the composer next to the tray and leaves the attachment alone', async () => {
-    const uploadImage = vi.fn<Api['uploadImage']>(() => Promise.resolve({ id: 'a'.repeat(64), mimeType: 'image/png', bytes: 3 }))
-    mount({ ...createMockApi(), listAgents: () => Promise.resolve([claude]), uploadImage }, () => Promise.reject(new Error('the agent said no')))
+    const uploadAttachment = vi.fn<Api['uploadAttachment']>(() => Promise.resolve({ id: 'a'.repeat(64), mimeType: 'image/png', bytes: 3 }))
+    mount({ ...createMockApi(), listAgents: () => Promise.resolve([claude]), uploadAttachment }, () => Promise.reject(new Error('the agent said no')))
     await waitFor(() => { expect(screen.getByTestId<HTMLButtonElement>('attach-button').disabled).toBe(false) })
     paste([png()])
     await waitFor(() => { expect(screen.getByTestId('attachment').getAttribute('data-state')).toBe('ready') })

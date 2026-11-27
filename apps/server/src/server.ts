@@ -13,7 +13,7 @@ import {
   AgentId,
   AskAgentRequest,
   CreateSessionRequest,
-  IMAGE_LIMITS,
+  FILE_LIMITS,
   isSlotName,
   messageOf,
   newEpoch,
@@ -28,7 +28,7 @@ import {
 import { AddSourceRequest, AdoptRequest, AutoUpdateRequest, ResetSourceRequest, RestoreRequest, ReviewSettingsPatch, SkillReviewError, SkillReviewKey } from '@mishu/skill-review'
 import { TerminalsService } from '@mishu/terminal'
 import { WritingKey } from '@mishu/writing'
-import type { AgentsResponse, ApiErrorCode, AskAgentResponse, AuthStatus, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, PluginsFrame, SearchResponse, SendCommsMessageResponse, SessionsResponse, SetConfigResponse, SlotResponse } from '@mishu/protocol'
+import type { AgentCommandsResponse, AgentsResponse, ApiErrorCode, AskAgentResponse, AuthStatus, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, PluginsFrame, SearchResponse, SendCommsMessageResponse, SessionsResponse, SetConfigResponse, SlotResponse } from '@mishu/protocol'
 import { serveAppEvents } from './app-events.ts'
 import { AuthGate, publicOriginsOf } from './auth/index.ts'
 import type { AuthOptions } from './auth/index.ts'
@@ -37,6 +37,7 @@ import { BootLog } from './boot-log.ts'
 import { bindProblem, isOpenNetwork, terminalAccess } from './bind-policy.ts'
 import { builtins } from './builtins.ts'
 import { acquireDataDirLock } from './data-dir-lock.ts'
+import { FileIndex, registerFileRoutes } from './files.ts'
 import { registerFolderRoutes } from './folders.ts'
 import { registerLayoutRoutes } from './layout.ts'
 import { HttpError, readBytes, readJson, sendError, sendJson } from './http.ts'
@@ -234,6 +235,12 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     const body: AgentsResponse = { agents: agents.list() }
     sendJson(res, 202, body)
   })
+  router.add('GET', '/api/agents/:id/commands', ({ params }, res) => {
+    const id = AgentId.safeParse(params['id'])
+    if (!id.success) throw new HttpError('not-found', `unknown agent ${params['id'] ?? ''}`)
+    const body: AgentCommandsResponse = { commands: sessions.latestCommands(id.data) }
+    sendJson(res, 200, body)
+  })
   router.add('GET', '/api/sessions', (_ctx, res) => {
     const body: SessionsResponse = { sessions: sessions.list() }
     sendJson(res, 200, body)
@@ -244,13 +251,14 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   })
   registerFolderRoutes(router, env['HOME'] ?? homedir(), mayOperate)
   registerLayoutRoutes(router, options.dataDir)
+  registerFileRoutes(router, new FileIndex({ env }), mayOperate)
   const terminalService = pluginHost.service(TerminalsService)
   const terminalRoutes = terminalService
     ? registerTerminalRoutes(router, { terminals: terminalService, sessions, rejection: terminalRejection })
     : undefined
   router.add('POST', '/api/sessions/:id/prompt', async ({ req, params }, res) => {
-    const { text, images } = await readJson(req, PromptRequest)
-    await sessions.prompt(params['id'] ?? '', text, text, undefined, images)
+    const { text, images, files, mentions } = await readJson(req, PromptRequest)
+    await sessions.prompt(params['id'] ?? '', text, text, undefined, { images, files, mentions })
     sendJson(res, 202, OK)
   })
   router.add('DELETE', '/api/sessions/:id', async ({ params }, res) => {
@@ -299,13 +307,14 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   })
   if (attachments) {
     router.add('POST', '/api/attachments', async ({ req }, res) => {
-      sendJson(res, 201, attachments.put(await readBytes(req, IMAGE_LIMITS.uploadCap), req.headers['content-type'] ?? ''))
+      sendJson(res, 201, attachments.put(await readBytes(req, FILE_LIMITS.uploadCap), req.headers['content-type'] ?? ''))
     })
     router.add('GET', '/api/attachments/:id', ({ params }, res) => {
       const found = attachments.get(params['id'] ?? '')
-      if (!found) throw new HttpError('not-found', `no image ${params['id'] ?? ''}`)
+      if (!found) throw new HttpError('not-found', `no attachment ${params['id'] ?? ''}`)
       res.writeHead(200, {
         'content-type': found.attachment.mimeType,
+        'content-disposition': 'inline',
         'content-length': found.data.length,
         'cache-control': 'private, max-age=31536000, immutable',
         'x-content-type-options': 'nosniff',

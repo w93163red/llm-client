@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { readdirSync } from 'node:fs'
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AgentsResponse, SessionsResponse, SessionView, SetConfigResponse, SlotResponse } from '@mishu/protocol'
@@ -7,7 +7,7 @@ import type { PermissionOptionKind } from '@mishu/protocol'
 import { builtins } from '../src/builtins.ts'
 import { resolveConfig } from '../src/index.ts'
 import type { MishuServer } from '../src/index.ts'
-import { distinctPng } from '../../../plugins/acp-runtime/test/helpers.ts'
+import { distinctPdf, distinctPng } from '../../../plugins/acp-runtime/test/helpers.ts'
 import { api, readFrames, removeDir, startServer, tempDir, waitFor } from './helpers.ts'
 
 let dir = ''
@@ -291,11 +291,14 @@ describe('image attachments', () => {
     expect(Buffer.from(await back.arrayBuffer())).toEqual(png)
   })
 
-  it('refuses an upload that is over its own 4 MiB cap, though a JSON body may not pass 1 MiB', async () => {
+  it('refuses an image over its own 4 MiB cap and a body over the 25 MiB upload cap, though a JSON body may not pass 1 MiB', async () => {
     const big = Buffer.concat([distinctPng(), Buffer.alloc(4 * 1024 * 1024)])
     const over = await upload(big)
     expect(over.status).toBe(400)
-    expect(await over.json()).toEqual({ error: { code: 'bad-request', message: 'request body is larger than 4194304 bytes' } })
+    expect(await over.json()).toEqual({ error: { code: 'bad-request', message: 'a png is larger than 4194304 bytes' } })
+    const hugePdf = await upload(Buffer.concat([distinctPdf(), Buffer.alloc(25 * 1024 * 1024)]), 'application/pdf')
+    expect(hugePdf.status).toBe(400)
+    expect(await hugePdf.json()).toEqual({ error: { code: 'bad-request', message: 'request body is larger than 26214400 bytes' } })
     const justUnder = Buffer.concat([distinctPng(2), Buffer.alloc(3_900_000)])
     expect((await upload(justUnder)).status).toBe(201)
     expect(await api(server, 'POST', '/api/sessions/nope/prompt', { text: 'x'.repeat(1024 * 1024 + 1) })).toEqual({
@@ -306,13 +309,36 @@ describe('image attachments', () => {
 
   it('refuses a type it does not accept and bytes that are not that type', async () => {
     expect(await (await upload(distinctPng(), 'image/svg+xml')).json()).toEqual({
-      error: { code: 'bad-request', message: 'image/svg+xml is not an image type Mishu accepts (png, jpeg, gif, webp)' },
+      error: { code: 'bad-request', message: 'image/svg+xml is not a type Mishu accepts (png, jpeg, gif, webp, pdf)' },
     })
-    expect(await (await upload(Buffer.from('not an image'))).json()).toEqual({ error: { code: 'bad-request', message: 'the bytes are not an image, not image/png' } })
+    expect(await (await upload(Buffer.from('not an image'))).json()).toEqual({ error: { code: 'bad-request', message: 'the bytes are not a type Mishu accepts, not image/png' } })
     expect(stored()).toEqual([])
   })
 
-  it('answers 404 for an image that is not stored', async () => {
+  it('stores a PDF once and serves it inline as application/pdf, again on a second GET', async () => {
+    const pdf = distinctPdf(1)
+    const first = (await (await upload(pdf, 'application/pdf')).json()) as { id: string; mimeType: string; bytes: number }
+    expect(first).toEqual({ id: createHash('sha256').update(pdf).digest('hex'), mimeType: 'application/pdf', bytes: pdf.length })
+    const again = await upload(pdf, 'application/pdf')
+    expect(again.status).toBe(201)
+    expect(stored()).toEqual([`${first.id}.pdf`])
+    for (let replay = 0; replay < 2; replay += 1) {
+      const back = await fetch(`${server.url}/api/attachments/${first.id}`)
+      expect(back.status).toBe(200)
+      expect(back.headers.get('content-type')).toBe('application/pdf')
+      expect(back.headers.get('content-disposition')).toBe('inline')
+      expect(Buffer.from(await back.arrayBuffer())).toEqual(pdf)
+    }
+  })
+
+  it('refuses a png declared as a PDF, text declared as a PDF and an empty PDF', async () => {
+    expect(await (await upload(distinctPng(), 'application/pdf')).json()).toEqual({ error: { code: 'bad-request', message: 'the bytes are image/png, not application/pdf' } })
+    expect((await upload(Buffer.from('plain text'), 'application/pdf')).status).toBe(400)
+    expect(await (await upload(Buffer.alloc(0), 'application/pdf')).json()).toEqual({ error: { code: 'bad-request', message: 'the file is empty' } })
+    expect(stored()).toEqual([])
+  })
+
+  it('answers 404 for an attachment that is not stored', async () => {
     expect((await fetch(`${server.url}/api/attachments/${'0'.repeat(64)}`)).status).toBe(404)
   })
 
@@ -334,12 +360,38 @@ describe('image attachments', () => {
     const id = await createSession()
     expect(await api(server, 'POST', `/api/sessions/${id}/prompt`, { text: ' ', images: [] })).toEqual({
       status: 400,
-      json: { error: { code: 'bad-request', message: 'a prompt needs text or an image' } },
+      json: { error: { code: 'bad-request', message: 'a prompt needs text, an image or a file' } },
     })
     expect(await api(server, 'POST', `/api/sessions/${id}/prompt`, { text: 'x', images: ['0'.repeat(64)] })).toEqual({
       status: 400,
       json: { error: { code: 'bad-request', message: `no stored image ${'0'.repeat(64)}` } },
     })
+  })
+
+  it('takes a prompt with a PDF and a mention, logs both on the user event, and refuses a mention that escapes the folder', async () => {
+    const pdf = distinctPdf(5)
+    const ref = (await (await upload(pdf, 'application/pdf')).json()) as { id: string }
+    const folder = join(dir, 'project')
+    mkdirSync(folder)
+    writeFileSync(join(folder, 'README.md'), '# readme\n')
+    const created = await api(server, 'POST', '/api/sessions', { agent: 'fake', cwd: folder })
+    const id = SessionView.parse(created.json).id
+
+    expect(await api(server, 'POST', `/api/sessions/${id}/prompt`, { text: 'see @README.md', files: [{ id: ref.id, name: 'paper.pdf' }], mentions: ['README.md'] })).toEqual({ status: 202, json: { ok: true } })
+    await waitFor(async () => (await statusOf(id)) === 'idle', 'idle')
+    const frames = await readFrames(server, `/api/sessions/${id}/events`, (f) => f.some((frame) => frame.event === 'synced'))
+    const user = frames.map((frame) => JSON.parse(frame.data ?? 'null') as { kind?: string }).find((event) => event.kind === 'user')
+    expect(user).toMatchObject({ text: 'see @README.md', files: [{ id: ref.id, mimeType: 'application/pdf', name: 'paper.pdf' }], mentions: ['README.md'] })
+    const said = frames.map((frame) => frame.data ?? '').join('')
+    expect(said).toContain(`link paper.pdf ${String(pdf.length)} bytes sha256 ${ref.id}`)
+    expect(said).toContain('link README.md 9 bytes')
+    expect(said).toContain('first line: # readme')
+
+    expect(await api(server, 'POST', `/api/sessions/${id}/prompt`, { text: 'x', mentions: ['../x'] })).toEqual({
+      status: 400,
+      json: { error: { code: 'bad-request', message: '../x leaves the session folder' } },
+    })
+    expect(await api(server, 'POST', `/api/sessions/${id}/prompt`, { text: '', files: [], mentions: [] })).toMatchObject({ status: 400 })
   })
 
   it('deletes a session with DELETE and removes the image only it used', async () => {
@@ -354,5 +406,90 @@ describe('image attachments', () => {
     expect(stored()).toEqual([])
     expect(await statusOf(id)).toBeUndefined()
     expect(await api(server, 'DELETE', `/api/sessions/${id}`)).toEqual({ status: 404, json: { error: { code: 'not-found', message: `no session ${id}` } } })
+  })
+})
+
+describe('GET /api/agents/:id/commands', () => {
+  it('answers an empty list for an agent that announced nothing, and not-found for an unknown agent', async () => {
+    await createSession()
+    expect(await api(server, 'GET', '/api/agents/fake/commands')).toEqual({ status: 200, json: { commands: [] } })
+    expect(await api(server, 'GET', '/api/agents/nope/commands')).toEqual({ status: 404, json: { error: { code: 'not-found', message: 'unknown agent nope' } } })
+  })
+})
+
+describe('commands the agent announced', () => {
+  it('serves the last list of the newest session, and follows a refresh', async () => {
+    const announcing = await startServer(join(dir, 'announcing'), {
+      env: { ...process.env, HOME: join(dir, 'announcing', 'home'), MISHU_DEV_FAKE_AGENT: '1', MISHU_FAKE_COMMANDS: '1' },
+    })
+    try {
+      const names = async () => ((await api(announcing, 'GET', '/api/agents/fake/commands')).json as { commands: { name: string; hint?: string }[] }).commands.map((c) => (c.hint ? `${c.name}:${c.hint}` : c.name))
+      const created = await api(announcing, 'POST', '/api/sessions', { agent: 'fake', cwd: '/work' })
+      const id = SessionView.parse(created.json).id
+      await waitFor(async () => (await names()).length > 0, 'the commands')
+      expect(await names()).toEqual(['review:what to review', 'init', 'compact'])
+
+      await api(announcing, 'POST', `/api/sessions/${id}/prompt`, { text: 'refresh commands' })
+      await waitFor(async () => (await names())[0] === 'ship:version', 'the refreshed commands')
+      expect(await names()).toEqual(['ship:version', 'status'])
+    } finally {
+      await announcing.close()
+    }
+  })
+})
+
+describe('the attachment folder an agent may read', () => {
+  async function directoriesOf(env: Record<string, string>, name: string): Promise<string> {
+    const started = await startServer(join(dir, name), { env: { ...process.env, HOME: join(dir, name, 'home'), MISHU_DEV_FAKE_AGENT: '1', ...env } })
+    try {
+      const id = SessionView.parse((await api(started, 'POST', '/api/sessions', { agent: 'fake', cwd: '/work' })).json).id
+      await api(started, 'POST', `/api/sessions/${id}/prompt`, { text: 'list directories' })
+      const frames = await readFrames(started, `/api/sessions/${id}/events`, (all) => all.some((frame) => frame.data?.includes('"idle"') === true && frame.data.includes('"stopReason"')))
+      return frames.map((frame) => frame.data ?? '').join('\n')
+    } finally {
+      await started.close()
+    }
+  }
+
+  it('is passed to an agent that advertises additionalDirectories, so it can read an uploaded PDF without asking', async () => {
+    const said = await directoriesOf({ MISHU_FAKE_ADDITIONAL_DIRS: '1' }, 'with-dirs')
+    expect(said).toContain(`directories: ${join(dir, 'with-dirs', 'attachments')}"`)
+  })
+
+  it('is not passed to an agent that does not advertise it', async () => {
+    expect(await directoriesOf({}, 'without-dirs')).toContain('directories: "')
+  })
+
+  describe('after the server restarted', () => {
+    async function directoriesAfterRestart(firstPrompts: string[], name: string): Promise<string> {
+      const options = { env: { ...process.env, HOME: join(dir, name, 'home'), MISHU_DEV_FAKE_AGENT: '1', MISHU_FAKE_ADDITIONAL_DIRS: '1' } }
+      const first = await startServer(join(dir, name), options)
+      let id = ''
+      try {
+        id = SessionView.parse((await api(first, 'POST', '/api/sessions', { agent: 'fake', cwd: '/work' })).json).id
+        for (const text of firstPrompts) {
+          await api(first, 'POST', `/api/sessions/${id}/prompt`, { text })
+          await waitFor(async () => SessionsResponse.parse((await api(first, 'GET', '/api/sessions')).json).sessions.find((session) => session.id === id)?.status === 'idle', 'idle')
+        }
+      } finally {
+        await first.close()
+      }
+      const second = await startServer(join(dir, name), options)
+      try {
+        await api(second, 'POST', `/api/sessions/${id}/prompt`, { text: 'list directories' })
+        const frames = await readFrames(second, `/api/sessions/${id}/events`, (all) => all.some((frame) => frame.data?.includes('"kind":"assistant"') === true && frame.data.includes('directories: ')))
+        return frames.map((frame) => frame.data ?? '').join('\n')
+      } finally {
+        await second.close()
+      }
+    }
+
+    it('is passed again when a session that was never prompted gets a new agent session', async () => {
+      expect(await directoriesAfterRestart([], 'renewed')).toContain(`directories: ${join(dir, 'renewed', 'attachments')}"`)
+    })
+
+    it('is passed again when a session that was prompted is loaded', async () => {
+      expect(await directoriesAfterRestart(['hello'], 'loaded')).toContain(`directories: ${join(dir, 'loaded', 'attachments')}"`)
+    })
   })
 })

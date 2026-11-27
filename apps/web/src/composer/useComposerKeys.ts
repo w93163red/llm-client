@@ -1,8 +1,13 @@
 import { useState } from 'react'
 import type { CompositionEvent, FocusEvent, KeyboardEvent } from 'react'
-import { CompositionTracker, decideKey } from './keys.ts'
+import { CompositionTracker, decideKey, decideMenuKey } from './keys.ts'
 import { useSendKey } from './sendKey.ts'
 import type { SendKeyMode } from './sendKey.ts'
+
+export interface MenuKeys {
+  readonly open: boolean
+  readonly act: (action: 'previous' | 'next' | 'pick' | 'close') => void
+}
 
 export interface ComposerKeys {
   readonly mode: SendKeyMode
@@ -19,7 +24,7 @@ function deprecatedKeyCode(event: KeyboardEvent['nativeEvent']): number {
   return typeof code === 'number' ? code : 0
 }
 
-export function useComposerKeys(onSend: () => void): ComposerKeys {
+export function useComposerKeys(onSend: () => void, menu?: MenuKeys): ComposerKeys {
   const mode = useSendKey()
   const [tracker] = useState(() => new CompositionTracker())
   return {
@@ -27,7 +32,7 @@ export function useComposerKeys(onSend: () => void): ComposerKeys {
     props: {
       onKeyDown: (event) => {
         const { nativeEvent } = event
-        const action = decideKey({
+        const facts = {
           key: nativeEvent.key,
           keyCode: deprecatedKeyCode(nativeEvent),
           shiftKey: nativeEvent.shiftKey,
@@ -37,7 +42,17 @@ export function useComposerKeys(onSend: () => void): ComposerKeys {
           isComposing: nativeEvent.isComposing,
           defaultPrevented: nativeEvent.defaultPrevented,
           timeStamp: nativeEvent.timeStamp,
-        }, mode, tracker)
+        }
+        if (menu?.open === true) {
+          const choice = decideMenuKey(facts, tracker)
+          if (choice !== 'leave') {
+            event.preventDefault()
+            event.stopPropagation()
+            if (choice !== 'swallow') menu.act(choice)
+            return
+          }
+        }
+        const action = decideKey(facts, mode, tracker)
         if (action === 'leave') return
         event.preventDefault()
         if (action === 'send') onSend()

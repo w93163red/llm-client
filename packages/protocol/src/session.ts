@@ -12,10 +12,40 @@ export type SessionId = z.infer<typeof SessionId>
 export const ImageMime = z.enum(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
 export type ImageMime = z.infer<typeof ImageMime>
 
+export const DocumentMime = z.enum(['application/pdf'])
+export type DocumentMime = z.infer<typeof DocumentMime>
+
+export const AttachmentMime = z.enum([...ImageMime.options, ...DocumentMime.options])
+export type AttachmentMime = z.infer<typeof AttachmentMime>
+
+export interface AttachmentType {
+  readonly kind: 'image' | 'document'
+  readonly extension: string
+  readonly label: string
+  readonly uploadCap: number
+}
+
+export const ATTACHMENT_TYPES: Readonly<Record<AttachmentMime, AttachmentType>> = {
+  'image/png': { kind: 'image', extension: 'png', label: 'png', uploadCap: 4 * 1024 * 1024 },
+  'image/jpeg': { kind: 'image', extension: 'jpg', label: 'jpeg', uploadCap: 4 * 1024 * 1024 },
+  'image/gif': { kind: 'image', extension: 'gif', label: 'gif', uploadCap: 4 * 1024 * 1024 },
+  'image/webp': { kind: 'image', extension: 'webp', label: 'webp', uploadCap: 4 * 1024 * 1024 },
+  'application/pdf': { kind: 'document', extension: 'pdf', label: 'pdf', uploadCap: 25 * 1024 * 1024 },
+}
+
 export const IMAGE_LIMITS = { maxEdge: 1568, maxBytes: 3_750_000, uploadCap: 4 * 1024 * 1024, perPrompt: 20 } as const
+
+export const FILE_LIMITS = { uploadCap: Math.max(...Object.values(ATTACHMENT_TYPES).map((type) => type.uploadCap)), perPrompt: 10, mentionsPerPrompt: 20, nameLength: 255 } as const
 
 export const ImageId = z.string().regex(/^[0-9a-f]{64}$/, 'must be a sha256 hex digest')
 export type ImageId = z.infer<typeof ImageId>
+
+export const StoredAttachment = z.object({
+  id: ImageId,
+  mimeType: AttachmentMime,
+  bytes: z.number().int().positive(),
+})
+export type StoredAttachment = z.infer<typeof StoredAttachment>
 
 export const ImageAttachment = z.object({
   id: ImageId,
@@ -24,10 +54,20 @@ export const ImageAttachment = z.object({
 })
 export type ImageAttachment = z.infer<typeof ImageAttachment>
 
+export const FileAttachment = z.object({
+  id: ImageId,
+  mimeType: DocumentMime,
+  bytes: z.number().int().positive(),
+  name: z.string().min(1).max(FILE_LIMITS.nameLength),
+})
+export type FileAttachment = z.infer<typeof FileAttachment>
+
 export const UnsentMessage = z.object({
   id: z.string().min(1),
   text: z.string(),
   images: z.array(ImageAttachment),
+  files: z.array(FileAttachment).optional(),
+  mentions: z.array(z.string().min(1)).optional(),
   at: IsoTime,
 })
 export type UnsentMessage = z.infer<typeof UnsentMessage>

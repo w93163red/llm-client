@@ -12,6 +12,10 @@ export {
   OkResponse,
   PermissionAnswerRequest,
   PluginPageHash,
+  AgentCommandsResponse,
+  FILE_LIST_LIMIT,
+  FileListResponse,
+  PromptFile,
   PromptRequest,
   RenameSessionRequest,
   ResetFrame,
@@ -25,14 +29,16 @@ export {
 } from './api.ts'
 export { LAYOUT_IDS, LayoutId, LayoutPatchRequest, LayoutPx, LayoutResponse, LayoutSizes } from './layout.ts'
 export { ConfigChoice, ConfigGroup, ConfigOption, ConfigValue, defaultKey, offers, optionOfCategory, selectSections, selectValues, valueLabel } from './config.ts'
-export { AgentCapabilities, AgentId, AgentRegistryEntry, StrictMode, supportsFork } from './agents.ts'
+export { AgentCapabilities, AgentId, AgentRegistryEntry, StrictMode, supportsAdditionalDirectories, supportsFork } from './agents.ts'
 export { Epoch, formatCursor, newEpoch, parseCursor, resolveCursor } from './cursor.ts'
 export type { Cursor, CursorResolution } from './cursor.ts'
 export { BundlePath, Grants, HostApiVersion, PluginManifest, PluginName, ServiceName } from './manifest.ts'
-export { AbsolutePath, Delegation, DelegationKind, IMAGE_LIMITS, ImageAttachment, ImageId, ImageMime, IsoTime, Session, SessionId, SessionUsage, UnsentMessage } from './session.ts'
+export { ATTACHMENT_TYPES, AbsolutePath, AttachmentMime, Delegation, DelegationKind, DocumentMime, FILE_LIMITS, FileAttachment, IMAGE_LIMITS, ImageAttachment, ImageId, ImageMime, IsoTime, Session, SessionId, SessionUsage, StoredAttachment, UnsentMessage } from './session.ts'
+export type { AttachmentType } from './session.ts'
 export { isSlotName, RailBadge, SLOTS } from './slots.ts'
 export type { SlotName, SlotPayload } from './slots.ts'
 export {
+  AgentCommand,
   PermissionOptionKind,
   RetryHint,
   RunStatus,

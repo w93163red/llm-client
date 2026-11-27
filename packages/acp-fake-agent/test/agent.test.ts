@@ -1,15 +1,16 @@
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import { Readable, Writable } from 'node:stream'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { client, methods, ndJsonStream } from '@agentclientprotocol/sdk'
-import type { ClientCapabilities, ClientConnection, McpServer as AcpMcpServer, PermissionOptionKind, SessionUpdate, StopReason } from '@agentclientprotocol/sdk'
+import type { ClientCapabilities, ClientConnection, ContentBlock, McpServer as AcpMcpServer, PermissionOptionKind, SessionUpdate, StopReason } from '@agentclientprotocol/sdk'
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server'
 import { FAKE_AGENT_ENTRY } from '@mishu/acp-fake-agent'
 import { z } from 'zod'
@@ -445,5 +446,123 @@ describe('fake agent images', () => {
       expect(users.map((c) => c.type)).toEqual(['text', expected])
       expect(users[1]).toMatchObject(expected === 'image' ? block : { text: `[@image](data:image/png;base64,${block.data})` })
     }
+  })
+})
+
+describe('fake agent commands', () => {
+  const commandUpdates = (h: Harness) => h.updates.flatMap((u) => (u.sessionUpdate === 'available_commands_update' ? [u.availableCommands] : []))
+
+  it('announces nothing unless asked to, so no existing transcript changes', async () => {
+    const h = start()
+    const id = await h.newSession()
+    await h.prompt(id, 'refresh commands')
+    expect(commandUpdates(h)).toEqual([])
+  })
+
+  it('announces three commands after session/new, one with an input hint, and again after session/load', async () => {
+    const dir = await stateDir()
+    const first = start(dir, { MISHU_FAKE_COMMANDS: '1' })
+    const id = await first.newSession()
+    await vi.waitFor(() => { expect(commandUpdates(first)).toHaveLength(1); })
+    expect(commandUpdates(first)[0]?.map((c) => c.name)).toEqual(['review', 'init', 'compact'])
+    expect(commandUpdates(first)[0]?.[0]?.input).toEqual({ hint: 'what to review' })
+    expect(commandUpdates(first)[0]?.[1]?.input).toBeUndefined()
+
+    const second = start(dir, { MISHU_FAKE_COMMANDS: '1' })
+    await second.connection.agent.request(methods.agent.initialize, { protocolVersion: 1 })
+    await second.connection.agent.request(methods.agent.session.load, { sessionId: id, cwd: '/work', mcpServers: [] })
+    await vi.waitFor(() => { expect(commandUpdates(second)).toHaveLength(1); })
+    expect(commandUpdates(second)[0]?.map((c) => c.name)).toEqual(['review', 'init', 'compact'])
+  })
+
+  it('sends a different list when the prompt says refresh commands, and keeps it after a load', async () => {
+    const dir = await stateDir()
+    const first = start(dir, { MISHU_FAKE_COMMANDS: '1' })
+    const id = await first.newSession()
+    await first.prompt(id, 'please refresh commands')
+    await vi.waitFor(() => { expect(commandUpdates(first)).toHaveLength(2); })
+    expect(commandUpdates(first)[1]?.map((c) => c.name)).toEqual(['ship', 'status'])
+
+    const second = start(dir, { MISHU_FAKE_COMMANDS: '1' })
+    await second.connection.agent.request(methods.agent.initialize, { protocolVersion: 1 })
+    await second.connection.agent.request(methods.agent.session.load, { sessionId: id, cwd: '/work', mcpServers: [] })
+    await vi.waitFor(() => { expect(commandUpdates(second)).toHaveLength(1); })
+    expect(commandUpdates(second)[0]?.map((c) => c.name)).toEqual(['ship', 'status'])
+  })
+})
+
+describe('fake agent refreshing commands in capitals', () => {
+  it('takes Refresh Commands the same as refresh commands', async () => {
+    const h = start(await stateDir(), { MISHU_FAKE_COMMANDS: '1' })
+    const id = await h.newSession()
+    await h.prompt(id, 'Refresh Commands')
+    await vi.waitFor(() => { expect(h.updates.filter((u) => u.sessionUpdate === 'available_commands_update')).toHaveLength(2); })
+  })
+})
+
+describe('fake agent resource links', () => {
+  let folder = ''
+  beforeEach(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'mishu-fake-links-'))
+    dirs.push(folder)
+    await writeFile(join(folder, 'notes.md'), '# the title line\nsecond line\n')
+    await writeFile(join(folder, 'paper.pdf'), Buffer.from('%PDF-1.4\n%\xe2\xe3\n', 'latin1'))
+  })
+  const sha = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex')
+  const link = (name: string, uri: string, mimeType?: string) => ({ type: 'resource_link' as const, name, uri, ...(mimeType ? { mimeType } : {}) })
+  const send = (h: Harness, sessionId: string, prompt: ContentBlock[]) => h.connection.agent.request(methods.agent.session.prompt, { sessionId, prompt })
+
+  it('reads each file link, says its size and sha256, and the first line of a text file', async () => {
+    const h = start()
+    const id = await h.newSession()
+    await send(h, id, [{ type: 'text', text: 'what is in them' }, link('notes.md', pathToFileURL(join(folder, 'notes.md')).href), link('paper.pdf', pathToFileURL(join(folder, 'paper.pdf')).href, 'application/pdf')])
+    const notes = await readFile(join(folder, 'notes.md'))
+    const pdf = await readFile(join(folder, 'paper.pdf'))
+    expect(textOf(h.updates, 'agent_message_chunk')).toBe(
+      [`link notes.md ${String(notes.length)} bytes sha256 ${sha(notes)}`, 'first line: # the title line', `link paper.pdf ${String(pdf.length)} bytes sha256 ${sha(pdf)}`].join('\n'),
+    )
+  })
+
+  it('gives no first line for a file with a NUL byte that is not a PDF', async () => {
+    await writeFile(join(folder, 'data.bin'), Buffer.from([0x68, 0x69, 0x00, 0x0a, 0x68, 0x6f]))
+    const h = start()
+    const id = await h.newSession()
+    await send(h, id, [link('data.bin', pathToFileURL(join(folder, 'data.bin')).href)])
+    expect(textOf(h.updates, 'agent_message_chunk')).toMatch(/^link data\.bin 6 bytes sha256 [0-9a-f]{64}$/)
+  })
+
+  it('names a link it cannot use', async () => {
+    const h = start()
+    const id = await h.newSession()
+    await send(h, id, [link('web', 'https://example.test/x'), link('gone.txt', pathToFileURL(join(folder, 'gone.txt')).href)])
+    expect(textOf(h.updates, 'agent_message_chunk')).toBe('link web unsupported uri\nlink gone.txt unreadable')
+  })
+
+  it('answers the text directive when there is one, and the link lines when there is none', async () => {
+    const h = start()
+    const id = await h.newSession()
+    const notes = link('notes.md', pathToFileURL(join(folder, 'notes.md')).href)
+    await send(h, id, [{ type: 'text', text: 'pong' }, notes])
+    expect(textOf(h.updates, 'agent_message_chunk')).toBe('pong')
+    await send(h, id, [{ type: 'text', text: 'summarize @notes.md' }, notes])
+    expect(textOf(h.updates, 'agent_message_chunk')).toContain('first line: # the title line')
+    expect(textOf(h.updates, 'agent_message_chunk')).not.toContain('echo:')
+  })
+
+  it('keeps echoing the text when there is no link', async () => {
+    const h = start()
+    const id = await h.newSession()
+    await h.prompt(id, 'hello there')
+    expect(textOf(h.updates, 'agent_message_chunk')).toBe('echo: hello there')
+  })
+
+  it('says the images and the links of one prompt', async () => {
+    const h = start()
+    const id = await h.newSession()
+    const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
+    await send(h, id, [{ type: 'text', text: 'both' }, { type: 'image', mimeType: 'image/png', data: png.toString('base64') }, link('notes.md', pathToFileURL(join(folder, 'notes.md')).href)])
+    const said = textOf(h.updates, 'agent_message_chunk')
+    expect(said).toContain('saw 1 image: image/png 16 bytes')
+    expect(said).toContain('first line: # the title line')
   })
 })

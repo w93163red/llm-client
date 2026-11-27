@@ -1,50 +1,63 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { IMAGE_LIMITS } from '@mishu/protocol'
-import type { AgentId, ImageAttachment } from '@mishu/protocol'
+import { FILE_LIMITS, IMAGE_LIMITS } from '@mishu/protocol'
+import type { AgentId, AttachmentMime, PromptFile, StoredAttachment } from '@mishu/protocol'
+import { formatBytes } from '../lib/format.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
 import { useMaybeApi } from '../state/api-context.tsx'
-import { acceptedType, normalizeImage } from './normalize.ts'
+import { normalizeImage } from './normalize.ts'
 import type { PromptOutcome } from './outcome.ts'
+import { acceptedType, notAcceptedMessage, typeOf } from './types.ts'
 
-interface TrayBase {
-  readonly key: string
-  readonly name: string
-  readonly previewUrl: string
-}
+type Content =
+  | { readonly kind: 'image'; readonly previewUrl: string }
+  | { readonly kind: 'pdf'; readonly size: number }
 
-type TrayItem =
-  | (TrayBase & { readonly state: 'uploading' })
-  | (TrayBase & { readonly state: 'ready'; readonly image: ImageAttachment })
-  | (TrayBase & { readonly state: 'failed'; readonly error: string })
+type Upload =
+  | { readonly state: 'uploading' }
+  | { readonly state: 'ready'; readonly attachment: StoredAttachment }
+  | { readonly state: 'failed'; readonly error: string }
+
+export type TrayItem = { readonly key: string; readonly name: string } & Content & Upload
 
 type Support = { readonly ok: true } | { readonly ok: false; readonly reason: string }
 
 interface Sent {
   readonly items: readonly TrayItem[]
   readonly text: string
+  readonly mentions: readonly string[]
   readonly users: number
 }
 
 export interface Attachments {
   readonly items: readonly TrayItem[]
+  readonly available: boolean
   readonly support: Support
   readonly notice: string | null
   readonly images: readonly string[]
+  readonly files: readonly PromptFile[]
   readonly settled: boolean
   add(files: readonly File[]): void
   remove(key: string): void
-  take(text: string): Sent
+  take(text: string, mentions?: readonly string[]): Sent
   restore(sent: Sent): void
 }
 
 interface AttachmentsOptions {
   readonly agent: AgentId | null
   readonly outcome?: PromptOutcome | undefined
-  readonly onRejected?: (text: string, reason: string) => void
+  readonly onRejected?: (text: string, reason: string, mentions: readonly string[]) => void
 }
 
 const release = (items: readonly TrayItem[]) => {
-  for (const item of items) if (item.previewUrl.startsWith('blob:')) URL.revokeObjectURL(item.previewUrl)
+  for (const item of items) if (item.kind === 'image' && item.previewUrl.startsWith('blob:')) URL.revokeObjectURL(item.previewUrl)
+}
+
+const PASTED_IMAGE = 'Pasted image'
+const UNNAMED_PDF = 'document.pdf'
+
+function tooLarge(name: string, size: number, mime: AttachmentMime): string | null {
+  const { uploadCap } = typeOf(mime)
+  return size > uploadCap ? `${name} is larger than ${formatBytes(uploadCap)}` : null
 }
 
 export function useAttachments({ agent, outcome, onRejected }: AttachmentsOptions): Attachments {
@@ -94,32 +107,51 @@ export function useAttachments({ agent, outcome, onRejected }: AttachmentsOption
   }, [])
 
   const add = useCallback((files: readonly File[]) => {
-    if (!support.ok) {
-      setNotice(support.reason)
-      return
-    }
     if (api === null || files.length === 0) return
-    const room = IMAGE_LIMITS.perPrompt - itemsRef.current.length
+    const have = (kind: TrayItem['kind']) => itemsRef.current.filter((item) => item.kind === kind).length
+    const room = { image: IMAGE_LIMITS.perPrompt - have('image'), pdf: FILE_LIMITS.perPrompt - have('pdf') }
     const refused: string[] = []
-    const taken: File[] = []
+    const taken: { file: File; mime: AttachmentMime }[] = []
     for (const file of files) {
-      if (acceptedType(file.type) === null) refused.push(`${file.name === '' ? 'That file' : file.name} is not a png, jpeg, gif or webp image`)
-      else if (taken.length < room) taken.push(file)
-      else refused.push(`A message can carry ${String(IMAGE_LIMITS.perPrompt)} images at most`)
+      const mime = acceptedType(file)
+      if (mime === null) {
+        refused.push(notAcceptedMessage(file.name))
+        continue
+      }
+      const kind = typeOf(mime).kind === 'image' ? 'image' : 'pdf'
+      const tooBig = kind === 'pdf' ? tooLarge(file.name === '' ? UNNAMED_PDF : file.name, file.size, mime) : null
+      if (kind === 'image' && !support.ok) refused.push(support.reason)
+      else if (tooBig !== null) refused.push(tooBig)
+      else if (room[kind] <= 0) refused.push(kind === 'image' ? `A message can carry ${String(IMAGE_LIMITS.perPrompt)} images at most` : `A message can carry ${String(FILE_LIMITS.perPrompt)} PDFs at most`)
+      else {
+        room[kind] -= 1
+        taken.push({ file, mime })
+      }
     }
     setNotice(refused[0] ?? null)
-    const added: TrayItem[] = taken.map((file) => ({ key: `image-${String(++counter.current)}`, name: file.name === '' ? 'Pasted image' : file.name, previewUrl: URL.createObjectURL(file), state: 'uploading' }))
+    const added: TrayItem[] = taken.map(({ file, mime }) => {
+      const key = `attachment-${String(++counter.current)}`
+      return typeOf(mime).kind === 'image'
+        ? { key, name: file.name === '' ? PASTED_IMAGE : file.name, kind: 'image', previewUrl: URL.createObjectURL(file), state: 'uploading' }
+        : { key, name: file.name === '' ? UNNAMED_PDF : file.name, kind: 'pdf', size: file.size, state: 'uploading' }
+    })
     setItems((all) => [...all, ...added])
-    for (const [index, file] of taken.entries()) {
+    for (const [index, { file, mime }] of taken.entries()) {
       const key = added[index]?.key ?? ''
-      void normalizeImage(file)
-        .then((blob) => api.uploadImage(blob))
+      const label = added[index]?.name ?? 'The file'
+      const prepared = typeOf(mime).kind === 'image' ? normalizeImage(file) : Promise.resolve(file.type === mime ? file : new Blob([file], { type: mime }))
+      void prepared
+        .then((blob) => {
+          const refusal = tooLarge(label, blob.size, mime)
+          if (refusal !== null) throw new Error(refusal)
+          return api.uploadAttachment(blob)
+        })
         .then(
-          (image) => { settle(key, (item) => ({ key: item.key, name: item.name, previewUrl: item.previewUrl, state: 'ready', image })) },
+          (attachment) => { settle(key, (item) => ({ ...item, state: 'ready', attachment })) },
           (error: unknown) => {
             const reason = error instanceof Error ? error.message : String(error)
-            settle(key, (item) => ({ key: item.key, name: item.name, previewUrl: item.previewUrl, state: 'failed', error: reason }))
-            if (mounted.current) setNotice(`${added[index]?.name ?? 'The image'}: ${reason}`)
+            settle(key, (item) => ({ ...item, state: 'failed', error: reason }))
+            if (mounted.current) setNotice(`${label}: ${reason}`)
           },
         )
     }
@@ -138,9 +170,9 @@ export function useAttachments({ agent, outcome, onRejected }: AttachmentsOption
     setItems(sent.items)
   }, [])
 
-  const take = useCallback((text: string): Sent => {
-    const sent: Sent = { items: itemsRef.current, text, users: latest.current?.users ?? 0 }
-    pending.current = sent.items.length > 0 ? sent : null
+  const take = useCallback((text: string, mentions: readonly string[] = []): Sent => {
+    const sent: Sent = { items: itemsRef.current, text, mentions, users: latest.current?.users ?? 0 }
+    pending.current = sent.items.length > 0 || mentions.length > 0 ? sent : null
     setItems([])
     setNotice(null)
     return sent
@@ -152,13 +184,14 @@ export function useAttachments({ agent, outcome, onRejected }: AttachmentsOption
     if (outcome.rejection !== null) {
       pending.current = null
       setItems(watched.items)
-      onRejected?.(watched.text, outcome.rejection)
+      onRejected?.(watched.text, outcome.rejection, watched.mentions)
     } else if (outcome.idle) {
       pending.current = null
       release(watched.items)
     }
   }, [outcome, onRejected])
 
-  const images = items.flatMap((item) => (item.state === 'ready' ? [item.image.id] : []))
-  return { items, support, notice, images, settled: items.every((item) => item.state === 'ready'), add, remove, take, restore }
+  const images = items.flatMap((item) => (item.kind === 'image' && item.state === 'ready' ? [item.attachment.id] : []))
+  const files = items.flatMap((item) => (item.kind === 'pdf' && item.state === 'ready' ? [{ id: item.attachment.id, name: item.name.slice(0, FILE_LIMITS.nameLength) }] : []))
+  return { items, available: api !== null && agent !== null, support, notice, images, files, settled: items.every((item) => item.state === 'ready'), add, remove, take, restore }
 }

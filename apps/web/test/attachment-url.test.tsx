@@ -15,8 +15,8 @@ describe('attachmentUrl', () => {
   })
 
   it('is what the HTTP client, the mock and the transcript strip answer with', () => {
-    expect(createHttpApi().imageUrl(id)).toBe(attachmentUrl(id))
-    expect(createMockApi().imageUrl(id)).toBe(attachmentUrl(id))
+    expect(createHttpApi().attachmentUrl(id)).toBe(attachmentUrl(id))
+    expect(createMockApi().attachmentUrl(id)).toBe(attachmentUrl(id))
     render(<ImageStrip images={[ImageAttachment.parse({ id, mimeType: 'image/png', bytes: 3 })]} />)
     expect(screen.getByTestId('user-images').querySelector('img')?.getAttribute('src')).toBe(attachmentUrl(id))
   })

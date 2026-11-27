@@ -19,6 +19,8 @@ const app = createFakeAgent({
   reviewRefuses: process.env['MISHU_FAKE_REVIEW_REFUSES'] === '1',
   images: process.env['MISHU_FAKE_NO_IMAGES'] !== '1',
   rejectImages: process.env['MISHU_FAKE_REJECT_IMAGES'] === '1',
+  commands: process.env['MISHU_FAKE_COMMANDS'] === '1',
+  additionalDirectories: process.env['MISHU_FAKE_ADDITIONAL_DIRS'] === '1',
 })
 const connection = app.connect(ndJsonStream(Writable.toWeb(process.stdout), Readable.toWeb(process.stdin)))
 void connection.closed.then(() => {

@@ -56,7 +56,7 @@ function apiOver(state: Disk): Api {
 }
 
 function panel(api: Api, value: Partial<WritingUi> = {}) {
-  const ui: WritingUi = { pdf: null, openPdf: () => undefined, markdown: null, openMarkdown: () => undefined, quote: () => undefined, quoted: null, ...value }
+  const ui: WritingUi = { pdf: null, openPdf: () => undefined, openUpload: () => undefined, markdown: null, openMarkdown: () => undefined, quote: () => undefined, quoted: null, ...value }
   const view = (next: WritingUi) => (
     <ApiProvider api={api}>
       <WritingSettingsProvider>

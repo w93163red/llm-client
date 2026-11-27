@@ -1,0 +1,11 @@
+.field { position: relative; display: flex; flex-direction: column; }
+.editor {
+  width: 100%; min-height: var(--editor-min-height, 36px); max-height: var(--editor-max-height, 200px); padding: var(--editor-padding, 6px 8px 0 18px);
+  font-size: 14px; line-height: 24px; color: var(--label-primary); background: transparent; border: 0; outline: 0; resize: none; field-sizing: content;
+}
+.editor::placeholder { color: var(--label-caption); }
+.ghost {
+  position: absolute; inset: 0; overflow: hidden; padding: var(--editor-padding, 6px 8px 0 18px); font-size: 14px; line-height: 24px;
+  white-space: pre-wrap; overflow-wrap: break-word; color: var(--label-caption); pointer-events: none; user-select: none; -webkit-user-select: none;
+}
+.spacer { visibility: hidden; }

@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ConfigChoice, PermissionOptionKind, SessionView, SlotEntryView } from '@mishu/protocol'
 import type { Api } from '../api/client.ts'
+import type { PromptAttachments } from '../attachments/prompt.ts'
 import { defaultSession } from '../sessions/active.ts'
 import { childLinks, parentOf } from '../sessions/comms.ts'
 import { ApiProvider } from '../state/api-context.tsx'
 import { LayoutProvider } from '../state/layout.tsx'
 import { SkillsPageProvider } from '../state/skills-page.tsx'
 import { WritingSettingsProvider, WritingUiProvider } from '../state/writing.tsx'
-import type { Quoted, WritingUi } from '../state/writing.tsx'
+import type { PdfTarget, Quoted, WritingUi } from '../state/writing.tsx'
 import { useRoute } from '../state/route.ts'
 import type { Route } from '../state/route.ts'
 import { useSessions } from '../state/useSessions.ts'
@@ -46,7 +47,7 @@ import { Sidebar } from './Sidebar.tsx'
 import { SidePanel } from './SidePanel.tsx'
 import type { TranscriptJump } from './Transcript.tsx'
 import { TerminalPanel } from './TerminalPanel.tsx'
-import { BUILTIN_PANEL_TABS, slotKey, WidgetSlot } from './slots.tsx'
+import { BUILTIN_PANEL_TABS, PDF_TAB_KEY, slotKey, UPLOAD_PDF_TAB, WidgetSlot } from './slots.tsx'
 import type { ChildLink } from './ToolRow.tsx'
 import styles from './App.module.css'
 
@@ -66,7 +67,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
   const [jump, setJump] = useState<(TranscriptJump & { readonly sessionId: string }) | null>(null)
   const openTerminals = useOpenTerminals()
   const [panelTab, setPanelTab] = useState('core/shells')
-  const [pdfBySession, setPdfBySession] = useState<Readonly<Record<string, string>>>({})
+  const [pdfBySession, setPdfBySession] = useState<Readonly<Record<string, PdfTarget>>>({})
   const [markdownBySession, setMarkdownBySession] = useState<Readonly<Record<string, string>>>({})
   const [quoted, setQuoted] = useState<Quoted | null>(null)
   const [commsNonce, setCommsNonce] = useState(0)
@@ -141,20 +142,26 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
 
   const quote = useCallback((text: string) => { setQuoted((previous) => ({ text, nonce: (previous?.nonce ?? 0) + 1 })) }, [])
 
-  const writingUi = useMemo<WritingUi>(() => ({
-    pdf: selectedId === null ? null : (pdfBySession[selectedId] ?? null),
-    openPdf: (path) => {
-      if (selectedId !== null) setPdfBySession((current) => ({ ...current, [selectedId]: path }))
-      showTab('writing/pdf')
-    },
-    markdown: selectedId === null ? null : (markdownBySession[selectedId] ?? null),
-    openMarkdown: (path) => {
-      if (selectedId !== null) setMarkdownBySession((current) => ({ ...current, [selectedId]: path }))
-      showTab('writing/markdown')
-    },
-    quote,
-    quoted,
-  }), [selectedId, pdfBySession, markdownBySession, quoted, quote, showTab])
+  const writingUi = useMemo<WritingUi>(() => {
+    const open = (target: PdfTarget) => {
+      if (selectedId !== null) setPdfBySession((current) => ({ ...current, [selectedId]: target }))
+      showTab(PDF_TAB_KEY)
+    }
+    return {
+      pdf: selectedId === null ? null : (pdfBySession[selectedId] ?? null),
+      openPdf: (path) => { open({ kind: 'folder', path }) },
+      openUpload: (id, name) => { open({ kind: 'upload', id, name }) },
+      markdown: selectedId === null ? null : (markdownBySession[selectedId] ?? null),
+      openMarkdown: (path) => {
+        if (selectedId !== null) setMarkdownBySession((current) => ({ ...current, [selectedId]: path }))
+        showTab('writing/markdown')
+      },
+      quote,
+      quoted,
+    }
+  }, [selectedId, pdfBySession, markdownBySession, quoted, quote, showTab])
+  const uploadOpen = selectedId !== null && pdfBySession[selectedId]?.kind === 'upload'
+  const tabs = uploadOpen && !panelTabs.some((entry) => slotKey(entry) === PDF_TAB_KEY) ? [...panelTabs, UPLOAD_PDF_TAB] : panelTabs
 
   const openChildren = useCallback((parent: SessionView) => {
     select(parent.id)
@@ -185,9 +192,9 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
     return child === undefined ? undefined : { id: child.id, title: child.title, agent: child.agent }
   }, [links, sessions])
 
-  const send = useCallback(async (text: string, images?: readonly string[]) => {
+  const send = useCallback(async (text: string, attachments: PromptAttachments) => {
     if (selectedId === null) return
-    await api.prompt(selectedId, text, images)
+    await api.prompt(selectedId, text, attachments)
     await refresh()
   }, [api, refresh, selectedId])
   const stop = useCallback(() => {
@@ -268,7 +275,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
           {panelOpen && selected !== null && !overlayOpen && (
             <SidePanel
               sessionId={selected.id}
-              tabs={panelTabs}
+              tabs={tabs}
               activeTab={panelTab}
               conversation={conversation}
               agent={selected.agent}

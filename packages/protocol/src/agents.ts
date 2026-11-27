@@ -25,13 +25,18 @@ export const AgentCapabilities = z.looseObject({
       sse: z.boolean().optional(),
     })
     .optional(),
-  sessionCapabilities: z.looseObject({ fork: z.unknown().optional() }).optional(),
+  sessionCapabilities: z.looseObject({ fork: z.unknown().optional(), additionalDirectories: z.unknown().optional() }).optional(),
 })
 export type AgentCapabilities = z.infer<typeof AgentCapabilities>
 
 export function supportsFork(capabilities: AgentCapabilities | undefined): boolean {
   const fork = capabilities?.sessionCapabilities?.fork
   return fork !== undefined && fork !== null
+}
+
+export function supportsAdditionalDirectories(capabilities: AgentCapabilities | undefined): boolean {
+  const directories = capabilities?.sessionCapabilities?.additionalDirectories
+  return directories !== undefined && directories !== null
 }
 
 export const AgentRegistryEntry = z.object({

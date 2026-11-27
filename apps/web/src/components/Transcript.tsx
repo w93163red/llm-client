@@ -21,6 +21,7 @@ import { PlanRow } from './PlanRow.tsx'
 import { ReasoningRow } from './ReasoningRow.tsx'
 import { ReviewMarker, ReviewRow } from './ReviewRow.tsx'
 import { ToolRow } from './ToolRow.tsx'
+import { UserAttachments } from './UserAttachments.tsx'
 import type { ChildLink } from './ToolRow.tsx'
 import { WorkingRow } from './WorkingRow.tsx'
 import styles from './Transcript.module.css'
@@ -142,7 +143,8 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, o
                 onContextMenu={(event) => { onMessage(event, { kind: 'user', text: block.text, math: mathOf(event.target), link: linkOf(event.target) }) }}
               >
                 {block.images !== undefined && <ImageStrip images={block.images} />}
-                {(block.text !== '' || block.images === undefined) && <div className={cx(styles['bubble'], 'math-scope')} data-testid="user-bubble"><MathText text={block.text} /></div>}
+                {(block.text !== '' || (block.images === undefined && block.files === undefined)) && <div className={cx(styles['bubble'], 'math-scope')} data-testid="user-bubble"><MathText text={block.text} /></div>}
+                {(block.files !== undefined || block.mentions !== undefined) && <UserAttachments files={block.files ?? []} mentions={block.mentions ?? []} />}
                 <div className={styles['meta']}>{formatClock(block.at)}</div>
               </div>
             )

@@ -7,6 +7,7 @@ import { Composer } from '../src/components/Composer.tsx'
 import type { ComposerProps } from '../src/components/Composer.tsx'
 import { NewSession } from '../src/components/NewSession.tsx'
 import { SettingsDialog } from '../src/components/settings/SettingsDialog.tsx'
+import { NO_ATTACHMENTS } from '../src/attachments/prompt.ts'
 import { forgetSendKey, setSendKey } from '../src/composer/sendKey.ts'
 import { ApiProvider } from '../src/state/api-context.tsx'
 import { memoryStorage, summary } from './fixtures.ts'
@@ -27,7 +28,7 @@ function composer(over: Partial<ComposerProps> = {}) {
       <Composer session={summary('s', 'S', 'idle')} usage={null} running={false} onSend={onSend} onStop={() => undefined} {...over} />
     </ApiProvider>,
   )
-  const box = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' })
+  const box = screen.getByRole<HTMLTextAreaElement>('combobox', { name: 'Message' })
   fireEvent.change(box, { target: { value: '你好' } })
   return { onSend, box }
 }
@@ -42,7 +43,7 @@ describe('the composer in Enter mode', () => {
     expect(enter(box, { shiftKey: true })).toBe(true)
     expect(onSend).not.toHaveBeenCalled()
     expect(enter(box)).toBe(false)
-    expect(onSend).toHaveBeenCalledExactlyOnceWith('你好', [])
+    expect(onSend).toHaveBeenCalledExactlyOnceWith('你好', NO_ATTACHMENTS)
   })
 
   it('does not send or break a line for the Enter that confirms a Chinese candidate in Chrome order', () => {
@@ -61,7 +62,7 @@ describe('the composer in Enter mode', () => {
     expect(onSend).not.toHaveBeenCalled()
     await nextTask()
     expect(enter(box)).toBe(false)
-    expect(onSend).toHaveBeenCalledExactlyOnceWith('你好', [])
+    expect(onSend).toHaveBeenCalledExactlyOnceWith('你好', NO_ATTACHMENTS)
   })
 
   it('leaves Enter alone while a composition is open and the event itself does not say so', () => {
@@ -107,7 +108,7 @@ describe('the composer in ⌘Enter mode', () => {
     box.focus()
     fireEvent.change(box, { target: { value: 'again' } })
     expect(enter(box, { ctrlKey: true })).toBe(false)
-    expect(onSend).toHaveBeenLastCalledWith('again', [])
+    expect(onSend).toHaveBeenLastCalledWith('again', NO_ATTACHMENTS)
   })
 
   it('cancels the new line of the Enter that WebKit delivers after compositionend, and then lets Enter make a line again', async () => {
@@ -138,7 +139,7 @@ describe('the new-session composer', () => {
     render(<NewSession api={{ ...createMockApi(), listAgents: () => Promise.resolve([agent]), createSession, prompt }} sessions={[]} onCreated={() => undefined} />)
     const folder = await screen.findByRole('textbox', { name: /folder/i })
     fireEvent.change(folder, { target: { value: '/work/app' } })
-    const box = screen.getByRole('textbox', { name: 'Message' })
+    const box = screen.getByRole('combobox', { name: 'Message' })
     fireEvent.change(box, { target: { value: '写一个函数' } })
     return { box, prompt }
   }
@@ -151,7 +152,7 @@ describe('the new-session composer', () => {
     await nextTask()
     expect(prompt).not.toHaveBeenCalled()
     expect(enter(box)).toBe(false)
-    await waitFor(() => { expect(prompt).toHaveBeenCalledExactlyOnceWith('s9', '写一个函数', []) })
+    await waitFor(() => { expect(prompt).toHaveBeenCalledExactlyOnceWith('s9', '写一个函数', NO_ATTACHMENTS) })
   })
 
   it('needs ⌘Enter in ⌘Enter mode and shows the key on the button', async () => {

@@ -1,15 +1,18 @@
 import { ArrowUp, Bot, Check, ChevronDown, ShieldCheck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { AgentId, AgentInfo, SessionView } from '@mishu/protocol'
+import type { AgentCommand, AgentId, AgentInfo, SessionView } from '@mishu/protocol'
 import type { Api } from '../api/client.ts'
 import { useAttachments } from '../attachments/useAttachments.ts'
+import { mentionsStillIn, withoutMention } from '../composer/completion.ts'
 import { placeholderFor, sendKeyLabel } from '../composer/sendKey.ts'
-import { useComposerKeys } from '../composer/useComposerKeys.ts'
+import { useComposerInput } from '../composer/useComposerInput.ts'
 import { cx } from '../lib/cx.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
 import { agentDetail, canInstall, cwdProblem, installTag, isInstalling, newSessionDefaults, recentFolders } from '../sessions/newSession.ts'
 import { AgentTile } from './AgentTile.tsx'
 import { AttachButton, AttachDropZone, AttachmentTray } from './Attachments.tsx'
+import { MentionStrip } from './Chips.tsx'
+import { ComposerField } from './ComposerField.tsx'
 import { FolderField } from './FolderField.tsx'
 import { SettingsPopover } from './SettingsPopover.tsx'
 import { SettingsBack, SettingsRow, SettingsSwitchRow } from './SettingsRows.tsx'
@@ -23,12 +26,16 @@ export interface NewSessionProps {
 
 const INSTALL_POLL_MS = 1000
 
+const NO_COMMANDS: readonly AgentCommand[] = []
+
 export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
   const [agents, setAgents] = useState<readonly AgentInfo[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [pickedAgent, setPickedAgent] = useState<AgentId | null>(null)
   const [typedCwd, setTypedCwd] = useState<string | null>(null)
   const [text, setText] = useState('')
+  const [mentioned, setMentioned] = useState<readonly string[]>([])
+  const [announced, setAnnounced] = useState<{ readonly agent: AgentId; readonly commands: readonly AgentCommand[] } | null>(null)
   const [askFirst, setAskFirst] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
@@ -80,8 +87,8 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
   const folderProblem = cwdProblem(cwd)
   const message = text.trim()
   const attachments = useAttachments({ agent })
-  const strandedReason = !attachments.support.ok && attachments.items.length > 0 ? attachments.support.reason : null
-  const canSend = !busy && chosen !== undefined && folderProblem === null && (message !== '' || attachments.images.length > 0) && attachments.settled && strandedReason === null
+  const strandedReason = !attachments.support.ok && attachments.items.some((item) => item.kind === 'image') ? attachments.support.reason : null
+  const canSend = !busy && chosen !== undefined && folderProblem === null && (message !== '' || attachments.images.length > 0 || attachments.files.length > 0) && attachments.settled && strandedReason === null
 
   const send = async () => {
     if (!canSend) return
@@ -93,7 +100,7 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
         cwd: cwd.trim(),
         ...(askFirst && strictModeId !== null ? { agentMode: strictModeId } : {}),
       })
-      await api.prompt(created.current.id, message, attachments.images)
+      await api.prompt(created.current.id, message, { images: attachments.images, files: attachments.files, mentions: mentionsStillIn(message, mentioned) })
       onCreated(created.current)
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'The server refused the request.'
@@ -102,7 +109,24 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
     }
   }
 
-  const keys = useComposerKeys(() => { void send() })
+  useEffect(() => {
+    if (agent === null) return undefined
+    let current = true
+    api.agentCommands(agent).then(
+      (commands) => { if (current) setAnnounced({ agent, commands }) },
+      () => undefined,
+    )
+    return () => { current = false }
+  }, [api, agent])
+
+  const input = useComposerInput({
+    text,
+    setText,
+    commands: announced !== null && announced.agent === agent ? announced.commands : NO_COMMANDS,
+    cwd: folderProblem === null && cwd.trim() !== '' ? cwd.trim() : null,
+    onMention: (path) => { setMentioned((current) => (current.includes(path) ? current : [...current, path])) },
+    onSend: () => { void send() },
+  })
 
   return (
     <div className={styles['stage']} data-testid="new-session">
@@ -122,15 +146,8 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
 
         <AttachDropZone attachments={attachments} className={styles['composer']} data-testid="new-composer">
           <AttachmentTray attachments={attachments} />
-          <textarea
-            className={styles['editor']}
-            aria-label="Message"
-            placeholder={placeholderFor('Describe the task', keys.mode)}
-            rows={2}
-            value={text}
-            onChange={(event) => { setText(event.target.value) }}
-            {...keys.props}
-          />
+          <MentionStrip paths={mentionsStillIn(text, mentioned)} onRemove={(path) => { setText(withoutMention(text, path)); setMentioned((current) => current.filter((entry) => entry !== path)) }} />
+          <ComposerField input={input} placeholder={placeholderFor('Describe the task', input.mode)} rows={2} opens="below" />
           {(failure ?? loadError) !== null && <div className={styles['failure']} role="alert">{failure ?? loadError}</div>}
           {strandedReason !== null && <div className={styles['failure']} role="alert">{`${strandedReason}. Remove the images to send.`}</div>}
           {folderProblem !== null && cwd !== '' && <div className={styles['failure']}>{folderProblem}</div>}
@@ -221,7 +238,7 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
               }
             </SettingsPopover>
             <span className={styles['spacer']} />
-            <button type="button" className={styles['send']} aria-label="Send" title={`Send (${sendKeyLabel(keys.mode)})`} data-testid="start-button" data-send-key={keys.mode} disabled={!canSend} onClick={() => void send()}>
+            <button type="button" className={styles['send']} aria-label="Send" title={`Send (${sendKeyLabel(input.mode)})`} data-testid="start-button" data-send-key={input.mode} disabled={!canSend} onClick={() => void send()}>
               <ArrowUp />
             </button>
           </div>

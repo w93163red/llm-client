@@ -26,6 +26,7 @@ pinned=0
 [ -n "${MISHU_WEB_PORT:-}" ] || [ -n "${MISHU_PORT:-}" ] && pinned=1
 
 export MISHU_FAKE_AGENT_SLOW_CHUNK_MS=${MISHU_FAKE_AGENT_SLOW_CHUNK_MS:-1200}
+export MISHU_FAKE_COMMANDS=${MISHU_FAKE_COMMANDS:-0}
 export MISHU_TERMINAL_SHELL=${MISHU_TERMINAL_SHELL:-/bin/sh}
 if [ "${MISHU_VERIFY_LAN:-}" = 1 ]; then export MISHU_WEB_HOST=0.0.0.0; else export MISHU_WEB_HOST=127.0.0.1; fi
 mkdir -p "$dir/workspace" "$dir/data"
@@ -79,7 +80,7 @@ retry_on_port_taken 5 start_run || exit $?
 
 lan=""
 [ "${MISHU_VERIFY_LAN:-}" = 1 ] && lan=$(ipconfig getifaddr en0 2>/dev/null || echo "")
-printf '{"pid":%s,"port":%s,"apiPort":%s,"mode":"%s","repo":"%s","lan":"%s","workspace":"%s","data":"%s","plan":"%s","scratch":"%s","realAgents":%s}\n' "$pid" "$port" "$api_port" "$mode" "$repo" "$lan" "$dir/workspace" "$dir/data" "$dir/plan.json" "$dir" "$([ "${MISHU_VERIFY_REAL_AGENTS:-}" = 1 ] && echo true || echo false)" >"$dir/run.json"
+printf '{"pid":%s,"port":%s,"apiPort":%s,"mode":"%s","repo":"%s","lan":"%s","workspace":"%s","data":"%s","plan":"%s","scratch":"%s","realAgents":%s,"fakeCommands":%s}\n' "$pid" "$port" "$api_port" "$mode" "$repo" "$lan" "$dir/workspace" "$dir/data" "$dir/plan.json" "$dir" "$([ "${MISHU_VERIFY_REAL_AGENTS:-}" = 1 ] && echo true || echo false)" "$([ "$MISHU_FAKE_COMMANDS" = 1 ] && echo true || echo false)" >"$dir/run.json"
 query=""
 [ "$mode" = mock ] && query="?mock=1"
 echo "local http://127.0.0.1:$port/$query" >&2

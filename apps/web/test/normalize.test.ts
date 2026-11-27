@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { acceptedType, fitScale, normalizeImage } from '../src/attachments/normalize.ts'
+import { fitScale, normalizeImage } from '../src/attachments/normalize.ts'
 import type { Codec } from '../src/attachments/normalize.ts'
 
 function codecOf(width: number, height: number, sizeAt: (scale: number, type: string) => number) {
@@ -26,12 +26,6 @@ describe('fitScale', () => {
     expect(fitScale(3136, 1000, 1568)).toBe(0.5)
     expect(fitScale(1000, 4704, 1568)).toBeCloseTo(1 / 3)
     expect(fitScale(800, 600, 1568)).toBe(1)
-  })
-})
-
-describe('acceptedType', () => {
-  it('takes png, jpeg, gif and webp, reads image/jpg as jpeg, and refuses the rest', () => {
-    expect(['image/png', 'image/jpg', 'image/gif', 'image/webp', 'image/svg+xml', 'image/heic', ''].map(acceptedType)).toEqual(['image/png', 'image/jpeg', 'image/gif', 'image/webp', null, null, null])
   })
 })
 

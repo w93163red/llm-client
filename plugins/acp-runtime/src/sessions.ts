@@ -1,19 +1,20 @@
 import { randomUUID } from 'node:crypto'
 import { userInfo } from 'node:os'
+import { pathToFileURL } from 'node:url'
 import { methods, RequestError } from '@agentclientprotocol/sdk'
 import type { ContentBlock, McpServer, PermissionOption, RequestPermissionRequest, RequestPermissionResponse, SessionUpdate } from '@agentclientprotocol/sdk'
-import { defaultKey, messageOf, offers, optionOfCategory, PluginPageHash, SessionId } from '@mishu/protocol'
+import { defaultKey, FileAttachment, ImageAttachment, ImageMime, messageOf, offers, optionOfCategory, PluginPageHash, SessionId, supportsAdditionalDirectories } from '@mishu/protocol'
 import type {
+  AgentCommand,
   AgentId,
-  ApiErrorCode,
   ConfigChoice,
   ConfigOption,
   CreateSessionRequest,
   Delegation,
   EventDraft,
-  ImageAttachment,
   LiveStatus,
   PermissionOptionKind,
+  PromptFile,
   Session,
   SessionView,
   StopReason,
@@ -23,7 +24,7 @@ import type {
 import { Adapter } from './adapter.ts'
 import type { SessionSink } from './adapter.ts'
 import type { AgentRegistry } from './agents.ts'
-import { AttachmentError } from './attachments.ts'
+import { AttachmentError, safeFileName } from './attachments.ts'
 import type { AttachmentStore } from './attachments.ts'
 import { fromAgent, NOTHING_REPORTED, reported, settle, unmet, view, withMode, withOptions } from './config.ts'
 import type { Reported, Wants } from './config.ts'
@@ -31,6 +32,8 @@ import type { AgentDefaults } from './defaults.ts'
 import type { McpServerRegistry, McpSessionInfo } from './mcp.ts'
 import { knownHistory, UpdateMapper } from './mapper.ts'
 import type { ImageIntake } from './mapper.ts'
+import { resolveMentions } from './mentions.ts'
+import { SessionError } from './session-error.ts'
 import { startSideTurn } from './side-turn.ts'
 import type { SideTurn, SideTurnOptions } from './side-turn.ts'
 import { nextStatus } from './status.ts'
@@ -38,15 +41,15 @@ import type { LiveInput } from './status.ts'
 import type { SessionStore } from './store.ts'
 import { titleFromPrompt } from './title.ts'
 
-export class SessionError extends Error {
-  readonly code: Exclude<ApiErrorCode, 'internal'>
+export { SessionError }
 
-  constructor(code: SessionError['code'], message: string) {
-    super(message)
-    this.name = 'SessionError'
-    this.code = code
-  }
+export interface PromptAttachments {
+  readonly images: readonly string[]
+  readonly files: readonly PromptFile[]
+  readonly mentions: readonly string[]
 }
+
+export const NO_ATTACHMENTS: PromptAttachments = { images: [], files: [], mentions: [] }
 
 export type TurnResult = { readonly kind: 'stopped'; readonly stopReason: StopReason } | { readonly kind: 'failed'; readonly message: string }
 
@@ -54,11 +57,18 @@ export interface Turn {
   readonly done: Promise<TurnResult>
 }
 
+interface PromptContent {
+  readonly blocks: ContentBlock[]
+  readonly images: ImageAttachment[]
+  readonly files: FileAttachment[]
+  readonly mentions: string[]
+}
+
 interface TurnRequest {
   readonly text: string
   readonly display: string
   readonly origin?: UserOrigin | undefined
-  readonly imageIds: readonly string[]
+  readonly attachments: PromptAttachments
   readonly commsId?: string | undefined
 }
 
@@ -116,6 +126,7 @@ export type StatusListener = (id: string, status: LiveStatus) => void
 
 const CANCELLED: RequestPermissionResponse = { outcome: { outcome: 'cancelled' } }
 
+const COMMAND_LOOKUP_SESSIONS = 20
 const UNREFERENCED_IMAGE_GRACE_MS = 60 * 60 * 1000
 
 export class SessionService {
@@ -161,6 +172,15 @@ export class SessionService {
     return this.#store.events(id)
   }
 
+  latestCommands(agent: AgentId): AgentCommand[] {
+    const newest = this.list().filter((session) => session.agent === agent).slice(0, COMMAND_LOOKUP_SESSIONS)
+    for (const { id } of newest) {
+      const announced = this.#store.events(id).findLast((event) => event.kind === 'commands')
+      if (announced?.kind === 'commands') return announced.commands
+    }
+    return []
+  }
+
   lastSeq(id: string): number {
     return this.#store.lastSeq(id)
   }
@@ -189,7 +209,7 @@ export class SessionService {
     const adapter = await this.#adapter(request.agent)
     const id = SessionId.parse(randomUUID())
     const mcpServers = this.#mcpServers(adapter, { id, agent: request.agent, ...(options.parent ? { parent: options.parent } : {}) })
-    const created = await this.#call(() => adapter.agent.request(methods.agent.session.new, { cwd: request.cwd, mcpServers }))
+    const created = await this.#call(() => adapter.agent.request(methods.agent.session.new, { cwd: request.cwd, mcpServers, ...this.#attachmentDirectories(adapter) }))
     const now = this.#iso()
     const session: Session = {
       id,
@@ -225,12 +245,12 @@ export class SessionService {
     return this.#view(session)
   }
 
-  async prompt(id: string, text: string, display = text, origin?: UserOrigin, imageIds: readonly string[] = []): Promise<Turn> {
+  async prompt(id: string, text: string, display = text, origin?: UserOrigin, attachments: PromptAttachments = NO_ATTACHMENTS): Promise<Turn> {
     const { live } = this.#find(id)
     live.promptsWaiting += 1
     try {
       await this.#ensureLive(id)
-      return await this.#startTurn(id, live, { text, display, origin, imageIds })
+      return await this.#startTurn(id, live, { text, display, origin, attachments })
     } finally {
       live.promptsWaiting -= 1
     }
@@ -246,32 +266,44 @@ export class SessionService {
     }
     const startable = live.adapter !== null && (live.status === 'idle' || live.status === 'failed')
     if (!startable || live.promptsWaiting > 0) return { kind: 'deferred' }
-    return { kind: 'started', turn: await this.#startTurn(id, live, { text, display: text, imageIds: [], commsId }) }
+    return { kind: 'started', turn: await this.#startTurn(id, live, { text, display: text, attachments: NO_ATTACHMENTS, commsId }) }
   }
 
-  #promptBlocks(text: string, imageIds: readonly string[]): { blocks: ContentBlock[]; images: ImageAttachment[] } {
+  #promptBlocks(text: string, cwd: string, { images: imageIds, files: promptFiles, mentions: mentionPaths }: PromptAttachments): PromptContent {
     const blocks: ContentBlock[] = text === '' ? [] : [{ type: 'text', text }]
     const images: ImageAttachment[] = []
     for (const imageId of imageIds) {
       const stored = this.#attachments?.get(imageId)
-      if (!stored) throw new SessionError('bad-request', `no stored image ${imageId}`)
-      images.push(stored.attachment)
-      blocks.push({ type: 'image', mimeType: stored.attachment.mimeType, data: stored.data.toString('base64') })
+      const image = ImageAttachment.safeParse(stored?.attachment)
+      if (!stored || !image.success) throw new SessionError('bad-request', `no stored image ${imageId}`)
+      images.push(image.data)
+      blocks.push({ type: 'image', mimeType: image.data.mimeType, data: stored.data.toString('base64') })
     }
-    return { blocks, images }
+    const files: FileAttachment[] = []
+    for (const { id, name } of promptFiles) {
+      const stored = this.#attachments?.get(id)
+      const path = this.#attachments?.pathOf(id)
+      const file = FileAttachment.safeParse({ ...stored?.attachment, name: safeFileName(name) })
+      if (path === undefined || !file.success) throw new SessionError('bad-request', `no stored file ${id}`)
+      files.push(file.data)
+      blocks.push({ type: 'resource_link', uri: pathToFileURL(path).href, name: file.data.name, mimeType: file.data.mimeType, size: file.data.bytes })
+    }
+    const resolved = resolveMentions(cwd, mentionPaths)
+    for (const { relative, path } of resolved) blocks.push({ type: 'resource_link', uri: pathToFileURL(path).href, name: relative })
+    return { blocks, images, files, mentions: resolved.map(({ relative }) => relative) }
   }
 
-  async #startTurn(id: string, live: Live, { text, display, origin, imageIds, commsId }: TurnRequest): Promise<Turn> {
+  async #startTurn(id: string, live: Live, { text, display, origin, attachments, commsId }: TurnRequest): Promise<Turn> {
     const { session } = this.#find(id)
     const adapter = live.adapter
     if (adapter === null || session.agentSessionId === undefined) throw new SessionError('conflict', 'session has no live agent')
-    const { blocks, images } = this.#promptBlocks(text, imageIds)
+    const { blocks, images, files, mentions } = this.#promptBlocks(text, session.cwd, attachments)
     this.#transition(live, 'prompt')
     live.runningSince = this.#iso()
     const retitle = !session.titleLocked && !session.started && titleFromPrompt(text) !== ''
     this.#update(id, { started: true, ...(retitle ? { title: titleFromPrompt(text) } : {}) })
     const opening: EventDraft[] = [
-      { kind: 'user', id: randomUUID(), text: display, images, ...(origin ? { origin } : {}), ...(commsId ? { commsId } : {}) },
+      { kind: 'user', id: randomUUID(), text: display, images, ...(files.length > 0 ? { files } : {}), ...(mentions.length > 0 ? { mentions } : {}), ...(origin ? { origin } : {}), ...(commsId ? { commsId } : {}) },
       { kind: 'status', status: { state: 'running' } },
     ]
     const written = commsId === undefined ? null : this.#writeCommsEventDurably(id, commsId, opening)
@@ -322,30 +354,30 @@ export class SessionService {
   async delete(id: string): Promise<void> {
     const { live } = this.#find(id)
     if (live.status === 'running' || live.status === 'needs-permission') throw new SessionError('conflict', 'stop the session before deleting it')
-    const own = this.#imagesOf(id)
+    const own = this.#attachmentsOf(id)
     live.detach?.()
     this.#live.delete(id)
     this.#store.delete(id)
     this.#waiting.delete(id)
     await this.#store.flush()
-    const shared = this.#referencedImages()
+    const shared = this.#referencedAttachments()
     this.#attachments?.remove([...own].filter((image) => !shared.has(image)))
     for (const listener of this.#removedListeners) listener(id)
   }
 
   sweepAttachments(graceMs = UNREFERENCED_IMAGE_GRACE_MS): number {
-    return this.#attachments?.sweepOlderThan(this.#referencedImages(), this.#clock() - graceMs) ?? 0
+    return this.#attachments?.sweepOlderThan(this.#referencedAttachments(), this.#clock() - graceMs) ?? 0
   }
 
-  #imagesOf(id: string): Set<string> {
+  #attachmentsOf(id: string): Set<string> {
     const found = new Set<string>()
-    for (const event of this.#store.events(id)) if (event.kind === 'user') for (const image of event.images) found.add(image.id)
-    for (const message of this.#store.get(id)?.unsent ?? []) for (const image of message.images) found.add(image.id)
+    for (const event of this.#store.events(id)) if (event.kind === 'user') for (const attachment of [...event.images, ...(event.files ?? [])]) found.add(attachment.id)
+    for (const message of this.#store.get(id)?.unsent ?? []) for (const attachment of [...message.images, ...(message.files ?? [])]) found.add(attachment.id)
     return found
   }
 
-  #referencedImages(): Set<string> {
-    return new Set(this.#store.list().flatMap((session) => [...this.#imagesOf(session.id)]))
+  #referencedAttachments(): Set<string> {
+    return new Set(this.#store.list().flatMap((session) => [...this.#attachmentsOf(session.id)]))
   }
 
   endDelegation(id: string): void {
@@ -456,8 +488,10 @@ export class SessionService {
     if (store === undefined) return undefined
     return {
       store(mimeType, base64) {
+        if (!ImageMime.safeParse(mimeType).success) return undefined
         try {
-          return store.put(Buffer.from(base64, 'base64'), mimeType)
+          const stored = ImageAttachment.safeParse(store.put(Buffer.from(base64, 'base64'), mimeType))
+          return stored.success ? stored.data : undefined
         } catch (error) {
           if (error instanceof AttachmentError) return undefined
           throw error
@@ -499,6 +533,11 @@ export class SessionService {
       throw new SessionError('conflict', messageOf(error))
     }
     if (live.status !== before) for (const listener of this.#statusListeners) listener(live.id, live.status)
+  }
+
+  #attachmentDirectories(adapter: Adapter): { additionalDirectories?: string[] } {
+    const store = this.#attachments
+    return store !== undefined && supportsAdditionalDirectories(adapter.capabilities) ? { additionalDirectories: [store.directory] } : {}
   }
 
   #mcpServers(adapter: Adapter, session: McpSessionInfo): McpServer[] {
@@ -676,7 +715,7 @@ export class SessionService {
   }
 
   async #renew(id: string, live: Live, adapter: Adapter, session: Session, mcpServers: McpServer[]): Promise<string> {
-    const created = await this.#call(() => adapter.agent.request(methods.agent.session.new, { cwd: session.cwd, mcpServers }))
+    const created = await this.#call(() => adapter.agent.request(methods.agent.session.new, { cwd: session.cwd, mcpServers, ...this.#attachmentDirectories(adapter) }))
     this.#update(id, { agentSessionId: created.sessionId })
     this.#saveReportedOptions(id, live, reported(created))
     this.#attach(id, live, adapter, created.sessionId)
@@ -689,7 +728,7 @@ export class SessionService {
     live.mapper.startReplay(knownHistory(events))
     this.#attach(id, live, adapter, agentSessionId)
     try {
-      this.#saveReportedOptions(id, live, reported(await adapter.agent.request(methods.agent.session.load, { sessionId: agentSessionId, cwd: session.cwd, mcpServers })))
+      this.#saveReportedOptions(id, live, reported(await adapter.agent.request(methods.agent.session.load, { sessionId: agentSessionId, cwd: session.cwd, mcpServers, ...this.#attachmentDirectories(adapter) })))
     } catch (error) {
       live.adapter = null
       live.detach?.()

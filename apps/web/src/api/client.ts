@@ -1,6 +1,8 @@
-import { AgentsResponse, ApiError, AskAgentResponse, AuthStatus, CommsMessagesResponse, CommsTeamsResponse, FolderListing, FolderPickResponse, ImageAttachment, SearchResponse, SendCommsMessageResponse, SessionsResponse, SessionView, SetConfigResponse, SlotResponse, TranscriptEvent } from '@mishu/protocol'
+import { AgentCommandsResponse, AgentsResponse, ApiError, AskAgentResponse, AuthStatus, CommsMessagesResponse, CommsTeamsResponse, FileListResponse, FolderListing, FolderPickResponse, SearchResponse, SendCommsMessageResponse, SessionsResponse, SessionView, SetConfigResponse, SlotResponse, StoredAttachment, TranscriptEvent } from '@mishu/protocol'
 import { createAppEvents } from './app-events.ts'
 import { ATTACHMENTS_PATH, attachmentUrl } from './attachment-url.ts'
+import { NO_ATTACHMENTS } from '../attachments/prompt.ts'
+import type { PromptAttachments } from '../attachments/prompt.ts'
 import { createHttpAuthApi } from './auth.ts'
 import type { AuthApi } from './auth.ts'
 import { createHttpLayoutApi } from './layout.ts'
@@ -19,7 +21,7 @@ import { ApiRequestError } from './request-error.ts'
 import { realClock, reachServer } from './reach.ts'
 import type { ReachClock } from './reach.ts'
 import type { SkillReviewApi } from './skill-review.ts'
-import type { AgentId, AgentInfo, AskAgentRequest, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, PermissionAnswerRequest, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
+import type { AgentCommand, AgentId, AgentInfo, AskAgentRequest, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, PermissionAnswerRequest, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
 
 export { ApiRequestError }
 
@@ -42,9 +44,11 @@ export interface Api {
   createSession(request: CreateSessionRequest): Promise<SessionView>
   deleteSession(sessionId: string): Promise<void>
   renameSession(sessionId: string, title: string): Promise<void>
-  prompt(sessionId: string, text: string, images?: readonly string[]): Promise<void>
-  uploadImage(image: Blob): Promise<ImageAttachment>
-  imageUrl(imageId: string): string
+  prompt(sessionId: string, text: string, attachments?: PromptAttachments): Promise<void>
+  uploadAttachment(attachment: Blob): Promise<StoredAttachment>
+  attachmentUrl(attachmentId: string): string
+  listFiles(cwd: string, query: string): Promise<FileListResponse>
+  agentCommands(agent: AgentId): Promise<AgentCommand[]>
   cancel(sessionId: string): Promise<void>
   answerPermission(sessionId: string, answer: PermissionAnswerRequest): Promise<void>
   markSeen(sessionId: string): Promise<void>
@@ -124,10 +128,19 @@ export function createHttpApi(clock: ReachClock = realClock): Api {
     createSession: async (request) => SessionView.parse(await send('/api/sessions', 'POST', request)),
     deleteSession: async (id) => { await send(`/api/sessions/${encodeURIComponent(id)}`, 'DELETE') },
     renameSession: async (id, title) => { await send(sessionPath(id, 'rename'), 'POST', { title }) },
-    prompt: async (id, text, images = []) => { await send(sessionPath(id, 'prompt'), 'POST', { text, ...(images.length > 0 ? { images } : {}) }) },
-    uploadImage: async (image) =>
-      ImageAttachment.parse(await read(ATTACHMENTS_PATH, 'POST', await reach('POST', () => fetch(ATTACHMENTS_PATH, { method: 'POST', headers: { 'content-type': image.type }, body: image })))),
-    imageUrl: attachmentUrl,
+    prompt: async (id, text, { images, files, mentions } = NO_ATTACHMENTS) => {
+      await send(sessionPath(id, 'prompt'), 'POST', {
+        text,
+        ...(images.length > 0 ? { images } : {}),
+        ...(files.length > 0 ? { files } : {}),
+        ...(mentions.length > 0 ? { mentions } : {}),
+      })
+    },
+    uploadAttachment: async (attachment) =>
+      StoredAttachment.parse(await read(ATTACHMENTS_PATH, 'POST', await reach('POST', () => fetch(ATTACHMENTS_PATH, { method: 'POST', headers: { 'content-type': attachment.type }, body: attachment })))),
+    attachmentUrl,
+    listFiles: async (cwd, query) => FileListResponse.parse(await send(`/api/files?${new URLSearchParams({ cwd, q: query }).toString()}`, 'GET')),
+    agentCommands: async (agent) => AgentCommandsResponse.parse(await send(`/api/agents/${encodeURIComponent(agent)}/commands`, 'GET')).commands,
     cancel: async (id) => { await send(sessionPath(id, 'cancel'), 'POST', {}) },
     answerPermission: async (id, answer) => { await send(sessionPath(id, 'permission'), 'POST', answer) },
     markSeen: async (id) => { await send(sessionPath(id, 'seen'), 'POST', {}) },

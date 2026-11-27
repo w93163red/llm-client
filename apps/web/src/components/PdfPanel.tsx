@@ -56,9 +56,10 @@ function FindBar({ state, onFind, onClose }: { state: FindState; onFind: (query:
 
 export function PdfPanel({ sessionId }: { sessionId: string }) {
   const api = useApi()
-  const { pdf, openPdf, quote } = useWritingUi()
+  const { pdf, openPdf, openUpload, quote } = useWritingUi()
   const list = usePdfList(api, sessionId)
-  const chosen = pdf ?? list.files[0]?.path ?? null
+  const upload = pdf?.kind === 'upload' ? pdf : null
+  const chosen = pdf?.kind === 'folder' ? pdf.path : upload === null ? (list.files[0]?.path ?? null) : null
   const info = usePdfStamp(api, sessionId, chosen)
   const handle = useRef<PdfHandle>(null)
   const [page, setPage] = useState({ current: 1, total: 0 })
@@ -87,10 +88,15 @@ export function PdfPanel({ sessionId }: { sessionId: string }) {
     onError: setProblem,
   }
 
-  if (chosen === null || info.missing) {
+  const choose = (value: string) => {
+    if (upload !== null && value === uploadValue(upload)) openUpload(upload.id, upload.name)
+    else openPdf(value)
+  }
+
+  if (upload === null && (chosen === null || info.missing)) {
     return (
       <div className={styles['root']} data-testid="pdf-panel">
-        {list.files.length > 0 && <FileSelect files={list.files.map((file) => file.path)} value={chosen ?? ''} onChange={openPdf} />}
+        {list.files.length > 0 && <FileSelect options={list.files.map((file) => ({ value: file.path, label: file.path }))} value={chosen ?? ''} onChange={choose} />}
         <div className={styles['empty']} data-testid="pdf-empty">
           {chosen !== null ? (
             <><b>{chosen}</b> is not in this session&apos;s folder any more, or cannot be read.</>
@@ -104,7 +110,14 @@ export function PdfPanel({ sessionId }: { sessionId: string }) {
     )
   }
 
-  const source = positionKey(sessionId, chosen)
+  const folderPaths = list.files.map((file) => file.path)
+  const options = upload !== null
+    ? [{ value: uploadValue(upload), label: upload.name }, ...folderPaths.map((path) => ({ value: path, label: path }))]
+    : (folderPaths.includes(chosen ?? '') ? folderPaths : [chosen ?? '', ...folderPaths]).map((path) => ({ value: path, label: path }))
+  const selected = upload !== null ? uploadValue(upload) : (chosen ?? '')
+  const source = positionKey(sessionId, upload !== null ? uploadValue(upload) : (chosen ?? ''))
+  const viewerUrl = upload !== null ? api.attachmentUrl(upload.id) : api.writing.pdfUrl(sessionId, chosen ?? '', Number(info.stamp?.split(':')[1]))
+  const shown = upload !== null || info.stamp !== null
   const goTo = (event: SyntheticEvent) => {
     event.preventDefault()
     const wanted = Number(pageDraft)
@@ -115,7 +128,7 @@ export function PdfPanel({ sessionId }: { sessionId: string }) {
   return (
     <div className={styles['root']} data-testid="pdf-panel">
       <div className={styles['bar']}>
-        <FileSelect files={list.files.some((file) => file.path === chosen) ? list.files.map((file) => file.path) : [chosen, ...list.files.map((file) => file.path)]} value={chosen} onChange={openPdf} />
+        <FileSelect options={options} value={selected} onChange={choose} />
         <span className={styles['group']}>
           <IconButton icon={ChevronUp} label="Previous page" size="sm" onClick={() => { handle.current?.goTo(page.current - 1) }} />
           <form onSubmit={goTo}>
@@ -151,12 +164,12 @@ export function PdfPanel({ sessionId }: { sessionId: string }) {
         />
       )}
       <div className={styles['stage']}>
-        {info.stamp !== null && (
+        {shown && (
           <Suspense fallback={<div className={styles['empty']}>Loading the viewer</div>}>
             <PdfViewerHost
               handle={handle}
               source={source}
-              url={api.writing.pdfUrl(sessionId, chosen, Number(info.stamp.split(':')[1]))}
+              url={viewerUrl}
               saved={savedPosition(source)}
               handlers={handlers}
               onLeave={savePosition}
@@ -171,11 +184,18 @@ export function PdfPanel({ sessionId }: { sessionId: string }) {
   )
 }
 
-function FileSelect({ files, value, onChange }: { files: readonly string[]; value: string; onChange: (path: string) => void }) {
+interface FileOption {
+  readonly value: string
+  readonly label: string
+}
+
+const uploadValue = (upload: { readonly id: string }) => `upload:${upload.id}`
+
+function FileSelect({ options, value, onChange }: { options: readonly FileOption[]; value: string; onChange: (value: string) => void }) {
   return (
     <select className={styles['file']} aria-label="PDF file" data-testid="pdf-file" value={value} onChange={(event) => { onChange(event.target.value) }}>
       {value === '' && <option value="">Choose a PDF</option>}
-      {files.map((path) => <option key={path} value={path}>{path}</option>)}
+      {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
     </select>
   )
 }

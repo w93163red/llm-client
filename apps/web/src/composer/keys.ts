@@ -14,6 +14,8 @@ export interface KeyFacts {
 
 export type KeyAction = 'send' | 'swallow' | 'leave'
 
+export type MenuKeyAction = 'previous' | 'next' | 'pick' | 'close' | 'swallow' | 'leave'
+
 const IME_KEY_CODE = 229
 
 const STALE_AFTER_MS = 500
@@ -81,4 +83,26 @@ export function decideKey(facts: KeyFacts, mode: SendKeyMode, tracker: Compositi
   if (facts.shiftKey) return 'leave'
   if (mode === 'modifier') return facts.metaKey || facts.ctrlKey ? 'send' : 'leave'
   return 'send'
+}
+
+function hasModifier(facts: KeyFacts): boolean {
+  return facts.altKey || facts.ctrlKey || facts.metaKey || facts.shiftKey
+}
+
+export function decideMenuKey(facts: KeyFacts, tracker: CompositionTracker): MenuKeyAction {
+  if (facts.defaultPrevented) return 'leave'
+  if (ownedByInputMethod(facts, tracker)) return 'leave'
+  if (isEnter(facts)) {
+    if (hasModifier(facts)) return 'leave'
+    return tracker.takeEnterAfterEnd(facts.timeStamp) ? 'swallow' : 'pick'
+  }
+  if (hasModifier(facts)) return 'leave'
+  const action: MenuKeyAction =
+    facts.key === 'ArrowDown' ? 'next'
+    : facts.key === 'ArrowUp' ? 'previous'
+    : facts.key === 'Tab' ? 'pick'
+    : facts.key === 'Escape' ? 'close'
+    : 'leave'
+  if (action !== 'leave') tracker.clear()
+  return action
 }

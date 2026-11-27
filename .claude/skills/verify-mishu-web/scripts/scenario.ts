@@ -10,6 +10,7 @@ export interface RunInfo {
   plan: string
   scratch: string
   realAgents: boolean
+  fakeCommands?: boolean
 }
 
 export interface ScenarioContext {

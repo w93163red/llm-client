@@ -69,6 +69,7 @@ check "from $TARGET, GET /api/sessions without a session is 401" test "$(code "$
 check "from $TARGET, POST /api/sessions without a session is 401" test "$(code -X POST -H 'content-type: application/json' -d '{"agent":"fake","cwd":"/tmp"}' "$TARGET_URL/api/sessions")" = 401
 check "from $TARGET, the session event stream without a session is 401" test "$(code -m 2 "$TARGET_URL/api/sessions/x/events")" = 401
 check "from $TARGET, the folder list without a session is 401" test "$(code "$TARGET_URL/api/folders")" = 401
+check "from $TARGET, the file list without a session is 401" test "$(code "$TARGET_URL/api/files?cwd=$SCRATCH/web")" = 401
 check "from $TARGET, a page request is sent to /login" sh -c "curl -s -o /dev/null -D - -H 'Accept: text/html' '$TARGET_URL/' | grep -iq '^location: /login?to=%2F'"
 check "from $TARGET, the web app file is 401" test "$(code "$TARGET_URL/index.html")" = 401
 check "the login page is public and says Mishu" sh -c "curl -s '$TARGET_URL/login' | grep -q 'Sign in to Mishu'"
@@ -95,6 +96,7 @@ curl -sN -m 3 -b "$JAR" -D "$EVID/sse-pong.headers.txt" "$TARGET_URL/api/session
 check "the SSE stream carried the agent's pong" grep -q '"text":"pong"' "$EVID/sse-pong.txt"
 check "the SSE stream is event-stream" grep -qi '^content-type: text/event-stream' "$EVID/sse-pong.headers.txt"
 check "the folder list works for the signed-in browser by $TARGET" sh -c "curl -s -b '$JAR' '$TARGET_URL/api/folders?path=/tmp' | jq -e '.path==\"/tmp\"'"
+check "the file list works for the signed-in browser by $TARGET" sh -c "curl -s -b '$JAR' '$TARGET_URL/api/files?cwd=$SCRATCH/web' | jq -e '.files | type==\"array\"'"
 check "adding a plugin from a folder is refused for a request that went through a proxy" test "$(code -b "$JAR" -X POST -H 'content-type: application/json' -H 'X-Forwarded-For: 203.0.113.9' -d '{"path":"/tmp"}' "$TARGET_URL/api/plugins")" = 403
 check "the agent comms endpoint is not served on this port" test "$(code -b "$JAR" -X POST "$TARGET_URL/mcp/x")" -ge 400
 

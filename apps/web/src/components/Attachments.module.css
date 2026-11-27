@@ -21,3 +21,13 @@
 .remove svg { width: 12px; height: 12px; }
 .remove:hover { color: var(--label-primary); }
 .notice { margin: 0 18px; font-size: 12px; color: var(--error); }
+.file {
+  position: relative; display: inline-flex; align-items: center; gap: 8px; max-width: 240px; height: 40px; padding: 0 14px 0 10px; border-radius: var(--r-lg);
+  background: var(--bg-module); border: 1px solid var(--border-l2); font-size: 12px; line-height: 16px; color: var(--label-primary);
+}
+.file > svg { width: 16px; height: 16px; flex: none; color: var(--label-secondary); }
+.fileName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fileSize { flex: none; color: var(--label-tertiary); font-variant-numeric: tabular-nums; }
+.failed .file { border-color: var(--error); }
+.failed .fileName { opacity: .55; }
+.spin { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--label-dimmed); border-top-color: var(--info); animation: spin .8s linear infinite; }

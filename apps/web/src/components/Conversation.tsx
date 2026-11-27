@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { ConfigChoice, PermissionOptionKind, SessionView } from '@mishu/protocol'
 import type { ReviewLogEntry } from '../api/skill-review.ts'
 import { promptOutcome } from '../attachments/outcome.ts'
+import type { PromptAttachments } from '../attachments/prompt.ts'
 import { requestModelPicker } from '../lib/model-picker.ts'
 import type { ConversationState } from '../conversation/reducer.ts'
 import { ApprovalCard } from './ApprovalCard.tsx'
@@ -18,7 +19,7 @@ export interface ConversationProps {
   childOf: (toolCallId: string) => ChildLink | undefined
   reviews?: readonly ReviewLogEntry[] | undefined
   onOpenShells: () => void
-  onSend: (text: string, images?: readonly string[]) => Promise<void>
+  onSend: (text: string, attachments: PromptAttachments) => Promise<void>
   onStop: () => void
   onConfig?: ((configId: string, value: ConfigChoice) => Promise<void>) | undefined
   onAnswer: (requestId: string, kind: PermissionOptionKind) => Promise<void>
@@ -56,6 +57,7 @@ export function Conversation({ session, state, now, childOf, reviews, onOpenShel
               key={session.id}
               session={session}
               usage={state.usage}
+              commands={state.commands}
               running={state.run.state === 'running'}
               onSend={send}
               onStop={onStop}

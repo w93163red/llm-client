@@ -1,6 +1,6 @@
 import { client, methods } from '@agentclientprotocol/sdk'
 import type { AgentApp, AnyMessage, ClientConnection, PermissionOptionKind, RequestPermissionRequest, SessionUpdate, Stream } from '@agentclientprotocol/sdk'
-import type { PiAssistantMessage, PiEvent, PiHost, PiImage, PiMessage, PiModel, PiSessionPort, PiSessionRequest, PiThinkingLevel, PiUsage } from '../src/pi.ts'
+import type { PiAssistantMessage, PiCommand, PiEvent, PiHost, PiImage, PiMessage, PiModel, PiSessionPort, PiSessionRequest, PiThinkingLevel, PiUsage } from '../src/pi.ts'
 
 const USAGE = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }
 
@@ -49,6 +49,7 @@ export class StubSession implements PiSessionPort {
   level: PiThinkingLevel = 'medium'
   levels: PiThinkingLevel[] = ['off', 'low', 'medium', 'high']
   saved: PiMessage[] = []
+  announced: readonly PiCommand[] = []
   script: Script = () => Promise.resolve()
   aborted = 0
   closed = false
@@ -121,6 +122,10 @@ export class StubSession implements PiSessionPort {
     return this.saved
   }
 
+  commands(): readonly PiCommand[] {
+    return this.announced
+  }
+
   close(): Promise<void> {
     this.closed = true
     return Promise.resolve()
@@ -131,6 +136,7 @@ export class StubHost implements PiHost {
   readonly sessions = new Map<string, StubSession>()
   available: PiModel[]
   script: Script = () => Promise.resolve()
+  announced: readonly PiCommand[] = []
   #count = 0
 
   constructor(available: PiModel[] = [model('p', 'm1'), model('p', 'm2', ['text', 'image'])]) {
@@ -144,6 +150,7 @@ export class StubHost implements PiHost {
   create(request: PiSessionRequest): Promise<PiSessionPort> {
     const session = new StubSession(`stub-${String(++this.#count)}`, request, this.available)
     session.script = (...args) => this.script(...args)
+    session.announced = this.announced
     this.sessions.set(session.id, session)
     return Promise.resolve(session)
   }
@@ -154,6 +161,7 @@ export class StubHost implements PiHost {
     const reopened = new StubSession(id, request, this.available)
     reopened.saved = known.saved
     reopened.script = (...args) => this.script(...args)
+    reopened.announced = this.announced
     this.sessions.set(id, reopened)
     return Promise.resolve(reopened)
   }

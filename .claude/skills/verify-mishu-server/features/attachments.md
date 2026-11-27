@@ -5,7 +5,7 @@ A client uploads an image once, as raw bytes, and then sends a prompt that names
 ## Sub-features
 
 - `upload` stores a png, jpeg, gif or webp body by its hash and answers `{id, mimeType, bytes}`; `GET /api/attachments/:id` returns the same bytes with the content type and a long cache lifetime.
-- `limits` refuses another type, bytes that are not the declared type, a body over 4 MiB (the upload route's own cap), and still refuses a 1 MiB JSON prompt.
+- `limits` refuses another type, bytes that are not the declared type, an image over 4 MiB (each type has its own cap, the table in `ATTACHMENT_TYPES`; the route reads up to the largest, 25 MiB), and still refuses a 1 MiB JSON prompt.
 - `send` takes `{text, images: [id]}` (text may be empty when there is an image). The fake agent says `saw N image: <mime> <bytes> bytes sha256 <id>`, and the log and SSE frames hold no `data:` URL and no base64.
 - `reject` makes the agent refuse the image (text `rejectimages`, or `MISHU_FAKE_REJECT_IMAGES=1`): the turn ends `failed` with the agent's reason and the session takes the next prompt.
 - `reload` restarts the server and loads the session: one user event still carries the reference and the replay adds no `data:` URL. For a user message the log lacks, the replayed Codex text link `[@image](data:...)` or Claude image block is mapped back to a stored file by hash (`real-images.sh`).

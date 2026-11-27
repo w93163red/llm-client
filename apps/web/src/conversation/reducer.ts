@@ -1,4 +1,4 @@
-import type { ImageAttachment, PermissionOptionKind, TerminalExit, ToolContent, ToolKind, ToolStatus, ToolTerminal, TranscriptEvent, TurnOutcome, UserOrigin } from '@mishu/protocol'
+import type { AgentCommand, FileAttachment, ImageAttachment, PermissionOptionKind, TerminalExit, ToolContent, ToolKind, ToolStatus, ToolTerminal, TranscriptEvent, TurnOutcome, UserOrigin } from '@mishu/protocol'
 
 export interface UserBlock {
   readonly type: 'user'
@@ -7,6 +7,8 @@ export interface UserBlock {
   readonly at: string
   readonly origin?: UserOrigin
   readonly images?: readonly ImageAttachment[]
+  readonly files?: readonly FileAttachment[]
+  readonly mentions?: readonly string[]
 }
 
 export interface AssistantBlock {
@@ -83,6 +85,7 @@ export interface ConversationState {
   readonly permissions: readonly PendingPermission[]
   readonly title: string | null
   readonly usage: { readonly used: number; readonly size: number } | null
+  readonly commands: readonly AgentCommand[]
   readonly synced: boolean
 }
 
@@ -100,6 +103,7 @@ export const initialConversation: ConversationState = {
   permissions: [],
   title: null,
   usage: null,
+  commands: [],
   synced: false,
 }
 
@@ -172,7 +176,7 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
   const { blocks } = state
   switch (event.kind) {
     case 'user':
-      return { ...state, blocks: [...blocks, { type: 'user', id: event.id, text: event.text, at: event.ts, ...(event.origin ? { origin: event.origin } : {}), ...(event.images.length > 0 ? { images: event.images } : {}) }] }
+      return { ...state, blocks: [...blocks, { type: 'user', id: event.id, text: event.text, at: event.ts, ...(event.origin ? { origin: event.origin } : {}), ...(event.images.length > 0 ? { images: event.images } : {}), ...(event.files === undefined || event.files.length === 0 ? {} : { files: event.files }), ...(event.mentions === undefined || event.mentions.length === 0 ? {} : { mentions: event.mentions }) }] }
     case 'assistant.delta':
       return { ...state, blocks: appendDelta(blocks, 'assistant', event.messageId, event.text) }
     case 'reasoning.delta':
@@ -254,6 +258,7 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
       return { ...state, blocks: index < 0 ? [...blocks, failure] : replaceAt(blocks, index, failure) }
     }
     case 'commands':
+      return { ...state, commands: event.commands }
     case 'queued':
     case 'unsent':
       return state
