@@ -263,12 +263,11 @@ function checkUserQueue(sessions: SessionService, queuedUser: readonly QueuedUse
       const other = users.findIndex((e) => e.commsId === id)
       if (at >= 0 && other >= 0) expect(at, `UserQueueFirst: ${text} ran before the message ${id} that was already waiting for ${session}`).toBeLessThan(other)
     }
-    if (!final) continue
-    expect(sessions.get(session)?.unsent ?? [], `the queue of ${session} is empty at the end`).toEqual([])
+    if (final) expect(sessions.get(session)?.unsent ?? [], `the queue of ${session} is empty at the end`).toEqual([])
   }
 }
 
-async function checkPromises(dir: string, { sessions, comms }: Stack, removed: ReadonlySet<string>, broken: ReadonlySet<string>, held: ReadonlyMap<string, number>, final: boolean, queuedUser: readonly QueuedUserMessage[] = []): Promise<void> {
+async function checkPromises(dir: string, { sessions, comms }: Stack, removed: ReadonlySet<string>, broken: ReadonlySet<string>, held: ReadonlyMap<string, number>, final: boolean, queuedUser: readonly QueuedUserMessage[]): Promise<void> {
   checkUserQueue(sessions, queuedUser, removed, broken, final)
   const receipts = await agentReceipts(dir)
   const messages = comms.messages()

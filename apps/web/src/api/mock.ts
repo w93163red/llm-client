@@ -39,9 +39,8 @@ export interface MockClock {
 }
 
 const WORDS_PER_CHUNK = 3
-
-const QUEUED_GONE = 'that message is no longer queued: it was already sent or removed'
 const CHUNK_MS = 70
+const QUEUED_GONE = 'that message is no longer queued: it was already sent or removed'
 
 const AGENTS: AgentInfo[] = (['claude', 'codex', 'opencode', 'dsh', 'pi'] as const).map((id) =>
   AgentInfo.parse({
