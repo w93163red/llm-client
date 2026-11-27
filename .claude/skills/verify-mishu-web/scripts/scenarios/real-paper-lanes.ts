@@ -43,6 +43,7 @@ const railProblems = `(() => {
   const mains = [...svg.querySelectorAll(':scope > line')].slice(0, 4).map((l) => Number(l.getAttribute('x1')))
   const lanes = ['candidate', 'critic', 'refine', 'you']
   const problems = []
+  const nodeEl = (id) => [...svg.querySelectorAll('[data-testid="paper-node"]')].find((n) => n.dataset.node === id)
   const rails = [...svg.querySelectorAll('path[data-kind="rail"]')]
   for (const p of rails) {
     const name = p.dataset.lane + ' slot ' + p.dataset.slot + ' ' + p.dataset.nodes.split(' ')[0]
@@ -61,17 +62,14 @@ const railProblems = `(() => {
     if (gap > 1) problems.push(name + ': gap of ' + gap.toFixed(2) + ' px along the path')
     const ids = p.dataset.nodes.split(' ')
     for (const id of ids) {
-      const g = svg.querySelector('[data-node="' + CSS.escape(id) + '"]') || [...svg.querySelectorAll('[data-testid="paper-node"]')].find((n) => n.dataset.node === id)
-      const r = g.querySelector('circle').getBoundingClientRect()
+      const r = nodeEl(id).querySelector('circle').getBoundingClientRect()
       const cx = r.left + r.width / 2 - box.left
       const cy = r.top + r.height / 2 - box.top
       const near = Math.min(...pts.map((q) => Math.hypot(q.x - cx, q.y - cy)))
       if (near > 1) problems.push(name + ': node ' + id + ' is ' + near.toFixed(1) + ' px off its rail')
     }
-    const firstNode = [...svg.querySelectorAll('[data-testid="paper-node"]')].find((n) => n.dataset.node === ids[0])
-    const lastNode = [...svg.querySelectorAll('[data-testid="paper-node"]')].find((n) => n.dataset.node === ids[ids.length - 1])
-    const y0 = firstNode.querySelector('circle').getBoundingClientRect().top + 13 - box.top
-    const y1 = lastNode.querySelector('circle').getBoundingClientRect().top + 13 - box.top
+    const y0 = nodeEl(ids[0]).querySelector('circle').getBoundingClientRect().top + 13 - box.top
+    const y1 = nodeEl(ids[ids.length - 1]).querySelector('circle').getBoundingClientRect().top + 13 - box.top
     if (start.y > y0 + 0.5 || end.y < y1 - 0.5) problems.push(name + ': the rail does not enclose its nodes')
   }
   return { rails: rails.length, problems }

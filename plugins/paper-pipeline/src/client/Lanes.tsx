@@ -101,8 +101,6 @@ export function LaneCanvas({ graph, ys, height, focus, selected, hovered, arrivi
               data-lane={rail.lane}
               data-slot={rail.slot}
               data-nodes={rail.nodes.join(' ')}
-              data-fork-from-node={String(rail.forkFromNode)}
-              data-merge-into-node={String(rail.mergeIntoNode)}
             />
           )
         })}
@@ -114,9 +112,9 @@ export function LaneCanvas({ graph, ys, height, focus, selected, hovered, arrivi
           if (pa === undefined || pb === undefined) return null
           const className = cx(
             styles['edge'],
-            styles[`e-${edge.kind}`],
-            edge.tone === 'now' && edge.kind !== 'rail' && styles['toNow'],
-            edge.tone === 'next' && edge.kind !== 'rail' && styles['toNext'],
+            edge.kind === 'retry' && styles['e-retry'],
+            edge.tone === 'now' && styles['toNow'],
+            edge.tone === 'next' && styles['toNext'],
             edgeDim(edge) && styles['dim'],
             arriving.has(edge.to) && styles['arriveEdge'],
           )
@@ -143,7 +141,6 @@ export function LaneCanvas({ graph, ys, height, focus, selected, hovered, arrivi
             data-row={node.rowId}
             data-lane={node.lane}
             data-kind={node.kind}
-            data-slot={node.slot}
             data-state={node.state}
             data-count={node.acts.length}
             onClick={select}
