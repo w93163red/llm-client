@@ -714,7 +714,6 @@ export class SessionService {
     return live.status === 'running' || live.status === 'needs-permission'
   }
 
-  // A background subagent can send text after the turn closed; no turn end will close that message, so it closes once the text stops.
   #settleLateText(id: string, live: Live): void {
     if (live.settling !== null) clearTimeout(live.settling)
     live.settling = setTimeout(() => {
