@@ -631,7 +631,7 @@ export class SessionService {
   }
 
   #turnsOpen(): boolean {
-    return [...this.#live.values()].some((live) => this.#turnOpen(live)) || this.#turns.size > 0
+    return [...this.#live.values()].some((live) => this.#turnOpen(live))
   }
 
   sweepAttachments(graceMs = UNREFERENCED_IMAGE_GRACE_MS): number {

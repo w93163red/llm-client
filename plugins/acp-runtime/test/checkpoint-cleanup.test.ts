@@ -191,22 +191,21 @@ describe('CheckpointStore.cleanup', () => {
     const checkpoints = store()
     await put(dir, 'a.txt', noise())
     await put(dir, 'b.txt', 'small')
-    await take(checkpoints, 's1', dir)
-    hoursPass(2)
-    await checkpoints.cleanup(keeping([], ['s1']))
-    expect(await readdir(storeDir)).toEqual([])
-
+    const first = await take(checkpoints, 's1', dir)
     await put(dir, 'a.txt', noise())
-    await take(checkpoints, 's1', dir)
-    const kept = await take(checkpoints, 's1', dir)
+    const second = await take(checkpoints, 's1', dir)
     hoursPass(2)
-    await checkpoints.cleanup(keeping([kept], ['s1'], [dir]))
-    expect(has(dir, kept)).toBe(true)
+
+    await checkpoints.cleanup(keeping([first], ['s1']))
+    expect(has(dir, second)).toBe(false)
+
     const after = await take(checkpoints, 's1', dir)
     expect(await checkpoints.preview(dir, after)).toEqual({ state: 'unchanged' })
     await put(dir, 'b.txt', 'edited')
+    await put(dir, 'a.txt', 'edited too')
     await checkpoints.restore('s1', dir, after)
     expect(await readFile(join(dir, 'b.txt'), 'utf8')).toBe('small')
+    expect((await readFile(join(dir, 'a.txt'), 'utf8')).length).toBeGreaterThan(1000)
   })
 
   it('drops the index and the tip of a session that is not kept, and keeps those of a kept one', async () => {
