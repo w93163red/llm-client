@@ -28,7 +28,6 @@ waiting_setup() {
   child=$(user_assign "$parent" slow)
   api POST "/api/comms/sessions/$child/messages" "$(jq -nc --arg to "$parent" '{to:$to,message:"agent says hello"}')" >/dev/null
   QPARENT=$parent
-  QCHILD=$child
   check "$1: the agent message waits while the parent runs" "$(agent_message_state "$parent")" queued
 }
 

@@ -19,8 +19,8 @@ afterEach(async () => {
   await removeDir(dir)
 })
 
-async function start(): Promise<Runtime> {
-  const runtime = await boot(dir)
+async function start(env: NodeJS.ProcessEnv = {}): Promise<Runtime> {
+  const runtime = await boot(dir, {}, env)
   running.push(runtime)
   return runtime
 }
@@ -109,13 +109,18 @@ describe('the order of a user message queued while the session runs and a messag
   })
 
   it('does not offer an agent message to the receiver while a user message is queued for it', async () => {
-    const runtime = await start()
+    const runtime = await start({ MISHU_FAKE_AGENT_SLOW_CHUNK_MS: '800' })
     const { target } = await runningWithWaitingMessage(runtime)
     const offers = vi.spyOn(runtime.sessions, 'promptIfIdle')
+    let offersWhenUserTurnStarted: number | undefined
+    runtime.sessions.subscribe(target, (events) => {
+      if (events.some((e) => e.kind === 'user' && e.text === 'user first')) offersWhenUserTurnStarted ??= offers.mock.calls.filter(([id]) => id === target).length
+    })
 
-    await runtime.sessions.submit(target, 'user first')
+    const outcome = await runtime.sessions.submit(target, 'user first')
 
-    await waitFor(() => userTexts(runtime.sessions, target).includes('user first'), 'the user message to start')
-    expect(offers.mock.calls.filter(([id]) => id === target)).toEqual([])
-  })
+    expect(outcome.kind).toBe('queued')
+    await waitFor(() => offersWhenUserTurnStarted !== undefined, 'the user message to start', 20_000)
+    expect(offersWhenUserTurnStarted).toBe(0)
+  }, 30_000)
 })
