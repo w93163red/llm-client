@@ -2,11 +2,14 @@ import { randomUUID } from 'node:crypto'
 import { userInfo } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { methods, RequestError } from '@agentclientprotocol/sdk'
-import type { ContentBlock, McpServer, PermissionOption, RequestPermissionRequest, RequestPermissionResponse, SessionUpdate } from '@agentclientprotocol/sdk'
-import { defaultKey, FileAttachment, ImageAttachment, ImageMime, messageOf, offers, optionOfCategory, PluginPageHash, SessionId, supportsAdditionalDirectories } from '@mishu/protocol'
+import type { ContentBlock, McpServer, PermissionOption, RequestPermissionRequest, RequestPermissionResponse, SessionConfigOption, SessionModeState, SessionUpdate } from '@agentclientprotocol/sdk'
+import { defaultKey, FileAttachment, ImageAttachment, ImageMime, messageOf, offers, optionOfCategory, PluginPageHash, SessionId, supportsAdditionalDirectories, supportsFork, TranscriptEvent } from '@mishu/protocol'
 import type {
   AgentCommand,
   AgentId,
+  BranchContext,
+  BranchPreviewResponse,
+  BranchRequest,
   ConfigChoice,
   ConfigOption,
   CreateSessionRequest,
@@ -19,14 +22,16 @@ import type {
   Session,
   SessionView,
   StopReason,
-  TranscriptEvent,
   UserOrigin,
 } from '@mishu/protocol'
+import { z } from 'zod'
 import { Adapter } from './adapter.ts'
 import type { SessionSink } from './adapter.ts'
-import { KEEPS_COMMANDS_AFTER_CANCEL } from './agents.ts'
+import { FORKS_AT_MESSAGE, KEEPS_COMMANDS_AFTER_CANCEL } from './agents.ts'
 import type { AgentRegistry } from './agents.ts'
 import { AttachmentError, safeFileName } from './attachments.ts'
+import { attachmentsOf, carriedCopy, checkpointOf, openToolEnds, planBranch, replayPreamble } from './branch.ts'
+import type { Checkpoints } from './branch.ts'
 import type { AttachmentStore } from './attachments.ts'
 import { fromAgent, NOTHING_REPORTED, reported, settle, unmet, view, withMode, withOptions } from './config.ts'
 import type { Reported, Wants } from './config.ts'
@@ -44,6 +49,8 @@ import type { SessionStore } from './store.ts'
 import { titleFromPrompt } from './title.ts'
 
 export { SessionError }
+
+const ForkResponse = z.object({ sessionId: z.string().min(1), configOptions: z.array(z.custom<SessionConfigOption>()).nullish(), modes: z.custom<SessionModeState>().nullish() })
 
 export interface PromptAttachments {
   readonly images: readonly string[]
@@ -121,6 +128,7 @@ export interface SessionServiceOptions {
   readonly mcp?: McpServerRegistry
   readonly attachments?: AttachmentStore
   readonly defaults?: AgentDefaults
+  readonly checkpoints?: Checkpoints
   readonly clock?: () => number
   readonly beforeCommsPrompt?: (id: string, commsId: string) => void
 }
@@ -151,6 +159,7 @@ export class SessionService {
   readonly #mcp: McpServerRegistry | undefined
   readonly #attachments: AttachmentStore | undefined
   readonly #defaults: AgentDefaults | undefined
+  readonly #checkpoints: Checkpoints | undefined
   readonly #clock: () => number
   readonly #beforeCommsPrompt: ((id: string, commsId: string) => void) | undefined
   readonly #live = new Map<string, Live>()
@@ -168,6 +177,7 @@ export class SessionService {
     this.#mcp = options.mcp
     this.#attachments = options.attachments
     this.#defaults = options.defaults
+    this.#checkpoints = options.checkpoints
     this.#clock = options.clock ?? Date.now
     this.#beforeCommsPrompt = options.beforeCommsPrompt
     for (const session of this.#store.list()) this.#live.set(session.id, this.#freshLive(session.id))
@@ -336,22 +346,27 @@ export class SessionService {
     const { session } = this.#find(id)
     const adapter = live.adapter
     if (adapter === null || session.agentSessionId === undefined) throw new SessionError('conflict', 'session has no live agent')
-    const { blocks, images, files, mentions } = this.#promptBlocks(text, session.cwd, attachments)
+    const replay = session.branch?.replayPending === true ? replayPreamble(this.#store.events(id)) : ''
+    const { blocks, images, files, mentions } = this.#promptBlocks(replay + text, session.cwd, attachments)
     this.#transition(live, 'prompt')
     live.runningSince = this.#iso()
     const { prompt, answered } = this.#openPrompt()
     live.prompt = prompt
     const retitle = !session.titleLocked && !session.started && titleFromPrompt(text) !== ''
-    this.#update(id, { started: true, ...(retitle ? { title: titleFromPrompt(text) } : {}) })
+    this.#update(id, { started: true, ...(retitle ? { title: titleFromPrompt(text) } : {}), ...(session.branch?.replayPending === true ? { branch: { ...session.branch, replayPending: false } } : {}) })
+    const userId = randomUUID()
     const opening: EventDraft[] = [
-      { kind: 'user', id: randomUUID(), text: display, images, ...(files.length > 0 ? { files } : {}), ...(mentions.length > 0 ? { mentions } : {}), ...(origin ? { origin } : {}), ...(commsId ? { commsId } : {}) },
+      { kind: 'user', id: userId, text: display, images, ...(files.length > 0 ? { files } : {}), ...(mentions.length > 0 ? { mentions } : {}), ...(origin ? { origin } : {}), ...(commsId ? { commsId } : {}) },
       { kind: 'status', status: { state: 'running' } },
     ]
     const written = commsId === undefined ? null : this.#writeCommsEventDurably(id, commsId, opening)
     if (written === null) this.#append(id, opening)
+    const snapshot = origin === undefined && commsId === undefined ? this.#takeCheckpoint(id, userId, session.cwd, prompt) : null
     const agentSessionId = session.agentSessionId
     const send = () => adapter.agent.request(methods.agent.session.prompt, { sessionId: agentSessionId, prompt: blocks })
-    const done = (written ? written.then(send) : send())
+    const sendUnlessStopped = (): ReturnType<typeof send> | Promise<{ stopReason: StopReason }> => (prompt.stopped ? Promise.resolve({ stopReason: 'cancelled' }) : send())
+    const ready = written !== null && snapshot !== null ? Promise.all([written, snapshot]) : (written ?? snapshot)
+    const done = (ready === null ? send() : ready.then(snapshot === null ? send : sendUnlessStopped))
       .then(
         (response): TurnResult => this.#finishTurn(id, live, prompt, response.stopReason),
         async (error: unknown): Promise<TurnResult> => {
@@ -368,6 +383,151 @@ export class SessionService {
     void done.finally(() => this.#turns.delete(done))
     await written
     return { done }
+  }
+
+  async #takeCheckpoint(id: string, userId: string, cwd: string, prompt: Prompt): Promise<void> {
+    const checkpoints = this.#checkpoints
+    if (checkpoints === undefined) return
+    const result = await checkpoints.snapshot(id, cwd).catch((error: unknown): { readonly ok: false; readonly why: string } => ({ ok: false, why: messageOf(error) }))
+    if (prompt.stopped || this.#store.get(id) === undefined) return
+    this.#append(id, [{ kind: 'checkpoint', userId, snapshot: result.ok ? result.snapshot : null, ...(result.ok ? {} : { why: result.why }) }])
+  }
+
+  async branch(id: string, request: BranchRequest): Promise<{ session: SessionView; draft?: string; sent: boolean }> {
+    const { session: source, live } = this.#find(id)
+    if (live.status === 'running' || live.status === 'needs-permission') throw new SessionError('conflict', 'stop the turn first')
+    if (source.parent !== undefined) throw new SessionError('conflict', 'this is a sub-session another agent started; branch its parent session instead')
+    const events = this.#store.events(id)
+    const plan = planBranch(events, request.userId)
+    if (plan === undefined) throw new SessionError('not-found', `no message ${request.userId} in this session`)
+    if (plan.user.origin !== undefined || plan.user.commsId !== undefined) throw new SessionError('bad-request', 'only a message you sent can be edited or rewound to')
+    const sends = request.action !== 'rewind'
+    const text = request.action === 'edit' ? (request.text ?? '') : plan.user.text
+    const attachments = attachmentsOf(plan.user)
+    if (sends) this.#promptBlocks(text, source.cwd, attachments)
+    const snapshot = request.files === 'restore' ? this.#snapshotOf(events, plan.user.id) : undefined
+    const entry = this.#agents.get(source.agent)
+    if (!entry || !this.#agents.isInstalled(source.agent)) throw new SessionError('agent-unavailable', `${source.agent} is not installed`)
+    const adapter = await this.#adapter(source.agent)
+    const newId = SessionId.parse(randomUUID())
+    const mcpServers = this.#mcpServers(adapter, { id: newId, agent: source.agent })
+    let context: BranchContext = plan.turns === 0 ? 'fresh' : 'replayed'
+    let carried = plan.before
+    let notice: string | undefined
+    let agentSessionId: string | undefined
+    let reportedOptions: Reported = NOTHING_REPORTED
+    const { native } = plan
+    if (native !== null && !native.fromReplayedContext && FORKS_AT_MESSAGE.has(source.agent) && supportsFork(adapter.capabilities) && source.agentSessionId !== undefined) {
+      try {
+        await this.#ensureLive(id)
+        const forked = await this.#forkAt(adapter, source, mcpServers, native.forkMessageId)
+        agentSessionId = forked.sessionId
+        reportedOptions = forked.reported
+        context = 'forked'
+        carried = native.carried
+        if (native.dropped > 0) notice = `${String(native.dropped)} earlier message${native.dropped === 1 ? '' : 's'} the agent never answered ${native.dropped === 1 ? 'is' : 'are'} not carried over.`
+      } catch (error) {
+        notice = `The agent could not cut its memory at this point (${messageOf(error)}), so the earlier messages are sent to it as text instead.`
+      }
+    }
+    if (agentSessionId === undefined) {
+      const created = await this.#call(() => adapter.agent.request(methods.agent.session.new, { cwd: source.cwd, mcpServers, ...this.#attachmentDirectories(adapter) }))
+      agentSessionId = created.sessionId
+      reportedOptions = reported(created)
+    }
+    let undoSnapshot: string | undefined
+    if (snapshot !== undefined) {
+      try {
+        const restored = await this.#checkpoints?.restore(newId, source.cwd, snapshot)
+        if (restored?.undo.ok === true) undoSnapshot = restored.undo.snapshot
+      } catch (error) {
+        await adapter.agent.request(methods.agent.session.close, { sessionId: agentSessionId }).catch(() => undefined)
+        throw new SessionError('conflict', `could not restore the files: ${messageOf(error)}`)
+      }
+    }
+    const now = this.#iso()
+    const keepsTitle = plan.turns > 0
+    const branch = { from: source.id, beforeUserId: plan.user.id, context, replayPending: context === 'replayed', filesRestored: snapshot !== undefined, ...(undoSnapshot === undefined ? {} : { undoSnapshot }) }
+    const session: Session = {
+      id: newId,
+      agent: source.agent,
+      agentSessionId,
+      owner: source.owner,
+      cwd: source.cwd,
+      extraDirs: source.extraDirs,
+      appMode: source.appMode,
+      ...(source.agentMode ? { agentMode: source.agentMode } : {}),
+      config: { ...source.config },
+      configOptions: view(reportedOptions),
+      title: keepsTitle ? source.title : 'New session',
+      titleLocked: keepsTitle,
+      started: context === 'forked',
+      unsent: [],
+      gone: false,
+      unseen: false,
+      archivedAt: null,
+      branch,
+      createdAt: now,
+      updatedAt: now,
+    }
+    this.#store.save(session)
+    const branchEvent: EventDraft = { kind: 'branch', from: source.id, fromTitle: source.title, beforeUserId: plan.user.id, context, filesRestored: snapshot !== undefined, ...(notice === undefined ? {} : { notice }) }
+    const seeded = carriedCopy(carried, openToolEnds(carried))
+    this.#store.seed(newId, [...seeded, TranscriptEvent.parse({ ...branchEvent, seq: seeded.length + 1, ts: now })])
+    const fresh = this.#freshLive(newId)
+    fresh.reported = reportedOptions
+    this.#live.set(newId, fresh)
+    this.#attach(newId, fresh, adapter, agentSessionId)
+    await this.#restoreSettings(newId, fresh, adapter, session, agentSessionId)
+    this.#transition(fresh, 'open')
+    if (!sends) return { session: this.#view(session), draft: plan.user.text, sent: false }
+    await this.prompt(newId, text, text, undefined, attachments)
+    return { session: this.get(newId) ?? this.#view(session), sent: true }
+  }
+
+  #snapshotOf(events: readonly TranscriptEvent[], userId: string): string {
+    if (this.#checkpoints === undefined) throw new SessionError('bad-request', 'this server keeps no file snapshots')
+    const found = checkpointOf(events, userId)
+    if (found === undefined) throw new SessionError('bad-request', 'no file snapshot was taken at this message')
+    if (found.snapshot === null) throw new SessionError('bad-request', `no file snapshot at this message: ${found.why ?? 'it could not be taken'}`)
+    return found.snapshot
+  }
+
+  async #forkAt(adapter: Adapter, source: Session, mcpServers: McpServer[], messageId: string): Promise<{ sessionId: string; reported: Reported }> {
+    const params = { sessionId: source.agentSessionId, cwd: source.cwd, mcpServers, ...this.#attachmentDirectories(adapter), _meta: { jetbrains: { air: { fork: { version: 1, messageId } } } } }
+    const response = ForkResponse.parse(await this.#call(() => adapter.agent.request('session/fork', params)))
+    return { sessionId: response.sessionId, reported: reported({ configOptions: response.configOptions ?? null, modes: response.modes ?? null }) }
+  }
+
+  async branchPreview(id: string, userId: string): Promise<BranchPreviewResponse> {
+    const { session, live } = this.#find(id)
+    const events = this.#store.events(id)
+    const plan = planBranch(events, userId)
+    if (plan === undefined) throw new SessionError('not-found', `no message ${userId} in this session`)
+    const capabilities = live.adapter?.capabilities ?? this.#agents.get(session.agent)?.capabilities
+    const { native } = plan
+    const context: BranchContext = plan.turns === 0 ? 'fresh' : native !== null && !native.fromReplayedContext && FORKS_AT_MESSAGE.has(session.agent) && supportsFork(capabilities) ? 'forked' : 'replayed'
+    const found = checkpointOf(events, userId)
+    if (this.#checkpoints === undefined) return { context, files: { state: 'unavailable', why: 'this server keeps no file snapshots' } }
+    if (found === undefined) return { context, files: { state: 'unavailable', why: 'no file snapshot was taken at this message' } }
+    if (found.snapshot === null) return { context, files: { state: 'unavailable', why: found.why ?? 'the snapshot could not be taken' } }
+    return { context, files: await this.#checkpoints.preview(session.cwd, found.snapshot) }
+  }
+
+  async undoBranchFiles(id: string): Promise<void> {
+    const { session, live } = this.#find(id)
+    const { branch } = session
+    if (branch?.undoSnapshot === undefined || this.#checkpoints === undefined) throw new SessionError('bad-request', 'this session has no file restore to undo')
+    if (live.status === 'running' || live.status === 'needs-permission') throw new SessionError('conflict', 'stop the turn first')
+    const events = this.#store.events(id)
+    const marker = events.findLastIndex((event) => event.kind === 'branch')
+    if (events.slice(marker + 1).some((event) => event.kind === 'user')) throw new SessionError('conflict', 'the session has moved on since the files were restored')
+    try {
+      await this.#checkpoints.restore(id, session.cwd, branch.undoSnapshot)
+    } catch (error) {
+      throw new SessionError('conflict', `could not undo the file restore: ${messageOf(error)}`)
+    }
+    this.#update(id, { branch: { from: branch.from, beforeUserId: branch.beforeUserId, context: branch.context, replayPending: branch.replayPending, filesRestored: branch.filesRestored } })
   }
 
   #openPrompt(): { prompt: Prompt; answered: () => void } {
@@ -438,6 +598,7 @@ export class SessionService {
     this.#live.delete(id)
     this.#store.delete(id)
     this.#waiting.delete(id)
+    void this.#checkpoints?.forget(id)
     await this.#store.flush()
     const shared = this.#referencedAttachments()
     this.#attachments?.remove([...own].filter((image) => !shared.has(image)))

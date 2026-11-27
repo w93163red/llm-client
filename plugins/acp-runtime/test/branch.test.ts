@@ -1,0 +1,293 @@
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { TranscriptEvent } from '@mishu/protocol'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { carriedCopy, openToolEnds, planBranch, replayPreamble } from '../src/branch.ts'
+import { SessionError } from '../src/sessions.ts'
+import { boot, kinds, removeDir, tempDir, waitFor } from './helpers.ts'
+
+type Runtime = Awaited<ReturnType<typeof boot>>
+
+const TS = '2026-11-26T10:00:00.000Z'
+
+function user(seq: number, id: string, text: string): TranscriptEvent {
+  return { kind: 'user', seq, ts: TS, id, text, images: [] }
+}
+function say(seq: number, messageId: string, text: string): TranscriptEvent {
+  return { kind: 'assistant', seq, ts: TS, messageId, text }
+}
+function idle(seq: number): TranscriptEvent {
+  return { kind: 'status', seq, ts: TS, status: { state: 'idle', stopReason: 'end_turn' } }
+}
+
+describe('planBranch', () => {
+  const log: TranscriptEvent[] = [user(1, 'u1', 'first'), say(2, 'a1', 'one'), idle(3), user(4, 'u2', 'second'), say(5, 'a2', 'two'), idle(6), user(7, 'u3', 'third')]
+
+  it('cuts after the last agent message before the replaced message and names it', () => {
+    const plan = planBranch(log, 'u3')
+    expect(plan?.turns).toBe(2)
+    expect(plan?.native?.forkMessageId).toBe('a2')
+    expect(plan?.native?.carried.map((e) => e.seq)).toEqual([1, 2, 3, 4, 5])
+    expect(plan?.native?.dropped).toBe(0)
+  })
+
+  it('has nothing to carry before the first message', () => {
+    const plan = planBranch(log, 'u1')
+    expect(plan).toMatchObject({ turns: 0, native: null })
+    expect(plan?.before).toEqual([])
+  })
+
+  it('has no native cut when no agent message came before, and counts the messages the agent never answered', () => {
+    const none = planBranch([user(1, 'u1', 'a'), idle(2), user(3, 'u2', 'b')], 'u2')
+    expect(none).toMatchObject({ turns: 1, native: null })
+    const unanswered = planBranch([user(1, 'u1', 'a'), say(2, 'a1', 'x'), idle(3), user(4, 'u2', 'b'), idle(5), user(6, 'u3', 'c')], 'u3')
+    expect(unanswered?.native).toMatchObject({ forkMessageId: 'a1', dropped: 1 })
+  })
+
+  it('does not count a skill-review marker as a turn', () => {
+    const marker: TranscriptEvent = { kind: 'user', seq: 4, ts: TS, id: 'r', text: 'review', images: [], origin: 'skill-review' }
+    expect(planBranch([user(1, 'u1', 'a'), say(2, 'a1', 'x'), idle(3), marker, user(5, 'u2', 'b')], 'u2')?.turns).toBe(1)
+  })
+
+  it('finds nothing for an unknown message', () => {
+    expect(planBranch(log, 'nope')).toBeUndefined()
+  })
+
+  it('flags a cut whose agent message was itself carried', () => {
+    const carried = { ...say(2, 'a1', 'one'), carried: true as const }
+    expect(planBranch([user(1, 'u1', 'a'), carried, user(3, 'u2', 'b')], 'u2')?.native?.fromReplayedContext).toBe(true)
+  })
+})
+
+describe('carrying events', () => {
+  it('renumbers from 1, keeps ts and ids, and flags every event', () => {
+    const copied = carriedCopy([user(5, 'u1', 'a'), say(9, 'a1', 'x')], [])
+    expect(copied.map((e) => e.seq)).toEqual([1, 2])
+    expect(copied.every((e) => e.carried === true && e.ts === TS)).toBe(true)
+    expect(copied[0]).toMatchObject({ id: 'u1' })
+  })
+
+  it('ends the tools that were open at the cut', () => {
+    const start: TranscriptEvent = { kind: 'tool.start', seq: 1, ts: TS, toolCallId: 't1', title: 'x', toolKind: 'other' }
+    const closing = openToolEnds([start])
+    expect(closing).toEqual([{ kind: 'tool.end', toolCallId: 't1', ok: false, output: '', fullOutputLength: 0, durationMs: 0 }])
+    expect(openToolEnds([start, { kind: 'tool.end', seq: 2, ts: TS, toolCallId: 't1', ok: true, output: '', fullOutputLength: 0, durationMs: 1 }])).toEqual([])
+    expect(carriedCopy([start], closing).map((e) => e.kind)).toEqual(['tool.start', 'tool.end'])
+  })
+
+  it('writes the replayed text, in order, without tool calls, and notes the omitted ones when it is long', () => {
+    const text = replayPreamble([user(1, 'u1', 'hello'), say(2, 'a1', 'hi there'), user(3, 'u2', 'again')])
+    expect(text).toContain('User: hello\n\nAssistant: hi there\n\nUser: again\n\n')
+    expect(text.endsWith('The new message follows.\n\n')).toBe(true)
+    expect(replayPreamble([])).toBe('')
+    const long = replayPreamble([user(1, 'u1', 'x'.repeat(70_000)), user(2, 'u2', 'y'.repeat(70_000)), user(3, 'u3', 'short')])
+    expect(long).toContain('[1 earlier messages omitted]')
+    expect(long).not.toContain('x'.repeat(100))
+  })
+})
+
+let dir = ''
+let cwd = ''
+const running: Runtime[] = []
+
+beforeEach(async () => {
+  dir = await tempDir('mishu-branch-')
+  cwd = join(dir, 'work')
+  await mkdir(cwd)
+})
+afterEach(async () => {
+  for (const runtime of running.splice(0)) {
+    await runtime.sessions.close()
+    await runtime.host.dispose()
+  }
+  await removeDir(dir)
+})
+
+async function start(env: NodeJS.ProcessEnv = { MISHU_FAKE_FORK: '1' }): Promise<Runtime> {
+  const runtime = await boot(dir, env)
+  running.push(runtime)
+  return runtime
+}
+
+async function say3(runtime: Runtime, agent: 'fake' | 'opencode' = 'fake') {
+  const { sessions } = runtime
+  const { id } = await sessions.create({ agent, cwd })
+  for (const text of ['pong', 'remember apples', 'remember pears']) await (await sessions.prompt(id, text)).done
+  const users = sessions.events(id).flatMap((e) => (e.kind === 'user' ? [e] : []))
+  return { id, users }
+}
+
+const whenIdle = (runtime: Runtime, id: string): Promise<void> => waitFor(() => runtime.sessions.get(id)?.status === 'idle', `session ${id} to be idle`)
+
+const lastReply = (runtime: Runtime, id: string): string => {
+  const found = runtime.sessions.events(id).findLast((e) => e.kind === 'assistant')
+  return found?.kind === 'assistant' ? found.text : ''
+}
+
+describe('branching with an agent that forks at a message', () => {
+  it('edits the third message: the new session keeps messages one and two and the agent remembers only those', async () => {
+    const runtime = await start()
+    const { id, users } = await say3(runtime)
+    const result = await runtime.sessions.branch(id, { userId: users[2]?.id ?? '', action: 'edit', text: 'remember plums', files: 'keep' })
+    expect(result.sent).toBe(true)
+    const branched = result.session
+    await whenIdle(runtime, branched.id)
+    expect(branched.id).not.toBe(id)
+    expect(branched.branch).toMatchObject({ from: id, beforeUserId: users[2]?.id, context: 'forked', replayPending: false, filesRestored: false })
+    const events = runtime.sessions.events(branched.id)
+    const marker = events.findIndex((e) => e.kind === 'branch')
+    expect(events.slice(0, marker).every((e) => e.carried === true)).toBe(true)
+    expect(events.slice(marker + 1).some((e) => e.carried === true)).toBe(false)
+    expect(events.map((e) => e.seq)).toEqual(events.map((_, i) => i + 1))
+    expect(events.slice(0, marker).flatMap((e) => (e.kind === 'user' ? [e.text] : []))).toEqual(['pong', 'remember apples'])
+    expect(events[marker]).toMatchObject({ kind: 'branch', from: id, context: 'forked', filesRestored: false })
+    expect(events.slice(marker + 1).find((e) => e.kind === 'user')).toMatchObject({ text: 'remember plums' })
+    await (await runtime.sessions.prompt(branched.id, 'recall')).done
+    const recalled = lastReply(runtime, branched.id)
+    expect(recalled).toContain('remember apples')
+    expect(recalled).toContain('remember plums')
+    expect(recalled).not.toContain('remember pears')
+  })
+
+  it('leaves the source session as it was', async () => {
+    const runtime = await start()
+    const { id, users } = await say3(runtime)
+    const before = JSON.stringify(runtime.sessions.events(id))
+    await runtime.sessions.branch(id, { userId: users[1]?.id ?? '', action: 'rewind', files: 'keep' })
+    expect(JSON.stringify(runtime.sessions.events(id))).toBe(before)
+    await (await runtime.sessions.prompt(id, 'recall')).done
+    expect(lastReply(runtime, id)).toContain('remember pears')
+  })
+
+  it('rewinds without sending, returns the original text, and leaves the new session idle', async () => {
+    const runtime = await start()
+    const { id, users } = await say3(runtime)
+    const result = await runtime.sessions.branch(id, { userId: users[1]?.id ?? '', action: 'rewind', files: 'keep' })
+    expect(result).toMatchObject({ sent: false, draft: 'remember apples' })
+    expect(result.session.status).toBe('idle')
+    expect(runtime.sessions.events(result.session.id).filter((e) => e.kind === 'user' && e.carried !== true)).toHaveLength(0)
+    await (await runtime.sessions.prompt(result.session.id, 'recall')).done
+    const recalled = lastReply(runtime, result.session.id)
+    expect(recalled).toContain('pong')
+    expect(recalled).not.toContain('apples')
+  })
+
+  it('retries the last reply: the same text is sent again in a new session', async () => {
+    const runtime = await start()
+    const { id, users } = await say3(runtime)
+    const result = await runtime.sessions.branch(id, { userId: users[2]?.id ?? '', action: 'retry', files: 'keep' })
+    await whenIdle(runtime, result.session.id)
+    const events = runtime.sessions.events(result.session.id)
+    expect(events.findLast((e) => e.kind === 'user')).toMatchObject({ text: 'remember pears' })
+    expect(events.filter((e) => e.kind === 'user' && e.carried !== true)).toHaveLength(1)
+  })
+
+  it('branches before the first message into a session with nothing carried, and titles it from the new text', async () => {
+    const runtime = await start()
+    const { id, users } = await say3(runtime)
+    const result = await runtime.sessions.branch(id, { userId: users[0]?.id ?? '', action: 'edit', text: 'Plan the garden', files: 'keep' })
+    expect(result.session.branch).toMatchObject({ context: 'fresh', replayPending: false })
+    await whenIdle(runtime, result.session.id)
+    expect(result.session.title).toBe('Plan the garden')
+    expect(runtime.sessions.events(result.session.id).some((e) => e.carried === true)).toBe(false)
+  })
+
+  it('does not publish carried events to observers', async () => {
+    const runtime = await start()
+    const { id, users } = await say3(runtime)
+    const seen: string[] = []
+    runtime.sessions.observe((_session, events) => seen.push(...kinds(events)))
+    await runtime.sessions.branch(id, { userId: users[2]?.id ?? '', action: 'rewind', files: 'keep' })
+    expect(seen).toEqual([])
+  })
+
+  it('keeps the carried events and the branch after a restart', async () => {
+    const runtime = await start()
+    const { id, users } = await say3(runtime)
+    const result = await runtime.sessions.branch(id, { userId: users[2]?.id ?? '', action: 'edit', text: 'remember plums', files: 'keep' })
+    await whenIdle(runtime, result.session.id)
+    const before = JSON.stringify(runtime.sessions.events(result.session.id))
+    await runtime.sessions.close()
+    await runtime.host.dispose()
+    running.length = 0
+    const again = await start()
+    expect(JSON.stringify(again.sessions.events(result.session.id))).toBe(before)
+    expect(again.sessions.get(result.session.id)?.branch?.from).toBe(id)
+    await (await again.sessions.prompt(result.session.id, 'recall')).done
+    expect(lastReply(again, result.session.id)).toContain('remember plums')
+    expect(lastReply(again, result.session.id)).not.toContain('remember pears')
+    const events = again.sessions.events(result.session.id)
+    expect(events.filter((e) => e.kind === 'user').map((e) => (e.kind === 'user' ? e.text : ''))).toEqual(['pong', 'remember apples', 'remember plums', 'recall'])
+  })
+})
+
+describe('branching with an agent that cannot cut its memory', () => {
+  it('starts a new agent session and sends the earlier messages as text, once', async () => {
+    const runtime = await start({ MISHU_FAKE_FORK: '1', MISHU_DEV_FAKE_MODES: '1' })
+    const { id, users } = await say3(runtime, 'opencode')
+    const result = await runtime.sessions.branch(id, { userId: users[2]?.id ?? '', action: 'edit', text: 'remember plums', files: 'keep' })
+    expect(result.session.branch).toMatchObject({ context: 'replayed', replayPending: false })
+    await whenIdle(runtime, result.session.id)
+    const shown = runtime.sessions.events(result.session.id).filter((e) => e.kind === 'user' && e.carried !== true)
+    expect(shown).toHaveLength(1)
+    expect(shown[0]).toMatchObject({ text: 'remember plums' })
+    await (await runtime.sessions.prompt(result.session.id, 'recall')).done
+    const recalled = lastReply(runtime, result.session.id)
+    expect(recalled).toContain('recalled 2')
+    expect(recalled).toContain('User: pong')
+    expect(recalled).toContain('User: remember apples')
+    expect(recalled).not.toContain('pears')
+    expect(recalled.match(/User: remember apples/g)).toHaveLength(1)
+  })
+
+  it('keeps the preamble waiting after a rewind until the first message is sent', async () => {
+    const runtime = await start({ MISHU_FAKE_FORK: '1', MISHU_DEV_FAKE_MODES: '1' })
+    const { id, users } = await say3(runtime, 'opencode')
+    const result = await runtime.sessions.branch(id, { userId: users[2]?.id ?? '', action: 'rewind', files: 'keep' })
+    expect(result.session.branch).toMatchObject({ context: 'replayed', replayPending: true })
+    await (await runtime.sessions.prompt(result.session.id, 'recall')).done
+    expect(lastReply(runtime, result.session.id)).toContain('User: remember apples')
+    expect(runtime.sessions.get(result.session.id)?.branch?.replayPending).toBe(false)
+  })
+
+  it('falls back to text with a notice when the agent has no fork', async () => {
+    const runtime = await start({})
+    const { id, users } = await say3(runtime)
+    const result = await runtime.sessions.branch(id, { userId: users[2]?.id ?? '', action: 'rewind', files: 'keep' })
+    expect(result.session.branch?.context).toBe('replayed')
+  })
+})
+
+describe('what is refused', () => {
+  it('refuses while the turn runs', async () => {
+    const runtime = await start()
+    const { sessions } = runtime
+    const { id } = await sessions.create({ agent: 'fake', cwd })
+    await (await sessions.prompt(id, 'pong')).done
+    const user = sessions.events(id).find((e) => e.kind === 'user')
+    const turn = await sessions.prompt(id, 'slow please')
+    await expect(sessions.branch(id, { userId: user?.kind === 'user' ? user.id : '', action: 'rewind', files: 'keep' })).rejects.toMatchObject({ code: 'conflict', message: 'stop the turn first' })
+    await sessions.cancel(id)
+    await turn.done
+  })
+
+  it('refuses a sub-session, an unknown message and a message an agent sent', async () => {
+    const runtime = await start()
+    const { sessions } = runtime
+    const parent = await sessions.create({ agent: 'fake', cwd })
+    const child = await sessions.create({ agent: 'fake', cwd }, { parent: parent.id })
+    await (await sessions.prompt(child.id, 'pong')).done
+    const childUser = sessions.events(child.id).find((e) => e.kind === 'user')
+    await expect(sessions.branch(child.id, { userId: childUser?.kind === 'user' ? childUser.id : '', action: 'rewind', files: 'keep' })).rejects.toMatchObject({ code: 'conflict' })
+    await expect(sessions.branch(parent.id, { userId: 'nope', action: 'rewind', files: 'keep' })).rejects.toBeInstanceOf(SessionError)
+    await (await sessions.prompt(parent.id, 'pong', 'review', 'skill-review')).done
+    const marker = sessions.events(parent.id).find((e) => e.kind === 'user')
+    await expect(sessions.branch(parent.id, { userId: marker?.kind === 'user' ? marker.id : '', action: 'rewind', files: 'keep' })).rejects.toMatchObject({ code: 'bad-request' })
+  })
+
+  it('refuses a file restore when no snapshot exists', async () => {
+    const runtime = await start()
+    const { id, users } = await say3(runtime)
+    await expect(runtime.sessions.branch(id, { userId: users[1]?.id ?? '', action: 'rewind', files: 'restore' })).rejects.toMatchObject({ code: 'bad-request' })
+  })
+})

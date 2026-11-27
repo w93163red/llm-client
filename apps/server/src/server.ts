@@ -12,6 +12,7 @@ import {
   AddPluginRequest,
   AgentId,
   AskAgentRequest,
+  BranchRequest,
   CreateSessionRequest,
   FILE_LIMITS,
   isSlotName,
@@ -28,7 +29,7 @@ import {
 import { AddSourceRequest, AdoptRequest, AutoUpdateRequest, ResetSourceRequest, RestoreRequest, ReviewSettingsPatch, SkillReviewError, SkillReviewKey } from '@mishu/skill-review'
 import { TerminalsService } from '@mishu/terminal'
 import { WritingKey } from '@mishu/writing'
-import type { AgentCommandsResponse, AgentModelResponse, AgentsResponse, ApiErrorCode, AskAgentResponse, AuthStatus, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, PluginsFrame, SearchResponse, SendCommsMessageResponse, SessionsResponse, SetConfigResponse, SlotResponse } from '@mishu/protocol'
+import type { AgentCommandsResponse, AgentModelResponse, AgentsResponse, ApiErrorCode, AskAgentResponse, AuthStatus, BranchPreviewResponse, BranchResponse, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, PluginsFrame, SearchResponse, SendCommsMessageResponse, SessionsResponse, SetConfigResponse, SlotResponse } from '@mishu/protocol'
 import { serveAppEvents } from './app-events.ts'
 import { AuthGate, publicOriginsOf } from './auth/index.ts'
 import type { AuthOptions } from './auth/index.ts'
@@ -266,6 +267,21 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     const { text, images, files, mentions } = await readJson(req, PromptRequest)
     await sessions.prompt(params['id'] ?? '', text, text, undefined, { images, files, mentions })
     sendJson(res, 202, OK)
+  })
+  router.add('POST', '/api/sessions/:id/branch', async ({ req, params }, res) => {
+    const request = await readJson(req, BranchRequest)
+    const body: BranchResponse = await sessions.branch(params['id'] ?? '', request)
+    sendJson(res, 201, body)
+  })
+  router.add('GET', '/api/sessions/:id/branch-preview', async ({ url, params }, res) => {
+    const userId = url.searchParams.get('userId') ?? ''
+    if (userId === '') throw new HttpError('bad-request', 'userId is required')
+    const body: BranchPreviewResponse = await sessions.branchPreview(params['id'] ?? '', userId)
+    sendJson(res, 200, body)
+  })
+  router.add('POST', '/api/sessions/:id/branch/undo-files', async ({ params }, res) => {
+    await sessions.undoBranchFiles(params['id'] ?? '')
+    sendJson(res, 200, OK)
   })
   router.add('DELETE', '/api/sessions/:id', async ({ params }, res) => {
     const id = params['id'] ?? ''

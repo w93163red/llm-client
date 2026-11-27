@@ -16,6 +16,8 @@ const CLAUDE_ENV_DROP = ['CLAUDECODE', 'CLAUDE_CODE_*', 'CLAUDE_SKILL_REVIEW']
 const CLAUDE_ADAPTER: ManagedPackage = { name: '@agentclientprotocol/claude-agent-acp', version: '0.106.0', cli: { command: 'claude', env: 'CLAUDE_CODE_EXECUTABLE' } }
 const CODEX_ADAPTER: ManagedPackage = { name: '@agentclientprotocol/codex-acp', version: '2.6.0', cli: { command: 'codex', env: 'CODEX_PATH' } }
 
+export const FORKS_AT_MESSAGE: ReadonlySet<AgentId> = new Set<AgentId>(['claude', 'codex', 'pi', 'fake'])
+
 export const KEEPS_COMMANDS_AFTER_CANCEL: ReadonlySet<AgentId> = new Set<AgentId>(['codex'])
 
 function fakeAgentEntry(env: NodeJS.ProcessEnv): string {

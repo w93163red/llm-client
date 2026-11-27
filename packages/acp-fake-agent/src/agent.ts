@@ -56,7 +56,12 @@ const SHELL_PROMPT = /^[ \t]*run-shell[ \t]+(.+)$/im
 const IGNORE_STOP_PROMPT = /^[ \t]*ignore-stop[ \t]+(\d+)[ \t]*$/im
 const STREAM_PROMPT = /^[ \t]*stream-chunks[ \t]+(\d+)[ \t]+(\d+)[ \t]+((?:message|thought|plan)(?:,(?:message|thought|plan))*)[ \t]*\n([\s\S]*)$/
 
-const ForkParams = z.object({ sessionId: z.string().min(1), cwd: z.string().min(1) })
+const ForkParams = z.object({
+  sessionId: z.string().min(1),
+  cwd: z.string().min(1),
+  _meta: z.object({ jetbrains: z.object({ air: z.object({ fork: z.object({ version: z.literal(1), messageId: z.string().min(1) }).optional() }).optional() }).optional() }).optional(),
+})
+const RECALL_PROMPT = /(?:^|\n)recall[ \t]*$/i
 
 const FORK_CAPABILITY = { fork: {} } as SessionCapabilities
 
@@ -163,6 +168,18 @@ function effortOption(id: string, model: string, current: string): SessionConfig
     currentValue: current,
     options: effortValues(model).map((value) => ({ value, name: value.charAt(0).toUpperCase() + value.slice(1) })),
   }
+}
+
+function recalled(updates: readonly SessionUpdate[]): string {
+  const messages: string[] = []
+  let last: string | undefined
+  for (const update of updates) {
+    if (update.sessionUpdate !== 'user_message_chunk' || update.content.type !== 'text') continue
+    if (update.messageId !== last) messages.push('')
+    last = update.messageId ?? undefined
+    messages[messages.length - 1] += update.content.text
+  }
+  return `recalled ${String(messages.length)}: ${messages.map((message, index) => `[${String(index + 1)}] ${message.replace(/\s+/g, ' ').trim()}`).join(' ')}`.slice(0, 1500)
 }
 
 function promptText(blocks: readonly ContentBlock[]): string {
@@ -651,6 +668,10 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       await say(client, sessionId, `model: ${session.model}`)
       return 'end_turn'
     }
+    if (RECALL_PROMPT.test(text)) {
+      await say(client, sessionId, recalled(session.updates))
+      return 'end_turn'
+    }
     if (lower.includes('pong')) {
       await say(client, sessionId, 'pong')
       return 'end_turn'
@@ -688,7 +709,14 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       if (!fork) throw RequestError.methodNotFound('session/fork')
       const source = find(params.sessionId)
       const sessionId = `fake-${randomUUID()}`
-      const copy: Live = { cwd: params.cwd, model: source.model, mode: source.mode, updates: [...source.updates], turn: null }
+      const at = params._meta?.jetbrains?.air?.fork?.messageId
+      let updates = [...source.updates]
+      if (at !== undefined) {
+        const last = updates.findLastIndex((update) => update.sessionUpdate === 'agent_message_chunk' && update.messageId === at)
+        if (last < 0) throw RequestError.invalidParams({ messageId: at }, `Fork point message ${at} was not found in session ${params.sessionId}`)
+        updates = updates.slice(0, last + 1)
+      }
+      const copy: Live = { cwd: params.cwd, model: source.model, mode: source.mode, updates, turn: null }
       sessions.set(sessionId, copy)
       persist(sessionId, copy)
       return { sessionId, configOptions: configOptions(copy), ...modeState(copy) }
