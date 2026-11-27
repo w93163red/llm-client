@@ -7,13 +7,28 @@ import { HIDDEN_GRACE_MS } from '../src/api/tab-visibility.ts'
 import { eventStream, resetTabVisibility, setTabVisibility } from './fixtures.ts'
 
 type Handlers = Parameters<Api['openEvents']>[1]
-type Stream = { sessionId: string; closed: boolean; emit: (event: TranscriptEvent) => void }
+type Stream = {
+  sessionId: string
+  after: string | undefined
+  closed: boolean
+  emit: (event: TranscriptEvent, cursor?: string) => void
+  reset: () => void
+}
 
 function fakeApi() {
   const streams: Stream[] = []
   const api = {
-    openEvents(sessionId: string, handlers: Handlers) {
-      const stream = { sessionId, closed: false, emit: (event: TranscriptEvent) => { handlers.onEvent(event) } }
+    openEvents(sessionId: string, handlers: Handlers, after?: string) {
+      const stream: Stream = {
+        sessionId,
+        after,
+        closed: false,
+        emit: (event, cursor = `00000001.${String(event.seq)}`) => {
+          handlers.onEvent(event)
+          handlers.onCursor(cursor)
+        },
+        reset: () => { handlers.onReset() },
+      }
       streams.push(stream)
       return () => {
         stream.closed = true
@@ -26,7 +41,7 @@ function fakeApi() {
 const pageshow = (persisted: boolean) => new PageTransitionEvent('pageshow', { persisted })
 
 describe('useConversation and the back/forward cache', () => {
-  it('closes the stream on pagehide, reopens it on a persisted pageshow, and starts the replay from an empty transcript', () => {
+  it('closes the stream on pagehide, reopens it on a persisted pageshow after the last cursor, and keeps the transcript', () => {
     const { api, streams } = fakeApi()
     const next = eventStream()
     const { result, unmount } = renderHook(() => useConversation(api, 's1'))
@@ -40,8 +55,8 @@ describe('useConversation and the back/forward cache', () => {
     expect(streams).toHaveLength(1)
 
     act(() => { window.dispatchEvent(pageshow(true)) })
-    expect(streams.map((s) => [s.sessionId, s.closed])).toEqual([['s1', true], ['s1', false]])
-    expect(result.current.blocks).toHaveLength(0)
+    expect(streams.map((s) => [s.sessionId, s.closed, s.after])).toEqual([['s1', true, undefined], ['s1', false, '00000001.0']])
+    expect(result.current.blocks).toHaveLength(1)
 
     unmount()
     expect(streams.map((s) => s.closed)).toEqual([true, true])
@@ -83,17 +98,74 @@ describe('useConversation while the tab is hidden', () => {
     expect(streams.map((s) => s.closed)).toEqual([false])
   })
 
-  it('reopens the stream when the tab becomes visible after it was closed, starting from an empty transcript', () => {
-    const { api, streams } = fakeApi()
-    const next = eventStream()
-    const { result } = renderHook(() => useConversation(api, 's1'))
-    act(() => { streams[0]?.emit(next({ kind: 'user', id: 'u1', text: 'hi', images: [] })) })
-    expect(result.current.blocks).toHaveLength(1)
+  const hideAndReturn = () => {
     act(() => { setTabVisibility('hidden') })
     act(() => { vi.advanceTimersByTime(HIDDEN_GRACE_MS) })
     act(() => { setTabVisibility('visible') })
-    expect(streams.map((s) => [s.sessionId, s.closed])).toEqual([['s1', true], ['s1', false]])
-    expect(result.current.blocks).toHaveLength(0)
+  }
+
+  it('reopens the stream after the last cursor when the tab becomes visible, keeping the transcript and adding each new event once', () => {
+    const { api, streams } = fakeApi()
+    const next = eventStream()
+    const { result } = renderHook(() => useConversation(api, 's1'))
+    act(() => {
+      streams[0]?.emit(next({ kind: 'user', id: 'u1', text: 'hi', images: [] }))
+      streams[0]?.emit(next({ kind: 'user', id: 'u2', text: 'again', images: [] }))
+    })
+    const before = result.current.blocks
+    hideAndReturn()
+    expect(streams.map((s) => [s.sessionId, s.closed, s.after])).toEqual([['s1', true, undefined], ['s1', false, '00000001.1']])
+    expect(result.current.blocks).toBe(before)
+
+    act(() => { streams[1]?.emit(next({ kind: 'user', id: 'u3', text: 'later', images: [] })) })
+    expect(result.current.blocks).toHaveLength(3)
+  })
+
+  it('does not apply an event the server repeats at the boundary a second time', () => {
+    const { api, streams } = fakeApi()
+    const next = eventStream()
+    const { result } = renderHook(() => useConversation(api, 's1'))
+    const first = next({ kind: 'user', id: 'u1', text: 'hi', images: [] })
+    act(() => { streams[0]?.emit(first) })
+    hideAndReturn()
+    act(() => { streams[1]?.emit(first) })
+    expect(result.current.blocks).toHaveLength(1)
+  })
+
+  it('replaces the transcript, not duplicates it, when the server resets the stream on return (restarted while hidden)', () => {
+    const { api, streams } = fakeApi()
+    const next = eventStream()
+    const { result } = renderHook(() => useConversation(api, 's1'))
+    act(() => { streams[0]?.emit(next({ kind: 'user', id: 'u1', text: 'old', images: [] })) })
+    hideAndReturn()
+    const fresh = eventStream()
+    act(() => {
+      streams[1]?.reset()
+      streams[1]?.emit(fresh({ kind: 'user', id: 'n1', text: 'new', images: [] }), 'beefbeef.0')
+    })
+    expect(result.current.blocks).toMatchObject([{ type: 'user', text: 'new' }])
+
+    hideAndReturn()
+    expect(streams[2]?.after).toBe('beefbeef.0')
+  })
+
+  it('asks for a full replay again after a reset that left the log empty', () => {
+    const { api, streams } = fakeApi()
+    const next = eventStream()
+    renderHook(() => useConversation(api, 's1'))
+    act(() => { streams[0]?.emit(next({ kind: 'user', id: 'u1', text: 'old', images: [] })) })
+    act(() => { streams[0]?.reset() })
+    hideAndReturn()
+    expect(streams[1]?.after).toBeUndefined()
+  })
+
+  it('opens a stream for another session from the start, not after the cursor of the first', () => {
+    const { api, streams } = fakeApi()
+    const next = eventStream()
+    const { rerender } = renderHook(({ id }) => useConversation(api, id), { initialProps: { id: 's1' } })
+    act(() => { streams[0]?.emit(next({ kind: 'user', id: 'u1', text: 'hi', images: [] })) })
+    rerender({ id: 's2' })
+    expect(streams.map((s) => [s.sessionId, s.after])).toEqual([['s1', undefined], ['s2', undefined]])
   })
 
   it('starts the grace period at mount when the tab is already hidden, and still opens the stream at once', () => {

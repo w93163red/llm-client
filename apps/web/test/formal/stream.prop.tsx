@@ -58,7 +58,7 @@ const command: fc.Arbitrary<Command> = fc.oneof(
 )
 
 function sessionOf(url: string): SessionId {
-  const match = /\/api\/sessions\/(s[12])\/events$/.exec(url)
+  const match = /\/api\/sessions\/(s[12])\/events(?:\?after=[0-9a-f.]+)?$/.exec(url)
   if (match?.[1] !== 's1' && match?.[1] !== 's2') throw new Error(`unexpected stream url ${url}`)
   return match[1]
 }
@@ -69,6 +69,7 @@ function createWorld() {
   const sources: FakeEventSource[] = []
   let epoch = Epoch.parse('00000000')
   let restarts = 0
+  let resumeResets = 0
 
   function framesFor(id: SessionId, lastEventId: string, repeatBoundary: boolean): Frame[] {
     const log = logs[id]
@@ -81,6 +82,7 @@ function createWorld() {
       else if (resolved.afterSeq > lastSeq) reset = 'out-of-range'
       else afterSeq = resolved.afterSeq
     }
+    if (reset !== null && lastEventId !== '') resumeResets++
     const from = repeatBoundary && reset === null ? afterSeq - 1 : afterSeq
     return [
       ...(reset === null ? [] : [{ event: 'reset' as const, data: JSON.stringify({ reason: reset }) }]),
@@ -102,12 +104,14 @@ function createWorld() {
     queue: Frame[] = []
     readonly url: string
     readonly session: SessionId
+    readonly after: string
     readonly #listeners = new Map<string, ((event: MessageEvent<string>) => void)[]>()
 
     constructor(url: string) {
       this.url = url
       this.session = sessionOf(url)
-      this.queue = framesFor(this.session, '', false)
+      this.after = new URL(url, 'http://mishu.test').searchParams.get('after') ?? ''
+      this.queue = framesFor(this.session, this.after, false)
       sources.push(this)
     }
 
@@ -122,7 +126,7 @@ function createWorld() {
 
     reconnect(repeatBoundary: boolean): void {
       if (this.readyState === FakeEventSource.CLOSED) return
-      this.queue = framesFor(this.session, this.lastEventId, repeatBoundary)
+      this.queue = framesFor(this.session, this.lastEventId === '' ? this.after : this.lastEventId, repeatBoundary)
     }
 
     deliver(count: number): void {
@@ -142,6 +146,8 @@ function createWorld() {
     lost,
     sources,
     FakeEventSource,
+    resumeResets: () => resumeResets,
+    restartCount: () => restarts,
     open: () => sources.filter((source) => source.readyState !== FakeEventSource.CLOSED),
     append(id: SessionId, bodies: readonly Record<string, unknown>[]) {
       for (const draft of bodies) {
@@ -203,6 +209,7 @@ describe('event stream lifecycle', () => {
         const trail: Command[] = []
         const run = (c: Command) => {
           trail.push(c)
+          const before = hook.result.current
           act(() => {
             switch (c.type) {
               case 'append':
@@ -234,6 +241,7 @@ describe('event stream lifecycle', () => {
                 break
             }
           })
+          if (c.type === 'show' && page.session !== null) expect(hook.result.current, `returning to the page keeps what was shown until the server says otherwise; ${trail.map((t) => JSON.stringify(t)).join('\n')}`).toBe(before)
           check(world, hook.result.current, page.session, page.hidden, trail)
         }
         for (const c of commands) run(c)
@@ -245,6 +253,7 @@ describe('event stream lifecycle', () => {
           expect(hook.result.current.synced, 'synced after catching up').toBe(true)
           expect(view(hook.result.current), `the view equals the server's transcript; ${trail.map((c) => JSON.stringify(c)).join('\n')}`).toEqual(view(fold(world.logs[current])))
         }
+        if (world.restartCount() === 0) expect(world.resumeResets(), 'a stream that resumed after a cursor was never reset while the server kept its epoch').toBe(0)
         hook.unmount()
         expect(world.open(), 'unmount closes the stream').toEqual([])
       }),

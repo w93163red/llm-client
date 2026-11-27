@@ -3441,6 +3441,41 @@ Prior art, read on 2026-11-26. Claude Desktop (reports in `github.com/anthropics
 | GWV9 | Not verified | Codex with the `subagents` client capability (child sessions); the Claude Code subagent that streams text (none did in the real run); Zed's and ChatGPT's current UI (read as reports only); a stuck caret after a background subagent (GWF2); the Windows and Linux builds; VoiceOver on the group header (it is a `button` with `aria-expanded`, as the other rows) |
 | GWV10 | Comment Sicko on sonnet over `git merge-base main HEAD..HEAD` (25 files) | no finding: no comment or suppression was added; the one comment in a changed file (`mapper.ts`, the Codex image replay format) is on main already and documents a foreign protocol |
 
+## Resume on return workstream
+
+Branch `resume-on-return`, cut from main at b660206. The user asked "为什么在web 端我每次切屏回来 terminal 的内容就得重新加载？" (why does the terminal content reload every time I switch back to the tab?). The goal: coming back to a Mishu tab keeps the transcript, the tool terminals and the Terminal panel as they were, and only new events arrive. The server already resumed a stream from `?after=<epoch>.<seq>` and sent its own `reset` for a stale epoch; the client never used it. No outside prior art was read: the change uses the SSE `Last-Event-ID` resume the server already implements.
+
+### Decisions
+| # | Decision | Why | Alternative |
+|---|---|---|---|
+| RR1 | `useConversation` keeps the id of the last event (`EventStreamHandlers.onCursor`, fed from `MessageEvent.lastEventId`) and `openEvents(id, handlers, after?)` opens `/api/sessions/:id/events?after=<cursor>`. The reopen on a visible tab and on a persisted `pageshow` no longer dispatches `reset`. | The cause: the reopen dispatched `reset` and opened with no cursor, so the server replayed from seq 0 and every row, tool terminal and xterm was rebuilt. The cursor is the format `formatCursor` writes, so the server's `resolveCursor` accepts it. | Replay from the start and diff against the state: the log can be 16 MiB and the diff still remounts nothing only if ids match. |
+| RR2 | A server `reset` clears the state and the cursor (`onReset` sets it to undefined). | After a restart the epoch is stale; the server sends `reset` and replays, and the old cursor would be stale again. With an empty log after a reset there is no cursor, so the next return asks for a full replay. | Keep the cursor: the next return would send a stale epoch and get a second reset. |
+| RR3 | The cursor is taken from event ids only, not from the `synced` frame. | An empty log has no events to resume after, and a replay from 0 on an empty log shows nothing. | Parse `synced.cursor` as well: one more handler for no visible difference. |
+| RR4 | The mock backend resumes the same way (`epoch 00000000`, a reset for an unknown or out-of-range cursor). | Without it the mock would replay every event into kept state and double the rows. | Keep the mock replaying everything: wrong with the new hook. |
+| RR5 | `/api/events` (`app-events.ts`) is unchanged. | It carries the latest state of each topic, not a log; on return it reconnects and each topic delivers its current state, and subscribers replace their state, so nothing is rebuilt. | Add a cursor: there is no log to resume. |
+| RR6 | The Terminal panel is unchanged. | The WebSocket is not released by a hidden tab and its own byte cursor resumes it after a loss; the scenario shows the same DOM node, the same link and no new socket after a return. | none |
+
+### Findings
+| # | Finding |
+|---|---|
+| RRF1 | Confirmed in Chrome before the fix (`real-resume-on-return` on b660206's web code): after a hide past 10 s and a return, the new stream URL has no `after`, the first row and the tool terminal are new DOM nodes, and the scroll position moved from 1425 to 1869. The Terminal panel did not reload on either code. |
+| RRF2 | In WKWebView the tool terminal text cannot be read in the harness: xterm's DOM renderer paints in a frame callback that an offscreen window does not run, so `webkit-resume.ts` checks DOM node identity, counts and scroll only. |
+| RRF3 | `rewind-and-edit` (another branch) changes the event log. A rewind that keeps the epoch and the seq range could leave a client holding a cursor that is still in range, and the server would resume without a reset. That branch must send `reset` (or bump the epoch) when it rewrites history. |
+
+### Verification
+| # | Check | Result |
+|---|---|---|
+| RRV1 | Unit tests: `useConversation.test.tsx` (reopen after the last cursor, the boundary event repeated, a reset on return replaces the transcript, a reset that left the log empty, another session starts from 0), `client.test.ts` (the cursor in the URL, `onCursor`), `mock.test.ts` (resume, unknown cursor) | pass |
+| RRV2 | `npm test`, `npm run typecheck`, `npm run lint`, `npm -w apps/web run build` | 2608 tests passed in the full run with one timeout in `test/package.test.ts` (the Pi bundle test, 5 s) that passes alone (32 of 32); typecheck, lint and build exit 0 |
+| RRV3 | `verify-mishu-formal-web` with the model updated (streams opened with `?after=`, `show` must return the same view object, no reset for a resumed stream while the epoch holds) | 11 of 11 pass; on the old `src` the stream property fails with the counterexample `hide` |
+| RRV4 | `verify-mishu-formal-server` | every check matches; its models already have `Cut` then `Connect` with `lastId` kept, and the coverage record now lists the client side |
+| RRV5 | `verify-mishu-web` new `real-resume-on-return` (real run, own server, Chrome): hide past the grace period, an event while hidden, return; then a server restart while hidden | 21 of 21 PASS; on the old web code 5 checks FAIL and the scenario stops at the restart gate (no `after` in the URL, the row and the tool terminal rebuilt, the scroll jumped from 1425 to 1869, no `reset` after the restart because the client never sent a cursor) |
+| RRV6 | `webkit-resume.ts` (new, WKWebView, the same two paths) | 7 of 7 PASS; on the old code the node identity and scroll checks FAIL |
+| RRV7 | Other web scenarios: mock `shell-layout flat-sidebar active-list streaming-chat approval-card panel-tabs theme failed-turn` (67 PASS), built `real-bfcache real-reload real-welcome real-pong real-shells real-terminal` (46 PASS), 0 FAIL | pass |
+| RRV8 | `breaks-streams.ts`: the old "reopens without a reset" break is replaced by its opposite, and 7 breaks for the cursor are added | 16 of 16 breaks caught |
+| RRV9 | Not verified | The real Mishu.app (the shell is a WKWebView with the same code path, run here only as a plain WKWebView); a real Claude or Codex agent; a hidden tab in Safari or Chrome with real tab switching (visibility is emulated); other branches' behaviour after merge (RRF3) |
+| RRV10 | Comment Sicko on sonnet over the diff `b660206..HEAD` | no findings: no comment, no commented-out code, no suppression, no U+00B7, every import at the top; `npm run lint` and the three web test files pass |
+
 ## Rewind-and-edit workstream
 
 Branch `rewind-and-edit`, cut from main at b660206. The user said "chat 需要支持rewind edit 等这类常规操作". The goal: edit an earlier message and resend it from there, rewind the conversation (and the files the agent changed) to an earlier point, retry the last reply, and copy, for Claude Code, Codex, OpenCode, Pi and the fake agent.

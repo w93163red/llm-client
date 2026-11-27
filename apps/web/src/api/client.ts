@@ -29,6 +29,7 @@ export interface EventStreamHandlers {
   onEvent(event: TranscriptEvent): void
   onReset(): void
   onSynced(): void
+  onCursor(cursor: string): void
   onProblem(message: string): void
 }
 
@@ -73,7 +74,7 @@ export interface Api {
   layout: LayoutApi
   writing: WritingApi
   plugins: PluginsApi
-  openEvents(sessionId: string, handlers: EventStreamHandlers): () => void
+  openEvents(sessionId: string, handlers: EventStreamHandlers, after?: string): () => void
 }
 
 const LOGIN_CHECK_PATH = '/api/auth/status'
@@ -170,11 +171,14 @@ export function createHttpApi(clock: ReachClock = realClock): Api {
     layout: createHttpLayoutApi(send),
     writing: createHttpWritingApi(send),
     plugins: createHttpPluginsApi(send, events),
-    openEvents(id, handlers) {
-      const source = new EventSource(sessionPath(id, 'events'))
+    openEvents(id, handlers, after) {
+      const source = new EventSource(after === undefined ? sessionPath(id, 'events') : `${sessionPath(id, 'events')}?after=${encodeURIComponent(after)}`)
       source.addEventListener('message', (message: MessageEvent<string>) => {
         const parsed = TranscriptEvent.safeParse(parseJson(message.data))
-        if (parsed.success) handlers.onEvent(parsed.data)
+        if (parsed.success) {
+          handlers.onEvent(parsed.data)
+          if (message.lastEventId !== '') handlers.onCursor(message.lastEventId)
+        }
         else handlers.onProblem('The server sent an event this client does not understand.')
       })
       source.addEventListener('reset', () => { handlers.onReset() })

@@ -1,5 +1,5 @@
 import { AgentInfo, Branch, FileAttachment, ImageAttachment, Session, SessionId, StoredAttachment, TranscriptEvent } from '@mishu/protocol'
-import { MARK_CLOSE, MARK_OPEN, MAX_HITS_PER_GROUP } from '@mishu/protocol'
+import { Epoch, MARK_CLOSE, MARK_OPEN, MAX_HITS_PER_GROUP, formatCursor, parseCursor } from '@mishu/protocol'
 import type { AgentId, AskAgentRequest, BranchPreviewResponse, BranchRequest, BranchResponse, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, LiveStatus, PermissionAnswerRequest, SearchGroup, SearchHit, SelectOption, SessionView, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
 import { attachmentUrl } from './attachment-url.ts'
 import { reportSessionEnded } from '../state/session-guard.ts'
@@ -39,6 +39,22 @@ export interface MockClock {
 }
 
 const isModelOption = (option: ConfigOption): option is SelectOption => option.type === 'select' && option.category === 'model'
+
+const MOCK_EPOCH = Epoch.parse('00000000')
+
+function deliver(handlers: EventStreamHandlers, event: TranscriptEvent): void {
+  handlers.onEvent(event)
+  handlers.onCursor(formatCursor({ epoch: MOCK_EPOCH, seq: event.seq }))
+}
+
+function replayFrom(events: readonly TranscriptEvent[], after: string | undefined, handlers: EventStreamHandlers): void {
+  const cursor = after === undefined ? null : parseCursor(after)
+  const resumable = cursor !== null && cursor.epoch === MOCK_EPOCH && cursor.seq <= (events.at(-1)?.seq ?? 0)
+  if (after !== undefined && !resumable) handlers.onReset()
+  const seen = resumable ? cursor.seq : -1
+  for (const event of events) if (event.seq > seen) deliver(handlers, event)
+  handlers.onSynced()
+}
 
 const WORDS_PER_CHUNK = 3
 const CHUNK_MS = 70
@@ -93,7 +109,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
     const parsed = TranscriptEvent.parse({ ...event, seq: m.events.length, ts: iso(atMs) })
     m.events.push(parsed)
     track(m, parsed)
-    for (const handlers of m.subscribers) handlers.onEvent(parsed)
+    for (const handlers of m.subscribers) deliver(handlers, parsed)
   }
 
   function track(m: MockSession, event: TranscriptEvent): void {
@@ -511,13 +527,12 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
     layout: createMockLayout(),
     writing: createMockWriting(),
     plugins: createMockPlugins(plugins),
-    openEvents(id, handlers) {
+    openEvents(id, handlers, after) {
       const m = get(id)
       let open = true
       clock.later(0, () => {
         if (!open) return
-        for (const event of m.events) handlers.onEvent(event)
-        handlers.onSynced()
+        replayFrom(m.events, after, handlers)
         m.subscribers.add(handlers)
         const script = m.firstSubscribe
         m.firstSubscribe = null
