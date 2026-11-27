@@ -785,7 +785,8 @@ describe('text that arrives after the turn ended', () => {
     const { id } = await newFake(runtime, 'late')
 
     await (await runtime.sessions.prompt(id, 'run-agent-work late')).done
-    await waitFor(() => runtime.sessions.events(id).some((e) => e.kind === 'assistant.delta'), 'the late text to start')
+    const idle = runtime.sessions.events(id).findLastIndex((e) => e.kind === 'status' && e.status.state === 'idle')
+    await waitFor(() => runtime.sessions.events(id).slice(idle + 1).some((e) => e.kind === 'assistant.delta'), 'the late text to start')
     const next = await runtime.sessions.prompt(id, 'run-agent-work hold')
     await new Promise((resolve) => setTimeout(resolve, 500))
 
