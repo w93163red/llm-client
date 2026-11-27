@@ -292,7 +292,7 @@ QueuedStartNeedsTheUser ==
     [][queued' < queued => ~queuePaused]_vars
 
 QueuedStartWhenEnabled ==
-    [](queued > 0 /\ ~queuePaused /\ status \in {"idle", "failed", "closed"} /\ ~stoppedThisTurn /\ ~promptWaiting /\ alive => <>(status = "running" \/ ~alive \/ queuePaused))
+    [](queued > 0 /\ ~queuePaused /\ status \in {"closed", "idle", "failed"} /\ ~stoppedThisTurn /\ ~promptWaiting /\ alive => <>(status = "running" \/ ~alive \/ queuePaused))
 
 NoOutputAfterStop ==
     \A i \in 1..Len(log) :

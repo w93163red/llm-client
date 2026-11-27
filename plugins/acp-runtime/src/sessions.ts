@@ -437,8 +437,7 @@ export class SessionService {
   #dropQueued(id: string, message: UnsentMessage, error: unknown): void {
     const session = this.#store.get(id)
     if (session === undefined) return
-    const remaining = session.unsent.filter((m) => m.id !== message.id)
-    this.#update(id, { unsent: remaining, ...(remaining.length === 0 ? { queuePaused: false } : {}) })
+    this.#update(id, { unsent: session.unsent.filter((m) => m.id !== message.id) })
     this.#append(id, [{ kind: 'error', source: 'app', message: `A queued message was not sent: ${messageOf(error)}. It said: ${message.text}` }])
   }
 
