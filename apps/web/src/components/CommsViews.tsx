@@ -17,8 +17,8 @@ export interface CommsContext {
   readonly messages: readonly CommsMessage[]
 }
 
-const TASK_DOT: Record<TaskState, DotKind> = { running: 'ongoing', 'needs-you': 'warn', done: 'idle', failed: 'error' }
-const TASK_LABEL: Record<TaskState, string> = { running: 'running', 'needs-you': 'needs you', done: 'done', failed: 'failed' }
+export const TASK_DOT: Record<TaskState, DotKind> = { running: 'ongoing', 'needs-you': 'warn', done: 'idle', failed: 'error' }
+export const TASK_LABEL: Record<TaskState, string> = { running: 'running', 'needs-you': 'needs you', done: 'done', failed: 'failed' }
 
 export const sessionHref = (id: string) => `#/sessions/${encodeURIComponent(id)}`
 

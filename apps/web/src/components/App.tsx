@@ -135,6 +135,10 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
     select(sessionId)
   }, [select])
 
+  const jumpTo = useCallback((sessionId: string, anchor: string) => {
+    setJump((previous) => ({ sessionId, anchor, nonce: (previous?.nonce ?? 0) + 1 }))
+  }, [])
+
   const showTab = useCallback((key: string) => {
     setPanelTab(key)
     setPanelOpen(true)
@@ -262,6 +266,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
                 childOf={childOf}
                 reviews={reviews}
                 onOpenShells={() => { showTab('core/shells') }}
+                onOpenWork={() => { showTab('core/agents') }}
                 onSend={send}
                 onStop={stop}
                 onConfig={setConfig}
@@ -283,6 +288,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
               now={now}
               onSelectTab={setPanelTab}
               onClose={() => { setPanelOpen(false) }}
+              onJump={(anchor) => { jumpTo(selected.id, anchor) }}
             />
           )}
           <SessionDialogHost api={api} talk={talk} />

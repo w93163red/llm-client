@@ -38,7 +38,7 @@ describe('agent-comms in the app, against the mock backend', () => {
   it('shows Tasks and Messages only for a session in a team', async () => {
     window.location.hash = '#/sessions/s-fix-flaky'
     render(<App api={createMockApi()} />)
-    await waitFor(() => { expect(tabNames()).toEqual(['Shells2', 'Review1', 'Files', 'Tasks3', 'Messages1']) })
+    await waitFor(() => { expect(tabNames()).toEqual(['Work1', 'Shells2', 'Review1', 'Files', 'Tasks3', 'Messages1']) })
     cleanup()
 
     window.location.hash = '#/sessions/s-tracing'

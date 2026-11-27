@@ -1,4 +1,4 @@
-import type { AgentCommand, FileAttachment, ImageAttachment, PermissionOptionKind, TerminalExit, ToolContent, ToolKind, ToolStatus, ToolTerminal, TranscriptEvent, TurnOutcome, UserOrigin } from '@mishu/protocol'
+import type { AgentCommand, FileAttachment, ImageAttachment, PermissionOptionKind, SubagentFacts, TerminalExit, ToolContent, ToolKind, ToolStatus, ToolTerminal, TranscriptEvent, TurnOutcome, UserOrigin } from '@mishu/protocol'
 
 export interface UserBlock {
   readonly type: 'user'
@@ -47,11 +47,13 @@ export interface ToolBlock {
   readonly terminal: TerminalOutput | null
   readonly durationMs: number | null
   readonly startedAt: string
+  readonly subagent?: SubagentFacts
 }
 
 export interface PlanBlock {
   readonly parent?: string
   readonly type: 'plan'
+  readonly turn: number
   readonly entries: readonly { readonly content: string; readonly status: 'pending' | 'in_progress' | 'completed' }[]
 }
 
@@ -79,6 +81,7 @@ export type RunState =
 export interface TurnEnd {
   readonly at: string
   readonly blocks: number
+  readonly outcome: TurnOutcome
 }
 
 export interface ConversationState {
@@ -215,6 +218,7 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
           content: event.content.length > 0 ? event.content : tool.content,
           output: event.output ?? tool.output,
           terminal: event.terminal === undefined ? tool.terminal : withTerminal(tool.terminal, event.terminal),
+          ...(event.subagent === undefined ? {} : { subagent: { ...tool.subagent, ...event.subagent } }),
         })),
       }
     case 'tool.end':
@@ -228,7 +232,7 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
         })),
       }
     case 'plan': {
-      const plan: PlanBlock = { type: 'plan', entries: event.entries, ...parentOf(event.parentToolCallId) }
+      const plan: PlanBlock = { type: 'plan', turn: state.turnEnds.length, entries: event.entries, ...parentOf(event.parentToolCallId) }
       const index = blocks.findLastIndex((block) => block.type === 'plan' && block.parent === event.parentToolCallId)
       return { ...state, blocks: index < 0 ? [...blocks, plan] : replaceAt(blocks, index, plan) }
     }
@@ -250,7 +254,7 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
             ...state,
             run: { state: 'idle', stopReason: event.status.stopReason },
             blocks: markFailedTurn(stopStreaming(blocks), event.status.stopReason),
-            turnEnds: [...state.turnEnds, { at: event.ts, blocks: blocks.length }],
+            turnEnds: [...state.turnEnds, { at: event.ts, blocks: blocks.length, outcome: event.status.stopReason }],
           }
     case 'title':
       return { ...state, title: event.text }
