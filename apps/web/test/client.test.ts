@@ -24,6 +24,14 @@ describe('http api', () => {
     })
   })
 
+  it('changes a queued message with a POST and removes one with a DELETE, both under the session and message ids', async () => {
+    const fetchStub = stubFetch({ ok: true })
+    await createHttpApi().editQueued('s 1', 'm/2', 'new text')
+    await createHttpApi().removeQueued('s 1', 'm/2')
+    expect(fetchStub.mock.calls[0]).toEqual(['/api/sessions/s%201/queue/m%2F2', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"text":"new text"}' }])
+    expect(fetchStub.mock.calls[1]).toEqual(['/api/sessions/s%201/queue/m%2F2', { method: 'DELETE' }])
+  })
+
   it('posts the images, PDFs and mentions of a prompt under their own keys, and only the ones it has', async () => {
     const fetchStub = stubFetch(null)
     const id = 'a'.repeat(64)
