@@ -8,7 +8,8 @@ import type { Checkpoints } from '../src/branch.ts'
 import type { SnapshotResult } from '../src/checkpoints.ts'
 import { SessionError, SessionService } from '../src/sessions.ts'
 import { SessionStore } from '../src/store.ts'
-import { boot, kinds, removeDir, tempDir, waitFor } from './helpers.ts'
+import { AttachmentsService } from '../src/index.ts'
+import { boot, distinctPdf, distinctPng, kinds, removeDir, tempDir, waitFor } from './helpers.ts'
 
 type Runtime = Awaited<ReturnType<typeof boot>>
 
@@ -184,6 +185,23 @@ describe('branching with an agent that forks at a message', () => {
     const events = runtime.sessions.events(result.session.id)
     expect(events.findLast((e) => e.kind === 'user')).toMatchObject({ text: 'remember pears' })
     expect(events.filter((e) => e.kind === 'user' && e.carried !== true)).toHaveLength(1)
+  })
+
+  it('sends an edited message with the images and files of the original', async () => {
+    const runtime = await start()
+    const attachments = runtime.host.service(AttachmentsService)
+    if (attachments === undefined) throw new Error('no attachment store')
+    const png = attachments.put(distinctPng(3), 'image/png')
+    const pdf = attachments.put(distinctPdf(4), 'application/pdf')
+    const { sessions } = runtime
+    const { id } = await sessions.create({ agent: 'fake', cwd })
+    await (await sessions.prompt(id, 'look at these', 'look at these', undefined, { images: [png.id], files: [{ id: pdf.id, name: 'paper.pdf' }], mentions: [] })).done
+    const original = sessions.events(id).find((e) => e.kind === 'user')
+    const userId = original?.kind === 'user' ? original.id : ''
+    const result = await sessions.branch(id, { userId, action: 'edit', text: 'look again', files: 'keep' })
+    await whenIdle(runtime, result.session.id)
+    const sent = sessions.events(result.session.id).find((e) => e.kind === 'user' && e.carried !== true)
+    expect(sent).toMatchObject({ text: 'look again', images: [{ id: png.id }], files: [{ id: pdf.id, name: 'paper.pdf' }] })
   })
 
   it('branches before the first message into a session with nothing carried, and titles it from the new text', async () => {
