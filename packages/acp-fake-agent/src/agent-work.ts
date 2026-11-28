@@ -51,8 +51,13 @@ async function launch(io: WorkIo, { id, type, description, background }: Launch)
   await io.emit({ sessionUpdate: 'tool_call_update', toolCallId: id, status: 'completed', rawOutput: 'Async agent launched', ...meta({ toolName: 'Agent' }) })
 }
 
-async function steps(io: WorkIo, parent: string, tag: string): Promise<void> {
+async function steps(io: WorkIo, parent: string, tag: string, failing: boolean): Promise<void> {
   const stamp = meta({ parentToolUseId: parent })
+  if (failing) {
+    const toolCallId = `t-${randomUUID()}`
+    await io.emit({ sessionUpdate: 'tool_call', toolCallId, title: `Run check-${tag}`, kind: 'execute', status: 'in_progress', rawInput: { command: `check-${tag}` }, ...stamp })
+    await io.emit({ sessionUpdate: 'tool_call_update', toolCallId, status: 'failed', rawOutput: 'exit status 1', ...stamp })
+  }
   await io.emit({ sessionUpdate: 'tool_call', toolCallId: `t-${randomUUID()}`, title: `Read ${tag}.ts`, kind: 'read', status: 'completed', rawInput: { file_path: `${tag}.ts` }, rawOutput: 'contents', ...stamp })
   await io.emit({ sessionUpdate: 'agent_message_chunk', messageId: `m-${randomUUID()}`, content: { type: 'text', text: `${tag} found what it needed.` }, ...stamp })
 }
@@ -98,12 +103,19 @@ export async function agentWorkFlow(io: WorkIo, options: string): Promise<StopRe
   if (has('codex')) return codexFlow(io, has('hold'))
   const foreground: Launch = { id: `t-${randomUUID()}`, type: 'Explore', description: 'Find the routes', background: false }
   const background: Launch = { id: `t-${randomUUID()}`, type: 'general-purpose', description: 'Watch the build', background: true }
+  if (has('fail')) {
+    for (const file of ['plan.md', 'notes.md']) {
+      const toolCallId = `t-${randomUUID()}`
+      await io.emit({ sessionUpdate: 'tool_call', toolCallId, title: `Read ${file}`, kind: 'read', status: 'completed', rawInput: { file_path: file }, rawOutput: 'contents' })
+    }
+  }
   await launch(io, foreground)
   await launch(io, background)
   if (has('hold')) await io.sleep(60_000)
+  if (has('slow')) await io.sleep(4000)
   if (io.aborted()) return 'cancelled'
-  await steps(io, foreground.id, 'routes')
-  await steps(io, background.id, 'build')
+  await steps(io, foreground.id, 'routes', has('fail'))
+  await steps(io, background.id, 'build', has('fail'))
   await planAt(io, todowrite, ['completed', 'in_progress', 'pending'])
   await finishForeground(io, foreground)
   const closeBackground = async () => {

@@ -2,8 +2,10 @@ import { awaitIdle, gate, sessionIdOf, sleep, startSessionFromWelcome } from '..
 import type { Page } from '../cdp.ts'
 import type { Scenario, ScenarioContext } from '../scenario.ts'
 
+export const chrome = {}
+
 const GROUP = '[data-testid="work-group"]'
-const SUBAGENT = '[data-testid="subagent-group"]'
+const SUBAGENT = '[data-testid="subagent-step"]'
 const ROW = '[data-testid="tool-row"]'
 const PALETTE = '[data-testid="search-palette"]'
 const RESULT = '[data-testid="search-result"]'
@@ -157,47 +159,36 @@ async function subagents(context: ScenarioContext): Promise<void> {
   const { page, check } = context
   await begin(context, 'run-subagents')
   await gate(context, 'f: the turn ends', 'document.querySelectorAll("[data-testid=assistant-text]").length > 1 && document.querySelector("[data-testid=working-row]") === null && document.querySelector("[data-testid=stop-button]") === null', TURN_MS)
-  const [outer] = await groups(page, GROUP)
-  check('f: the two Task rows sit in one group, summarised as two subagents', (await page.count(GROUP)) === 1 && outer?.title.includes('Ran 2 subagents') === true, outer)
-  check('f: the parent answer holds only the parent text', JSON.stringify(await answers(page)) === JSON.stringify(['Starting two subagents.', 'Both subagents finished.']), await answers(page))
-  await toggle(page, GROUP, 0)
-  await page.waitFor(`document.querySelectorAll(${JSON.stringify(SUBAGENT)}).length === 2`)
-  const nested = await groups(page, SUBAGENT)
-  check('f: each Task row has its own collapsed group with its own summary', nested.length === 2 && nested.every((group) => group.expanded === 'false'), nested)
-  check('f: the summaries name the subagent type and what it did', nested[0]?.title.startsWith('Explore: ') === true && nested[1]?.title.startsWith('Plan: ') === true && nested.every((group) => group.title.includes('ran 1 command') && group.title.includes('read 1 file')), nested)
-  check('f: the Task rows show the type and the description', (await page.texts(ROW)).filter((text) => text.includes('Find the routes') || text.includes('Draft the plan')).length === 2, await page.texts(ROW))
-  await inAllLooks(context, 'f-subagents-collapsed')
-  await toggle(page, SUBAGENT, 0)
-  await page.waitFor(`document.querySelectorAll(${JSON.stringify(SUBAGENT)})[0].querySelectorAll('[data-testid=tool-row]').length === 2`)
-  const inside = await page.eval<{ rows: number; text: string }>(`({ rows: document.querySelectorAll(${JSON.stringify(SUBAGENT)})[0].querySelectorAll('[data-testid=tool-row]').length, text: document.querySelectorAll(${JSON.stringify(SUBAGENT)})[0].textContent })`)
-  check('f: opening one subagent shows its own tools, thinking and text, and not the other\'s', inside.rows === 2 && inside.text.includes('Explore found what it needed.') && !inside.text.includes('Plan found'), inside)
-  await inAllLooks(context, 'f-subagents-expanded')
+  const rows = await page.eval<{ text: string; state: string }[]>(`[...document.querySelectorAll(${JSON.stringify(SUBAGENT)})].map((row) => ({ text: row.textContent, state: row.dataset.state }))`)
+  check('f: the two Task rows are two subagent rows of their own, with no group around them', rows.length === 2 && (await page.count(GROUP)) === 0, rows)
+  check('f: the rows show the type, the description, the state and the step count', rows[0]?.text.includes('Explore') === true && rows[0].text.includes('Find the routes') && rows[0].text.includes('done') && rows[0].text.includes('2 steps') && rows[1]?.text.includes('Plan') === true && rows[1].text.includes('Draft the plan'), rows)
+  check('f: the parent answer holds only the parent text, and no step of a subagent shows', JSON.stringify(await answers(page)) === JSON.stringify(['Starting two subagents.', 'Both subagents finished.']) && (await page.count(ROW)) === 0, await answers(page))
+  await inAllLooks(context, 'f-subagents')
+  await page.eval(`document.querySelectorAll(${JSON.stringify(SUBAGENT)})[0].click()`)
+  await page.waitForSelector('[data-testid="subagent-header"]', 5000)
+  await sleep(400)
+  const inside = await page.eval<{ rows: number; text: string }>('({ rows: document.querySelectorAll("[data-testid=tool-row]").length, text: document.querySelector("[data-testid=transcript]").textContent })')
+  check('f: opening one subagent shows its own prompt, tools, thinking and text, and not the other\'s', inside.text.includes('Find the routes in this repository.') && inside.text.includes('Explore found what it needed.') && !inside.text.includes('Plan found'), inside)
   await page.reload()
-  await page.waitForSelector(GROUP, 15000)
+  await page.waitForSelector('[data-testid="subagent-header"]', 15000)
   await sleep(800)
-  const replay = (await groups(page, GROUP))[0]
-  check('f: after a reload the group and the subagent steps replay', replay?.title === outer?.title && replay?.expanded === 'false', replay)
-  await toggle(page, GROUP, 0)
-  await page.waitFor(`document.querySelectorAll(${JSON.stringify(SUBAGENT)}).length === 2`)
-  check('f: the nested groups are back after a reload', (await groups(page, SUBAGENT)).map((group) => group.title).join('|') === nested.map((group) => group.title).join('|'))
+  check('f: after a reload the subagent session replays', (await page.text('[data-testid="subagent-header"]'))?.includes('Explore') === true)
+  await page.click('[data-testid="subagent-back"]')
+  await page.waitForSelector(SUBAGENT, 5000)
+  check('f: the way back shows the two rows again', (await page.count(SUBAGENT)) === 2)
 }
 
 async function stopMidSubagent(context: ScenarioContext): Promise<void> {
   const { page, shot, check } = context
   await begin(context, 'run-subagents hold')
-  await gate(context, 'g: the group of the two subagents runs, its header names a subagent step', `document.querySelector(${JSON.stringify(GROUP)})?.dataset.status === 'running' && document.querySelector('[data-testid=stop-button]') !== null && /Explore|Plan/.test(document.querySelector(${JSON.stringify(GROUP)}).textContent)`, TURN_MS)
+  await gate(context, 'g: both subagent rows run, and the group around nothing is running', `document.querySelectorAll(${JSON.stringify(`${SUBAGENT}[data-state=running]`)}).length === 2 && document.querySelector('[data-testid=stop-button]') !== null`, TURN_MS)
   await sleep(600)
   await shot('g-running')
-  await toggle(page, GROUP, 0)
-  await page.waitFor(`document.querySelectorAll(${JSON.stringify(SUBAGENT)}).length === 2`)
-  check('g: opened while running, each subagent group is running', (await groups(page, SUBAGENT)).every((group) => group.status === 'running' || group.status === 'done'), await groups(page, SUBAGENT))
-  await shot('g-running-open')
   await page.click('[data-testid="stop-button"]')
   await page.waitFor('document.querySelector("[data-testid=stop-button]") === null', 2000)
   await sleep(300)
-  const states = await page.eval<string[]>(`[...document.querySelectorAll(${JSON.stringify(ROW)})].map((row) => row.dataset.status)`)
-  check('g: after Stop no Task row is still running', states.length > 0 && states.every((status) => status === 'failed' || status === 'completed'), states)
-  check('g: after Stop no group shows as running', (await groups(page, `${GROUP}, ${SUBAGENT}`)).every((group) => group.status !== 'running'))
+  const states = await page.eval<string[]>(`[...document.querySelectorAll(${JSON.stringify(SUBAGENT)})].map((row) => row.dataset.state)`)
+  check('g: after Stop no subagent row is still running', states.length === 2 && states.every((state) => state === 'stopped' || state === 'failed' || state === 'done'), states)
   await shot('g-stopped')
 }
 

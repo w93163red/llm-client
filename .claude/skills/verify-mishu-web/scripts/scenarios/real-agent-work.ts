@@ -2,6 +2,8 @@ import { awaitIdle, gate, sleep, startSessionFromWelcome } from '../scenario.ts'
 import type { Page } from '../cdp.ts'
 import type { Scenario, ScenarioContext } from '../scenario.ts'
 
+export const chrome = {}
+
 const TAB = '[data-testid="panel-tab-agents"]'
 const VIEW = '[data-testid="agent-work-view"]'
 const TASK = '[data-testid="task-item"]'
@@ -77,15 +79,11 @@ async function runningTurn(context: ScenarioContext): Promise<void> {
   const target = rows[1]?.id ?? ''
   await page.eval(`document.querySelectorAll(${JSON.stringify(SUBAGENT)})[1].click()`)
   await sleep(600)
-  const landed = await page.eval<{ found: boolean; inView: boolean }>(`(() => {
-    const target = [...document.querySelectorAll('[data-testid=transcript] [data-anchor]')].find((el) => el.dataset.anchor === ${JSON.stringify(`tool:${target}`)})
-    if (!target) return { found: false, inView: false }
-    const box = document.querySelector('[data-testid=transcript]').getBoundingClientRect()
-    const at = target.getBoundingClientRect()
-    return { found: true, inView: at.top >= box.top && at.bottom <= box.bottom }
-  })()`)
-  check('b: a click on a subagent row scrolls the transcript to its Task row', landed.found && landed.inView, landed)
-  await shot('b-jumped')
+  const opened = await page.eval<{ hash: string; header: string; scrolled: boolean }>(`({ hash: location.hash, header: document.querySelector('[data-testid=subagent-header]')?.textContent ?? '', scrolled: document.querySelector('[data-testid=transcript] [data-anchor]') !== null && document.querySelector('[data-testid=subagent-header]') === null })`)
+  check('b: a click on a subagent row opens its session view, with its id in the address', opened.hash.endsWith(`/subagent/${target}`) && opened.header.includes('general-purpose') && opened.header.includes('running') && !opened.scrolled, opened)
+  await shot('b-subagent-session')
+  await page.click('[data-testid="subagent-back"]')
+  await page.waitForSelector('[data-testid="stop-button"]', 5000)
 
   await page.click('[data-testid="stop-button"]')
   await page.waitFor('document.querySelector("[data-testid=stop-button]") === null', 3000)

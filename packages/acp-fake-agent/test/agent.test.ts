@@ -235,6 +235,21 @@ describe('fake agent', () => {
     expect((handback?._meta?.['claudeCode'] as { parentToolUseId?: string } | undefined)?.parentToolUseId).toBe(tasks[1])
   })
 
+  it('fails one step inside each subagent with "fail", after two reads of its own, and none otherwise', async () => {
+    const failedSteps = async (prompt: string) => {
+      const h = start()
+      await h.prompt(await h.newSession(), prompt)
+      const stamped = new Set(h.updates.flatMap((u) => ((u._meta?.['claudeCode'] as { parentToolUseId?: string } | undefined)?.parentToolUseId === undefined || u.sessionUpdate !== 'tool_call_update' || u.status !== 'failed' ? [] : [u.toolCallId])))
+      return stamped.size
+    }
+    expect(await failedSteps('run-agent-work fail')).toBe(2)
+    expect(await failedSteps('run-agent-work')).toBe(0)
+    const h = start()
+    await h.prompt(await h.newSession(), 'run-agent-work fail')
+    const reads = h.updates.flatMap((u) => (u.sessionUpdate === 'tool_call' && u.title.startsWith('Read ') && u._meta === undefined ? [u.title] : []))
+    expect(reads).toEqual(['Read plan.md', 'Read notes.md'])
+  })
+
   it('sends the background subagent report after the turn ended with "late", the other shapes with "todowrite" and "codex"', async () => {
     const h = start()
     const id = await h.newSession()

@@ -5,6 +5,8 @@ import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { reserveFreePort } from '../../../../scripts/verify/ports.ts'
 
+const EVAL_STALL_MS = 3000
+
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 
 interface CdpReply {
@@ -102,7 +104,8 @@ export class Page {
     const deadline = Date.now() + timeoutMs
     for (;;) {
       try {
-        if (await this.eval(expression)) return
+        const settled = await Promise.race([this.eval(expression), sleep(EVAL_STALL_MS).then(() => false)])
+        if (settled) return
       } catch {
         await sleep(0)
       }

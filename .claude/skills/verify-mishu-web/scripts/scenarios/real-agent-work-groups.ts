@@ -4,7 +4,7 @@ import { startSessionFromWelcome } from '../scenario.ts'
 import type { Scenario, ScenarioContext } from '../scenario.ts'
 
 const GROUP = '[data-testid="work-group"]'
-const SUBAGENT = '[data-testid="subagent-group"]'
+const SUBAGENT = '[data-testid="subagent-step"]'
 const ROW = '[data-testid="tool-row"]'
 const TURN_MS = 300000
 const WORK_PROMPT = 'Do these in order, one tool call each: read hello.txt, run ls, run wc -c hello.txt. Then say in one sentence what you found.'
@@ -74,7 +74,7 @@ export const run: Scenario = async (context) => {
     await page.eval(`[...document.querySelectorAll(${JSON.stringify(`${GROUP} button[aria-expanded=false]`)})].forEach((button) => button.click())`)
     await new Promise((resolve) => { setTimeout(resolve, 500) })
     const seen = await look(context)
-    check('opencode subagents: the subagent row has a nested group of its child session steps', seen.subagents >= 1, seen)
+    check('opencode subagents: the subagent is one row of its own, and its steps are not in the transcript', seen.subagents >= 1, seen)
     await shot('opencode-subagents-expanded')
   }
   if (installed.includes('claude')) {
@@ -83,13 +83,16 @@ export const run: Scenario = async (context) => {
     await page.eval(`[...document.querySelectorAll(${JSON.stringify(`${GROUP} button[aria-expanded=false]`)})].forEach((button) => button.click())`)
     await new Promise((resolve) => { setTimeout(resolve, 500) })
     const seen = await look(context)
-    check('claude subagents: each Task row has a nested group', seen.subagents >= 2, seen)
+    check('claude subagents: each Task row is one subagent row', seen.subagents >= 2, seen)
     await shot('claude-subagents-expanded')
-    await page.eval(`[...document.querySelectorAll(${JSON.stringify(`${SUBAGENT} button[aria-expanded=false]`)})].forEach((button) => button.click())`)
+    const named = await page.eval<string[]>(`[...document.querySelectorAll(${JSON.stringify(SUBAGENT)})].map((row) => row.textContent)`)
+    check('claude subagents: the rows name the subagent type', named.some((title) => title.startsWith('Explore')) && named.some((title) => title.startsWith('general-purpose')), named)
+    await page.eval(`document.querySelectorAll(${JSON.stringify(SUBAGENT)})[0].click()`)
+    await new Promise((resolve) => { setTimeout(resolve, 800) })
+    await shot('claude-subagent-session')
+    check('claude subagents: a click opens the subagent session with a prompt', (await page.count('[data-testid="subagent-header"]')) === 1 && (await page.count('[data-testid="user-bubble"]')) === 1)
+    await page.click('[data-testid="subagent-back"]')
     await new Promise((resolve) => { setTimeout(resolve, 500) })
-    await shot('claude-subagents-nested-open')
-    const named = await page.eval<string[]>(`[...document.querySelectorAll(${JSON.stringify(SUBAGENT)})].map((group) => group.querySelector('button').textContent)`)
-    check('claude subagents: the nested headers name the subagent type', named.some((title) => title.startsWith('Explore:')) && named.some((title) => title.startsWith('general-purpose:')), named)
     check('claude subagents: the parent answer holds no subagent steps', (await page.count('[data-testid="assistant-text"]')) >= 1)
     await page.reload()
     await page.waitForSelector('[data-testid="transcript"]', 15000)
