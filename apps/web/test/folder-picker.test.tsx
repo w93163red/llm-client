@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { ComponentProps } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AgentInfo } from '@mishu/protocol'
 import type { FolderListing } from '@mishu/protocol'
@@ -30,8 +31,15 @@ function stubApi(over: Partial<Api> = {}): Api {
 }
 
 const chosen = (path: string): NativeFolderChoice => ({ kind: 'chosen', path })
-const folderInput = () => screen.getByLabelText<HTMLInputElement>('Folder')
+const trigger = () => screen.getByTestId('folder-trigger')
+const folderOf = () => trigger().getAttribute('aria-label')
 const names = () => screen.queryAllByTestId('folder-entry').map((entry) => entry.textContent)
+const openPopover = () => {
+  if (screen.queryByTestId('folder-popover') === null) fireEvent.click(trigger())
+  return screen.getByTestId('folder-popover')
+}
+const folderInput = () => within(openPopover()).getByLabelText<HTMLInputElement>('Folder path')
+const showNewSession = (over: Partial<Api> = {}, sessions: ComponentProps<typeof NewSession>['sessions'] = []) => render(<NewSession api={stubApi(over)} sessions={sessions} onCreated={() => undefined} onOpenSession={() => undefined} />)
 
 describe('recentFolders', () => {
   it('lists each folder once, most recently used first, at most five', () => {
@@ -41,40 +49,63 @@ describe('recentFolders', () => {
   })
 })
 
-describe('the folder field of the new session screen', () => {
-  it('puts the folder the native chooser returns in the field, and passes the typed folder as the start', async () => {
-    const pickFolder = vi.fn<Api['pickFolder']>(() => Promise.resolve(chosen('/Users/demo/code/relay')))
-    render(<NewSession api={stubApi({ pickFolder })} sessions={[]} onCreated={() => undefined} onOpenSession={() => undefined} />)
+describe('the folder selector of the new session composer', () => {
+  it('sits in the composer bar between the attach button and the settings control, and says Choose folder when there is none', async () => {
+    showNewSession()
     await screen.findByText('Claude Code')
-
-    fireEvent.change(folderInput(), { target: { value: '/work/app' } })
-    fireEvent.click(screen.getByTestId('folder-browse'))
-
-    await waitFor(() => { expect(folderInput().value).toBe('/Users/demo/code/relay') })
-    expect(pickFolder).toHaveBeenCalledExactlyOnceWith('/work/app')
-    expect(screen.queryByTestId('folder-browser')).toBeNull()
+    const bar = screen.getByTestId('start-button').parentElement as HTMLElement
+    const order = [...bar.querySelectorAll('button')].map((button) => button.getAttribute('data-testid'))
+    expect(order).toEqual(['attach-button', 'folder-trigger', 'session-settings', 'start-button'])
+    expect(trigger().textContent).toBe('Choose folder')
+    expect(folderOf()).toBe('Choose folder')
+    expect(screen.queryByTestId('folder-popover')).toBeNull()
   })
 
-  it('leaves the field as it was when the native chooser is cancelled', async () => {
-    const pickFolder = vi.fn<Api['pickFolder']>(() => Promise.resolve({ kind: 'cancelled' }))
-    render(<NewSession api={stubApi({ pickFolder })} sessions={[]} onCreated={() => undefined} onOpenSession={() => undefined} />)
+  it('shows the folder name on the selector, the full path as its label and title, and the path in a labelled input', async () => {
+    const at = (id: string, cwd: string, updatedAgo: number) => ({ ...summary(id, id, 'idle', { updatedAgo }), cwd })
+    showNewSession({}, [at('a', '/Users/demo/code/llm-client', 30)])
+    await screen.findByText('Claude Code')
+    expect(trigger().textContent).toBe('llm-client')
+    expect(folderOf()).toBe('Folder: /Users/demo/code/llm-client')
+    expect(trigger().getAttribute('title')).toBe('/Users/demo/code/llm-client')
+    expect(folderInput().value).toBe('/Users/demo/code/llm-client')
+    expect(folderInput().placeholder).toBe('/absolute/path/to/your/project')
+  })
+
+  it('puts the folder the native chooser returns on the selector, and passes the typed folder as the start', async () => {
+    const pickFolder = vi.fn<Api['pickFolder']>(() => Promise.resolve(chosen('/Users/demo/code/relay')))
+    showNewSession({ pickFolder })
     await screen.findByText('Claude Code')
 
     fireEvent.change(folderInput(), { target: { value: '/work/app' } })
-    fireEvent.click(screen.getByTestId('folder-browse'))
+    fireEvent.click(within(openPopover()).getByTestId('folder-browse'))
+
+    await waitFor(() => { expect(folderOf()).toBe('Folder: /Users/demo/code/relay') })
+    expect(pickFolder).toHaveBeenCalledExactlyOnceWith('/work/app')
+    expect(screen.queryByTestId('folder-browser')).toBeNull()
+    expect(screen.queryByTestId('folder-popover')).toBeNull()
+  })
+
+  it('leaves the folder as it was when the native chooser is cancelled', async () => {
+    const pickFolder = vi.fn<Api['pickFolder']>(() => Promise.resolve({ kind: 'cancelled' }))
+    showNewSession({ pickFolder })
+    await screen.findByText('Claude Code')
+
+    fireEvent.change(folderInput(), { target: { value: '/work/app' } })
+    fireEvent.click(within(openPopover()).getByTestId('folder-browse'))
 
     await waitFor(() => { expect(pickFolder).toHaveBeenCalledOnce() })
-    await waitFor(() => { expect(screen.getByTestId<HTMLButtonElement>('folder-browse').disabled).toBe(false) })
+    expect(folderOf()).toBe('Folder: /work/app')
     expect(folderInput().value).toBe('/work/app')
     expect(screen.queryByTestId('folder-browser')).toBeNull()
   })
 
-  it('opens the in-page browser at the home folder when there is no native chooser, and choosing there fills the field', async () => {
+  it('opens the in-page browser at the home folder when there is no native chooser, and choosing there sets the folder', async () => {
     const listFolders = vi.fn<Api['listFolders']>((path) => Promise.resolve(path === undefined ? listing('/Users/demo', ['code', 'Documents']) : listing(path, ['relay'])))
-    render(<NewSession api={stubApi({ listFolders })} sessions={[]} onCreated={() => undefined} onOpenSession={() => undefined} />)
+    showNewSession({ listFolders })
     await screen.findByText('Claude Code')
 
-    fireEvent.click(screen.getByTestId('folder-browse'))
+    fireEvent.click(within(openPopover()).getByTestId('folder-browse'))
     await screen.findByTestId('folder-browser')
     await waitFor(() => { expect(names()).toEqual(['code', 'Documents']) })
     expect(listFolders).toHaveBeenLastCalledWith(undefined, false)
@@ -83,49 +114,78 @@ describe('the folder field of the new session screen', () => {
     await waitFor(() => { expect(screen.getByTestId('folder-path').textContent).toBe('/Users/demo/code') })
     fireEvent.click(screen.getByTestId('folder-choose'))
 
-    expect(folderInput().value).toBe('/Users/demo/code')
+    expect(folderOf()).toBe('Folder: /Users/demo/code')
     expect(screen.queryByTestId('folder-browser')).toBeNull()
   })
 
-  it('leaves the field as it was when the in-page browser is cancelled, by the button and by Escape', async () => {
-    render(<NewSession api={stubApi()} sessions={[]} onCreated={() => undefined} onOpenSession={() => undefined} />)
+  it('leaves the folder as it was when the in-page browser is cancelled, by the button and by Escape, and returns focus to the selector', async () => {
+    showNewSession()
     await screen.findByText('Claude Code')
     fireEvent.change(folderInput(), { target: { value: '/work/app' } })
 
-    fireEvent.click(screen.getByTestId('folder-browse'))
+    fireEvent.click(within(openPopover()).getByTestId('folder-browse'))
     await screen.findByTestId('folder-browser')
     fireEvent.click(screen.getByTestId('folder-cancel'))
     expect(screen.queryByTestId('folder-browser')).toBeNull()
-    expect(folderInput().value).toBe('/work/app')
+    expect(folderOf()).toBe('Folder: /work/app')
+    expect(document.activeElement).toBe(trigger())
 
-    fireEvent.click(screen.getByTestId('folder-browse'))
+    fireEvent.click(within(openPopover()).getByTestId('folder-browse'))
     fireEvent.keyDown(await screen.findByTestId('folder-browser'), { key: 'Escape' })
     expect(screen.queryByTestId('folder-browser')).toBeNull()
-    expect(folderInput().value).toBe('/work/app')
+    expect(folderOf()).toBe('Folder: /work/app')
   })
 
-  it('offers the folders of the existing sessions, newest first, leaves out the one in the field, and picks one on a click', async () => {
+  it('lists the folders of the existing sessions under Recent, newest first, with the full path and a check on the current one, and picking one closes the popover', async () => {
     const at = (id: string, cwd: string, updatedAgo: number) => ({ ...summary(id, id, 'idle', { updatedAgo }), cwd })
     const sessions = [at('a', '/work/api', 400), at('b', '/work/web', 30), at('c', '/other/web', 90)]
-    render(<NewSession api={stubApi()} sessions={sessions} onCreated={() => undefined} onOpenSession={() => undefined} />)
+    showNewSession({}, sessions)
     await screen.findByText('Claude Code')
 
-    expect(folderInput().value).toBe('/work/web')
-    const recent = screen.getByTestId('recent-folders')
-    expect(within(recent).getAllByTestId('recent-folder').map((chip) => [chip.textContent, chip.getAttribute('title')])).toEqual([
-      ['web', '/other/web'],
-      ['api', '/work/api'],
+    expect(trigger().textContent).toBe('work/web')
+    const popover = openPopover()
+    expect(within(popover).getByText('Recent')).toBeTruthy()
+    const rows = () => within(screen.getByTestId('recent-folders')).getAllByTestId('recent-folder')
+    expect(rows().map((row) => [row.querySelector('[class*="nm"]')?.textContent, row.querySelector('[class*="sub"]')?.textContent, row.getAttribute('aria-checked')])).toEqual([
+      ['work/web', '/work/web', 'true'],
+      ['other/web', '/other/web', 'false'],
+      ['api', '/work/api', 'false'],
     ])
-    fireEvent.click(within(recent).getByText('api'))
-    expect(folderInput().value).toBe('/work/api')
-    expect(within(screen.getByTestId('recent-folders')).getAllByTestId('recent-folder').map((chip) => chip.textContent)).toEqual(['work/web', 'other/web'])
+    expect(rows()[0]?.querySelector('svg')).not.toBeNull()
+    expect(rows()[1]?.querySelector('svg')).toBeNull()
+
+    fireEvent.click(within(screen.getByTestId('recent-folders')).getByText('api'))
+    expect(folderOf()).toBe('Folder: /work/api')
+    expect(screen.queryByTestId('folder-popover')).toBeNull()
+    openPopover()
+    expect(rows().map((row) => row.getAttribute('aria-checked'))).toEqual(['false', 'false', 'true'])
   })
 
-  it('still lets the user type a path by hand', async () => {
-    render(<NewSession api={stubApi()} sessions={[]} onCreated={() => undefined} onOpenSession={() => undefined} />)
+  it('has no Recent section when there are no sessions', async () => {
+    showNewSession()
+    await screen.findByText('Claude Code')
+    expect(within(openPopover()).queryByText('Recent')).toBeNull()
+    expect(screen.queryByTestId('recent-folders')).toBeNull()
+  })
+
+  it('still lets the user type a path by hand, and Enter closes the popover', async () => {
+    showNewSession()
     await screen.findByText('Claude Code')
     fireEvent.change(folderInput(), { target: { value: '/typed/by/hand' } })
     expect(folderInput().value).toBe('/typed/by/hand')
+    expect(folderOf()).toBe('Folder: /typed/by/hand')
+    fireEvent.keyDown(folderInput(), { key: 'Enter' })
+    expect(screen.queryByTestId('folder-popover')).toBeNull()
+  })
+
+  it('shows a path that is not absolute in the error color with the reason as its title', async () => {
+    showNewSession()
+    await screen.findByText('Claude Code')
+    fireEvent.change(folderInput(), { target: { value: 'relative/dir' } })
+    expect(trigger().querySelector('[class*="problem"]')).not.toBeNull()
+    expect(trigger().getAttribute('title')).toBe('relative/dir\nThe folder must be an absolute path, starting with /.')
+    fireEvent.change(folderInput(), { target: { value: '/abs' } })
+    expect(trigger().querySelector('[class*="problem"]')).toBeNull()
   })
 })
 

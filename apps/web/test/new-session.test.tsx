@@ -8,7 +8,7 @@ import { NO_ATTACHMENTS } from '../src/attachments/prompt.ts'
 import { NewSession } from '../src/components/NewSession.tsx'
 import { requestModelPicker } from '../src/lib/model-picker.ts'
 import { newSessionDefaults } from '../src/sessions/newSession.ts'
-import { summary } from './fixtures.ts'
+import { summary, typeFolder } from './fixtures.ts'
 
 const agent = (id: 'claude' | 'codex' | 'dsh' | 'fake', installed: boolean) =>
   AgentInfo.parse({ id, command: `${id}-acp`, args: [], envDropPatterns: [], strictMode: { via: 'session-mode', modeId: 'default' }, installed })
@@ -53,7 +53,7 @@ describe('NewSession', () => {
     render(<NewSession api={stubApi({ createSession, prompt })} sessions={[]} onCreated={onCreated} onOpenSession={() => undefined} />)
 
     await screen.findByText('Claude Code')
-    fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '/work/app' } })
+    typeFolder('/work/app')
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'pong' } })
     fireEvent.click(screen.getByTestId('start-button'))
 
@@ -68,7 +68,7 @@ describe('NewSession', () => {
     render(<NewSession api={stubApi({ createSession, listAgents: () => Promise.resolve([strictCodex]) })} sessions={[]} onCreated={() => undefined} onOpenSession={() => undefined} />)
 
     await screen.findByText('Codex')
-    fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '/work/app' } })
+    typeFolder('/work/app')
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'edit it' } })
     fireEvent.click(screen.getByTestId('session-settings'))
     const toggle = screen.getByRole('switch', { name: 'Ask before edits' })
@@ -123,7 +123,7 @@ describe('NewSession', () => {
     render(<NewSession api={stubApi({ createSession })} sessions={[]} onCreated={onCreated} onOpenSession={() => undefined} />)
 
     await screen.findByText('Claude Code')
-    fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '/work/app' } })
+    typeFolder('/work/app')
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'pong' } })
     fireEvent.click(screen.getByTestId('start-button'))
 
@@ -140,7 +140,7 @@ describe('NewSession', () => {
     render(<NewSession api={stubApi({ createSession, prompt })} sessions={[]} onCreated={onCreated} onOpenSession={() => undefined} />)
 
     await screen.findByText('Claude Code')
-    fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '/work/app' } })
+    typeFolder('/work/app')
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'pong' } })
     fireEvent.click(screen.getByTestId('start-button'))
     await screen.findByRole('alert')
@@ -157,10 +157,10 @@ describe('NewSession', () => {
     const send = screen.getByTestId<HTMLButtonElement>('start-button')
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'pong' } })
     expect(send.disabled).toBe(true)
-    fireEvent.change(screen.getByLabelText('Folder'), { target: { value: 'relative/dir' } })
+    typeFolder('relative/dir')
     expect(send.disabled).toBe(true)
     expect(screen.getByText('The folder must be an absolute path, starting with /.')).toBeTruthy()
-    fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '/abs' } })
+    typeFolder('/abs')
     expect(send.disabled).toBe(false)
   })
 })
@@ -227,7 +227,7 @@ describe('NewSession model picker', () => {
   async function startWith(api: Api) {
     render(<NewSession api={api} sessions={[]} onCreated={() => undefined} onOpenSession={() => undefined} />)
     await screen.findByText('Claude Code')
-    fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '/work/app' } })
+    typeFolder('/work/app')
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'pong' } })
   }
 

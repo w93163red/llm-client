@@ -13,7 +13,7 @@ import { forgetSendKey } from '../src/composer/sendKey.ts'
 import { FILE_DEBOUNCE_MS } from '../src/composer/useFileSuggestions.ts'
 import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
 import { ApiProvider } from '../src/state/api-context.tsx'
-import { eventStream, memoryStorage, summary } from './fixtures.ts'
+import { eventStream, memoryStorage, summary, typeFolder } from './fixtures.ts'
 
 const COMMANDS: readonly AgentCommand[] = [
   { name: 'compact', description: 'Summarize the conversation' },
@@ -476,7 +476,7 @@ describe('the menus on the welcome screen', () => {
     expect(listFiles).not.toHaveBeenCalled()
     expect(screen.queryByTestId('completion-menu')).toBeNull()
 
-    fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '/work/app' } })
+    typeFolder('/work/app')
     type(box, '@po')
     await settle()
     expect(listFiles).toHaveBeenCalledExactlyOnceWith('/work/app', 'po')

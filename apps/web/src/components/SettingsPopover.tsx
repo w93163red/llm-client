@@ -8,6 +8,7 @@ export interface SettingsNav {
   readonly page: string | null
   readonly go: (page: string) => void
   readonly back: () => void
+  readonly close: () => void
 }
 
 export interface SettingsPopoverProps {
@@ -16,6 +17,7 @@ export interface SettingsPopoverProps {
   readonly triggerLabel: string
   readonly triggerTitle?: string
   readonly popoverTestId: string
+  readonly popoverLabel?: string
   readonly placement: 'above' | 'below'
   readonly disabled?: boolean
   readonly modelPage?: string
@@ -24,7 +26,7 @@ export interface SettingsPopoverProps {
 
 const NAV = '[data-nav]:not(:disabled)'
 
-export function SettingsPopover({ trigger, triggerTestId, triggerLabel, triggerTitle, popoverTestId, placement, disabled = false, modelPage, children }: SettingsPopoverProps) {
+export function SettingsPopover({ trigger, triggerTestId, triggerLabel, triggerTitle, popoverTestId, popoverLabel = 'Settings', placement, disabled = false, modelPage, children }: SettingsPopoverProps) {
   const [open, setOpen] = useState(false)
   const [page, setPage] = useState<string | null>(null)
   const root = useRef<HTMLDivElement>(null)
@@ -116,11 +118,11 @@ export function SettingsPopover({ trigger, triggerTestId, triggerLabel, triggerT
           ref={panel}
           className={cx(styles['panel'], placement === 'below' && styles['below'])}
           role="dialog"
-          aria-label="Settings"
+          aria-label={popoverLabel}
           data-testid={popoverTestId}
           onKeyDown={onKeyDown}
         >
-          {children({ page, go, back })}
+          {children({ page, go, back, close: () => { close(true) } })}
         </div>
       )}
     </div>

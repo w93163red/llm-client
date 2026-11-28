@@ -15,7 +15,7 @@ import { AttachButton, AttachDropZone, AttachmentTray } from './Attachments.tsx'
 import { MentionStrip } from './Chips.tsx'
 import { ComposerField } from './ComposerField.tsx'
 import { ValueList } from './ConfigSettings.tsx'
-import { FolderField } from './FolderField.tsx'
+import { FolderPicker } from './FolderPicker.tsx'
 import { ImportSessionsDialog } from './ImportSessionsDialog.tsx'
 import { SettingsPopover } from './SettingsPopover.tsx'
 import { SettingsBack, SettingsRow, SettingsSwitchRow } from './SettingsRows.tsx'
@@ -169,8 +169,6 @@ export function NewSession({ api, sessions, onCreated, onOpenSession }: NewSessi
           <span className={styles['cap']}>alpha</span>
         </div>
 
-        <FolderField api={api} cwd={cwd} recents={recents} disabled={created.current !== null} onChange={setTypedCwd} />
-
         <AttachDropZone attachments={attachments} className={styles['composer']} data-testid="new-composer">
           <AttachmentTray attachments={attachments} />
           <MentionStrip paths={mentionsStillIn(text, mentioned)} onRemove={(path) => { setText(withoutMention(text, path)); setMentioned((current) => current.filter((entry) => entry !== path)) }} />
@@ -180,6 +178,7 @@ export function NewSession({ api, sessions, onCreated, onOpenSession }: NewSessi
           {folderProblem !== null && cwd !== '' && <div className={styles['failure']}>{folderProblem}</div>}
           <div className={styles['bar']}>
             <AttachButton attachments={attachments} className={styles['plus']} />
+            <FolderPicker api={api} cwd={cwd} recents={recents} disabled={created.current !== null} onChange={setTypedCwd} />
             <SettingsPopover
               trigger={
                 <>

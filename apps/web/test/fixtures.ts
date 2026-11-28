@@ -102,3 +102,10 @@ export function setTabVisibility(state: 'visible' | 'hidden'): void {
 export function resetTabVisibility(): void {
   Reflect.deleteProperty(document, 'visibilityState')
 }
+
+export function typeFolder(path: string) {
+  fireEvent.click(screen.getByTestId('folder-trigger'))
+  const input = screen.getByLabelText('Folder path')
+  fireEvent.change(input, { target: { value: path } })
+  fireEvent.keyDown(input, { key: 'Enter' })
+}

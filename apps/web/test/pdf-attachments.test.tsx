@@ -10,7 +10,7 @@ import type { ComposerProps } from '../src/components/Composer.tsx'
 import { NewSession } from '../src/components/NewSession.tsx'
 import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
 import { ApiProvider } from '../src/state/api-context.tsx'
-import { eventStream, paste, pdf, png, ref, storedPdf, stubObjectUrls, summary } from './fixtures.ts'
+import { eventStream, paste, pdf, png, ref, storedPdf, stubObjectUrls, summary, typeFolder } from './fixtures.ts'
 
 vi.mock('../src/attachments/normalize.ts', async (importOriginal) => (await import('./fixtures.ts')).withPassThroughNormalize(await importOriginal<typeof import('../src/attachments/normalize.ts')>()))
 
@@ -179,7 +179,7 @@ describe('attaching a PDF on the welcome screen', () => {
       </ApiProvider>,
     )
     await screen.findByText('Codex')
-    fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '/work/app' } })
+    typeFolder('/work/app')
     await waitFor(() => { expect(screen.getByTestId<HTMLButtonElement>('attach-button').disabled).toBe(false) })
     paste([pdf('spec.pdf')])
     await readyChip()

@@ -5,7 +5,7 @@ import type { Api } from '../src/api/client.ts'
 import { createMockApi } from '../src/api/mock.ts'
 import { NewSession } from '../src/components/NewSession.tsx'
 import { ApiProvider } from '../src/state/api-context.tsx'
-import { paste, png, ref, stubObjectUrls, summary } from './fixtures.ts'
+import { paste, png, ref, stubObjectUrls, summary, typeFolder } from './fixtures.ts'
 
 vi.mock('../src/attachments/normalize.ts', async (importOriginal) => (await import('./fixtures.ts')).withPassThroughNormalize(await importOriginal<typeof import('../src/attachments/normalize.ts')>()))
 
@@ -31,7 +31,7 @@ function mount(over: Partial<Api> = {}, agents = [agent('claude', true), agent('
 
 const ready = async () => {
   await screen.findByText('Claude Code')
-  fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '/work/app' } })
+  typeFolder('/work/app')
   await waitFor(() => { expect(screen.getByTestId<HTMLButtonElement>('attach-button').disabled).toBe(false) })
 }
 
