@@ -4,7 +4,7 @@ A user brings a conversation an agent already holds (started in the agent's own 
 
 ## Sub-features
 
-- `import-entry` is the button "Import an earlier session" on the new-session screen. It is disabled until an agent is chosen and opens `import-dialog` on that agent. The folder row's menu (`folder-menu`, or a right click on the folder) has "Import sessions from this folder", which opens the dialog filtered to that folder.
+- `import-entry` is the quiet text link "Import an earlier session" under the composer on the new-session screen. It is disabled until an agent is chosen and opens `import-dialog` on that agent. The folder row's menu (`folder-menu`, or a right click on the folder) has "Import sessions from this folder", which opens the dialog filtered to that folder.
 - `import-list` shows one `import-row` per session of `GET /api/agents/:id/importable`: title (the agent's own, else its first message), short folder, relative time (`import-when`), message count, and a standing note (`import-standing-note`) that names the agent and asks to close the session there first. `import-store` reads "Read from <store path>". A session updated in the last 10 minutes has the tag "Active recently" (`import-active-tag`) and the line "Active in the last 10 minutes. It may still be open in <Agent>." (`import-active-note`).
 - `import-search` filters by title, folder or agent session id (case ignored); `import-folder` filters by folder; a query with no match shows "No session matches." (`import-empty`).
 - `import-error` is the server's plain sentence in an alert (`dialog-error`) when an import fails; the dialog stays open, the row's Import is enabled again and no session appears.

@@ -18,7 +18,7 @@ const WEB_TEST: Guard = { kind: 'vitest', target: 'apps/web/test/folder-picker.t
 const PROXY = 'apps/shell/internal/proxy/proxy.go'
 const PROXY_TEST: Guard = { kind: 'go', target: './internal/proxy' }
 const SHELL_TEST: Guard = { kind: 'go', target: '.' }
-const FIELD = 'apps/web/src/components/FolderField.tsx'
+const FIELD = 'apps/web/src/components/FolderPicker.tsx'
 const BROWSER = 'apps/web/src/components/FolderBrowser.tsx'
 
 const BREAKS: readonly Break[] = [
@@ -40,7 +40,9 @@ const BREAKS: readonly Break[] = [
   { name: 'the window-less shell has a chooser', file: 'apps/shell/folderdialog.go', from: 'return "", false, proxy.ErrNoPicker', to: 'return "", false, nil', guard: SHELL_TEST },
   { name: 'no in-page browser when the shell has no chooser', file: FIELD, from: "else if (choice.kind === 'unavailable') setBrowsing(true)", to: '', guard: WEB_TEST },
   { name: 'a cancel puts the empty path in the field', file: FIELD, from: "if (choice.kind === 'chosen') onChange(choice.path)", to: "if (choice.kind !== 'unavailable') onChange(choice.kind === 'chosen' ? choice.path : '')", guard: WEB_TEST },
-  { name: 'the recent chips repeat the folder in the field', file: FIELD, from: 'recents.filter((path) => path !== cwd.trim())', to: 'recents', guard: WEB_TEST },
+  { name: 'the current folder has no check in Recent', file: FIELD, from: 'aria-checked={path === current}', to: 'aria-checked={false}', guard: WEB_TEST },
+  { name: 'picking a recent folder leaves the popover open', file: FIELD, from: 'onChange(path); nav.close()', to: 'onChange(path)', guard: WEB_TEST },
+  { name: 'the selector shows the folder name instead of Choose folder when there is none', file: FIELD, from: "current === '' ? 'Choose folder' : (labels", to: "current === '' ? '' : (labels", guard: WEB_TEST },
   { name: 'Up goes home', file: BROWSER, from: 'open(shown.parent, showHidden)', to: 'open(shown.home, showHidden)', guard: WEB_TEST },
   { name: 'the hidden switch is not sent', file: BROWSER, from: 'api.listFolders(path, hidden)', to: 'api.listFolders(path, false)', guard: WEB_TEST },
   { name: 'the browser starts with hidden folders shown', file: BROWSER, from: 'open(undefined, false)', to: 'open(undefined, true)', guard: WEB_TEST },

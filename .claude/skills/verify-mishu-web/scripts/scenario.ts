@@ -79,6 +79,29 @@ export const openNewSessionSettings = (page: Page) => openSettings(page, 'sessio
 
 export const openConfigSettings = (page: Page) => openSettings(page, 'config-settings', '[data-testid="config-popover"]')
 
+export const FOLDER_POPOVER = '[data-testid="folder-popover"]'
+export const FOLDER_INPUT = '[data-testid="folder-path-input"]'
+export const FOLDER_TRIGGER = '[data-testid="folder-trigger"]'
+export const folderIs = (path: string) => `document.querySelector(${JSON.stringify(FOLDER_TRIGGER)}).getAttribute("aria-label") === ${JSON.stringify(`Folder: ${path}`)}`
+
+export const openFolderMenu = (page: Page) => openSettings(page, 'folder-trigger', FOLDER_POPOVER)
+
+export async function closeFolderMenu(page: Page): Promise<void> {
+  if ((await page.count(FOLDER_POPOVER)) > 0) await page.pressChord('Escape', 'Escape', 27, 0)
+  await page.waitFor(`document.querySelector('${FOLDER_POPOVER}') === null`)
+}
+
+export async function setFolder(page: Page, folder: string): Promise<void> {
+  await openFolderMenu(page)
+  await page.replaceText(FOLDER_INPUT, folder)
+  await closeFolderMenu(page)
+}
+
+export async function browseFolder(page: Page): Promise<void> {
+  await openFolderMenu(page)
+  await page.click('[data-testid="folder-browse"]')
+}
+
 export async function chooseConfig(page: Page, id: string, value: string): Promise<void> {
   await openConfigSettings(page)
   if ((await page.count(`[data-testid="config-menu-${id}"]`)) === 0) await page.click(`[data-testid="config-row-${id}"]`)
@@ -108,9 +131,7 @@ export async function pickWelcomeAgent(page: Page, { agent, folder }: { agent?: 
     await pickAgentInSettings(page, agent)
     await closeSettings(page)
   }
-  if (folder !== undefined) {
-    await page.replaceText('input[aria-label="Folder"]', folder)
-  }
+  if (folder !== undefined) await setFolder(page, folder)
 }
 
 export const SESSION_ID = 'decodeURIComponent(location.hash.slice("#/sessions/".length))'

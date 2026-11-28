@@ -1,4 +1,4 @@
-import { awaitIdle, MESSAGE, sleep, startSessionFromWelcome } from '../scenario.ts'
+import { awaitIdle, MESSAGE, setFolder, sleep, startSessionFromWelcome } from '../scenario.ts'
 import type { Page } from '../cdp.ts'
 import type { Scenario } from '../scenario.ts'
 
@@ -107,7 +107,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   await page.goto(`${base}?theme=light#/new`)
   await page.waitForSelector('[data-testid="new-session"]')
   await page.waitFor('document.querySelector("[data-testid=session-settings]").textContent.trim() !== "No agent available"')
-  await page.replaceText('input[aria-label="Folder"]', info.workspace)
+  await setFolder(page, info.workspace)
   await page.type(MESSAGE, 'new one')
   await enter(page)
   await sleep(300)

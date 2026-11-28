@@ -1,6 +1,6 @@
 # Folder chooser
 
-On the New session screen, Browse opens the native macOS folder panel when the page runs inside the Mishu app. The page asks the shell through `POST /__mishu/pick-folder`. The shell answers the route itself, even while no server runs, and never forwards it. In a plain browser, or in a shell without a window, the route is missing or answers 501 and the page opens its own folder browser, which reads `GET /api/folders` from the server.
+On the New session screen, Browse in the folder popover of the composer bar opens the native macOS folder panel when the page runs inside the Mishu app. The page asks the shell through `POST /__mishu/pick-folder`. The shell answers the route itself, even while no server runs, and never forwards it. In a plain browser, or in a shell without a window, the route is missing or answers 501 and the page opens its own folder browser, which reads `GET /api/folders` from the server.
 
 ## Sub-features
 
@@ -12,7 +12,7 @@ On the New session screen, Browse opens the native macOS folder panel when the p
 
 ## How to get to it (user POV)
 
-- Open the New session screen and click Browse next to the folder field.
+- Open the New session screen and click the folder name in the composer bar, then Browse.
 
 ## Driving it with the scripts
 
@@ -24,4 +24,4 @@ On the New session screen, Browse opens the native macOS folder panel when the p
 
 - The panel is a sheet on the main window. CoreGraphics lists it as its own layer-0 window of about 880 x 448 points; a check for "a window of alert size" would miss it if it were capped at 700 points.
 - Nothing here clicks a panel button: that needs an Accessibility grant. Choosing and cancelling are proved by Go tests with a faked dialog. The run ends by quitting the app with the panel open.
-- The page's `browse` hook clicks the real button, so a page without the `folder-browse` test id makes the hook throw in the page and no panel opens.
+- The page's `browse` hook clicks the real selector and then the real Browse row, so a page without the `folder-trigger` and `folder-browse` test ids makes the hook throw in the page and no panel opens.

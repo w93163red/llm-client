@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { activeRow, backspace, clearField, gotoFresh, keyDown, keyEscape, keyUp, measureShell, MENTION_CHIP, MENU, menuKind, menuRows, NOTE, OPTION, snapEveryView, typeAtEnd } from '../composer.ts'
-import { gate, MESSAGE, mockUrl, pickWelcomeAgent, startSessionFromWelcome } from '../scenario.ts'
+import { gate, MESSAGE, mockUrl, pickWelcomeAgent, setFolder, startSessionFromWelcome } from '../scenario.ts'
 import type { Scenario } from '../scenario.ts'
 
 const MENTION_TEXT = 'Mishu mention fixture\nThe mention word is ZINNIA-9083.\n'
@@ -150,7 +150,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   await clearField(page, MESSAGE)
   await gate(step, 'clearing the text drops the welcome chip', `document.querySelectorAll(${JSON.stringify(STRIP_CHIP)}).length === 0`)
 
-  await page.replaceText('input[aria-label="Folder"]', '')
+  await setFolder(page, '')
   await page.type(MESSAGE, '@')
   await page.waitFor('true', 700)
   check('with no folder chosen the welcome composer opens no file menu', (await menuKind(page)) === null && (await page.count(NOTE)) === 0)
@@ -158,7 +158,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   await clearField(page, MESSAGE)
 
   if (real) {
-    await page.replaceText('input[aria-label="Folder"]', folder)
+    await setFolder(page, folder)
     await page.type(MESSAGE, '@mention.tx')
     await gate(step, 'the menu is back once the folder is typed again', menuIsOpen, 8000)
     await page.pressEnter()

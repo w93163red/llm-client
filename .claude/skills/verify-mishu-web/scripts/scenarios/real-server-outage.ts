@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { gate, inBothThemes, pickWelcomeAgent, sleep } from '../scenario.ts'
+import { browseFolder, gate, inBothThemes, pickWelcomeAgent, sleep } from '../scenario.ts'
 import type { Scenario } from '../scenario.ts'
 import { withOwnServer } from '../plugins.ts'
 
@@ -20,7 +20,7 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
     await page.goto(`${server.url}/?theme=light#/new`)
     await pickWelcomeAgent(page, { agent: 'fake' })
     await page.eval('window.__pageLoadedOnce = true')
-    await page.click('[data-testid="folder-browse"]')
+    await browseFolder(page)
     await page.waitForSelector(BROWSER)
     await gate(step, 'the in-page folder browser lists the home folder', `${text(PATH)} !== "" && ${entries}.length > 0`)
     const home = await page.eval<string>(text(PATH))

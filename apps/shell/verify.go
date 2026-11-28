@@ -37,6 +37,7 @@ const (
 	verifyReloadScript = `location.reload()`
 
 	verifyBrowseScript = `(function () {
+  document.querySelector('[data-testid="folder-trigger"]').click();
   document.querySelector('[data-testid="folder-browse"]').click();
 })()`
 
