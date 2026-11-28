@@ -146,7 +146,7 @@ async function stopMidGroup(context: ScenarioContext): Promise<void> {
   const [live] = await groups(page, GROUP)
   check('e: while the turn runs the group is collapsed and the header names the step', live?.expanded === 'false' && live.title.startsWith('Working'), live)
   await shot('e-running')
-  const clipped = await page.eval<{ title: boolean; summary: boolean }>(`(() => { const group = document.querySelector(${JSON.stringify(GROUP)}); const title = group.querySelector('span[title]'); const summary = title.nextElementSibling.nextElementSibling; summary.textContent = 'cd /Users/demo/code/llm-client/.work/verify-evidence/web/20261128-12142 && rg -n something'.repeat(4); const range = document.createRange(); range.selectNodeContents(title); return { title: range.getBoundingClientRect().width > title.getBoundingClientRect().width + 0.01, summary: summary.scrollWidth > summary.clientWidth } })()`)
+  const clipped = await page.eval<{ title: boolean; summary: boolean }>(`(() => { const group = document.querySelector(${JSON.stringify(GROUP)}); const title = group.querySelector('span[title]'); const summary = title.nextElementSibling.nextElementSibling; summary.textContent = 'cd workspace/some/deeply/nested/folder/of/evidence/20261128-12142 && rg -n something'.repeat(4); const range = document.createRange(); range.selectNodeContents(title); return { title: range.getBoundingClientRect().width > title.getBoundingClientRect().width + 0.01, summary: summary.scrollWidth > summary.clientWidth } })()`)
   check('e: a header title ("Working") is never cut short by a long summary beside it, the summary is', !clipped.title && clipped.summary, clipped)
   await shot('e-long-summary')
   const clickedAt = Date.now()
