@@ -177,6 +177,39 @@ export async function sendInComposer(page: Page, text: string): Promise<void> {
   await page.waitFor(`${bubbles} > ${String(before)}`, 5000)
 }
 
+export interface LogEvent {
+  readonly kind: string
+  readonly status?: { readonly state: string; readonly stopReason?: string }
+  readonly ok?: boolean
+  readonly text?: string
+  readonly message?: string
+}
+
+export const eventLogOf = (page: Page, id: string): Promise<LogEvent[]> =>
+  page.eval<LogEvent[]>(`(async () => {
+    const controller = new AbortController()
+    const response = await fetch('/api/sessions/' + encodeURIComponent(${JSON.stringify(id)}) + '/events', { signal: controller.signal })
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+    while (!buffer.includes('event: synced')) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+    }
+    controller.abort()
+    return buffer.split('\\n\\n').flatMap((frame) => {
+      const line = frame.split('\\n').find((l) => l.startsWith('data: '))
+      return line === undefined || frame.startsWith('event:') ? [] : [JSON.parse(line.slice(6))]
+    })
+  })()`)
+
+const ALT = 1
+
+export async function pressQueueKey(page: Page): Promise<void> {
+  await page.pressChord('Enter', 'Enter', 13, ALT)
+}
+
 export const directive = (tool: string, args: Record<string, unknown>) => `call ${tool} ${JSON.stringify(args)}`
 
 export async function inBothThemes({ page, shot }: Pick<ScenarioContext, 'page' | 'shot'>, label: string): Promise<void> {
