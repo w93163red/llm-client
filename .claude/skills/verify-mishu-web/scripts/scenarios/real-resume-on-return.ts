@@ -110,9 +110,11 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
     check('the new stream asks for events after a cursor', resumed.urls.length === 1 && /\?after=[0-9a-f]{8}\.[0-9]+$/.test(resumed.urls[0] ?? ''), resumed.urls)
     check('the server sent no reset', resumed.resets === 0, resumed.resets)
     check('the first user row is the same DOM node as before, not rebuilt', resumed.rowKept)
-    check('the tool terminal is the same DOM node and still shows its output', resumed.terminalKept && (await page.eval<boolean>(`${TERMINAL_TEXT}.includes(${JSON.stringify(MARKER)})`)))
+    check('the tool terminal is the same DOM node', resumed.terminalKept)
     check('each new event appears once: one more user row, one more answer, the same tool rows', resumed.users === before.users + 1 && resumed.assistants === before.assistants + 1 && resumed.tools === before.tools && resumed.echoes === 1, resumed)
     check('the scroll position held', Math.abs(resumed.top - before.top) <= SCROLL_TOLERANCE_PX, { before: before.top, after: resumed.top })
+    await page.eval(`window.__terminal.scrollIntoView({ block: 'center' })`)
+    await gate(step, 'scrolled to the tool terminal, it draws its output', `${TERMINAL_TEXT}.includes(${JSON.stringify(MARKER)})`, 15000)
     const panel = await page.eval<{ kept: boolean; sockets: number; link: string | undefined; marks: number }>(`({
       kept: window.__panel.isConnected && window.__panel === document.querySelector('[data-testid="terminal-view"]'),
       sockets: window.__sockets.length,
@@ -133,7 +135,9 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
     await page.eval(setVisibility('visible'))
     await gate(step, 'after the restart the server resets the stream, because the cursor belongs to the old epoch', 'window.__resets === 1', 15000)
     await waitForOneOpenStream('restart')
-    await gate(step, 'the replay rebuilds the transcript and the tool terminal', `${COUNT('user-bubble')} === ${String(rowsBeforeRestart.users)} && ${COUNT('assistant-text')} === ${String(rowsBeforeRestart.assistants)} && ${TERMINAL_TEXT}.includes(${JSON.stringify(MARKER)})`, 15000)
+    await gate(step, 'the replay rebuilds the transcript', `${COUNT('user-bubble')} === ${String(rowsBeforeRestart.users)} && ${COUNT('assistant-text')} === ${String(rowsBeforeRestart.assistants)} && ${COUNT('tool-terminal')} > 0`, 15000)
+    await page.eval(`document.querySelector('[data-testid="tool-terminal"]').scrollIntoView({ block: 'center' })`)
+    await gate(step, 'scrolled to the tool terminal, the replay has drawn its output', `${TERMINAL_TEXT}.includes(${JSON.stringify(MARKER)})`, 15000)
     const restarted = await page.eval<{ urls: string[]; resets: number; users: number; assistants: number; tools: number; rowKept: boolean }>(`({
       urls: ${SESSION_STREAMS}.slice(${String(streamsBeforeRestart)}).map((s) => s.url),
       resets: window.__resets,
