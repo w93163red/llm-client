@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { TranscriptEvent } from '@mishu/protocol'
 import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
 import type { ConversationState } from '../src/conversation/reducer.ts'
-import { currentStep, groupsHolding, isNarration, segmentBlocks, subagentGroup, subagentLabel, workStatus, workSummary } from '../src/conversation/work.ts'
+import { currentStep, groupHolding, isNarration, segmentBlocks, subagentLabel, workStatus, workSummary } from '../src/conversation/work.ts'
 import type { Segment, WorkGroup } from '../src/conversation/work.ts'
 
 const TS = '2026-11-20T10:00:00.000Z'
@@ -123,14 +123,14 @@ describe('currentStep', () => {
   })
 })
 
-describe('groupsHolding', () => {
-  it('lists the groups to open for a tool, a thinking step or an absorbed text, outermost first', () => {
+describe('groupHolding', () => {
+  it('names the group to open for a tool, a thinking step or an absorbed text', () => {
     const segments = segmentsOf(user('u1'), think('r1'), tool('t1', 'read'), end('t1'), say('n1', 'then'), tool('t2', 'read'), end('t2'), say('a1', 'final'))
-    expect(groupsHolding(segments, 'tool:t2')).toEqual(['reasoning:r1'])
-    expect(groupsHolding(segments, 'reasoning:r1')).toEqual(['reasoning:r1'])
-    expect(groupsHolding(segments, 'assistant:n1')).toEqual(['reasoning:r1'])
-    expect(groupsHolding(segments, 'assistant:a1')).toBeNull()
-    expect(groupsHolding(segments, 'tool:none')).toBeNull()
+    expect(groupHolding(segments, 'tool:t2')).toBe('reasoning:r1')
+    expect(groupHolding(segments, 'reasoning:r1')).toBe('reasoning:r1')
+    expect(groupHolding(segments, 'assistant:n1')).toBe('reasoning:r1')
+    expect(groupHolding(segments, 'assistant:a1')).toBeNull()
+    expect(groupHolding(segments, 'tool:none')).toBeNull()
   })
 })
 
@@ -147,27 +147,33 @@ describe('subagent nesting', () => {
     end('k1'),
     say('a1', 'Done.'),
   ]
+  const stepsOf = (group: WorkGroup | undefined) => {
+    const step = group?.steps[0]
+    return step?.type === 'subagent' ? step.steps.map((s) => (s.type === 'tool' ? s.toolCallId : s.type)) : []
+  }
+  const groupAt = (segments: readonly Segment[], index: number) => { const segment = segments[index]; return segment?.kind === 'work' ? segment.group : undefined }
 
-  it('moves the steps of a subagent under its Task step, and keeps its long text out of the parent timeline', () => {
+  it('keeps the steps of a subagent with its Task step, and its long text out of the parent timeline', () => {
     const segments = segmentsOf(...run)
     expect(shape(segments)).toEqual(['user:u1', 'work[k1]', 'say:a1'])
-    const step = segments[1]?.kind === 'work' ? segments[1].group.steps[0] : undefined
-    expect(step?.type).toBe('subagent')
-    expect(step?.type === 'subagent' ? step.steps.map((inner) => inner.type) : []).toEqual(['tool', 'reasoning', 'assistant'])
+    expect(groupAt(segments, 1)?.steps[0]?.type).toBe('subagent')
+    expect(stepsOf(groupAt(segments, 1))).toEqual(['c1', 'reasoning', 'assistant'])
+  })
+
+  it('puts a Task row in a group of its own, between the parent steps around it', () => {
+    expect(shape(segmentsOf(user('u1'), tool('t1', 'read'), end('t1'), task('k1'), inside('k1', tool('c1', 'read')), tool('t2', 'read'), end('t2'), tool('t3', 'read'), end('t3')))).toEqual(['user:u1', 'work[t1]', 'work[k1]', 'work[t2 t3]'])
   })
 
   it('gives parallel subagents each their own steps, whatever the order they arrived in', () => {
     const segments = segmentsOf(user('u1'), task('k1'), task('k2'), inside('k2', tool('c2', 'execute')), inside('k1', tool('c1', 'read')), inside('k2', tool('c3', 'execute')), inside('k1', tool('c4', 'read')))
-    const group = segments[1]?.kind === 'work' ? segments[1].group : undefined
-    const inner = (index: number) => { const step = group?.steps[index]; return step?.type === 'subagent' ? step.steps.map((s) => (s.type === 'tool' ? s.toolCallId : '?')) : [] }
-    expect(group?.steps).toHaveLength(2)
-    expect(inner(0)).toEqual(['c1', 'c4'])
-    expect(inner(1)).toEqual(['c2', 'c3'])
+    expect(shape(segments)).toEqual(['user:u1', 'work[k1]', 'work[k2]'])
+    expect(stepsOf(groupAt(segments, 1))).toEqual(['c1', 'c4'])
+    expect(stepsOf(groupAt(segments, 2))).toEqual(['c2', 'c3'])
   })
 
   it('nests a subagent inside a subagent', () => {
     const segments = segmentsOf(task('k1'), inside('k1', task('k2')), inside('k2', tool('c1', 'read')))
-    const outer = segments[0]?.kind === 'work' ? segments[0].group.steps[0] : undefined
+    const outer = groupAt(segments, 0)?.steps[0]
     const middle = outer?.type === 'subagent' ? outer.steps[0] : undefined
     expect(middle?.type === 'subagent' ? middle.steps.map((s) => s.type) : []).toEqual(['tool'])
   })
@@ -181,30 +187,25 @@ describe('subagent nesting', () => {
   })
 
   it('treats a Task row without steps yet as a subagent, and one with steps as one even when its name is unknown', () => {
-    const lone = groupOf(task('k1'), tool('t1', 'read'))
-    expect(lone.steps.map((s) => s.type)).toEqual(['subagent', 'tool'])
-    const named = groupOf({ ...tool('k1', 'other'), title: 'Delegate' }, inside('k1', tool('c1', 'read')))
-    expect(named.steps.map((s) => s.type)).toEqual(['subagent'])
+    expect(shape(segmentsOf(task('k1'), tool('t1', 'read')))).toEqual(['work[k1]', 'work[t1]'])
+    expect(shape(segmentsOf({ ...tool('k1', 'other'), title: 'Delegate' }, inside('k1', tool('c1', 'read'))))).toEqual(['work[k1]'])
   })
 
-  it('counts the subagent in the parent summary, and what it did in its own', () => {
-    const group = groupOf(...run.slice(1))
-    expect(workSummary(group)).toBe('Ran 1 subagent')
-    const step = group.steps[0]
-    expect(step?.type === 'subagent' ? workSummary(subagentGroup(step)) : '').toBe('Read 1 file, thought')
+  it('counts a subagent in no group summary, since its row stands alone', () => {
+    const group = groupOf(tool('t1', 'read'), end('t1'), task('k1'), inside('k1', tool('c1', 'execute')))
+    expect(workSummary(group)).toBe('Read 1 file')
   })
 
-  it('sees waiting, failed and running steps inside a subagent from the group around it', () => {
-    const group = groupOf(task('k1'), inside('k1', tool('c1', 'read')), inside('k1', end('c1', false)), inside('k1', tool('c2', 'execute')))
-    expect(workStatus(group, new Set(['c2']), true)).toEqual({ waiting: true, failed: 1, live: true })
+  it('does not see the waiting, failed or running steps inside a subagent from a group of the parent', () => {
+    const segments = segmentsOf(tool('t1', 'read'), end('t1'), task('k1'), inside('k1', tool('c1', 'read')), inside('k1', end('c1', false)), inside('k1', tool('c2', 'execute')), tool('t2', 'read'), end('t2'))
+    const parent = groupAt(segments, 0)
+    expect(parent === undefined ? null : workStatus(parent, new Set(['c2']), true)).toEqual({ waiting: false, failed: 0, live: false })
   })
 
-  it('shows the subagent step that runs now, and finds a step inside it by anchor with the group path', () => {
-    const group = groupOf(task('k1'), inside('k1', tool('c1', 'execute', { command: 'npm test' })))
-    expect(currentStep(group)).toBe('Explore: execute npm test')
+  it('finds a Task row in no group, since it stays on the page, and a step inside it in none either', () => {
     const segments = segmentsOf(user('u1'), task('k1'), inside('k1', tool('c1', 'read')), end('c1'), end('k1'))
-    expect(groupsHolding(segments, 'tool:c1')).toEqual(['tool:k1', 'sub:k1'])
-    expect(groupsHolding(segments, 'tool:k1')).toEqual(['tool:k1'])
+    expect(groupHolding(segments, 'tool:c1')).toBeNull()
+    expect(groupHolding(segments, 'tool:k1')).toBeNull()
   })
 })
 
@@ -219,22 +220,21 @@ describe('workSummary for the subagent tools of Codex and Claude Code', () => {
 describe('the subagent row of OpenCode', () => {
   it('is a subagent step named by its agent, and takes the steps its child session sent', () => {
     const open = { kind: 'tool.start', toolCallId: 'call_a', title: 'subagent', toolKind: 'think', rawInput: { agent: 'general', description: 'Read hello' } }
-    const group = groupOf(open, inside('call_a', tool('ses_B:c1', 'read')), tool('t9', 'read'))
-    expect(group.steps.map((step) => step.type)).toEqual(['subagent', 'tool'])
-    const step = group.steps[0]
+    const segments = segmentsOf(open, inside('call_a', tool('ses_B:c1', 'read')), tool('t9', 'read'))
+    expect(shape(segments)).toEqual(['work[call_a]', 'work[t9]'])
+    const first = segments[0]
+    const step = first?.kind === 'work' ? first.group.steps[0] : undefined
     expect(step?.type === 'subagent' ? subagentLabel(step.task) : '').toBe('general')
   })
 })
 
 describe('subagent rows as the agents send them', () => {
   it('knows a Claude Code Task row by its name before its input or any step has arrived', () => {
-    const group = groupOf({ kind: 'tool.start', toolCallId: 'k1', title: 'Task', toolKind: 'think', rawInput: {} }, tool('t1', 'read'))
-    expect(group.steps.map((step) => step.type)).toEqual(['subagent', 'tool'])
+    expect(shape(segmentsOf({ kind: 'tool.start', toolCallId: 'k1', title: 'Task', toolKind: 'think', rawInput: {} }, tool('t1', 'read')))).toEqual(['work[k1]', 'work[t1]'])
   })
 
   it('knows an OpenCode subagent row by its name before its child session has sent a step', () => {
-    const group = groupOf({ kind: 'tool.start', toolCallId: 'k1', title: 'subagent', toolKind: 'think', rawInput: {} }, tool('t1', 'read'))
-    expect(group.steps.map((step) => step.type)).toEqual(['subagent', 'tool'])
+    expect(shape(segmentsOf({ kind: 'tool.start', toolCallId: 'k1', title: 'subagent', toolKind: 'think', rawInput: {} }, tool('t1', 'read')))).toEqual(['work[k1]', 'work[t1]'])
   })
 
   it('does not take a plain thinking tool for a subagent', () => {

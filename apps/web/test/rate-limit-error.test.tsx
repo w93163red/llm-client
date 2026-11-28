@@ -47,7 +47,7 @@ const session: SessionView = {
 function view(state: ConversationState, withModel = true) {
   return render(
     <ApiProvider api={createMockApi()}>
-      <Conversation
+      <Conversation onOpenSubagent={() => undefined}
         session={withModel ? session : summary('s', 'S', 'idle', { agent: 'codex' })}
         state={state}
         now={NOW}

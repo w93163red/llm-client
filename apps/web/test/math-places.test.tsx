@@ -47,7 +47,7 @@ describe('math in every place of a transcript', () => {
   )
 
   it('draws math in a user bubble, including a bare environment', () => {
-    shown(<Transcript state={state} agent="claude" now={0} onOpenShells={() => undefined} />)
+    shown(<Transcript onOpenSubagent={() => undefined} state={state} agent="claude" now={0} onOpenShells={() => undefined} />)
 
     const bubble = screen.getByTestId('user-bubble')
     expect(tex(bubble)).toEqual(['a^2', '\\begin{equation}\nb=c\n\\end{equation}'])
@@ -55,7 +55,7 @@ describe('math in every place of a transcript', () => {
   })
 
   it('draws math in a list item, a quote, a heading, a link and a bare align of an assistant message', () => {
-    shown(<Transcript state={state} agent="claude" now={0} onOpenShells={() => undefined} />)
+    shown(<Transcript onOpenSubagent={() => undefined} state={state} agent="claude" now={0} onOpenShells={() => undefined} />)
 
     const text = screen.getByTestId('assistant-text')
     expect(tex(text.querySelector('li') as HTMLElement)).toEqual(['i_1'])
@@ -67,7 +67,7 @@ describe('math in every place of a transcript', () => {
   })
 
   it('draws math in a thinking row, in its summary and when it is opened', () => {
-    shown(<Transcript state={state} agent="claude" now={0} onOpenShells={() => undefined} />)
+    shown(<Transcript onOpenSubagent={() => undefined} state={state} agent="claude" now={0} onOpenShells={() => undefined} />)
     openWork()
 
     const row = screen.getByTestId('reasoning-row')
@@ -77,7 +77,7 @@ describe('math in every place of a transcript', () => {
   })
 
   it('draws math in a plan row once it is opened', () => {
-    shown(<Transcript state={state} agent="claude" now={0} onOpenShells={() => undefined} />)
+    shown(<Transcript onOpenSubagent={() => undefined} state={state} agent="claude" now={0} onOpenShells={() => undefined} />)
     openWork()
 
     const row = screen.getByTestId('plan-row')
@@ -87,7 +87,7 @@ describe('math in every place of a transcript', () => {
 
   it('keeps display math in a plan entry on its line with the bullet', () => {
     const plan = conversationOf({ kind: 'plan', entries: [{ content: 'Show \\[ x^2 \\] and $$y$$', priority: 'high', status: 'pending' }, { content: 'Align \\begin{align} a &= b \\end{align}', priority: 'high', status: 'pending' }] })
-    shown(<Transcript state={plan} agent="claude" now={0} onOpenShells={() => undefined} />)
+    shown(<Transcript onOpenSubagent={() => undefined} state={plan} agent="claude" now={0} onOpenShells={() => undefined} />)
 
     const row = screen.getByTestId('plan-row')
     fireEvent.click(within(row).getAllByRole('button')[0] as HTMLElement)
@@ -99,7 +99,7 @@ describe('math in every place of a transcript', () => {
 
   it('opens a long thinking text and draws the display math in it', () => {
     const long = conversationOf({ kind: 'reasoning.delta', messageId: 'r2', text: `${'word '.repeat(40)}\n\n$$\\int_0^1 f$$\n\nend` })
-    shown(<Transcript state={long} agent="claude" now={0} onOpenShells={() => undefined} />)
+    shown(<Transcript onOpenSubagent={() => undefined} state={long} agent="claude" now={0} onOpenShells={() => undefined} />)
 
     const row = screen.getByTestId('reasoning-row')
     fireEvent.click(within(row).getAllByRole('button')[0] as HTMLElement)
@@ -109,14 +109,14 @@ describe('math in every place of a transcript', () => {
 
   it('holds an open $$ in a thinking row that is still streaming as pending source, and draws it once it closes', () => {
     const open = { kind: 'reasoning.delta', messageId: 'r4', text: 'Compute $$ x_1 + ' }
-    const view = shown(<Transcript state={conversationOf(open)} agent="claude" now={0} onOpenShells={() => undefined} />)
+    const view = shown(<Transcript onOpenSubagent={() => undefined} state={conversationOf(open)} agent="claude" now={0} onOpenShells={() => undefined} />)
     expect(screen.getByTestId('reasoning-row').querySelector('.math-pending')?.textContent).toBe('$$ x_1 +')
 
     view.rerender(
       <ApiProvider api={createMockApi()}>
         <WritingSettingsProvider>
           <WritingUiProvider value={{ pdf: null, openPdf: () => undefined, openUpload: () => undefined, markdown: null, openMarkdown: () => undefined, quote: () => undefined, quoted: null }}>
-            <Transcript state={conversationOf(open, { kind: 'reasoning.delta', messageId: 'r4', text: 'y$$ done' })} agent="claude" now={0} onOpenShells={() => undefined} />
+            <Transcript onOpenSubagent={() => undefined} state={conversationOf(open, { kind: 'reasoning.delta', messageId: 'r4', text: 'y$$ done' })} agent="claude" now={0} onOpenShells={() => undefined} />
           </WritingUiProvider>
         </WritingSettingsProvider>
       </ApiProvider>,
@@ -127,7 +127,7 @@ describe('math in every place of a transcript', () => {
 
   it('does not cut the summary of a thinking row inside a formula', () => {
     const text = `${'a'.repeat(130)} $x_{1234567890}$ tail`
-    shown(<Transcript state={conversationOf({ kind: 'reasoning.delta', messageId: 'r3', text })} agent="claude" now={0} onOpenShells={() => undefined} />)
+    shown(<Transcript onOpenSubagent={() => undefined} state={conversationOf({ kind: 'reasoning.delta', messageId: 'r3', text })} agent="claude" now={0} onOpenShells={() => undefined} />)
 
     const summary = screen.getByTestId('reasoning-row').querySelector('[class*="summary"]') as HTMLElement
     expect(summary.textContent).toBe(`${'a'.repeat(130)} …`)
@@ -142,7 +142,7 @@ describe('equation numbers', () => {
       { kind: 'plan', entries: [{ content: 'c $z$', priority: 'high', status: 'pending' }] },
       { kind: 'assistant', messageId: 'a1', text: 'd $w$' },
     )
-    shown(<Transcript state={state} agent="claude" now={0} onOpenShells={() => undefined} />)
+    shown(<Transcript onOpenSubagent={() => undefined} state={state} agent="claude" now={0} onOpenShells={() => undefined} />)
     openWork()
     for (const row of ['reasoning-row', 'plan-row']) fireEvent.click(within(screen.getByTestId(row)).getAllByRole('button')[0] as HTMLElement)
 
@@ -258,7 +258,7 @@ describe('copying math', () => {
     const state = conversationOf(
       { kind: 'assistant', messageId: 'a1', text: 'Area $\\pi r^2$ and \\(x\\)\n\n\\begin{equation}\na=b\n\\end{equation}\n\nend' },
     )
-    shown(<Transcript state={state} agent="claude" now={0} onOpenShells={() => undefined} />)
+    shown(<Transcript onOpenSubagent={() => undefined} state={state} agent="claude" now={0} onOpenShells={() => undefined} />)
     await waitFor(() => { expect(document.querySelectorAll('.katex').length).toBe(3) })
 
     const copy = copyOf(() => {
@@ -272,7 +272,7 @@ describe('copying math', () => {
   })
 
   it('gives the whole formula when the selection lies inside one formula', () => {
-    shown(<Transcript state={conversationOf({ kind: 'assistant', messageId: 'a1', text: 'one $x^2+y^2$ two' })} agent="claude" now={0} onOpenShells={() => undefined} />)
+    shown(<Transcript onOpenSubagent={() => undefined} state={conversationOf({ kind: 'assistant', messageId: 'a1', text: 'one $x^2+y^2$ two' })} agent="claude" now={0} onOpenShells={() => undefined} />)
     const glyphs = document.querySelector('.katex-html .mord') as HTMLElement
 
     const copy = copyOf(() => {
@@ -285,7 +285,7 @@ describe('copying math', () => {
   })
 
   it('widens a selection that starts inside a formula to the whole formula', () => {
-    shown(<Transcript state={conversationOf({ kind: 'assistant', messageId: 'a1', text: 'one $x^2+y^2$ two' })} agent="claude" now={0} onOpenShells={() => undefined} />)
+    shown(<Transcript onOpenSubagent={() => undefined} state={conversationOf({ kind: 'assistant', messageId: 'a1', text: 'one $x^2+y^2$ two' })} agent="claude" now={0} onOpenShells={() => undefined} />)
     const formula = document.querySelector('.katex-html') as HTMLElement
     const after = screen.getByTestId('assistant-text').querySelector('p')?.lastChild as Text
 
@@ -300,7 +300,7 @@ describe('copying math', () => {
   })
 
   it('leaves a selection without math to the browser', () => {
-    shown(<Transcript state={conversationOf({ kind: 'assistant', messageId: 'a1', text: 'plain words $x$' })} agent="claude" now={0} onOpenShells={() => undefined} />)
+    shown(<Transcript onOpenSubagent={() => undefined} state={conversationOf({ kind: 'assistant', messageId: 'a1', text: 'plain words $x$' })} agent="claude" now={0} onOpenShells={() => undefined} />)
 
     const copy = copyOf(() => {
       const range = document.createRange()

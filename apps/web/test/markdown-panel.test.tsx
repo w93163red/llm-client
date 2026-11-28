@@ -295,7 +295,7 @@ describe('the Markdown panel', () => {
     render(
       <ApiProvider api={api}>
         <WritingSettingsProvider>
-          <SidePanel
+          <SidePanel onOpenSubagent={() => undefined}
             sessionId="s1"
             tabs={[{ plugin: 'writing', id: 'markdown', order: 6, payload: { label: 'Markdown' } }]}
             activeTab="writing/markdown"

@@ -4,7 +4,8 @@ import { isRunning, tools } from '../../src/conversation/derive.ts'
 import { conversationReducer, initialConversation } from '../../src/conversation/reducer.ts'
 import type { ConversationState } from '../../src/conversation/reducer.ts'
 import { withReviews } from '../../src/conversation/reviews.ts'
-import { leaves, segmentBlocks } from '../../src/conversation/work.ts'
+import { segmentBlocks } from '../../src/conversation/work.ts'
+import type { Leaf, WorkStep } from '../../src/conversation/work.ts'
 import type { ReviewLogEntry } from '../../src/api/skill-review.ts'
 import { TranscriptEvent } from '@mishu/protocol'
 import type { EventDraft } from '@mishu/protocol'
@@ -14,6 +15,15 @@ import { BASE, delivered, fold, narrate, scriptArbitrary, serverLog, updateOf } 
 import type { Script, Shape } from './server-log.ts'
 
 const RUNS = 400
+
+function* leaves(steps: readonly WorkStep[]): Generator<Leaf> {
+  for (const step of steps) {
+    if (step.type === 'subagent') {
+      yield step.task
+      yield* leaves(step.steps)
+    } else yield step
+  }
+}
 
 function said(script: Script, kind: 'message' | 'thought'): string[] {
   const texts = new Map<string, string>()

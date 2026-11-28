@@ -22,7 +22,7 @@ function transcriptOf(bodies: Record<string, unknown>[], ui: Partial<WritingUi> 
   const value: WritingUi = { pdf: null, openPdf: () => undefined, openUpload: () => undefined, markdown: null, openMarkdown: () => undefined, quote: () => undefined, quoted: null, ...ui }
   return render(
     <WritingUiProvider value={value}>
-      <Transcript state={state} agent="claude" now={NOW} childOf={() => undefined} onOpenShells={() => undefined} />
+      <Transcript onOpenSubagent={() => undefined} state={state} agent="claude" now={NOW} childOf={() => undefined} onOpenShells={() => undefined} />
     </WritingUiProvider>,
   )
 }

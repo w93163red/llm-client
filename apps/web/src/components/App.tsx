@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ConfigChoice, PermissionOptionKind, PromptDelivery, SessionView, SlotEntryView } from '@mishu/protocol'
 import type { Api } from '../api/client.ts'
 import type { PromptAttachments } from '../attachments/prompt.ts'
 import { defaultSession } from '../sessions/active.ts'
+import { subagentOwner } from '../conversation/subagent-session.ts'
 import { childLinks, parentOf } from '../sessions/comms.ts'
 import { ApiProvider } from '../state/api-context.tsx'
 import { LayoutProvider } from '../state/layout.tsx'
@@ -38,6 +39,7 @@ import { AppFrame } from './AppFrame.tsx'
 import { BranchDialogHost } from './BranchDialogs.tsx'
 import { ConnectionBanner } from './ConnectionBanner.tsx'
 import { Conversation } from './Conversation.tsx'
+import { SubagentSession } from './SubagentSession.tsx'
 import { DeleteSessionDialog } from './DeleteSessionDialog.tsx'
 import { MainHeader } from './MainHeader.tsx'
 import { NewSession } from './NewSession.tsx'
@@ -65,7 +67,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
   const { sessions, loaded, error, refresh } = useSessions(api)
   const now = useNow(1000)
   const widgets = useSlot(api, 'sessions.widget', NO_ENTRIES)
-  const { route: addressed, settings, select, startNew, openPlugins, openPage, openSettings, closeSettings } = useRoute()
+  const { route: addressed, settings, select, openSubagent, startNew, openPlugins, openPage, openSettings, closeSettings } = useRoute()
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [panelOpen, setPanelOpen] = useState(true)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -97,6 +99,8 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
       : defaultSession(sessions)
 
   const conversation = useConversation(api, selected?.id ?? null)
+  const conversationBlocks = conversation.blocks
+  const subagentId = route.kind === 'session' ? route.subagent : undefined
   const reviews = useReviewLog(api, selected?.id ?? null)
 
   const markSeen = selected?.unseen === true ? selected.id : null
@@ -143,6 +147,21 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
     setJump((previous) => (anchor === null ? null : { sessionId, anchor, nonce: (previous?.nonce ?? 0) + 1 }))
     select(sessionId)
   }, [select])
+
+  const handledJump = useRef(0)
+  useEffect(() => {
+    if (jump === null || subagentId !== undefined || jump.sessionId !== selectedId || !conversation.synced || handledJump.current === jump.nonce) return
+    const owner = subagentOwner(conversationBlocks, jump.anchor)
+    if (owner === null) return
+    handledJump.current = jump.nonce
+    openSubagent(jump.sessionId, owner)
+  }, [jump, subagentId, selectedId, conversation.synced, conversationBlocks, openSubagent])
+
+  const openSubagentFromUi = useCallback((toolCallId: string) => {
+    if (selectedId === null) return
+    setJump(null)
+    openSubagent(selectedId, toolCallId)
+  }, [selectedId, openSubagent])
 
   const jumpTo = useCallback((sessionId: string, anchor: string) => {
     setJump((previous) => ({ sessionId, anchor, nonce: (previous?.nonce ?? 0) + 1 }))
@@ -301,6 +320,20 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
             ) : selected === null ? (
               <div className={styles['blank']}>{loaded ? 'Session not found' : 'Loading sessions'}</div>
             ) : (
+              subagentId !== undefined ? (
+              <SubagentSession
+                session={selected}
+                parentTitle={conversation.title ?? selected.title}
+                state={conversation}
+                subagentId={subagentId}
+                now={now}
+                jump={jump?.sessionId === selected.id ? jump : undefined}
+                onOpenSubagent={openSubagentFromUi}
+                onOpenShells={() => { showTab('core/shells') }}
+                onAnswer={answer}
+                onStop={stop}
+              />
+              ) : (
               <Conversation
                 session={selected}
                 state={conversation}
@@ -308,6 +341,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
                 childOf={childOf}
                 reviews={reviews}
                 onOpenShells={() => { showTab('core/shells') }}
+                onOpenSubagent={openSubagentFromUi}
                 onOpenWork={() => { showTab('core/agents') }}
                 onSend={send}
                 onStop={stop}
@@ -318,6 +352,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
                 onAnswer={answer}
                 jump={jump?.sessionId === selected.id ? jump : undefined}
               />
+              )
             )}
             {terminalOpen && selected !== null && <TerminalPanel sessionId={selected.id} onHide={() => { setTerminalOpen(false) }} />}
             </>}
@@ -334,6 +369,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
               onSelectTab={setPanelTab}
               onClose={() => { setPanelOpen(false) }}
               onJump={(anchor) => { jumpTo(selected.id, anchor) }}
+              onOpenSubagent={openSubagentFromUi}
             />
           )}
           <SessionDialogHost api={api} talk={talk} />

@@ -33,7 +33,7 @@ const TURN = [user, running, think, say('n1', 'Let me read the config.'), read('
 
 describe('a turn of work in the transcript', () => {
   it('shows one collapsed group with a summary header, then the final answer', () => {
-    render(<Transcript {...props} state={replay(...TURN)} />)
+    render(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(...TURN)} />)
 
     expect(screen.getAllByTestId('work-group')).toHaveLength(1)
     expect(header().textContent).toContain('Thought, read 1 file, ran 1 command')
@@ -44,7 +44,7 @@ describe('a turn of work in the transcript', () => {
   })
 
   it('expands to the existing rows, the short text among them, and collapses again', () => {
-    render(<Transcript {...props} state={replay(...TURN)} />)
+    render(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(...TURN)} />)
 
     fireEvent.click(header())
     expect(screen.getAllByTestId('tool-row')).toHaveLength(2)
@@ -56,29 +56,29 @@ describe('a turn of work in the transcript', () => {
 
   it('keeps the open state while the stream adds steps and re-renders', () => {
     const early = replay(user, running, read('t1', 'a.ts'), done('t1'), read('t2', 'b.ts'), done('t2'))
-    const { rerender } = render(<Transcript {...props} state={early} sessionId="s" />)
+    const { rerender } = render(<Transcript onOpenSubagent={() => undefined} {...props} state={early} sessionId="s" />)
     fireEvent.click(header())
     expect(screen.getAllByTestId('tool-row')).toHaveLength(2)
 
-    rerender(<Transcript {...props} state={replay(user, running, read('t1', 'a.ts'), done('t1'), read('t2', 'b.ts'), done('t2'), run('t3', 'ls'))} sessionId="s" />)
+    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(user, running, read('t1', 'a.ts'), done('t1'), read('t2', 'b.ts'), done('t2'), run('t3', 'ls'))} sessionId="s" />)
     expect(screen.getAllByTestId('tool-row')).toHaveLength(3)
     expect(header().getAttribute('aria-expanded')).toBe('true')
   })
 
   it('keeps a lone step as its own row', () => {
-    render(<Transcript {...props} state={replay(user, running, read('t1', 'a.ts'), done('t1'), say('a1', 'Seen.'), idle)} />)
+    render(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(user, running, read('t1', 'a.ts'), done('t1'), say('a1', 'Seen.'), idle)} />)
 
     expect(screen.queryByTestId('work-group')).toBeNull()
     expect(screen.getAllByTestId('tool-row')).toHaveLength(1)
   })
 
   it('shows the step that runs in the header while the turn runs, then the counts when it ends', () => {
-    const { rerender } = render(<Transcript {...props} state={replay(user, running, read('t1', 'a.ts'), done('t1'), run('t2', 'npm test'))} />)
+    const { rerender } = render(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(user, running, read('t1', 'a.ts'), done('t1'), run('t2', 'npm test'))} />)
     expect(header().textContent).toContain('Working')
     expect(header().textContent).toContain('Run npm test')
     expect(screen.getByTestId('work-group').getAttribute('data-status')).toBe('running')
 
-    rerender(<Transcript {...props} state={replay(user, running, read('t1', 'a.ts'), done('t1'), run('t2', 'npm test'), done('t2'), say('a1', 'ok'), idle)} />)
+    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(user, running, read('t1', 'a.ts'), done('t1'), run('t2', 'npm test'), done('t2'), say('a1', 'ok'), idle)} />)
     expect(header().textContent).toContain('Read 1 file, ran 1 command')
     expect(screen.getByTestId('work-group').getAttribute('data-status')).toBe('done')
   })
@@ -88,7 +88,7 @@ describe('what needs the user stays visible', () => {
   it('opens the group while a tool in it waits for approval, whatever was toggled, and keeps that tool row on screen', () => {
     const request = { kind: 'permission.request', requestId: 'p1', title: 'Run rm', toolCallId: 't2', options: [{ optionId: 'o', name: 'Allow', kind: 'allow_once' }] }
     const state = replay(user, running, read('t1', 'a.ts'), done('t1'), run('t2', 'rm -rf x'), request)
-    render(<Transcript {...props} state={state} />)
+    render(<Transcript onOpenSubagent={() => undefined} {...props} state={state} />)
 
     expect(header().getAttribute('aria-expanded')).toBe('true')
     fireEvent.click(header())
@@ -97,7 +97,7 @@ describe('what needs the user stays visible', () => {
   })
 
   it('opens a group that holds a failed tool, marks the header, and lets the user close it', () => {
-    render(<Transcript {...props} state={replay(user, running, read('t1', 'a.ts'), done('t1'), run('t2', 'npm test'), done('t2', false), idle)} />)
+    render(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(user, running, read('t1', 'a.ts'), done('t1'), run('t2', 'npm test'), done('t2', false), idle)} />)
 
     expect(header().getAttribute('aria-expanded')).toBe('true')
     expect(header().textContent).toContain('1 failed')
@@ -108,7 +108,7 @@ describe('what needs the user stays visible', () => {
 
   it('shows a turn error and a delegation row outside the group', () => {
     const assign = { kind: 'tool.start', toolCallId: 'd1', title: 'mishu assign', toolKind: 'other', rawInput: { agent: 'codex', prompt: 'look' } }
-    render(<Transcript {...props} state={replay(user, running, read('t1', 'a.ts'), done('t1'), run('t2', 'ls'), done('t2'), assign, done('d1'), { kind: 'error', message: 'boom', source: 'agent' })} />)
+    render(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(user, running, read('t1', 'a.ts'), done('t1'), run('t2', 'ls'), done('t2'), assign, done('d1'), { kind: 'error', message: 'boom', source: 'agent' })} />)
 
     expect(screen.getByTestId('error-row').textContent).toContain('boom')
     expect(screen.getByText('Assign to Codex')).toBeTruthy()
@@ -120,23 +120,23 @@ describe('a search jump into a group', () => {
   const state = replay(user, running, think, read('t1', 'a.ts'), done('t1'), say('n1', 'Now the tests.'), run('t2', 'npm test'), done('t2'), say('a1', 'Done.'), idle)
 
   it('opens a collapsed group and lands on the tool row', () => {
-    const { rerender } = render(<Transcript {...props} state={state} sessionId="s" />)
+    const { rerender } = render(<Transcript onOpenSubagent={() => undefined} {...props} state={state} sessionId="s" />)
     expect(screen.queryAllByTestId('tool-row')).toHaveLength(0)
 
-    rerender(<Transcript {...props} state={state} sessionId="s" jump={{ anchor: 'tool:t2', nonce: 1 }} />)
+    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={state} sessionId="s" jump={{ anchor: 'tool:t2', nonce: 1 }} />)
     expect(header().getAttribute('aria-expanded')).toBe('true')
     expect(scrolled.map((element) => element.getAttribute('data-anchor'))).toEqual(['tool:t2'])
   })
 
   it('does the same for a text the group took in', () => {
-    const { rerender } = render(<Transcript {...props} state={state} sessionId="s" />)
-    rerender(<Transcript {...props} state={state} sessionId="s" jump={{ anchor: 'assistant:n1', nonce: 1 }} />)
+    const { rerender } = render(<Transcript onOpenSubagent={() => undefined} {...props} state={state} sessionId="s" />)
+    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={state} sessionId="s" jump={{ anchor: 'assistant:n1', nonce: 1 }} />)
     expect(scrolled.map((element) => element.getAttribute('data-anchor'))).toEqual(['assistant:n1'])
   })
 
   it('does not open a group for an anchor outside it', () => {
-    const { rerender } = render(<Transcript {...props} state={state} sessionId="s" />)
-    rerender(<Transcript {...props} state={state} sessionId="s" jump={{ anchor: 'assistant:a1', nonce: 1 }} />)
+    const { rerender } = render(<Transcript onOpenSubagent={() => undefined} {...props} state={state} sessionId="s" />)
+    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={state} sessionId="s" jump={{ anchor: 'assistant:a1', nonce: 1 }} />)
     expect(header().getAttribute('aria-expanded')).toBe('false')
     expect(scrolled.map((element) => element.getAttribute('data-anchor'))).toEqual(['assistant:a1'])
   })
@@ -144,10 +144,9 @@ describe('a search jump into a group', () => {
 
 const task = (id: string, type: string, description: string) => ({ kind: 'tool.start', toolCallId: id, title: 'Task', toolKind: 'think', rawInput: { subagent_type: type, description } })
 const within_ = (parent: string, body: Record<string, unknown>) => ({ ...body, parentToolCallId: parent })
-const subagents = () => screen.getAllByTestId('subagent-group')
-const toggle = (element: HTMLElement) => { fireEvent.click(within(element).getAllByRole('button')[0] as HTMLElement) }
+const rows = () => screen.getAllByTestId('subagent-step')
 
-describe('subagent steps under their Task row', () => {
+describe('a subagent in the transcript', () => {
   const turn = [
     user, running, task('k1', 'Explore', 'Find routes'), task('k2', 'Plan', 'Draft the plan'),
     within_('k1', read('c1', 'router.ts')), within_('k1', done('c1')), within_('k2', run('c2', 'ls')), within_('k1', read('c3', 'app.ts')), within_('k1', done('c3')), within_('k2', done('c2')),
@@ -155,48 +154,41 @@ describe('subagent steps under their Task row', () => {
     done('k1'), done('k2'), say('a1', 'All done.'), idle,
   ]
 
-  it('shows each Task row with its own collapsed group, named by what the subagent did', () => {
-    render(<Transcript {...props} state={replay(...turn)} />)
-    toggle(screen.getByTestId('work-group'))
-
-    expect(screen.getAllByTestId('tool-row').map((row) => row.textContent)).toEqual([expect.stringContaining('Explore') as unknown, expect.stringContaining('Plan') as unknown])
-    expect(subagents().map((group) => within(group).getAllByRole('button')[0]?.textContent)).toEqual([
-      expect.stringContaining('Explore: Read 2 files') as unknown,
-      expect.stringContaining('Plan: Ran 1 command') as unknown,
-    ])
-    expect(subagents().every((group) => within(group).getAllByRole('button')[0]?.getAttribute('aria-expanded') === 'false')).toBe(true)
-  })
-
-  it('keeps what a subagent says inside its group and out of the answer', () => {
-    render(<Transcript {...props} state={replay(...turn)} />)
-    toggle(screen.getByTestId('work-group'))
-    expect(screen.getAllByTestId('assistant-text').map((text) => text.textContent.trim())).toEqual(['All done.'])
-
-    toggle(subagents()[0] as HTMLElement)
-    expect(screen.getAllByTestId('assistant-text').map((text) => text.textContent.trim().slice(0, 16))).toEqual(['Subagent notes t', 'All done.'])
-  })
-
-  it('opens the whole path for a search jump into a subagent step', () => {
-    const state = replay(...turn)
-    const { rerender } = render(<Transcript {...props} state={state} sessionId="s" />)
-    rerender(<Transcript {...props} state={state} sessionId="s" jump={{ anchor: 'tool:c3', nonce: 1 }} />)
-
-    expect(scrolled.map((element) => element.getAttribute('data-anchor'))).toEqual(['tool:c3'])
-    expect(subagents()[0]?.getAttribute('data-status')).toBe('done')
-  })
-
-  it('opens the group of a subagent that waits for approval', () => {
-    const request = { kind: 'permission.request', requestId: 'p1', title: 'Run rm', toolCallId: 'c2', options: [{ optionId: 'o', name: 'Allow', kind: 'allow_once' }] }
-    render(<Transcript {...props} state={replay(user, running, task('k1', 'Explore', 'Find'), within_('k1', read('c1', 'a.ts')), within_('k1', done('c1')), within_('k1', run('c2', 'rm x')), request)} />)
+  it('is one row with its type, description, state and step count, and none of its steps', () => {
+    render(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(...turn)} />)
 
     expect(screen.queryByTestId('work-group')).toBeNull()
-    expect(within(subagents()[0] as HTMLElement).getAllByRole('button')[0]?.getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getAllByTestId('tool-row').at(-1)?.textContent).toContain('waiting for approval')
+    expect(screen.queryByTestId('tool-row')).toBeNull()
+    expect(rows().map((row) => row.textContent)).toEqual([expect.stringMatching(/^Explore.*Find routes.*done.*2 steps/) as unknown, expect.stringMatching(/^Plan.*Draft the plan.*done.*1 step(?!s)/) as unknown])
+    expect(screen.getAllByTestId('assistant-text').map((text) => text.textContent.trim())).toEqual(['All done.'])
   })
 
-  it('shows the running subagent step in the header of its group while the turn runs', () => {
-    render(<Transcript {...props} state={replay(user, running, task('k1', 'Explore', 'Find'), within_('k1', run('c1', 'npm test')))} />)
-    expect(within(subagents()[0] as HTMLElement).getAllByRole('button')[0]?.textContent).toBe('WorkingRun npm test')
+  it('opens the subagent session when its row is clicked', () => {
+    const opened: string[] = []
+    render(<Transcript onOpenSubagent={(id) => { opened.push(id) }} {...props} state={replay(...turn)} />)
+    fireEvent.click(rows()[1] as HTMLElement)
+    expect(opened).toEqual(['k2'])
+  })
+
+  it('keeps the group of the parent collapsed when a step inside a subagent failed', () => {
+    const state = replay(user, running, read('t1', 'a.ts'), done('t1'), read('t2', 'b.ts'), done('t2'), task('k1', 'Explore', 'Find'), within_('k1', run('c1', 'false')), within_('k1', done('c1', false)), say('a1', 'Done.'), idle)
+    render(<Transcript onOpenSubagent={() => undefined} {...props} state={state} />)
+
+    expect(screen.getAllByTestId('work-group').map((group) => within(group).getAllByRole('button')[0]?.getAttribute('aria-expanded'))).toEqual(['false'])
+    expect(screen.getByTestId('work-group').textContent).not.toContain('failed')
+    expect(rows()).toHaveLength(1)
+  })
+
+  it('still opens the group of the parent for a step of its own that failed', () => {
+    render(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(user, running, task('k1', 'Explore', 'Find'), read('t1', 'a.ts'), done('t1', false), read('t2', 'b.ts'), done('t2'), idle)} />)
+    expect(header().getAttribute('aria-expanded')).toBe('true')
+    expect(header().textContent).toContain('1 failed')
+  })
+
+  it('shows the parent as working only for its own running steps', () => {
+    render(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(user, running, read('t1', 'a.ts'), done('t1'), run('t2', 'ls'), done('t2'), task('k1', 'Explore', 'Find'), within_('k1', run('c1', 'npm test')))} />)
+    expect(header().textContent).not.toContain('npm test')
+    expect(header().textContent).not.toContain('Working')
   })
 })
 
@@ -204,13 +196,13 @@ describe('the header of a group that waits', () => {
   it('says it waits for approval rather than naming the step, and names a step once without repeating its path', () => {
     const request = { kind: 'permission.request', requestId: 'p1', title: 'Edit', toolCallId: 't2', options: [{ optionId: 'o', name: 'Allow', kind: 'allow_once' }] }
     const edit = { kind: 'tool.start', toolCallId: 't2', title: 'Edit notes.txt', toolKind: 'edit', rawInput: { path: 'notes.txt' } }
-    render(<Transcript {...props} state={replay(user, running, read('t1', 'a.ts'), done('t1'), edit, request)} />)
+    render(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(user, running, read('t1', 'a.ts'), done('t1'), edit, request)} />)
     expect(header().textContent).toBe('Workingwaiting for approval')
   })
 
   it('does not repeat the path when the title already holds it', () => {
     const edit = { kind: 'tool.start', toolCallId: 't2', title: 'Edit notes.txt', toolKind: 'edit', rawInput: { path: 'notes.txt' } }
-    render(<Transcript {...props} state={replay(user, running, read('t1', 'a.ts'), done('t1'), edit)} />)
+    render(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(user, running, read('t1', 'a.ts'), done('t1'), edit)} />)
     expect(header().textContent).toBe('WorkingEdit notes.txt')
   })
 })
@@ -218,13 +210,13 @@ describe('the header of a group that waits', () => {
 describe('the open state of a group', () => {
   it('belongs to its session: the same tool ids in another session open closed', () => {
     const state = replay(user, running, read('t1', 'a.ts'), done('t1'), read('t2', 'b.ts'), done('t2'))
-    const { rerender } = render(<Transcript {...props} state={state} sessionId="a" />)
+    const { rerender } = render(<Transcript onOpenSubagent={() => undefined} {...props} state={state} sessionId="a" />)
     fireEvent.click(header())
     expect(header().getAttribute('aria-expanded')).toBe('true')
 
-    rerender(<Transcript {...props} state={state} sessionId="b" />)
+    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={state} sessionId="b" />)
     expect(header().getAttribute('aria-expanded')).toBe('false')
-    rerender(<Transcript {...props} state={state} sessionId="a" />)
+    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={state} sessionId="a" />)
     expect(header().getAttribute('aria-expanded')).toBe('true')
   })
 })

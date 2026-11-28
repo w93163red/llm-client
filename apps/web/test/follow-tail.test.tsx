@@ -46,7 +46,7 @@ function geometry(scroller: HTMLElement, height: number): Geometry {
 
 function open(props: { sessionId?: string; sends?: number } = {}) {
   const element = (next: { sessionId?: string; sends?: number }) => (
-    <Transcript state={initialConversation} agent="claude" now={0} onOpenShells={() => undefined} {...next} />
+    <Transcript onOpenSubagent={() => undefined} state={initialConversation} agent="claude" now={0} onOpenShells={() => undefined} {...next} />
   )
   const view = render(element(props))
   const geo = geometry(screen.getByTestId('transcript'), 1000)
@@ -176,11 +176,11 @@ describe('Transcript search jump', () => {
     const event = conversationReducer(initialConversation, { type: 'event', event: next({ kind: 'user', id: 'u1', text: 'find me', images: [] }) })
     const synced = conversationReducer(event, { type: 'synced' })
     const props = { agent: 'claude', now: 0, onOpenShells: () => undefined, sessionId: 'a' } as const
-    const view = render(<Transcript {...props} state={synced} />)
+    const view = render(<Transcript onOpenSubagent={() => undefined} {...props} state={synced} />)
     const geo = geometry(screen.getByTestId('transcript'), 1000)
     act(() => { layoutChanged(geo.scroller.firstElementChild ?? geo.scroller) })
     expect(atEnd(geo)).toBe(true)
-    view.rerender(<Transcript {...props} state={synced} jump={{ anchor: 'user:u1', nonce: 1 }} />)
+    view.rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={synced} jump={{ anchor: 'user:u1', nonce: 1 }} />)
     expect(jumpButton()).not.toBeNull()
     const top = geo.top()
     geo.grow(500)
@@ -192,7 +192,7 @@ describe('Conversation sends', () => {
   it('scrolls to the end when the composer sends a message', () => {
     const onSend = vi.fn<ComponentProps<typeof Conversation>['onSend']>(() => Promise.resolve())
     render(
-      <Conversation
+      <Conversation onOpenSubagent={() => undefined}
         session={summary('main', 'Title', 'idle')}
         state={initialConversation}
         now={NOW}

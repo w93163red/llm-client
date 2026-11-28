@@ -215,7 +215,7 @@ describe('thumbnails in the transcript', () => {
     const state = conversationReducer(initialConversation, { type: 'event', event: next({ kind: 'user', id: 'u1', text: 'look', images: [ref('9')] }) })
     render(
       <ApiProvider api={apiFor([], { attachmentUrl: (id) => `/img/${id}` })}>
-        <Transcript state={state} agent="claude" now={NOW} childOf={() => undefined} onOpenShells={() => undefined} />
+        <Transcript onOpenSubagent={() => undefined} state={state} agent="claude" now={NOW} childOf={() => undefined} onOpenShells={() => undefined} />
       </ApiProvider>,
     )
     expect(screen.getByTestId('user-bubble').textContent).toBe('look')
@@ -230,7 +230,7 @@ describe('thumbnails in the transcript', () => {
   it('shows an image sent without text as a thumbnail and no empty bubble', () => {
     const next = eventStream()
     const state = conversationReducer(initialConversation, { type: 'event', event: next({ kind: 'user', id: 'u1', text: '', images: [ref('8')] }) })
-    render(<Transcript state={state} agent="claude" now={NOW} childOf={() => undefined} onOpenShells={() => undefined} />)
+    render(<Transcript onOpenSubagent={() => undefined} state={state} agent="claude" now={NOW} childOf={() => undefined} onOpenShells={() => undefined} />)
     expect(screen.queryByTestId('user-bubble')).toBeNull()
     expect(screen.getByTestId('image-thumb').querySelector('img')?.getAttribute('src')).toBe(`/api/attachments/${ref('8').id}`)
   })

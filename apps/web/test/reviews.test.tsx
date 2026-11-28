@@ -71,7 +71,7 @@ describe('Transcript review rows', () => {
   it('shows "Skill review: patched <skill>" linking to the skill in Settings, between the turns', () => {
     render(
       <SkillsPageProvider page="skills">
-        <Transcript state={TWO_TURNS} agent="claude" now={NOW} reviews={[entry({ second: 21 })]} onOpenShells={() => undefined} />
+        <Transcript onOpenSubagent={() => undefined} state={TWO_TURNS} agent="claude" now={NOW} reviews={[entry({ second: 21 })]} onOpenShells={() => undefined} />
       </SkillsPageProvider>,
     )
     const row = screen.getByTestId('review-row')
@@ -83,7 +83,7 @@ describe('Transcript review rows', () => {
 
   it('shows the created variant and a plain row for a review that saved nothing', () => {
     render(
-      <Transcript
+      <Transcript onOpenSubagent={() => undefined}
         state={TWO_TURNS}
         agent="claude"
         now={NOW}
@@ -100,7 +100,7 @@ describe('Transcript review rows', () => {
   })
 
   it('names a skill without a link while no plugin offers a skills page', () => {
-    render(<Transcript state={TWO_TURNS} agent="claude" now={NOW} reviews={[entry({ second: 21 })]} onOpenShells={() => undefined} />)
+    render(<Transcript onOpenSubagent={() => undefined} state={TWO_TURNS} agent="claude" now={NOW} reviews={[entry({ second: 21 })]} onOpenShells={() => undefined} />)
     const row = screen.getByTestId('review-row')
     expect(row.textContent).toBe('Skill review: patched vitest-fake-timers')
     expect(within(row).queryByRole('link')).toBeNull()
@@ -111,14 +111,14 @@ describe('Transcript review rows', () => {
       { second: 0, kind: 'user', id: 'u1', text: 'Skill review (automatic)', images: [], origin: 'skill-review' },
       { second: 1, kind: 'status', status: { state: 'idle', stopReason: 'end_turn' } },
     ])
-    render(<Transcript state={state} agent="claude" now={NOW} onOpenShells={() => undefined} />)
+    render(<Transcript onOpenSubagent={() => undefined} state={state} agent="claude" now={NOW} onOpenShells={() => undefined} />)
     expect(screen.getByTestId('review-marker').textContent).toBe('Skill review (automatic)')
     expect(screen.queryByTestId('user-bubble')).toBeNull()
   })
 
   it('shows a user message that merely has the review text as a normal bubble', () => {
     const state = replay([{ second: 0, kind: 'user', id: 'u1', text: 'Skill review (automatic)', images: [] }])
-    render(<Transcript state={state} agent="claude" now={NOW} onOpenShells={() => undefined} />)
+    render(<Transcript onOpenSubagent={() => undefined} state={state} agent="claude" now={NOW} onOpenShells={() => undefined} />)
     expect(screen.getByTestId('user-bubble').textContent).toBe('Skill review (automatic)')
     expect(screen.queryByTestId('review-marker')).toBeNull()
   })

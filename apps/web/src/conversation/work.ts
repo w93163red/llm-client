@@ -71,8 +71,8 @@ export function nestSubagents(blocks: readonly TimelineBlock[]): Item[] {
   return top.map(build)
 }
 
-function isDelegation(item: ProcessBlock): boolean {
-  return item.type === 'tool' && delegationOf(item) !== null
+function isOwnRow(item: ProcessBlock): boolean {
+  return item.type === 'subagent' || (item.type === 'tool' && delegationOf(item) !== null)
 }
 
 function keyOf(step: ProcessBlock, position: number): string {
@@ -94,7 +94,7 @@ export function segmentBlocks(blocks: readonly TimelineBlock[]): Segment[] {
     narration = []
   }
   nestSubagents(blocks).forEach((item, position) => {
-    if (isProcess(item) && isDelegation(item)) {
+    if (isProcess(item) && isOwnRow(item)) {
       closeGroup()
       segments.push({ kind: 'work', group: { key: keyOf(item, position), steps: [item] } })
       return
@@ -116,21 +116,8 @@ export function segmentBlocks(blocks: readonly TimelineBlock[]): Segment[] {
   return segments
 }
 
-export function subagentGroup(step: SubagentStep): WorkGroup {
-  return { key: `sub:${step.task.toolCallId}`, steps: step.steps }
-}
-
-export function* leaves(steps: readonly WorkStep[]): Generator<Leaf> {
-  for (const step of steps) {
-    if (step.type === 'subagent') {
-      yield step.task
-      yield* leaves(step.steps)
-    } else yield step
-  }
-}
-
-export function workTools(group: WorkGroup): ToolBlock[] {
-  return [...leaves(group.steps)].filter((step): step is ToolBlock => step.type === 'tool')
+function* ownSteps(steps: readonly WorkStep[]): Generator<Leaf> {
+  for (const step of steps) yield step.type === 'subagent' ? step.task : step
 }
 
 export interface WorkStatus {
@@ -140,7 +127,7 @@ export interface WorkStatus {
 }
 
 export function workStatus(group: WorkGroup, waiting: ReadonlySet<string | null>, runActive: boolean): WorkStatus {
-  const all = [...leaves(group.steps)]
+  const all = [...ownSteps(group.steps)]
   const tools = all.filter((step): step is ToolBlock => step.type === 'tool')
   const streaming = all.some((step) => step.type === 'reasoning' && step.streaming)
   const running = tools.some((tool) => isRunning(tool) && !isBackgroundShell(tool))
@@ -187,7 +174,6 @@ export function workSummary(group: WorkGroup): string {
   for (const step of group.steps) {
     if (step.type === 'reasoning') add('think', () => 'thought')
     else if (step.type === 'plan') add('plan', (n) => `updated the plan${n === 1 ? '' : ` ${String(n)} times`}`)
-    else if (step.type === 'subagent') add('subagent', (n) => `ran ${plural(n, 'subagent', 'subagents')}`)
     else if (step.type === 'tool') {
       const counted = toolCount(step)
       if (counted !== null) add(counted.id, counted.make)
@@ -209,35 +195,23 @@ export function currentStep(group: WorkGroup): string {
   if (last === undefined) return ''
   if (last.type === 'reasoning') return 'Thinking'
   if (last.type === 'plan') return 'Updating the plan'
-  if (last.type === 'subagent') {
-    const inner = currentStep(subagentGroup(last))
-    return inner === '' ? toolLine(last.task) : `${subagentLabel(last.task)}: ${inner}`
-  }
-  return toolLine(last)
+  return toolLine(last.type === 'subagent' ? last.task : last)
 }
 
-function pathWithin(steps: readonly WorkStep[], anchor: string): string[] | null {
+function holds(steps: readonly WorkStep[], anchor: string): boolean {
   for (const step of steps) {
-    if (step.type === 'subagent') {
-      if (anchor === `tool:${step.task.toolCallId}`) return []
-      const inner = pathWithin(step.steps, anchor)
-      if (inner !== null) return [subagentGroup(step).key, ...inner]
-      continue
-    }
     if (
       (step.type === 'tool' && anchor === `tool:${step.toolCallId}`) ||
       (step.type === 'reasoning' && anchor === `reasoning:${step.messageId}`) ||
       (step.type === 'assistant' && anchor === `assistant:${step.messageId}`)
-    ) return []
+    ) return true
   }
-  return null
+  return false
 }
 
-export function groupsHolding(segments: readonly Segment[], anchor: string): string[] | null {
+export function groupHolding(segments: readonly Segment[], anchor: string): string | null {
   for (const segment of segments) {
-    if (segment.kind !== 'work') continue
-    const inner = pathWithin(segment.group.steps, anchor)
-    if (inner !== null) return [segment.group.key, ...inner]
+    if (segment.kind === 'work' && holds(segment.group.steps, anchor)) return segment.group.key
   }
   return null
 }

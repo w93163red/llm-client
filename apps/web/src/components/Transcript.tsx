@@ -1,11 +1,13 @@
 import { ArrowDown } from 'lucide-react'
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { AgentId } from '@mishu/protocol'
 import { backgroundShells, isRunning } from '../conversation/derive.ts'
+import { deriveAgentWork } from '../conversation/agent-work.ts'
+import type { SubagentEntry } from '../conversation/agent-work.ts'
 import type { ConversationState } from '../conversation/reducer.ts'
 import { withReviews } from '../conversation/reviews.ts'
-import { groupsHolding, segmentBlocks, subagentGroup, subagentLabel, workStatus } from '../conversation/work.ts'
+import { groupHolding, segmentBlocks, workStatus } from '../conversation/work.ts'
 import type { WorkGroup, WorkStep } from '../conversation/work.ts'
 import type { ReviewLogEntry } from '../api/skill-review.ts'
 import { formatClock } from '../lib/format.ts'
@@ -27,6 +29,7 @@ import { ReplyBar, UserBar } from './MessageBar.tsx'
 import { PlanRow } from './PlanRow.tsx'
 import { ReasoningRow } from './ReasoningRow.tsx'
 import { ReviewMarker, ReviewRow } from './ReviewRow.tsx'
+import { SubagentStep } from './SubagentStep.tsx'
 import { ToolRow } from './ToolRow.tsx'
 import { UserAttachments } from './UserAttachments.tsx'
 import { UserEditor } from './UserEditor.tsx'
@@ -44,6 +47,8 @@ export interface TranscriptProps {
   now: number
   childOf?: ((toolCallId: string) => ChildLink | undefined) | undefined
   reviews?: readonly ReviewLogEntry[] | undefined
+  subagents?: readonly SubagentEntry[] | undefined
+  onOpenSubagent: (id: string) => void
   onOpenShells: () => void
   onPickModel?: (() => void) | undefined
   sessionId?: string | undefined
@@ -58,7 +63,7 @@ export interface TranscriptJump {
 
 const NO_REVIEWS: readonly ReviewLogEntry[] = []
 
-export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, onOpenShells, onPickModel, sessionId, jump, sends }: TranscriptProps) {
+export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, subagents: given, onOpenSubagent, onOpenShells, onPickModel, sessionId, jump, sends }: TranscriptProps) {
   useMathCopy()
   useMathFences()
   const scroller = useRef<HTMLDivElement>(null)
@@ -72,6 +77,8 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, o
   const awaitingReset = useRef(false)
   const [toggles, setToggles] = useState<Readonly<Record<string, boolean>>>({})
 
+  const { blocks, turnEnds } = state
+  const subagents = useMemo(() => given ?? deriveAgentWork({ blocks, turnEnds }).subagents, [given, blocks, turnEnds])
   const waiting = new Set(state.permissions.map((permission) => permission.toolCallId))
   const runningShells = backgroundShells(state.blocks).filter(isRunning).length
   const segments = segmentBlocks(withReviews(state.blocks, state.turnEnds, reviews))
@@ -94,9 +101,9 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, o
     if (!element || jump === undefined || lastJumpNonce.current === jump.nonce || !state.synced || awaitingReset.current) return
     const target = [...element.querySelectorAll<HTMLElement>('[data-anchor]')].find((candidate) => candidate.dataset['anchor'] === jump.anchor)
     if (target === undefined) {
-      const closed = (groupsHolding(segments, jump.anchor) ?? []).filter((key) => toggles[toggleKey(key)] !== true)
-      if (closed.length > 0) {
-        setToggles((current) => ({ ...current, ...Object.fromEntries(closed.map((key) => [toggleKey(key), true])) }))
+      const holder = groupHolding(segments, jump.anchor)
+      if (holder !== null && toggles[toggleKey(holder)] !== true) {
+        setToggles((current) => ({ ...current, [toggleKey(holder)]: true }))
         return
       }
       lastJumpNonce.current = jump.nonce
@@ -114,10 +121,11 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, o
   const lastReply = state.blocks.findLastIndex((candidate) => candidate.type === 'assistant')
   const lastReplyBlock = lastReply > state.blocks.findLastIndex((candidate) => candidate.type === 'user') ? state.blocks[lastReply] : undefined
   const lastReplyId = lastReplyBlock?.type === 'assistant' ? lastReplyBlock.messageId : undefined
-  const stepRenderer = (live: boolean) => function renderStep(step: WorkStep, i: number): ReactNode {
+  const renderStep = (step: WorkStep, i: number): ReactNode => {
     if (step.type === 'tool' || step.type === 'subagent') {
       const tool = step.type === 'tool' ? step : step.task
-      const row = (
+      const entry = step.type === 'subagent' ? subagents.find((candidate) => candidate.id === tool.toolCallId) : undefined
+      return (
         <div
           key={tool.toolCallId}
           data-anchor={`tool:${tool.toolCallId}`}
@@ -126,22 +134,12 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, o
             onMessage(event, { kind: 'tool', text: toolCopyText(tool), ...(child === undefined ? {} : { child }) })
           }}
         >
-          <ToolRow tool={tool} child={childOf?.(tool.toolCallId)} waitingForApproval={waiting.has(tool.toolCallId)} now={now} onOpenShells={onOpenShells} />
-        </div>
-      )
-      if (step.type === 'tool') return row
-      const nested = subagentGroup(step)
-      return (
-        <Fragment key={tool.toolCallId}>
-          {row}
-          {step.steps.length > 0 && (
-            <div className={styles['nested']}>
-              <WorkGroupRow group={nested} prefix={subagentLabel(tool)} status={workStatus(nested, waiting, live)} open={isOpen(nested)} onToggle={() => { setOpen(nested, !isOpen(nested)) }}>
-                {nested.steps.map(stepRenderer(live))}
-              </WorkGroupRow>
-            </div>
+          {entry === undefined ? (
+            <ToolRow tool={tool} child={childOf?.(tool.toolCallId)} waitingForApproval={waiting.has(tool.toolCallId)} now={now} onOpenShells={onOpenShells} />
+          ) : (
+            <SubagentStep subagent={entry} now={now} onOpen={onOpenSubagent} />
           )}
-        </Fragment>
+        </div>
       )
     }
     if (step.type === 'reasoning') return <ReasoningRow key={step.messageId} text={step.text} streaming={step.streaming} />
@@ -157,11 +155,11 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, o
             const { group } = segment
             const [only] = group.steps
             const live = state.run.state === 'running'
-            if (group.steps.length === 1 && only !== undefined) return <div key={group.key} className={styles['proc']}>{stepRenderer(live)(only, 0)}</div>
+            if (group.steps.length === 1 && only !== undefined) return <div key={group.key} className={styles['proc']}>{renderStep(only, 0)}</div>
             return (
               <div key={group.key} className={styles['proc']}>
                 <WorkGroupRow group={group} status={workStatus(group, waiting, live)} open={isOpen(group)} onToggle={() => { setOpen(group, !isOpen(group)) }}>
-                  {group.steps.map(stepRenderer(live))}
+                  {group.steps.map(renderStep)}
                 </WorkGroupRow>
               </div>
             )

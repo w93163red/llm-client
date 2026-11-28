@@ -21,6 +21,7 @@ export interface ConversationProps {
   childOf: (toolCallId: string) => ChildLink | undefined
   reviews?: readonly ReviewLogEntry[] | undefined
   onOpenShells: () => void
+  onOpenSubagent: (id: string) => void
   onOpenWork?: (() => void) | undefined
   onSend: ComposerProps['onSend']
   onStop: () => void
@@ -32,7 +33,7 @@ export interface ConversationProps {
   jump?: TranscriptJump | undefined
 }
 
-export function Conversation({ session, state, now, childOf, reviews, onOpenShells, onOpenWork, onSend, onStop, onEditQueued, onRemoveQueued, onResumeQueue, onConfig, onAnswer, jump }: ConversationProps) {
+export function Conversation({ session, state, now, childOf, reviews, onOpenShells, onOpenSubagent, onOpenWork, onSend, onStop, onEditQueued, onRemoveQueued, onResumeQueue, onConfig, onAnswer, jump }: ConversationProps) {
   const [sends, setSends] = useState(0)
   const send = (...message: Parameters<ConversationProps['onSend']>) => {
     setSends((count) => count + 1)
@@ -52,6 +53,8 @@ export function Conversation({ session, state, now, childOf, reviews, onOpenShel
         now={now}
         childOf={childOf}
         reviews={reviews}
+        subagents={work.subagents}
+        onOpenSubagent={onOpenSubagent}
         onOpenShells={onOpenShells}
         onPickModel={canPickModel ? requestModelPicker : undefined}
         jump={jump}

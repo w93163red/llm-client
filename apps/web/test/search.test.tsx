@@ -168,24 +168,24 @@ describe('Transcript jump', () => {
   const props = { agent: 'claude', now: 0, onOpenShells: () => undefined } as const
 
   it('scrolls to the anchored event once the new session has loaded, ignoring the previous session still on screen', () => {
-    const { rerender } = render(<Transcript {...props} state={first} sessionId="a" />)
+    const { rerender } = render(<Transcript onOpenSubagent={() => undefined} {...props} state={first} sessionId="a" />)
 
-    rerender(<Transcript {...props} state={first} sessionId="b" jump={{ anchor: 'user:b2', nonce: 1 }} />)
+    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={first} sessionId="b" jump={{ anchor: 'user:b2', nonce: 1 }} />)
     expect(scrolled).toEqual([])
 
-    rerender(<Transcript {...props} state={initialConversation} sessionId="b" jump={{ anchor: 'user:b2', nonce: 1 }} />)
+    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={initialConversation} sessionId="b" jump={{ anchor: 'user:b2', nonce: 1 }} />)
     expect(scrolled).toEqual([])
 
-    rerender(<Transcript {...props} state={second} sessionId="b" jump={{ anchor: 'user:b2', nonce: 1 }} />)
+    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={second} sessionId="b" jump={{ anchor: 'user:b2', nonce: 1 }} />)
     expect(scrolled.map((element) => element.getAttribute('data-anchor'))).toEqual(['user:b2'])
   })
 
   it('scrolls at once when the session is already open, and again for a new request', () => {
-    const { rerender } = render(<Transcript {...props} state={second} sessionId="b" />)
+    const { rerender } = render(<Transcript onOpenSubagent={() => undefined} {...props} state={second} sessionId="b" />)
 
-    rerender(<Transcript {...props} state={second} sessionId="b" jump={{ anchor: 'user:b1', nonce: 1 }} />)
-    rerender(<Transcript {...props} state={second} sessionId="b" jump={{ anchor: 'user:b2', nonce: 2 }} />)
-    rerender(<Transcript {...props} state={second} sessionId="b" jump={{ anchor: 'user:b2', nonce: 2 }} />)
+    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={second} sessionId="b" jump={{ anchor: 'user:b1', nonce: 1 }} />)
+    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={second} sessionId="b" jump={{ anchor: 'user:b2', nonce: 2 }} />)
+    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={second} sessionId="b" jump={{ anchor: 'user:b2', nonce: 2 }} />)
 
     expect(scrolled.map((element) => element.getAttribute('data-anchor'))).toEqual(['user:b1', 'user:b2'])
   })

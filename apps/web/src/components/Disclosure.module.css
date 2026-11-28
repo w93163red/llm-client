@@ -9,7 +9,7 @@
 .main:hover .icon { opacity: 0; }
 .main:hover .chev { opacity: 1; }
 .open .chev { transform: rotate(180deg); }
-.title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.title { flex: 0 0 auto; max-width: 60%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dot { width: 2px; height: 2px; border-radius: 1px; background: var(--label-caption); margin: 0 8px; flex: none; }
 .summary { flex: 0 8 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .meta { margin-left: 8px; flex: none; font-family: var(--font-mono); font-size: 11px; color: var(--label-caption); font-variant-numeric: tabular-nums; }

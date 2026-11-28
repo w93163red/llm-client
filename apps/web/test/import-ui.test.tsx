@@ -74,7 +74,7 @@ describe('the imported marker in the transcript', () => {
       { kind: 'assistant', messageId: 'm1', text: 'earlier answer' },
       { kind: 'imported', agent: 'codex', messages: 2, lastActivity: AGO },
     ].reduce((current, body) => conversationReducer(current, { type: 'event', event: next(body) }), initialConversation)
-    render(<Transcript state={state} agent="codex" now={NOW} onOpenShells={() => undefined} />)
+    render(<Transcript onOpenSubagent={() => undefined} state={state} agent="codex" now={NOW} onOpenShells={() => undefined} />)
     const marker = screen.getByTestId('imported-marker')
     expect(marker.textContent).toContain('Imported from Codex: 2 earlier turns, last active 3 hours ago.')
     expect(screen.getByTestId('user-bubble').compareDocumentPosition(marker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()

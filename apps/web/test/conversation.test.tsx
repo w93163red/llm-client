@@ -37,7 +37,7 @@ const waitingForEdit = [
 
 function view(state: ConversationState, handlers: Partial<{ onAnswer: (id: string, kind: string) => Promise<void>; onSend: (text: string) => Promise<void>; onStop: () => void }> = {}) {
   return render(
-    <Conversation
+    <Conversation onOpenSubagent={() => undefined}
       session={summary('main', 'Fix flaky retry test', 'needs-permission')}
       state={state}
       now={NOW}
@@ -56,7 +56,7 @@ describe('the work strip', () => {
   it('shows above the composer while the agent has an item open, and opens the Work tab', () => {
     const onOpenWork = vi.fn()
     render(
-      <Conversation session={summary('main', 'Fix', 'running')} state={planning} now={NOW} childOf={() => undefined} onOpenShells={() => undefined} onOpenWork={onOpenWork} onSend={() => Promise.resolve()} onStop={() => undefined} onAnswer={() => Promise.resolve()} />,
+      <Conversation onOpenSubagent={() => undefined} session={summary('main', 'Fix', 'running')} state={planning} now={NOW} childOf={() => undefined} onOpenShells={() => undefined} onOpenWork={onOpenWork} onSend={() => Promise.resolve()} onStop={() => undefined} onAnswer={() => Promise.resolve()} />,
     )
     fireEvent.click(screen.getByTestId('work-strip'))
     expect(screen.getByTestId('work-strip').textContent).toContain('Current: Read the config')

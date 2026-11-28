@@ -106,6 +106,7 @@ describe('subagents of Claude Code and OpenCode', () => {
         tokens: 26000,
         report: 'one entry',
         anchor: 'tool:k1',
+        session: true,
       },
     ])
   })

@@ -269,7 +269,7 @@ describe('a math fence in a transcript', () => {
       <ApiProvider api={api}>
         <WritingSettingsProvider>
           <WritingUiProvider value={{ pdf: null, openPdf: () => undefined, openUpload: () => undefined, markdown: null, openMarkdown: () => undefined, quote: () => undefined, quoted: null }}>
-            <Transcript state={state} agent="claude" now={0} onOpenShells={() => undefined} />
+            <Transcript onOpenSubagent={() => undefined} state={state} agent="claude" now={0} onOpenShells={() => undefined} />
           </WritingUiProvider>
         </WritingSettingsProvider>
       </ApiProvider>,

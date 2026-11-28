@@ -4,27 +4,25 @@ import type { ReactNode } from 'react'
 import type { TeamNode } from '@mishu/protocol'
 import { openTasks, runningSubagents } from '../conversation/agent-work.ts'
 import type { AgentWork, SubagentEntry, SubagentState, TaskStatus } from '../conversation/agent-work.ts'
-import { formatElapsed, secondsBetween } from '../lib/format.ts'
+import { formatElapsed } from '../lib/format.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
 import { taskElapsedSeconds, taskState } from '../sessions/comms.ts'
-import type { DotKind } from '../sessions/dots.ts'
 import { MathText } from './MathText.tsx'
 import { sessionHref, TASK_DOT, TASK_LABEL } from './CommsViews.tsx'
 import { StateDot } from './StateDot.tsx'
+import { stepsText, SUBAGENT_DOT, subagentElapsed } from './subagent-format.ts'
 import styles from './AgentWorkView.module.css'
 
 const TASK_ICON: Record<TaskStatus, LucideIcon> = { pending: Circle, in_progress: LoaderCircle, completed: CircleCheck, stopped: Ban }
 const TASK_TEXT: Record<TaskStatus, string> = { pending: 'Pending', in_progress: 'In progress', completed: 'Done', stopped: 'Stopped' }
-const SUBAGENT_DOT: Record<SubagentState, DotKind> = { running: 'ongoing', done: 'idle', failed: 'error', stopped: 'idle' }
 
 export interface AgentWorkViewProps {
   readonly work: AgentWork
   readonly delegated: readonly TeamNode[]
   readonly now: number
   readonly onJump: (anchor: string) => void
+  readonly onOpenSubagent: (id: string) => void
 }
-
-const plural = (n: number, one: string, many: string) => `${String(n)} ${n === 1 ? one : many}`
 
 function tasksSummary(work: AgentWork): string {
   const tasks = work.tasks ?? []
@@ -37,11 +35,6 @@ function subagentsSummary(subagents: readonly SubagentEntry[]): string {
   const count = (state: SubagentState) => subagents.filter((subagent) => subagent.state === state).length
   const parts = [[count('running'), 'running'], [count('failed'), 'failed'], [count('stopped'), 'stopped'], [count('done'), 'done']] as const
   return parts.filter(([n]) => n > 0).map(([n, label]) => `${String(n)} ${label}`).join(', ')
-}
-
-function elapsedOf(subagent: SubagentEntry, now: number): string {
-  if (subagent.state === 'running') return formatElapsed(secondsBetween(subagent.startedAt, now))
-  return subagent.durationMs === null ? '' : formatElapsed(Math.round(subagent.durationMs / 1000))
 }
 
 function Section({ icon: Icon, title, sub, children }: { icon: LucideIcon; title: string; sub: string; children: ReactNode }) {
@@ -59,11 +52,11 @@ function Section({ icon: Icon, title, sub, children }: { icon: LucideIcon; title
   )
 }
 
-function SubagentRow({ subagent, now, onJump }: { subagent: SubagentEntry; now: number; onJump: AgentWorkViewProps['onJump'] }) {
-  const elapsed = elapsedOf(subagent, now)
-  const meta = [subagent.steps > 0 ? plural(subagent.steps, 'step', 'steps') : '', subagent.tokens === null ? '' : `${String(Math.round(subagent.tokens / 100) / 10)}k tokens`].filter((part) => part !== '').join(', ')
+function SubagentRow({ subagent, now, onJump, onOpenSubagent }: { subagent: SubagentEntry; now: number; onJump: AgentWorkViewProps['onJump']; onOpenSubagent: AgentWorkViewProps['onOpenSubagent'] }) {
+  const elapsed = subagentElapsed(subagent, now)
+  const meta = [subagent.steps > 0 ? stepsText(subagent.steps) : '', subagent.tokens === null ? '' : `${String(Math.round(subagent.tokens / 100) / 10)}k tokens`].filter((part) => part !== '').join(', ')
   return (
-    <button type="button" className={styles['row']} data-testid="subagent-row" data-subagent-id={subagent.id} data-state={subagent.state} data-background={subagent.background} title="Show in the transcript" onClick={() => { onJump(subagent.anchor) }}>
+    <button type="button" className={styles['row']} data-testid="subagent-row" data-subagent-id={subagent.id} data-state={subagent.state} data-background={subagent.background} title={subagent.session ? 'Open the subagent session' : 'Show in the transcript'} onClick={() => { if (subagent.session) onOpenSubagent(subagent.id); else onJump(subagent.anchor) }}>
       <span className={styles['t1']}>
         <StateDot kind={SUBAGENT_DOT[subagent.state]} />
         <span className={styles['label']}>{subagent.label}</span>
@@ -101,7 +94,7 @@ function DelegatedRow({ node, now }: { node: TeamNode; now: number }) {
   )
 }
 
-export function AgentWorkView({ work, delegated, now, onJump }: AgentWorkViewProps) {
+export function AgentWorkView({ work, delegated, now, onJump, onOpenSubagent }: AgentWorkViewProps) {
   return (
     <div className={styles['body']} data-testid="agent-work-view">
       {work.tasks !== null && (
@@ -122,7 +115,7 @@ export function AgentWorkView({ work, delegated, now, onJump }: AgentWorkViewPro
       {work.subagents.length > 0 && (
         <Section icon={Workflow} title="Subagents" sub={subagentsSummary(work.subagents)}>
           {work.subagents.map((subagent) => (
-            <SubagentRow key={subagent.id} subagent={subagent} now={now} onJump={onJump} />
+            <SubagentRow key={subagent.id} subagent={subagent} now={now} onJump={onJump} onOpenSubagent={onOpenSubagent} />
           ))}
         </Section>
       )}

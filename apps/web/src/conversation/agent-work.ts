@@ -24,6 +24,7 @@ export interface SubagentEntry {
   readonly tokens: number | null
   readonly report: string | null
   readonly anchor: string
+  readonly session: boolean
 }
 
 export interface AgentWork {
@@ -120,6 +121,7 @@ function subagentEntry(blocks: readonly Block[], turnEnds: readonly TurnEnd[], t
     tokens: facts?.tokens ?? null,
     report,
     anchor: `tool:${tool.toolCallId}`,
+    session: true,
   }
   const finished = (state: SubagentState, endedAt: string | null, known: number | null = null): SubagentEntry => {
     const durationMs = known ?? (endedAt === null ? null : Math.max(0, Date.parse(endedAt) - Date.parse(tool.startedAt)))
@@ -157,6 +159,7 @@ function codexEntries(blocks: readonly Block[], turnEnds: readonly TurnEnd[]): S
       tokens: null,
       report: null,
       anchor: `tool:${tool.toolCallId}`,
+      session: false,
     }
     const done = (state: SubagentState, endedAt: string | null): SubagentEntry => ({ ...base, state, endedAt, durationMs: endedAt === null ? null : Math.max(0, Date.parse(endedAt) - Date.parse(tool.startedAt)) })
     if (finish !== undefined) return [done(finish.kind === 'interrupted' ? 'stopped' : 'done', finish.tool.startedAt)]
@@ -168,7 +171,12 @@ function codexEntries(blocks: readonly Block[], turnEnds: readonly TurnEnd[]): S
 export function deriveAgentWork(state: WorkState): AgentWork {
   const { blocks, turnEnds } = state
   const tasks = tasksOf(state)
-  const native = blocks.flatMap((block, index) => (block.type === 'tool' && text(block.rawInput, 'activityKind') === undefined && isSubagentTool(block) ? [subagentEntry(blocks, turnEnds, block, index)] : []))
+  const parents = new Set<string>()
+  for (const block of blocks) {
+    const parent = 'parent' in block ? block.parent : undefined
+    if (parent !== undefined && !(block.type === 'tool' && parent === block.toolCallId)) parents.add(parent)
+  }
+  const native = blocks.flatMap((block, index) => (block.type === 'tool' && text(block.rawInput, 'activityKind') === undefined && (isSubagentTool(block) || parents.has(block.toolCallId)) ? [subagentEntry(blocks, turnEnds, block, index)] : []))
   const subagents = [...native, ...codexEntries(blocks, turnEnds)]
   return tasks === null && subagents.length === 0 ? NONE : { tasks, subagents }
 }
