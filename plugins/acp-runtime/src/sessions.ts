@@ -425,7 +425,7 @@ export class SessionService {
     this.#store.save(session)
     this.#live.set(id, live)
     this.#saveReportedOptions(id, live, replayed.reported)
-    this.#append(id, [...drafts, { kind: 'imported', agent, messages, ...(request.updatedAt === undefined ? {} : { lastActivity: request.updatedAt }) }])
+    this.#append(id, [...drafts.map((draft): EventDraft => ({ ...draft, replayed: true })), { kind: 'imported', agent, messages, ...(request.updatedAt === undefined ? {} : { lastActivity: request.updatedAt }) }])
     this.#attach(id, live, adapter, agentSessionId)
     await this.#applyDefaultsQuietly(id, live, adapter, agentSessionId, agent, undefined)
     this.#transition(live, 'open')

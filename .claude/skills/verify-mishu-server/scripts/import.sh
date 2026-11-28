@@ -118,6 +118,8 @@ echo "recall answer: $REPLY" | tee -a "$SUMMARY"
 check "d: the reply to recall holds a fact only the earlier history has (PINEAPPLE-42)" rg -qF PINEAPPLE-42 <<<"$REPLY"
 check "d: the reply counts the earlier messages as the agent's own memory" rg -q '^recalled [0-9]+: \[1\] Remember' <<<"$REPLY"
 check "d: the agent's file changed only now, by the agent (it keeps the new turn)" test "$(sha "$AGENT_DIR/imp-pine.json")" != "$SUM_PINE"
+check "b: every event before the imported marker is flagged replayed, because the agent gave no time for it" jq -e -s '.[:-1] | all(.replayed == true)' "$EVID/events-pine-1.jsonl"
+check "d: nothing after the imported event is flagged replayed" jq -e -s '([.[] | .kind] | rindex("imported")) as $i | .[$i + 1:] | length > 0 and all(.replayed == null)' "$EVID/events-pine-2.jsonl"
 check "d: the prompt came after the imported event, in the same session" jq -e -s '([.[] | select(.kind == "imported")] | length) == 1 and ([.[] | select(.kind == "imported")][0].seq < ([.[] | select(.kind == "user")] | last).seq)' "$EVID/events-pine-2.jsonl"
 check "d: a message sent after the import has a checkpoint event after its user event" jq -e -s '
   ([.[] | select(.kind == "user")] | last) as $u

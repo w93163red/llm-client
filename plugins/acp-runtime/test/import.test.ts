@@ -262,6 +262,7 @@ describe('importing a session', () => {
     expect(events.at(-1)).toMatchObject({ kind: 'imported', agent: 'fake', messages: 2, lastActivity: '2026-11-20T10:00:00.000Z' })
     expect(events.map((e) => e.seq)).toEqual(events.map((_, i) => i + 1))
     expect(events.some((e) => e.kind === 'checkpoint'), 'imported history has no file checkpoints').toBe(false)
+    expect(events.slice(0, -1).every((e) => e.replayed === true), 'every replayed event is marked, because the agent gave no time for it').toBe(true)
   })
 
   it('opens the existing session when the same native session is imported again, also at the same moment', async () => {
@@ -347,6 +348,10 @@ describe('continuing an imported session', () => {
     expect(lastReply(first, session.id)).toContain('PINEAPPLE-42')
     expect(lastReply(first, session.id)).toContain('and one more thing')
     const before = first.sessions.events(session.id).length
+    const sent = first.sessions.events(session.id)
+    const afterMarker = sent.slice(sent.findLastIndex((e) => e.kind === 'imported') + 1)
+    expect(afterMarker.some((e) => e.kind === 'user'), 'the prompt after the import is in the log').toBe(true)
+    expect(afterMarker.some((e) => e.replayed === true), 'what comes after the import is not marked').toBe(false)
     const second = await restart()
     expect(second.sessions.get(session.id)).toMatchObject({ agentSessionId: 'ext-1', imported: { messages: 2 } })
     await second.sessions.load(session.id)

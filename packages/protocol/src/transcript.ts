@@ -8,6 +8,7 @@ const envelope = {
   ts: IsoTime,
   scope: z.string().min(1).optional(),
   carried: z.literal(true).optional(),
+  replayed: z.literal(true).optional(),
 }
 
 const parent = z.string().min(1).optional()

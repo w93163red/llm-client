@@ -189,7 +189,7 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, o
                 <div className={styles['meta']}>
                   {versions.map((group) => <VersionSwitch key={group.siblings.map((sibling) => sibling.id).join(',')} group={group} onOpen={actions?.open ?? (() => undefined)} />)}
                   {!editing && <UserBar block={block} />}
-                  <span>{formatClock(block.at)}</span>
+                  {block.replayed !== true && <span data-testid="user-time">{formatClock(block.at)}</span>}
                 </div>
               </div>
             )

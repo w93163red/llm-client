@@ -451,7 +451,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
     const sample = sampleOf(request.agent, request.agentSessionId)
     if (sample === undefined || sample.broken === true) return Promise.reject(new ApiRequestError(tooOldSentence(request.agent), 404, 'not-found'))
     const at = clock.now()
-    const messages = sample.turns.length * 2
+    const messages = sample.turns.length
     const lastActivity = request.updatedAt ?? iso(at - sample.agoMs)
     const id = SessionId.parse(`s-new-${String(nextId++)}`)
     const base = Session.parse({
@@ -463,8 +463,8 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
     const began = Date.parse(lastActivity) - sample.turns.length * MINUTE_MS
     sample.turns.forEach((turn, index) => {
       const turnAt = began + index * MINUTE_MS
-      push(m, { kind: 'user', id: `u-${String(m.events.length)}`, text: turn.user, images: [] }, turnAt)
-      push(m, { kind: 'assistant', messageId: `m-${String(m.events.length)}`, text: turn.assistant }, turnAt + MINUTE_MS / 2)
+      push(m, { kind: 'user', id: `u-${String(m.events.length)}`, text: turn.user, images: [], replayed: true }, turnAt)
+      push(m, { kind: 'assistant', messageId: `m-${String(m.events.length)}`, text: turn.assistant, replayed: true }, turnAt + MINUTE_MS / 2)
     })
     push(m, { kind: 'imported', agent: request.agent, messages, lastActivity })
     importedIds.set(key, id)

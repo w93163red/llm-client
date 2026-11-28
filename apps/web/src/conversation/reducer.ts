@@ -10,6 +10,7 @@ export interface UserBlock {
   readonly files?: readonly FileAttachment[]
   readonly mentions?: readonly string[]
   readonly snapshot?: boolean
+  readonly replayed?: true
 }
 
 export interface BranchBlock {
@@ -204,7 +205,7 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
   const { blocks } = state
   switch (event.kind) {
     case 'user':
-      return { ...state, blocks: [...blocks, { type: 'user', id: event.id, text: event.text, at: event.ts, ...(event.origin ? { origin: event.origin } : {}), ...(event.images.length > 0 ? { images: event.images } : {}), ...(event.files === undefined || event.files.length === 0 ? {} : { files: event.files }), ...(event.mentions === undefined || event.mentions.length === 0 ? {} : { mentions: event.mentions }) }] }
+      return { ...state, blocks: [...blocks, { type: 'user', id: event.id, text: event.text, at: event.ts, ...(event.replayed === true ? { replayed: true as const } : {}), ...(event.origin ? { origin: event.origin } : {}), ...(event.images.length > 0 ? { images: event.images } : {}), ...(event.files === undefined || event.files.length === 0 ? {} : { files: event.files }), ...(event.mentions === undefined || event.mentions.length === 0 ? {} : { mentions: event.mentions }) }] }
     case 'assistant.delta':
       return { ...state, blocks: appendDelta(blocks, 'assistant', event.messageId, event.text, event.parentToolCallId) }
     case 'reasoning.delta':

@@ -54,7 +54,7 @@ export function MainHeader({ session, parent, drafting, title, sidebarOpen, pane
           <span className={styles['tag']}>{appModeLabel(session.appMode)}</span>
           <span className={styles['agent']} title="Agent for this session" data-testid="agent-chip">
             <AgentTile agent={session.agent} />
-            {AGENT_NAMES[session.agent]}
+            <span className={styles['agentName']}>{AGENT_NAMES[session.agent]}</span>
           </span>
         </>
       )}

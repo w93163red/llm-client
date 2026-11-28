@@ -70,6 +70,26 @@ const dialogProblems = `(() => {
   return bad
 })()`
 
+const headerProblems = `(() => {
+  const header = document.querySelector('header')
+  if (header === null) return ['no header']
+  const kids = [...header.children].map((el) => ({ el, r: el.getBoundingClientRect() })).filter(({ r }) => r.width > 0 && r.height > 0)
+  const bad = []
+  for (let i = 0; i < kids.length; i++) {
+    for (let j = i + 1; j < kids.length; j++) {
+      const a = kids[i].r
+      const b = kids[j].r
+      if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) bad.push('header items overlap: ' + (kids[i].el.className || kids[i].el.tagName) + ' ' + a.left.toFixed(1) + ' to ' + a.right.toFixed(1) + ' and ' + (kids[j].el.className || kids[j].el.tagName) + ' ' + b.left.toFixed(1) + ' to ' + b.right.toFixed(1))
+    }
+  }
+  const crumbs = header.querySelector('[class*="crumbs"]')
+  if (crumbs !== null) {
+    const title = crumbs.querySelector('[data-testid="session-title"]')
+    if (title !== null && title.getBoundingClientRect().right > crumbs.getBoundingClientRect().right + 0.5) bad.push('the title runs out of its crumbs instead of ending in an ellipsis')
+  }
+  return bad
+})()`
+
 const transcriptProblems = `(() => {
   const transcript = document.querySelector('[data-testid="transcript"]')
   if (transcript === null) return ['no transcript']
@@ -88,7 +108,7 @@ async function setWidth(page: Page, width: number): Promise<void> {
   await sleep(350)
 }
 
-async function inLayouts({ page, shot, check }: Pick<ScenarioContext, 'page' | 'shot' | 'check'>, label: string, problems: string, prepare?: () => Promise<void>): Promise<void> {
+async function inLayouts({ page, shot, check }: Pick<ScenarioContext, 'page' | 'shot' | 'check'>, label: string, problems: string, prepare?: () => Promise<void>, claim = 'nothing overflows sideways and the controls are reachable'): Promise<void> {
   for (const { name, width } of WIDTHS) {
     await setWidth(page, width)
     if (name === 'narrow') await prepare?.()
@@ -99,7 +119,7 @@ async function inLayouts({ page, shot, check }: Pick<ScenarioContext, 'page' | '
       found.push(...(await page.eval<string[]>(problems)).map((problem) => `${theme}: ${problem}`))
       await shot(`${label.replaceAll(' ', '-')}-${name}-${theme}`)
     }
-    check(`${label}: at ${String(width)} px nothing overflows sideways and the controls are reachable, in light and dark`, found.length === 0, found.slice(0, 4))
+    check(`${label}: at ${String(width)} px ${claim}, in light and dark`, found.length === 0, found.slice(0, 4))
   }
   await page.eval('document.documentElement.dataset.theme = "light"')
   await setWidth(page, 1100)
@@ -267,6 +287,11 @@ export const run: Scenario = async (context) => {
       const listed = await apiSessions(page)
       check('the sidebar lists the session once, and the server holds one', (await page.count('[data-testid="session-row"]')) === 1 && (await page.count(`[data-testid="session-row"][data-session-id="${pine}"]`)) === 1 && listed.length === 1 && listed[0]?.imported?.messages === 2, listed)
       await shot('imported')
+      check('the replayed messages show no clock, because the agent gave no time for them', (await page.count('[data-testid="user-time"]')) === 0)
+      await inLayouts(context, 'session header', headerProblems, () => hideSidebar(page), 'no item of the header overlaps another, and a long title ends in an ellipsis')
+      await showSidebar(page)
+      if ((await page.count('button[aria-label="Show side panel"]')) > 0) await page.click('button[aria-label="Show side panel"]')
+      await sleep(400)
       await inLayouts(context, 'imported transcript', transcriptProblems, () => hideSidebar(page))
       await showSidebar(page)
 
@@ -276,6 +301,7 @@ export const run: Scenario = async (context) => {
       await gate(step, 'recall is answered with the code word from before the import', `[...document.querySelectorAll('[data-testid=assistant-text]')].some((e) => e.textContent.startsWith('recalled') && e.textContent.includes(${JSON.stringify(CODE_WORD)}))`, TURN_MS)
       await awaitIdle(page, TURN_MS)
       const recalled = (await texts(page, '[data-testid="assistant-text"]')).at(-1) ?? ''
+      check('the message sent after the import shows its time and the replayed ones still show none', (await page.count('[data-testid="user-time"]')) === 1)
       check('the agent has the whole earlier history in that answer', recalled.startsWith('recalled 3: [1] Remember') && recalled.includes(SECOND), recalled)
       await shot('recalled')
       const before = { bubbles: await texts(page, BUBBLES), replies: await texts(page, '[data-testid="assistant-text"]') }

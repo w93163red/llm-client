@@ -240,18 +240,20 @@ describe('an imported session in the mock app', () => {
     const api = createMockApi()
     const imported = await api.importSession({ agent: 'claude', agentSessionId: 'claude-native-2', cwd: '/Users/demo/code/relay-sdk', title: 'Add request tracing hooks' })
     expect(imported.existing).toBe(false)
-    expect(imported.session.imported?.messages).toBe(6)
+    expect(imported.session.imported?.messages).toBe(3)
     await openApp(`#/sessions/${imported.session.id}`, api)
     await waitFor(() => { expect(screen.getAllByTestId('user-bubble').map((bubble) => bubble.textContent)).toEqual([
       'Add an onRequest and onResponse hook to the client options.',
       'Document them in docs/hooks.md.',
       'Thanks. Add a test for the throwing case.',
     ]) })
-    expect(screen.getByTestId('imported-summary').textContent).toMatch(/^Imported from Claude Code: 6 earlier turns, last active /)
+    expect(screen.getByTestId('imported-summary').textContent).toMatch(/^Imported from Claude Code: 3 earlier turns, last active /)
+    expect(screen.queryAllByTestId('user-time'), 'the replayed messages show no clock').toHaveLength(0)
     const field = screen.getByTestId('composer').querySelector('textarea') as HTMLTextAreaElement
     fireEvent.change(field, { target: { value: 'continue please' } })
     fireEvent.keyDown(field, { key: 'Enter' })
     await waitFor(() => { expect(screen.getByText(/Going by the earlier conversation, which began with "Add an onRequest/)).toBeTruthy() }, { timeout: 3000 })
+    expect(screen.getAllByTestId('user-time'), 'the message sent after the import keeps its time').toHaveLength(1)
   })
 
   it('imports a native session once: the second import returns the same session as existing', async () => {
@@ -274,5 +276,15 @@ describe('an imported session in the mock app', () => {
     await screen.findByTestId('rewind-dialog')
     await waitFor(() => { expect(screen.getByTestId('rewind-restore-reason').textContent).toBe('This message is from before the session was imported. Mishu did not watch the files then, so only the conversation can be rewound.') })
     expect(screen.getByTestId<HTMLInputElement>('rewind-restore').disabled).toBe(true)
+  })
+})
+
+describe('the clock of a replayed message', () => {
+  const at = '2026-11-28T10:00:00.000Z'
+  const user = (replayed: boolean) => ({ kind: 'user' as const, seq: 1, ts: at, id: 'u1', text: 'hello', images: [], ...(replayed ? { replayed: true as const } : {}) })
+
+  it('marks a replayed user message so the transcript can leave its time out, and keeps the time of any other', () => {
+    expect(conversationReducer(initialConversation, { type: 'event', event: user(true) }).blocks[0]).toMatchObject({ type: 'user', replayed: true, at })
+    expect(conversationReducer(initialConversation, { type: 'event', event: user(false) }).blocks[0]).not.toHaveProperty('replayed')
   })
 })
