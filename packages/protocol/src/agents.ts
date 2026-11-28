@@ -26,8 +26,13 @@ export const AgentCapabilities = z.looseObject({
     })
     .optional(),
   sessionCapabilities: z.looseObject({ fork: z.unknown().optional(), additionalDirectories: z.unknown().optional(), list: z.unknown().optional(), resume: z.unknown().optional() }).optional(),
+  steering: z.boolean().optional(),
 })
 export type AgentCapabilities = z.infer<typeof AgentCapabilities>
+
+export function supportsSteering(capabilities: AgentCapabilities | undefined): boolean {
+  return capabilities?.steering === true
+}
 
 export function supportsFork(capabilities: AgentCapabilities | undefined): boolean {
   const fork = capabilities?.sessionCapabilities?.fork

@@ -22,7 +22,7 @@ afterEach(async () => {
 })
 
 async function start(): Promise<Runtime> {
-  const runtime = await boot(dir)
+  const runtime = await boot(dir, { MISHU_FAKE_NO_STEERING: '1' })
   running.push(runtime)
   return runtime
 }
@@ -44,7 +44,7 @@ async function running1(runtime: Runtime): Promise<string> {
   return id
 }
 
-describe('sending while a turn runs', () => {
+describe('sending while a turn runs to an agent that cannot take input mid-turn', () => {
   it('starts a turn at once when the session is idle', async () => {
     const runtime = await start()
     const { id } = await runtime.sessions.create({ agent: 'fake', cwd: '/work' })

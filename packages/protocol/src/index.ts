@@ -25,6 +25,7 @@ export {
   FileListResponse,
   PromptFile,
   PromptRequest,
+  PromptDelivery,
   PromptResponse,
   RenameSessionRequest,
   ResetFrame,
@@ -38,7 +39,7 @@ export {
 } from './api.ts'
 export { LAYOUT_IDS, LayoutId, LayoutPatchRequest, LayoutPx, LayoutResponse, LayoutSizes } from './layout.ts'
 export { ConfigChoice, ConfigGroup, ConfigOption, ConfigValue, defaultKey, offers, optionOfCategory, SelectOption, selectSections, selectValues, valueLabel } from './config.ts'
-export { AgentCapabilities, AgentId, AgentRegistryEntry, StrictMode, supportsAdditionalDirectories, supportsFork, supportsList } from './agents.ts'
+export { AgentCapabilities, AgentId, AgentRegistryEntry, StrictMode, supportsAdditionalDirectories, supportsFork, supportsList, supportsSteering } from './agents.ts'
 export { IMPORT_LIST_LIMIT, ImportableResponse, ImportableSession, ImportSessionRequest, ImportSessionResponse, RECENTLY_ACTIVE_MS } from './import.ts'
 export { Epoch, formatCursor, newEpoch, parseCursor, resolveCursor } from './cursor.ts'
 export type { Cursor, CursorResolution } from './cursor.ts'

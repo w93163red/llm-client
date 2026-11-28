@@ -24,7 +24,7 @@ export type AgentsResponse = z.infer<typeof AgentsResponse>
 export const PluginPageHash = z.string().regex(/^#\/page\/[^/]+\/.+$/)
 export type PluginPageHash = z.infer<typeof PluginPageHash>
 
-export const SessionView = Session.extend({ status: LiveStatus, runningSince: IsoTime.optional(), waitingFor: z.string().min(1).optional(), waitingAt: PluginPageHash.optional() })
+export const SessionView = Session.extend({ status: LiveStatus, runningSince: IsoTime.optional(), waitingFor: z.string().min(1).optional(), waitingAt: PluginPageHash.optional(), steerable: z.boolean().optional() })
 export type SessionView = z.infer<typeof SessionView>
 
 export const SessionsResponse = z.object({ sessions: z.array(SessionView) })
@@ -44,9 +44,13 @@ export type PromptFile = z.infer<typeof PromptFile>
 
 export const FolderRelativePath = z.string().min(1).max(4096)
 
+export const PromptDelivery = z.enum(['now', 'queue'])
+export type PromptDelivery = z.infer<typeof PromptDelivery>
+
 export const PromptRequest = z
   .object({
     text: z.string(),
+    deliver: PromptDelivery.default('now'),
     images: z.array(ImageId).max(IMAGE_LIMITS.perPrompt).default([]),
     files: z.array(PromptFile).max(FILE_LIMITS.perPrompt).default([]),
     mentions: z.array(FolderRelativePath).max(FILE_LIMITS.mentionsPerPrompt).default([]),
@@ -54,7 +58,7 @@ export const PromptRequest = z
   .refine((prompt) => prompt.text.trim() !== '' || prompt.images.length > 0 || prompt.files.length > 0, 'a prompt needs text, an image or a file')
 export type PromptRequest = z.infer<typeof PromptRequest>
 
-export const PromptResponse = z.object({ ok: z.literal(true), queued: UnsentMessage.optional() })
+export const PromptResponse = z.object({ ok: z.literal(true), queued: UnsentMessage.optional(), steered: z.literal(true).optional() })
 export type PromptResponse = z.infer<typeof PromptResponse>
 
 export const EditQueuedRequest = z.object({ text: z.string() })

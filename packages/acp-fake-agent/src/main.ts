@@ -23,6 +23,8 @@ const app = createFakeAgent({
   additionalDirectories: process.env['MISHU_FAKE_ADDITIONAL_DIRS'] === '1',
   list: process.env['MISHU_FAKE_LIST'] === '1',
   loadSession: process.env['MISHU_FAKE_NO_LOAD'] !== '1',
+  steering: process.env['MISHU_FAKE_NO_STEERING'] !== '1',
+  steerAnswersIdle: process.env['MISHU_FAKE_STEER_ANSWERS_IDLE'] === '1',
   listPageSize: Number(process.env['MISHU_FAKE_LIST_PAGE'] ?? 0),
 })
 const connection = app.connect(ndJsonStream(Writable.toWeb(process.stdout), Readable.toWeb(process.stdin)))

@@ -180,7 +180,7 @@ async function queueUserMessage(stack: Stack, id: string, text: string, held: Ma
     .messages()
     .filter((m) => m.to === id && (m.state === 'queued' || m.state === 'blocked' || m.state === 'held') && stack.sessions.commsWrite(id, m.id).kind === 'none')
     .map((m) => m.id)
-  const outcome = await stack.sessions.submit(id, text).catch(() => undefined)
+  const outcome = await stack.sessions.submit(id, text, undefined, 'queue').catch(() => undefined)
   if (outcome === undefined) return
   if (outcome.kind === 'started') {
     held.delete(id)

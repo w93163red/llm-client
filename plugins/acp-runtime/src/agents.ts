@@ -73,7 +73,7 @@ export function builtinEntries(env: NodeJS.ProcessEnv, dataDir: string): AgentRe
       ...(entries[index] as AgentRegistryEntry),
       command: process.execPath,
       args: [fakeAgentEntry(env)],
-      env: { MISHU_FAKE_AGENT_STATE_DIR: join(dataDir, 'fake-agent'), MISHU_FAKE_PROFILE: id === 'codex' ? 'codex' : 'modes' },
+      env: { MISHU_FAKE_AGENT_STATE_DIR: join(dataDir, 'fake-agent'), MISHU_FAKE_PROFILE: id === 'codex' ? 'codex' : 'modes', ...(id === 'opencode' ? { MISHU_FAKE_NO_STEERING: '1' } : {}) },
     }
   }
   return entries

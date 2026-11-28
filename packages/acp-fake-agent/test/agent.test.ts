@@ -281,6 +281,34 @@ describe('fake agent', () => {
     expect(h.updates.filter((u) => u.sessionUpdate === 'agent_message_chunk').length).toBe(10)
   })
 
+  it('announces steering and takes a message mid-turn without ending the turn, and answers promptRequired when idle', async () => {
+    const h = start()
+    const id = await h.newSession()
+    const initialized = await h.connection.agent.request(methods.agent.initialize, { protocolVersion: 1 })
+    expect(initialized._meta).toMatchObject({ steering: { supported: true } })
+
+    const idle = await h.connection.agent.request('_session/steering', { sessionId: id, prompt: [{ type: 'text', text: 'too early' }] })
+    expect(idle).toMatchObject({ outcome: 'promptRequired' })
+
+    const pending = h.prompt(id, 'slow')
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    const steered = await h.connection.agent.request('_session/steering', { sessionId: id, prompt: [{ type: 'text', text: 'look here' }] })
+    expect(steered).toMatchObject({ outcome: 'injected' })
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(textOf(h.updates, 'agent_message_chunk')).toContain('steered: look here')
+    expect(await pending).toBe('end_turn')
+    const messages = new Set(h.updates.flatMap((u) => (u.sessionUpdate === 'agent_message_chunk' && u.content.type === 'text' && u.content.text.startsWith('part') ? [u.messageId] : [])))
+    expect(messages.size).toBe(2)
+  })
+
+  it('does not announce steering, and answers method not found, when it is turned off', async () => {
+    const h = start(undefined, { MISHU_FAKE_NO_STEERING: '1' })
+    const id = await h.newSession()
+    const initialized = await h.connection.agent.request(methods.agent.initialize, { protocolVersion: 1 })
+    expect(initialized._meta).toBeUndefined()
+    await expect(h.connection.agent.request('_session/steering', { sessionId: id, prompt: [{ type: 'text', text: 'x' }] })).rejects.toMatchObject({ code: -32601 })
+  })
+
   it('takes the pause between slow chunks from MISHU_FAKE_AGENT_SLOW_CHUNK_MS', async () => {
     const h = start(undefined, { MISHU_FAKE_AGENT_SLOW_CHUNK_MS: '300' })
     const id = await h.newSession()

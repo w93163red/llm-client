@@ -280,9 +280,9 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     ? registerTerminalRoutes(router, { terminals: terminalService, sessions, rejection: terminalRejection })
     : undefined
   router.add('POST', '/api/sessions/:id/prompt', async ({ req, params }, res) => {
-    const { text, images, files, mentions } = await readJson(req, PromptRequest)
-    const submission = await sessions.submit(params['id'] ?? '', text, { images, files, mentions })
-    const body: PromptResponse = submission.kind === 'queued' ? { ok: true, queued: submission.message } : OK
+    const { text, deliver, images, files, mentions } = await readJson(req, PromptRequest)
+    const submission = await sessions.submit(params['id'] ?? '', text, { images, files, mentions }, deliver)
+    const body: PromptResponse = submission.kind === 'queued' ? { ok: true, queued: submission.message } : submission.kind === 'steered' ? { ok: true, steered: true } : OK
     sendJson(res, 202, body)
   })
   router.add('POST', '/api/sessions/:id/queue/:messageId', async ({ req, params }, res) => {

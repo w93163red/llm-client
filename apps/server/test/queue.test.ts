@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { MishuServer } from '../src/index.ts'
 import { api, removeDir, startServer, tempDir, waitFor } from './helpers.ts'
 
+const CANNOT_STEER = (dataDir: string): NodeJS.ProcessEnv => ({ ...process.env, HOME: join(dataDir, 'home'), CLAUDE_CONFIG_DIR: join(dataDir, 'home', '.claude'), PI_CODING_AGENT_DIR: join(dataDir, 'home', '.pi', 'agent'), MISHU_DEV_FAKE_AGENT: '1', MISHU_FAKE_NO_STEERING: '1' })
+
 let dir = ''
 let server: MishuServer | undefined
 
@@ -43,7 +45,7 @@ const userTexts = async (id: string): Promise<string[]> => {
 
 describe('POST /api/sessions/:id/prompt while a turn runs', () => {
   it('answers 202 with the queued message, lists it in the session, and sends it after the turn', async () => {
-    server = await startServer(dir)
+    server = await startServer(dir, { env: CANNOT_STEER(dir) })
     const id = await runningSession(server)
 
     const queued = await api(server, 'POST', `/api/sessions/${id}/prompt`, { text: 'pong' })
@@ -56,7 +58,7 @@ describe('POST /api/sessions/:id/prompt while a turn runs', () => {
   })
 
   it('answers 202 without a queued message when the session is idle', async () => {
-    server = await startServer(dir)
+    server = await startServer(dir, { env: CANNOT_STEER(dir) })
     const created = await api(server, 'POST', '/api/sessions', { agent: 'fake', cwd: '/work' })
     const { id } = created.json as { id: string }
 
@@ -67,7 +69,7 @@ describe('POST /api/sessions/:id/prompt while a turn runs', () => {
   })
 
   it('edits and removes a queued message, and answers 404 with the reason once it is gone', async () => {
-    server = await startServer(dir)
+    server = await startServer(dir, { env: CANNOT_STEER(dir) })
     const id = await runningSession(server)
     const first = ((await api(server, 'POST', `/api/sessions/${id}/prompt`, { text: 'first' })).json as { queued: QueuedView }).queued
     const second = ((await api(server, 'POST', `/api/sessions/${id}/prompt`, { text: 'second' })).json as { queued: QueuedView }).queued
@@ -89,7 +91,7 @@ describe('POST /api/sessions/:id/prompt while a turn runs', () => {
   }, 20_000)
 
   it('pauses the queue at Stop, and POST resume-queue sends it; resuming an empty queue answers 404', async () => {
-    server = await startServer(dir)
+    server = await startServer(dir, { env: CANNOT_STEER(dir) })
     const id = await runningSession(server)
     await api(server, 'POST', `/api/sessions/${id}/prompt`, { text: 'after the stop' })
 
@@ -107,7 +109,7 @@ describe('POST /api/sessions/:id/prompt while a turn runs', () => {
   }, 20_000)
 
   it('answers 400 for a prompt with nothing in it', async () => {
-    server = await startServer(dir)
+    server = await startServer(dir, { env: CANNOT_STEER(dir) })
     const id = await runningSession(server)
     expect((await api(server, 'POST', `/api/sessions/${id}/prompt`, { text: '  ' })).status).toBe(400)
   })

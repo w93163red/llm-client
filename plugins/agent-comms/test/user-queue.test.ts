@@ -20,7 +20,7 @@ afterEach(async () => {
 })
 
 async function start(env: NodeJS.ProcessEnv = {}): Promise<Runtime> {
-  const runtime = await boot(dir, {}, env)
+  const runtime = await boot(dir, {}, { MISHU_FAKE_NO_STEERING: '1', ...env })
   running.push(runtime)
   return runtime
 }
@@ -147,4 +147,21 @@ describe('the order of a user message queued while the session runs and a messag
     await waitFor(() => offersWhenUserTurnStarted !== undefined, 'the user message to start', 20_000)
     expect(offersWhenUserTurnStarted).toBe(0)
   }, 30_000)
+
+  it('lets a user message go straight to a running agent that takes input mid-turn, and still delivers the waiting agent message when the turn ends', async () => {
+    const runtime = await start({ MISHU_FAKE_NO_STEERING: '0' })
+    const { target, message } = await runningWithWaitingMessage(runtime)
+
+    const outcome = await runtime.sessions.submit(target, 'user now')
+
+    expect(outcome.kind).toBe('steered')
+    expect(runtime.sessions.get(target)?.unsent).toEqual([])
+    expect(runtime.comms.messages().find((m) => m.id === message)?.state).not.toBe('delivered')
+    await waitFor(() => delivered(runtime, message), 'the agent message to be delivered after the turn')
+    const texts = userTexts(runtime.sessions, target)
+    expect(texts[0]).toBe('slow')
+    expect(texts[1]).toBe('user now')
+    expect(texts[2]).toContain('from the other session')
+    expect(texts).toHaveLength(3)
+  })
 })

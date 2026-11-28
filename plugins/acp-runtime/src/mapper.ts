@@ -239,6 +239,11 @@ export class UpdateMapper {
     return [...this.#messages.keys()].flatMap((lane) => this.#closeMessage(lane))
   }
 
+  interject(): EventDraft[] {
+    this.#idless.endTurn()
+    return this.settleMessages()
+  }
+
   runsCommand(): boolean {
     return [...this.#open.values()].some((tool) => tool.toolKind === 'execute')
   }

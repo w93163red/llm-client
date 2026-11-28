@@ -4,7 +4,7 @@ import { userInfo } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { methods, RequestError } from '@agentclientprotocol/sdk'
 import type { ContentBlock, ListSessionsResponse, McpServer, PermissionOption, RequestPermissionRequest, RequestPermissionResponse, SessionConfigOption, SessionInfo, SessionModeState, SessionUpdate } from '@agentclientprotocol/sdk'
-import { defaultKey, FileAttachment, ImageAttachment, ImageMime, messageOf, offers, optionOfCategory, PluginPageHash, SessionId, supportsAdditionalDirectories, supportsFork, supportsList, TranscriptEvent } from '@mishu/protocol'
+import { defaultKey, FileAttachment, ImageAttachment, ImageMime, messageOf, offers, optionOfCategory, PluginPageHash, SessionId, supportsAdditionalDirectories, supportsFork, supportsList, supportsSteering, TranscriptEvent } from '@mishu/protocol'
 import type {
   AgentCommand,
   AgentId,
@@ -20,6 +20,7 @@ import type {
   ImportSessionRequest,
   LiveStatus,
   PermissionOptionKind,
+  PromptDelivery,
   PromptFile,
   SelectOption,
   Session,
@@ -88,6 +89,7 @@ interface TurnRequest {
   readonly attachments: PromptAttachments
   readonly commsId?: string | undefined
   readonly queuedId?: string | undefined
+  readonly sentAs?: string | undefined
 }
 
 export class TranscriptWriteError extends Error {
@@ -101,7 +103,10 @@ type TrackedCommsWrite = { readonly kind: 'pending' } | { readonly kind: 'failed
 
 export type CommsWrite = TrackedCommsWrite | { readonly kind: 'none' } | { readonly kind: 'written'; readonly at: string }
 
-export type Submission = { readonly kind: 'started'; readonly turn: Turn } | { readonly kind: 'queued'; readonly message: UnsentMessage }
+export type Submission =
+  | { readonly kind: 'started'; readonly turn: Turn }
+  | { readonly kind: 'queued'; readonly message: UnsentMessage }
+  | { readonly kind: 'steered'; readonly delivered: Promise<void> }
 
 export type TurnOffer =
   | { readonly kind: 'started'; readonly turn: Turn }
@@ -163,6 +168,9 @@ export type StopListener = (id: string) => void
 
 export type QueueListener = (id: string) => void
 
+const STEERING_METHOD = '_session/steering'
+const SteerOutcome = z.object({ outcome: z.enum(['injected', 'promptRequired', 'startedNewTurn']) })
+
 const QUEUED_GONE = 'that message is no longer queued: it was already sent or removed'
 
 const STOPPED: TurnResult = { kind: 'stopped', stopReason: 'cancelled' }
@@ -198,6 +206,7 @@ export class SessionService {
   readonly #live = new Map<string, Live>()
   readonly #adapters = new Map<AgentId, Promise<Adapter>>()
   readonly #turns = new Set<Promise<TurnResult>>()
+  readonly #steers = new Set<Promise<void>>()
   readonly #statusListeners = new Set<StatusListener>()
   readonly #stopListeners = new Set<StopListener>()
   readonly #queueListeners = new Set<QueueListener>()
@@ -467,8 +476,9 @@ export class SessionService {
     }
   }
 
-  async submit(id: string, text: string, attachments: PromptAttachments = NO_ATTACHMENTS): Promise<Submission> {
+  async submit(id: string, text: string, attachments: PromptAttachments = NO_ATTACHMENTS, deliver: PromptDelivery = 'now'): Promise<Submission> {
     const { live, session } = this.#find(id)
+    if (deliver === 'now' && this.#canSteer(live, session)) return { kind: 'steered', delivered: this.#steer(id, live, session, text, attachments) }
     const behindQueue = session.unsent.length > 0 && session.queuePaused !== true
     const busy = live.status === 'running' || live.status === 'needs-permission' || live.promptsWaiting > 0 || behindQueue
     if (!busy) return { kind: 'started', turn: await this.prompt(id, text, text, undefined, attachments) }
@@ -485,6 +495,46 @@ export class SessionService {
     await this.#store.flush()
     void this.#drainNext(id)
     return { kind: 'queued', message }
+  }
+
+  #canSteer(live: Live, session: Session): boolean {
+    const { adapter, prompt } = live
+    return adapter !== null && supportsSteering(adapter.capabilities) && session.agentSessionId !== undefined && prompt !== null && !prompt.stopped && this.#turnOpen(live)
+  }
+
+  #steer(id: string, live: Live, session: Session, text: string, attachments: PromptAttachments): Promise<void> {
+    const { adapter, prompt } = live
+    const agentSessionId = session.agentSessionId
+    if (adapter === null || prompt === null || agentSessionId === undefined) throw new SessionError('conflict', 'session has no running turn')
+    const { blocks, images, files, mentions } = this.#promptBlocks(text, session.cwd, attachments)
+    const userId = randomUUID()
+    this.#append(id, [
+      ...live.mapper.interject(),
+      { kind: 'user', id: userId, text, images, ...(files.length > 0 ? { files } : {}), ...(mentions.length > 0 ? { mentions } : {}) },
+    ])
+    const delivered = this.#takeCheckpoint(id, userId, session.cwd, prompt)
+      .then(() => this.#deliverSteered(id, live, adapter, prompt, { agentSessionId, blocks, text, attachments, userId }))
+      .catch((error: unknown) => {
+        this.#append(id, [{ kind: 'error', source: 'app', message: `Your message did not reach the agent: ${messageOf(error)}. It said: ${text}` }])
+      })
+    this.#steers.add(delivered)
+    void delivered.finally(() => this.#steers.delete(delivered))
+    return delivered
+  }
+
+  async #deliverSteered(id: string, live: Live, adapter: Adapter, prompt: Prompt, sent: { agentSessionId: string; blocks: ContentBlock[]; text: string; attachments: PromptAttachments; userId: string }): Promise<void> {
+    if (prompt.stopped) throw new SessionError('conflict', 'the turn was stopped first')
+    const params = { sessionId: sent.agentSessionId, prompt: sent.blocks, _meta: { steering: { idleBehavior: 'promptRequired' } } }
+    const { outcome } = SteerOutcome.parse(await this.#call(() => adapter.agent.request(STEERING_METHOD, params)))
+    if (outcome !== 'promptRequired') return
+    await prompt.settled
+    if (this.#isClosing() || !startable(live) || live.promptsWaiting > 0) throw new SessionError('conflict', 'the turn had already ended and another one started')
+    live.promptsWaiting += 1
+    try {
+      await this.#startTurn(id, live, { text: sent.text, display: sent.text, attachments: sent.attachments, sentAs: sent.userId })
+    } finally {
+      live.promptsWaiting -= 1
+    }
   }
 
   queuedCount(id: string): number {
@@ -616,7 +666,7 @@ export class SessionService {
     return { blocks, images, files, mentions: resolved.map(({ relative }) => relative) }
   }
 
-  async #startTurn(id: string, live: Live, { text, display, origin, attachments, commsId, queuedId }: TurnRequest): Promise<Turn> {
+  async #startTurn(id: string, live: Live, { text, display, origin, attachments, commsId, queuedId, sentAs }: TurnRequest): Promise<Turn> {
     const { session } = this.#find(id)
     const adapter = live.adapter
     if (adapter === null || session.agentSessionId === undefined) throw new SessionError('conflict', 'session has no live agent')
@@ -635,12 +685,12 @@ export class SessionService {
     })
     const userId = randomUUID()
     const opening: EventDraft[] = [
-      { kind: 'user', id: userId, text: display, images, ...(files.length > 0 ? { files } : {}), ...(mentions.length > 0 ? { mentions } : {}), ...(origin ? { origin } : {}), ...(commsId ? { commsId } : {}) },
+      ...(sentAs === undefined ? [{ kind: 'user' as const, id: userId, text: display, images, ...(files.length > 0 ? { files } : {}), ...(mentions.length > 0 ? { mentions } : {}), ...(origin ? { origin } : {}), ...(commsId ? { commsId } : {}) }] : []),
       { kind: 'status', status: { state: 'running' } },
     ]
     const written = commsId === undefined ? null : this.#writeCommsEventDurably(id, commsId, opening)
     if (written === null) this.#append(id, opening)
-    const snapshot = origin === undefined && commsId === undefined ? this.#takeCheckpoint(id, userId, session.cwd, prompt) : null
+    const snapshot = origin === undefined && commsId === undefined && sentAs === undefined ? this.#takeCheckpoint(id, userId, session.cwd, prompt) : null
     const agentSessionId = session.agentSessionId
     const send = () => adapter.agent.request(methods.agent.session.prompt, { sessionId: agentSessionId, prompt: blocks })
     const sendUnlessStopped = (): ReturnType<typeof send> | Promise<{ stopReason: StopReason }> => (prompt.stopped ? Promise.resolve({ stopReason: 'cancelled' }) : send())
@@ -1009,6 +1059,7 @@ export class SessionService {
     const adapters = await Promise.allSettled([...this.#adapters.values()])
     await Promise.all(adapters.flatMap((a) => (a.status === 'fulfilled' ? [a.value.close()] : [])))
     await Promise.all(this.#turns)
+    await Promise.all(this.#steers)
     await this.#defaults?.flush()
     await this.#store.flush()
   }
@@ -1066,6 +1117,7 @@ export class SessionService {
       ...(busy && live?.runningSince ? { runningSince: live.runningSince } : {}),
       ...(waitingFor === undefined ? {} : { waitingFor }),
       ...(waitingFor === undefined || waitingAt === undefined ? {} : { waitingAt }),
+      ...(supportsSteering(live?.adapter?.capabilities) ? { steerable: true } : {}),
     }
   }
 

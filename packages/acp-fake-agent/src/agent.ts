@@ -30,6 +30,8 @@ export interface FakeAgentOptions {
   readonly list?: boolean
   readonly loadSession?: boolean
   readonly listPageSize?: number
+  readonly steering?: boolean
+  readonly steerAnswersIdle?: boolean
 }
 
 export const PROMPT_HOOK_PASS = 10
@@ -68,6 +70,7 @@ const ForkParams = z.object({
   cwd: z.string().min(1),
   _meta: z.object({ jetbrains: z.object({ air: z.object({ fork: z.object({ version: z.literal(1), messageId: z.string().min(1) }).optional() }).optional() }).optional() }).optional(),
 })
+const SteerParams = z.object({ sessionId: z.string().min(1), prompt: z.array(z.custom<ContentBlock>()).min(1) })
 const RECALL_PROMPT = /(?:^|\n)recall[ \t]*$/i
 
 const FORK_CAPABILITY = { fork: {} } as SessionCapabilities
@@ -117,6 +120,7 @@ interface Stored {
 
 interface Live extends Stored {
   turn: AbortController | null
+  steers: number
   mcpUrl?: string
   directories?: readonly string[]
 }
@@ -255,7 +259,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
-  const { stateDir, slowChunks = 10, slowChunkMs = 200, fork = false, reviewPlanFile, reviewDelayMs = 0, reviewSteps = 0, reviewRefuses = false, profile, images = true, rejectImages = false, commands = false, additionalDirectories = false, promptHook, list = false, listPageSize = 0, loadSession = true } = options
+  const { stateDir, slowChunks = 10, slowChunkMs = 200, fork = false, reviewPlanFile, reviewDelayMs = 0, reviewSteps = 0, reviewRefuses = false, profile, images = true, rejectImages = false, commands = false, additionalDirectories = false, promptHook, list = false, listPageSize = 0, loadSession = true, steering = true, steerAnswersIdle = false } = options
   const codex = profile === 'codex'
   const hasModes = codex || profile === 'modes'
   const defaultMode = hasModes ? CODEX_DEFAULT_MODE : 'default'
@@ -326,7 +330,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     if (live) return live
     const stored = stateDir ? readStored(id) : undefined
     if (!stored) throw RequestError.resourceNotFound(id)
-    const loaded: Live = { ...stored, turn: null }
+    const loaded: Live = { ...stored, turn: null, steers: 0 }
     sessions.set(id, loaded)
     return loaded
   }
@@ -703,10 +707,16 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     }
     if (lower.includes('fail')) throw RequestError.internalError(undefined, 'scripted failure')
     if (lower.includes('slow')) {
-      const messageId = `m-${randomUUID()}`
+      let messageId = `m-${randomUUID()}`
+      let steersSeen = find(sessionId).steers
       for (let i = 1; i <= slowChunks; i++) {
         await sleep(slowChunkMs, signal)
         if (signal.aborted) return 'cancelled'
+        const steers = find(sessionId).steers
+        if (steers !== steersSeen) {
+          steersSeen = steers
+          messageId = `m-${randomUUID()}`
+        }
         await emit(client, sessionId, { sessionUpdate: 'agent_message_chunk', messageId, content: { type: 'text', text: `part ${String(i)} ` } }, true)
       }
       return 'end_turn'
@@ -790,6 +800,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       return {
         protocolVersion: 1,
         agentInfo: { name: 'mishu-fake-agent', version: '0.0.0' },
+        ...(steering ? { _meta: { steering: { supported: true } } } : {}),
         agentCapabilities: {
           loadSession,
           promptCapabilities: { image: images, audio: false, embeddedContext: false },
@@ -801,7 +812,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     .onRequest(methods.agent.session.new, async ({ params, client }) => {
       const sessionId = `fake-${randomUUID()}`
       const mcpUrl = firstHttpServer(params.mcpServers)
-      const session: Live = { cwd: params.cwd, model: DEFAULT_MODEL, mode: defaultMode, updates: [], turn: null, directories: params.additionalDirectories ?? [], ...(mcpUrl === undefined ? {} : { mcpUrl }) }
+      const session: Live = { cwd: params.cwd, model: DEFAULT_MODEL, mode: defaultMode, updates: [], turn: null, steers: 0, directories: params.additionalDirectories ?? [], ...(mcpUrl === undefined ? {} : { mcpUrl }) }
       sessions.set(sessionId, session)
       persist(sessionId, session)
       await announceCommands(client, sessionId, session)
@@ -818,7 +829,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
         if (last < 0) throw RequestError.invalidParams({ messageId: at }, `Fork point message ${at} was not found in session ${params.sessionId}`)
         updates = updates.slice(0, last + 1)
       }
-      const copy: Live = { cwd: params.cwd, model: source.model, mode: source.mode, updates, turn: null }
+      const copy: Live = { cwd: params.cwd, model: source.model, mode: source.mode, updates, turn: null, steers: 0 }
       sessions.set(sessionId, copy)
       persist(sessionId, copy)
       return { sessionId, configOptions: configOptions(copy), ...modeState(copy) }
@@ -910,6 +921,21 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       } finally {
         session.turn = null
       }
+    })
+    .onRequest('_session/steering', SteerParams, ({ params, client }) => {
+      if (!steering) throw RequestError.methodNotFound('_session/steering')
+      const session = find(params.sessionId)
+      if (session.turn === null || steerAnswersIdle) return { outcome: 'promptRequired', reason: 'noRunningTurn' }
+      const text = promptText(params.prompt)
+      if (/\brefuse-steer\b/i.test(text)) throw RequestError.invalidRequest(undefined, 'the agent refused the message')
+      session.steers += 1
+      const userId = `u-${randomUUID()}`
+      if (text !== '') session.updates.push({ sessionUpdate: 'user_message_chunk', messageId: userId, content: { type: 'text', text } })
+      persist(params.sessionId, session)
+      setImmediate(() => {
+        void say(client, params.sessionId, `steered: ${text}`)
+      })
+      return { outcome: 'injected' }
     })
     .onRequest(methods.agent.session.close, ({ params }) => {
       for (const child of shellChildren.get(params.sessionId) ?? []) {

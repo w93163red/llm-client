@@ -116,7 +116,7 @@ export class Adapter {
       return new Adapter({
         child,
         agent: connection.agent,
-        capabilities: AgentCapabilities.parse(init.agentCapabilities ?? {}),
+        capabilities: AgentCapabilities.parse({ ...init.agentCapabilities, steering: announcesSteering(init._meta) }),
         sinks,
         updatesBeforeRegistration,
         closed: Promise.race([exited, connection.closed.then(() => `${entry.command} closed its connection`)]),
@@ -153,6 +153,12 @@ export class Adapter {
     await this.closed
     clearTimeout(timer)
   }
+}
+
+// The ACP steering extension announces itself beside agentCapabilities, in the initialize response's own _meta.
+function announcesSteering(meta: { readonly [key: string]: unknown } | null | undefined): boolean {
+  const steering = meta?.['steering']
+  return typeof steering === 'object' && steering !== null && 'supported' in steering && steering.supported === true
 }
 
 // The adapter may start the real agent as a child (npx does), so signal the whole group.
