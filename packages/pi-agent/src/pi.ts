@@ -86,7 +86,6 @@ export interface PiSessionSummary {
   readonly cwd: string
   readonly title: string | null
   readonly modified: Date
-  readonly messageCount: number
 }
 
 export interface PiHost {

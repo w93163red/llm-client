@@ -44,7 +44,7 @@ describe('recentFolders', () => {
 describe('the folder field of the new session screen', () => {
   it('puts the folder the native chooser returns in the field, and passes the typed folder as the start', async () => {
     const pickFolder = vi.fn<Api['pickFolder']>(() => Promise.resolve(chosen('/Users/demo/code/relay')))
-    render(<NewSession api={stubApi({ pickFolder })} sessions={[]} onCreated={() => undefined} />)
+    render(<NewSession api={stubApi({ pickFolder })} sessions={[]} onCreated={() => undefined} onOpenSession={() => undefined} />)
     await screen.findByText('Claude Code')
 
     fireEvent.change(folderInput(), { target: { value: '/work/app' } })
@@ -57,7 +57,7 @@ describe('the folder field of the new session screen', () => {
 
   it('leaves the field as it was when the native chooser is cancelled', async () => {
     const pickFolder = vi.fn<Api['pickFolder']>(() => Promise.resolve({ kind: 'cancelled' }))
-    render(<NewSession api={stubApi({ pickFolder })} sessions={[]} onCreated={() => undefined} />)
+    render(<NewSession api={stubApi({ pickFolder })} sessions={[]} onCreated={() => undefined} onOpenSession={() => undefined} />)
     await screen.findByText('Claude Code')
 
     fireEvent.change(folderInput(), { target: { value: '/work/app' } })
@@ -71,7 +71,7 @@ describe('the folder field of the new session screen', () => {
 
   it('opens the in-page browser at the home folder when there is no native chooser, and choosing there fills the field', async () => {
     const listFolders = vi.fn<Api['listFolders']>((path) => Promise.resolve(path === undefined ? listing('/Users/demo', ['code', 'Documents']) : listing(path, ['relay'])))
-    render(<NewSession api={stubApi({ listFolders })} sessions={[]} onCreated={() => undefined} />)
+    render(<NewSession api={stubApi({ listFolders })} sessions={[]} onCreated={() => undefined} onOpenSession={() => undefined} />)
     await screen.findByText('Claude Code')
 
     fireEvent.click(screen.getByTestId('folder-browse'))
@@ -88,7 +88,7 @@ describe('the folder field of the new session screen', () => {
   })
 
   it('leaves the field as it was when the in-page browser is cancelled, by the button and by Escape', async () => {
-    render(<NewSession api={stubApi()} sessions={[]} onCreated={() => undefined} />)
+    render(<NewSession api={stubApi()} sessions={[]} onCreated={() => undefined} onOpenSession={() => undefined} />)
     await screen.findByText('Claude Code')
     fireEvent.change(folderInput(), { target: { value: '/work/app' } })
 
@@ -107,7 +107,7 @@ describe('the folder field of the new session screen', () => {
   it('offers the folders of the existing sessions, newest first, leaves out the one in the field, and picks one on a click', async () => {
     const at = (id: string, cwd: string, updatedAgo: number) => ({ ...summary(id, id, 'idle', { updatedAgo }), cwd })
     const sessions = [at('a', '/work/api', 400), at('b', '/work/web', 30), at('c', '/other/web', 90)]
-    render(<NewSession api={stubApi()} sessions={sessions} onCreated={() => undefined} />)
+    render(<NewSession api={stubApi()} sessions={sessions} onCreated={() => undefined} onOpenSession={() => undefined} />)
     await screen.findByText('Claude Code')
 
     expect(folderInput().value).toBe('/work/web')
@@ -122,7 +122,7 @@ describe('the folder field of the new session screen', () => {
   })
 
   it('still lets the user type a path by hand', async () => {
-    render(<NewSession api={stubApi()} sessions={[]} onCreated={() => undefined} />)
+    render(<NewSession api={stubApi()} sessions={[]} onCreated={() => undefined} onOpenSession={() => undefined} />)
     await screen.findByText('Claude Code')
     fireEvent.change(folderInput(), { target: { value: '/typed/by/hand' } })
     expect(folderInput().value).toBe('/typed/by/hand')

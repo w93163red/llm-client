@@ -28,6 +28,7 @@ export interface FakeAgentOptions {
   readonly additionalDirectories?: boolean
   readonly promptHook?: string
   readonly list?: boolean
+  readonly loadSession?: boolean
   readonly listPageSize?: number
 }
 
@@ -254,7 +255,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
-  const { stateDir, slowChunks = 10, slowChunkMs = 200, fork = false, reviewPlanFile, reviewDelayMs = 0, reviewSteps = 0, reviewRefuses = false, profile, images = true, rejectImages = false, commands = false, additionalDirectories = false, promptHook, list = false, listPageSize = 0 } = options
+  const { stateDir, slowChunks = 10, slowChunkMs = 200, fork = false, reviewPlanFile, reviewDelayMs = 0, reviewSteps = 0, reviewRefuses = false, profile, images = true, rejectImages = false, commands = false, additionalDirectories = false, promptHook, list = false, listPageSize = 0, loadSession = true } = options
   const codex = profile === 'codex'
   const hasModes = codex || profile === 'modes'
   const defaultMode = hasModes ? CODEX_DEFAULT_MODE : 'default'
@@ -790,7 +791,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
         protocolVersion: 1,
         agentInfo: { name: 'mishu-fake-agent', version: '0.0.0' },
         agentCapabilities: {
-          loadSession: true,
+          loadSession,
           promptCapabilities: { image: images, audio: false, embeddedContext: false },
           mcpCapabilities: { http: true, sse: false },
           ...(fork || additionalDirectories || codex || list ? { sessionCapabilities: { ...(fork ? FORK_CAPABILITY : {}), ...(additionalDirectories ? { additionalDirectories: {} } : {}), ...(codex ? { close: {} } : {}), ...(list ? { list: {} } : {}) } } : {}),
@@ -824,8 +825,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     })
     .onRequest(methods.agent.session.list, ({ params }) => {
       if (!list) throw RequestError.methodNotFound('session/list')
-      const start = params.cursor === null || params.cursor === undefined ? 0 : Number(params.cursor)
-      if (!Number.isInteger(start) || start < 0) throw RequestError.invalidParams(undefined, 'invalid cursor')
+      const start = Number(params.cursor ?? 0)
       const all = storedSessions().filter(({ stored }) => params.cwd === null || params.cwd === undefined || stored.cwd === params.cwd)
       const page = listPageSize > 0 ? all.slice(start, start + listPageSize) : all.slice(start)
       const next = start + page.length

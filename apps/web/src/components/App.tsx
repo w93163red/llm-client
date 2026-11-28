@@ -110,6 +110,10 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
     select(session.id)
   }, [refresh, select])
 
+  const openImported = useCallback((id: string) => {
+    void refresh().then(() => { select(id) })
+  }, [refresh, select])
+
   const selectedId = selected?.id ?? null
   const terminalOpen = openTerminals.isOpen(selectedId)
   const setTerminalOpen = useCallback((open: boolean) => {
@@ -293,7 +297,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
               onDelete={deletion.request}
             />
             {creating ? (
-              <NewSession api={api} sessions={sessions} onCreated={(session) => void started(session)} />
+              <NewSession api={api} sessions={sessions} onCreated={(session) => void started(session)} onOpenSession={openImported} />
             ) : selected === null ? (
               <div className={styles['blank']}>{loaded ? 'Session not found' : 'Loading sessions'}</div>
             ) : (

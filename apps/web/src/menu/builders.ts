@@ -1,4 +1,4 @@
-import { Bot, Copy, CornerLeftUp, FolderOpen, Hash, Link2, ListTree, Pencil, Quote, RotateCcw, Send, SquareArrowOutUpRight, Square, Trash2, Undo2 } from 'lucide-react'
+import { Bot, Copy, CornerLeftUp, FolderInput, FolderOpen, Hash, Link2, ListTree, Pencil, Quote, RotateCcw, Send, SquareArrowOutUpRight, Square, Trash2, Undo2 } from 'lucide-react'
 import type { SessionView } from '@mishu/protocol'
 import { branchBlockedReason, NOTHING_TO_RETRY } from '../sessions/branches.ts'
 import type { RetryPoint } from '../sessions/branches.ts'
@@ -21,6 +21,7 @@ export interface MenuDeps {
   readonly edit: (userId: string) => void
   readonly rewind: (user: { readonly id: string; readonly snapshot: boolean }) => void
   readonly retry: (point: RetryPoint) => void
+  readonly importFrom: (cwd: string) => void
 }
 
 export type MessageKind = 'user' | 'assistant' | 'tool'
@@ -99,6 +100,13 @@ export function sessionEntries(session: SessionView, deps: MenuDeps): MenuEntry[
     SEPARATOR,
     item('delete', 'Delete…', { icon: Trash2, danger: true, disabledReason: deleteBlocker(session) ?? undefined, run: () => { deps.remove(session) } }),
   ])
+}
+
+export function folderEntries(cwd: string, deps: MenuDeps): MenuEntry[] {
+  return [
+    item('import-sessions', 'Import sessions from this folder', { icon: FolderInput, run: () => { deps.importFrom(cwd) } }),
+    item('copy-folder-path', 'Copy folder path', { icon: FolderOpen, run: () => { deps.copy(cwd) } }),
+  ]
 }
 
 const withSeparator = (entries: MenuEntry[]): MenuEntry[] => (entries.length === 0 ? [] : [SEPARATOR, ...entries])

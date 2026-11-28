@@ -1,11 +1,11 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server'
-import { ModelRuntime } from '@earendil-works/pi-coding-agent'
+import { ModelRuntime, SessionManager } from '@earendil-works/pi-coding-agent'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { scriptedProvider } from '../src/faux.ts'
@@ -226,10 +226,21 @@ describe('a real Pi session', () => {
     const inWork = await host.list(work)
     expect(inWork).toHaveLength(1)
     expect(inWork[0]).toMatchObject({ id: first.id, cwd: work, title: 'first question for Pi' })
-    expect(inWork[0]?.messageCount).toBeGreaterThanOrEqual(2)
     const everywhere = await host.list(undefined)
     expect(everywhere.map((s) => s.id).sort()).toEqual([first.id, second.id].sort())
     expect(await host.list(join(root, 'nowhere'))).toEqual([])
+  })
+
+  it('titles a session with the name the user gave it in Pi, not with its first message', async () => {
+    const host = await scripted()
+    const port = await host.create({ cwd: work, mcpServers: [], gate: allow })
+    ports.push(port)
+    await run(port, 'a question that is not the name')
+    const file = SessionManager.findById(work, port.id)
+    if (file === undefined) throw new Error('no session file')
+    const lastId = (JSON.parse(readFileSync(file, 'utf8').trim().split('\n').at(-1) ?? '{}') as { id: string }).id
+    appendFileSync(file, `${JSON.stringify({ type: 'session_info', id: 'named-1', parentId: lastId, timestamp: new Date().toISOString(), name: 'Named by the user' })}\n`)
+    expect((await host.list(work))[0]?.title).toBe('Named by the user')
   })
 
   it('does not find a session of another folder', async () => {

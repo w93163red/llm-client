@@ -441,7 +441,7 @@ describe('the menus on the welcome screen', () => {
     const onCreated = vi.fn()
     render(
       <ApiProvider api={api}>
-        <NewSession api={api} sessions={[]} onCreated={onCreated} />
+        <NewSession api={api} sessions={[]} onCreated={onCreated} onOpenSession={() => undefined} />
       </ApiProvider>,
     )
     return { prompt, agentCommands, onCreated, api }

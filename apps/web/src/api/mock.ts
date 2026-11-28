@@ -1,14 +1,16 @@
 import { AgentInfo, Branch, FileAttachment, ImageAttachment, Session, SessionId, StoredAttachment, TranscriptEvent } from '@mishu/protocol'
 import { Epoch, MARK_CLOSE, MARK_OPEN, MAX_HITS_PER_GROUP, formatCursor, parseCursor } from '@mishu/protocol'
-import type { AgentId, AskAgentRequest, BranchPreviewResponse, BranchRequest, BranchResponse, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, LiveStatus, PermissionAnswerRequest, SearchGroup, SearchHit, SelectOption, SessionView, SlotEntryView, SlotName, TeamNode, UnsentMessage } from '@mishu/protocol'
+import type { AgentId, AskAgentRequest, BranchPreviewResponse, BranchRequest, BranchResponse, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, ImportSessionRequest, ImportSessionResponse, LiveStatus, PermissionAnswerRequest, SearchGroup, SearchHit, SelectOption, SessionView, SlotEntryView, SlotName, TeamNode, UnsentMessage } from '@mishu/protocol'
 import { attachmentUrl } from './attachment-url.ts'
 import { reportSessionEnded } from '../state/session-guard.ts'
 import { ApiRequestError } from './client.ts'
 import type { Api, EventStreamHandlers } from './client.ts'
 import { NO_ATTACHMENTS } from '../attachments/prompt.ts'
+import { NO_SNAPSHOT } from '../sessions/branches.ts'
 import { MOCK_DELEGATIONS, MOCK_MESSAGES, seedScenario } from './mock-scenario.ts'
 import { createMockComposer, MOCK_COMMANDS } from './mock-composer.ts'
 import { createMockFolders } from './mock-folders.ts'
+import { listImportableSamples, sampleOf, seededImports, tooOldSentence } from './mock-import.ts'
 import { createMockPlugins } from './mock-plugins.ts'
 import type { MockPluginsOptions } from './mock-plugins.ts'
 import { createMockSkillReview } from './mock-skill-review.ts'
@@ -58,8 +60,10 @@ function replayFrom(events: readonly TranscriptEvent[], after: string | undefine
   handlers.onSynced()
 }
 
+const MINUTE_MS = 60 * 1000
 const WORDS_PER_CHUNK = 3
 const CHUNK_MS = 70
+const WHY_BEFORE_IMPORT = 'This message is from before the session was imported. Mishu did not watch the files then, so only the conversation can be rewound.'
 const QUEUED_GONE = 'that message is no longer queued: it was already sent or removed'
 
 const AGENTS: AgentInfo[] = (['claude', 'codex', 'opencode', 'dsh', 'pi'] as const).map((id) =>
@@ -104,6 +108,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
   const attachments = new Map<string, { stored: StoredAttachment; url: string }>()
   const startedDelegations = new Map<string, { via: 'assign'; prompt: string }>()
   const sentMessages: CommsMessage[] = []
+  const importedIds = seededImports()
   let nextId = 1
 
   const iso = (ms: number) => new Date(ms).toISOString()
@@ -157,7 +162,9 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
     clock.later(400, () => {
       push(m, { kind: 'tool.update', toolCallId: callId, status: 'completed', content: [] })
       push(m, { kind: 'tool.end', toolCallId: callId, ok: true, output: '42 lines', fullOutputLength: 8, durationMs: 400 })
-      stream(m, `reply-${String(m.events.length)}`, `You asked: "${prompt}". This is a scripted reply from the mock backend, streamed word by word.`, () => {
+      const earlier = m.base.imported === undefined ? undefined : m.events.find((event) => event.kind === 'user')
+      const history = earlier?.kind === 'user' ? ` Going by the earlier conversation, which began with "${earlier.text}", I am continuing from there.` : ''
+      stream(m, `reply-${String(m.events.length)}`, `You asked: "${prompt}". This is a scripted reply from the mock backend, streamed word by word.${history}`, () => {
         push(m, { kind: 'status', status: { state: 'idle', stopReason: 'end_turn' } })
       })
     })
@@ -368,11 +375,12 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
     const at = userAt(m, userId)
     if (at < 0) return Promise.reject(new ApiRequestError(`no message ${userId} in this session`, 404, 'not-found'))
     const snapshot = m.events.some((event) => event.kind === 'checkpoint' && event.userId === userId && event.snapshot !== null)
+    const beforeImport = at < m.events.findLastIndex((event) => event.kind === 'imported')
     return Promise.resolve({
       context: contextAt(m, at),
       files: snapshot
         ? { state: 'restorable', changes: { added: ['docs/retry.md'], modified: ['packages/client/src/retry.ts', 'packages/client/test/retry.test.ts'], deleted: [], more: 0 } }
-        : { state: 'unavailable', why: 'No file snapshot was taken before this message.' },
+        : { state: 'unavailable', why: beforeImport ? WHY_BEFORE_IMPORT : NO_SNAPSHOT },
     })
   }
 
@@ -435,6 +443,34 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
     }))
   }
 
+  function importSession(request: ImportSessionRequest): Promise<ImportSessionResponse> {
+    const key = `${request.agent}:${request.agentSessionId}`
+    const known = importedIds.get(key)
+    const existing = known === undefined ? undefined : sessions.get(known)
+    if (existing !== undefined) return Promise.resolve({ session: summarize(existing), existing: true })
+    const sample = sampleOf(request.agent, request.agentSessionId)
+    if (sample === undefined || sample.broken === true) return Promise.reject(new ApiRequestError(tooOldSentence(request.agent), 404, 'not-found'))
+    const at = clock.now()
+    const messages = sample.turns.length * 2
+    const lastActivity = request.updatedAt ?? iso(at - sample.agoMs)
+    const id = SessionId.parse(`s-new-${String(nextId++)}`)
+    const base = Session.parse({
+      ...newSession(id, request.agent, request.cwd, request.title ?? sample.title ?? 'Imported session', iso(at)),
+      titleLocked: true,
+      imported: { at: iso(at), messages },
+    })
+    const m = add({ session: base, history: announcedCommands(at), unseen: false })
+    const began = Date.parse(lastActivity) - sample.turns.length * MINUTE_MS
+    sample.turns.forEach((turn, index) => {
+      const turnAt = began + index * MINUTE_MS
+      push(m, { kind: 'user', id: `u-${String(m.events.length)}`, text: turn.user, images: [] }, turnAt)
+      push(m, { kind: 'assistant', messageId: `m-${String(m.events.length)}`, text: turn.assistant }, turnAt + MINUTE_MS / 2)
+    })
+    push(m, { kind: 'imported', agent: request.agent, messages, lastActivity })
+    importedIds.set(key, id)
+    return Promise.resolve({ session: summarize(m), existing: false })
+  }
+
   return {
     listAgents: () => Promise.resolve(AGENTS),
     installAgent: () => Promise.reject(new Error('The demo server has nothing to install.')),
@@ -449,6 +485,14 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
       return Promise.resolve(summarize(m))
     },
     agentModel: (agent) => Promise.resolve(newestOptions(agent)?.find(isModelOption) ?? null),
+    listImportable: (agent, cwd) => {
+      try {
+        return Promise.resolve(listImportableSamples(agent, clock.now(), importedIds, cwd))
+      } catch (error) {
+        return Promise.reject(error instanceof Error ? error : new Error('The sessions could not be listed.'))
+      }
+    },
+    importSession,
     deleteSession(id) {
       const m = get(id)
       if (m.running || m.pending.size > 0) return Promise.reject(new ApiRequestError('stop the session before deleting it', 409, 'conflict'))

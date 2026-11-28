@@ -108,6 +108,7 @@ describe('message menu entries', () => {
     edit: vi.fn(),
     rewind: vi.fn(),
     retry: vi.fn(),
+    importFrom: vi.fn(),
   })
   const items = (entries: ReturnType<typeof messageEntries>) => entries.filter((entry): entry is MenuItem => entry.kind === 'item')
   const byId = (entries: ReturnType<typeof messageEntries>, id: string) => items(entries).find((entry) => entry.id === id)

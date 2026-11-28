@@ -30,15 +30,9 @@ export function RewindDialog({ mode, session, userId, snapshot, initial, load, o
   const state = useBranchPreview(load, userId, true, initial)
   const text = COPY[mode]
   const ready = state.status === 'ready' ? state.preview : null
-  const filesReason = !snapshot
-    ? NO_SNAPSHOT
-    : state.status === 'failed'
-      ? state.message
-      : ready === null
-        ? 'Checking the files'
-        : ready.files.state === 'unavailable'
-          ? ready.files.why
-          : undefined
+  const importedWhy = session.imported !== undefined && ready?.files.state === 'unavailable' ? ready.files.why : undefined
+  const checked = state.status === 'failed' ? state.message : ready === null ? 'Checking the files' : ready.files.state === 'unavailable' ? ready.files.why : undefined
+  const filesReason = importedWhy ?? (snapshot ? checked : NO_SNAPSHOT)
   const restoring = choice === 'restore' && filesReason === undefined
   const context = ready === null ? null : CONTEXT_SENTENCE[ready.context]
   const restorable = ready?.files.state === 'restorable' ? ready.files.changes : null

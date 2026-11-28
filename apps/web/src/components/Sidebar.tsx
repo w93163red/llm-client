@@ -1,10 +1,11 @@
-import { Archive, ChevronRight, Folder, FolderOpen, PanelLeftClose, Search, SquarePen } from 'lucide-react'
+import { Archive, ChevronRight, Ellipsis, Folder, FolderOpen, PanelLeftClose, Search, SquarePen } from 'lucide-react'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import type { SessionView } from '@mishu/protocol'
 import { cx } from '../lib/cx.ts'
 import { childrenByParent } from '../sessions/dots.ts'
 import { groupByFolder } from '../sessions/folders.ts'
+import { useSurfaceMenus } from '../state/session-menus.tsx'
 import type { FolderGroup } from '../sessions/folders.ts'
 import { ActiveList } from './ActiveList.tsx'
 import { IconButton } from './IconButton.tsx'
@@ -29,6 +30,7 @@ export interface SidebarProps {
 }
 
 export function Sidebar({ sessions, error, selectedId, drafting, now, showChildren, footer, onSelect, onOpenChildren, onCollapse, onDelete }: SidebarProps) {
+  const { onFolder } = useSurfaceMenus()
   const [query, setQuery] = useState('')
   const [folderOpen, setFolderOpen] = useState<Readonly<Record<string, boolean>>>({})
   const [olderOpen, setOlderOpen] = useState<Readonly<Record<string, boolean>>>({})
@@ -60,17 +62,30 @@ export function Sidebar({ sessions, error, selectedId, drafting, now, showChildr
     const older = folder.roots.length - VISIBLE_PER_FOLDER
     return (
       <div key={folder.cwd} className={styles['group']} data-testid="folder-group">
-        <button
-          type="button"
-          className={cx(styles['folder'], open ? styles['open'] : styles['collapsed'])}
-          title={folder.cwd}
-          aria-expanded={open}
-          onClick={() => { setFolderOpen({ ...folderOpen, [folder.cwd]: !open }) }}
-        >
-          <span className={styles['lead']}>{open ? <FolderOpen /> : <Folder />}</span>
-          {folder.name}
-          {!open && <span className={styles['count']}>{folder.roots.length}</span>}
-        </button>
+        <div className={styles['folderRow']} onContextMenu={(event) => { onFolder(event, folder.cwd, folder.name) }}>
+          <button
+            type="button"
+            className={cx(styles['folder'], open ? styles['open'] : styles['collapsed'])}
+            title={folder.cwd}
+            aria-expanded={open}
+            onClick={() => { setFolderOpen({ ...folderOpen, [folder.cwd]: !open }) }}
+          >
+            <span className={styles['lead']}>{open ? <FolderOpen /> : <Folder />}</span>
+            {folder.name}
+            {!open && <span className={styles['count']}>{folder.roots.length}</span>}
+          </button>
+          <button
+            type="button"
+            className={styles['folderMenu']}
+            aria-label={`Folder actions for ${folder.name}`}
+            title="Folder actions"
+            aria-haspopup="menu"
+            data-testid="folder-menu"
+            onClick={(event) => { onFolder(event, folder.cwd, folder.name) }}
+          >
+            <Ellipsis />
+          </button>
+        </div>
         {open && head.map(row)}
         {open && !searching && older > 0 && (
           <button type="button" className={styles['older']} onClick={() => { setOlderOpen({ ...olderOpen, [folder.cwd]: !showOlder }) }}>

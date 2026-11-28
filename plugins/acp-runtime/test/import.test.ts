@@ -3,7 +3,8 @@ import { join } from 'node:path'
 import { RequestError } from '@agentclientprotocol/sdk'
 import type { EventDraft, SessionId } from '@mishu/protocol'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { WHY_BEFORE_IMPORT } from '../src/branch.ts'
+import { agentStore } from '../src/agents.ts'
+import { importedBefore, WHY_BEFORE_IMPORT } from '../src/branch.ts'
 import { framedTurns, importableOf, importedIds, listFailure, loadFailure } from '../src/import.ts'
 import { SessionError } from '../src/sessions.ts'
 import { boot, removeDir, seedExternalSession, tempDir, waitFor } from './helpers.ts'
@@ -52,6 +53,47 @@ describe('importableOf', () => {
       'claude',
     )
     expect([...found]).toEqual([['x', 'm1']])
+  })
+})
+
+describe('importableOf details', () => {
+  it('reads a last activity it cannot parse as unknown, and a title of blanks as none', () => {
+    const { sessions } = importableOf([info('a', { updatedAt: 'not a time', title: '   ' })], new Map(), NOW)
+    expect(sessions[0]).toMatchObject({ updatedAt: null, title: null, recentlyActive: false })
+  })
+
+  it('ignores a message count that is not a whole number', () => {
+    const { sessions } = importableOf([info('a', { _meta: { messageCount: 1.5 } }), info('b', { _meta: { messageCount: -1 } }), info('c', { _meta: { messageCount: 0 } })], new Map(), NOW)
+    expect(Object.fromEntries(sessions.map((s) => [s.agentSessionId, s.messages]))).toEqual({ a: undefined, b: undefined, c: 0 })
+  })
+})
+
+describe('where an agent keeps its sessions', () => {
+  it('names the folder of the account the adapter reads, from its own environment first and from the home folder otherwise', () => {
+    expect(agentStore('claude', { CLAUDE_CONFIG_DIR: '/acct/claude' }, '/home/u')).toBe('/acct/claude')
+    expect(agentStore('claude', { HOME: '/h' }, '/home/u')).toBe('/h/.claude')
+    expect(agentStore('claude', {}, '/home/u')).toBe('/home/u/.claude')
+    expect(agentStore('codex', { CODEX_HOME: '/acct/codex' }, '/home/u')).toBe('/acct/codex')
+    expect(agentStore('codex', {}, '/home/u')).toBe('/home/u/.codex')
+    expect(agentStore('pi', { PI_CODING_AGENT_DIR: '/acct/pi' }, '/home/u')).toBe('/acct/pi')
+    expect(agentStore('pi', {}, '/home/u')).toBe('/home/u/.pi/agent')
+    expect(agentStore('opencode', {}, '/home/u')).toBeUndefined()
+  })
+})
+
+describe('importedBefore', () => {
+  const at = { seq: 1, ts: '2026-11-28T10:00:00.000Z' }
+  const events = [
+    { ...at, kind: 'user', id: 'old', text: 'a', images: [] },
+    { ...at, kind: 'imported', agent: 'fake', messages: 1 },
+    { ...at, kind: 'user', id: 'new', text: 'b', images: [] },
+  ] as const
+
+  it('is true only for a message written before the import marker', () => {
+    expect(importedBefore(events, 'old')).toBe(true)
+    expect(importedBefore(events, 'new')).toBe(false)
+    expect(importedBefore(events, 'nope')).toBe(false)
+    expect(importedBefore(events.slice(0, 1), 'old')).toBe(false)
   })
 })
 
@@ -164,6 +206,14 @@ describe('listing what the agent already has', () => {
     expect((await sessions.listImportable('fake', { cwd })).sessions.map((s) => s.cwd)).toEqual([cwd, cwd, cwd, cwd])
   })
 
+  it('stops following the cursor after fifty pages and says the list is cut', async () => {
+    for (let i = 0; i < 55; i++) await seedExternalSession(dir, { id: `many-${String(i).padStart(2, '0')}`, cwd, turns: [{ user: `q${String(i)}`, assistant: 'a' }] })
+    const { sessions } = await start({ MISHU_FAKE_LIST_PAGE: '1' })
+    const listed = await sessions.listImportable('fake')
+    expect(listed.sessions).toHaveLength(50)
+    expect(listed.truncated).toBe(true)
+  })
+
   it('says plainly when the agent offers no list', async () => {
     const { sessions } = await start({ MISHU_FAKE_LIST: '0' })
     await expect(sessions.listImportable('fake')).rejects.toMatchObject({ code: 'agent-unavailable', message: 'The fake agent does not offer a list of its sessions, so Mishu cannot import from it.' })
@@ -233,6 +283,21 @@ describe('importing a session', () => {
     await expect(sessions.importSession({ agent: 'fake', agentSessionId: 'ext-1', cwd })).rejects.toMatchObject({ code: 'agent-unavailable', message: expect.stringContaining('The fake agent could not load that session') as unknown })
     await expect(sessions.importSession({ agent: 'fake', agentSessionId: 'missing', cwd })).rejects.toMatchObject({ code: 'not-found', message: 'The fake agent no longer has that session. It may have been deleted, or it is too old for The fake agent to load.' })
     expect(sessions.list()).toEqual([])
+  })
+
+  it('refuses an agent that cannot load sessions with a plain sentence', async () => {
+    await seedTwo()
+    const { sessions } = await start({ MISHU_FAKE_NO_LOAD: '1' })
+    await expect(sessions.importSession({ agent: 'fake', agentSessionId: 'ext-1', cwd })).rejects.toMatchObject({ code: 'agent-unavailable', message: 'The fake agent cannot open earlier sessions, so Mishu cannot import from it.' })
+    expect(sessions.list()).toEqual([])
+  })
+
+  it('takes the title the agent announced while it replayed, when the user chose none', async () => {
+    const stateDir = join(dir, 'fake-agent')
+    await mkdir(stateDir, { recursive: true })
+    await writeFile(join(stateDir, 'ext-1.json'), JSON.stringify({ cwd, model: 'fake-fast', mode: 'default', updates: [{ sessionUpdate: 'user_message_chunk', messageId: 'u', content: { type: 'text', text: 'first words' } }, { sessionUpdate: 'session_info_update', title: 'Named by the agent' }, { sessionUpdate: 'agent_message_chunk', messageId: 'a', content: { type: 'text', text: 'ok' } }] }))
+    const { sessions } = await start()
+    expect((await sessions.importSession({ agent: 'fake', agentSessionId: 'ext-1', cwd })).session.title).toBe('Named by the agent')
   })
 
   it('refuses a session whose folder is gone', async () => {

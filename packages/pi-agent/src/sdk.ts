@@ -144,7 +144,7 @@ export async function createSdkHost(options: SdkHostOptions = {}): Promise<PiHos
     list: async (cwd) => {
       const dir = sessionDirLikePiCli(SettingsManager.create(cwd ?? process.cwd(), agentDir))
       const found = cwd === undefined ? await SessionManager.listAll(dir) : await SessionManager.list(cwd, dir)
-      return found.flatMap((info): PiSessionSummary[] => (info.cwd === '' ? [] : [{ id: info.id, cwd: info.cwd, title: info.name ?? (info.firstMessage === '' ? null : info.firstMessage), modified: info.modified, messageCount: info.messageCount }]))
+      return found.map((info): PiSessionSummary => ({ id: info.id, cwd: info.cwd, title: info.name ?? (info.firstMessage === '' ? null : info.firstMessage), modified: info.modified }))
     },
     models: async () => await modelRuntime.getAvailable(),
     create: async (request) => {

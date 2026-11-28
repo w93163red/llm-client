@@ -1,0 +1,5 @@
+.marker { margin: 24px 0 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--label-tertiary); font-size: 12px; line-height: 18px; text-align: center; }
+.rule { display: flex; align-items: center; gap: 10px; width: 100%; }
+.rule::before, .rule::after { content: ''; flex: 1; border-top: var(--hairline) solid var(--border-l2); }
+.rule > span { max-width: 70%; overflow-wrap: anywhere; }
+.line { max-width: 100%; overflow-wrap: anywhere; }

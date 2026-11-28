@@ -1,4 +1,4 @@
-import { AgentCommandsResponse, AgentModelResponse, AgentsResponse, ApiError, AskAgentResponse, AuthStatus, BranchPreviewResponse, BranchResponse, CommsMessagesResponse, CommsTeamsResponse, FileListResponse, FolderListing, FolderPickResponse, SearchResponse, SendCommsMessageResponse, SessionsResponse, SessionView, SetConfigResponse, SlotResponse, StoredAttachment, TranscriptEvent } from '@mishu/protocol'
+import { AgentCommandsResponse, AgentModelResponse, AgentsResponse, ApiError, AskAgentResponse, AuthStatus, BranchPreviewResponse, BranchResponse, CommsMessagesResponse, CommsTeamsResponse, FileListResponse, FolderListing, FolderPickResponse, ImportableResponse, ImportSessionResponse, SearchResponse, SendCommsMessageResponse, SessionsResponse, SessionView, SetConfigResponse, SlotResponse, StoredAttachment, TranscriptEvent } from '@mishu/protocol'
 import { createAppEvents } from './app-events.ts'
 import { ATTACHMENTS_PATH, attachmentUrl } from './attachment-url.ts'
 import { NO_ATTACHMENTS } from '../attachments/prompt.ts'
@@ -21,7 +21,7 @@ import { ApiRequestError } from './request-error.ts'
 import { realClock, reachServer } from './reach.ts'
 import type { ReachClock } from './reach.ts'
 import type { SkillReviewApi } from './skill-review.ts'
-import type { AgentCommand, AgentId, AgentInfo, AskAgentRequest, BranchRequest, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, PermissionAnswerRequest, SelectOption, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
+import type { AgentCommand, AgentId, AgentInfo, AskAgentRequest, BranchRequest, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, ImportSessionRequest, PermissionAnswerRequest, SelectOption, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
 
 export { ApiRequestError }
 
@@ -43,6 +43,8 @@ export interface Api {
   installAgent(id: AgentId): Promise<AgentInfo[]>
   listSessions(): Promise<SessionView[]>
   createSession(request: CreateSessionRequest): Promise<SessionView>
+  listImportable(agent: AgentId, cwd?: string): Promise<ImportableResponse>
+  importSession(request: ImportSessionRequest): Promise<ImportSessionResponse>
   deleteSession(sessionId: string): Promise<void>
   renameSession(sessionId: string, title: string): Promise<void>
   prompt(sessionId: string, text: string, attachments?: PromptAttachments): Promise<void>
@@ -134,6 +136,9 @@ export function createHttpApi(clock: ReachClock = realClock): Api {
     installAgent: async (id) => AgentsResponse.parse(await send(`/api/agents/${encodeURIComponent(id)}/install`, 'POST', {})).agents,
     listSessions: async () => SessionsResponse.parse(await send('/api/sessions', 'GET')).sessions,
     createSession: async (request) => SessionView.parse(await send('/api/sessions', 'POST', request)),
+    listImportable: async (agent, cwd) =>
+      ImportableResponse.parse(await send(`/api/agents/${encodeURIComponent(agent)}/importable${cwd === undefined ? '' : `?${new URLSearchParams({ cwd }).toString()}`}`, 'GET')),
+    importSession: async (request) => ImportSessionResponse.parse(await send('/api/sessions/import', 'POST', request)),
     deleteSession: async (id) => { await send(`/api/sessions/${encodeURIComponent(id)}`, 'DELETE') },
     renameSession: async (id, title) => { await send(sessionPath(id, 'rename'), 'POST', { title }) },
     prompt: async (id, text, { images, files, mentions } = NO_ATTACHMENTS) => {

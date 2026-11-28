@@ -50,7 +50,7 @@ describe('NewSession', () => {
     const createSession = vi.fn<Api['createSession']>(() => Promise.resolve(created))
     const prompt = vi.fn<Api['prompt']>(() => Promise.resolve())
     const onCreated = vi.fn()
-    render(<NewSession api={stubApi({ createSession, prompt })} sessions={[]} onCreated={onCreated} />)
+    render(<NewSession api={stubApi({ createSession, prompt })} sessions={[]} onCreated={onCreated} onOpenSession={() => undefined} />)
 
     await screen.findByText('Claude Code')
     fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '/work/app' } })
@@ -65,7 +65,7 @@ describe('NewSession', () => {
   it('asks the agent to use its strict mode when Ask before edits is on, and sends no mode otherwise', async () => {
     const createSession = vi.fn<Api['createSession']>(() => Promise.resolve(summary('s9', 'New session', 'idle')))
     const strictCodex = AgentInfo.parse({ id: 'codex', command: 'codex-acp', args: [], envDropPatterns: [], strictMode: { via: 'session-mode', modeId: 'read-only' }, installed: true })
-    render(<NewSession api={stubApi({ createSession, listAgents: () => Promise.resolve([strictCodex]) })} sessions={[]} onCreated={() => undefined} />)
+    render(<NewSession api={stubApi({ createSession, listAgents: () => Promise.resolve([strictCodex]) })} sessions={[]} onCreated={() => undefined} onOpenSession={() => undefined} />)
 
     await screen.findByText('Codex')
     fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '/work/app' } })
@@ -84,7 +84,7 @@ describe('NewSession', () => {
 
   it('hides Ask before edits for an agent whose strict mode is not a session mode', async () => {
     const opencode = AgentInfo.parse({ id: 'fake', command: 'fake', args: [], envDropPatterns: [], strictMode: { via: 'agent-config' }, installed: true })
-    render(<NewSession api={stubApi({ listAgents: () => Promise.resolve([opencode]) })} sessions={[]} onCreated={() => undefined} />)
+    render(<NewSession api={stubApi({ listAgents: () => Promise.resolve([opencode]) })} sessions={[]} onCreated={() => undefined} onOpenSession={() => undefined} />)
 
     fireEvent.click(await screen.findByTestId('session-settings'))
     expect(screen.getByTestId('agent-picker')).toBeTruthy()
@@ -92,7 +92,7 @@ describe('NewSession', () => {
   })
 
   it('lists an agent that is not installed as disabled with the reason, and does not select it', async () => {
-    render(<NewSession api={stubApi()} sessions={[]} onCreated={() => undefined} />)
+    render(<NewSession api={stubApi()} sessions={[]} onCreated={() => undefined} onOpenSession={() => undefined} />)
     await openAgentList()
 
     const option = screen.getByTestId('agent-option-codex')
@@ -106,7 +106,7 @@ describe('NewSession', () => {
   it('goes back to the rows after an installed agent is picked, and the control names it', async () => {
     const createSession = vi.fn<Api['createSession']>(() => Promise.resolve(summary('s9', 'New session', 'idle')))
     const strictCodex = AgentInfo.parse({ id: 'codex', command: 'codex-acp', args: [], envDropPatterns: [], strictMode: { via: 'session-mode', modeId: 'read-only' }, installed: true })
-    render(<NewSession api={stubApi({ createSession, listAgents: () => Promise.resolve([agent('claude', true), strictCodex]) })} sessions={[]} onCreated={() => undefined} />)
+    render(<NewSession api={stubApi({ createSession, listAgents: () => Promise.resolve([agent('claude', true), strictCodex]) })} sessions={[]} onCreated={() => undefined} onOpenSession={() => undefined} />)
 
     await openAgentList()
     fireEvent.click(screen.getByTestId('agent-option-codex'))
@@ -120,7 +120,7 @@ describe('NewSession', () => {
   it('keeps the text and shows the server message when creating the session fails', async () => {
     const createSession = vi.fn<Api['createSession']>(() => Promise.reject(new Error('claude-acp is not installed')))
     const onCreated = vi.fn()
-    render(<NewSession api={stubApi({ createSession })} sessions={[]} onCreated={onCreated} />)
+    render(<NewSession api={stubApi({ createSession })} sessions={[]} onCreated={onCreated} onOpenSession={() => undefined} />)
 
     await screen.findByText('Claude Code')
     fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '/work/app' } })
@@ -137,7 +137,7 @@ describe('NewSession', () => {
     const createSession = vi.fn<Api['createSession']>(() => Promise.resolve(created))
     const prompt = vi.fn<Api['prompt']>().mockRejectedValueOnce(new Error('busy')).mockResolvedValue(undefined)
     const onCreated = vi.fn()
-    render(<NewSession api={stubApi({ createSession, prompt })} sessions={[]} onCreated={onCreated} />)
+    render(<NewSession api={stubApi({ createSession, prompt })} sessions={[]} onCreated={onCreated} onOpenSession={() => undefined} />)
 
     await screen.findByText('Claude Code')
     fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '/work/app' } })
@@ -152,7 +152,7 @@ describe('NewSession', () => {
   })
 
   it('blocks sending until the folder is an absolute path and the message is not empty', async () => {
-    render(<NewSession api={stubApi()} sessions={[]} onCreated={() => undefined} />)
+    render(<NewSession api={stubApi()} sessions={[]} onCreated={() => undefined} onOpenSession={() => undefined} />)
     await screen.findByText('Claude Code')
     const send = screen.getByTestId<HTMLButtonElement>('start-button')
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'pong' } })
@@ -176,7 +176,7 @@ describe('installing an agent from the picker', () => {
       current = [claude, managed({ state: 'installing', progress: 'Installing codex-acp: npm http fetch GET 200' })]
       return Promise.resolve(current)
     })
-    render(<NewSession api={stubApi({ listAgents: () => Promise.resolve(current), installAgent })} sessions={[]} onCreated={() => undefined} />)
+    render(<NewSession api={stubApi({ listAgents: () => Promise.resolve(current), installAgent })} sessions={[]} onCreated={() => undefined} onOpenSession={() => undefined} />)
 
     await openAgentList()
     expect(screen.getByTestId('agent-option-codex').textContent).toContain('Click to install it')
@@ -192,7 +192,7 @@ describe('installing an agent from the picker', () => {
 
   it('shows the failure text in an alert and lets the user retry', async () => {
     const installAgent = vi.fn<Api['installAgent']>(() => Promise.resolve([claude, managed({ state: 'installing', progress: 'again' })]))
-    render(<NewSession api={stubApi({ listAgents: () => Promise.resolve([claude, managed({ state: 'failed', error: 'npm error 404 Not Found' })]), installAgent })} sessions={[]} onCreated={() => undefined} />)
+    render(<NewSession api={stubApi({ listAgents: () => Promise.resolve([claude, managed({ state: 'failed', error: 'npm error 404 Not Found' })]), installAgent })} sessions={[]} onCreated={() => undefined} onOpenSession={() => undefined} />)
 
     await openAgentList()
     const option = screen.getByTestId('agent-option-codex')
@@ -204,7 +204,7 @@ describe('installing an agent from the picker', () => {
 
   it('shows the server refusal when the install cannot start', async () => {
     const installAgent = vi.fn<Api['installAgent']>(() => Promise.reject(new Error('codex is not installed by Mishu')))
-    render(<NewSession api={stubApi({ listAgents: () => Promise.resolve([claude, managed({ state: 'missing' })]), installAgent })} sessions={[]} onCreated={() => undefined} />)
+    render(<NewSession api={stubApi({ listAgents: () => Promise.resolve([claude, managed({ state: 'missing' })]), installAgent })} sessions={[]} onCreated={() => undefined} onOpenSession={() => undefined} />)
     await openAgentList()
     fireEvent.click(screen.getByTestId('agent-option-codex'))
     await screen.findByText('codex is not installed by Mishu')
@@ -225,7 +225,7 @@ describe('NewSession model picker', () => {
   const created = summary('s9', 'New session', 'idle')
 
   async function startWith(api: Api) {
-    render(<NewSession api={api} sessions={[]} onCreated={() => undefined} />)
+    render(<NewSession api={api} sessions={[]} onCreated={() => undefined} onOpenSession={() => undefined} />)
     await screen.findByText('Claude Code')
     fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '/work/app' } })
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'pong' } })

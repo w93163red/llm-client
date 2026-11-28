@@ -445,8 +445,7 @@ export class SessionService {
     try {
       const response = await adapter.agent.request(methods.agent.session.load, { sessionId: agentSessionId, cwd, mcpServers, ...this.#attachmentDirectories(adapter) })
       collected.push(...live.mapper.endReplay())
-      const drafts = collected.filter((draft) => draft.kind !== 'usage')
-      return { drafts, title: drafts.findLast((draft) => draft.kind === 'title')?.text, reported: reported(response) }
+      return { drafts: collected, title: collected.findLast((draft) => draft.kind === 'title')?.text, reported: reported(response) }
     } catch (error) {
       live.mapper.endReplay()
       throw loadFailure(agent, error)

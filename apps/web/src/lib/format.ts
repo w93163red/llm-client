@@ -36,3 +36,12 @@ export function formatBytes(bytes: number): string {
   if (bytes < MIB) return `${String(Math.round(bytes / KIB))} KB`
   return `${(bytes / MIB).toFixed(1).replace(/\.0$/, '')} MB`
 }
+
+export function formatAgo(seconds: number): string {
+  const unit = (count: number, name: string) => `${String(count)} ${name}${count === 1 ? '' : 's'} ago`
+  if (seconds < MINUTE) return 'just now'
+  if (seconds < HOUR) return unit(Math.floor(seconds / MINUTE), 'minute')
+  if (seconds < DAY) return unit(Math.floor(seconds / HOUR), 'hour')
+  if (seconds < 60 * DAY) return unit(Math.floor(seconds / DAY), 'day')
+  return unit(Math.floor(seconds / (30 * DAY)), 'month')
+}

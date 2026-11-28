@@ -175,7 +175,7 @@ describe('attaching a PDF on the welcome screen', () => {
     const api: Api = { ...createMockApi(), listAgents: () => Promise.resolve([agentWith('codex', false)]), createSession: () => Promise.resolve(created), prompt, uploadAttachment: () => Promise.resolve(storedPdf('8')) }
     render(
       <ApiProvider api={api}>
-        <NewSession api={api} sessions={[]} onCreated={onCreated} />
+        <NewSession api={api} sessions={[]} onCreated={onCreated} onOpenSession={() => undefined} />
       </ApiProvider>,
     )
     await screen.findByText('Codex')

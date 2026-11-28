@@ -1,4 +1,4 @@
-import type { AgentCommand, BranchContext, FileAttachment, ImageAttachment, PermissionOptionKind, SubagentFacts, TerminalExit, ToolContent, ToolKind, ToolStatus, ToolTerminal, TranscriptEvent, TurnOutcome, UserOrigin } from '@mishu/protocol'
+import type { AgentCommand, AgentId, BranchContext, FileAttachment, ImageAttachment, PermissionOptionKind, SubagentFacts, TerminalExit, ToolContent, ToolKind, ToolStatus, ToolTerminal, TranscriptEvent, TurnOutcome, UserOrigin } from '@mishu/protocol'
 
 export interface UserBlock {
   readonly type: 'user'
@@ -20,6 +20,13 @@ export interface BranchBlock {
   readonly context: BranchContext
   readonly filesRestored: boolean
   readonly notice?: string
+}
+
+export interface ImportedBlock {
+  readonly type: 'imported'
+  readonly agent: AgentId
+  readonly messages: number
+  readonly lastActivity?: string
 }
 
 export interface AssistantBlock {
@@ -76,7 +83,7 @@ export interface ErrorBlock {
   readonly pickModel?: true
 }
 
-export type Block = UserBlock | AssistantBlock | ReasoningBlock | ToolBlock | PlanBlock | ErrorBlock | BranchBlock
+export type Block = UserBlock | AssistantBlock | ReasoningBlock | ToolBlock | PlanBlock | ErrorBlock | BranchBlock | ImportedBlock
 
 export interface PendingPermission {
   readonly requestId: string
@@ -293,6 +300,8 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
         ...state,
         blocks: [...blocks, { type: 'branch', from: event.from, fromTitle: event.fromTitle, beforeUserId: event.beforeUserId, context: event.context, filesRestored: event.filesRestored, ...(event.notice === undefined ? {} : { notice: event.notice }) }],
       }
+    case 'imported':
+      return { ...state, blocks: [...blocks, { type: 'imported', agent: event.agent, messages: event.messages, ...(event.lastActivity === undefined ? {} : { lastActivity: event.lastActivity }) }] }
     case 'queued':
     case 'unsent':
       return state

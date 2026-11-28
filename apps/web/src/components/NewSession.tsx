@@ -1,4 +1,4 @@
-import { ArrowUp, Bot, Check, ChevronDown, Cpu, ShieldCheck } from 'lucide-react'
+import { ArrowUp, Bot, Check, ChevronDown, Cpu, Download, ShieldCheck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { valueLabel } from '@mishu/protocol'
 import type { AgentCommand, AgentId, AgentInfo, SelectOption, SessionView } from '@mishu/protocol'
@@ -16,6 +16,7 @@ import { MentionStrip } from './Chips.tsx'
 import { ComposerField } from './ComposerField.tsx'
 import { ValueList } from './ConfigSettings.tsx'
 import { FolderField } from './FolderField.tsx'
+import { ImportSessionsDialog } from './ImportSessionsDialog.tsx'
 import { SettingsPopover } from './SettingsPopover.tsx'
 import { SettingsBack, SettingsRow, SettingsSwitchRow } from './SettingsRows.tsx'
 import styles from './NewSession.module.css'
@@ -24,6 +25,7 @@ export interface NewSessionProps {
   api: Api
   sessions: readonly SessionView[]
   onCreated: (session: SessionView) => void
+  onOpenSession: (sessionId: string) => void
 }
 
 const INSTALL_POLL_MS = 1000
@@ -31,7 +33,7 @@ const MODEL_PAGE = 'model'
 
 const NO_COMMANDS: readonly AgentCommand[] = []
 
-export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
+export function NewSession({ api, sessions, onCreated, onOpenSession }: NewSessionProps) {
   const [agents, setAgents] = useState<readonly AgentInfo[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [pickedAgent, setPickedAgent] = useState<AgentId | null>(null)
@@ -45,6 +47,7 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const [installError, setInstallError] = useState<string | null>(null)
+  const [importing, setImporting] = useState(false)
   const created = useRef<SessionView | null>(null)
 
   useEffect(() => {
@@ -283,7 +286,12 @@ export function NewSession({ api, sessions, onCreated }: NewSessionProps) {
           </div>
 
         </AttachDropZone>
+        <button type="button" className={styles['import']} data-testid="import-entry" disabled={chosen === undefined || busy || created.current !== null} onClick={() => { setImporting(true) }}>
+          <Download aria-hidden="true" />
+          Import an earlier session
+        </button>
       </div>
+      {importing && <ImportSessionsDialog api={api} initialAgent={chosen?.id} onOpen={(id) => { setImporting(false); onOpenSession(id) }} onClose={() => { setImporting(false) }} />}
     </div>
   )
 }

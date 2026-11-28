@@ -26,6 +26,17 @@
   display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-radius: var(--r-md);
   font-size: 14px; color: var(--label-primary); width: 100%; text-align: left;
 }
+.folderRow { position: relative; display: flex; }
+.folderMenu { position: absolute; top: 4px; right: 6px; width: 24px; height: 24px; display: none; place-items: center; border-radius: var(--r-sm); color: var(--label-tertiary); }
+.folderMenu svg { width: 14px; height: 14px; }
+.folderMenu:hover { background: var(--hover); color: var(--label-primary); }
+.folderMenu:focus-visible { outline: 2px solid var(--focus-halo); }
+.folderRow:hover .folderMenu, .folderRow:focus-within .folderMenu { display: inline-grid; }
+.folderRow:hover .count, .folderRow:focus-within .count { visibility: hidden; }
+@media (hover: none) {
+  .folderMenu { display: inline-grid; }
+  .folderRow .count { margin-right: 28px; }
+}
 .folder:hover { background: var(--hover); }
 .folder.collapsed { color: var(--label-secondary); }
 .lead { width: 16px; height: 16px; display: grid; place-items: center; color: var(--label-tertiary); }

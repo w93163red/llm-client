@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useState } from 'react'
-import type { SessionView } from '@mishu/protocol'
+import type { AgentId, SessionView } from '@mishu/protocol'
 import type { Api } from '../api/client.ts'
 import { copyText } from '../lib/clipboard.ts'
-import { messageEntries, sessionEntries } from '../menu/builders.ts'
+import { folderEntries, messageEntries, sessionEntries } from '../menu/builders.ts'
 import type { MenuDeps } from '../menu/builders.ts'
 import type { BranchMenuActions } from './useBranching.ts'
 import type { SessionMenus } from './session-menus.tsx'
@@ -11,6 +11,7 @@ export type SessionDialogState =
   | { readonly kind: 'rename'; readonly session: SessionView }
   | { readonly kind: 'ask'; readonly from: SessionView; readonly prompt: string }
   | { readonly kind: 'message'; readonly from: SessionView; readonly to: readonly SessionView[]; readonly text: string }
+  | { readonly kind: 'import'; readonly cwd: string; readonly agent: AgentId | undefined }
   | { readonly kind: 'copy-failed'; readonly text: string }
 
 export interface SessionMenusOptions {
@@ -33,6 +34,7 @@ export interface SessionMenusState {
   readonly closeDialog: () => void
   readonly renamed: () => void
   readonly talked: (from: SessionView, tab: string) => void
+  readonly imported: (sessionId: string) => void
   readonly copy: (text: string) => void
 }
 
@@ -56,6 +58,10 @@ export function useSessionMenus(options: SessionMenusOptions): SessionMenusState
       ask: (from, prompt) => { setDialog({ kind: 'ask', from, prompt }) },
       message: (from, to, text) => { setDialog({ kind: 'message', from, to, text }) },
       quote,
+      importFrom: (cwd) => {
+        const newest = sessions.filter((session) => session.cwd === cwd).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
+        setDialog({ kind: 'import', cwd, agent: newest?.agent })
+      },
       ...branching,
     }),
     [api, sessions, commsEnabled, select, refresh, requestDelete, quote, branching],
@@ -65,6 +71,7 @@ export function useSessionMenus(options: SessionMenusOptions): SessionMenusState
     () => ({
       forSession: (session) => sessionEntries(session, deps),
       forMessage: (target) => messageEntries(target, selected, deps),
+      forFolder: (cwd) => folderEntries(cwd, deps),
     }),
     [deps, selected],
   )
@@ -81,5 +88,10 @@ export function useSessionMenus(options: SessionMenusOptions): SessionMenusState
     void refresh()
   }, [select, showTab, onTalked, refresh])
 
-  return { menus, dialog, closeDialog, renamed, talked, copy: deps.copy }
+  const imported = useCallback((sessionId: string) => {
+    setDialog(null)
+    void refresh().then(() => { select(sessionId) })
+  }, [select, refresh])
+
+  return { menus, dialog, closeDialog, renamed, talked, imported, copy: deps.copy }
 }

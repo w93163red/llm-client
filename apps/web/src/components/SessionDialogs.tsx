@@ -6,6 +6,7 @@ import { MESSAGES_TAB, TASKS_TAB } from '../state/useSessionMenus.ts'
 import type { SessionMenusState } from '../state/useSessionMenus.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
 import { Dialog, dialogStyles as styles } from './Dialog.tsx'
+import { ImportSessionsDialog } from './ImportSessionsDialog.tsx'
 
 const failureText = (error: unknown, fallback: string): string => (error instanceof Error && error.message !== '' ? error.message : fallback)
 
@@ -230,6 +231,8 @@ export function SessionDialogHost({ api, talk }: { api: Api; talk: SessionMenusS
       return <AskAgentDialog api={api} from={dialog.from} prompt={dialog.prompt} onDone={() => { talk.talked(dialog.from, TASKS_TAB) }} onCancel={talk.closeDialog} />
     case 'message':
       return <SendMessageDialog api={api} from={dialog.from} to={dialog.to} text={dialog.text} onDone={() => { talk.talked(dialog.from, MESSAGES_TAB) }} onCancel={talk.closeDialog} />
+    case 'import':
+      return <ImportSessionsDialog api={api} cwd={dialog.cwd} initialAgent={dialog.agent} onOpen={talk.imported} onClose={talk.closeDialog} />
     case 'copy-failed':
       return <CopyFailedDialog text={dialog.text} onClose={talk.closeDialog} />
   }

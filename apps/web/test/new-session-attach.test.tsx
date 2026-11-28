@@ -23,7 +23,7 @@ function mount(over: Partial<Api> = {}, agents = [agent('claude', true), agent('
   const api: Api = { ...createMockApi(), listAgents: () => Promise.resolve(agents), createSession, prompt, ...over }
   render(
     <ApiProvider api={api}>
-      <NewSession api={api} sessions={[]} onCreated={onCreated} />
+      <NewSession api={api} sessions={[]} onCreated={onCreated} onOpenSession={() => undefined} />
     </ApiProvider>,
   )
   return { createSession, prompt, onCreated }

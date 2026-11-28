@@ -20,6 +20,7 @@ import { useMessageActions } from '../state/message-actions.tsx'
 import { useSurfaceMenus } from '../state/session-menus.tsx'
 import { BranchMarker } from './BranchMarker.tsx'
 import { ImageStrip } from './ImageStrip.tsx'
+import { ImportedMarker } from './ImportedMarker.tsx'
 import { Markdown } from './Markdown.tsx'
 import { MathText } from './MathText.tsx'
 import { ReplyBar, UserBar } from './MessageBar.tsx'
@@ -167,6 +168,7 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, o
           }
           const { block } = segment
           if (block.type === 'review') return <ReviewRow key={block.entry.id} entry={block.entry} />
+          if (block.type === 'imported') return <ImportedMarker key={`imported-${String(index)}`} block={block} now={now} />
           if (block.type === 'branch') return <BranchMarker key={`branch-${block.beforeUserId}`} block={block} />
           if (block.type === 'user' && block.origin === 'skill-review') return <ReviewMarker key={block.id} text={block.text} />
           if (block.type === 'user') {

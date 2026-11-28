@@ -218,7 +218,7 @@ export function createPiAgent({ host, files = { read: readPriorText } }: PiAgent
       .onRequest(methods.agent.session.list, async ({ params }) => {
         const found = await host.list(params.cwd ?? undefined)
         const sessions = [...found].sort((a, b) => b.modified.getTime() - a.modified.getTime())
-        return { sessions: sessions.map(({ id, cwd, title, modified, messageCount }) => ({ sessionId: id, cwd, title, updatedAt: modified.toISOString(), _meta: { messageCount } })) }
+        return { sessions: sessions.map(({ id, cwd, title, modified }) => ({ sessionId: id, cwd, title, updatedAt: modified.toISOString() })) }
       })
       .onRequest(methods.agent.session.load, async ({ params, client }) => {
         const running = lives.get(params.sessionId)

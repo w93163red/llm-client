@@ -437,18 +437,18 @@ describe('settings', () => {
 })
 
 describe('session/list', () => {
-  const summary = (id: string, cwd: string, modified: string, title: string | null = null, messageCount = 2) => ({ id, cwd, title, modified: new Date(modified), messageCount })
+  const summary = (id: string, cwd: string, modified: string, title: string | null = null) => ({ id, cwd, title, modified: new Date(modified) })
 
-  it('lists the sessions of Pi newest first, with title, folder, last activity and message count', async () => {
+  it('lists the sessions of Pi newest first, with title, folder and last activity', async () => {
     const { host, harness } = setup()
-    host.listed = [summary('old', '/a', '2026-11-01T00:00:00Z', 'Old one', 4), summary('new', '/b', '2026-11-20T00:00:00Z')]
+    host.listed = [summary('old', '/a', '2026-11-01T00:00:00Z', 'Old one'), summary('new', '/b', '2026-11-20T00:00:00Z')]
     await harness.connection.agent.request(methods.agent.initialize, { protocolVersion: 1 })
 
     const listed = await harness.connection.agent.request(methods.agent.session.list, {})
 
     expect(listed.sessions).toEqual([
-      { sessionId: 'new', cwd: '/b', title: null, updatedAt: '2026-11-20T00:00:00.000Z', _meta: { messageCount: 2 } },
-      { sessionId: 'old', cwd: '/a', title: 'Old one', updatedAt: '2026-11-01T00:00:00.000Z', _meta: { messageCount: 4 } },
+      { sessionId: 'new', cwd: '/b', title: null, updatedAt: '2026-11-20T00:00:00.000Z' },
+      { sessionId: 'old', cwd: '/a', title: 'Old one', updatedAt: '2026-11-01T00:00:00.000Z' },
     ])
     expect(host.listCalls).toEqual([undefined])
   })

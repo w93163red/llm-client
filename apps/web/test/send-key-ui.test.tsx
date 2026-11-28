@@ -136,7 +136,7 @@ describe('the new-session composer', () => {
     const created = { ...summary('s9', 'New session', 'idle'), cwd: '/work/app' }
     const createSession = vi.fn<Api['createSession']>(() => Promise.resolve(created))
     const prompt = vi.fn<Api['prompt']>(() => Promise.resolve())
-    render(<NewSession api={{ ...createMockApi(), listAgents: () => Promise.resolve([agent]), createSession, prompt }} sessions={[]} onCreated={() => undefined} />)
+    render(<NewSession api={{ ...createMockApi(), listAgents: () => Promise.resolve([agent]), createSession, prompt }} sessions={[]} onCreated={() => undefined} onOpenSession={() => undefined} />)
     const folder = await screen.findByRole('textbox', { name: /folder/i })
     fireEvent.change(folder, { target: { value: '/work/app' } })
     const box = screen.getByRole('combobox', { name: 'Message' })

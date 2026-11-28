@@ -73,7 +73,6 @@ export function loadFailure(agent: AgentId, error: unknown): SessionError {
   return new SessionError('agent-unavailable', `${name} could not load that session: ${reason}`)
 }
 
-// A replay carries no turn boundaries, so each user message opens a turn and the next one (or the end) closes it, as a live turn does.
 export function framedTurns(drafts: readonly EventDraft[]): EventDraft[] {
   const out: EventDraft[] = []
   const open = new Set<string>()
