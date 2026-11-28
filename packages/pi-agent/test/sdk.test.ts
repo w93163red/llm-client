@@ -179,16 +179,18 @@ describe('skills written after a Pi session started', () => {
     ports.push(port)
     expect(await port.refreshSkills()).toBe(false)
 
-    mkdirSync(join(agentDir, 'skills', 'fresh'), { recursive: true })
-    writeFileSync(join(agentDir, 'skills', 'fresh', 'SKILL.md'), skillMd('fresh', 'First version'))
     mkdirSync(join(root, 'home', '.agents', 'skills', 'shared'), { recursive: true })
     writeFileSync(join(root, 'home', '.agents', 'skills', 'shared', 'SKILL.md'), skillMd('shared', 'In the shared folder'))
+    expect(await port.refreshSkills()).toBe(true)
+    expect(port.commands().map((c) => c.name)).toContain('skill:shared')
+
+    mkdirSync(join(agentDir, 'skills', 'fresh'), { recursive: true })
+    writeFileSync(join(agentDir, 'skills', 'fresh', 'SKILL.md'), skillMd('fresh', 'First version'))
     expect(port.commands().map((c) => c.name)).not.toContain('skill:fresh')
     expect((await run(port, '/skill:fresh go')).reply).toBe('echo: /skill:fresh go')
 
     expect(await port.refreshSkills()).toBe(true)
     expect(port.commands()).toContainEqual({ name: 'skill:fresh', description: 'First version' })
-    expect(port.commands().map((c) => c.name)).toContain('skill:shared')
     expect((await run(port, '/skill:fresh go')).reply).toContain('Body of fresh.')
     expect(await port.refreshSkills()).toBe(false)
 
