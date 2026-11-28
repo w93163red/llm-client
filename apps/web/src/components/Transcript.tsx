@@ -148,7 +148,7 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, s
   }
 
   return (
-    <div ref={scroller} className={cx(styles['scroller'], 'scroll')} data-testid="transcript">
+    <div ref={scroller} className={cx(styles['scroller'], 'scroll')} data-testid="transcript" data-scroll-root="">
       <div ref={column} className={styles['col']}>
         {segments.map((segment, index) => {
           if (segment.kind === 'work') {

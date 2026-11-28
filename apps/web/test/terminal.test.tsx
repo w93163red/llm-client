@@ -11,6 +11,7 @@ import { conversationReducer, initialConversation } from '../src/conversation/re
 import type { ConversationState, ToolBlock } from '../src/conversation/reducer.ts'
 import { ApiProvider } from '../src/state/api-context.tsx'
 import { eventStream, railProps } from './fixtures.ts'
+import { newTargetsStartNear, observerOptionsFor, scrolledTo } from './intersection-observer.ts'
 
 const fake = vi.hoisted(() => {
   interface Screen {
@@ -75,6 +76,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.unstubAllGlobals()
+  newTargetsStartNear(true)
 })
 
 function stateFrom(bodies: Record<string, unknown>[]): ConversationState {
@@ -104,10 +106,35 @@ describe('display terminal in a tool call', () => {
     render(<ToolRow tool={toolOf(stateFrom(lsEvents))} waitingForApproval={false} now={0} onOpenShells={() => undefined} />)
 
     expect(await screen.findByTestId('tool-terminal')).toBeTruthy()
+    await waitFor(() => { expect(fake.screens).toHaveLength(1) })
     const [screenOfCard] = fake.screens
     expect(textOf(screenOfCard?.writes ?? [])).toContain('\u001b[32mgreen\u001b[0m MARK\r\nsecond line\r\n')
     expect(screenOfCard?.options).toMatchObject({ disableStdin: true })
     expect(screen.getByText('exit 0')).toBeTruthy()
+  })
+
+  it('opens no screen for a terminal far from the viewport, draws all its output once it comes near, and closes the screen when it leaves', async () => {
+    newTargetsStartNear(false)
+    render(
+      <div data-testid="scroller" data-scroll-root="">
+        <ToolRow tool={toolOf(stateFrom(lsEvents))} waitingForApproval={false} now={0} onOpenShells={() => undefined} />
+      </div>,
+    )
+    const host = await screen.findByTestId('tool-terminal')
+    expect(observerOptionsFor(host)?.root).toBe(screen.getByTestId('scroller'))
+    expect(host.getAttribute('style')).toContain('height')
+    expect(fake.screens).toHaveLength(0)
+
+    act(() => { scrolledTo(host, true) })
+    expect(fake.screens).toHaveLength(1)
+    expect(textOf(fake.screens[0]?.writes ?? [])).toContain('\u001b[32mgreen\u001b[0m MARK\r\nsecond line\r\n')
+
+    act(() => { scrolledTo(host, false) })
+    expect(fake.screens[0]?.disposed).toBe(true)
+
+    act(() => { scrolledTo(host, true) })
+    expect(fake.screens).toHaveLength(2)
+    expect(textOf(fake.screens[1]?.writes ?? [])).toContain('second line')
   })
 
   it('keeps a tool call without a terminal as plain output text', () => {
