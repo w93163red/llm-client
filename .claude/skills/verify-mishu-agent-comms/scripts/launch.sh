@@ -22,6 +22,9 @@ export MISHU_VERIFY_EVID=$EVID
 export MISHU_VERIFY_SCRATCH=$SCRATCH
 export MISHU_VERIFY_DATA=$SCRATCH/data
 STATE_EOF
+  if [ -n "${MISHU_DEV_FAKE_MODES:-}" ]; then
+    echo "export MISHU_DEV_FAKE_MODES=$MISHU_DEV_FAKE_MODES" >>"$STATE_DIR/current.env"
+  fi
   await_server "http://127.0.0.1:$PORT/api/agents" "$PID" "$EVID/server.log"
 }
 

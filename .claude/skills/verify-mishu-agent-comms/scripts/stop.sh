@@ -27,6 +27,9 @@ holds_for() {
 until_eval() { until_true "$1" "$2" eval "$3"; }
 
 stop_session() { api POST "/api/sessions/$1/cancel" >/dev/null; }
+paused_of() { curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq -r --arg id "$1" '.sessions[] | select(.id==$id) | (.queuePaused // false)'; }
+unsent_of() { curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq -c --arg id "$1" '.sessions[] | select(.id==$id) | [.unsent[].text]'; }
+user_texts() { transcript "$1" "$2" | jq -c '[.[] | select(.kind=="user") | .text]'; }
 
 last_status() { transcript "$1" "$2" | jq -r '[.[] | select(.kind=="status")] | last | "\(.status.state) \(.status.stopReason)"'; }
 user_events() { transcript "$1" "$2" | jq '[.[] | select(.kind=="user")] | length'; }
@@ -74,12 +77,16 @@ flow_stop_earlier_child() {
 }
 
 hold_message_by_stop() {
-  local parent child id
+  local parent child id answer
   parent=$(running_parent "$1")
   child=$(user_assign "$parent" slow)
   api POST "/api/comms/sessions/$child/messages" "$(jq -nc --arg to "$parent" --arg m "$2" '{to:$to,message:$m}')" >/dev/null
   id=$(messages_of "$parent" | jq -r '[.messages[] | select(.kind=="message")][0].id')
   check "$1: the message waits while the parent runs" "$(message_state "$parent")" queued
+  if [ -n "${3:-}" ]; then
+    answer=$(api POST "/api/sessions/$parent/prompt" "$(jq -nc --arg t "$3" '{text:$t}')")
+    check "$1: a user message sent while the parent runs is steered into the turn" "$(jq -c '[.steered, has("queued")]' <<<"$answer")" '[true,false]'
+  fi
   stop_session "$parent"
   until_eval "the message to be held" 10 '[ "$(message_state "$parent")" = held ]'
   check "$1: after Stop the message is held" "$(message_state "$parent")" held
@@ -112,6 +119,15 @@ flow_stop_held_restart() {
   pong_delivers stop-restart "$parent" "$id" "held across a kill"
 }
 
+flow_stop_steered() {
+  hold_message_by_stop stop-steered "held after a steer" "steered by the user"
+  local parent=$HELD_PARENT id=$HELD_ID
+  check "stop-steered: Stop left no user queue behind" "$(paused_of "$parent") $(unsent_of "$parent")" 'false []'
+  holds_for 3 "stop-steered: for 3 s the parent stays idle with the steered message in its transcript (two user events) and the agent message stays held" '[ "$(status_of "$parent") $(user_events "$parent" stop-steered-parent) $(message_state "$parent")" = "idle 2 held" ]'
+  pong_delivers stop-steered "$parent" "$id" "held after a steer"
+  check "stop-steered: the transcript runs the first prompt, the steered message, pong" "$(user_texts "$parent" stop-steered-order | jq -c '.[0:3]')" '["slow","steered by the user","pong"]'
+}
+
 flow_stop_depth() {
   local parent child grandchild
   parent=$(new_session stop-depth-parent)
@@ -131,9 +147,9 @@ flow_stop_depth() {
 
 which=${1:-all}
 case $which in
-  children|earlier-child|held|held-restart|depth) "flow_stop_${which//-/_}" ;;
-  all) for f in children earlier_child held depth held_restart; do "flow_stop_$f"; done ;;
-  *) echo "usage: stop.sh [children|earlier-child|held|held-restart|depth|all]" >&2; exit 2 ;;
+  children|earlier-child|held|held-restart|steered|depth) "flow_stop_${which//-/_}" ;;
+  all) for f in children earlier_child held steered depth held_restart; do "flow_stop_$f"; done ;;
+  *) echo "usage: stop.sh [children|earlier-child|held|held-restart|steered|depth|all]" >&2; exit 2 ;;
 esac
 
 echo "pass $pass, fail $failed"

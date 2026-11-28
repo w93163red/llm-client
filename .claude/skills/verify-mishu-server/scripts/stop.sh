@@ -9,6 +9,7 @@ SUMMARY=$MISHU_VERIFY_EVID/stop-summary.txt
 LATE_KINDS='["assistant.delta","assistant","reasoning.delta","tool.start","tool.update","tool.end","plan","usage"]'
 TURN_KINDS='["user","status","assistant.delta","assistant","usage"]'
 STREAM_PROMPT='ignore-stop 2500'
+STEER_STREAM_PROMPT='ignore-stop 4000'
 NUMBER=3$(printf '%05d' $(( (RANDOM * 32768 + RANDOM) % 100000 )))
 TOOL_PROMPT="run-shell sleep $NUMBER"
 FAILS=0
@@ -27,6 +28,17 @@ events() {
   "$S/sse.sh" "$1" "$2" 1 >/dev/null
   grep '^data: {"seq"' "$MISHU_VERIFY_EVID/sse-$2.txt" | sed 's/^data: //' >"$MISHU_VERIFY_EVID/events-$2.jsonl"
 }
+log_file() { echo "$MISHU_VERIFY_DATA/sessions/$1.events.jsonl"; }
+wait_logged() {
+  for _ in $(seq 80); do
+    jq -e -s --arg t "$3" "any(.[]; $2)" "$(log_file "$1")" >/dev/null 2>&1 && return 0
+    sleep 0.05
+  done
+  return 1
+}
+user_texts() { jq -c -s '[.[] | select(.kind == "user") | .text]' <"$MISHU_VERIFY_EVID/events-$1.jsonl"; }
+queue_state() { curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq -c --arg id "$1" '.sessions[] | select(.id == $id) | [(.queuePaused // false), [.unsent[].text]]'; }
+send_text() { "$S/call.sh" POST "/api/sessions/$1/prompt" "$2" 2>/dev/null; }
 has_kind() { jq -e -s --arg kind "$2" 'any(.[]; .kind == $kind)' <"$MISHU_VERIFY_EVID/events-$1.jsonl"; }
 stop_seq() { jq -s 'map(select(.kind == "status" and .status.state == "idle" and .status.stopReason == "cancelled")) | last | .seq' <"$MISHU_VERIFY_EVID/events-$1.jsonl"; }
 wait_for_kind() {
@@ -118,7 +130,8 @@ ID=$(new_session stop-immediate-pong)
 api POST "/api/sessions/$ID/prompt" "{\"text\":\"$STREAM_PROMPT\"}" >/dev/null
 check "immediate: the agent is streaming before Stop" wait_for_kind "$ID" immediate assistant.delta
 check "immediate: Stop answers 200" stop_session "$ID" immediate
-check "immediate c: a pong sent at once after Stop is accepted" env EXPECT=202 "$S/call.sh" POST "/api/sessions/$ID/prompt" '{"text":"pong"}'
+IMMEDIATE_PONG=$(EXPECT=202 send_text "$ID" '{"text":"pong"}')
+check "immediate c: a pong sent at once after Stop is accepted and starts a turn (neither steered nor queued)" test "$IMMEDIATE_PONG" = "$(jq -n '{ok: true}')"
 check "immediate c: the session goes idle" "$S/wait-status.sh" "$ID" idle 15
 events "$ID" immediate
 assert_pong_only immediate immediate
@@ -139,6 +152,46 @@ check "tool c: the pong prompt after Stop goes idle" "$S/wait-status.sh" "$ID" i
 events "$ID" tool-pong
 assert_pong_only tool tool-pong
 assert_second_stop tool "$ID" tool
+
+ID=$(new_session stop-steered)
+api POST "/api/sessions/$ID/prompt" "$(jq -nc --arg t "$STEER_STREAM_PROMPT" '{text:$t}')" >/dev/null
+check "steered: the agent is streaming before the second message" wait_logged "$ID" '.kind == "assistant.delta"' x
+STEERED=$(EXPECT=202 send_text "$ID" '{"text":"side note"}')
+check "steered: the message sent while it streams answers steered, with no queued" test "$(jq -c '[.ok, .steered, has("queued")]' <<<"$STEERED")" = '[true,true,false]'
+check "steered: the agent's reply to it is in the log" wait_logged "$ID" '.kind == "assistant" and .text == ("steered: " + $t)' 'side note'
+check "steered: Stop answers 200" stop_session "$ID" steered
+check "steered a: GET /api/sessions shows idle right after Stop returns" test "$(status_of "$ID")" = idle
+check "steered a: no queue exists and none is paused" test "$(queue_state "$ID")" = '[false,[]]'
+wait_longer_than_the_agent_streams
+events "$ID" steered
+check "steered: the log holds the first prompt and the steered message" test "$(user_texts steered)" = '["'"$STEER_STREAM_PROMPT"'","side note"]'
+assert_closed steered steered
+api POST "/api/sessions/$ID/prompt" '{"text":"pong"}' >/dev/null
+check "steered c: the pong prompt after Stop goes idle" "$S/wait-status.sh" "$ID" idle 15
+events "$ID" steered-pong
+assert_pong_only steered steered-pong
+assert_second_stop steered "$ID" steered
+
+ID=$(new_session stop-queued-and-steered)
+api POST "/api/sessions/$ID/prompt" "$(jq -nc --arg t "$STEER_STREAM_PROMPT" '{text:$t}')" >/dev/null
+check "paused: the agent is streaming before the messages" wait_logged "$ID" '.kind == "assistant.delta"' x
+QUEUED=$(EXPECT=202 send_text "$ID" '{"text":"queued note","deliver":"queue"}')
+check "paused: a message sent with deliver queue is queued" test "$(jq -c '[.queued.text, has("steered")]' <<<"$QUEUED")" = '["queued note",false]'
+STEERED=$(EXPECT=202 send_text "$ID" '{"text":"steered note"}')
+check "paused: a message sent now beside it is steered" test "$(jq -c '.steered' <<<"$STEERED")" = true
+check "paused: the agent's reply to the steered message is in the log" wait_logged "$ID" '.kind == "assistant" and .text == ("steered: " + $t)' 'steered note'
+check "paused: Stop answers 200" stop_session "$ID" paused
+check "paused a: GET /api/sessions shows idle right after Stop returns" test "$(status_of "$ID")" = idle
+check "paused: the steered message left the queue alone: it is paused with only the queued message" test "$(queue_state "$ID")" = '[true,["queued note"]]'
+wait_longer_than_the_agent_streams
+events "$ID" paused
+assert_closed paused paused
+check "paused: 3.5 s after Stop only the first prompt and the steered message are in the log" test "$(user_texts paused)" = '["'"$STEER_STREAM_PROMPT"'","steered note"]'
+check "paused: the queue is still paused and listed, the session idle" test "$(queue_state "$ID") $(status_of "$ID")" = '[true,["queued note"]] idle'
+check "paused: resume-queue answers 200" env EXPECT=200 "$S/call.sh" POST "/api/sessions/$ID/resume-queue"
+check "paused: after Resume the queued message runs and the session goes idle" "$S/wait-status.sh" "$ID" idle 15
+events "$ID" paused-resumed
+check "paused: the log holds the three messages in order, the resumed turn ended end_turn and the queue is empty" test "$(user_texts paused-resumed) $(jq -r -s '[.[] | select(.kind == "status")] | last | .status.stopReason' "$MISHU_VERIFY_EVID/events-paused-resumed.jsonl") $(queue_state "$ID")" = '["'"$STEER_STREAM_PROMPT"'","steered note","queued note"] end_turn [false,[]]'
 
 kill_leftover
 echo "evidence: $MISHU_VERIFY_EVID ($FAILS failed)" | tee -a "$SUMMARY"

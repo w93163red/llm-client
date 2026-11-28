@@ -63,6 +63,20 @@ describe('sending to an agent that takes input mid-turn', () => {
     expect(userTexts(runtime.sessions.events(id))).toEqual(['slow', 'look at the tests'])
   })
 
+  it('closes the agent message that was streaming before the user message, so the agent words that follow land below it', async () => {
+    const runtime = await start()
+    const id = await runningSession(runtime)
+
+    const outcome = await runtime.sessions.submit(id, 'between')
+    if (outcome.kind === 'steered') await outcome.delivered
+
+    const events = runtime.sessions.events(id)
+    const sentAt = events.findIndex((e) => e.kind === 'user' && e.text === 'between')
+    const closedAt = events.findIndex((e) => e.kind === 'assistant' && e.text.startsWith('part 1'))
+    expect(closedAt).toBeGreaterThan(-1)
+    expect(closedAt).toBeLessThan(sentAt)
+  })
+
   it('takes a file snapshot for the message like for any message the user sends, before the agent reads it', async () => {
     const runtime = await start()
     const id = await runningSession(runtime)

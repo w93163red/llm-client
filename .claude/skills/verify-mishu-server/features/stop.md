@@ -6,8 +6,10 @@ A user presses Stop in the middle of a reply or a tool call. The turn ends at on
 
 - `stop-idle` shows the session `idle` in `GET /api/sessions` right after `POST /api/sessions/:id/cancel` returns, with no wait.
 - `stop-closed` ends the log with `status` `idle` `stopReason` `cancelled`, and no `assistant.delta`, `assistant`, `reasoning.delta`, `tool.start`, `tool.update`, `tool.end`, `plan` or `usage` event has a higher seq than it, even 3.5 s later while the agent still streams. Every event up to that status has a `ts` no later than the moment Stop returned, so Stop is not waiting for the agent to finish.
-- `stop-next-prompt` accepts a `pong` sent after Stop, also one sent at once while the agent still streams. It ends `end_turn` and its turn holds only `pong`, never the `late text` or `late thought` strings.
+- `stop-next-prompt` accepts a `pong` sent after Stop, also one sent at once while the agent still streams; the answer is plain `{ok: true}`, since an idle session has no turn to steer and no queue to join. It ends `end_turn` and its turn holds only `pong`, never the `late text` or `late thought` strings.
 - `stop-tool` kills the process of a running shell tool within 3 s and ends its tool row with `ok` false.
+- `stop-steered` presses Stop after a message was steered into the turn (`ignore-stop 4000` then a message sent now): the steered reply is in the log, Stop returns with the session idle, no queue exists, the closing status is last 3.5 s later and a `pong` after it shows only `pong`.
+- `stop-paused` presses Stop with one message sent with `deliver: "queue"` and one steered: the steered one stays in the transcript, the queue is paused with only the queued message, nothing starts for 3.5 s, and `resume-queue` sends the queued one.
 - `stop-twice` answers a second Stop on the idle session with 200 and adds no event.
 
 ## How to get to it (user POV)

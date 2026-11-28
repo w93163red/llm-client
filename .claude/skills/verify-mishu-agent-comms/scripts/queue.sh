@@ -4,7 +4,9 @@ set -uo pipefail
 
 until_eval() { until_true "$1" "$2" eval "$3"; }
 stop_session() { api POST "/api/sessions/$1/cancel" >/dev/null; }
-queue_text() { api POST "/api/sessions/$1/prompt" "$(jq -nc --arg t "$2" '{text:$t}')" >/dev/null; }
+queue_text() { api POST "/api/sessions/$1/prompt" "$(jq -nc --arg t "$2" '{text:$t,deliver:"queue"}')" >/dev/null; }
+send_text() { api POST "/api/sessions/$1/prompt" "$(jq -nc --arg t "$2" '{text:$t}')"; }
+steerable_of() { curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq -r --arg id "$1" '.sessions[] | select(.id==$id) | (.steerable // false)'; }
 paused_of() { curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq -r --arg id "$1" '.sessions[] | select(.id==$id) | (.queuePaused // false)'; }
 unsent_of() { curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq -c --arg id "$1" '.sessions[] | select(.id==$id) | [.unsent[].text]'; }
 agent_message_state() { messages_of "$1" | jq -r '[.messages[] | select(.kind=="message") | .state] | join(",")'; }
@@ -23,7 +25,7 @@ holds_for() {
 
 waiting_setup() {
   local parent child
-  parent=$(new_session "$1-parent")
+  parent=$(api POST /api/sessions "$(jq -nc --arg a "${2:-fake}" --arg t "$1-parent" '{agent:$a,cwd:"/tmp",title:$t}')" | jq -r .id)
   prompt "$parent" slow
   "$S/wait-status.sh" "$parent" running 10 >/dev/null
   child=$(user_assign "$parent" slow)
@@ -41,6 +43,31 @@ flow_order() {
   "$S/wait-status.sh" "$parent" idle 30 >/dev/null
   check "queue-order: the user message ran before the agent message" "$(order_of "$parent" queue-order)" "slow|user first|AGENT"
   check "queue-order: the queue is empty" "$(unsent_of "$parent")" '[]'
+}
+
+flow_steer() {
+  waiting_setup queue-steer
+  local parent=$QPARENT answer
+  check "queue-steer: the receiver announces it takes input mid-turn" "$(steerable_of "$parent")" true
+  answer=$(send_text "$parent" "user steered")
+  check "queue-steer: a user message sent while the receiver runs answers steered, with no queued message" "$(jq -c '[.steered, has("queued")]' <<<"$answer")" '[true,false]'
+  check "queue-steer: no user queue exists, the parent still runs and the user message is already in its transcript" "$(paused_of "$parent") $(unsent_of "$parent") $(status_of "$parent") $(order_of "$parent" queue-steer-a)" 'false [] running slow|user steered'
+  check "queue-steer: the agent message still waits for the end of the turn" "$(agent_message_state "$parent")" queued
+  until_eval "the agent message to be delivered" 40 '[ "$(agent_message_state "$parent")" = delivered ]'
+  "$S/wait-status.sh" "$parent" idle 30 >/dev/null
+  check "queue-steer: the user message came first, the agent message after it" "$(order_of "$parent" queue-steer-b)" "slow|user steered|AGENT"
+  check "queue-steer: no queue was ever left behind" "$(paused_of "$parent") $(unsent_of "$parent")" 'false []'
+}
+
+flow_nosteer() {
+  if [ "${MISHU_DEV_FAKE_MODES:-}" != 1 ]; then echo "FAIL  queue-nosteer: launch with MISHU_DEV_FAKE_MODES=1 (the opencode agent is the fake without steering)"; failed=$((failed + 1)); return 1; fi
+  waiting_setup queue-nosteer opencode
+  local parent=$QPARENT answer
+  answer=$(send_text "$parent" "user queued by default")
+  check "queue-nosteer: an agent without steering queues a user message by default" "$(jq -c '[.queued.text, has("steered")]' <<<"$answer") $(steerable_of "$parent") $(unsent_of "$parent")" '["user queued by default",false] false ["user queued by default"]'
+  until_eval "the agent message to be delivered" 40 '[ "$(agent_message_state "$parent")" = delivered ]'
+  "$S/wait-status.sh" "$parent" idle 30 >/dev/null
+  check "queue-nosteer: the user message ran before the agent message" "$(order_of "$parent" queue-nosteer)" "slow|user queued by default|AGENT"
 }
 
 flow_stop() {
@@ -62,7 +89,7 @@ flow_typed() {
   local parent=$QPARENT
   queue_text "$parent" "paused one"
   stop_session "$parent"
-  queue_text "$parent" "typed after stop"
+  send_text "$parent" "typed after stop" >/dev/null
   until_eval "the typed message to run" 20 '[ "$(order_of "$parent" queue-typed-a | cut -d"|" -f2)" = "typed after stop" ]'
   "$S/wait-status.sh" "$parent" idle 30 >/dev/null
   holds_for 3 "queue-typed: while the user queue is still paused the agent message is not delivered and the older message is not sent" '[ "$(order_of "$parent" queue-typed-b) $(agent_message_state "$parent") $(paused_of "$parent")" = "slow|typed after stop queued true" ]'
@@ -99,9 +126,9 @@ flow_restart() {
 
 which=${1:-all}
 case $which in
-  order|stop|typed|removed|restart) "flow_$which" ;;
-  all) for f in order stop typed removed restart; do "flow_$f"; done ;;
-  *) echo "usage: queue.sh [order|stop|typed|removed|restart|all]" >&2; exit 2 ;;
+  order|steer|nosteer|stop|typed|removed|restart) "flow_$which" ;;
+  all) for f in order steer nosteer stop typed removed restart; do "flow_$f"; done ;;
+  *) echo "usage: queue.sh [order|steer|nosteer|stop|typed|removed|restart|all]" >&2; exit 2 ;;
 esac
 
 echo "pass $pass, fail $failed"
