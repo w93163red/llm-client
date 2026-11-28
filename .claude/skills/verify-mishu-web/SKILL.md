@@ -93,6 +93,7 @@ MISHU_FAKE_FORK=1 MISHU_VERIFY_MODE=real .claude/skills/verify-mishu-web/scripts
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-import
 MISHU_REAL_WORK_GROUPS=1 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-agent-work-groups
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-agent-work
+node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-subagent-session
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-resume-on-return
 node .claude/skills/verify-mishu-web/scripts/webkit-resume.ts "$RUN"
 ```

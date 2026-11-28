@@ -1,6 +1,6 @@
 # Work groups and subagents in the transcript
 
-After a user message, an agent's thinking, tool calls, plans and the short texts between them show as one collapsed row with a summary header ("Thought, read 3 files, ran 4 commands"). A subagent's steps nest under its Task row as their own collapsed group. Decisions GW1 to GW10 in `docs/decisions.md`.
+After a user message, an agent's thinking, tool calls, plans and the short texts between them show as one collapsed row with a summary header ("Thought, read 3 files, ran 4 commands"). A subagent is one row of its own and its steps live in its session view (`subagent-session.md`). Decisions GW1 to GW10 in `docs/decisions.md`.
 
 ## Sub-features
 
@@ -8,7 +8,7 @@ After a user message, an agent's thinking, tool calls, plans and the short texts
 - Header: counts by kind while done, `Working` and the current step while a step runs.
 - Needs-the-user steps stay visible: a tool waiting for approval forces the group open, a failed tool opens it and the header says `N failed`.
 - A search jump into a collapsed group opens it and lands on the row.
-- Subagent steps (Claude Code `parentToolUseId`, OpenCode child session) nest under the Task row, one group per subagent.
+- Subagent steps (Claude Code `parentToolUseId`, OpenCode child session) are not drawn in the transcript; the Task row is one row outside any group, and a failure inside a subagent does not open a group of the parent.
 
 ## How to get to it (user POV)
 

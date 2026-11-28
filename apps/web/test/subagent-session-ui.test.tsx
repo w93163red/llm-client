@@ -1,9 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { MARK_CLOSE, MARK_OPEN, TranscriptEvent } from '@mishu/protocol'
 import type { SearchResponse } from '@mishu/protocol'
 import type { Api } from '../src/api/client.ts'
 import { createMockApi } from '../src/api/mock.ts'
+import { MessageActionsProvider } from '../src/state/message-actions.tsx'
 import { App } from '../src/components/App.tsx'
 import { SubagentSession } from '../src/components/SubagentSession.tsx'
 import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
@@ -39,9 +41,9 @@ function stateOf(bodies: Record<string, unknown>[], synced = true): Conversation
 
 const session = summary('s1', 'Fix the routes', 'idle')
 
-function open(state: ConversationState, over: Partial<Parameters<typeof SubagentSession>[0]> = {}) {
+function open(state: ConversationState, { wrap = (children: ReactNode) => children, ...over }: Partial<Parameters<typeof SubagentSession>[0]> & { wrap?: (children: ReactNode) => ReactNode } = {}) {
   return render(
-    <SubagentSession
+    wrap(<SubagentSession
       session={session}
       parentTitle="Fix the routes"
       state={state}
@@ -52,7 +54,7 @@ function open(state: ConversationState, over: Partial<Parameters<typeof Subagent
       onAnswer={() => Promise.resolve()}
       onStop={() => undefined}
       {...over}
-    />,
+    />),
   )
 }
 
@@ -85,6 +87,14 @@ describe('the subagent session view', () => {
     expect(screen.getAllByTestId('assistant-text').map((text) => text.textContent.trim())).toEqual(['Three routes.', 'Routes are in routes.ts.'])
     expect(screen.queryByText('The subagent is done.')).toBeNull()
     expect(screen.queryByText('Read a.ts')).toBeNull()
+  })
+
+  it('offers no edit, rewind or retry on its prompt and report, even inside a session that has them', () => {
+    const actions = { session, sessions: [session], blocked: undefined, editing: null, copy: () => undefined, startEdit: () => undefined, cancelEdit: () => undefined, submitEdit: () => Promise.resolve(), rewind: () => undefined, retry: () => undefined, open: () => undefined, preview: () => Promise.resolve({ context: 'forked' as const, files: { state: 'unchanged' as const } }), undoFiles: () => Promise.resolve() }
+    open(stateOf(RUN), { wrap: (children) => <MessageActionsProvider value={actions}>{children}</MessageActionsProvider> })
+    expect(screen.queryByTestId('user-bar')).toBeNull()
+    expect(screen.queryByTestId('reply-bar')).toBeNull()
+    expect(screen.queryByTestId('msg-edit')).toBeNull()
   })
 
   it('has no composer, and says the run belongs to the parent session', () => {
@@ -192,5 +202,27 @@ describe('the subagent session in the app', () => {
     await waitFor(() => { expect(window.location.hash).toBe('#/sessions/s-tracing') })
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
     expect(window.location.hash).toBe('#/sessions/s-tracing')
+  })
+
+  it('does not scroll to the old search hit when the subagent is opened again from its row', async () => {
+    const hit: SearchResponse = {
+      indexing: false,
+      groups: [{ sessionId: 's-tracing', title: 'Tracing', titleSnippet: null, hits: [{ seq: 7, kind: 'tool', ts: TS, anchor: 'tool:c1', snippet: `Read ${MARK_OPEN}routes${MARK_CLOSE}.ts` }] }],
+    }
+    window.location.hash = '#/sessions/s-tracing'
+    render(<App api={appApi(() => Promise.resolve(hit))} />)
+    await screen.findByTestId('subagent-step')
+    act(() => { fireEvent.keyDown(window, { key: 'k', metaKey: true }) })
+    fireEvent.change(screen.getByTestId('search-input'), { target: { value: 'routes' } })
+    await screen.findByTestId('search-result')
+    fireEvent.keyDown(screen.getByTestId('search-input'), { key: 'Enter' })
+    await waitFor(() => { expect(scrolled.at(-1)?.getAttribute('data-anchor')).toBe('tool:c1') })
+    fireEvent.click(screen.getByTestId('subagent-back'))
+    const row = await screen.findByTestId('subagent-step')
+    const before = scrolled.length
+    fireEvent.click(row)
+    await screen.findByTestId('subagent-header')
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(scrolled.slice(before).filter((element) => element.getAttribute('data-anchor') === 'tool:c1')).toEqual([])
   })
 })

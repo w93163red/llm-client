@@ -111,6 +111,12 @@ describe('subagents of Claude Code and OpenCode', () => {
     ])
   })
 
+  it('lists a tool that has steps of its own as a subagent even when its name is unknown', () => {
+    const work = derive([running(0), { kind: 'tool.start', ts: at(1), toolCallId: 'k1', title: 'Delegate', toolKind: 'other', rawInput: {} }, child('c1', 'k1', 2)])
+    expect(work.subagents).toHaveLength(1)
+    expect(work.subagents[0]).toMatchObject({ id: 'k1', steps: 1, session: true })
+  })
+
   it('lists a running foreground subagent with no end time', () => {
     const [entry] = derive([running(0), task('k1', 1), child('c1', 'k1', 2)]).subagents
     expect(entry).toMatchObject({ state: 'running', endedAt: null, durationMs: null, steps: 1 })

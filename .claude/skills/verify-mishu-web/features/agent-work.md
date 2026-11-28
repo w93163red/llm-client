@@ -6,7 +6,7 @@ The user sees at a glance what the agent has delegated and what it plans: a task
 
 - A `Work` tab, first in the side panel, shown only when the session has a task list, a subagent or a delegated session. Its count is the running subagents and delegated sessions, else the items still open.
 - Task list: one row per item (pending, in progress, done, stopped), from the latest plan the agent sent; OpenCode's `todowrite` calls are read the same way.
-- Subagents: type, description, state (running, done, failed, stopped), `background` tag, steps, tokens, duration and the result. A background subagent shows while it runs after its Task call returned. A click scrolls the transcript to its Task row and opens the group that holds it.
+- Subagents: type, description, state (running, done, failed, stopped), `background` tag, steps, tokens, duration and the result. A background subagent shows while it runs after its Task call returned. A click opens the subagent's own session view (see `subagent-session.md`); a Codex subagent, which has no steps of its own, still scrolls to its row.
 - Delegated sessions: the sessions this one started with handoff or assign, as links.
 - A strip above the composer: `Current: <item in progress>` (or `Plan`), `N left`, `N subagents running`. It opens the tab and goes away when nothing is open or running.
 - Stop: a running subagent and an item in progress show as stopped; a reload replays the same.
@@ -26,4 +26,4 @@ Needs a real run (fake agent). The unit tests are `apps/web/test/agent-work.test
 
 ## Done when
 
-The checks pass and the screenshots (`a-done`, `b-running`, `b-jumped`, `b-stopped`, `c-late`, in light, dark and at 360 px) were looked at.
+The checks pass and the screenshots (`a-done`, `b-running`, `b-subagent-session`, `b-stopped`, `c-late`, in light, dark and at 360 px) were looked at.
