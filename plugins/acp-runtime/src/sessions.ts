@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { stat } from 'node:fs/promises'
+import { realpath, stat } from 'node:fs/promises'
 import { userInfo } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { methods, RequestError } from '@agentclientprotocol/sdk'
@@ -339,12 +339,13 @@ export class SessionService {
   async listImportable(agent: AgentId, options: { readonly cwd?: string } = {}): Promise<ImportableResponse> {
     const adapter = await this.#adapterToImport(agent)
     if (!supportsList(adapter.capabilities)) throw new SessionError('agent-unavailable', `${agentName(agent)} does not offer a list of its sessions, so Mishu cannot import from it.`)
+    const folder = options.cwd === undefined ? null : await realpath(options.cwd).catch(() => options.cwd ?? null)
     const infos: SessionInfo[] = []
     let cursor: string | null = null
     let truncated = false
     try {
       for (let page = 0; ; page++) {
-        const response: ListSessionsResponse = await adapter.agent.request(methods.agent.session.list, { cwd: options.cwd ?? null, cursor })
+        const response: ListSessionsResponse = await adapter.agent.request(methods.agent.session.list, { cwd: folder, cursor })
         infos.push(...response.sessions)
         cursor = response.nextCursor ?? null
         if (cursor === null) break

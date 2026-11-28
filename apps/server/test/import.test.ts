@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, realpath, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ApiError, ImportableResponse, ImportSessionResponse, SearchResponse, SessionsResponse, TranscriptEvent } from '@mishu/protocol'
@@ -24,7 +24,7 @@ async function boot(list = '1'): Promise<void> {
 }
 
 beforeEach(async () => {
-  dir = await tempDir()
+  dir = await realpath(await tempDir())
   cwd = join(dir, 'work')
   await mkdir(cwd)
 })

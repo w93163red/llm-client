@@ -1,7 +1,7 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, realpath, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { RequestError } from '@agentclientprotocol/sdk'
-import type { EventDraft, SessionId } from '@mishu/protocol'
+import type { EventDraft, SessionId, TranscriptEvent } from '@mishu/protocol'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { agentStore } from '../src/agents.ts'
 import { importedBefore, WHY_BEFORE_IMPORT } from '../src/branch.ts'
@@ -83,11 +83,11 @@ describe('where an agent keeps its sessions', () => {
 
 describe('importedBefore', () => {
   const at = { seq: 1, ts: '2026-11-28T10:00:00.000Z' }
-  const events = [
+  const events: TranscriptEvent[] = [
     { ...at, kind: 'user', id: 'old', text: 'a', images: [] },
     { ...at, kind: 'imported', agent: 'fake', messages: 1 },
     { ...at, kind: 'user', id: 'new', text: 'b', images: [] },
-  ] as const
+  ]
 
   it('is true only for a message written before the import marker', () => {
     expect(importedBefore(events, 'old')).toBe(true)
@@ -133,6 +133,14 @@ describe('what the user is told when the agent refuses', () => {
     expect(loadFailure('claude', new RequestError(-32000, 'Authentication required')).message).toContain('Claude Code is not signed in, so it cannot open that session.')
   })
 
+  it('knows each way an agent says it has no such session of saying it has no such session', () => {
+    const gone = (error: RequestError) => loadFailure('x' as never, error).code
+    expect(gone(new RequestError(-32603, 'Internal error', { details: 'no rollout found for thread id abc' }))).toBe('not-found')
+    expect(gone(new RequestError(-32602, 'Invalid params: session not found: ses_1'))).toBe('not-found')
+    expect(gone(new RequestError(-32603, 'Internal error', { details: 'disk on fire' }))).toBe('agent-unavailable')
+    expect(gone(new RequestError(-32602, 'cwd must be an absolute path'))).toBe('agent-unavailable')
+  })
+
   it('says the session is gone or too old, and passes any other reason on', () => {
     const gone = loadFailure('codex', new RequestError(-32002, 'Resource not found'))
     expect(gone).toMatchObject({ code: 'not-found', message: 'Codex no longer has that session. It may have been deleted, or it is too old for Codex to load.' })
@@ -146,7 +154,7 @@ let cwd = ''
 const running: Runtime[] = []
 
 beforeEach(async () => {
-  dir = await tempDir('mishu-import-')
+  dir = await realpath(await tempDir('mishu-import-'))
   cwd = join(dir, 'work')
   await mkdir(cwd)
 })
@@ -214,6 +222,15 @@ describe('listing what the agent already has', () => {
     expect(listed.truncated).toBe(true)
   })
 
+  it('finds sessions of a folder that is reached through a symlink, as the agents keep the real path', async () => {
+    const real = join(dir, 'real-folder')
+    await mkdir(real)
+    await symlink(real, join(dir, 'link-folder'))
+    await seedExternalSession(dir, { id: 'linked', cwd: await realpath(real), turns: [{ user: 'q', assistant: 'a' }] })
+    const { sessions } = await start()
+    expect((await sessions.listImportable('fake', { cwd: join(dir, 'link-folder') })).sessions.map((s) => s.agentSessionId)).toEqual(['linked'])
+  })
+
   it('says plainly when the agent offers no list', async () => {
     const { sessions } = await start({ MISHU_FAKE_LIST: '0' })
     await expect(sessions.listImportable('fake')).rejects.toMatchObject({ code: 'agent-unavailable', message: 'The fake agent does not offer a list of its sessions, so Mishu cannot import from it.' })
@@ -278,9 +295,11 @@ describe('importing a session', () => {
   })
 
   it('leaves no session behind when the agent cannot load it, and says why', async () => {
-    await seedExternalSession(dir, { id: 'ext-1', cwd, unloadable: 'no rollout found', turns: [{ user: 'a', assistant: 'b' }] })
+    await seedExternalSession(dir, { id: 'ext-1', cwd, unloadable: 'disk on fire', turns: [{ user: 'a', assistant: 'b' }] })
     const { sessions } = await start()
     await expect(sessions.importSession({ agent: 'fake', agentSessionId: 'ext-1', cwd })).rejects.toMatchObject({ code: 'agent-unavailable', message: expect.stringContaining('The fake agent could not load that session') as unknown })
+    await seedExternalSession(dir, { id: 'ext-3', cwd, unloadable: 'no rollout found for thread id ext-3', turns: [{ user: 'a', assistant: 'b' }] })
+    await expect(sessions.importSession({ agent: 'fake', agentSessionId: 'ext-3', cwd })).rejects.toMatchObject({ code: 'not-found' })
     await expect(sessions.importSession({ agent: 'fake', agentSessionId: 'missing', cwd })).rejects.toMatchObject({ code: 'not-found', message: 'The fake agent no longer has that session. It may have been deleted, or it is too old for The fake agent to load.' })
     expect(sessions.list()).toEqual([])
   })

@@ -6,7 +6,11 @@ import type { ConversationState } from '../../src/conversation/reducer.ts'
 import { withReviews } from '../../src/conversation/reviews.ts'
 import { leaves, segmentBlocks } from '../../src/conversation/work.ts'
 import type { ReviewLogEntry } from '../../src/api/skill-review.ts'
-import { BASE, delivered, fold, narrate, scriptArbitrary, serverLog } from './server-log.ts'
+import { TranscriptEvent } from '@mishu/protocol'
+import type { EventDraft } from '@mishu/protocol'
+import { framedTurns } from '../../../../plugins/acp-runtime/src/import.ts'
+import { knownHistory, UpdateMapper } from '../../../../plugins/acp-runtime/src/mapper.ts'
+import { BASE, delivered, fold, narrate, scriptArbitrary, serverLog, updateOf } from './server-log.ts'
 import type { Script, Shape } from './server-log.ts'
 
 const RUNS = 400
@@ -199,6 +203,44 @@ describe('a branched session', () => {
         const snapshots = state.blocks.flatMap((b) => (b.type === 'user' && b.snapshot === true ? [b.id] : []))
         expect(snapshots, story).toEqual(fresh.map((_, index) => `fresh-u-${String(index)}`))
         expect(firstUser === undefined || state.blocks.some((b) => b.type === 'user' && b.id === firstUser.id && b.snapshot !== true), story).toBe(true)
+      }),
+      { numRuns: RUNS },
+    )
+  })
+})
+
+const NOTHING_KNOWN = knownHistory([])
+
+function replayOf(script: Script, known: ReturnType<typeof knownHistory>): EventDraft[] {
+  const mapper = new UpdateMapper(() => 0)
+  mapper.startReplay(known)
+  const drafts: EventDraft[] = []
+  script.turns.forEach((turn, t) => {
+    drafts.push(...mapper.map({ sessionUpdate: 'user_message_chunk', content: { type: 'text', text: turn.prompt }, messageId: `u-${String(t)}` }))
+    for (const step of delivered(turn)) drafts.push(...mapper.map(updateOf(step, script.shape)))
+  })
+  drafts.push(...mapper.endReplay())
+  return drafts
+}
+
+describe('an imported session', () => {
+  const imported = { messageIds: true, thoughts: 'with-ids', interleaveMessages: true, restarts: false } as const
+  const anonymous = { messageIds: false, thoughts: 'anonymous', interleaveMessages: false, restarts: false } as const
+
+  it.each([imported, anonymous])('shows the replayed history once and in order, every turn closed, then the marker; reopening it adds nothing', (shape) => {
+    fc.assert(
+      fc.property(scriptArbitrary(shape), (script) => {
+        const drafts = [...framedTurns(replayOf(script, NOTHING_KNOWN)), { kind: 'imported' as const, agent: 'fake' as const, messages: script.turns.length }]
+        const events = drafts.map((draft, index) => TranscriptEvent.parse({ ...draft, seq: index + 1, ts: new Date(BASE + index * 1000).toISOString() }))
+        const state = fold(events)
+        const story = `imported log:\n${narrate(events)}`
+        expect(state.blocks.flatMap((b) => (b.type === 'user' ? [b.text] : [])), story).toEqual(script.turns.map((turn) => turn.prompt))
+        expect(state.run, story).toEqual({ state: 'idle', stopReason: 'end_turn' })
+        expect(state.turnEnds, story).toHaveLength(script.turns.length)
+        expect(state.blocks.at(-1)?.type, story).toBe('imported')
+        expect(tools(state.blocks).every((tool) => tool.status === 'completed' || tool.status === 'failed'), story).toBe(true)
+        expect(shown(state, 'assistant'), story).toEqual(said(script, 'message'))
+        expect(replayOf(script, knownHistory(events)), story).toEqual([])
       }),
       { numRuns: RUNS },
     )

@@ -5,7 +5,7 @@ import { knownHistory, UpdateMapper } from '../../../../plugins/acp-runtime/src/
 import { conversationReducer, initialConversation } from '../../src/conversation/reducer.ts'
 import type { ConversationState } from '../../src/conversation/reducer.ts'
 
-type SessionUpdate = Parameters<UpdateMapper['map']>[0]
+export type SessionUpdate = Parameters<UpdateMapper['map']>[0]
 type ToolStatus = 'pending' | 'in_progress' | 'completed' | 'failed'
 
 export type Step =
@@ -105,7 +105,7 @@ export function scriptArbitrary(shape: Shape): fc.Arbitrary<Script> {
     .map((turns) => ({ shape, turns }))
 }
 
-function updateOf(step: Step, shape: Shape): SessionUpdate {
+export function updateOf(step: Step, shape: Shape): SessionUpdate {
   if (step.type === 'tool') {
     return step.via === 'tool_call'
       ? { sessionUpdate: 'tool_call', toolCallId: step.toolCallId, title: step.toolCallId, kind: 'read', status: step.status }
