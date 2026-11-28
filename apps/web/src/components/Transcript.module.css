@@ -17,7 +17,6 @@
 .meta { align-self: flex-end; margin-top: 4px; min-height: 24px; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--label-tertiary); font-variant-numeric: tabular-nums; }
 .replyFoot { min-height: 24px; margin-top: 2px; display: flex; align-items: center; }
 .proc { display: flex; flex-direction: column; gap: 4px; margin: 16px 0 12px; }
-.nested { margin: 2px 0 4px 7px; padding-left: 12px; border-left: .5px solid var(--border-l3); }
 .error { margin: 12px 0; padding: 10px 14px; border-radius: var(--r-lg); background: var(--error-tertiary); color: var(--error); font-size: 13px; line-height: 20px; }
 .error strong { font-weight: 600; }
 .notice { margin: 8px 0 0; padding: 0 14px; color: var(--label-tertiary); font-size: 12px; line-height: 18px; }

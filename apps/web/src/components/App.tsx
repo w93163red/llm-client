@@ -321,37 +321,37 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
               <div className={styles['blank']}>{loaded ? 'Session not found' : 'Loading sessions'}</div>
             ) : (
               subagentId !== undefined ? (
-              <SubagentSession
-                session={selected}
-                parentTitle={conversation.title ?? selected.title}
-                state={conversation}
-                subagentId={subagentId}
-                now={now}
-                jump={jump?.sessionId === selected.id ? jump : undefined}
-                onOpenSubagent={openSubagentFromUi}
-                onOpenShells={() => { showTab('core/shells') }}
-                onAnswer={answer}
-                onStop={stop}
-              />
+                <SubagentSession
+                  session={selected}
+                  parentTitle={conversation.title ?? selected.title}
+                  state={conversation}
+                  subagentId={subagentId}
+                  now={now}
+                  jump={jump?.sessionId === selected.id ? jump : undefined}
+                  onOpenSubagent={openSubagentFromUi}
+                  onOpenShells={() => { showTab('core/shells') }}
+                  onAnswer={answer}
+                  onStop={stop}
+                />
               ) : (
-              <Conversation
-                session={selected}
-                state={conversation}
-                now={now}
-                childOf={childOf}
-                reviews={reviews}
-                onOpenShells={() => { showTab('core/shells') }}
-                onOpenSubagent={openSubagentFromUi}
-                onOpenWork={() => { showTab('core/agents') }}
-                onSend={send}
-                onStop={stop}
-                onEditQueued={editQueued}
-                onRemoveQueued={removeQueued}
-                onResumeQueue={resumeQueue}
-                onConfig={setConfig}
-                onAnswer={answer}
-                jump={jump?.sessionId === selected.id ? jump : undefined}
-              />
+                <Conversation
+                  session={selected}
+                  state={conversation}
+                  now={now}
+                  childOf={childOf}
+                  reviews={reviews}
+                  onOpenShells={() => { showTab('core/shells') }}
+                  onOpenSubagent={openSubagentFromUi}
+                  onOpenWork={() => { showTab('core/agents') }}
+                  onSend={send}
+                  onStop={stop}
+                  onEditQueued={editQueued}
+                  onRemoveQueued={removeQueued}
+                  onResumeQueue={resumeQueue}
+                  onConfig={setConfig}
+                  onAnswer={answer}
+                  jump={jump?.sessionId === selected.id ? jump : undefined}
+                />
               )
             )}
             {terminalOpen && selected !== null && <TerminalPanel sessionId={selected.id} onHide={() => { setTerminalOpen(false) }} />}
