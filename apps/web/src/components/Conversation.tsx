@@ -2,13 +2,13 @@ import { useMemo, useState } from 'react'
 import type { ConfigChoice, PermissionOptionKind, SessionView } from '@mishu/protocol'
 import type { ReviewLogEntry } from '../api/skill-review.ts'
 import { promptOutcome } from '../attachments/outcome.ts'
-import type { PromptAttachments } from '../attachments/prompt.ts'
 import { requestModelPicker } from '../lib/model-picker.ts'
 import { deriveAgentWork } from '../conversation/agent-work.ts'
 import type { ConversationState } from '../conversation/reducer.ts'
 import { AgentWorkStrip } from './AgentWorkStrip.tsx'
 import { ApprovalCard } from './ApprovalCard.tsx'
 import { Composer } from './Composer.tsx'
+import type { ComposerProps } from './Composer.tsx'
 import type { ChildLink } from './ToolRow.tsx'
 import { Transcript } from './Transcript.tsx'
 import type { TranscriptJump } from './Transcript.tsx'
@@ -22,7 +22,7 @@ export interface ConversationProps {
   reviews?: readonly ReviewLogEntry[] | undefined
   onOpenShells: () => void
   onOpenWork?: (() => void) | undefined
-  onSend: (text: string, attachments: PromptAttachments) => Promise<void>
+  onSend: ComposerProps['onSend']
   onStop: () => void
   onEditQueued?: ((messageId: string, text: string) => Promise<void>) | undefined
   onRemoveQueued?: ((messageId: string) => Promise<void>) | undefined

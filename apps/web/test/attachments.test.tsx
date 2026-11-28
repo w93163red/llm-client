@@ -92,7 +92,7 @@ describe('attaching and sending', () => {
     await waitFor(() => { expect(screen.getByTestId('attachment').getAttribute('data-state')).toBe('ready') })
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'what is this' } })
     fireEvent.click(screen.getByTestId('send-button'))
-    await waitFor(() => { expect(onSend).toHaveBeenCalledExactlyOnceWith('what is this', { images: [uploaded.id], files: [], mentions: [] }) })
+    await waitFor(() => { expect(onSend).toHaveBeenCalledExactlyOnceWith('what is this', { images: [uploaded.id], files: [], mentions: [] }, 'now') })
     expect(screen.queryByTestId('attachment')).toBeNull()
   })
 
@@ -107,7 +107,7 @@ describe('attaching and sending', () => {
     act(() => { finish(ref('b')) })
     await waitFor(() => { expect(screen.getByTestId<HTMLButtonElement>('send-button').disabled).toBe(false) })
     fireEvent.click(screen.getByTestId('send-button'))
-    await waitFor(() => { expect(onSend).toHaveBeenCalledExactlyOnceWith('', { images: [ref('b').id], files: [], mentions: [] }) })
+    await waitFor(() => { expect(onSend).toHaveBeenCalledExactlyOnceWith('', { images: [ref('b').id], files: [], mentions: [] }, 'now') })
   })
 
   it('takes images from the file picker', async () => {

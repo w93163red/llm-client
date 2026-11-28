@@ -177,8 +177,8 @@ describe('the mock backend', () => {
     const api = createMockApi(clock)
     const created = await api.createSession({ agent: 'claude', cwd: '/work' })
     await api.prompt(created.id, 'one')
-    await api.prompt(created.id, 'two')
-    await api.prompt(created.id, 'three')
+    await api.prompt(created.id, 'two', undefined, 'queue')
+    await api.prompt(created.id, 'three', undefined, 'queue')
 
     const waiting = (await api.listSessions()).find((s) => s.id === created.id)?.unsent ?? []
     expect(waiting.map((m) => m.text)).toEqual(['two', 'three'])
@@ -199,7 +199,7 @@ describe('the mock backend', () => {
     const api = createMockApi(clock)
     const created = await api.createSession({ agent: 'claude', cwd: '/work' })
     await api.prompt(created.id, 'one')
-    await api.prompt(created.id, 'two')
+    await api.prompt(created.id, 'two', undefined, 'queue')
     const texts: string[] = []
     api.openEvents(created.id, { onEvent: (event) => { if (event.kind === 'user') texts.push(event.text) }, onReset: () => undefined, onSynced: () => undefined, onProblem: () => undefined, onCursor: () => undefined })
 

@@ -1,11 +1,12 @@
 import { ArrowUp } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { messageOf } from '@mishu/protocol'
-import type { AgentCommand, ConfigChoice, SessionView } from '@mishu/protocol'
+import type { AgentCommand, ConfigChoice, PromptDelivery, SessionView } from '@mishu/protocol'
 import type { PromptOutcome } from '../attachments/outcome.ts'
 import type { PromptAttachments } from '../attachments/prompt.ts'
 import { useAttachments } from '../attachments/useAttachments.ts'
 import { mentionsStillIn, withoutMention } from '../composer/completion.ts'
+import { runningCopy } from '../composer/delivery.ts'
 import { placeholderFor, sendKeyLabel } from '../composer/sendKey.ts'
 import { useComposerInput } from '../composer/useComposerInput.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
@@ -46,7 +47,7 @@ export interface ComposerProps {
   usage: { used: number; size: number } | null
   commands?: readonly AgentCommand[]
   running: boolean
-  onSend: (text: string, attachments: PromptAttachments) => Promise<void>
+  onSend: (text: string, attachments: PromptAttachments, deliver: PromptDelivery) => Promise<void>
   onStop: () => void
   onEditQueued?: ((messageId: string, text: string) => Promise<void>) | undefined
   onRemoveQueued?: ((messageId: string) => Promise<void>) | undefined
@@ -78,9 +79,12 @@ export function Composer({ session, usage, commands = NO_COMMANDS, running, onSe
   const canSend = (text.trim() !== '' || attachments.images.length > 0 || attachments.files.length > 0) && attachments.settled
   const stopping = running && text.trim() === '' && attachments.items.length === 0
 
-  const send = async () => {
+  const steerable = session.steerable === true
+
+  const send = async (pressed: PromptDelivery = 'now') => {
     const message = text.trim()
     if (!canSend) return
+    const deliver = !running ? 'now' : steerable ? pressed : 'queue'
     const mentions = mentionsStillIn(message, mentioned)
     const sent = attachments.take(message, mentions)
     const { images, files } = attachments
@@ -88,7 +92,7 @@ export function Composer({ session, usage, commands = NO_COMMANDS, running, onSe
     setMentioned([])
     setFailure(null)
     try {
-      await onSend(message, { images, files, mentions })
+      await onSend(message, { images, files, mentions }, deliver)
     } catch (error) {
       setText(message)
       setMentioned(mentions)
@@ -103,8 +107,9 @@ export function Composer({ session, usage, commands = NO_COMMANDS, running, onSe
     commands,
     cwd: session.cwd,
     onMention: (path) => { setMentioned((current) => (current.includes(path) ? current : [...current, path])) },
-    onSend: () => { void send() },
+    onSend: (pressed) => { void send(pressed) },
   })
+  const copy = runningCopy(steerable, input.mode)
   const liveMentions = mentionsStillIn(text, mentioned)
   const { focusEnd } = input
   useEffect(() => {
@@ -116,7 +121,7 @@ export function Composer({ session, usage, commands = NO_COMMANDS, running, onSe
       {onEditQueued !== undefined && onRemoveQueued !== undefined && onResumeQueue !== undefined && <QueuedMessages messages={session.unsent} onEdit={onEditQueued} onRemove={onRemoveQueued} paused={session.queuePaused === true} onResume={onResumeQueue} />}
       <AttachmentTray attachments={attachments} />
       <MentionStrip paths={liveMentions} onRemove={(path) => { setText(withoutMention(text, path)); setMentioned((current) => current.filter((entry) => entry !== path)) }} />
-      <ComposerField input={input} placeholder={placeholderFor(running ? 'Queue a message for after this turn…' : 'Ask anything…', input.mode)} rows={1} />
+      <ComposerField input={input} placeholder={running ? copy.placeholder : placeholderFor('Ask anything…', input.mode)} rows={1} />
       {failure !== null && <div className={styles['failure']} role="alert">{failure}</div>}
       <div className={styles['bar']}>
         <AttachButton attachments={attachments} className={styles['plus']} />
@@ -124,6 +129,7 @@ export function Composer({ session, usage, commands = NO_COMMANDS, running, onSe
           <AgentTile agent={session.agent} />
           {AGENT_NAMES[session.agent]}
         </span>
+        {running && <span className={styles['delivery']} data-testid="composer-delivery">{copy.hint}</span>}
         <span className={styles['spacer']} />
         {meter !== null && <ContextMeter used={meter.used} size={meter.size} />}
         <ConfigSettings options={session.configOptions ?? []} onChange={onConfig} onFailure={setFailure} />
@@ -131,9 +137,10 @@ export function Composer({ session, usage, commands = NO_COMMANDS, running, onSe
           type="button"
           className={styles['send']}
           aria-label={stopping ? 'Stop' : 'Send'}
-          title={stopping ? 'Stop' : running ? `Queue for after this turn (${sendKeyLabel(input.mode)})` : `Send (${sendKeyLabel(input.mode)})`}
+          title={stopping ? 'Stop' : running ? copy.title : `Send (${sendKeyLabel(input.mode)})`}
           data-testid={stopping ? 'stop-button' : 'send-button'}
           data-send-key={input.mode}
+          {...(running && !stopping ? { 'data-delivery': steerable ? 'now' : 'queue' } : {})}
           disabled={!stopping && !canSend}
           onClick={stopping ? onStop : () => void send()}
         >

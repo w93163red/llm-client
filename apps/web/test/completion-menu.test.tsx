@@ -184,13 +184,13 @@ describe('the slash menu', () => {
     type(none.box, '/review')
     expect(screen.queryByTestId('completion-menu')).toBeNull()
     key(none.box, 'Enter')
-    expect(none.onSend).toHaveBeenCalledExactlyOnceWith('/review', NO_ATTACHMENTS)
+    expect(none.onSend).toHaveBeenCalledExactlyOnceWith('/review', NO_ATTACHMENTS, 'now')
     document.body.replaceChildren()
 
     const unmatched = mount()
     type(unmatched.box, '/zzz')
     key(unmatched.box, 'Enter')
-    expect(unmatched.onSend).toHaveBeenCalledExactlyOnceWith('/zzz', NO_ATTACHMENTS)
+    expect(unmatched.onSend).toHaveBeenCalledExactlyOnceWith('/zzz', NO_ATTACHMENTS, 'now')
   })
 
   it('lets Shift+Enter make a line while the menu is open, and does not pick', () => {
@@ -323,7 +323,7 @@ describe('the at menu', () => {
     key(box, 'Tab')
     type(box, `${box.value}now`)
     fireEvent.click(screen.getByTestId('send-button'))
-    expect(onSend).toHaveBeenCalledExactlyOnceWith('read @src/pool.ts now', { images: [], files: [], mentions: ['src/pool.ts'] })
+    expect(onSend).toHaveBeenCalledExactlyOnceWith('read @src/pool.ts now', { images: [], files: [], mentions: ['src/pool.ts'] }, 'now')
     expect(screen.queryByTestId('mention-strip')).toBeNull()
   })
 
@@ -338,7 +338,7 @@ describe('the at menu', () => {
     expect(box.value).toBe('read please')
     expect(screen.queryByTestId('mention-strip')).toBeNull()
     fireEvent.click(screen.getByTestId('send-button'))
-    expect(onSend).toHaveBeenCalledExactlyOnceWith('read please', NO_ATTACHMENTS)
+    expect(onSend).toHaveBeenCalledExactlyOnceWith('read please', NO_ATTACHMENTS, 'now')
   })
 
   it('drops a mention whose token the user edited away, and its chip with it', async () => {
@@ -351,7 +351,7 @@ describe('the at menu', () => {
     type(box, '@src/pool.t')
     expect(screen.queryByTestId('mention-strip')).toBeNull()
     fireEvent.click(screen.getByTestId('send-button'))
-    expect(onSend).toHaveBeenCalledExactlyOnceWith('@src/pool.t', NO_ATTACHMENTS)
+    expect(onSend).toHaveBeenCalledExactlyOnceWith('@src/pool.t', NO_ATTACHMENTS, 'now')
   })
 
   it('puts the mentions back, with the text, when the server refuses the prompt', async () => {
@@ -403,7 +403,7 @@ describe('the at menu', () => {
     expect(screen.getByTestId('completion-note').textContent).toBe('No matching files')
     expect(box.getAttribute('aria-expanded')).toBe('false')
     key(box, 'Enter')
-    expect(onSend).toHaveBeenCalledExactlyOnceWith('@zzz', NO_ATTACHMENTS)
+    expect(onSend).toHaveBeenCalledExactlyOnceWith('@zzz', NO_ATTACHMENTS, 'now')
   })
 
   it('closes on Escape and asks for nothing more while it stays closed', async () => {

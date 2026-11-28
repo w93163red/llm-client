@@ -1,6 +1,6 @@
 import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FocusEvent, SyntheticEvent } from 'react'
-import type { AgentCommand } from '@mishu/protocol'
+import type { AgentCommand, PromptDelivery } from '@mishu/protocol'
 import { useMaybeApi } from '../state/api-context.tsx'
 import { applyCompletion, completionAt, filterCommands } from './completion.ts'
 import type { CompletionTrigger } from './completion.ts'
@@ -51,7 +51,7 @@ export interface ComposerInputOptions {
   readonly commands: readonly AgentCommand[]
   readonly cwd: string | null
   readonly onMention: (path: string) => void
-  readonly onSend: () => void
+  readonly onSend: (deliver: PromptDelivery) => void
 }
 
 const COMMAND_ONLY = /^\/(\S+)\s+$/

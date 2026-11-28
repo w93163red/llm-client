@@ -21,7 +21,7 @@ import { ApiRequestError } from './request-error.ts'
 import { realClock, reachServer } from './reach.ts'
 import type { ReachClock } from './reach.ts'
 import type { SkillReviewApi } from './skill-review.ts'
-import type { AgentCommand, AgentId, AgentInfo, AskAgentRequest, BranchRequest, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, ImportSessionRequest, PermissionAnswerRequest, SelectOption, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
+import type { AgentCommand, AgentId, AgentInfo, AskAgentRequest, BranchRequest, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, ImportSessionRequest, PermissionAnswerRequest, PromptDelivery, SelectOption, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
 
 export { ApiRequestError }
 
@@ -47,7 +47,7 @@ export interface Api {
   importSession(request: ImportSessionRequest): Promise<ImportSessionResponse>
   deleteSession(sessionId: string): Promise<void>
   renameSession(sessionId: string, title: string): Promise<void>
-  prompt(sessionId: string, text: string, attachments?: PromptAttachments): Promise<void>
+  prompt(sessionId: string, text: string, attachments?: PromptAttachments, deliver?: PromptDelivery): Promise<void>
   editQueued(sessionId: string, messageId: string, text: string): Promise<void>
   removeQueued(sessionId: string, messageId: string): Promise<void>
   resumeQueue(sessionId: string): Promise<void>
@@ -141,12 +141,13 @@ export function createHttpApi(clock: ReachClock = realClock): Api {
     importSession: async (request) => ImportSessionResponse.parse(await send('/api/sessions/import', 'POST', request)),
     deleteSession: async (id) => { await send(`/api/sessions/${encodeURIComponent(id)}`, 'DELETE') },
     renameSession: async (id, title) => { await send(sessionPath(id, 'rename'), 'POST', { title }) },
-    prompt: async (id, text, { images, files, mentions } = NO_ATTACHMENTS) => {
+    prompt: async (id, text, { images, files, mentions } = NO_ATTACHMENTS, deliver) => {
       await send(sessionPath(id, 'prompt'), 'POST', {
         text,
         ...(images.length > 0 ? { images } : {}),
         ...(files.length > 0 ? { files } : {}),
         ...(mentions.length > 0 ? { mentions } : {}),
+        ...(deliver === 'queue' ? { deliver } : {}),
       })
     },
     editQueued: async (id, messageId, text) => { await send(sessionPath(id, `queue/${encodeURIComponent(messageId)}`), 'POST', { text }) },

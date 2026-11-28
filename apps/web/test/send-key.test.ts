@@ -19,7 +19,8 @@ describe('Enter to send', () => {
     ['Shift+Enter', { shiftKey: true }, 'leave'],
     ['⌘Enter', { metaKey: true }, 'send'],
     ['Ctrl+Enter', { ctrlKey: true }, 'send'],
-    ['Alt+Enter', { altKey: true }, 'leave'],
+    ['Alt+Enter', { altKey: true }, 'queue'],
+    ['Alt+Shift+Enter', { altKey: true, shiftKey: true }, 'leave'],
     ['a letter', { key: 'a', keyCode: 65 }, 'leave'],
     ['a key that reports Unidentified with keyCode 13', { key: 'Unidentified' }, 'send'],
   ])('%s', (_name, facts, expected) => {
@@ -34,7 +35,8 @@ describe('⌘Enter to send', () => {
     ['⌘Enter', { metaKey: true }, 'send'],
     ['Ctrl+Enter', { ctrlKey: true }, 'send'],
     ['⌘Shift+Enter', { metaKey: true, shiftKey: true }, 'leave'],
-    ['Alt+Enter', { altKey: true }, 'leave'],
+    ['Alt+Enter', { altKey: true }, 'queue'],
+    ['Alt+Shift+Enter', { altKey: true, shiftKey: true }, 'leave'],
   ])('%s', (_name, facts, expected) => {
     expect(decide('modifier', facts)).toBe(expected)
   })

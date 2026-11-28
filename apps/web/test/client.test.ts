@@ -24,6 +24,16 @@ describe('http api', () => {
     })
   })
 
+  it('adds deliver to the prompt body only to queue it, and sends the body as before for now or nothing', async () => {
+    const fetchStub = stubFetch(null)
+    const api = createHttpApi()
+    await api.prompt('s1', 'later', undefined, 'queue')
+    await api.prompt('s1', 'now', undefined, 'now')
+    await api.prompt('s1', 'plain')
+    const bodies = fetchStub.mock.calls.map(([, init]) => init?.body)
+    expect(bodies).toEqual(['{"text":"later","deliver":"queue"}', '{"text":"now"}', '{"text":"plain"}'])
+  })
+
   it('changes a queued message with a POST and removes one with a DELETE, both under the session and message ids', async () => {
     const fetchStub = stubFetch({ ok: true })
     await createHttpApi().editQueued('s 1', 'm/2', 'new text')

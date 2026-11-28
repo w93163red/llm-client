@@ -69,6 +69,10 @@ export function modifierEnterLabel(mac: boolean = isMac()): string {
   return mac ? '⌘Enter' : 'Ctrl+Enter'
 }
 
+export function queueEnterLabel(mac: boolean = isMac()): string {
+  return mac ? 'Option+Enter' : 'Alt+Enter'
+}
+
 export function sendKeyLabel(mode: SendKeyMode, mac: boolean = isMac()): string {
   return mode === 'enter' ? 'Enter' : modifierEnterLabel(mac)
 }

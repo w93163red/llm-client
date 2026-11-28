@@ -1,6 +1,6 @@
 import { AgentInfo, Branch, FileAttachment, ImageAttachment, Session, SessionId, StoredAttachment, TranscriptEvent } from '@mishu/protocol'
 import { Epoch, MARK_CLOSE, MARK_OPEN, MAX_HITS_PER_GROUP, formatCursor, parseCursor } from '@mishu/protocol'
-import type { AgentId, AskAgentRequest, BranchPreviewResponse, BranchRequest, BranchResponse, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, ImportSessionRequest, ImportSessionResponse, LiveStatus, PermissionAnswerRequest, SearchGroup, SearchHit, SelectOption, SessionView, SlotEntryView, SlotName, TeamNode, UnsentMessage } from '@mishu/protocol'
+import type { AgentId, AskAgentRequest, BranchPreviewResponse, BranchRequest, BranchResponse, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, ImportSessionRequest, ImportSessionResponse, LiveStatus, PermissionAnswerRequest, PromptDelivery, SearchGroup, SearchHit, SelectOption, SessionView, SlotEntryView, SlotName, TeamNode, UnsentMessage } from '@mishu/protocol'
 import { attachmentUrl } from './attachment-url.ts'
 import { reportSessionEnded } from '../state/session-guard.ts'
 import { ApiRequestError } from './client.ts'
@@ -64,6 +64,7 @@ const MINUTE_MS = 60 * 1000
 const WORDS_PER_CHUNK = 3
 const CHUNK_MS = 70
 const WHY_BEFORE_IMPORT = 'This message is from before the session was imported. Mishu did not watch the files then, so only the conversation can be rewound.'
+const NOT_STEERABLE: ReadonlySet<AgentId> = new Set(['opencode', 'pi'])
 const QUEUED_GONE = 'that message is no longer queued: it was already sent or removed'
 
 const AGENTS: AgentInfo[] = (['claude', 'codex', 'opencode', 'dsh', 'pi'] as const).map((id) =>
@@ -176,7 +177,9 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
     push(m, { kind: 'status', status: { state: 'idle', stopReason: 'failed' } })
   }
 
-  function deliverPrompt(m: MockSession, text: string, images: readonly ImageAttachment[], files: readonly FileAttachment[], mentions: readonly string[]): void {
+  const steerable = (m: MockSession): boolean => !NOT_STEERABLE.has(m.base.agent)
+
+  function appendUser(m: MockSession, text: string, images: readonly ImageAttachment[], files: readonly FileAttachment[], mentions: readonly string[]): void {
     push(m, {
       kind: 'user',
       id: `u-${String(m.events.length)}`,
@@ -186,6 +189,15 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
       ...(mentions.length > 0 ? { mentions: [...mentions] } : {}),
     })
     if (!m.events.some((event) => event.kind === 'title')) push(m, { kind: 'title', text: text.slice(0, 48) })
+  }
+
+  function steer(m: MockSession, text: string, images: readonly ImageAttachment[], files: readonly FileAttachment[], mentions: readonly string[]): void {
+    appendUser(m, text, images, files, mentions)
+    stream(m, `steered-${String(m.events.length)}`, `Taking "${text}" into the turn that is already running.`, () => undefined)
+  }
+
+  function deliverPrompt(m: MockSession, text: string, images: readonly ImageAttachment[], files: readonly FileAttachment[], mentions: readonly string[]): void {
+    appendUser(m, text, images, files, mentions)
     if (m.running) return
     if (/\bfail\b/i.test(text) || (images.length > 0 && /rejectimages/i.test(text))) fail(m)
     else reply(m, text)
@@ -214,6 +226,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
       started: m.events.some((event) => event.kind === 'user'),
       updatedAt: last?.ts ?? m.base.updatedAt,
       status: liveStatus(m),
+      ...(steerable(m) ? { steerable: true } : {}),
       unsent: m.queued,
       ...(m.paused ? { queuePaused: true } : {}),
       unseen: m.unseen,
@@ -507,7 +520,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
       return stored
     },
     attachmentUrl: (id) => attachments.get(id)?.url ?? attachmentUrl(id),
-    prompt(id, text, { images = [], files = [], mentions = [] } = NO_ATTACHMENTS) {
+    prompt(id, text, { images = [], files = [], mentions = [] } = NO_ATTACHMENTS, deliver: PromptDelivery = 'now') {
       const m = get(id)
       const refs = images.flatMap((imageId) => {
         const stored = attachments.get(imageId)?.stored
@@ -517,6 +530,10 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
         const stored = attachments.get(file.id)?.stored
         return stored === undefined ? [] : [FileAttachment.parse({ ...stored, name: file.name })]
       })
+      if (m.running && m.pending.size === 0 && deliver === 'now' && steerable(m)) {
+        steer(m, text, refs, documents, mentions)
+        return Promise.resolve()
+      }
       if (m.running || m.pending.size > 0 || (m.queued.length > 0 && !m.paused)) {
         const queued: UnsentMessage = {
           id: `q-${String(nextId++)}`,

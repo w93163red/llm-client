@@ -177,7 +177,7 @@ describe('composer', () => {
     const box = screen.getByRole('combobox', { name: 'Message' })
     fireEvent.change(box, { target: { value: 'hello there' } })
     fireEvent.keyDown(box, { key: 'Enter' })
-    expect(onSend).toHaveBeenCalledExactlyOnceWith('hello there', NO_ATTACHMENTS)
+    expect(onSend).toHaveBeenCalledExactlyOnceWith('hello there', NO_ATTACHMENTS, 'now')
     expect((box as HTMLTextAreaElement).value).toBe('')
   })
 

@@ -58,7 +58,7 @@ describe('attaching a PDF', () => {
 
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'summarize it' } })
     fireEvent.click(screen.getByTestId('send-button'))
-    await waitFor(() => { expect(onSend).toHaveBeenCalledExactlyOnceWith('summarize it', { images: [], files: [{ id: storedPdf('a').id, name: 'paper.pdf' }], mentions: [] }) })
+    await waitFor(() => { expect(onSend).toHaveBeenCalledExactlyOnceWith('summarize it', { images: [], files: [{ id: storedPdf('a').id, name: 'paper.pdf' }], mentions: [] }, 'now') })
     expect(screen.queryByTestId('attachment')).toBeNull()
   })
 
@@ -69,7 +69,7 @@ describe('attaching a PDF', () => {
     fireEvent.drop(screen.getByTestId('composer'), { dataTransfer: { types: ['Files'], files: [pdf()] } })
     await readyChip()
     fireEvent.click(screen.getByTestId('send-button'))
-    await waitFor(() => { expect(onSend).toHaveBeenCalledExactlyOnceWith('', { images: [], files: [{ id: storedPdf('b').id, name: 'paper.pdf' }], mentions: [] }) })
+    await waitFor(() => { expect(onSend).toHaveBeenCalledExactlyOnceWith('', { images: [], files: [{ id: storedPdf('b').id, name: 'paper.pdf' }], mentions: [] }, 'now') })
   })
 
   it('takes a pasted PDF', async () => {
@@ -111,7 +111,7 @@ describe('attaching a PDF', () => {
     expect(screen.queryByTestId('attachment')).toBeNull()
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'hello' } })
     fireEvent.click(screen.getByTestId('send-button'))
-    await waitFor(() => { expect(onSend).toHaveBeenCalledExactlyOnceWith('hello', { images: [], files: [], mentions: [] }) })
+    await waitFor(() => { expect(onSend).toHaveBeenCalledExactlyOnceWith('hello', { images: [], files: [], mentions: [] }, 'now') })
   })
 
   it('takes the PDF of a mixed drop on an agent without images, and says why the image was left out', async () => {
@@ -133,7 +133,7 @@ describe('attaching a PDF', () => {
     await waitFor(() => { expect(screen.getAllByTestId('attachment').map((chip) => chip.getAttribute('data-state'))).toEqual(['ready', 'ready']) })
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'both' } })
     fireEvent.click(screen.getByTestId('send-button'))
-    await waitFor(() => { expect(onSend).toHaveBeenCalledExactlyOnceWith('both', { images: [ref('2').id], files: [{ id: storedPdf('1').id, name: 'notes.pdf' }], mentions: [] }) })
+    await waitFor(() => { expect(onSend).toHaveBeenCalledExactlyOnceWith('both', { images: [ref('2').id], files: [{ id: storedPdf('1').id, name: 'notes.pdf' }], mentions: [] }, 'now') })
   })
 
   it('shows what a drop takes in the overlay', async () => {

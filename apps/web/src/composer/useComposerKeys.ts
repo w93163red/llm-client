@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { CompositionEvent, FocusEvent, KeyboardEvent } from 'react'
+import type { PromptDelivery } from '@mishu/protocol'
 import { CompositionTracker, decideKey, decideMenuKey } from './keys.ts'
 import { useSendKey } from './sendKey.ts'
 import type { SendKeyMode } from './sendKey.ts'
@@ -24,7 +25,7 @@ function deprecatedKeyCode(event: KeyboardEvent['nativeEvent']): number {
   return typeof code === 'number' ? code : 0
 }
 
-export function useComposerKeys(onSend: () => void, menu?: MenuKeys): ComposerKeys {
+export function useComposerKeys(onSend: (deliver: PromptDelivery) => void, menu?: MenuKeys): ComposerKeys {
   const mode = useSendKey()
   const [tracker] = useState(() => new CompositionTracker())
   return {
@@ -55,7 +56,8 @@ export function useComposerKeys(onSend: () => void, menu?: MenuKeys): ComposerKe
         const action = decideKey(facts, mode, tracker)
         if (action === 'leave') return
         event.preventDefault()
-        if (action === 'send') onSend()
+        if (action === 'send') onSend('now')
+        else if (action === 'queue') onSend('queue')
       },
       onCompositionStart: () => { tracker.start() },
       onCompositionEnd: (event) => { tracker.end(event.nativeEvent.timeStamp) },

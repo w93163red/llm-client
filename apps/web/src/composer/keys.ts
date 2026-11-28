@@ -12,7 +12,7 @@ export interface KeyFacts {
   readonly timeStamp: number
 }
 
-export type KeyAction = 'send' | 'swallow' | 'leave'
+export type KeyAction = 'send' | 'queue' | 'swallow' | 'leave'
 
 export type MenuKeyAction = 'previous' | 'next' | 'pick' | 'close' | 'swallow' | 'leave'
 
@@ -79,8 +79,8 @@ export function decideKey(facts: KeyFacts, mode: SendKeyMode, tracker: Compositi
     return 'leave'
   }
   if (tracker.takeEnterAfterEnd(facts.timeStamp)) return 'swallow'
-  if (facts.altKey) return 'leave'
   if (facts.shiftKey) return 'leave'
+  if (facts.altKey) return 'queue'
   if (mode === 'modifier') return facts.metaKey || facts.ctrlKey ? 'send' : 'leave'
   return 'send'
 }

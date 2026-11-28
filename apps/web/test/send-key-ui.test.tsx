@@ -43,7 +43,7 @@ describe('the composer in Enter mode', () => {
     expect(enter(box, { shiftKey: true })).toBe(true)
     expect(onSend).not.toHaveBeenCalled()
     expect(enter(box)).toBe(false)
-    expect(onSend).toHaveBeenCalledExactlyOnceWith('你好', NO_ATTACHMENTS)
+    expect(onSend).toHaveBeenCalledExactlyOnceWith('你好', NO_ATTACHMENTS, 'now')
   })
 
   it('does not send or break a line for the Enter that confirms a Chinese candidate in Chrome order', () => {
@@ -62,7 +62,7 @@ describe('the composer in Enter mode', () => {
     expect(onSend).not.toHaveBeenCalled()
     await nextTask()
     expect(enter(box)).toBe(false)
-    expect(onSend).toHaveBeenCalledExactlyOnceWith('你好', NO_ATTACHMENTS)
+    expect(onSend).toHaveBeenCalledExactlyOnceWith('你好', NO_ATTACHMENTS, 'now')
   })
 
   it('leaves Enter alone while a composition is open and the event itself does not say so', () => {
@@ -108,7 +108,7 @@ describe('the composer in ⌘Enter mode', () => {
     box.focus()
     fireEvent.change(box, { target: { value: 'again' } })
     expect(enter(box, { ctrlKey: true })).toBe(false)
-    expect(onSend).toHaveBeenLastCalledWith('again', NO_ATTACHMENTS)
+    expect(onSend).toHaveBeenLastCalledWith('again', NO_ATTACHMENTS, 'now')
   })
 
   it('cancels the new line of the Enter that WebKit delivers after compositionend, and then lets Enter make a line again', async () => {

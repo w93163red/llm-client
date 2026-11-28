@@ -209,7 +209,7 @@ describe('Conversation sends', () => {
     expect(jumpButton()).not.toBeNull()
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'hello' } })
     fireEvent.click(screen.getByTestId('send-button'))
-    expect(onSend).toHaveBeenCalledWith('hello', { images: [], files: [], mentions: [] })
+    expect(onSend).toHaveBeenCalledWith('hello', { images: [], files: [], mentions: [] }, 'now')
     expect(atEnd(geo)).toBe(true)
     expect(jumpButton()).toBeNull()
   })
