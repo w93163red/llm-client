@@ -30,8 +30,7 @@ function clientServers(servers: readonly PiMcpServer[]): ExtensionFactory {
 
 const skillKey = ({ name, description }: Skill): string => `${name}\0${description}`
 
-// The folders Mishu publishes its skill library into for Pi: its own agent folder and the shared ~/.agents/skills.
-const userSkillDirs = (agentDir: string): string[] => [join(agentDir, 'skills'), join(process.env['HOME'] || homedir(), '.agents', 'skills')]
+const piSkillDirs = (agentDir: string): string[] => [join(agentDir, 'skills'), join(process.env['HOME'] || homedir(), '.agents', 'skills')]
 
 class SdkSession implements PiSessionPort {
   readonly #session: AgentSession
@@ -102,7 +101,7 @@ class SdkSession implements PiSessionPort {
   // Pi reads skills once, when the session starts, so a skill written since then stays unknown until Pi reloads its resources.
   async refreshSkills(): Promise<boolean> {
     if (this.#session.isStreaming || this.#session.isCompacting) return false
-    const dirs = userSkillDirs(this.#agentDir)
+    const dirs = piSkillDirs(this.#agentDir)
     const onDisk = new Set(dirs.flatMap((dir) => loadSkillsFromDir({ dir, source: 'user' }).skills).map(skillKey))
     const loaded = this.#session.resourceLoader.getSkills().skills.filter((skill) => dirs.some((dir) => skill.filePath.startsWith(`${dir}/`)))
     if (loaded.length === onDisk.size && loaded.every((skill) => onDisk.has(skillKey(skill)))) return false

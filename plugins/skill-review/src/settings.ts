@@ -117,7 +117,8 @@ export async function loadSettings(path: string, dataDir: string, homes: AgentHo
   const defaults = defaultSettings(dataDir, homes)
   const stored = ReviewSettingsPatch.safeParse(await readJson(path))
   const patch = stored.success ? stored.data : {}
-  const isLegacyDefault = patch.publishTo?.length === 2 && patch.publishTo.every((folder, index) => folder === legacyPublishFolders(homes)[index])
+  const legacy = legacyPublishFolders(homes)
+  const isLegacyDefault = patch.publishTo?.length === legacy.length && patch.publishTo.every((folder, index) => folder === legacy[index])
   const merged = ReviewSettings.safeParse({ ...defaults, ...patch, ...(isLegacyDefault ? { publishTo: defaults.publishTo } : {}) })
   if (!merged.success) return defaults
   return isOldDefaultPrompt(merged.data.prompt) ? { ...merged.data, prompt: DEFAULT_PROMPT } : merged.data
