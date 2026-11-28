@@ -57,14 +57,14 @@ describe('the imported marker in the transcript', () => {
 
   it('says where the history came from, how much of it there is and when it was last active', () => {
     render(<ImportedMarker block={block} now={NOW} />)
-    expect(screen.getByTestId('imported-summary').textContent).toBe('Imported from Claude Code: 12 earlier messages, last active 3 hours ago.')
+    expect(screen.getByTestId('imported-summary').textContent).toBe('Imported from Claude Code: 12 earlier turns, last active 3 hours ago.')
     expect(screen.getByTestId('imported-summary').getAttribute('title')).toBe(new Date(AGO).toLocaleString())
     expect(screen.getByTestId('imported-files-note').textContent).toBe('Files changed before this point cannot be restored. You can still rewind the conversation to any earlier message.')
     expect(IMPORTED_FILES_NOTE).toBe(screen.getByTestId('imported-files-note').textContent)
   })
 
   it('drops the time when it is not known and says message in the singular', () => {
-    expect(importedSentence({ type: 'imported', agent: 'pi', messages: 1 }, NOW)).toBe('Imported from Pi: 1 earlier message.')
+    expect(importedSentence({ type: 'imported', agent: 'pi', messages: 1 }, NOW)).toBe('Imported from Pi: 1 earlier turn.')
   })
 
   it('is drawn by the transcript where the event sits', () => {
@@ -76,7 +76,7 @@ describe('the imported marker in the transcript', () => {
     ].reduce((current, body) => conversationReducer(current, { type: 'event', event: next(body) }), initialConversation)
     render(<Transcript state={state} agent="codex" now={NOW} onOpenShells={() => undefined} />)
     const marker = screen.getByTestId('imported-marker')
-    expect(marker.textContent).toContain('Imported from Codex: 2 earlier messages, last active 3 hours ago.')
+    expect(marker.textContent).toContain('Imported from Codex: 2 earlier turns, last active 3 hours ago.')
     expect(screen.getByTestId('user-bubble').compareDocumentPosition(marker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 })
@@ -247,7 +247,7 @@ describe('an imported session in the mock app', () => {
       'Document them in docs/hooks.md.',
       'Thanks. Add a test for the throwing case.',
     ]) })
-    expect(screen.getByTestId('imported-summary').textContent).toMatch(/^Imported from Claude Code: 6 earlier messages, last active /)
+    expect(screen.getByTestId('imported-summary').textContent).toMatch(/^Imported from Claude Code: 6 earlier turns, last active /)
     const field = screen.getByTestId('composer').querySelector('textarea') as HTMLTextAreaElement
     fireEvent.change(field, { target: { value: 'continue please' } })
     fireEvent.keyDown(field, { key: 'Enter' })

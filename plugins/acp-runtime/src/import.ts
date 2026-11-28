@@ -20,10 +20,14 @@ const RESOURCE_NOT_FOUND = -32002
 const INVALID_PARAMS = -32602
 const NO_SUCH_SESSION = /no rollout found|session not found|not found/i
 
+function detailsOf(error: RequestError): string {
+  const data: unknown = error.data
+  return typeof data === 'object' && data !== null && 'details' in data && typeof data.details === 'string' ? data.details : ''
+}
+
 function saysNoSuchSession(error: RequestError): boolean {
   if (error.code === RESOURCE_NOT_FOUND) return true
-  const data: unknown = error.data
-  const details = typeof data === 'object' && data !== null && 'details' in data && typeof data.details === 'string' ? data.details : ''
+  const details = detailsOf(error)
   return NO_SUCH_SESSION.test(details) || (error.code === INVALID_PARAMS && NO_SUCH_SESSION.test(error.message))
 }
 
@@ -78,7 +82,7 @@ export function loadFailure(agent: AgentId, error: unknown): SessionError {
   const name = agentName(agent)
   if (error instanceof RequestError && error.code === AUTH_REQUIRED) return new SessionError('agent-unavailable', `${name} is not signed in, so it cannot open that session. Sign in to ${name} in a terminal, then try again.`)
   if (error instanceof RequestError && saysNoSuchSession(error)) return new SessionError('not-found', `${name} no longer has that session. It may have been deleted, or it is too old for ${name} to load.`)
-  const reason = error instanceof Error ? error.message : String(error)
+  const reason = error instanceof RequestError && detailsOf(error) !== '' ? detailsOf(error) : error instanceof Error ? error.message : String(error)
   return new SessionError('agent-unavailable', `${name} could not load that session: ${reason}`)
 }
 

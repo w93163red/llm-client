@@ -9,7 +9,7 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
 
   check('left rail has the five entries', JSON.stringify(await page.eval('[...document.querySelectorAll("nav[aria-label=App] button")].map((b) => b.getAttribute("aria-label")).filter((l) => !l.startsWith("Theme"))')) === JSON.stringify(['Chat', 'Search', 'Plugins', 'Terminal', 'Settings']))
   check('sidebar brand reads Mishu', (await page.text('aside[aria-label=Sessions]'))?.includes('Mishu') === true)
-  const folders = await page.texts('[data-testid="folder-group"] > button')
+  const folders = await page.texts('[data-testid="folder-group"] button[aria-expanded]')
   check('folders are grouped by working folder', folders.some((f) => f.startsWith('relay-sdk')) && folders.some((f) => f.startsWith('docs-site')), folders)
   const chip = await page.texts('[data-testid="child-chip"]')
   check('the parent row carries a child-count chip of 3 and no nested rows', chip.length === 1 && chip[0] === '3', chip)

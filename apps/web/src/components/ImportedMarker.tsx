@@ -6,7 +6,7 @@ import styles from './ImportedMarker.module.css'
 export const IMPORTED_FILES_NOTE = 'Files changed before this point cannot be restored. You can still rewind the conversation to any earlier message.'
 
 export function importedSentence(block: ImportedBlock, now: number): string {
-  const earlier = `${String(block.messages)} earlier ${block.messages === 1 ? 'message' : 'messages'}`
+  const earlier = `${String(block.messages)} earlier ${block.messages === 1 ? 'turn' : 'turns'}`
   const lead = `Imported from ${AGENT_NAMES[block.agent]}: ${earlier}`
   return block.lastActivity === undefined ? `${lead}.` : `${lead}, last active ${formatAgo(secondsBetween(block.lastActivity, now))}.`
 }

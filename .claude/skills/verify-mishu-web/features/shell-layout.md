@@ -23,7 +23,7 @@ Preconditions: the run is healthy and no other tab holds the session open.
 
 - **Load.** Run `node scripts/drive.ts "$RUN" shell-layout`. The page opens at `?mock=1&theme=light` and waits for `[data-testid="session-row"]` and the first transcript text `Root cause`.
 - **Rail.** The scenario reads the `aria-label` of every button in `nav[aria-label="App"]`. It expects Chat, Search, Plugins, Terminal and Settings, in that order, plus the theme toggle.
-- **Folders.** `[data-testid="folder-group"] > button` texts start with `relay-sdk` and `docs-site`.
+- **Folders.** `[data-testid="folder-group"] button[aria-expanded]` texts start with `relay-sdk` and `docs-site`.
 - **Child chip.** Exactly one `[data-testid="child-chip"]` with text `3` and the title `3 subagents: 1 running, 1 done, 1 failed`. Clicking it opens the Tasks tab.
 - **Flat sidebar.** `node scripts/drive.ts "$RUN" flat-sidebar`. In light and dark it reads the computed style of the search field (`label` around `input[aria-label="Search sessions"]`) and of `[data-testid="bridge-widget"]`: a fill but no `inset` shadow on the field, an accent-coloured ring after a click into it, and a transparent background with no shadow on the bridge row. Proof: `flat-sidebar/{light,dark}-sidebar-{rest,focus}.png` (2x crops of the sidebar) and `flat-sidebar/{light,dark}-{rest,focus}.png`.
 - **Proof.** `shell-layout/chat-light.png`. Compare with `.work/mockup/shots/chat-light.png`.

@@ -138,6 +138,7 @@ describe('what the user is told when the agent refuses', () => {
     expect(gone(new RequestError(-32603, 'Internal error', { details: 'no rollout found for thread id abc' }))).toBe('not-found')
     expect(gone(new RequestError(-32602, 'Invalid params: session not found: ses_1'))).toBe('not-found')
     expect(gone(new RequestError(-32603, 'Internal error', { details: 'disk on fire' }))).toBe('agent-unavailable')
+    expect(loadFailure('pi', new RequestError(-32603, 'Internal error', { details: 'disk on fire' })).message).toBe('Pi could not load that session: disk on fire')
     expect(gone(new RequestError(-32602, 'cwd must be an absolute path'))).toBe('agent-unavailable')
   })
 
@@ -297,7 +298,7 @@ describe('importing a session', () => {
   it('leaves no session behind when the agent cannot load it, and says why', async () => {
     await seedExternalSession(dir, { id: 'ext-1', cwd, unloadable: 'disk on fire', turns: [{ user: 'a', assistant: 'b' }] })
     const { sessions } = await start()
-    await expect(sessions.importSession({ agent: 'fake', agentSessionId: 'ext-1', cwd })).rejects.toMatchObject({ code: 'agent-unavailable', message: expect.stringContaining('The fake agent could not load that session') as unknown })
+    await expect(sessions.importSession({ agent: 'fake', agentSessionId: 'ext-1', cwd })).rejects.toMatchObject({ code: 'agent-unavailable', message: 'The fake agent could not load that session: disk on fire' })
     await seedExternalSession(dir, { id: 'ext-3', cwd, unloadable: 'no rollout found for thread id ext-3', turns: [{ user: 'a', assistant: 'b' }] })
     await expect(sessions.importSession({ agent: 'fake', agentSessionId: 'ext-3', cwd })).rejects.toMatchObject({ code: 'not-found' })
     await expect(sessions.importSession({ agent: 'fake', agentSessionId: 'missing', cwd })).rejects.toMatchObject({ code: 'not-found', message: 'The fake agent no longer has that session. It may have been deleted, or it is too old for The fake agent to load.' })

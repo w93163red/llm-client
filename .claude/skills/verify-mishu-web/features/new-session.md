@@ -10,6 +10,7 @@ The welcome screen starts a session: pick a folder, pick an agent from the regis
 - `agent-picker` lists every agent from `GET /api/agents`. An agent that is not installed is disabled, tagged `Not installed`, and says `<command> is not installed on this machine`. The default is the last session's agent, then the fake agent when the server lists it, then the first installed agent.
 - `start` sends with Enter or the arrow button. It stays disabled until the folder is absolute and the message is not empty. A failure keeps the text and shows the server's message.
 - `draft-row` marks the draft in the sidebar while the screen is open.
+- `import-entry` is the button "Import an earlier session" under the composer; it opens the dialog described in [import](./import.md) on the chosen agent.
 
 ## How to get to it (user POV)
 
