@@ -155,7 +155,6 @@ export class Adapter {
   }
 }
 
-// The ACP steering extension announces itself beside agentCapabilities, in the initialize response's own _meta.
 function announcesSteering(meta: { readonly [key: string]: unknown } | null | undefined): boolean {
   const steering = meta?.['steering']
   return typeof steering === 'object' && steering !== null && 'supported' in steering && steering.supported === true
