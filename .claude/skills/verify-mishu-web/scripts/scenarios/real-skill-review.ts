@@ -12,6 +12,7 @@ const SEQUENCE =
 export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   if (info.mode === 'mock') throw new Error('real-skill-review needs a real-server run: launch with MISHU_VERIFY_MODE=real or built')
   const serverSettings = () => page.eval<{ settings: { threshold: number; library: string; publishTo: string[] } }>('fetch("/api/skill-review/settings").then((r) => r.json())')
+  const settingsOf = (publishTo: readonly string[]) => JSON.stringify({ publishTo })
   const plan = (skill: string, body: string) => {
     writeFileSync(info.plan, JSON.stringify([{ path: `${info.data}/skills/${skill}/SKILL.md`, content: `---\nname: ${skill}\n---\n${body}\n` }]))
   }
@@ -23,9 +24,25 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
 
   await page.click('[data-testid="rail-settings"]')
   await page.waitForSelector('nav[aria-label="Settings pages"]')
-  check('the rail Settings button opens General, and the settings.section slot adds Skills and Writing', (await page.texts('nav[aria-label="Settings pages"] a')).join(',') === 'General,Skills,Writing')
+  const pages = await page.texts('nav[aria-label="Settings pages"] a')
+  check('the rail Settings button opens General, and the settings.section slot adds Skills, Writing and the paper pipeline', pages.join(',') === 'General,Skills,Writing,Paper pipeline', pages)
   await page.click('nav[aria-label="Settings pages"] a[href="#/settings/skills"]')
   await page.waitForSelector(THRESHOLD)
+  await page.waitForSelector('[data-testid="agent-folder"]')
+  const agentRows = await page.eval<{ agent: string; published: string; text: string }[]>('[...document.querySelectorAll("[data-testid=agent-folder]")].map((e) => ({ agent: e.dataset.agent, published: e.dataset.published, text: e.textContent }))')
+  check('the page lists where Claude Code, Codex, OpenCode and Pi load skills from, each published', agentRows.map((row) => `${row.agent}:${row.published}`).join(',') === 'claude:true,codex:true,opencode:true,pi:true', agentRows)
+  const piRow = agentRows.find((row) => row.agent === 'pi')?.text ?? ''
+  check('Pi shows the agent folder of the scratch HOME and the shared agents folder', piRow.includes(`${info.scratch}/home/.pi/agent/skills`) && piRow.includes(`${info.scratch}/home/.agents/skills`), piRow)
+  await page.eval('document.querySelector("[data-testid=agent-folder]").scrollIntoView({ block: "center" })')
+  await shot('agent-folders-light')
+  const withoutPi = settingsOf((await serverSettings()).settings.publishTo.filter((folder) => !folder.includes('/.pi/') && !folder.includes('/.agents/')))
+  await page.eval(`fetch("/api/skill-review/settings", { method: "POST", headers: { "content-type": "application/json" }, body: ${JSON.stringify(withoutPi)} })`)
+  const unpublished = await page.waitFor('document.querySelector("[data-testid=agent-folder][data-agent=pi]")?.dataset.published === "false"', 8000).then(() => page.eval<string>('[...document.querySelectorAll("[data-testid=agent-folder]")].filter((e) => e.dataset.published === "false").map((e) => e.dataset.agent).join(",")'), () => 'timeout')
+  check('taking the Pi and the shared agents folder out of the publish list marks Codex, OpenCode and Pi as not published, and Claude Code as published, from the stream', unpublished === 'codex,opencode,pi', unpublished)
+  await shot('agent-folders-pi-unpublished')
+  const allThree = settingsOf(agentSkillFolders(info.scratch))
+  await page.eval(`fetch("/api/skill-review/settings", { method: "POST", headers: { "content-type": "application/json" }, body: ${JSON.stringify(allThree)} })`)
+  check('putting it back marks Pi published again', await page.waitFor('document.querySelector("[data-testid=agent-folder][data-agent=pi]")?.dataset.published === "true"', 8000).then(() => true, () => false))
   check('the threshold starts at the default 15', (await page.eval<string>(`document.querySelector('${THRESHOLD}').value`)) === '15')
   const forkOff = await page.eval<boolean>('[...document.querySelectorAll("[role=radio]")].find((e) => e.textContent === "Background fork").disabled')
   check('Background fork is disabled when no installed agent supports fork', forkOff)
@@ -74,6 +91,8 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   await page.waitFor('document.querySelector(\'[data-testid="skill-row"][data-focused="true"]\')?.dataset.skill === "probe-skill"', 15000)
   check('the threshold is read back from the server on a fresh load', (await page.eval<string>(`document.querySelector('${THRESHOLD}').value`)) === '2')
   await shot('settings-skills-dark')
+  await page.eval('document.querySelector("[data-testid=agent-folder]").scrollIntoView({ block: "center" })')
+  await shot('agent-folders-dark')
 
   const noPolling = async () => (await entryCount(page, '/api/skill-review/log')) + (await entryCount(page, '/api/skill-review/skills')) + (await entryCount(page, '/api/skill-review/settings'))
   check('the Skills page never asked for the log, the skill table or the settings: the stream carries them', (await noPolling()) === 0)
@@ -87,7 +106,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
 
   const published = agentSkillFolders(info.scratch).map((folder) => join(folder, 'probe-skill'))
   const targets = published.map((link) => (lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink() === true ? readlinkSync(link) : null))
-  check('both agent skill folders in the scratch HOME hold a link to the library copy of probe-skill', targets.every((target) => target === `${info.data}/skills/probe-skill`), targets)
+  check('all three agent skill folders in the scratch HOME (Claude, the shared agents folder, Pi) hold a link to the library copy of probe-skill', targets.every((target) => target === `${info.data}/skills/probe-skill`), targets)
   const { settings } = await serverSettings()
   const folders: Record<string, string> = { library: settings.library }
   settings.publishTo.forEach((folder, index) => {

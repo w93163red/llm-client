@@ -59,7 +59,7 @@ case "$TARGET" in
   *) echo "MISHU_PI_TARGET is scripted or real" >&2; exit 2 ;;
 esac
 
-STEPS=${MISHU_PI_STEPS:-registry pong thinking comms handoff allow reject restart}
+STEPS=${MISHU_PI_STEPS:-registry pong thinking comms handoff allow reject restart skills}
 want() { [[ " $STEPS " == *" $1 "* ]]; }
 FAILS=0
 ok() { echo "PASS $*" | tee -a "$SUMMARY"; }
@@ -208,6 +208,19 @@ check "restart: no tool call is repeated" test "$(jq -r 'select(.kind=="tool.sta
 check "restart: no load error was recorded" test "$(jq -r 'select(.kind=="error") | .message' "$MISHU_VERIFY_EVID/after-restart.jsonl" | grep -c 'could not' || true)" = 0
 curl -fsS "$MISHU_VERIFY_URL/api/sessions" | jq -c --arg id "$G" '.sessions[] | select(.id==$id)' >"$MISHU_VERIFY_EVID/restart-session.json"
 check "restart: the mode is still ask" jq -e '.agentMode=="ask" and ([.configOptions[] | select(.category=="mode") | .currentValue] == ["ask"])' "$MISHU_VERIFY_EVID/restart-session.json"
+fi
+
+if want skills && [ "$TARGET" = scripted ]; then
+echo "== 9. a skill written into a folder Pi reads after the session started is usable on its next message"
+K=$(new_session skills)
+prompt "$K" "$P_PONG"; wait_for "$K" idle
+mkdir -p "$HOME_DIR/.agents/skills/planted-skill"
+printf -- '---\nname: planted-skill\ndescription: Planted after the session started.\n---\n\nPlanted body.\n' >"$HOME_DIR/.agents/skills/planted-skill/SKILL.md"
+prompt "$K" "/skill:planted-skill go"; wait_for "$K" idle
+events "$K" skills >"$MISHU_VERIFY_EVID/skills.jsonl"
+check "skills: the running session expanded /skill:planted-skill with the new file" jq -e 'select(.kind=="assistant" and (.text | contains("Planted body")))' "$MISHU_VERIFY_EVID/skills.jsonl"
+check "skills: the session was told the new command" jq -e 'select(.kind=="commands" and ([.commands[].name] | index("skill:planted-skill")))' "$MISHU_VERIFY_EVID/skills.jsonl"
+rm -rf "$HOME_DIR/.agents/skills/planted-skill"
 fi
 
 echo "== result: $FAILS failed"

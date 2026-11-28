@@ -27,6 +27,7 @@ There are three launch modes. Each needs its own server, because fork support an
 $S/launch.sh                                  # fake agent without session/fork
 $S/launch.sh --fork --delay-ms 2500           # with session/fork; each review takes 2.5 s
 $S/launch.sh --fork --idle-ms 1000            # the idle fallback is 1 s instead of the default 6 s here
+$S/launch.sh --pi                             # Pi sessions on the scripted model: drive.sh pi
 ```
 
 It prints `ready: <url>` and the evidence and data dirs. The server log is `<evidence>/server.log`. If it exits early the log is printed; run `$S/cleanup.sh` before trying again. The picked port is released before the server binds it. When a stranger takes it in between and the server dies with `EADDRINUSE`, `launch.sh` picks again, up to five times. To rehearse that, run it with `MISHU_VERIFY_PORT_PICKER=$PWD/scripts/verify/steal-port-picker.ts` and `MISHU_VERIFY_PICKER_STATE=<scratch dir>`: the first pick is taken 100 ms later, and stderr shows `a port was taken after it was picked` before the run comes up.
@@ -45,6 +46,7 @@ Read `features/README.md`, then the feature file for the change. `drive.sh` runs
 
 ```bash
 $S/launch.sh && $S/doctor.sh && $S/drive.sh basic && $S/evidence.sh && $S/cleanup.sh
+$S/launch.sh --pi && $S/doctor.sh && $S/drive.sh pi && $S/evidence.sh && $S/cleanup.sh              # a Pi session: review, Pi folders, the new skill in the same and a new session
 $S/launch.sh --fork --delay-ms 2500 && $S/drive.sh fork && $S/evidence.sh && $S/cleanup.sh
 $S/launch.sh --fork --idle-ms 1000 && $S/drive.sh fallback && $S/evidence.sh && $S/cleanup.sh
 $S/launch.sh && $S/drive.sh lists && $S/evidence.sh && $S/cleanup.sh   # adopt, registry, copy and restore, then Claude and Codex list the skill

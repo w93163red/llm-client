@@ -1,10 +1,11 @@
 # Agent folders
 
-A review writes into the app's skill library. Claude Code and Codex do not read that folder, so the plugin links each library skill into the folders they do read. This feature covers which folders those are and that the links appear, stay and go.
+A review writes into the app's skill library. Claude Code, Codex and Pi do not read that folder, so the plugin links each library skill into the folders they do read. This feature covers which folders those are and that the links appear, stay and go.
 
 ## Sub-features
 
-- `folders-read` is the list of folders each real adapter loads skills from, measured with `skill-folders.sh`: Claude reads `~/.claude/skills` and `<cwd>/.claude/skills`; Codex reads `~/.agents/skills`, `$CODEX_HOME/skills`, `<cwd>/.agents/skills` and `<cwd>/.codex/skills`. Both follow a symlinked skill folder. Claude does not read `.agents` or `.codex`.
+- `folders-read` is the list of folders each real adapter loads skills from, measured with `skill-folders.sh`: Claude reads `~/.claude/skills` and `<cwd>/.claude/skills`; Codex reads `~/.agents/skills`, `$CODEX_HOME/skills`, `<cwd>/.agents/skills` and `<cwd>/.codex/skills`. Both follow a symlinked skill folder. Claude does not read `.agents` or `.codex`. Pi (`@earendil-works/pi-coding-agent`, read from its docs `skills.md` and its resource loader) reads `$PI_CODING_AGENT_DIR/skills` (default `~/.pi/agent/skills`), `<cwd>/.pi/skills`, `~/.agents/skills` and `<cwd>/.agents/skills`, and follows a symlink; a skill found twice by realpath is loaded once.
+- `publish-pi` the default `publishTo` holds three folders: `$CLAUDE_CONFIG_DIR/skills`, `~/.agents/skills` and `$PI_CODING_AGENT_DIR/skills`. A stored `publishTo` that still holds exactly the first two (every user from before this folder existed) is moved to the three; a list the user changed is left alone. The settings screen shows each agent's own folders (`agentFolders` in the `skill-review` frame of `/api/events`) and whether any of them is in `publishTo`.
 - `publish-link` makes `<folder>/<skill>` a symlink to `<library>/<skill>` for every library skill and every `publishTo` folder, after a review, on start and on a settings update.
 - `publish-occupied` leaves a real folder, or a link to somewhere else, under the same name alone. `GET /api/skill-review/skills` then lists the folder in the row's `blockedIn`.
 - `publish-unreadable` lists a folder that cannot be read in `unreadableIn` of every row, apart from `blockedIn`, and logs it.

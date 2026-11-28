@@ -7,6 +7,7 @@ The rail Settings button opens a Settings dialog. Its pages come from the `setti
 - `open` opens Settings from the rail, lists only the pages plugins contribute, and closes again.
 - `controls` shows on/off, threshold, run style, wait until idle (fork only), subagent and non-interactive switches, size limits, the library path and the review prompt.
 - `fork-gate` disables Background fork with a stated reason when no installed agent reports session fork support.
+- `agent-folders` under "Loaded by agents from" lists the publish folders and then one row per agent (Claude Code, Codex, OpenCode, Pi) with the folders it reads and a Published or Not published tag (`data-testid=agent-folder`, `data-published`), from the `agentFolders` of the skill-review stream. `real-skill-review` checks the four rows, Pi's two folders in the scratch HOME, and that taking the Pi and the shared folder out of `publishTo` marks Codex, OpenCode and Pi as not published. `settings-close-webkit.ts` screenshots the rows in WebKit, light and dark.
 - `persist` saves a changed threshold through the update route and shows it after a reload.
 - `log` lists the recent reviews newest first with the outcome, the skill and a link to the session.
 - `owners` lists skills with owner, auto-update (a switch only for skills that are yours) and last change.

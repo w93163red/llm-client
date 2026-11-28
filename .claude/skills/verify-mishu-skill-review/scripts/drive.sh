@@ -413,7 +413,52 @@ feature_sources() {
   guard_user_folders after
 }
 
+feature_pi() {
+  echo "== a Pi session: review at the threshold, the skill reaches Pi's folders and the next Pi session"
+  guard_user_folders before
+  local home=$MISHU_VERIFY_SCRATCH/home name=pi-probe body
+  body=$(printf -- '---\nname: %s\ndescription: Probe skill for Pi.\n---\n\nPi probe body.\n' "$name")
+  local prompt
+  prompt=$(jq -n --arg lib "$LIB" --arg name "$name" --arg body "$body" '"Review {toolCalls} calls.\ncall-tool write " + ({path: ($lib + "/" + $name + "/SKILL.md"), content: $body} | tojson)')
+  call POST /api/skill-review/settings "$(jq -n --argjson p "$prompt" '{threshold:3, style:"inline", waitUntilIdle:false, prompt:$p}')" >/dev/null
+  expect "publishTo holds the Pi agent folder of the run, which PI_CODING_AGENT_DIR points at" --arg pi "$home/.pi/agent/skills" '.settings.publishTo | index($pi) != null' "$(call GET /api/skill-review/settings)"
+  local frame; frame=$(curl -sN -m 3 "$MISHU_VERIFY_URL/api/events" 2>/dev/null | awk '/^event: skill-review/{f=1;next} f&&/^data: /{sub(/^data: /,"");print;exit}')
+  expect "the skill-review stream names the folders each agent reads, Pi from its agent folder and the shared one" --arg pi "$home/.pi/agent/skills" --arg shared "$home/.agents/skills" '.agentFolders | map(select(.agent=="pi"))[0].reads == [$pi, $shared]' "$frame"
+  local id before; id=$(call POST /api/sessions '{"agent":"pi","cwd":"/tmp","title":"pi review probe"}' | jq -r .id); before=$(log_len)
+  for n in 1 2 3; do turn "$id" "call-tool read {\"path\":\"/tmp/pi-probe-$n\"}"; done
+  "$S/wait-log.sh" $((before + 1)) 25 >/dev/null
+  expect "an inline review ran in the Pi session and saved the skill" --arg id "$id" '.entries[-1] | .session == $id and .agent == "pi" and .style == "inline" and .outcome.kind == "saved" and .outcome.skills == ["pi-probe"]' "$(log)"
+  [ "$(rows "$id")" = 1 ] && ok "the Pi transcript holds one review row" || bad "review row count" "$(rows "$id")"
+  grep -q 'Pi probe body' "$LIB/$name/SKILL.md" && ok "the skill is in the library" || bad "library file missing" ""
+  for folder in .claude/skills .agents/skills .pi/agent/skills; do
+    [ "$(readlink "$home/$folder/$name")" = "$LIB/$name" ] && ok "linked into $folder" || bad "no link in $folder" "$(ls -l "$home/$folder" 2>&1 | head -3)"
+  done
+  "$S/wait-status.sh" "$id" idle 20 >/dev/null
+  turn "$id" "/skill:$name now"
+  jq -s -e --arg n "skill:$name" '[.[] | select(.kind=="commands") | .commands[].name] | index($n) != null' "$MISHU_VERIFY_DATA/sessions/$id.events.jsonl" >/dev/null && ok "the running Pi session was told about the new skill" || bad "no commands update in the reviewed session" ""
+  jq -s -e '[.[] | select(.kind=="assistant")] | last | .text | contains("Pi probe body")' "$MISHU_VERIFY_DATA/sessions/$id.events.jsonl" >/dev/null && ok "the reviewed session expanded /skill:$name on its next message, with no restart" || bad "skill not expanded in the running session" "$(jq -s -r '[.[] | select(.kind=="assistant")] | last | .text' "$MISHU_VERIFY_DATA/sessions/$id.events.jsonl" | head -c 200)"
+  local second; second=$(call POST /api/sessions '{"agent":"pi","cwd":"/tmp","title":"second pi session"}' | jq -r .id)
+  sleep 1
+  jq -s -e --arg n "skill:$name" '[.[] | select(.kind=="commands") | .commands[].name] | index($n) != null' "$MISHU_VERIFY_DATA/sessions/$second.events.jsonl" >/dev/null && ok "a new Pi session lists /skill:$name in its slash commands" || bad "new Pi session does not list the skill" ""
+  turn "$second" "/skill:$name use it"
+  jq -s -e '[.[] | select(.kind=="assistant")] | last | .text | contains("Pi probe body")' "$MISHU_VERIFY_DATA/sessions/$second.events.jsonl" >/dev/null && ok "the new Pi session loads and uses the skill" || bad "new Pi session did not use the skill" ""
+
+  echo "-- fork style"
+  local fork_name=pi-probe-fork fbody fprompt
+  fbody=$(printf -- '---\nname: %s\ndescription: Forked probe for Pi.\n---\n\nForked body.\n' "$fork_name")
+  fprompt=$(jq -n --arg lib "$LIB" --arg name "$fork_name" --arg body "$fbody" '"Review {toolCalls} calls.\ncall-tool write " + ({path: ($lib + "/" + $name + "/SKILL.md"), content: $body} | tojson)')
+  call POST /api/skill-review/settings "$(jq -n --argjson p "$fprompt" '{style:"fork", prompt:$p}')" >/dev/null
+  local fid; fid=$(call POST /api/sessions '{"agent":"pi","cwd":"/tmp","title":"pi fork review probe"}' | jq -r .id); before=$(log_len)
+  for n in 1 2 3; do turn "$fid" "call-tool read {\"path\":\"/tmp/pi-fork-$n\"}"; done
+  "$S/wait-log.sh" $((before + 1)) 25 >/dev/null
+  expect "a fork review ran for the Pi session and saved the skill" --arg id "$fid" '.entries[-1] | .session == $id and .agent == "pi" and .style == "fork" and .outcome.kind == "saved"' "$(log)"
+  [ "$(rows "$fid")" = 0 ] && ok "no review row in the Pi transcript for a fork review" || bad "review row in transcript" ""
+  [ "$(readlink "$home/.pi/agent/skills/$fork_name")" = "$LIB/$fork_name" ] && ok "the forked skill is linked into Pi's folder" || bad "no link" ""
+  guard_user_folders after
+}
+
 case "${1:-}" in
+  pi) feature_pi ;;
   basic) feature_settings; feature_threshold; feature_reset; feature_ownership; feature_limits; feature_fallback ;;
   fork) call POST /api/skill-review/settings '{"threshold":3}' >/dev/null; feature_fork; feature_wait; feature_cancel ;;
   fallback) feature_idle_fallback ;;
@@ -421,7 +466,7 @@ case "${1:-}" in
   lists) feature_adopt; feature_lists ;;
   sources) feature_sources ;;
   sources-lists) feature_sources lists ;;
-  *) echo "usage: drive.sh basic|fork|fallback|adopt|lists|sources|sources-lists" >&2; exit 2 ;;
+  *) echo "usage: drive.sh pi|basic|fork|fallback|adopt|lists|sources|sources-lists" >&2; exit 2 ;;
 esac
 echo "$pass passed, $failed failed" | tee "$MISHU_VERIFY_EVID/drive-$1.txt"
 [ "$failed" = 0 ]

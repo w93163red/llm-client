@@ -29,6 +29,7 @@ const INTERACTIVE = '[data-testid="settings-page"] :is(button, a[href], input, s
 const PAGE = '[data-testid="settings-page"]'
 const SYNC_ALL = '[data-testid="sync-all"]'
 const SYNC_ALL_TO_TOP = `start:${SYNC_ALL}`
+const AGENT_FOLDER = '[data-testid="agent-folder"]'
 
 const [runDir] = process.argv.slice(2)
 if (runDir === undefined) {
@@ -40,6 +41,7 @@ const { port, mode } = JSON.parse(readFileSync(join(runDir, 'run.json'), 'utf8')
 const CASES: readonly Case[] = [
   { name: 'general-top', mocked: true, hash: '#/settings/general', wait: PAGE, click: '-' },
   { name: 'skills-top', mocked: true, hash: '#/settings/skills', wait: PAGE, click: '-' },
+  { name: 'skills-agent-folders', mocked: true, hash: '#/settings/skills', wait: AGENT_FOLDER, click: `scroll:${AGENT_FOLDER}` },
   { name: 'skills-sync-all-at-top', mocked: true, hash: '#/settings/skills', wait: SYNC_ALL, click: SYNC_ALL_TO_TOP },
   ...(mode === 'mock' ? [] : [{ name: 'writing-top', mocked: false, hash: '#/settings/writing', wait: PAGE, click: '-' }]),
 ]

@@ -22,7 +22,7 @@ check "GET /api/skill-review/settings answers" test -n "$settings"
 settings_has() { printf '%s' "$settings" | jq -e "$@"; }
 check "defaults are on, 15 calls, inline" settings_has '.settings | .enabled == true and .threshold == 15 and .style == "inline"'
 check "library lives under our data dir" settings_has --arg lib "$MISHU_VERIFY_DATA/skills" '.settings.library == $lib'
-check "publishTo names two agent folders" settings_has '.settings.publishTo | length == 2'
+check "publishTo names three agent folders: Claude, the shared agents folder and Pi" settings_has --arg pi "$MISHU_VERIFY_SCRATCH/home/.pi/agent/skills" '.settings.publishTo | length == 3 and .[2] == $pi'
 check "the ownership registry of the user is the scratch one, not the real one" settings_has --arg reg "$MISHU_VERIFY_SCRATCH/home/.claude/state/skill-provenance.json" '.settings.userRegistry == $reg'
 check "the skill sources sync every 6 hours by default" settings_has '.settings.sourceSyncHours == 6'
 check "GET /api/skill-review/sources answers with a list" sh -c "curl -fsS $MISHU_VERIFY_URL/api/skill-review/sources | jq -e '.sources | type == \"array\"'"

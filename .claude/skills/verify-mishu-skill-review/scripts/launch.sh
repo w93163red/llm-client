@@ -8,6 +8,7 @@ delay=0
 idle=6000
 real=0
 folders=0
+pi=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --fork) fork=1 ;;
@@ -15,7 +16,8 @@ while [ $# -gt 0 ]; do
     --idle-ms) shift; idle=$1 ;;
     --real) real=1 ;;
     --real-folders) folders=1 ;;
-    *) echo "usage: launch.sh [--fork] [--delay-ms N] [--idle-ms N] [--real [--real-folders]]" >&2; exit 2 ;;
+    --pi) pi=1 ;;
+    *) echo "usage: launch.sh [--fork] [--delay-ms N] [--idle-ms N] [--pi] [--real [--real-folders]]" >&2; exit 2 ;;
   esac
   shift
 done
@@ -43,6 +45,10 @@ SCRATCH=$STATE_DIR/$TS
 mkdir -p "$EVID" "$SCRATCH/data/skill-review"
 cd "$REPO"
 
+if [ "$pi" = 1 ]; then
+  export MISHU_PI_AGENT_ENTRY="$REPO/packages/pi-agent/src/faux-main.ts" PI_OFFLINE=1
+fi
+
 if [ "$real" = 1 ]; then
   export MISHU_VERIFY_REAL_AGENTS=1
   export CODEX_CONFIG=${CODEX_CONFIG:-'{"model":"gpt-6-luna","model_reasoning_effort":"low"}'}; fi
@@ -63,6 +69,7 @@ export MISHU_VERIFY_SCRATCH=$SCRATCH
 export MISHU_VERIFY_DATA=$SCRATCH/data
 export MISHU_VERIFY_FORK=$fork
 export MISHU_VERIFY_IDLE_MS=$idle
+export MISHU_VERIFY_PI=$pi
 export MISHU_VERIFY_REAL=$real
 export MISHU_VERIFY_REAL_FOLDERS=$folders
 export MISHU_VERIFY_REAL_AGENTS=$real
