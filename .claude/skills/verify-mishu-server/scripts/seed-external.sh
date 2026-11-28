@@ -2,7 +2,7 @@
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 need jq
-load_state
+[ -n "${MISHU_VERIFY_DATA:-}" ] || load_state
 
 if [ "$#" -lt 5 ] || [ $(( ($# - 3) % 2 )) -ne 0 ]; then
   echo "usage: seed-external.sh <id> <cwd> <updatedAt-iso> <user 1> <assistant 1> [<user 2> <assistant 2> ...]" >&2

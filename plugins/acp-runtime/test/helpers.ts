@@ -86,7 +86,6 @@ export interface ExternalSession {
   readonly unloadable?: string
 }
 
-// Writes a session the way the fake agent keeps its own: as if the user had started it in the agent's own app.
 export async function seedExternalSession(dataDir: string, session: ExternalSession): Promise<string> {
   const stateDir = join(dataDir, 'fake-agent')
   await mkdir(stateDir, { recursive: true })
