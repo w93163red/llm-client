@@ -256,6 +256,24 @@ describe('announcing commands', () => {
     expect(commandUpdates(harness)).toEqual([[{ name: 'fresh', description: 'New since the last time' }]])
   })
 
+  it('sends the commands again before a prompt when Pi reloaded its skills, and not when nothing changed', async () => {
+    const { host, harness } = setup()
+    host.announced = COMMANDS
+    const { sessionId } = await begin(harness)
+    const session = host.get(sessionId)
+    harness.updates.length = 0
+
+    await prompt(harness, sessionId, 'first')
+    expect(commandUpdates(harness)).toEqual([])
+    expect(session.refreshed).toBe(1)
+
+    session.refreshes = true
+    session.announced = [...COMMANDS, { name: 'skill:learned', description: 'Saved by a review' }]
+    await prompt(harness, sessionId, 'second')
+
+    expect(commandUpdates(harness)).toEqual([[{ name: 'review', description: 'Review the change', input: { hint: '<what to review>' } }, { name: 'skill:tidy', description: 'Tidy up' }, { name: 'skill:learned', description: 'Saved by a review' }]])
+  })
+
   it('sends nothing when Pi has no command to offer', async () => {
     const { harness } = setup()
 

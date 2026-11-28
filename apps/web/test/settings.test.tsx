@@ -174,10 +174,37 @@ describe('Skills page', () => {
   it('shows the folders agents load skills from, and which skill is blocked in one of them', async () => {
     open(createMockApi())
     const folders = await screen.findAllByTestId('publish-path')
-    expect(folders.map((folder) => folder.textContent)).toEqual(['/Users/demo/.claude/skills', '/Users/demo/.agents/skills'])
+    expect(folders.map((folder) => folder.textContent)).toEqual(['/Users/demo/.claude/skills', '/Users/demo/.agents/skills', '/Users/demo/.pi/agent/skills'])
     const blocked = await screen.findAllByTestId('skill-blocked')
     expect(blocked.map((note) => note.textContent)).toEqual(['Not loaded from /Users/demo/.claude/skills: a skill of yours has this name.'])
     expect(within(blocked[0]?.closest('[data-testid="skill-row"]') as HTMLElement).getByText('vitest-fake-timers')).toBeTruthy()
+  })
+
+  it('shows, for each agent including Pi, the folders it reads and whether the library is published there', async () => {
+    const base = createMockApi()
+    const watch: Api['skillReview']['watch'] = (handlers) =>
+      base.skillReview.watch({
+        ...handlers,
+        onState: (frame) => {
+          handlers.onState(frame && { ...frame, settings: { ...frame.settings, publishTo: ['/Users/demo/.claude/skills', '/Users/demo/.agents/skills'] } })
+        },
+      })
+    open({ ...base, skillReview: { ...base.skillReview, watch } })
+    const rows = await screen.findAllByTestId('agent-folder')
+    expect(rows.map((row) => [row.getAttribute('data-agent'), row.getAttribute('data-published')])).toEqual([['claude', 'true'], ['codex', 'true'], ['opencode', 'true'], ['pi', 'true']])
+    const pi = within(rows[3] as HTMLElement)
+    expect(pi.getByText('/Users/demo/.pi/agent/skills')).toBeTruthy()
+    expect(pi.getByText('/Users/demo/.agents/skills')).toBeTruthy()
+  })
+
+  it('marks an agent whose folders are not in the publish list as not published', async () => {
+    const base = createMockApi()
+    const watch: Api['skillReview']['watch'] = (handlers) =>
+      base.skillReview.watch({ ...handlers, onState: (frame) => { handlers.onState(frame && { ...frame, settings: { ...frame.settings, publishTo: ['/Users/demo/.claude/skills'] } }) } })
+    open({ ...base, skillReview: { ...base.skillReview, watch } })
+    const rows = await screen.findAllByTestId('agent-folder')
+    expect(rows.map((row) => row.getAttribute('data-published'))).toEqual(['true', 'false', 'false', 'false'])
+    expect(within(rows[3] as HTMLElement).getByText('Not published')).toBeTruthy()
   })
 
   it('says which folder could not be read, apart from the folders blocked by a skill of yours', async () => {
@@ -227,7 +254,7 @@ describe('Skills page', () => {
     expect(await screen.findAllByTestId('skill-row')).toHaveLength(10)
     const extra = { name: 'from-disk', owner: 'user' as const, autoUpdate: false, lastChange: null, blockedIn: [], unreadableIn: [], adoptedFrom: null, ownerFrom: 'mishu' as const, source: null }
     const review = { id: 'r-9', at: new Date().toISOString(), session: 's-new', agent: 'claude', title: 'New work', toolCalls: 20, style: 'inline' as const, outcome: { kind: 'saved' as const, skills: ['from-disk'] }, line: 'Skill review: saved from-disk', reply: '' }
-    act(() => { push?.({ settings: { ...fixtureFrame.settings, threshold: 33 }, log: [...fixtureFrame.log, review], skills: [...fixtureFrame.skills, extra], sources: fixtureFrame.sources, snapshots: fixtureFrame.snapshots }) })
+    act(() => { push?.({ settings: { ...fixtureFrame.settings, threshold: 33 }, log: [...fixtureFrame.log, review], skills: [...fixtureFrame.skills, extra], sources: fixtureFrame.sources, snapshots: fixtureFrame.snapshots, agentFolders: fixtureFrame.agentFolders }) })
     expect(screen.getAllByTestId('skill-row').map((row) => row.getAttribute('data-skill'))).toContain('from-disk')
     expect(screen.getAllByTestId('review-line').map((line) => line.textContent)[0]).toBe('saved from-disk')
     expect(screen.getByLabelText<HTMLInputElement>('Tool calls before a review').value).toBe('33')

@@ -12,6 +12,7 @@ export interface Rig {
   readonly library: string
   readonly claudeSkills: string
   readonly agentsSkills: string
+  readonly piSkills: string
   readonly planFile: string
   readonly host: PluginHost
   readonly sessions: SessionService
@@ -27,6 +28,7 @@ export interface RigOptions {
   readonly reviewDelayMs?: number
   readonly reviewSteps?: number
   readonly reviewRefuses?: boolean
+  readonly env?: NodeJS.ProcessEnv
 }
 
 export async function tempDir(): Promise<string> {
@@ -57,12 +59,14 @@ export async function startRig(options: RigOptions = {}): Promise<Rig> {
     ...process.env,
     HOME: join(dir, 'home'),
     CLAUDE_CONFIG_DIR: join(dir, 'home', '.claude'),
+    PI_CODING_AGENT_DIR: join(dir, 'home', '.pi', 'agent'),
     MISHU_DEV_FAKE_AGENT: '1',
     MISHU_FAKE_FORK: options.fork === true ? '1' : '0',
     MISHU_FAKE_REVIEW_PLAN: planFile,
     MISHU_FAKE_REVIEW_DELAY_MS: String(options.reviewDelayMs ?? 0),
     MISHU_FAKE_REVIEW_STEPS: String(options.reviewSteps ?? 0),
     MISHU_FAKE_REVIEW_REFUSES: options.reviewRefuses === true ? '1' : '0',
+    ...options.env,
   }
   const host = new PluginHost({
     builtins: {
@@ -79,6 +83,7 @@ export async function startRig(options: RigOptions = {}): Promise<Rig> {
     library: join(dir, 'skills'),
     claudeSkills: join(dir, 'home', '.claude', 'skills'),
     agentsSkills: join(dir, 'home', '.agents', 'skills'),
+    piSkills: join(dir, 'home', '.pi', 'agent', 'skills'),
     planFile,
     host,
     sessions,

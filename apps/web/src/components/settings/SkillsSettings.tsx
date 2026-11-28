@@ -2,7 +2,7 @@ import { FilePenLine, FilePlus, Minus, MessageSquareText, Puzzle } from 'lucide-
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { AgentId, supportsFork } from '@mishu/protocol'
-import type { OutcomeKind, ReviewLogEntry, ReviewSettings, SkillRow } from '../../api/skill-review.ts'
+import type { AgentSkillFolders, OutcomeKind, ReviewLogEntry, ReviewSettings, SkillRow } from '../../api/skill-review.ts'
 import { reviewLine } from '../../conversation/reviews.ts'
 import { cx } from '../../lib/cx.ts'
 import { useApi } from '../../state/api-context.tsx'
@@ -43,6 +43,29 @@ function useForkSupport(): boolean | null {
     return () => { live = false }
   }, [api])
   return supported
+}
+
+function AgentFolders({ agents, publishTo }: { agents: readonly AgentSkillFolders[]; publishTo: readonly string[] }) {
+  return (
+    <div className={styles['agentFolders']}>
+      {agents.map(({ agent, label, reads }) => {
+        const id = AgentId.safeParse(agent)
+        const published = reads.some((folder) => publishTo.includes(folder))
+        return (
+          <div key={agent} className={styles['agentFolder']} data-testid="agent-folder" data-agent={agent} data-published={String(published)}>
+            <div className={styles['agentName']}>
+              {id.success && <AgentTile agent={id.data} size="sm" />}
+              {label}
+              <span className={cx(styles['tag'], published ? styles['tagNeutral'] : styles['tagOutline'])}>{published ? 'Published' : 'Not published'}</span>
+            </div>
+            {reads.map((folder) => (
+              <div key={folder} className={cx(styles['path'], publishTo.includes(folder) ? undefined : styles['muted'])}>{folder}</div>
+            ))}
+          </div>
+        )
+      })}
+    </div>
+  )
 }
 
 function RunStyleRow({ settings, canFork, update }: { settings: ReviewSettings; canFork: boolean; update: (patch: Partial<ReviewSettings>) => void }) {
@@ -323,12 +346,13 @@ export function SkillsSettings({ entry, focusSkill }: SectionProps) {
             <Row stack title="Skill library" hint="Reviews write only to this folder.">
               <div className={styles['path']} data-testid="library-path">{settings.library}</div>
             </Row>
-            <Row stack title="Loaded by agents from" hint="Each library skill is linked into these folders, which Claude Code and Codex read when a session starts. A skill of yours with the same name stays where it is.">
+            <Row stack title="Loaded by agents from" hint="Each library skill is linked into these folders. Below, the folders each agent reads. Claude Code, Codex, OpenCode and Pi load them when a session starts. A skill of yours with the same name stays where it is.">
               {settings.publishTo.length === 0 ? (
                 <div className={styles['muted']}>No folders. Agents do not see the library.</div>
               ) : (
                 settings.publishTo.map((folder) => <div key={folder} className={styles['path']} data-testid="publish-path">{folder}</div>)
               )}
+              {frame !== null && frame !== undefined && <AgentFolders agents={frame.agentFolders} publishTo={settings.publishTo} />}
             </Row>
             <div className={cx(styles['row'], styles['stack'])}>
               <PromptRow prompt={settings.prompt} save={(prompt) => { update({ prompt }) }} />

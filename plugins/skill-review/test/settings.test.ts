@@ -37,7 +37,7 @@ describe('settings', () => {
       refsLimit: 40000,
       sourceSyncHours: 6,
       library: r.library,
-      publishTo: [r.claudeSkills, r.agentsSkills],
+      publishTo: [r.claudeSkills, r.agentsSkills, r.piSkills],
       userRegistry: join(r.dir, 'home', '.claude', 'state', 'skill-provenance.json'),
       writingSkill: 'paper-writing',
       prompt: DEFAULT_PROMPT,

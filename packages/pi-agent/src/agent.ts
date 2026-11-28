@@ -282,6 +282,7 @@ export function createPiAgent({ host, files = { read: readPriorText } }: PiAgent
         live.prompt = running
         live.turn.begin(assistantCount(live.port.history()))
         try {
+          if (await live.port.refreshSkills()) announceCommands(live)
           await live.port.prompt(promptText(params.prompt), images)
           await live.port.waitForIdle()
           await live.outbox.flush()

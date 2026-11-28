@@ -551,7 +551,7 @@ describe('provenance and limits', () => {
     expect(await r.review.skills()).toMatchObject([{ name: 'fresh', owner: 'agent', autoUpdate: true }])
   })
 
-  it('links a skill it creates into the folders Claude Code and Codex read, and keeps the link after a patch', async () => {
+  it('links a skill it creates into the folders Claude Code, Codex and Pi read, and keeps the link after a patch', async () => {
     const r = await rig()
     await r.review.update({ threshold: 2 })
     const id = await newSession(r)
@@ -561,7 +561,7 @@ describe('provenance and limits', () => {
     await say(r, id, 'tools 3')
     await waitFor(() => r.review.log().length === 1, 'the review')
 
-    for (const folder of [r.claudeSkills, r.agentsSkills]) {
+    for (const folder of [r.claudeSkills, r.agentsSkills, r.piSkills]) {
       expect(await readlink(join(folder, 'fresh'))).toBe(join(r.library, 'fresh'))
       expect(await readFile(join(folder, 'fresh', 'SKILL.md'), 'utf8')).toContain('one')
     }

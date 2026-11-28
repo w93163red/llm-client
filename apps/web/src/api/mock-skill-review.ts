@@ -1,5 +1,5 @@
 import { createMockSources } from './mock-skill-sources.ts'
-import type { ReviewLogEntry, ReviewSettings, SkillReviewApi, SkillReviewFrame, SkillRow, SkillSnapshot } from './skill-review.ts'
+import type { AgentSkillFolders, ReviewLogEntry, ReviewSettings, SkillReviewApi, SkillReviewFrame, SkillRow, SkillSnapshot } from './skill-review.ts'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -15,12 +15,19 @@ const DEFAULT_SETTINGS: ReviewSettings = {
   bodyLimit: 24_000,
   refsLimit: 40_000,
   library: '/Users/demo/Library/Application Support/Mishu/skills',
-  publishTo: ['/Users/demo/.claude/skills', '/Users/demo/.agents/skills'],
+  publishTo: ['/Users/demo/.claude/skills', '/Users/demo/.agents/skills', '/Users/demo/.pi/agent/skills'],
   userRegistry: '/Users/demo/.claude/state/skill-provenance.json',
   sourceSyncHours: 6,
   writingSkill: 'paper-writing',
   prompt: 'Review this session for anything worth keeping in the skill library.\nEnd with one short line saying what you saved, or that nothing was worth saving.',
 }
+
+const AGENT_FOLDERS: AgentSkillFolders[] = [
+  { agent: 'claude', label: 'Claude Code', reads: ['/Users/demo/.claude/skills'] },
+  { agent: 'codex', label: 'Codex', reads: ['/Users/demo/.agents/skills'] },
+  { agent: 'opencode', label: 'OpenCode', reads: ['/Users/demo/.agents/skills'] },
+  { agent: 'pi', label: 'Pi', reads: ['/Users/demo/.pi/agent/skills', '/Users/demo/.agents/skills'] },
+]
 
 function seedLog(now: number): ReviewLogEntry[] {
   const entry = (id: string, session: string, agent: string, title: string, agoMs: number, kind: ReviewLogEntry['outcome']['kind'], skills: string[], line: string): ReviewLogEntry => ({
@@ -65,7 +72,7 @@ export function createMockSkillReview(clock: () => number): SkillReviewApi {
   const log = seedLog(now)
   const watchers = new Set<{ onState(frame: SkillReviewFrame): void }>()
   const sources = createMockSources(clock, () => { announce() })
-  const frame = (): SkillReviewFrame => ({ settings, log, skills: [...skills, ...sources.skillRows()], sources: sources.list(), snapshots })
+  const frame = (): SkillReviewFrame => ({ settings, agentFolders: AGENT_FOLDERS, log, skills: [...skills, ...sources.skillRows()], sources: sources.list(), snapshots })
   function announce() {
     for (const watcher of watchers) watcher.onState(frame())
   }

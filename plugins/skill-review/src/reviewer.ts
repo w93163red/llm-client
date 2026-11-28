@@ -20,8 +20,8 @@ import { SkillSnapshots } from './snapshots.ts'
 import { SkillSources } from './sources.ts'
 import { SessionTracker } from './tracker.ts'
 import type { TrackerConfig, TrackerSignal } from './tracker.ts'
-import { ReviewSettings, readJson, storedSettings, writeJson } from './settings.ts'
-import type { ReviewSettingsPatch } from './settings.ts'
+import { agentHomes, ReviewSettings, readJson, skillFoldersByAgent, storedSettings, writeJson } from './settings.ts'
+import type { AgentSkillFolders, ReviewSettingsPatch } from './settings.ts'
 
 export interface ReviewerOptions {
   readonly sessions: SessionService
@@ -131,6 +131,7 @@ export class Reviewer implements SkillReviewService {
   readonly #dir: string
   readonly #snapshots: SkillSnapshots
   readonly #idleFallbackMs: number
+  readonly #agentFolders: readonly AgentSkillFolders[]
   readonly #clock: () => number
   readonly #onProblem: (message: string) => void
   readonly #onSettings: (settings: ReviewSettings) => Promise<void>
@@ -160,6 +161,7 @@ export class Reviewer implements SkillReviewService {
     this.#dir = options.dir
     this.#settings = options.settings
     this.#idleFallbackMs = options.idleFallbackMs
+    this.#agentFolders = skillFoldersByAgent(agentHomes(options.env ?? process.env))
     this.#clock = options.clock ?? Date.now
     this.#snapshots = new SkillSnapshots(options.snapshotsDir, this.#clock)
     this.#onProblem = options.onProblem ?? ((message) => { console.error(message) })
@@ -204,6 +206,10 @@ export class Reviewer implements SkillReviewService {
     this.#stopObserving?.()
     clearTimeout(this.#timer)
     void this.#stopForClose()
+  }
+
+  agentFolders(): readonly AgentSkillFolders[] {
+    return this.#agentFolders
   }
 
   settings(): ReviewSettings {

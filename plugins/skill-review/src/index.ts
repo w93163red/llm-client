@@ -12,6 +12,7 @@ export type { OutcomeKind, ReviewLogEntry, ReviewState, SkillReviewService, Skil
 export type { Requirement } from './requirements.ts'
 export { DEFAULT_PROMPT } from './prompt.ts'
 export { ReviewSettings, ReviewSettingsPatch } from './settings.ts'
+export type { AgentSkillFolders } from './settings.ts'
 
 export const SkillReviewKey = defineService('skillReview', (value): value is SkillReviewService => value instanceof Reviewer)
 

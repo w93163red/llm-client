@@ -4,11 +4,12 @@ import type { FSWatcher } from 'node:fs'
 import { messageOf } from '@mishu/protocol'
 import type { PluginManager } from '@mishu/plugin-host'
 import { SkillReviewKey } from '@mishu/skill-review'
-import type { ReviewLogEntry, ReviewSettings, SkillReviewService, SkillRow, SkillSnapshot, SourceRow } from '@mishu/skill-review'
+import type { AgentSkillFolders, ReviewLogEntry, ReviewSettings, SkillReviewService, SkillRow, SkillSnapshot, SourceRow } from '@mishu/skill-review'
 import type { AppTopic } from './app-events.ts'
 
 export interface SkillReviewFrame {
   readonly settings: ReviewSettings
+  readonly agentFolders: readonly AgentSkillFolders[]
   readonly log: readonly ReviewLogEntry[]
   readonly skills: readonly SkillRow[]
   readonly snapshots: readonly SkillSnapshot[]
@@ -87,7 +88,7 @@ export class SkillReviewTopic implements AppTopic {
     if (service) {
       try {
         const settings = service.settings()
-        next = { settings, log: service.log(), skills: await service.skills(), snapshots: await service.snapshots(), sources: await service.sources() }
+        next = { settings, agentFolders: service.agentFolders(), log: service.log(), skills: await service.skills(), snapshots: await service.snapshots(), sources: await service.sources() }
         await this.#watchLibrary(settings.library)
       } catch (error) {
         this.#report(`skill-review frame: ${messageOf(error)}`)

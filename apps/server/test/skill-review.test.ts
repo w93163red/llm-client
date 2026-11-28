@@ -125,7 +125,7 @@ describe('adopting a skill folder and restoring it', () => {
     const planFile = join(dir, 'plan.json')
     await writeFile(planFile, JSON.stringify([{ path: join(dir, 'skills', 'paper-writing', 'author_profile', 'voice.md'), content: 'Changed.\n' }]))
     await server.close()
-    server = await startServer(dir, { env: { ...process.env, HOME: join(dir, 'home'), CLAUDE_CONFIG_DIR: join(dir, 'home', '.claude'), MISHU_DEV_FAKE_AGENT: '1', MISHU_FAKE_REVIEW_PLAN: planFile } })
+    server = await startServer(dir, { env: { ...process.env, HOME: join(dir, 'home'), CLAUDE_CONFIG_DIR: join(dir, 'home', '.claude'), PI_CODING_AGENT_DIR: join(dir, 'home', '.pi', 'agent'), MISHU_DEV_FAKE_AGENT: '1', MISHU_FAKE_REVIEW_PLAN: planFile } })
     await api(server, 'POST', '/api/skill-review/adopt', { path })
     await api(server, 'POST', '/api/skill-review/skills/paper-writing', { autoUpdate: true })
     await api(server, 'POST', '/api/skill-review/settings', { threshold: 2 })
@@ -150,6 +150,15 @@ describe('the skill-review topic of /api/events', () => {
   const frames = (until: (seen: readonly { event?: string; data?: string }[]) => boolean) => readFrames(server, '/api/events', until)
   const reviewFrames = (seen: readonly { event?: string; data?: string }[]) => seen.filter((f) => f.event === 'skill-review').map((f) => JSON.parse(f.data ?? 'null') as { settings: { threshold: number }; skills: { name: string; autoUpdate: boolean }[]; snapshots: { id: string; skill: string; session: string | null; reason: string }[] } | null)
 
+  it('pushes where each agent, Pi included, reads skills from, and a settings default that publishes to Pi', async () => {
+    const seen = await frames((all) => all.some((f) => f.event === 'skill-review'))
+    const frame = JSON.parse(seen.find((f) => f.event === 'skill-review')?.data ?? 'null') as { settings: { publishTo: string[] }; agentFolders: { agent: string; reads: string[] }[] }
+
+    const pi = join(dir, 'home', '.pi', 'agent', 'skills')
+    expect(frame.agentFolders.find((row) => row.agent === 'pi')?.reads).toEqual([pi, join(dir, 'home', '.agents', 'skills')])
+    expect(frame.settings.publishTo).toContain(pi)
+  })
+
   it('pushes an adopted skill and a copy kept for it', async () => {
     const path = join(dir, 'zcode', 'paper-writing')
     await mkdir(path, { recursive: true })
@@ -169,7 +178,7 @@ describe('the skill-review topic of /api/events', () => {
     const planFile = join(dir, 'plan.json')
     await writeFile(planFile, JSON.stringify([{ path: join(dir, 'skills', 'paper-writing', 'author_profile', 'voice.md'), content: 'Changed.\n' }]))
     await server.close()
-    server = await startServer(dir, { env: { ...process.env, HOME: join(dir, 'home'), CLAUDE_CONFIG_DIR: join(dir, 'home', '.claude'), MISHU_DEV_FAKE_AGENT: '1', MISHU_FAKE_REVIEW_PLAN: planFile } })
+    server = await startServer(dir, { env: { ...process.env, HOME: join(dir, 'home'), CLAUDE_CONFIG_DIR: join(dir, 'home', '.claude'), PI_CODING_AGENT_DIR: join(dir, 'home', '.pi', 'agent'), MISHU_DEV_FAKE_AGENT: '1', MISHU_FAKE_REVIEW_PLAN: planFile } })
     await api(server, 'POST', '/api/skill-review/adopt', { path })
     await api(server, 'POST', '/api/skill-review/skills/paper-writing', { autoUpdate: true })
     await api(server, 'POST', '/api/skill-review/settings', { threshold: 2 })

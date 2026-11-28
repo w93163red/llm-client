@@ -22,11 +22,11 @@ export function isolationEnv(scratch: string): Record<string, string> {
 
 export const scratchUserRegistry = (scratch: string): string => join(scratch, HOME_DIR, '.claude', 'state', 'skill-provenance.json')
 
-export const agentSkillFolders = (scratch: string): string[] => [join(scratch, HOME_DIR, '.claude', 'skills'), join(scratch, HOME_DIR, '.agents', 'skills')]
+export const agentSkillFolders = (scratch: string): string[] => [join(scratch, HOME_DIR, '.claude', 'skills'), join(scratch, HOME_DIR, '.agents', 'skills'), join(scratch, HOME_DIR, '.pi', 'agent', 'skills')]
 
 const realFolders = (env: NodeJS.ProcessEnv): string[] => {
   const home = env['HOME'] ?? homedir()
-  return [join(env['CLAUDE_CONFIG_DIR'] ?? join(home, '.claude'), 'skills'), join(home, '.agents', 'skills')]
+  return [join(env['CLAUDE_CONFIG_DIR'] ?? join(home, '.claude'), 'skills'), join(home, '.agents', 'skills'), join(env['PI_CODING_AGENT_DIR'] || join(home, '.pi', 'agent'), 'skills')]
 }
 
 const wantsRealFolders = (env: NodeJS.ProcessEnv): boolean => env['MISHU_VERIFY_REAL_FOLDERS'] === '1'

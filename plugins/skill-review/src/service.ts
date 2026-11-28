@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { Requirement } from './requirements.ts'
-import type { ReviewSettings, ReviewSettingsPatch } from './settings.ts'
+import type { AgentSkillFolders, ReviewSettings, ReviewSettingsPatch } from './settings.ts'
 
 export class SkillReviewError extends Error {
   readonly code: 'bad-request' | 'not-found'
@@ -96,6 +96,7 @@ export interface ReviewState {
 
 export interface SkillReviewService {
   settings(): ReviewSettings
+  agentFolders(): readonly AgentSkillFolders[]
   update(patch: ReviewSettingsPatch): Promise<ReviewSettings>
   skills(): Promise<SkillRow[]>
   setAutoUpdate(name: string, autoUpdate: boolean): Promise<SkillRow>

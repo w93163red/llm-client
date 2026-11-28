@@ -127,6 +127,14 @@ export class StubSession implements PiSessionPort {
     return this.announced
   }
 
+  refreshed = 0
+  refreshes = false
+
+  refreshSkills(): Promise<boolean> {
+    this.refreshed++
+    return Promise.resolve(this.refreshes)
+  }
+
   close(): Promise<void> {
     this.closed = true
     return Promise.resolve()

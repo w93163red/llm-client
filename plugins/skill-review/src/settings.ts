@@ -40,16 +40,37 @@ export type ReviewSettingsPatch = z.infer<typeof ReviewSettingsPatch>
 export interface AgentHomes {
   readonly home: string
   readonly claudeConfig: string
+  readonly piAgentDir: string
 }
 
 export function agentHomes(env: NodeJS.ProcessEnv): AgentHomes {
   const home = env['HOME'] ?? homedir()
-  return { home, claudeConfig: env['CLAUDE_CONFIG_DIR'] ?? join(home, '.claude') }
+  return { home, claudeConfig: env['CLAUDE_CONFIG_DIR'] ?? join(home, '.claude'), piAgentDir: env['PI_CODING_AGENT_DIR'] || join(home, '.pi', 'agent') }
 }
 
 export const userRegistryPath = ({ home }: AgentHomes): string => join(home, '.claude', 'state', 'skill-provenance.json')
 
-export const publishFolders = ({ home, claudeConfig }: AgentHomes): string[] => [join(claudeConfig, 'skills'), join(home, '.agents', 'skills')]
+export const publishFolders = ({ home, claudeConfig, piAgentDir }: AgentHomes): string[] => [join(claudeConfig, 'skills'), join(home, '.agents', 'skills'), join(piAgentDir, 'skills')]
+
+const legacyPublishFolders = ({ home, claudeConfig }: AgentHomes): string[] => [join(claudeConfig, 'skills'), join(home, '.agents', 'skills')]
+
+export const AGENT_SKILL_AGENTS = ['claude', 'codex', 'opencode', 'pi'] as const
+
+export interface AgentSkillFolders {
+  readonly agent: (typeof AGENT_SKILL_AGENTS)[number]
+  readonly label: string
+  readonly reads: readonly string[]
+}
+
+export function skillFoldersByAgent({ home, claudeConfig, piAgentDir }: AgentHomes): AgentSkillFolders[] {
+  const shared = join(home, '.agents', 'skills')
+  return [
+    { agent: 'claude', label: 'Claude Code', reads: [join(claudeConfig, 'skills')] },
+    { agent: 'codex', label: 'Codex', reads: [shared] },
+    { agent: 'opencode', label: 'OpenCode', reads: [shared] },
+    { agent: 'pi', label: 'Pi', reads: [join(piAgentDir, 'skills'), shared] },
+  ]
+}
 
 export function defaultSettings(dataDir: string, homes: AgentHomes): ReviewSettings {
   return {
@@ -95,7 +116,9 @@ export function storedSettings(settings: ReviewSettings): ReviewSettingsPatch {
 export async function loadSettings(path: string, dataDir: string, homes: AgentHomes): Promise<ReviewSettings> {
   const defaults = defaultSettings(dataDir, homes)
   const stored = ReviewSettingsPatch.safeParse(await readJson(path))
-  const merged = ReviewSettings.safeParse({ ...defaults, ...(stored.success ? stored.data : {}) })
+  const patch = stored.success ? stored.data : {}
+  const isLegacyDefault = patch.publishTo?.length === 2 && patch.publishTo.every((folder, index) => folder === legacyPublishFolders(homes)[index])
+  const merged = ReviewSettings.safeParse({ ...defaults, ...patch, ...(isLegacyDefault ? { publishTo: defaults.publishTo } : {}) })
   if (!merged.success) return defaults
   return isOldDefaultPrompt(merged.data.prompt) ? { ...merged.data, prompt: DEFAULT_PROMPT } : merged.data
 }

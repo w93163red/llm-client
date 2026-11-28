@@ -117,7 +117,7 @@ describe('the isolation helper', () => {
     expect(JSON.parse(result.stdout)).toEqual(['/real/home', ''])
     expect(JSON.parse(readFileSync(join(data, 'skill-review', 'settings.json'), 'utf8'))).toEqual({
       library: join(data, 'skills'),
-      publishTo: [join(scratch, 'home', '.claude', 'skills'), join(scratch, 'home', '.agents', 'skills')],
+      publishTo: [join(scratch, 'home', '.claude', 'skills'), join(scratch, 'home', '.agents', 'skills'), join(scratch, 'home', '.pi', 'agent', 'skills')],
       userRegistry: scratchUserRegistry(scratch),
     })
   })

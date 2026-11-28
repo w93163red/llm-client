@@ -22,6 +22,7 @@ const servers: Server[] = []
 
 const PROVIDER_ENV = /API_KEY|_TOKEN$|^AWS_|^GOOGLE_|^AZURE_|^PI_CODING_AGENT_SESSION_DIR$|^PI_CODING_AGENT_DIR$|^PI_OFFLINE$/
 let saved: [string, string | undefined][] = []
+let savedHome: string | undefined
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'mishu-pi-sdk-'))
@@ -31,6 +32,8 @@ beforeEach(() => {
   mkdirSync(work)
   saved = Object.entries(process.env).filter(([name]) => PROVIDER_ENV.test(name))
   for (const [name] of saved) Reflect.deleteProperty(process.env, name)
+  savedHome = process.env['HOME']
+  process.env['HOME'] = join(root, 'home')
   process.env['PI_CODING_AGENT_DIR'] = agentDir
   process.env['PI_OFFLINE'] = '1'
 })
@@ -41,6 +44,8 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
   for (const name of ['PI_CODING_AGENT_DIR', 'PI_OFFLINE', 'PI_CODING_AGENT_SESSION_DIR']) Reflect.deleteProperty(process.env, name)
   for (const [name, value] of saved) if (value !== undefined) process.env[name] = value
+  if (savedHome === undefined) Reflect.deleteProperty(process.env, 'HOME')
+  else process.env['HOME'] = savedHome
 })
 
 async function scripted() {
@@ -162,6 +167,60 @@ describe('the commands of a real Pi session', () => {
     ports.push(port)
 
     expect((await run(port, '/review the parser')).reply).toBe('echo: Please review: the parser')
+  })
+})
+
+describe('skills written after a Pi session started', () => {
+  const skillMd = (name: string, description: string): string => `---\nname: ${name}\ndescription: ${description}\n---\nBody of ${name}.\n`
+
+  it('are unknown to the running session until refreshSkills reloads it, for both folders Mishu publishes into, and refreshSkills reloads only when they changed', async () => {
+    const host = await scripted()
+    const port = await host.create({ cwd: work, mcpServers: [], gate: allow })
+    ports.push(port)
+    expect(await port.refreshSkills()).toBe(false)
+
+    mkdirSync(join(agentDir, 'skills', 'fresh'), { recursive: true })
+    writeFileSync(join(agentDir, 'skills', 'fresh', 'SKILL.md'), skillMd('fresh', 'First version'))
+    mkdirSync(join(root, 'home', '.agents', 'skills', 'shared'), { recursive: true })
+    writeFileSync(join(root, 'home', '.agents', 'skills', 'shared', 'SKILL.md'), skillMd('shared', 'In the shared folder'))
+    expect(port.commands().map((c) => c.name)).not.toContain('skill:fresh')
+    expect((await run(port, '/skill:fresh go')).reply).toBe('echo: /skill:fresh go')
+
+    expect(await port.refreshSkills()).toBe(true)
+    expect(port.commands()).toContainEqual({ name: 'skill:fresh', description: 'First version' })
+    expect(port.commands().map((c) => c.name)).toContain('skill:shared')
+    expect((await run(port, '/skill:fresh go')).reply).toContain('Body of fresh.')
+    expect(await port.refreshSkills()).toBe(false)
+
+    writeFileSync(join(agentDir, 'skills', 'fresh', 'SKILL.md'), skillMd('fresh', 'Second version'))
+    expect(await port.refreshSkills()).toBe(true)
+    expect(port.commands()).toContainEqual({ name: 'skill:fresh', description: 'Second version' })
+
+    rmSync(join(agentDir, 'skills', 'fresh'), { recursive: true })
+    expect(await port.refreshSkills()).toBe(true)
+    expect(port.commands().map((c) => c.name)).not.toContain('skill:fresh')
+  })
+
+  it('leave a session that Pi is still answering alone', async () => {
+    const host = await scripted()
+    const port = await host.create({ cwd: work, mcpServers: [], gate: allow })
+    ports.push(port)
+    mkdirSync(join(agentDir, 'skills', 'fresh'), { recursive: true })
+    writeFileSync(join(agentDir, 'skills', 'fresh', 'SKILL.md'), skillMd('fresh', 'First version'))
+
+    const started = new Promise<void>((resolve) => {
+      const stop = port.subscribe((event) => {
+        if (event.type !== 'message_update') return
+        stop()
+        resolve()
+      })
+    })
+    const answering = port.prompt('long', [])
+    await started
+    expect(await port.refreshSkills()).toBe(false)
+    await port.abort()
+    await answering
+    expect(await port.refreshSkills()).toBe(true)
   })
 })
 

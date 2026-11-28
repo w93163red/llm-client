@@ -100,7 +100,10 @@ export const SkillSnapshot = z.object({
 })
 export type SkillSnapshot = z.infer<typeof SkillSnapshot>
 
-export const SkillReviewFrame = z.object({ settings: ReviewSettings, log: z.array(ReviewLogEntry), skills: z.array(SkillRow), sources: z.array(SourceRow), snapshots: z.array(SkillSnapshot) }).nullable()
+export const AgentSkillFolders = z.object({ agent: z.string(), label: z.string(), reads: z.array(z.string()) })
+export type AgentSkillFolders = z.infer<typeof AgentSkillFolders>
+
+export const SkillReviewFrame = z.object({ settings: ReviewSettings, agentFolders: z.array(AgentSkillFolders), log: z.array(ReviewLogEntry), skills: z.array(SkillRow), sources: z.array(SourceRow), snapshots: z.array(SkillSnapshot) }).nullable()
 export type SkillReviewFrame = z.infer<typeof SkillReviewFrame>
 
 const SettingsResponse = z.object({ settings: ReviewSettings })

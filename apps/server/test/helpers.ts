@@ -34,7 +34,7 @@ export function startServer(dataDir: string, extra: Partial<MishuServerOptions> 
     dataDir,
     host: '127.0.0.1',
     port: 0,
-    env: { ...process.env, HOME: join(dataDir, 'home'), CLAUDE_CONFIG_DIR: join(dataDir, 'home', '.claude'), MISHU_DEV_FAKE_AGENT: '1' },
+    env: { ...process.env, HOME: join(dataDir, 'home'), CLAUDE_CONFIG_DIR: join(dataDir, 'home', '.claude'), PI_CODING_AGENT_DIR: join(dataDir, 'home', '.pi', 'agent'), MISHU_DEV_FAKE_AGENT: '1' },
     ...extra,
   })
 }

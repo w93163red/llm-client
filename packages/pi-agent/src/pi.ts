@@ -70,6 +70,7 @@ export interface PiSessionPort {
   usage(): PiUsage | undefined
   history(): readonly PiMessage[]
   commands(): readonly PiCommand[]
+  refreshSkills(): Promise<boolean>
   close(): Promise<void>
 }
 

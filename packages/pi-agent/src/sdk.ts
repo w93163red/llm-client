@@ -1,7 +1,7 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { createAgentSession, createCodemodeExtension, createMcpExtension, createToolSearchExtension, DefaultResourceLoader, getAgentDir, ModelRuntime, SessionManager, SettingsManager } from '@earendil-works/pi-coding-agent'
-import type { AgentSession, ExtensionFactory } from '@earendil-works/pi-coding-agent'
+import { createAgentSession, createCodemodeExtension, createMcpExtension, createToolSearchExtension, DefaultResourceLoader, getAgentDir, loadSkillsFromDir, ModelRuntime, SessionManager, SettingsManager } from '@earendil-works/pi-coding-agent'
+import type { AgentSession, ExtensionFactory, Skill } from '@earendil-works/pi-coding-agent'
 import { forkLeaf } from './fork.ts'
 import type { PiCommand, PiEvent, PiHost, PiImage, PiMcpServer, PiMessage, PiModel, PiSessionPort, PiSessionRequest, PiSessionSummary, PiThinkingLevel, PiUsage, ToolGate } from './pi.ts'
 
@@ -28,11 +28,18 @@ function clientServers(servers: readonly PiMcpServer[]): ExtensionFactory {
   }
 }
 
+const skillKey = ({ name, description }: Skill): string => `${name}\0${description}`
+
+// The folders Mishu publishes its skill library into for Pi: its own agent folder and the shared ~/.agents/skills.
+const userSkillDirs = (agentDir: string): string[] => [join(agentDir, 'skills'), join(process.env['HOME'] || homedir(), '.agents', 'skills')]
+
 class SdkSession implements PiSessionPort {
   readonly #session: AgentSession
+  readonly #agentDir: string
 
-  constructor(session: AgentSession) {
+  constructor(session: AgentSession, agentDir: string) {
     this.#session = session
+    this.#agentDir = agentDir
   }
 
   get id(): string {
@@ -92,6 +99,17 @@ class SdkSession implements PiSessionPort {
     return [...extensions, ...templates, ...skills]
   }
 
+  // Pi reads skills once, when the session starts, so a skill written since then stays unknown until Pi reloads its resources.
+  async refreshSkills(): Promise<boolean> {
+    if (this.#session.isStreaming || this.#session.isCompacting) return false
+    const dirs = userSkillDirs(this.#agentDir)
+    const onDisk = new Set(dirs.flatMap((dir) => loadSkillsFromDir({ dir, source: 'user' }).skills).map(skillKey))
+    const loaded = this.#session.resourceLoader.getSkills().skills.filter((skill) => dirs.some((dir) => skill.filePath.startsWith(`${dir}/`)))
+    if (loaded.length === onDisk.size && loaded.every((skill) => onDisk.has(skillKey(skill)))) return false
+    await this.#session.reload()
+    return true
+  }
+
   // `dispose()` alone leaves the MCP servers of the extensions running: Pi closes them when the extensions are told the session ends.
   async close(): Promise<void> {
     await this.#session.abort()
@@ -137,7 +155,7 @@ export async function createSdkHost(options: SdkHostOptions = {}): Promise<PiHos
       session.dispose()
       throw error
     }
-    return new SdkSession(session)
+    return new SdkSession(session, agentDir)
   }
 
   return {
