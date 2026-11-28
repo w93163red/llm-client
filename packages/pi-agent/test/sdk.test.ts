@@ -212,6 +212,26 @@ describe('a real Pi session', () => {
     expect((await host.open(port.id, { cwd: work, mcpServers: [], gate: allow }))?.id).toBe(port.id)
   })
 
+  it('lists the sessions Pi keeps, for one folder or for every folder, with the name or the first message as the title', async () => {
+    const host = await scripted()
+    const other = join(root, 'other')
+    mkdirSync(other)
+    const request = { cwd: work, mcpServers: [], gate: allow }
+    const first = await host.create(request)
+    ports.push(first)
+    await run(first, 'first question for Pi')
+    const second = await host.create({ ...request, cwd: other })
+    ports.push(second)
+    await run(second, 'second question for Pi')
+    const inWork = await host.list(work)
+    expect(inWork).toHaveLength(1)
+    expect(inWork[0]).toMatchObject({ id: first.id, cwd: work, title: 'first question for Pi' })
+    expect(inWork[0]?.messageCount).toBeGreaterThanOrEqual(2)
+    const everywhere = await host.list(undefined)
+    expect(everywhere.map((s) => s.id).sort()).toEqual([first.id, second.id].sort())
+    expect(await host.list(join(root, 'nowhere'))).toEqual([])
+  })
+
   it('does not find a session of another folder', async () => {
     const host = await scripted()
     const port = await host.create({ cwd: work, mcpServers: [], gate: allow })

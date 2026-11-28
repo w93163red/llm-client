@@ -16,6 +16,7 @@ import {
   CreateSessionRequest,
   EditQueuedRequest,
   FILE_LIMITS,
+  ImportSessionRequest,
   isSlotName,
   messageOf,
   newEpoch,
@@ -30,7 +31,7 @@ import {
 import { AddSourceRequest, AdoptRequest, AutoUpdateRequest, ResetSourceRequest, RestoreRequest, ReviewSettingsPatch, SkillReviewError, SkillReviewKey } from '@mishu/skill-review'
 import { TerminalsService } from '@mishu/terminal'
 import { WritingKey } from '@mishu/writing'
-import type { AgentCommandsResponse, AgentModelResponse, AgentsResponse, ApiErrorCode, AskAgentResponse, AuthStatus, BranchPreviewResponse, BranchResponse, CommsMessagesResponse, CommsTeamsResponse, Epoch, OkResponse, PluginsFrame, PromptResponse, SearchResponse, SendCommsMessageResponse, SessionsResponse, SetConfigResponse, SlotResponse } from '@mishu/protocol'
+import type { AgentCommandsResponse, AgentModelResponse, AgentsResponse, ApiErrorCode, AskAgentResponse, AuthStatus, BranchPreviewResponse, BranchResponse, CommsMessagesResponse, CommsTeamsResponse, Epoch, ImportableResponse, ImportSessionResponse, OkResponse, PluginsFrame, PromptResponse, SearchResponse, SendCommsMessageResponse, SessionsResponse, SetConfigResponse, SlotResponse } from '@mishu/protocol'
 import { serveAppEvents } from './app-events.ts'
 import { AuthGate, publicOriginsOf } from './auth/index.ts'
 import type { AuthOptions } from './auth/index.ts'
@@ -248,6 +249,20 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     if (!id.success) throw new HttpError('not-found', `unknown agent ${params['id'] ?? ''}`)
     const body: AgentModelResponse = { option: sessions.latestModel(id.data) }
     sendJson(res, 200, body)
+  })
+  router.add('GET', '/api/agents/:id/importable', async ({ url, params }, res) => {
+    const id = AgentId.safeParse(params['id'])
+    if (!id.success) throw new HttpError('not-found', `unknown agent ${params['id'] ?? ''}`)
+    const cwd = url.searchParams.get('cwd')
+    if (cwd !== null && !cwd.startsWith('/')) throw new HttpError('bad-request', 'cwd must be an absolute path')
+    const body: ImportableResponse = await sessions.listImportable(id.data, cwd === null ? {} : { cwd })
+    sendJson(res, 200, body)
+  })
+  router.add('POST', '/api/sessions/import', async ({ req }, res) => {
+    const request = await readJson(req, ImportSessionRequest)
+    const { session, existing } = await sessions.importSession(request)
+    const body: ImportSessionResponse = { session, existing }
+    sendJson(res, existing ? 200 : 201, body)
   })
   router.add('GET', '/api/sessions', (_ctx, res) => {
     const body: SessionsResponse = { sessions: sessions.list() }

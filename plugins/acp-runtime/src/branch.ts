@@ -128,3 +128,10 @@ export function replayPreamble(events: readonly TranscriptEvent[]): string {
     '',
   ].join('\n')
 }
+
+export const WHY_BEFORE_IMPORT = 'This message is from before the session was imported. Mishu did not watch the files then, so only the conversation can be rewound.'
+
+export function importedBefore(events: readonly TranscriptEvent[], userId: string): boolean {
+  const user = events.findIndex((event) => event.kind === 'user' && event.id === userId)
+  return user >= 0 && user < events.findLastIndex((event) => event.kind === 'imported')
+}

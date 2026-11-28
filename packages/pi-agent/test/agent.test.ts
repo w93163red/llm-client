@@ -40,12 +40,12 @@ async function failure(promise: Promise<unknown>): Promise<RequestError> {
 }
 
 describe('initialize', () => {
-  it('advertises loading a session, forking one, image prompts and HTTP MCP, and no more', async () => {
+  it('advertises loading a session, listing and forking them, image prompts and HTTP MCP, and no more', async () => {
     const { harness } = setup()
 
     const init = await harness.connection.agent.request(methods.agent.initialize, { protocolVersion: 1 })
 
-    expect(init.agentCapabilities).toEqual({ loadSession: true, sessionCapabilities: { fork: {} }, promptCapabilities: { image: true, audio: false, embeddedContext: false }, mcpCapabilities: { http: true, sse: false } })
+    expect(init.agentCapabilities).toEqual({ loadSession: true, sessionCapabilities: { fork: {}, list: {} }, promptCapabilities: { image: true, audio: false, embeddedContext: false }, mcpCapabilities: { http: true, sse: false } })
   })
 })
 
@@ -433,6 +433,35 @@ describe('settings', () => {
     const refused = await failure(harness.connection.agent.request(methods.agent.session.setMode, { sessionId, modeId: 'plan' }))
 
     expect(refused.code).toBe(-32602)
+  })
+})
+
+describe('session/list', () => {
+  const summary = (id: string, cwd: string, modified: string, title: string | null = null, messageCount = 2) => ({ id, cwd, title, modified: new Date(modified), messageCount })
+
+  it('lists the sessions of Pi newest first, with title, folder, last activity and message count', async () => {
+    const { host, harness } = setup()
+    host.listed = [summary('old', '/a', '2026-11-01T00:00:00Z', 'Old one', 4), summary('new', '/b', '2026-11-20T00:00:00Z')]
+    await harness.connection.agent.request(methods.agent.initialize, { protocolVersion: 1 })
+
+    const listed = await harness.connection.agent.request(methods.agent.session.list, {})
+
+    expect(listed.sessions).toEqual([
+      { sessionId: 'new', cwd: '/b', title: null, updatedAt: '2026-11-20T00:00:00.000Z', _meta: { messageCount: 2 } },
+      { sessionId: 'old', cwd: '/a', title: 'Old one', updatedAt: '2026-11-01T00:00:00.000Z', _meta: { messageCount: 4 } },
+    ])
+    expect(host.listCalls).toEqual([undefined])
+  })
+
+  it('asks Pi for one folder only when the client names it', async () => {
+    const { host, harness } = setup()
+    host.listed = [summary('a', '/a', '2026-11-01T00:00:00Z'), summary('b', '/b', '2026-11-02T00:00:00Z')]
+    await harness.connection.agent.request(methods.agent.initialize, { protocolVersion: 1 })
+
+    const listed = await harness.connection.agent.request(methods.agent.session.list, { cwd: '/a' })
+
+    expect(listed.sessions.map((s) => s.sessionId)).toEqual(['a'])
+    expect(host.listCalls).toEqual(['/a'])
   })
 })
 

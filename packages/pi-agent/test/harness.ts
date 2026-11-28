@@ -1,7 +1,7 @@
 import { client, methods } from '@agentclientprotocol/sdk'
 import type { AgentApp, AnyMessage, ClientConnection, PermissionOptionKind, RequestPermissionRequest, SessionUpdate, Stream } from '@agentclientprotocol/sdk'
 import { PiForkPointMissing } from '../src/pi.ts'
-import type { PiAssistantMessage, PiCommand, PiEvent, PiForkPoint, PiHost, PiImage, PiMessage, PiModel, PiSessionPort, PiSessionRequest, PiThinkingLevel, PiUsage } from '../src/pi.ts'
+import type { PiAssistantMessage, PiCommand, PiEvent, PiForkPoint, PiHost, PiImage, PiMessage, PiModel, PiSessionPort, PiSessionRequest, PiSessionSummary, PiThinkingLevel, PiUsage } from '../src/pi.ts'
 
 const USAGE = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }
 
@@ -143,6 +143,14 @@ export class StubHost implements PiHost {
 
   constructor(available: PiModel[] = [model('p', 'm1'), model('p', 'm2', ['text', 'image'])]) {
     this.available = available
+  }
+
+  listed: PiSessionSummary[] = []
+  listCalls: (string | undefined)[] = []
+
+  list(cwd: string | undefined): Promise<readonly PiSessionSummary[]> {
+    this.listCalls.push(cwd)
+    return Promise.resolve(this.listed.filter((summary) => cwd === undefined || summary.cwd === cwd))
   }
 
   models(): Promise<readonly PiModel[]> {

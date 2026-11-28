@@ -88,6 +88,22 @@ export function childEnv(entry: AgentRegistryEntry, env: NodeJS.ProcessEnv): Nod
   return { ...kept, ...entry.env }
 }
 
+export function agentStore(id: AgentId, env: NodeJS.ProcessEnv, fallbackHome: string): string | undefined {
+  const home = env['HOME'] || fallbackHome
+  switch (id) {
+    case 'claude':
+      return env['CLAUDE_CONFIG_DIR'] || join(home, '.claude')
+    case 'codex':
+      return env['CODEX_HOME'] || join(home, '.codex')
+    case 'pi':
+      return env['PI_CODING_AGENT_DIR'] || join(home, '.pi', 'agent')
+    case 'fake':
+      return env['MISHU_FAKE_AGENT_STATE_DIR']
+    default:
+      return undefined
+  }
+}
+
 const CapabilityCache = z.partialRecord(AgentId, AgentCapabilities)
 
 export interface AgentRegistryOptions {
@@ -187,6 +203,12 @@ export class AgentRegistry {
 
   childEnv(entry: AgentRegistryEntry): NodeJS.ProcessEnv {
     return childEnv(entry, this.#env)
+  }
+
+  storeOf(id: AgentId): string | undefined {
+    const entry = this.#entries.find((candidate) => candidate.id === id)
+    if (entry === undefined) return undefined
+    return agentStore(id, this.childEnv(entry), homedir())
   }
 }
 

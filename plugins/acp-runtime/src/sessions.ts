@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
+import { stat } from 'node:fs/promises'
 import { userInfo } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { methods, RequestError } from '@agentclientprotocol/sdk'
-import type { ContentBlock, McpServer, PermissionOption, RequestPermissionRequest, RequestPermissionResponse, SessionConfigOption, SessionModeState, SessionUpdate } from '@agentclientprotocol/sdk'
-import { defaultKey, FileAttachment, ImageAttachment, ImageMime, messageOf, offers, optionOfCategory, PluginPageHash, SessionId, supportsAdditionalDirectories, supportsFork, TranscriptEvent } from '@mishu/protocol'
+import type { ContentBlock, ListSessionsResponse, McpServer, PermissionOption, RequestPermissionRequest, RequestPermissionResponse, SessionConfigOption, SessionInfo, SessionModeState, SessionUpdate } from '@agentclientprotocol/sdk'
+import { defaultKey, FileAttachment, ImageAttachment, ImageMime, messageOf, offers, optionOfCategory, PluginPageHash, SessionId, supportsAdditionalDirectories, supportsFork, supportsList, TranscriptEvent } from '@mishu/protocol'
 import type {
   AgentCommand,
   AgentId,
@@ -15,6 +16,8 @@ import type {
   CreateSessionRequest,
   Delegation,
   EventDraft,
+  ImportableResponse,
+  ImportSessionRequest,
   LiveStatus,
   PermissionOptionKind,
   PromptFile,
@@ -31,7 +34,7 @@ import type { SessionSink } from './adapter.ts'
 import { FORKS_AT_MESSAGE, KEEPS_COMMANDS_AFTER_CANCEL } from './agents.ts'
 import type { AgentRegistry } from './agents.ts'
 import { AttachmentError, safeFileName } from './attachments.ts'
-import { attachmentsOf, carriedCopy, checkpointOf, openToolEnds, planBranch, replayPreamble } from './branch.ts'
+import { attachmentsOf, carriedCopy, checkpointOf, importedBefore, openToolEnds, planBranch, replayPreamble, WHY_BEFORE_IMPORT } from './branch.ts'
 import type { Checkpoints } from './branch.ts'
 import { retainedSnapshots } from './checkpoint-retention.ts'
 import type { CleanupReport, SnapshotResult } from './checkpoints.ts'
@@ -39,8 +42,10 @@ import type { AttachmentStore } from './attachments.ts'
 import { fromAgent, NOTHING_REPORTED, reported, settle, unmet, view, withMode, withOptions } from './config.ts'
 import type { Reported, Wants } from './config.ts'
 import type { AgentDefaults } from './defaults.ts'
+import { agentName, framedTurns, importableOf, importedIds, listFailure, loadFailure, userMessagesOf } from './import.ts'
 import type { McpServerRegistry, McpSessionInfo } from './mcp.ts'
 import { knownHistory, UpdateMapper } from './mapper.ts'
+import type { KnownHistory } from './mapper.ts'
 import type { ImageIntake } from './mapper.ts'
 import { resolveMentions } from './mentions.ts'
 import { SessionError } from './session-error.ts'
@@ -147,6 +152,11 @@ export interface CreateOptions {
   readonly delegation?: Pick<Delegation, 'via' | 'prompt'>
 }
 
+export interface ImportOutcome {
+  readonly session: SessionView
+  readonly existing: boolean
+}
+
 export type StatusListener = (id: string, status: LiveStatus) => void
 
 export type StopListener = (id: string) => void
@@ -166,6 +176,12 @@ const STOPPED_PROMPT_GRACE_MS = 10_000
 const SNAPSHOT_WAIT_MS = 3_000
 
 const LATE_TEXT_QUIET_MS = 150
+
+const NO_HISTORY: KnownHistory = { messageIds: new Set(), thoughtIds: new Set(), toolCallIds: new Set(), userMessages: 0 }
+
+const IMPORT_LIST_PAGES = 50
+
+const IMPORT_SCAN_LIMIT = 5000
 
 const SURVIVES_STOP: ReadonlySet<SessionUpdate['sessionUpdate']> = new Set(['config_option_update', 'current_mode_update'])
 
@@ -188,6 +204,7 @@ export class SessionService {
   readonly #removedListeners = new Set<(id: string) => void>()
   readonly #waiting = new Map<string, { readonly reason: string | undefined; readonly page: PluginPageHash | undefined }>()
   readonly #commsWrites = new Map<string, TrackedCommsWrite>()
+  readonly #importing = new Map<string, Promise<ImportOutcome>>()
   #closing = false
 
   constructor(options: SessionServiceOptions) {
@@ -317,6 +334,125 @@ export class SessionService {
     await this.#applyDefaultsQuietly(id, live, adapter, created.sessionId, request.agent, request.model)
     this.#transition(live, 'open')
     return this.#view(this.#store.get(id) ?? session)
+  }
+
+  async listImportable(agent: AgentId, options: { readonly cwd?: string } = {}): Promise<ImportableResponse> {
+    const adapter = await this.#adapterToImport(agent)
+    if (!supportsList(adapter.capabilities)) throw new SessionError('agent-unavailable', `${agentName(agent)} does not offer a list of its sessions, so Mishu cannot import from it.`)
+    const infos: SessionInfo[] = []
+    let cursor: string | null = null
+    let truncated = false
+    try {
+      for (let page = 0; ; page++) {
+        const response: ListSessionsResponse = await adapter.agent.request(methods.agent.session.list, { cwd: options.cwd ?? null, cursor })
+        infos.push(...response.sessions)
+        cursor = response.nextCursor ?? null
+        if (cursor === null) break
+        if (page + 1 >= IMPORT_LIST_PAGES || infos.length >= IMPORT_SCAN_LIMIT) {
+          truncated = true
+          break
+        }
+      }
+    } catch (error) {
+      throw listFailure(agent, error)
+    }
+    const listed = importableOf(infos, importedIds(this.#store.list(), agent), this.#clock())
+    const store = this.#agents.storeOf(agent)
+    return { agent, ...(store === undefined ? {} : { store }), sessions: listed.sessions, truncated: truncated || listed.truncated }
+  }
+
+  importSession(request: ImportSessionRequest): Promise<ImportOutcome> {
+    const key = `${request.agent}\u0000${request.agentSessionId}`
+    const running = this.#importing.get(key)
+    if (running !== undefined) return running.then(({ session }) => ({ session, existing: true }))
+    const started = this.#import(request).finally(() => {
+      this.#importing.delete(key)
+    })
+    this.#importing.set(key, started)
+    return started
+  }
+
+  async #adapterToImport(agent: AgentId): Promise<Adapter> {
+    const entry = this.#agents.get(agent)
+    if (!entry) throw new SessionError('not-found', `unknown agent ${agent}`)
+    if (!this.#agents.isInstalled(agent)) {
+      throw new SessionError('agent-unavailable', this.#agents.isManaged(agent) ? `${agentName(agent)} is not installed yet; install it from the agent list first` : `${entry.command} is not installed`)
+    }
+    try {
+      return await this.#adapter(agent)
+    } catch (error) {
+      if (error instanceof SessionError) throw error
+      throw new SessionError('agent-unavailable', messageOf(error))
+    }
+  }
+
+  async #import(request: ImportSessionRequest): Promise<ImportOutcome> {
+    const { agent, agentSessionId, cwd } = request
+    const known = this.#store.list().find((session) => session.agent === agent && session.agentSessionId === agentSessionId)
+    if (known !== undefined) return { session: this.#view(known), existing: true }
+    const adapter = await this.#adapterToImport(agent)
+    if (adapter.capabilities.loadSession !== true) throw new SessionError('agent-unavailable', `${agentName(agent)} cannot open earlier sessions, so Mishu cannot import from it.`)
+    if (!(await stat(cwd).then((found) => found.isDirectory(), () => false))) throw new SessionError('bad-request', `The folder ${cwd} no longer exists, so that session cannot be continued there.`)
+    const id = SessionId.parse(randomUUID())
+    const live = this.#freshLive(id)
+    const replayed = await this.#replayHistory(live, adapter, { agent, agentSessionId, cwd, mcpServers: this.#mcpServers(adapter, { id, agent }) })
+    const drafts = framedTurns(replayed.drafts)
+    const messages = userMessagesOf(drafts)
+    const firstUser = drafts.find((draft) => draft.kind === 'user')
+    const named = request.title ?? replayed.title ?? (firstUser?.kind === 'user' ? titleFromPrompt(firstUser.text) : '')
+    const now = this.#iso()
+    const session: Session = {
+      id,
+      agent,
+      agentSessionId,
+      owner: userInfo().username,
+      cwd,
+      extraDirs: [],
+      appMode: 'default',
+      config: {},
+      title: named === '' ? 'Imported session' : named,
+      titleLocked: false,
+      started: true,
+      unseen: false,
+      unsent: [],
+      gone: false,
+      archivedAt: null,
+      imported: { at: now, messages },
+      createdAt: now,
+      updatedAt: now,
+    }
+    this.#store.save(session)
+    this.#live.set(id, live)
+    this.#saveReportedOptions(id, live, replayed.reported)
+    this.#append(id, [...drafts, { kind: 'imported', agent, messages, ...(request.updatedAt === undefined ? {} : { lastActivity: request.updatedAt }) }])
+    this.#attach(id, live, adapter, agentSessionId)
+    await this.#applyDefaultsQuietly(id, live, adapter, agentSessionId, agent, undefined)
+    this.#transition(live, 'open')
+    await this.#store.flush()
+    return { session: this.#view(this.#store.get(id) ?? session), existing: false }
+  }
+
+  async #replayHistory(live: Live, adapter: Adapter, { agent, agentSessionId, cwd, mcpServers }: { agent: AgentId; agentSessionId: string; cwd: string; mcpServers: McpServer[] }): Promise<{ drafts: EventDraft[]; title: string | undefined; reported: Reported }> {
+    const collected: EventDraft[] = []
+    const detach = adapter.register(agentSessionId, {
+      onUpdate: (update) => {
+        if (update.sessionUpdate === 'config_option_update' || update.sessionUpdate === 'current_mode_update') return
+        collected.push(...live.mapper.map(update))
+      },
+      onPermission: () => Promise.resolve(CANCELLED),
+    })
+    live.mapper.startReplay(NO_HISTORY)
+    try {
+      const response = await adapter.agent.request(methods.agent.session.load, { sessionId: agentSessionId, cwd, mcpServers, ...this.#attachmentDirectories(adapter) })
+      collected.push(...live.mapper.endReplay())
+      const drafts = collected.filter((draft) => draft.kind !== 'usage')
+      return { drafts, title: drafts.findLast((draft) => draft.kind === 'title')?.text, reported: reported(response) }
+    } catch (error) {
+      live.mapper.endReplay()
+      throw loadFailure(agent, error)
+    } finally {
+      detach()
+    }
   }
 
   async prompt(id: string, text: string, display = text, origin?: UserOrigin, attachments: PromptAttachments = NO_ATTACHMENTS): Promise<Turn> {
@@ -639,7 +775,7 @@ export class SessionService {
   #snapshotOf(events: readonly TranscriptEvent[], userId: string): string {
     if (this.#checkpoints === undefined) throw new SessionError('bad-request', 'this server keeps no file snapshots')
     const found = checkpointOf(events, userId)
-    if (found === undefined) throw new SessionError('bad-request', 'no file snapshot was taken at this message')
+    if (found === undefined) throw new SessionError('bad-request', importedBefore(events, userId) ? WHY_BEFORE_IMPORT : 'no file snapshot was taken at this message')
     if (found.snapshot === null) throw new SessionError('bad-request', `no file snapshot at this message: ${found.why ?? 'it could not be taken'}`)
     return found.snapshot
   }
@@ -660,7 +796,7 @@ export class SessionService {
     const context: BranchContext = plan.turns === 0 ? 'fresh' : native !== null && !native.fromReplayedContext && FORKS_AT_MESSAGE.has(session.agent) && supportsFork(capabilities) ? 'forked' : 'replayed'
     const found = checkpointOf(events, userId)
     if (this.#checkpoints === undefined) return { context, files: { state: 'unavailable', why: 'this server keeps no file snapshots' } }
-    if (found === undefined) return { context, files: { state: 'unavailable', why: 'no file snapshot was taken at this message' } }
+    if (found === undefined) return { context, files: { state: 'unavailable', why: importedBefore(events, userId) ? WHY_BEFORE_IMPORT : 'no file snapshot was taken at this message' } }
     if (found.snapshot === null) return { context, files: { state: 'unavailable', why: found.why ?? 'the snapshot could not be taken' } }
     return { context, files: await this.#checkpoints.preview(session.cwd, found.snapshot) }
   }

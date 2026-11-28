@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { deflateSync } from 'node:zlib'
@@ -69,4 +69,38 @@ export function distinctPng(seed = 0): Buffer {
 
 export function distinctPdf(seed = 0): Buffer {
   return Buffer.from(`%PDF-1.4\n% mishu test document ${String(seed)}\n%%EOF\n`, 'latin1')
+}
+
+export interface ExternalTurn {
+  readonly user: string
+  readonly assistant: string
+  readonly tool?: string
+}
+
+export interface ExternalSession {
+  readonly id: string
+  readonly cwd: string
+  readonly turns: readonly ExternalTurn[]
+  readonly title?: string
+  readonly updatedAt?: string
+  readonly unloadable?: string
+}
+
+// Writes a session the way the fake agent keeps its own: as if the user had started it in the agent's own app.
+export async function seedExternalSession(dataDir: string, session: ExternalSession): Promise<string> {
+  const stateDir = join(dataDir, 'fake-agent')
+  await mkdir(stateDir, { recursive: true })
+  const updates = session.turns.flatMap(({ user, assistant, tool }, turn) => [
+    { sessionUpdate: 'user_message_chunk', messageId: `${session.id}-u${String(turn)}`, content: { type: 'text', text: user } },
+    ...(tool === undefined
+      ? []
+      : [
+          { sessionUpdate: 'tool_call', toolCallId: `${session.id}-t${String(turn)}`, title: tool, kind: 'execute', status: 'in_progress', rawInput: { command: tool } },
+          { sessionUpdate: 'tool_call_update', toolCallId: `${session.id}-t${String(turn)}`, status: 'completed', rawOutput: 'done' },
+        ]),
+    { sessionUpdate: 'agent_message_chunk', messageId: `${session.id}-a${String(turn)}`, content: { type: 'text', text: assistant } },
+  ])
+  const path = join(stateDir, `${session.id}.json`)
+  await writeFile(path, JSON.stringify({ cwd: session.cwd, model: 'fake-fast', mode: 'default', updates, ...(session.title === undefined ? {} : { title: session.title }), ...(session.updatedAt === undefined ? {} : { updatedAt: session.updatedAt }), ...(session.unloadable === undefined ? {} : { unloadable: session.unloadable }) }))
+  return path
 }

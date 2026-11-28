@@ -23,7 +23,7 @@ const PERMISSION_OPTIONS: readonly PermissionOption[] = [
 
 const ALLOW: GateVerdict = { allow: true }
 
-const FORK_CAPABILITY = { fork: {} } as SessionCapabilities
+const SESSION_CAPABILITIES = { fork: {}, list: {} } as SessionCapabilities
 
 const ForkMeta = z.looseObject({
   jetbrains: z.looseObject({ air: z.looseObject({ fork: z.looseObject({ version: z.literal(1), messageId: z.string().min(1) }).optional() }).optional() }).optional(),
@@ -202,7 +202,7 @@ export function createPiAgent({ host, files = { read: readPriorText } }: PiAgent
         agentInfo: { name: 'mishu-pi-agent', version: '0.0.0' },
         agentCapabilities: {
           loadSession: true,
-          sessionCapabilities: FORK_CAPABILITY,
+          sessionCapabilities: SESSION_CAPABILITIES,
           promptCapabilities: { image: true, audio: false, embeddedContext: false },
           mcpCapabilities: { http: true, sse: false },
         },
@@ -214,6 +214,11 @@ export function createPiAgent({ host, files = { read: readPriorText } }: PiAgent
         announceCommands(live)
         await live.outbox.flush()
         return { sessionId: live.port.id, configOptions: optionsOf(live), modes: modesOf(live) }
+      })
+      .onRequest(methods.agent.session.list, async ({ params }) => {
+        const found = await host.list(params.cwd ?? undefined)
+        const sessions = [...found].sort((a, b) => b.modified.getTime() - a.modified.getTime())
+        return { sessions: sessions.map(({ id, cwd, title, modified, messageCount }) => ({ sessionId: id, cwd, title, updatedAt: modified.toISOString(), _meta: { messageCount } })) }
       })
       .onRequest(methods.agent.session.load, async ({ params, client }) => {
         const running = lives.get(params.sessionId)

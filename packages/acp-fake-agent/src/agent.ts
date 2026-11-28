@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
@@ -27,6 +27,8 @@ export interface FakeAgentOptions {
   readonly commands?: boolean
   readonly additionalDirectories?: boolean
   readonly promptHook?: string
+  readonly list?: boolean
+  readonly listPageSize?: number
 }
 
 export const PROMPT_HOOK_PASS = 10
@@ -100,6 +102,9 @@ const isCodexMode = (value: string | undefined): value is (typeof CODEX_MODES)[n
 
 interface Stored {
   cwd: string
+  title?: string
+  updatedAt?: string
+  unloadable?: string
   model: string
   mode: string
   effort?: string
@@ -185,6 +190,11 @@ function recalled(updates: readonly SessionUpdate[]): string {
   return `recalled ${String(messages.length)}: ${messages.map(({ text }, index) => `[${String(index + 1)}] ${text.replace(/\s+/g, ' ').trim()}`).join(' ')}`.slice(0, 1500)
 }
 
+function firstUserText(updates: readonly SessionUpdate[]): string | null {
+  const first = updates.find((update) => update.sessionUpdate === 'user_message_chunk' && update.content.type === 'text')
+  return first?.sessionUpdate === 'user_message_chunk' && first.content.type === 'text' ? first.content.text.slice(0, 80) : null
+}
+
 function promptText(blocks: readonly ContentBlock[]): string {
   return blocks.map((block) => (block.type === 'text' ? block.text : '')).join('')
 }
@@ -244,7 +254,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
-  const { stateDir, slowChunks = 10, slowChunkMs = 200, fork = false, reviewPlanFile, reviewDelayMs = 0, reviewSteps = 0, reviewRefuses = false, profile, images = true, rejectImages = false, commands = false, additionalDirectories = false, promptHook } = options
+  const { stateDir, slowChunks = 10, slowChunkMs = 200, fork = false, reviewPlanFile, reviewDelayMs = 0, reviewSteps = 0, reviewRefuses = false, profile, images = true, rejectImages = false, commands = false, additionalDirectories = false, promptHook, list = false, listPageSize = 0 } = options
   const codex = profile === 'codex'
   const hasModes = codex || profile === 'modes'
   const defaultMode = hasModes ? CODEX_DEFAULT_MODE : 'default'
@@ -318,6 +328,18 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     const loaded: Live = { ...stored, turn: null }
     sessions.set(id, loaded)
     return loaded
+  }
+
+  function storedSessions(): { id: string; stored: Stored; modified: Date }[] {
+    if (!stateDir) return []
+    const found: { id: string; stored: Stored; modified: Date }[] = []
+    for (const name of readdirSync(stateDir)) {
+      if (!name.endsWith('.json')) continue
+      const id = name.slice(0, -'.json'.length)
+      const stored = readStored(id)
+      if (stored !== undefined) found.push({ id, stored, modified: statSync(join(stateDir, name)).mtime })
+    }
+    return found.sort((a, b) => b.modified.getTime() - a.modified.getTime() || a.id.localeCompare(b.id))
   }
 
   const reportSystemError = (client: AgentContext, sessionId: string): Promise<void> =>
@@ -771,7 +793,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
           loadSession: true,
           promptCapabilities: { image: images, audio: false, embeddedContext: false },
           mcpCapabilities: { http: true, sse: false },
-          ...(fork || additionalDirectories || codex ? { sessionCapabilities: { ...(fork ? FORK_CAPABILITY : {}), ...(additionalDirectories ? { additionalDirectories: {} } : {}), ...(codex ? { close: {} } : {}) } } : {}),
+          ...(fork || additionalDirectories || codex || list ? { sessionCapabilities: { ...(fork ? FORK_CAPABILITY : {}), ...(additionalDirectories ? { additionalDirectories: {} } : {}), ...(codex ? { close: {} } : {}), ...(list ? { list: {} } : {}) } } : {}),
         },
       }
     })
@@ -800,8 +822,21 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       persist(sessionId, copy)
       return { sessionId, configOptions: configOptions(copy), ...modeState(copy) }
     })
+    .onRequest(methods.agent.session.list, ({ params }) => {
+      if (!list) throw RequestError.methodNotFound('session/list')
+      const start = params.cursor === null || params.cursor === undefined ? 0 : Number(params.cursor)
+      if (!Number.isInteger(start) || start < 0) throw RequestError.invalidParams(undefined, 'invalid cursor')
+      const all = storedSessions().filter(({ stored }) => params.cwd === null || params.cwd === undefined || stored.cwd === params.cwd)
+      const page = listPageSize > 0 ? all.slice(start, start + listPageSize) : all.slice(start)
+      const next = start + page.length
+      return {
+        sessions: page.map(({ id, stored, modified }) => ({ sessionId: id, cwd: stored.cwd, title: stored.title ?? firstUserText(stored.updates), updatedAt: stored.updatedAt ?? modified.toISOString(), _meta: { messageCount: stored.updates.filter((update) => update.sessionUpdate === 'user_message_chunk').length } })),
+        ...(next < all.length ? { nextCursor: String(next) } : {}),
+      }
+    })
     .onRequest(methods.agent.session.load, async ({ params, client }) => {
       const session = find(params.sessionId)
+      if (session.unloadable !== undefined) throw RequestError.internalError({ details: session.unloadable })
       if (codex && session.updates.length === 0) {
         throw RequestError.internalError({ details: `no rollout found for thread id ${params.sessionId}` })
       }

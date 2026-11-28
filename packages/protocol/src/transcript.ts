@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { AgentId } from './agents.ts'
 import { BranchContext, FileAttachment, ImageAttachment, IsoTime } from './session.ts'
 import { ToolTerminal } from './terminal.ts'
 
@@ -135,6 +136,7 @@ export const TranscriptEvent = z.discriminatedUnion('kind', [
     filesRestored: z.boolean(),
     notice: z.string().min(1).optional(),
   }),
+  event('imported', { agent: AgentId, messages: z.number().int().nonnegative(), lastActivity: IsoTime.optional() }),
   event('error', {
     message: z.string(),
     source: z.enum(['prompt', 'agent', 'app']),

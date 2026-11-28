@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { createAgentSession, createCodemodeExtension, createMcpExtension, createToolSearchExtension, DefaultResourceLoader, getAgentDir, ModelRuntime, SessionManager, SettingsManager } from '@earendil-works/pi-coding-agent'
 import type { AgentSession, ExtensionFactory } from '@earendil-works/pi-coding-agent'
 import { forkLeaf } from './fork.ts'
-import type { PiCommand, PiEvent, PiHost, PiImage, PiMcpServer, PiMessage, PiModel, PiSessionPort, PiSessionRequest, PiThinkingLevel, PiUsage, ToolGate } from './pi.ts'
+import type { PiCommand, PiEvent, PiHost, PiImage, PiMcpServer, PiMessage, PiModel, PiSessionPort, PiSessionRequest, PiSessionSummary, PiThinkingLevel, PiUsage, ToolGate } from './pi.ts'
 
 // Pi blocks the call when a tool_call handler throws, so a failing gate never lets a tool through.
 function gateExtension(gate: ToolGate): ExtensionFactory {
@@ -141,6 +141,11 @@ export async function createSdkHost(options: SdkHostOptions = {}): Promise<PiHos
   }
 
   return {
+    list: async (cwd) => {
+      const dir = sessionDirLikePiCli(SettingsManager.create(cwd ?? process.cwd(), agentDir))
+      const found = cwd === undefined ? await SessionManager.listAll(dir) : await SessionManager.list(cwd, dir)
+      return found.flatMap((info): PiSessionSummary[] => (info.cwd === '' ? [] : [{ id: info.id, cwd: info.cwd, title: info.name ?? (info.firstMessage === '' ? null : info.firstMessage), modified: info.modified, messageCount: info.messageCount }]))
+    },
     models: async () => await modelRuntime.getAvailable(),
     create: async (request) => {
       const port = await start(request, (settings) => SessionManager.create(request.cwd, sessionDirLikePiCli(settings)))

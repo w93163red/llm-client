@@ -103,6 +103,12 @@ export const Branch = z.object({
 })
 export type Branch = z.infer<typeof Branch>
 
+export const ImportedFrom = z.object({
+  at: IsoTime,
+  messages: z.number().int().nonnegative(),
+})
+export type ImportedFrom = z.infer<typeof ImportedFrom>
+
 export const Session = z.object({
   id: SessionId,
   agent: AgentId,
@@ -127,6 +133,7 @@ export const Session = z.object({
   parent: SessionId.optional(),
   delegation: Delegation.optional(),
   branch: Branch.optional(),
+  imported: ImportedFrom.optional(),
   createdAt: IsoTime,
   updatedAt: IsoTime,
 })
