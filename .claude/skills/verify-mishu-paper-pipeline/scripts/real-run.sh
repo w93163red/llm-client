@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Real agents, one paper run: serve | create ARXIV_ID | status | stop. Spends the user's agent quota; run it only on request.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 need node curl jq

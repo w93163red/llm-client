@@ -489,7 +489,6 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     return true
   }
 
-  // Ends the turn after a Monitor tool call, then speaks again on its own after wakeMs, as Claude Code does when a monitor reports.
   async function parkFlow(client: AgentContext, sessionId: string, wakeMs: number): Promise<StopReason> {
     const toolCallId = `t-${randomUUID()}`
     await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId, title: 'Monitor', kind: 'other', status: 'in_progress' }, true)

@@ -3,8 +3,8 @@ import type { SessionView, TranscriptEvent } from '@mishu/protocol'
 import { hasEnded, isParked, PARKED_QUIET_MS } from '../src/driver.ts'
 
 const at = Date.parse('2026-11-27T10:00:00.000Z')
-const tool = (title: string, ms: number): TranscriptEvent => ({ seq: 1, ts: new Date(ms).toISOString(), kind: 'tool.start', toolCallId: 't1', title, toolKind: 'other' }) as TranscriptEvent
-const said = (ms: number): TranscriptEvent => ({ seq: 2, ts: new Date(ms).toISOString(), kind: 'assistant', messageId: 'm1', text: 'waiting' }) as TranscriptEvent
+const tool = (title: string, ms: number): TranscriptEvent => ({ seq: 1, ts: new Date(ms).toISOString(), kind: 'tool.start', toolCallId: 't1', title, toolKind: 'other' })
+const said = (ms: number): TranscriptEvent => ({ seq: 2, ts: new Date(ms).toISOString(), kind: 'assistant', messageId: 'm1', text: 'waiting' })
 const session = (status: SessionView['status'], endedAt?: string): SessionView => ({ status, ...(endedAt === undefined ? {} : { delegation: { endedAt } }) }) as SessionView
 
 describe('a session parked behind a monitor or a wake-up', () => {
