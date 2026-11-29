@@ -165,6 +165,10 @@ export class TerminalService {
     return this.#infoOf(entry)
   }
 
+  hasRunningTerminal(): boolean {
+    return [...this.#entries.values()].some((entry) => entry.exit === undefined)
+  }
+
   list(sessionId: string): TerminalInfo[] {
     return [...this.#entries.values()].filter((entry) => entry.info.sessionId === sessionId && entry.stopped === undefined).map((entry) => this.#infoOf(entry))
   }

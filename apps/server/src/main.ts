@@ -97,14 +97,26 @@ if (config.host === '0.0.0.0' || config.host === '::') {
 }
 
 let closing = false
-for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-  process.on(signal, () => {
-    if (closing) return
-    closing = true
-    void server.close().then(() => {
-      process.exit(0)
+function stop(): void {
+  if (closing) return
+  closing = true
+  void server.close().then(() => {
+    process.exit(0)
+  })
+}
+
+for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, stop)
+
+if (process.send && process.env['MISHU_MANAGED_REVISION'] !== undefined) {
+  process.on('disconnect', stop)
+  process.on('message', (message: unknown) => {
+    if (message !== 'prepare-update') return
+    const safe = !closing && server.tryPrepareRestart()
+    process.send?.(safe ? 'update-ready' : 'update-busy', () => {
+      if (safe) stop()
     })
   })
+  process.send({ type: 'ready', port: Number(port) })
 }
 
 const parentPipeFd = Number(process.env['MISHU_PARENT_PIPE_FD'])

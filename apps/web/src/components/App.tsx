@@ -13,6 +13,7 @@ import type { PdfTarget, Quoted, WritingUi } from '../state/writing.tsx'
 import { useRoute } from '../state/route.ts'
 import type { Route } from '../state/route.ts'
 import { useSessions } from '../state/useSessions.ts'
+import { useSourceReload } from '../state/useSourceReload.ts'
 import { useNow } from '../state/useNow.ts'
 import { useTheme } from '../state/theme.ts'
 import { useSessionEnded } from '../state/session-guard.ts'
@@ -90,6 +91,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
   const pluginsOpen = route.kind === 'plugins'
   const pageOpen = page !== null
   const overlayOpen = pluginsOpen || pageOpen || pagePending
+  useSourceReload(api.plugins, !overlayOpen && !searchOpen && settings === null && !sessionEnded)
   const draftCwd = route.kind === 'new' ? route.cwd : undefined
   const creating = route.kind === 'new' || (route.kind === 'none' && loaded && sessions.length === 0)
   const selected: SessionView | null = creating

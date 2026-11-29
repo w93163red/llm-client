@@ -208,6 +208,7 @@ export class SessionService {
   #lastCodexStart: Promise<void> = Promise.resolve()
   readonly #turns = new Set<Promise<TurnResult>>()
   readonly #steers = new Set<Promise<void>>()
+  #sideTurns = 0
   readonly #statusListeners = new Set<StatusListener>()
   readonly #stopListeners = new Set<StopListener>()
   readonly #queueListeners = new Set<QueueListener>()
@@ -302,6 +303,7 @@ export class SessionService {
   }
 
   async create(request: CreateSessionRequest, options: CreateOptions = {}): Promise<SessionView> {
+    this.#assertOpen()
     const entry = this.#agents.get(request.agent)
     if (!entry) throw new SessionError('not-found', `unknown agent ${request.agent}`)
     if (!this.#agents.isInstalled(request.agent)) {
@@ -467,6 +469,7 @@ export class SessionService {
   }
 
   async prompt(id: string, text: string, display = text, origin?: UserOrigin, attachments: PromptAttachments = NO_ATTACHMENTS): Promise<Turn> {
+    this.#assertOpen()
     const { live } = this.#find(id)
     live.promptsWaiting += 1
     try {
@@ -631,6 +634,7 @@ export class SessionService {
   }
 
   async promptIfIdle(id: string, text: string, commsId?: string): Promise<TurnOffer> {
+    if (this.#isClosing()) return { kind: 'deferred' }
     const { live } = this.#find(id)
     await this.#ensureLive(id)
     if (commsId !== undefined) {
@@ -638,7 +642,7 @@ export class SessionService {
       if (prior.kind === 'written') return { kind: 'in-transcript', at: prior.at }
       if (prior.kind === 'failed') throw prior.error
     }
-    if (!(await this.#awaitStoppedPrompt(live))) return { kind: 'deferred' }
+    if (!(await this.#awaitStoppedPrompt(live)) || this.#isClosing()) return { kind: 'deferred' }
     const startable = live.adapter !== null && (live.status === 'idle' || live.status === 'failed')
     if (!startable || live.promptsWaiting > 0) return { kind: 'deferred' }
     return { kind: 'started', turn: await this.#startTurn(id, live, { text, display: text, attachments: NO_ATTACHMENTS, commsId }) }
@@ -979,11 +983,21 @@ export class SessionService {
   }
 
   async sideTurn(id: string, options: SideTurnOptions): Promise<SideTurn> {
-    const live = await this.#ensureLive(id)
-    const { session } = this.#find(id)
-    const { adapter } = live
-    if (adapter === null) throw new SessionError('conflict', 'session has no live agent')
-    return this.#call(() => startSideTurn(adapter, session, options, this.#clock))
+    this.#assertOpen()
+    this.#sideTurns++
+    try {
+      const live = await this.#ensureLive(id)
+      const { session } = this.#find(id)
+      const { adapter } = live
+      if (adapter === null) throw new SessionError('conflict', 'session has no live agent')
+      const turn = await this.#call(() => startSideTurn(adapter, session, options, this.#clock))
+      const finished = () => { this.#sideTurns-- }
+      void turn.done.then(finished, finished)
+      return turn
+    } catch (error) {
+      this.#sideTurns--
+      throw error
+    }
   }
 
   async cancel(id: string): Promise<void> {
@@ -1050,6 +1064,19 @@ export class SessionService {
     this.#find(id)
     this.#update(id, { title, titleLocked: true })
     this.#append(id, [{ kind: 'title', text: title }])
+  }
+
+  tryPrepareRestart(): boolean {
+    if (this.#isClosing() || this.#turns.size > 0 || this.#steers.size > 0 || this.#sideTurns > 0 || this.#importing.size > 0) return false
+    for (const live of this.#live.values()) {
+      if (live.promptsWaiting > 0 || live.opening !== null || live.draining || live.settling !== null || this.#turnOpen(live)) return false
+    }
+    this.#closing = true
+    return true
+  }
+
+  #assertOpen(): void {
+    if (this.#isClosing()) throw new SessionError('conflict', 'Mishu is restarting')
   }
 
   async close(): Promise<void> {

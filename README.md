@@ -39,6 +39,14 @@ MISHU_PORT=8080 MISHU_DATA_DIR="$HOME/mishu-data" npm run start
 
 Run `node apps/server/src/main.ts --help` for every option.
 
+### Update automatically after a local merge
+
+Use `npm run start:watch` from a Git checkout to run the latest committed revision of its local `main` branch. The watcher builds each update in a separate directory under the Mishu data directory while the current release keeps serving. It waits for chat replies, approvals, queued turns, skill reviews, and active paper runs. A live terminal panel shell also holds the update until the shell exits or you close it.
+
+After the restart, Mishu uses the same address and data directory. Saved conversations and paused queues remain available. Open chat tabs reload at their current URL when their composer has no draft text or attachments.
+
+For the first switch, let the active turns on your existing server finish, then stop it and run `npm run start:watch`. Use the same host, port, and data-directory environment settings. If you use password sign-in, sign in again after a restart.
+
 ### From other machines, with a password
 
 Mishu refuses to listen beyond `127.0.0.1` without a password, unless you turn sign-in off as the next section shows. Make a password hash once. The command asks for the password twice, and the password needs at least 8 characters:

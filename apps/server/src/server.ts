@@ -90,6 +90,7 @@ export interface MishuServer {
   readonly epoch: Epoch
   readonly pluginHost: PluginHost
   readonly pluginManager: PluginManager
+  tryPrepareRestart(): boolean
   close(): Promise<void>
 }
 
@@ -180,6 +181,7 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
       server: {
         id: epoch,
         restart: options.shell === true ? 'shell' : 'manual',
+        ...(env['MISHU_MANAGED_REVISION'] === undefined ? {} : { revision: env['MISHU_MANAGED_REVISION'] }),
         ...(list.safeMode && options.startCrashes !== undefined ? { startCrashes: options.startCrashes } : {}),
       },
     }
@@ -560,7 +562,15 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     sendJson(res, 200, OK)
   })
 
+  let servingRequests = 0
+  let restarting = false
+
   const server: Server = createServer((req: IncomingMessage, res: ServerResponse) => {
+    if (restarting) {
+      res.writeHead(503, { 'retry-after': '1' })
+      res.end('Mishu is restarting')
+      return
+    }
     const url = new URL(req.url ?? '/', 'http://localhost')
     const { webDir } = options
     const route = () => (webDir === undefined || url.pathname.startsWith('/api/') ? router.dispatch(req, res, url) : serveStatic(req, res, url.pathname, webDir))
@@ -569,6 +579,7 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
       sendError(res, new HttpError('forbidden', refusal))
       return
     }
+    servingRequests++
     const dispatched = gate ? gate.handle(req, res).then((answered) => (answered ? undefined : route())) : route()
     dispatched
       .catch((error: unknown) => {
@@ -578,10 +589,15 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
         }
         sendError(res, toHttpError(error))
       })
+      .finally(() => { servingRequests-- })
   })
   server.keepAliveTimeout = KEEP_ALIVE_TIMEOUT_MS
   server.headersTimeout = HEADERS_TIMEOUT_MS
   server.on('upgrade', (req, socket, head) => {
+    if (restarting) {
+      socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
+      return
+    }
     const refusal = unguardedRefusal(req)
     if (refusal !== null) {
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
@@ -614,6 +630,15 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     epoch,
     pluginHost,
     pluginManager,
+    tryPrepareRestart() {
+      if (restarting || servingRequests > 0 || terminalService?.hasRunningTerminal() === true) return false
+      const review = pluginHost.service(SkillReviewKey)?.state()
+      if (review && review.running !== null) return false
+      if (pluginHost.service(PaperRunsKey)?.list().some((run) => run.status === 'working') === true) return false
+      if (!sessions.tryPrepareRestart()) return false
+      restarting = true
+      return true
+    },
     async close() {
       await bootLog.markClean()
       skillReviewTopic.close()

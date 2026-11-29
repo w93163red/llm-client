@@ -44,6 +44,7 @@ export type RestartSupport = z.infer<typeof RestartSupport>
 export const ServerInfo = z.object({
   id: z.string().min(1),
   restart: RestartSupport,
+  revision: z.string().min(1).optional(),
   startCrashes: z.number().int().min(1).optional(),
 })
 export type ServerInfo = z.infer<typeof ServerInfo>
