@@ -3,7 +3,6 @@ import type { ChildProcess } from 'node:child_process'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { pipeline } from 'node:stream/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
 
@@ -24,9 +23,11 @@ interface Running {
 
 function command(child: ChildProcess): Promise<void> {
   return new Promise((resolve, reject) => {
-    child.once('error', reject)
-    child.once('exit', (code, signal) => {
-      if (code === 0) resolve()
+    let failure: Error | undefined
+    child.once('error', (error) => { failure = error })
+    child.once('close', (code, signal) => {
+      if (failure) reject(failure)
+      else if (code === 0) resolve()
       else reject(new Error(`${child.spawnfile} exited with ${String(signal ?? code)}`))
     })
   })
@@ -34,10 +35,14 @@ function command(child: ChildProcess): Promise<void> {
 
 async function stage(repo: string, releases: string, revision: string, signal: AbortSignal): Promise<Release> {
   const dir = await mkdtemp(join(releases, 'mishu-release-'))
+  const archive = `${dir}.tar`
   try {
-    const archive = spawn('git', ['archive', revision], { cwd: repo, stdio: ['ignore', 'pipe', 'inherit'], signal })
-    const extract = spawn('tar', ['-xf', '-'], { cwd: dir, stdio: ['pipe', 'inherit', 'inherit'], signal })
-    await Promise.all([command(archive), command(extract), pipeline(archive.stdout, extract.stdin)])
+    try {
+      await command(spawn('git', ['archive', '--format=tar', `--output=${archive}`, revision], { cwd: repo, stdio: 'inherit', signal }))
+      await command(spawn('tar', ['-xf', archive], { cwd: dir, stdio: 'inherit', signal }))
+    } finally {
+      await rm(archive, { force: true })
+    }
     await command(spawn('npm', ['ci', '--no-audit', '--no-fund'], { cwd: dir, stdio: 'inherit', signal }))
     await command(spawn('npm', ['-w', 'apps/web', 'run', 'build'], {
       cwd: dir, stdio: 'inherit', signal, env: { ...process.env, VITE_MISHU_SOURCE_REVISION: revision },
