@@ -75,7 +75,7 @@ async function finishForeground(io: WorkIo, { id, type }: Launch): Promise<void>
   await io.emit({ sessionUpdate: 'tool_call_update', toolCallId: id, status: 'completed', rawOutput: 'This agent\'s report was delivered to you as a message.', ...meta({ toolName: 'Agent' }) })
 }
 
-async function codexFlow(io: WorkIo, hold: boolean): Promise<StopReason> {
+async function codexFlow(io: WorkIo, hold: boolean, reactivate: boolean): Promise<StopReason> {
   const names = ['read_config', 'watch_build'] as const
   const threads = names.map((name) => ({ name, agentThreadId: `thread-${randomUUID()}`, agentPath: `/root/${name}` }))
   const call = async (title: string, rawInput: Record<string, unknown>) => {
@@ -91,6 +91,18 @@ async function codexFlow(io: WorkIo, hold: boolean): Promise<StopReason> {
   for (const { name, agentThreadId, agentPath } of threads.slice(0, 1)) await call(`Complete subagent ${name}`, { agentThreadId, agentPath, activityKind: 'completed' })
   await io.sleep(300)
   for (const { name, agentThreadId, agentPath } of threads.slice(1)) await call(`Complete subagent ${name}`, { agentThreadId, agentPath, activityKind: 'completed' })
+  if (reactivate) {
+    const [child] = threads
+    if (child !== undefined) {
+      const { name, agentThreadId, agentPath } = child
+      await io.sleep(1800)
+      if (io.aborted()) return 'cancelled'
+      await call(`Interact with subagent ${name}`, { agentThreadId, agentPath, activityKind: 'interacted' })
+      await io.sleep(2800)
+      if (io.aborted()) return 'cancelled'
+      await call(`Complete subagent ${name}`, { agentThreadId, agentPath, activityKind: 'completed' })
+    }
+  }
   await io.say('All done.')
   return 'end_turn'
 }
@@ -100,7 +112,7 @@ export async function agentWorkFlow(io: WorkIo, options: string): Promise<StopRe
   const todowrite = has('todowrite')
   await planAt(io, todowrite, ['pending', 'pending', 'pending'])
   await planAt(io, todowrite, ['in_progress', 'pending', 'pending'])
-  if (has('codex')) return codexFlow(io, has('hold'))
+  if (has('codex')) return codexFlow(io, has('hold'), has('reactivate'))
   const foreground: Launch = { id: `t-${randomUUID()}`, type: 'Explore', description: 'Find the routes', background: false }
   const background: Launch = { id: `t-${randomUUID()}`, type: 'general-purpose', description: 'Watch the build', background: true }
   if (has('fail')) {

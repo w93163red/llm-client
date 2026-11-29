@@ -188,8 +188,34 @@ describe('subagents of Codex', () => {
     expect(work.subagents.map((entry) => entry.state)).toEqual(['stopped', 'stopped'])
   })
 
-  it('ignores the wait and interact calls', () => {
+  it('reopens the original row on a new activity and measures the latest run', () => {
+    const firstRun = [
+      running(0),
+      activity('s1', 'Start subagent read_config', 'started', 't1', 1),
+      activity('s2', 'Start subagent watch', 'started', 't2', 2),
+      activity('e1', 'Complete subagent read_config', 'completed', 't1', 3),
+      activity('e2', 'Complete subagent watch', 'completed', 't2', 4),
+      idle('end_turn', 5),
+    ]
+    const nextRun = [
+      ...firstRun,
+      running(6),
+      activity('r1', 'Interact with subagent read_config', 'interacted', 't1', 7),
+      activity('r2', 'Interact with subagent read_config', 'interacted', 't1', 8),
+    ]
+    expect(derive(firstRun).subagents.map(({ state }) => state)).toEqual(['done', 'done'])
+    expect(derive(nextRun).subagents.map(({ id, state, startedAt, endedAt }) => [id, state, startedAt, endedAt])).toEqual([
+      ['s1', 'running', at(7), null],
+      ['s2', 'done', at(2), at(4)],
+    ])
+    const completed = derive([...nextRun, activity('e3', 'Complete subagent read_config', 'completed', 't1', 10)])
+    expect(completed.subagents[0]).toMatchObject({ id: 's1', state: 'done', endedAt: at(10), durationMs: 3000 })
+    expect(derive([...nextRun, idle('cancelled', 9)]).subagents[0]).toMatchObject({ id: 's1', state: 'stopped', endedAt: at(9) })
+  })
+
+  it('does not create a subagent from a wait or an interaction with an unknown thread', () => {
     const wait = { kind: 'tool.start', ts: at(1), toolCallId: 'w', title: 'wait', toolKind: 'other', rawInput: { agentsStates: {} } }
-    expect(derive([wait]).subagents).toEqual([])
+    const interaction = activity('r1', 'Interact with subagent unknown', 'interacted', 'unknown', 2)
+    expect(derive([wait, interaction]).subagents).toEqual([])
   })
 })

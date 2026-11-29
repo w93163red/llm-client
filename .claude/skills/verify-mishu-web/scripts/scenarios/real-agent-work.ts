@@ -130,12 +130,26 @@ async function todowriteTurn(context: ScenarioContext): Promise<void> {
 
 async function codexTurn(context: ScenarioContext): Promise<void> {
   const { page, shot, check } = context
-  await begin(context, 'run-agent-work codex')
-  await gate(context, 'e: the turn ends', '[...document.querySelectorAll("[data-testid=assistant-text]")].some((text) => text.textContent.includes("All done.")) && document.querySelector("[data-testid=stop-button]") === null', TURN_MS)
+  await begin(context, 'run-agent-work codex reactivate')
   await openWork(page)
-  const rows = await subagents(page)
-  check('e: the Start and Complete subagent calls of Codex pair into two finished subagents', rows.length === 2 && rows.every((row) => row.state === 'done') && rows[0]?.text.includes('read_config') === true && rows[1]?.text.includes('watch_build') === true, rows)
-  await shot('e-codex')
+  const [done, reactivated] = [
+    `document.querySelectorAll('${SUBAGENT}[data-state=done]').length === 2`,
+    `document.querySelectorAll('${SUBAGENT}[data-state=running]').length === 1`,
+  ]
+  await gate(context, 'e: the Start and Complete subagent calls give two finished rows', done)
+  const before = await subagents(page)
+  await shot('e-codex-first-completion')
+  try {
+    await gate(context, 'e: follow-up work reactivates the original row', reactivated, 4300)
+  } finally {
+    await shot('e-codex-followup')
+  }
+  const during = await subagents(page)
+  check('e: the running row retains its id and sorts before the untouched finished row', during.length === 2 && during[0]?.id === before[0]?.id && during[0]?.state === 'running' && during[1]?.id === before[1]?.id && during[1]?.state === 'done', during)
+  check('e: the transcript shows the same reactivated child', (await page.count('[data-testid="subagent-step"][data-state=running]')) === 1)
+  await gate(context, 'e: the second completion closes the same row', done)
+  check('e: both rows keep their original ids', JSON.stringify((await subagents(page)).map(({ id }) => id)) === JSON.stringify(before.map(({ id }) => id)))
+  await shot('e-codex-second-completion')
 }
 
 export const run: Scenario = async (context) => {
