@@ -4,11 +4,16 @@ import type { Scenario } from '../scenario.ts'
 export const run: Scenario = async ({ page, base, shot, check }) => {
   await page.goto(mockUrl(base, '&theme=light'))
   await page.waitForSelector('[data-testid="side-panel"]')
+  await page.waitForSelector('[data-testid="panel-tab-messages"]')
   const tabs = await page.texts('[data-testid="side-panel"] [role=tab]')
-  check('chip tabs come from the slots: Work (its delegated sessions), Shells, Review, Files, then Tasks and Messages for a team', tabs.join('|') === 'Work1|Shells2|Review1|Files|Tasks3|Messages1', tabs)
-  check('Shells lists the background shells', (await page.count('[data-testid="shell-row"]')) === 2)
+  check('chip tabs come from the slots: Work, Review, Files, then Tasks and Messages for a team', tabs.join('|') === 'Work3|Review1|Files|Tasks3|Messages1', tabs)
+  check('Work lists delegated sessions and background shells together', (await page.count('[data-testid="agent-work-view"] [data-testid="delegated-row"]')) === 3 && (await page.count('[data-testid="agent-work-view"] [data-testid="shell-row"]')) === 2)
   await shot('shells')
 
+  await page.click('[data-testid="panel-tab-review"]')
+  await page.click('[data-testid="working-row"] [title="Show shells in Work"]')
+  await page.waitForSelector('[data-testid="panel-tab-agents"][aria-selected="true"]')
+  check('the background-shell shortcut returns to Work', (await page.count('[data-testid="shell-row"]')) === 2)
   await page.click('[data-testid="panel-tab-review"]')
   await page.waitForSelector('[data-testid="review-view"]')
   check('Review shows the changed file', (await page.text('[data-testid="review-view"]'))?.includes('1 file changed') === true)
@@ -33,7 +38,7 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
   await page.goto(mockUrl(base, '&theme=light', '#/sessions/s-tracing'))
   await page.waitForSelector('[data-testid="panel-tab-files"]')
   const alone = await page.texts('[data-testid="side-panel"] [role=tab]')
-  check('a session outside any team has no Tasks or Messages tab', alone.join('|') === 'Shells|Review1|Files', alone)
+  check('a session outside any team has no Tasks or Messages tab', alone.join('|') === 'Work|Review1|Files', alone)
   await page.goto(mockUrl(base, '&theme=light', '#/sessions/s-fix-flaky'))
   await page.waitForSelector('[data-testid="panel-tab-tasks"]')
 

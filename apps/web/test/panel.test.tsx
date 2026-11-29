@@ -40,15 +40,23 @@ function panel(activeTab: string, over: Partial<Parameters<typeof SidePanel>[0]>
 }
 
 describe('side panel', () => {
-  it('shows one chip tab per slot entry with counts taken from the transcript', () => {
+  it('maps the former Shells selection to Work and counts its shells', () => {
     panel('core/shells')
     const tabs = within(screen.getByRole('tablist')).getAllByRole('tab')
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Shells2', 'Review1', 'Files'])
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Work2', 'Review1', 'Files'])
     expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false'])
   })
 
-  it('lists background shells with the running one open and its output', () => {
-    panel('core/shells')
+  it('lists background shells alongside tasks and subagents, with the running shell open', () => {
+    const next = eventStream(withShellsAndEdit.lastSeq + 1)
+    const withWork = [
+      { kind: 'plan', entries: [{ content: 'Review the shell output', priority: 'medium', status: 'pending' }] },
+      { kind: 'tool.start', toolCallId: 'scan', title: 'Task', toolKind: 'think', rawInput: { subagent_type: 'Explore', description: 'Check logs' } },
+    ].reduce((state, body) => conversationReducer(state, { type: 'event', event: next(body) }), withShellsAndEdit)
+    panel('core/agents', { conversation: withWork })
+    const work = within(screen.getByTestId('agent-work-view'))
+    expect(work.getByText('Review the shell output')).toBeTruthy()
+    expect(work.getByText('Check logs')).toBeTruthy()
     const rows = screen.getAllByTestId('shell-row')
     expect(rows).toHaveLength(2)
     expect(rows[0]?.textContent).toContain('pnpm vitest run --repeat 200')
@@ -76,7 +84,7 @@ describe('side panel', () => {
     const tabs = within(screen.getByRole('tablist')).getAllByRole('tab')
     const labels = tabs.map((tab) => ({ text: tab.querySelector('span')?.textContent, hidden: tab.querySelector('span')?.hidden, title: tab.title, name: tab.getAttribute('aria-label') }))
     expect(labels).toEqual([
-      { text: 'Shells', hidden: true, title: 'Shells', name: 'Shells, 2' },
+      { text: 'Work', hidden: true, title: 'Work', name: 'Work, 2' },
       { text: 'Review', hidden: false, title: 'Review', name: null },
       { text: 'Files', hidden: true, title: 'Files', name: 'Files' },
       { text: 'Notes', hidden: true, title: 'Notes', name: 'Notes' },

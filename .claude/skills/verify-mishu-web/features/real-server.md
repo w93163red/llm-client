@@ -6,7 +6,7 @@ The web app talks to `apps/server` over HTTP and SSE, with the fake ACP agent be
 
 - `pong` sends `pong` and shows the streamed assistant text `pong`.
 - `edit` sends an edit prompt, answers the approval card with Allow once, and sees the tool row reach `completed`.
-- `shells` sends a background prompt. The fake agent emits an `execute` tool call with `rawInput.run_in_background`, and the Shells tab lists it.
+- `shells` sends a background prompt. The fake agent emits an `execute` tool call with `rawInput.run_in_background`, and the Work tab lists it under Shells.
 - `reload` reloads the page and sees the transcript again, replayed over SSE from the server.
 - `bfcache` runs in a built run only. It navigates away from an open session and back with Chrome's history, in a Chrome that has the back/forward cache on, and sees the page restored with its JavaScript state, its stream closed on the way out and reopened with a replay that shows the transcript once.
 
@@ -23,7 +23,7 @@ Preconditions: `MISHU_VERIFY_MODE=real` (Vite and server) or `built` (server ser
 - **pong.** `[data-testid="assistant-text"]` equals `pong`, `[data-testid="agent-chip"]` reads Fake agent, and `GET /api/sessions` shows the typed folder as `cwd`.
 - **cjk-emphasis.** `node scripts/drive.ts "$RUN" real-cjk-emphasis`, in light and dark. The prompt is a Chinese sentence with `**"协调"**` between two CJK characters, which the fake agent echoes in two chunks. `[data-testid="assistant-text"] strong` reads `"协调"`, the reply holds no `*`, and the strong text is heavier than its parent. Proof: `real-cjk-emphasis/light.png`, `real-cjk-emphasis/dark.png`.
 - **edit.** Prompt `edit notes.txt please`. `[data-testid="approval-card"]` appears, `[data-testid="permission-allow_once"]` is clicked, then `[data-testid="tool-row"]` has `data-status="completed"` and the text `Edited notes.txt` follows. The Review tab reads `1 file changed`.
-- **shells.** Prompt `start the watcher in the background`. `[data-testid="panel-tab-shells"]` reads `Shells1` and one `[data-testid="shell-row"]` contains `npm run watch`.
+- **shells.** Prompt `start the watcher in the background`. `[data-testid="panel-tab-agents"]` reads `Work1` and one `[data-testid="shell-row"]` contains `npm run watch`.
 - **reload.** `Page.reload`, then the same hash is open with one user bubble `pong` and one assistant text `pong`.
 - **bfcache.** Built mode only. In a `real` run the scenario prints `SKIP real-bfcache: ...` and records `skipped` in `result.json`; it never fails there. `drive.ts` starts a second Chrome for this scenario with the back/forward cache on (the shared Chrome has it off, see Gotchas). The page navigates to `/api/agents`, then `Page.navigateToHistoryEntry` goes back. Passing means no `Page.backForwardCacheNotUsed` event, a marker set before leaving still on `window`, the `pageshow` events `[false, true]`, `window.__streams` holding two `EventSource`s of which the first is closed, and one user bubble and one assistant text after the replay. A browser that never restores fails the first three.
 - **Proof.** `real-pong/pong.png`, `real-edit/before-allow-once.png`, `real-edit/after-allow-once.png`, `real-shells/shells.png`, `real-reload/before-reload.png`, `real-reload/after-reload.png`, `real-bfcache/after-restore.png`.

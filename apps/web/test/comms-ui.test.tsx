@@ -38,13 +38,13 @@ describe('agent-comms in the app, against the mock backend', () => {
   it('shows Tasks and Messages only for a session in a team', async () => {
     window.location.hash = '#/sessions/s-fix-flaky'
     render(<App api={createMockApi()} />)
-    await waitFor(() => { expect(tabNames()).toEqual(['Work1', 'Shells2', 'Review1', 'Files', 'Tasks3', 'Messages1']) })
+    await waitFor(() => { expect(tabNames()).toEqual(['Work3', 'Review1', 'Files', 'Tasks3', 'Messages1']) })
     cleanup()
 
     window.location.hash = '#/sessions/s-tracing'
     render(<App api={createMockApi()} />)
     await screen.findByTestId('panel-tab-files')
-    await waitFor(() => { expect(tabNames()).toEqual(['Shells', 'Review', 'Files']) })
+    await waitFor(() => { expect(tabNames()).toEqual(['Work', 'Review1', 'Files']) })
   })
 
   it('lists the queue for the session with its state and both parties', async () => {

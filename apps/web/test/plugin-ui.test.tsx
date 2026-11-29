@@ -144,7 +144,7 @@ describe('a plugin that ships its own UI', () => {
 
     act(() => { world.setEnabled(false) })
     await waitFor(() => { expect(screen.queryByTestId('demo-tab')).toBeNull() })
-    expect(screen.getByTestId('shells-view')).toBeTruthy()
+    expect(screen.getByTestId('agent-work-view')).toBeTruthy()
     expect(lifecycle).toEqual(['mount tab', 'unmount tab'])
   })
 

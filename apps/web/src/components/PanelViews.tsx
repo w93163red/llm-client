@@ -1,6 +1,6 @@
 import { BookOpen, FileText, GitCompare, Files, ListChecks, MessagesSquare, Sigma, SquareTerminal, Workflow } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { AgentId, TeamNode } from '@mishu/protocol'
 import type { AgentWork } from '../conversation/agent-work.ts'
@@ -18,6 +18,7 @@ import { LatexPanel } from './LatexPanel.tsx'
 import { MarkdownPanel } from './MarkdownPanel.tsx'
 import { PdfPanel } from './PdfPanel.tsx'
 import { StateDot } from './StateDot.tsx'
+import { WORK_TAB_KEY } from './slots.tsx'
 import styles from './PanelViews.module.css'
 
 export interface PanelContext {
@@ -27,6 +28,7 @@ export interface PanelContext {
   now: number
   comms: CommsContext
   work: AgentWork
+  shellFocus: { readonly sessionId: string } | null
   onOpenSubagent: (id: string) => void
 }
 
@@ -69,23 +71,25 @@ function ShellRow({ shell, agent, now }: { shell: ToolBlock; agent: AgentId; now
   )
 }
 
-function ShellsView({ blocks, agent, now }: PanelContext) {
-  const shells = backgroundShells(blocks)
+function ShellsView({ shells, agent, now, shellFocus }: Pick<PanelContext, 'agent' | 'now' | 'shellFocus'> & { shells: readonly ToolBlock[] }) {
+  const section = useRef<HTMLElement>(null)
   const running = shells.filter(isRunning).length
+  useEffect(() => {
+    if (shellFocus !== null) section.current?.scrollIntoView({ block: 'start' })
+  }, [shellFocus])
   return (
-    <div className={styles['body']} data-testid="shells-view">
+    <section ref={section} className={styles['shells']} aria-label="Shells" data-testid="shells-view">
       <div className={styles['sec']}>
         <span className={styles['secIcon']}><SquareTerminal /></span>
         <div>
-          <div className={styles['secTitle']}>Shells in this session</div>
-          <div className={styles['secSub']}>{`${String(running)} running, ${String(shells.length - running)} exited`}</div>
+          <div className={styles['secTitle']}>Shells</div>
+          <div className={styles['secSub']}>{shells.length === 0 ? 'No background shells' : `${String(running)} running, ${String(shells.length - running)} exited`}</div>
         </div>
       </div>
       {shells.map((shell) => (
         <ShellRow key={shell.toolCallId} shell={shell} agent={agent} now={now} />
       ))}
-      <div className={styles['note']}>Commands an agent sends to the background land here.</div>
-    </div>
+    </section>
   )
 }
 
@@ -138,16 +142,24 @@ export const inATeam = (context: PanelContext) => teamSize(context) > 1
 
 const delegatedOf = ({ comms }: PanelContext): TeamNode[] => delegatedBy(comms.teams, comms.sessionId)
 
-export const hasWork = (context: PanelContext): boolean => context.work.tasks !== null || context.work.subagents.length > 0 || delegatedOf(context).length > 0
+function WorkView(context: PanelContext) {
+  const shells = backgroundShells(context.blocks)
+  const delegated = delegatedOf(context)
+  const { work, now, onOpenSubagent } = context
+  const hasAgentWork = work.tasks !== null || work.subagents.length > 0 || delegated.length > 0
+  return (
+    <AgentWorkView work={work} delegated={delegated} now={now} onOpenSubagent={onOpenSubagent}>
+      {(shells.length > 0 || !hasAgentWork) && <ShellsView shells={shells} agent={context.agent} now={now} shellFocus={context.shellFocus} />}
+    </AgentWorkView>
+  )
+}
 
 export const PANEL_VIEWS: Readonly<Record<string, PanelView>> = {
-  'core/agents': {
+  [WORK_TAB_KEY]: {
     icon: Workflow,
-    visible: hasWork,
-    count: (context) => workCount(context.work, delegatedOf(context)),
-    View: (context) => <AgentWorkView work={context.work} delegated={delegatedOf(context)} now={context.now} onOpenSubagent={context.onOpenSubagent} />,
+    count: (context) => workCount(context.work, delegatedOf(context)) + backgroundShells(context.blocks).length,
+    View: WorkView,
   },
-  'core/shells': { icon: SquareTerminal, count: ({ blocks }) => backgroundShells(blocks).length, View: ShellsView },
   'core/review': { icon: GitCompare, count: ({ blocks }) => changedFiles(blocks).length, View: ReviewView },
   'core/files': { icon: Files, count: () => null, View: FilesView },
   'writing/pdf': { icon: BookOpen, count: () => null, View: ({ sessionId }) => <PdfPanel sessionId={sessionId} /> },

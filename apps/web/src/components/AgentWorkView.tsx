@@ -21,6 +21,7 @@ export interface AgentWorkViewProps {
   readonly delegated: readonly TeamNode[]
   readonly now: number
   readonly onOpenSubagent: (id: string) => void
+  readonly children?: ReactNode
 }
 
 function tasksSummary(work: AgentWork): string {
@@ -93,7 +94,8 @@ function DelegatedRow({ node, now }: { node: TeamNode; now: number }) {
   )
 }
 
-export function AgentWorkView({ work, delegated, now, onOpenSubagent }: AgentWorkViewProps) {
+export function AgentWorkView({ work, delegated, now, onOpenSubagent, children }: AgentWorkViewProps) {
+  const subagents = work.subagents.toSorted((a, b) => Number(b.state === 'running') - Number(a.state === 'running'))
   return (
     <div className={styles['body']} data-testid="agent-work-view">
       {work.tasks !== null && (
@@ -111,9 +113,9 @@ export function AgentWorkView({ work, delegated, now, onOpenSubagent }: AgentWor
           </ol>
         </Section>
       )}
-      {work.subagents.length > 0 && (
-        <Section icon={Workflow} title="Subagents" sub={subagentsSummary(work.subagents)}>
-          {work.subagents.map((subagent) => (
+      {subagents.length > 0 && (
+        <Section icon={Workflow} title="Subagents" sub={subagentsSummary(subagents)}>
+          {subagents.map((subagent) => (
             <SubagentRow key={subagent.id} subagent={subagent} now={now} onOpenSubagent={onOpenSubagent} />
           ))}
         </Section>
@@ -125,6 +127,7 @@ export function AgentWorkView({ work, delegated, now, onOpenSubagent }: AgentWor
           ))}
         </Section>
       )}
+      {children}
     </div>
   )
 }

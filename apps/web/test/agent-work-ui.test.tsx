@@ -47,15 +47,16 @@ function panel(conversation: ConversationState, over: Partial<Parameters<typeof 
 }
 
 describe('the Work tab', () => {
-  it('is hidden until the session has a task list or a subagent', () => {
+  it('leads with Work even when the session has no tasks, subagents or shells', () => {
     panel(stateFrom([{ kind: 'status', status: { state: 'running' } }]), { activeTab: 'core/shells' })
-    expect(within(screen.getByRole('tablist')).queryByRole('tab', { name: /Work/ })).toBeNull()
+    expect(within(screen.getByRole('tablist')).getByRole('tab', { name: 'Work' }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByText('No background shells')).toBeTruthy()
   })
 
   it('leads the tabs and counts the running subagents', () => {
     panel(busy)
     const tabs = within(screen.getByRole('tablist')).getAllByRole('tab')
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Work1', 'Shells', 'Review', 'Files'])
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Work1', 'Review', 'Files'])
     expect(tabs[0]?.getAttribute('aria-selected')).toBe('true')
   })
 
@@ -75,14 +76,26 @@ describe('the Work tab', () => {
   it('lists the subagents with their type, state, steps, tokens and result, the background one running', () => {
     panel(busy)
     const rows = screen.getAllByTestId('subagent-row')
-    expect(rows.map((row) => [row.getAttribute('data-state'), row.getAttribute('data-background')])).toEqual([['done', 'false'], ['running', 'true']])
-    expect(rows[0]?.textContent).toContain('ExploreFind the routes')
-    expect(rows[0]?.textContent).toContain('12.4k tokens')
-    expect(rows[0]?.textContent).toContain('Routes are in routes.ts.')
-    expect(rows[0]?.textContent).toContain('3s')
-    expect(rows[1]?.textContent).toContain('background')
-    expect(rows[1]?.textContent).toContain('1 step')
+    expect(rows.map((row) => [row.getAttribute('data-state'), row.getAttribute('data-background')])).toEqual([['running', 'true'], ['done', 'false']])
+    expect(rows[1]?.textContent).toContain('ExploreFind the routes')
+    expect(rows[1]?.textContent).toContain('12.4k tokens')
+    expect(rows[1]?.textContent).toContain('Routes are in routes.ts.')
+    expect(rows[1]?.textContent).toContain('3s')
+    expect(rows[0]?.textContent).toContain('background')
+    expect(rows[0]?.textContent).toContain('1 step')
     expect(screen.getByTestId('agent-work-view').textContent).toContain('1 running, 1 done')
+  })
+
+  it('keeps the original order within the running and finished groups', () => {
+    panel(stateFrom([
+      task('finish-1', { subagent_type: 'Explore' }),
+      task('run-1', { subagent_type: 'Explore' }),
+      task('finish-2', { subagent_type: 'Explore' }),
+      task('run-2', { subagent_type: 'Explore' }),
+      { kind: 'tool.update', toolCallId: 'finish-1', status: 'completed', content: [] },
+      { kind: 'tool.update', toolCallId: 'finish-2', status: 'completed', content: [] },
+    ]))
+    expect(screen.getAllByTestId('subagent-row').map((row) => row.getAttribute('data-subagent-id'))).toEqual(['run-1', 'run-2', 'finish-1', 'finish-2'])
   })
 
   it('shows a stopped subagent and item as stopped', () => {
@@ -102,7 +115,7 @@ describe('the Work tab', () => {
   it('opens the subagent session when its row is clicked, and does not scroll the transcript', () => {
     const onOpenSubagent = vi.fn()
     panel(busy, { onOpenSubagent })
-    fireEvent.click(screen.getAllByTestId('subagent-row')[1] as HTMLElement)
+    fireEvent.click(screen.getByRole('button', { name: /Watch the build/ }))
     expect(onOpenSubagent).toHaveBeenCalledExactlyOnceWith('k2')
   })
 
@@ -137,17 +150,17 @@ describe('the Work tab', () => {
 })
 
 describe('the work strip', () => {
-  it('names the item in progress and counts what is left and what runs', () => {
+  it('names the current task and only counts the tasks left', () => {
     render(<AgentWorkStrip work={deriveAgentWork(busy)} onOpen={() => undefined} />)
-    expect(screen.getByTestId('work-strip').textContent).toBe('Current: Item 1' + '2 left, 1 subagent running')
+    expect(screen.getByTestId('work-strip').textContent).toBe('Current: Item 12 left')
   })
 
-  it('reads Plan with no item in progress, and Subagents with no task list', () => {
+  it('reads Plan with pending items and stays hidden for subagents alone', () => {
     const { unmount } = render(<AgentWorkStrip work={deriveAgentWork(stateFrom([plan(['pending', 'pending'])]))} onOpen={() => undefined} />)
     expect(screen.getByTestId('work-strip').textContent).toBe('Plan2 left')
     unmount()
     render(<AgentWorkStrip work={deriveAgentWork(stateFrom([task('k1', { subagent_type: 'Explore', description: 'x' })]))} onOpen={() => undefined} />)
-    expect(screen.getByTestId('work-strip').textContent).toBe('Subagents1 subagent running')
+    expect(screen.queryByTestId('work-strip')).toBeNull()
   })
 
   it('is gone when everything is done, and opens the tab when clicked', () => {

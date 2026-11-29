@@ -9,13 +9,14 @@ import { PluginView } from '../plugins/PluginView.tsx'
 import { usePluginClients } from '../plugins/PluginClients.tsx'
 import { inATeam, PANEL_VIEWS } from './PanelViews.tsx'
 import type { PanelContext } from './PanelViews.tsx'
-import { slotKey } from './slots.tsx'
+import { slotKey, WORK_TAB_KEY } from './slots.tsx'
 import styles from './SidePanel.module.css'
 
 export interface SidePanelProps {
   sessionId: string
   tabs: readonly SlotEntryView[]
   activeTab: string
+  shellFocus?: PanelContext['shellFocus']
   conversation: ConversationState
   agent: PanelContext['agent']
   comms: PanelContext['comms']
@@ -32,13 +33,14 @@ function labelOf(entry: SlotEntryView): string {
 
 const COMPACT_TAB_COUNT = 5
 
-export function SidePanel({ sessionId, tabs, activeTab, conversation, agent, comms, now, onSelectTab, onClose, onOpenSubagent }: SidePanelProps) {
+export function SidePanel({ sessionId, tabs, activeTab, shellFocus = null, conversation, agent, comms, now, onSelectTab, onClose, onOpenSubagent }: SidePanelProps) {
   const clients = usePluginClients()
   const { blocks, turnEnds } = conversation
   const work = useMemo(() => deriveAgentWork({ blocks, turnEnds }), [blocks, turnEnds])
-  const context: PanelContext = { sessionId, blocks, agent, now, comms, work, onOpenSubagent }
+  const context: PanelContext = { sessionId, blocks, agent, now, comms, work, shellFocus, onOpenSubagent }
   const shown = tabs.filter((entry) => PANEL_VIEWS[slotKey(entry)]?.visible?.(context) ?? (entry.payload['visibleFor'] !== 'team' || inATeam(context)))
-  const activeEntry = shown.find((entry) => slotKey(entry) === activeTab) ?? shown[0]
+  const activeTabKey = activeTab === 'core/shells' ? WORK_TAB_KEY : activeTab
+  const activeEntry = shown.find((entry) => slotKey(entry) === activeTabKey) ?? shown[0]
   const compact = shown.length >= COMPACT_TAB_COUNT
   const activeKey = activeEntry === undefined ? null : slotKey(activeEntry)
   const ActiveView = activeEntry === undefined ? undefined : PANEL_VIEWS[slotKey(activeEntry)]?.View

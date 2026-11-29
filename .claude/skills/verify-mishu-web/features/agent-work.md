@@ -4,11 +4,11 @@ The user sees at a glance what the agent has delegated and what it plans: a task
 
 ## Sub-features
 
-- A `Work` tab, first in the side panel, shown only when the session has a task list, a subagent or a delegated session. Its count is the running subagents and delegated sessions, else the items still open.
+- The first side panel tab is `Work`. It shows the task list, subagents, delegated sessions and background shells. The chip counts shells plus running agents, or shells plus open tasks when no agent is running.
 - Task list: one row per item (pending, in progress, done, stopped), from the latest plan the agent sent; OpenCode's `todowrite` calls are read the same way.
-- Subagents: type, description, state (running, done, failed, stopped), `background` tag, steps, tokens, duration and the result. A background subagent shows while it runs after its Task call returned. A click opens the subagent's own session view (see `subagent-session.md`); a Codex subagent, which has no steps of its own, still scrolls to its row.
+- Subagents: type, description, state (running, done, failed, stopped), `background` tag, steps, tokens, duration and the result. Running subagents appear first. A background subagent stays visible after its Task call returns. Click a subagent to open its session view. See [Subagent session](./subagent-session.md).
 - Delegated sessions: the sessions this one started with handoff or assign, as links.
-- A strip above the composer: `Current: <item in progress>` (or `Plan`), `N left`, `N subagents running`. It opens the tab and goes away when nothing is open or running.
+- The strip above the composer shows the current task or `Plan`, plus `N left`. It opens Work and disappears when there are no open tasks.
 - Stop: a running subagent and an item in progress show as stopped; a reload replays the same.
 - Text a background subagent sends after the turn closed gets its closing event, so no caret sticks (GWF2).
 

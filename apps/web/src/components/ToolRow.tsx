@@ -103,7 +103,7 @@ export function ToolRow({ tool, child, waitingForApproval, now, onOpenShells }: 
             end: (
               <>
                 <span className={styles['bg']}>{`in background, ${formatElapsed(secondsBetween(tool.startedAt, now))}`}</span>
-                <IconButton icon={PanelRight} label="Open in the Shells tab" size="sm" onClick={onOpenShells} />
+                <IconButton icon={PanelRight} label="Show shells in Work" size="sm" onClick={onOpenShells} />
               </>
             ),
           }

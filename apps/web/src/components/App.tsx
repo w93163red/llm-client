@@ -54,7 +54,7 @@ import { Sidebar } from './Sidebar.tsx'
 import { SidePanel } from './SidePanel.tsx'
 import type { TranscriptJump } from './Transcript.tsx'
 import { TerminalPanel } from './TerminalPanel.tsx'
-import { BUILTIN_PANEL_TABS, PDF_TAB_KEY, slotKey, UPLOAD_PDF_TAB } from './slots.tsx'
+import { BUILTIN_PANEL_TABS, PDF_TAB_KEY, slotKey, UPLOAD_PDF_TAB, WORK_TAB_KEY } from './slots.tsx'
 import type { ChildLink } from './ToolRow.tsx'
 import styles from './App.module.css'
 
@@ -72,7 +72,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
   const [searchOpen, setSearchOpen] = useState(false)
   const [jump, setJump] = useState<(TranscriptJump & { readonly sessionId: string }) | null>(null)
   const openTerminals = useOpenTerminals()
-  const [panelTab, setPanelTab] = useState('core/shells')
+  const [panel, setPanel] = useState<{ key: string; shellFocus?: { sessionId: string } }>({ key: WORK_TAB_KEY })
   const [pdfBySession, setPdfBySession] = useState<Readonly<Record<string, PdfTarget>>>({})
   const [markdownBySession, setMarkdownBySession] = useState<Readonly<Record<string, string>>>({})
   const [quoted, setQuoted] = useState<Quoted | null>(null)
@@ -164,9 +164,15 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
   }, [selectedId, openSubagent])
 
   const showTab = useCallback((key: string) => {
-    setPanelTab(key)
+    setPanel({ key })
     setPanelOpen(true)
   }, [])
+
+  const showShells = useCallback(() => {
+    if (selectedId === null) return
+    setPanel({ key: WORK_TAB_KEY, shellFocus: { sessionId: selectedId } })
+    setPanelOpen(true)
+  }, [selectedId])
 
   const quote = useCallback((text: string) => { setQuoted((previous) => ({ text, nonce: (previous?.nonce ?? 0) + 1 })) }, [])
 
@@ -325,7 +331,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
                   now={now}
                   jump={jump?.sessionId === selected.id ? jump : undefined}
                   onOpenSubagent={openSubagentFromUi}
-                  onOpenShells={() => { showTab('core/shells') }}
+                  onOpenShells={showShells}
                   onAnswer={answer}
                   onStop={stop}
                 />
@@ -336,9 +342,9 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
                   now={now}
                   childOf={childOf}
                   reviews={reviews}
-                  onOpenShells={() => { showTab('core/shells') }}
+                  onOpenShells={showShells}
                   onOpenSubagent={openSubagentFromUi}
-                  onOpenWork={() => { showTab('core/agents') }}
+                  onOpenWork={() => { showTab(WORK_TAB_KEY) }}
                   onSend={send}
                   onStop={stop}
                   onEditQueued={editQueued}
@@ -357,12 +363,13 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
             <SidePanel
               sessionId={selected.id}
               tabs={tabs}
-              activeTab={panelTab}
+              activeTab={panel.key}
+              shellFocus={panel.shellFocus?.sessionId === selected.id ? panel.shellFocus : null}
               conversation={conversation}
               agent={selected.agent}
               comms={{ sessionId: selected.id, sessions, teams: comms.teams, messages: comms.messages }}
               now={now}
-              onSelectTab={setPanelTab}
+              onSelectTab={showTab}
               onClose={() => { setPanelOpen(false) }}
               onOpenSubagent={openSubagentFromUi}
             />

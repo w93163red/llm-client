@@ -64,8 +64,7 @@ async function finishedTurn(context: ScenarioContext): Promise<void> {
 async function runningTurn(context: ScenarioContext): Promise<void> {
   const { page, shot, check } = context
   await begin(context, 'run-agent-work hold')
-  await gate(context, 'b: the strip names the item in progress and the running subagents', `document.querySelector(${JSON.stringify(STRIP)}) !== null && document.querySelector(${JSON.stringify(STRIP)}).textContent.includes('Current: Reading the config') && document.querySelector(${JSON.stringify(STRIP)}).textContent.includes('2 subagents running')`, TURN_MS)
-  check('b: the strip counts the items left', (await page.text(STRIP))?.includes('3 left') === true, await page.text(STRIP))
+  await gate(context, 'b: the strip names the current task and shows how many are left', `document.querySelector(${JSON.stringify(STRIP)}) !== null && document.querySelector(${JSON.stringify(STRIP)}).textContent.includes('Current: Reading the config') && document.querySelector(${JSON.stringify(STRIP)}).textContent.endsWith('3 left')`, TURN_MS)
   await shot('b-strip')
   await page.click(STRIP)
   await page.waitForSelector(VIEW)
