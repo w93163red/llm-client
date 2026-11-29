@@ -12,4 +12,6 @@
   padding: 6px; border-radius: var(--r-lg); background: var(--menu-fill); backdrop-filter: var(--menu-blur); box-shadow: var(--elev-menu);
   display: flex; flex-direction: column; gap: 2px;
 }
-.below { bottom: auto; top: calc(100% + 6px); left: 0; right: auto; width: 380px; }
+.composer { position: static; }
+.composer .panel { left: 0; right: auto; width: min(380px, 100%); max-width: none; max-height: min(360px, 50vh); }
+@media (max-width: 520px) { .composer .trigger { gap: 4px; padding: 0 4px; } }

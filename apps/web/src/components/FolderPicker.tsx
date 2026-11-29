@@ -56,7 +56,7 @@ export function FolderPicker({ api, cwd, recents, disabled, onChange }: FolderPi
         triggerTitle={current === '' ? 'Choose the folder the agent works in' : [current, problem].filter((part) => part !== null).join('\n')}
         popoverTestId="folder-popover"
         popoverLabel="Folder"
-        placement="below"
+        placement="composer"
         disabled={disabled}
       >
         {(nav) => (

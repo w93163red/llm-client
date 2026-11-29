@@ -19,6 +19,8 @@ import { FolderPicker } from './FolderPicker.tsx'
 import { ImportSessionsDialog } from './ImportSessionsDialog.tsx'
 import { SettingsPopover } from './SettingsPopover.tsx'
 import { SettingsBack, SettingsRow, SettingsSwitchRow } from './SettingsRows.tsx'
+import composerStyles from './Composer.module.css'
+import layoutStyles from './Conversation.module.css'
 import styles from './NewSession.module.css'
 
 export interface NewSessionProps {
@@ -172,28 +174,21 @@ export function NewSession({ initialCwd, api, sessions, onCreated, onOpenSession
   })
 
   return (
-    <div className={styles['stage']} data-testid="new-session">
-      <div className={styles['hero']}>
-        <div className={styles['title']}>
-          <div className={styles['mark']}>
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
-              <path d="M6.2 12.5 9.2 3.5" />
-              <path d="M9.6 12.5l2.2-6.5" />
-            </svg>
-          </div>
-          <h1>Mishu</h1>
-          <span className={styles['cap']}>alpha</span>
-        </div>
-
-        <AttachDropZone attachments={attachments} className={styles['composer']} data-testid="new-composer">
+    <section aria-label="New session" className={cx(layoutStyles['foot'], styles['stage'])} data-testid="new-session">
+      <div className={layoutStyles['inner']}>
+        <button type="button" className={styles['import']} data-testid="import-entry" disabled={chosen === undefined || busy || created.current !== null} onClick={() => { setImporting(true) }}>
+          <Download aria-hidden="true" />
+          Import an earlier session
+        </button>
+        <AttachDropZone attachments={attachments} className={composerStyles['composer']} data-testid="new-composer">
           <AttachmentTray attachments={attachments} />
           <MentionStrip paths={mentionsStillIn(text, mentioned)} onRemove={(path) => { setText(withoutMention(text, path)); setMentioned((current) => current.filter((entry) => entry !== path)) }} />
-          <ComposerField input={input} placeholder={placeholderFor('Describe the task', input.mode)} rows={2} opens="below" />
-          {(failure ?? loadError) !== null && <div className={styles['failure']} role="alert">{failure ?? loadError}</div>}
-          {strandedReason !== null && <div className={styles['failure']} role="alert">{`${strandedReason}. Remove the images to send.`}</div>}
-          {folderProblem !== null && cwd !== '' && <div className={styles['failure']}>{folderProblem}</div>}
-          <div className={styles['bar']}>
-            <AttachButton attachments={attachments} className={styles['plus']} />
+          <ComposerField input={input} placeholder={placeholderFor('Ask anything…', input.mode)} rows={1} />
+          {(failure ?? loadError) !== null && <div className={composerStyles['failure']} role="alert">{failure ?? loadError}</div>}
+          {strandedReason !== null && <div className={composerStyles['failure']} role="alert">{`${strandedReason}. Remove the images to send.`}</div>}
+          {folderProblem !== null && cwd !== '' && <div className={composerStyles['failure']}>{folderProblem}</div>}
+          <div className={composerStyles['bar']}>
+            <AttachButton attachments={attachments} className={composerStyles['plus']} />
             <FolderPicker api={api} cwd={cwd} recents={recents} disabled={created.current !== null} onChange={setTypedCwd} />
             <SettingsPopover
               trigger={
@@ -206,7 +201,7 @@ export function NewSession({ initialCwd, api, sessions, onCreated, onOpenSession
               triggerTestId="session-settings"
               triggerLabel="Session settings"
               popoverTestId="session-popover"
-              placement="below"
+              placement="composer"
               disabled={created.current !== null}
               {...(modelOption === null ? {} : { modelPage: MODEL_PAGE })}
             >
@@ -214,7 +209,7 @@ export function NewSession({ initialCwd, api, sessions, onCreated, onOpenSession
                 nav.page === 'agent' && agents !== null ? (
                   <>
                     <SettingsBack name="Agent" onBack={nav.back} />
-                    {installError !== null && <div className={styles['failure']} role="alert">{installError}</div>}
+                    {installError !== null && <div className={composerStyles['failure']} role="alert">{installError}</div>}
                     <div role="menu" aria-label="Agent" className={styles['agents']}>
                       {agents.map((entry) => {
                         const failed = entry.install?.state === 'failed'
@@ -308,19 +303,14 @@ export function NewSession({ initialCwd, api, sessions, onCreated, onOpenSession
                 )
               }
             </SettingsPopover>
-            <span className={styles['spacer']} />
-            <button type="button" className={styles['send']} aria-label="Send" title={`Send (${sendKeyLabel(input.mode)})`} data-testid="start-button" data-send-key={input.mode} disabled={!canSend} onClick={() => void send()}>
+            <span className={composerStyles['spacer']} />
+            <button type="button" className={composerStyles['send']} aria-label="Send" title={`Send (${sendKeyLabel(input.mode)})`} data-testid="start-button" data-send-key={input.mode} disabled={!canSend} onClick={() => void send()}>
               <ArrowUp />
             </button>
           </div>
-
         </AttachDropZone>
-        <button type="button" className={styles['import']} data-testid="import-entry" disabled={chosen === undefined || busy || created.current !== null} onClick={() => { setImporting(true) }}>
-          <Download aria-hidden="true" />
-          Import an earlier session
-        </button>
       </div>
       {importing && <ImportSessionsDialog api={api} initialAgent={chosen?.id} onOpen={(id) => { setImporting(false); onOpenSession(id) }} onClose={() => { setImporting(false) }} />}
-    </div>
+    </section>
   )
 }

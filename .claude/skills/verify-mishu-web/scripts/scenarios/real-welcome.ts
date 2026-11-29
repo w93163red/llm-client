@@ -6,7 +6,11 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   await page.goto(`${base}?theme=light#/new`)
   await page.waitForSelector('[data-testid="new-session"]')
   await page.waitFor('document.querySelector("[data-testid=session-settings]").textContent.trim() !== "No agent available"')
-  check('the welcome screen shows the Mishu name', (await page.text('[data-testid="new-session"] h1')) === 'Mishu')
+  check('the draft composer sits at the bottom of the chat pane', await page.eval(`(() => {
+    const composer = document.querySelector('[data-testid="new-composer"]').getBoundingClientRect()
+    const main = document.querySelector('main').getBoundingClientRect()
+    return main.bottom - composer.bottom === 14
+  })()`))
   check('the draft row is selected in the sidebar', (await page.count('[data-testid="draft-row"]')) === 1)
   check('the fake agent is the default agent', ((await page.text('[data-testid="session-settings"]')) ?? '').includes('Fake agent'))
   check('the agent menu is closed until the settings open', (await page.count('[role="menu"][aria-label="Agent"]')) === 0)

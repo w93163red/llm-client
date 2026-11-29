@@ -468,7 +468,7 @@ describe('the menus on the welcome screen', () => {
     await waitFor(() => { expect(agentCommands).toHaveBeenCalledWith('claude') })
     type(box, '/')
     await waitFor(() => { expect(names()).toEqual(['/compact']) })
-    expect(screen.getByTestId('completion-menu').getAttribute('data-opens')).toBe('below')
+    expect(screen.getByTestId('completion-menu').getAttribute('data-opens')).toBe('above')
 
     fireEvent.click(screen.getByTestId('session-settings'))
     fireEvent.click(screen.getByTestId('agent-picker'))

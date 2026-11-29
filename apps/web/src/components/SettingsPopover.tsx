@@ -18,7 +18,7 @@ export interface SettingsPopoverProps {
   readonly triggerTitle?: string
   readonly popoverTestId: string
   readonly popoverLabel?: string
-  readonly placement: 'above' | 'below'
+  readonly placement: 'above' | 'composer'
   readonly disabled?: boolean
   readonly modelPage?: string
   readonly children: (nav: SettingsNav) => ReactNode
@@ -92,7 +92,7 @@ export function SettingsPopover({ trigger, triggerTestId, triggerLabel, triggerT
   }
 
   return (
-    <div className={styles['slot']} ref={root}>
+    <div className={cx(styles['slot'], placement === 'composer' && styles['composer'])} ref={root}>
       <button
         ref={button}
         type="button"
@@ -116,7 +116,7 @@ export function SettingsPopover({ trigger, triggerTestId, triggerLabel, triggerT
       {open && (
         <div
           ref={panel}
-          className={cx(styles['panel'], placement === 'below' && styles['below'])}
+          className={styles['panel']}
           role="dialog"
           aria-label={popoverLabel}
           data-testid={popoverTestId}
