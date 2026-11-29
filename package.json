@@ -19,7 +19,7 @@
     "dev:server": "MISHU_DEV_FAKE_AGENT=1 node apps/server/src/main.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json && npm -w apps/web run typecheck",
-    "lint": "eslint . --max-warnings 0",
+    "lint": "eslint . --max-warnings 0 && node scripts/check-ui-copy.ts",
     "dev:web": "npm -w apps/web run dev",
     "build:shell": "bash apps/shell/scripts/build-app.sh",
     "verify:formal:comms": "bash scripts/verify/formal/comms/run.sh",

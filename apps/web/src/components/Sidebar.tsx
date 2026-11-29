@@ -1,4 +1,4 @@
-import { Archive, ChevronRight, Ellipsis, Folder, FolderOpen, PanelLeftClose, Plus, Search, SquarePen } from 'lucide-react'
+import { Archive, ChevronRight, Ellipsis, Folder, FolderOpen, PanelLeftClose, Plus, Search } from 'lucide-react'
 import { useState } from 'react'
 import type { MouseEvent } from 'react'
 import type { SessionView } from '@mishu/protocol'
@@ -80,16 +80,14 @@ export function Sidebar({ sessions, error, selectedId, drafting, now, showChildr
             <span className={styles['folderName']}>{folder.name}</span>
             {!open && <span className={styles['count']}>{folder.roots.length}</span>}
           </button>
-          <button
-            type="button"
-            className={styles['folderNew']}
-            aria-label={`New session in ${folder.name}`}
+          <IconButton
+            icon={Plus}
+            label={`New session in ${folder.name}`}
             title={`New session in ${folder.cwd}`}
+            className={styles['folderNew']}
+            size="sm"
             onClick={(event) => { newSession(event, folder.cwd) }}
-          >
-            <Plus aria-hidden="true" />
-            New session
-          </button>
+          />
           <button
             type="button"
             className={styles['folderMenu']}
@@ -141,16 +139,9 @@ export function Sidebar({ sessions, error, selectedId, drafting, now, showChildr
       </div>
       {error !== null && <div className={styles['problem']} role="alert">{error}</div>}
       <div className={cx(styles['list'], 'scroll')} data-testid="session-list">
-        {drafting && (
-          <div className={styles['draft']} data-testid="draft-row">
-            <SquarePen />
-            New session
-            <span className={styles['draftTag']}>draft</span>
-          </div>
-        )}
         {showUnscopedNewSession && (
           <div>
-            <button type="button" className={styles['folderNew']} onClick={newSession}>
+            <button type="button" className={styles['emptyNew']} onClick={newSession}>
               <Plus aria-hidden="true" />
               New session
             </button>

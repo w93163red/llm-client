@@ -29,24 +29,23 @@
 .folderRow { display: flex; align-items: center; }
 .folderRow .folder { flex: 1; min-width: 0; }
 .folderName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.folderNew {
+.emptyNew {
   flex: none; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 6px;
-  border-radius: var(--r-sm); font-size: 12px; font-weight: 600; color: var(--label-bluish); white-space: nowrap;
+  border-radius: var(--r-sm); font-size: 14px; color: var(--label-secondary); white-space: nowrap;
 }
-.folderNew svg { width: 14px; height: 14px; color: var(--business); }
-.folderNew:hover { background: var(--hover); }
+.emptyNew svg { width: 14px; height: 14px; color: var(--business); }
+.emptyNew:hover { background: var(--hover); }
 .folderMenu { flex: none; width: 24px; height: 28px; display: grid; place-items: center; border-radius: var(--r-sm); color: var(--label-tertiary); visibility: hidden; }
 .folderMenu svg { width: 14px; height: 14px; }
 .folderMenu:hover { background: var(--hover); color: var(--label-primary); }
-.folderNew:focus-visible, .folderMenu:focus-visible { outline: 2px solid var(--business); outline-offset: -2px; }
+.emptyNew:focus-visible, .folderNew:focus-visible, .folderMenu:focus-visible { outline: 2px solid var(--business); outline-offset: -2px; }
 .folderRow:hover .folderMenu, .folderRow:focus-within .folderMenu { visibility: visible; }
+@media (hover: hover) {
+  .folderNew { opacity: 0; pointer-events: none; }
+  .folderRow:hover .folderNew, .folderRow:focus-within .folderNew { opacity: 1; pointer-events: auto; }
+}
 @media (hover: none) {
   .folderMenu { visibility: visible; }
-}
-@container (max-width: 220px) {
-  .folderRow { display: grid; grid-template-columns: minmax(0, 1fr) 24px; }
-  .folderNew { grid-column: 1 / -1; grid-row: 2; justify-self: start; margin-left: 27px; }
-  .folderMenu { grid-column: 2; grid-row: 1; }
 }
 .folder:hover { background: var(--hover); }
 .folder.collapsed { color: var(--label-secondary); }
@@ -81,9 +80,6 @@
 .problem { margin: 0 12px 8px; padding: 8px 10px; border-radius: var(--r-md); font-size: 12px; line-height: 17px; color: var(--error); background: var(--error-tertiary); }
 .group { display: flex; flex-direction: column; gap: 2px; }
 .group + .group { margin-top: 6px; }
-.draft { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px 0 12px; border-radius: var(--r-md); font-size: 14px; background: var(--active); color: var(--label-secondary); }
-.draft svg { width: 13px; height: 13px; color: var(--business); }
-.draftTag { margin-left: auto; font-size: 11px; color: var(--label-tertiary); }
 :global(:root[data-shell="macos"]:not([data-fullscreen])) .top { padding-left: calc(var(--lights-w) - var(--rail-w)); }
 .delete { display: none; }
 .row:hover .delete, .row:focus-within .delete, .row.selected .delete { display: inline-flex; }

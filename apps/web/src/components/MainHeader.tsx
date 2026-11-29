@@ -31,7 +31,7 @@ export function MainHeader({ session, parent, drafting, title, sidebarOpen, pane
       {!sidebarOpen && <IconButton icon={PanelLeftOpen} label="Show sidebar" onClick={onShowSidebar} />}
       {drafting && (
         <div className={styles['crumbs']}>
-          <span className={styles['current']}>New session</span>
+          <span className={styles['crumb']}>New session</span>
         </div>
       )}
       {session !== null && (

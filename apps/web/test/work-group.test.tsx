@@ -85,15 +85,19 @@ describe('a turn of work in the transcript', () => {
 })
 
 describe('what needs the user stays visible', () => {
-  it('opens the group while a tool in it waits for approval, whatever was toggled, and keeps that tool row on screen', () => {
+  it('opens a waiting group by default and respects an explicit collapse', () => {
     const request = { kind: 'permission.request', requestId: 'p1', title: 'Run rm', toolCallId: 't2', options: [{ optionId: 'o', name: 'Allow', kind: 'allow_once' }] }
     const state = replay(user, running, read('t1', 'a.ts'), done('t1'), run('t2', 'rm -rf x'), request)
     render(<Transcript onOpenSubagent={() => undefined} {...props} state={state} />)
 
     expect(header().getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getAllByTestId('tool-row').at(-1)?.textContent).toContain('waiting for approval')
+    fireEvent.click(header())
+    expect(header().getAttribute('aria-expanded')).toBe('false')
+    expect(header().textContent).toContain('waiting for approval')
+    expect(screen.queryByTestId('tool-row')).toBeNull()
     fireEvent.click(header())
     expect(header().getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getAllByTestId('tool-row').at(-1)?.textContent).toContain('waiting for approval')
   })
 
   it('reports a failed command in the collapsed header and lets the user inspect it', () => {

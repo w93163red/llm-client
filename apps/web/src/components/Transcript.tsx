@@ -154,7 +154,7 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, s
             if (group.steps.length === 1 && only !== undefined) return <div key={group.key} className={styles['proc']}>{renderStep(only, 0)}</div>
             const status = workStatus(group, waiting, live)
             const key = toggleKey(group.key)
-            const open = status.waiting || (toggles[key] ?? false)
+            const open = toggles[key] ?? status.waiting
             return (
               <div key={group.key} className={styles['proc']}>
                 <WorkGroupRow group={group} status={status} open={open} onToggle={() => {
