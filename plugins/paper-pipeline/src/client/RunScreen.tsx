@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useState } from 'react'
 import { LoaderCircle } from 'lucide-react'
+import type { PaperRun } from '@mishu/protocol'
 import { useHost } from '@mishu/plugin-client'
 import { fetchTrajectory, fileHref, messageOf, stopRun, usePolling } from './api.ts'
 import { Decision } from './Decision.tsx'
@@ -89,6 +90,30 @@ function Checks({ model }: { readonly model: RunModel }) {
         </tbody>
       </table>
     </section>
+  )
+}
+
+export function ProjectSetup({ run, onStopped }: { readonly run: PaperRun; readonly onStopped: () => void }) {
+  const { sessionHref } = useHost()
+  return (
+    <div className={styles['screen']} data-testid="paper-run" data-run={run.id} data-status={run.status}>
+      <div className={styles['col']}>
+        <header className={styles['head']}>
+          <div>
+            <h1 className={styles['title']}>{run.title}</h1>
+            <p className={cx(styles['meta'], styles['projectPath'])}>{run.dir}</p>
+          </div>
+          <div className={styles['actions']}>
+            <a className={styles['link']} href={sessionHref(run.session)}>Open project chat</a>
+            {run.status === 'planning' && <StopButton id={run.id} onStopped={onStopped} />}
+          </div>
+        </header>
+        <p className={styles['status']} data-testid="paper-status">
+          <b>{run.status === 'stopped' ? 'Stopped' : 'Project setup'}</b>
+        </p>
+        {run.status === 'planning' && <p className={styles['meta']}>Review or send the setup message in the project chat.</p>}
+      </div>
+    </div>
   )
 }
 

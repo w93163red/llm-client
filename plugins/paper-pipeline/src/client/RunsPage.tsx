@@ -7,7 +7,7 @@ import { fetchRuns, runHref, usePolling } from './api.ts'
 import { cx } from './cx.ts'
 import { summaryOf } from './model.ts'
 import { NewRun } from './NewRun.tsx'
-import { RunScreen } from './RunScreen.tsx'
+import { ProjectSetup, RunScreen } from './RunScreen.tsx'
 import styles from './page.module.css'
 
 const PREFIX = `${PAPER_RUNS_PAGE}/`
@@ -69,11 +69,12 @@ export function RunsPage() {
             <NewRun
               onStarted={(id) => {
                 setCreating(false)
+                runs.reload()
                 window.location.hash = runHref(id)
               }}
             />
           ) : current !== undefined ? (
-            <RunScreen key={current.id} id={current.id} />
+            current.source === undefined ? <RunScreen key={current.id} id={current.id} /> : <ProjectSetup key={current.id} run={current} onStopped={runs.reload} />
           ) : (
             <div className={styles['blank']}>{runs.data === undefined ? 'Loading' : 'No run with that id.'}</div>
           )}

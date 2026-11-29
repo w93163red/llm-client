@@ -123,7 +123,14 @@ export const PaperStep = z.object({
 })
 export type PaperStep = z.infer<typeof PaperStep>
 
-export const PaperRunStatus = z.enum(['working', 'waiting', 'finished', 'stopped'])
+const brief = z.string().trim().min(1).max(6000).optional()
+export const PaperProjectSource = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('scratch'), brief }),
+  z.strictObject({ kind: z.literal('project'), folder: AbsolutePath, brief }),
+])
+export type PaperProjectSource = z.infer<typeof PaperProjectSource>
+
+export const PaperRunStatus = z.enum(['planning', 'working', 'waiting', 'finished', 'stopped'])
 export type PaperRunStatus = z.infer<typeof PaperRunStatus>
 
 export const PaperRun = z.object({
@@ -134,6 +141,7 @@ export const PaperRun = z.object({
   upstream: AbsolutePath,
   venue: z.string().optional(),
   createdAt: IsoTime,
+  source: PaperProjectSource.optional(),
   status: PaperRunStatus,
   step: PaperStep.optional(),
   best: PaperOutputs.optional(),
@@ -251,10 +259,16 @@ export const PaperTarget = z.discriminatedUnion('kind', [
 ])
 export type PaperTarget = z.infer<typeof PaperTarget>
 
-export const CreatePaperRunRequest = z.strictObject({
-  target: PaperTarget,
+const runFields = {
   title: z.string().trim().min(1).max(120).optional(),
   venue: z.string().regex(/^[a-z0-9]{1,40}$/, 'a venue id such as iclr2025').optional(),
-  budgets: z.record(z.string().regex(/^[a-z_]{1,40}$/, 'a budget name such as seed_ideas'), z.number().int().min(0).max(1000)).optional(),
-})
+}
+export const CreatePaperRunRequest = z.union([
+  z.strictObject({
+    ...runFields,
+    target: PaperTarget,
+    budgets: z.record(z.string().regex(/^[a-z_]{1,40}$/, 'a budget name such as seed_ideas'), z.number().int().min(0).max(1000)).optional(),
+  }),
+  z.strictObject({ ...runFields, source: PaperProjectSource }),
+])
 export type CreatePaperRunRequest = z.infer<typeof CreatePaperRunRequest>

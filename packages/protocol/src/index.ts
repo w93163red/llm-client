@@ -146,6 +146,7 @@ export {
   PaperRunResponse,
   PaperRunsResponse,
   PaperRunStatus,
+  PaperProjectSource,
   PaperSettings,
   PaperSettingsPatch,
   PaperSettingsResponse,

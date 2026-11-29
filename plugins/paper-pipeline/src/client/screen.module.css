@@ -5,6 +5,7 @@
 .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .title { font-size: 22px; line-height: 30px; font-weight: 600; margin: 0; color: var(--label-primary); }
 .meta { margin: 4px 0 0; font-size: 13px; line-height: 20px; color: var(--label-tertiary); }
+.projectPath { overflow-wrap: anywhere; }
 .actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 13px; }
 .link { color: var(--link); text-decoration: none; }
 .link:hover { color: var(--label-primary); }

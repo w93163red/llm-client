@@ -589,6 +589,7 @@ export const stateWord = (state: NodeState): string => STATE_WORDS[state]
 
 export function summaryOf(run: PaperRun): string {
   if (run.status === 'stopped') return 'Stopped'
+  if (run.status === 'planning') return 'Project setup'
   if (run.status === 'finished') return run.step?.reason === 'no-good-idea' ? 'Finished, no good idea' : 'Finished'
   if (run.status === 'waiting') return run.gates.length === 1 ? 'Waiting for you' : `Waiting for you, ${String(run.gates.length)} decisions`
   const key = run.step?.step === 'run' ? run.step.sessions?.[0] : undefined

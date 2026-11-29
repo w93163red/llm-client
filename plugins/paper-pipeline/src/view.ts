@@ -139,7 +139,7 @@ export function runView(record: RunRecord, state: RunState, sessions: SessionSer
       const cause = state.next?.passes[n]
       return { n, ...(cause === undefined ? {} : { cause }), stages: run }
     })
-  const status = record.stopped === true ? 'stopped' : state.finished ? 'finished' : state.gates.length > 0 ? 'waiting' : 'working'
+  const status = record.stopped === true ? 'stopped' : record.source !== undefined ? 'planning' : state.finished ? 'finished' : state.gates.length > 0 ? 'waiting' : 'working'
   return {
     id: record.id,
     title: record.title,
@@ -148,6 +148,7 @@ export function runView(record: RunRecord, state: RunState, sessions: SessionSer
     upstream: record.upstream,
     ...(record.venue === undefined ? {} : { venue: record.venue }),
     createdAt: record.createdAt,
+    ...(record.source === undefined ? {} : { source: record.source }),
     status,
     ...(state.next === undefined ? {} : { step: stepOf(state.next) }),
     ...(state.next?.best === undefined ? {} : { best: state.next.best }),

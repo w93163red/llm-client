@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, stat, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import type { SessionService } from '@mishu/acp-runtime'
 import type { CommsState } from '@mishu/agent-comms'
 import { PAPER_DECISION_PART, paperRunPage, SessionId } from '@mishu/protocol'
-import type { ApiErrorCode, CreatePaperRunRequest, PaperGateAnswer, PaperRun, PaperSettings, PaperSettingsPatch, PaperTarget, PaperTrajectoryResponse, PaperUploadResponse } from '@mishu/protocol'
+import type { ApiErrorCode, CreatePaperRunRequest, PaperGateAnswer, PaperProjectSource, PaperRun, PaperSettings, PaperSettingsPatch, PaperTarget, PaperTrajectoryResponse, PaperUploadResponse } from '@mishu/protocol'
 import { Driver, keyOf } from './driver.ts'
 import { defaultSettings, RunRegistry, SettingsStore } from './runs.ts'
 import { agentOfA2, DEFAULT_STAGE_TABLE } from './stages.ts'
@@ -86,14 +86,15 @@ export class PaperRuns {
   }
 
   async start(): Promise<void> {
+    const runs = this.#registry.list().filter((run) => run.source === undefined)
     await Promise.all(
-      [...new Set(this.#registry.list().map((run) => run.upstream))].map((upstream) =>
+      [...new Set(runs.map((run) => run.upstream))].map((upstream) =>
         this.#describe(upstream).catch((error: unknown) => {
           logProblem(`paper-pipeline: describe failed for ${upstream}: ${error instanceof Error ? error.message : String(error)}`)
         }),
       ),
     )
-    for (const record of this.#registry.list()) this.#options.sessions.setWaitingAt(record.session, paperRunPage(record.id, PAPER_DECISION_PART))
+    for (const record of runs) this.#options.sessions.setWaitingAt(record.session, paperRunPage(record.id, PAPER_DECISION_PART))
     await this.driver.start()
   }
 
@@ -113,6 +114,7 @@ export class PaperRuns {
 
   async trajectory(id: string): Promise<PaperTrajectoryResponse> {
     const run = this.get(id)
+    if (run.source !== undefined) throw new PaperError('conflict', 'Project setup has no automated pipeline trajectory.')
     try {
       return { run, trajectory: await this.#options.upstream.status(run.upstream, run.dir) }
     } catch (error) {
@@ -138,20 +140,33 @@ export class PaperRuns {
   }
 
   async create(request: CreatePaperRunRequest): Promise<PaperRun> {
-    const target = await this.#targetFile(request.target)
     const settings = this.#settings.get()
     const now = new Date((this.#options.clock ?? Date.now)())
     const id = `${now.toISOString().slice(0, 10).replace(/-/g, '')}-${randomUUID().slice(0, 8)}`
-    const dir = join(this.#root, 'runs', id)
-    const title = request.title ?? titleOf(request.target)
-    try {
-      await this.#addDescribedRoles(settings)
-      await this.#options.upstream.init(settings.upstream, dir, target, request.venue, request.budgets)
-    } catch (error) {
-      if (error instanceof UpstreamError) throw new PaperError('conflict', `the pipeline could not start the run: ${error.message}`)
-      throw error
+    const managedDir = join(this.#root, 'runs', id)
+    const source = 'source' in request ? request.source : undefined
+    const dir = source?.kind === 'project' ? source.folder : managedDir
+    const projectTitle = source?.kind === 'project' ? basename(dir) || dir : 'New research project'
+    const title = request.title ?? ('target' in request ? titleOf(request.target) : projectTitle)
+    if ('target' in request) {
+      const target = await this.#targetFile(request.target)
+      try {
+        await this.#addDescribedRoles(settings)
+        await this.#options.upstream.init(settings.upstream, dir, target, request.venue, request.budgets)
+      } catch (error) {
+        if (error instanceof UpstreamError) throw new PaperError('conflict', `the pipeline could not start the run: ${error.message}`)
+        throw error
+      }
+    } else if (source?.kind === 'project') {
+      const found = await stat(dir).catch(() => undefined)
+      if (!found?.isDirectory()) throw new PaperError('bad-request', `Project folder is not an accessible directory: ${dir}`)
+    } else {
+      await mkdir(dir, { recursive: true })
     }
-    const session = await this.#options.sessions.create({ agent: settings.runAgent, cwd: dir, title: `Paper run: ${title}` })
+    const session = await this.#options.sessions.create(
+      { agent: settings.runAgent, cwd: dir, title: `Paper run: ${title}` },
+      source === undefined ? undefined : { initialDraft: projectDraft(source, request.venue) },
+    )
     await this.#registry.add({
       id,
       title,
@@ -159,8 +174,10 @@ export class PaperRuns {
       session: SessionId.parse(session.id),
       upstream: settings.upstream,
       ...(request.venue === undefined ? {} : { venue: request.venue }),
+      ...(source === undefined ? {} : { source }),
       createdAt: now.toISOString(),
     })
+    if (source !== undefined) return this.get(id)
     this.#options.sessions.setWaitingAt(session.id, paperRunPage(id, PAPER_DECISION_PART))
     void this.#options.sessions
       .prompt(session.id, RUN_CHAT_INTRO)
@@ -217,6 +234,10 @@ export class PaperRuns {
     if (!record) throw new PaperError('not-found', `no paper run ${id}`)
     await this.#registry.update(id, (run) => ({ ...run, stopped: true }))
     const { sessions } = this.#options
+    if (record.source !== undefined) {
+      await sessions.cancel(record.session)
+      return this.get(id)
+    }
     const working = this.driver.keyedChildren(record).filter((child) => keyOf(child) !== undefined && child.delegation?.endedAt === undefined)
     await Promise.all(working.map((child) => sessions.cancel(child.id)))
     await this.driver.kick(id)
@@ -268,6 +289,20 @@ export class PaperRuns {
     const { upload } = await this.upload(bytes)
     return this.#uploadPath(upload)
   }
+}
+
+function projectDraft(source: PaperProjectSource, venue: string | undefined): string {
+  const task = source.kind === 'project'
+    ? 'Help me continue the research project in this folder. First inspect its existing files and describe the current state.'
+    : 'Help me plan a new research project from scratch.'
+  const brief = source.brief === undefined ? 'Ask me about the research goal if it is not clear from the available context.' : `Research brief:
+${source.brief}`
+  return [
+    task,
+    ...(venue === undefined ? [] : [`Target venue: ${venue}`]),
+    brief,
+    'Identify the next decisions and propose concrete next steps. Ask before changing any files, running experiments, or starting automated pipeline work.',
+  ].join('\n\n')
 }
 
 function titleOf(target: PaperTarget): string {

@@ -19,6 +19,8 @@ export const shownRunId = (page: Page) => page.eval<string>(`document.querySelec
 
 export async function startFromUpload(page: Page, pdf: string, runTimeout = 20000): Promise<string> {
   await page.waitForSelector('[data-testid="paper-new-run"]')
+  await page.click('[data-testid="paper-start-reference"]')
+  await page.click('[data-testid="paper-reference-upload"]')
   await page.setInputFiles('[data-testid="paper-file"]', [pdf])
   await page.waitFor('!document.querySelector("[data-testid=paper-new-run] button[type=submit]").disabled')
   await page.click('[data-testid="paper-new-run"] button[type="submit"]')

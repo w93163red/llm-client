@@ -155,6 +155,7 @@ export interface SessionServiceOptions {
 export interface CreateOptions {
   readonly parent?: SessionId
   readonly delegation?: Pick<Delegation, 'via' | 'prompt'>
+  readonly initialDraft?: string
 }
 
 export interface ImportOutcome {
@@ -314,6 +315,8 @@ export class SessionService {
     const mcpServers = this.#mcpServers(adapter, { id, agent: request.agent, ...(options.parent ? { parent: options.parent } : {}) })
     const created = await this.#call(() => adapter.agent.request(methods.agent.session.new, { cwd: request.cwd, mcpServers, ...this.#attachmentDirectories(adapter) }))
     const now = this.#iso()
+    const draft = options.initialDraft?.trim()
+    const unsent: UnsentMessage[] = draft ? [{ id: randomUUID(), text: draft, images: [], at: now }] : []
     const session: Session = {
       id,
       agent: request.agent,
@@ -330,7 +333,8 @@ export class SessionService {
       titleLocked: request.title !== undefined,
       started: false,
       unseen: false,
-      unsent: [],
+      unsent,
+      ...(unsent.length > 0 ? { queuePaused: true } : {}),
       gone: false,
       archivedAt: null,
       ...(options.parent ? { parent: options.parent } : {}),

@@ -1,10 +1,10 @@
-import { readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { PaperRunResponse, PaperRunsResponse, PaperSettingsResponse, PaperTrajectoryResponse, PaperUploadResponse } from '@mishu/protocol'
+import { PaperRunResponse, PaperRunsResponse, PaperSettingsResponse, PaperTrajectoryResponse, PaperUploadResponse, SessionsResponse, TranscriptEvent } from '@mishu/protocol'
 import { git, makeUpstream } from '../../../plugins/skill-review/test/git-fixture.ts'
 import type { MishuServer } from '../src/index.ts'
-import { api, removeDir, startServer, tempDir, waitFor } from './helpers.ts'
+import { api, readFrames, removeDir, startServer, tempDir, waitFor } from './helpers.ts'
 
 const FIXTURE_UPSTREAM = join(import.meta.dirname, '..', '..', '..', 'plugins', 'paper-pipeline', 'test', 'fixtures', 'upstream')
 let dir = ''
@@ -52,6 +52,52 @@ describe('the paper routes', () => {
     const { settings } = PaperSettingsResponse.parse((await api(target, 'GET', '/api/paper/settings')).json)
     expect([settings.runAgent, settings.roles.drafter, settings.roles.reviewer, settings.roles.enhancer]).toEqual(['pi', 'pi', 'opencode', 'claude'])
     expect((await api(target, 'POST', '/api/paper/settings', { roles: { drafter: 'gemini' } })).status).toBe(400)
+  })
+
+  it('prepares scratch and existing projects without a reference paper or an upstream checkout', async () => {
+    const target = await launch()
+    await api(target, 'POST', '/api/paper/settings', { runAgent: 'fake' })
+    const folder = join(dir, 'study')
+    await mkdir(folder)
+    await writeFile(join(folder, 'README.md'), '# Prior work')
+    const original = await readdir(folder)
+    const scratch = await api(target, 'POST', '/api/paper/runs', { source: { kind: 'scratch' }, title: 'New study' })
+    const project = await api(target, 'POST', '/api/paper/runs', { source: { kind: 'project', folder, brief: 'Continue the replication.' } })
+    expect([scratch.status, project.status]).toEqual([201, 201])
+    const fresh = PaperRunResponse.parse(scratch.json).run
+    const existing = PaperRunResponse.parse(project.json).run
+    expect([fresh.dir, fresh.status, existing.dir, existing.status]).toEqual([join(dir, 'paper-pipeline', 'runs', fresh.id), 'planning', folder, 'planning'])
+    expect(await readdir(fresh.dir)).toEqual([])
+    expect(await readdir(folder)).toEqual(original)
+    expect((await api(target, 'GET', `/api/paper/runs/${existing.id}/trajectory`)).status).toBe(409)
+    const sessions = SessionsResponse.parse((await api(target, 'GET', '/api/sessions')).json).sessions
+    expect(sessions.find(({ id }) => id === existing.session)).toMatchObject({
+      cwd: folder, status: 'idle', queuePaused: true, unsent: [{ text: expect.stringContaining('Continue the replication.'), images: [] }],
+    })
+    expect((await api(target, 'POST', '/api/paper/runs', { source: { kind: 'project', folder: join(folder, 'README.md') } })).status).toBe(400)
+    expect((await api(target, 'POST', '/api/paper/runs', { source: { kind: 'project', folder: join(folder, 'missing') } })).status).toBe(400)
+    expect((await api(target, 'POST', '/api/paper/runs', { source: { kind: 'project', folder: 'relative/path' } })).status).toBe(400)
+    expect((await api(target, 'POST', '/api/paper/runs', { source: { kind: 'scratch' }, target: { kind: 'arxiv', id: '2609.19644' } })).status).toBe(400)
+
+    await target.close()
+    const restarted = await launch()
+    const runs = PaperRunsResponse.parse((await api(restarted, 'GET', '/api/paper/runs')).json).runs
+    expect(runs.map((run) => [run.id, run.status, run.session, run.source])).toEqual([
+      [fresh.id, 'planning', fresh.session, { kind: 'scratch' }],
+      [existing.id, 'planning', existing.session, { kind: 'project', folder, brief: 'Continue the replication.' }],
+    ])
+    const saved = SessionsResponse.parse((await api(restarted, 'GET', '/api/sessions')).json).sessions.find(({ id }) => id === existing.session)
+    expect(saved).toMatchObject({ cwd: folder, queuePaused: true, unsent: [{ text: expect.stringContaining('Continue the replication.') }] })
+    expect((await api(restarted, 'POST', `/api/sessions/${existing.session}/resume-queue`)).status).toBe(200)
+    const sent = (frames: readonly { readonly data?: string }[]) => frames.some(({ data }) => {
+      if (data === undefined) return false
+      const event = TranscriptEvent.safeParse(JSON.parse(data))
+      return event.success && event.data.kind === 'user' && event.data.text.includes('Continue the replication.')
+    })
+    expect(sent(await readFrames(restarted, `/api/sessions/${existing.session}/events`, sent))).toBe(true)
+    const stopped = await api(restarted, 'POST', `/api/paper/runs/${existing.id}/stop`)
+    expect(PaperRunResponse.parse(stopped.json).run.status).toBe('stopped')
+    expect(await readdir(folder)).toEqual(original)
   })
 
   it('start a run from an uploaded PDF at the pipeline start and refuse a stage field', async () => {

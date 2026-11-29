@@ -212,10 +212,41 @@ describe('a decision on the waiting node', () => {
 })
 
 describe('a new run', () => {
+  it('starts from scratch without uploading a PDF', async () => {
+    const { request, upload, wrap } = world({ 'POST /api/paper/runs': { run: runOf('fresh') } })
+    render(wrap(<NewRun onStarted={() => undefined} />))
+
+    expect(screen.queryByTestId('paper-file')).toBeNull()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Research brief, optional' }), { target: { value: 'Compare rollback outcomes.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Start the run' }))
+
+    await waitFor(() => { expect(request).toHaveBeenCalledOnce() })
+    expect(request.mock.calls[0]?.[2]).toEqual({ source: { kind: 'scratch', brief: 'Compare rollback outcomes.' } })
+    expect(upload).not.toHaveBeenCalled()
+  })
+
+  it('continues from an existing absolute server folder', async () => {
+    const { request, upload, wrap } = world({ 'POST /api/paper/runs': { run: runOf('fresh') } })
+    render(wrap(<NewRun onStarted={() => undefined} />))
+    fireEvent.click(screen.getByRole('radio', { name: 'Continue a project' }))
+    const folder = screen.getByRole('textbox', { name: 'Project folder on the server' })
+    const start = screen.getByRole<HTMLButtonElement>('button', { name: 'Start the run' })
+
+    fireEvent.change(folder, { target: { value: 'relative' } })
+    expect(start.disabled).toBe(true)
+    fireEvent.change(folder, { target: { value: '/work/study' } })
+    fireEvent.click(start)
+
+    await waitFor(() => { expect(request).toHaveBeenCalledOnce() })
+    expect(request.mock.calls[0]?.[2]).toEqual({ source: { kind: 'project', folder: '/work/study' } })
+    expect(upload).not.toHaveBeenCalled()
+  })
+
   it('uploads a chosen PDF as application/pdf, then starts the run from the upload id and the file name', async () => {
     const { request, upload, wrap } = world({ 'POST /api/paper/runs': { run: runOf('fresh') } })
     const started = vi.fn()
     render(wrap(<NewRun onStarted={started} />))
+    fireEvent.click(screen.getByRole('radio', { name: 'Use a reference paper' }))
     const start = screen.getByRole<HTMLButtonElement>('button', { name: 'Start the run' })
     expect(start.disabled).toBe(true)
 
@@ -230,6 +261,7 @@ describe('a new run', () => {
   it('starts from an arXiv address with the id alone, and refuses a local path', async () => {
     const { request, upload, wrap } = world({ 'POST /api/paper/runs': { run: runOf('fresh') } })
     render(wrap(<NewRun onStarted={() => undefined} />))
+    fireEvent.click(screen.getByRole('radio', { name: 'Use a reference paper' }))
     fireEvent.click(screen.getByRole('radio', { name: 'arXiv id or link' }))
     const link = screen.getByTestId('paper-link')
     const start = screen.getByRole<HTMLButtonElement>('button', { name: 'Start the run' })
@@ -252,6 +284,15 @@ describe('the Run tab', () => {
   const critic = run.passes[0]?.stages.find((stage) => stage.stage === 'ablation')?.rounds[0]?.sessions.find((s) => s.role === 'ablation-critic')
   const RunTab = client.views['run'] as (props: { sessionId?: string }) => ReactNode
   const routes = { 'GET /api/paper/runs': { runs: [run] }, 'GET /api/paper/runs/demo/trajectory': { run, trajectory: trajectoryOf('running') } }
+
+  it('shows a project setup without requesting an automated trajectory', async () => {
+    const setup = { ...run, source: { kind: 'scratch' }, status: 'planning' }
+    const { request, wrap } = world({ 'GET /api/paper/runs': { runs: [setup] } })
+    render(wrap(<RunTab sessionId={setup.session} />))
+
+    expect((await screen.findByTestId('paper-tab')).textContent).toContain('Project setup')
+    expect(request.mock.calls).toEqual([['/api/paper/runs', 'GET']])
+  })
 
   it('names the stage, round, role and agent of a role session and links back to the run', async () => {
     const { wrap } = world(routes)

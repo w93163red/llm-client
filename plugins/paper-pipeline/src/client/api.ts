@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 import { AgentsResponse, PAPER_RUNS_PAGE, paperRunPage, PaperRunResponse, PaperRunsResponse, PaperSettingsResponse, PaperTrajectoryResponse } from '@mishu/protocol'
-import type { PaperGateAnswer, PaperRun, PaperSettings, PaperSettingsPatch, PaperTarget, PaperTrajectoryResponse as Trajectory } from '@mishu/protocol'
+import type { PaperGateAnswer, PaperProjectSource, PaperRun, PaperSettings, PaperSettingsPatch, PaperTarget, PaperTrajectoryResponse as Trajectory } from '@mishu/protocol'
 import { useHost } from '@mishu/plugin-client'
 import type { ClientApi } from '@mishu/plugin-client'
 
@@ -25,23 +25,21 @@ export const answerGate = async (api: ClientApi, id: string, gate: string, answe
 
 export const stopRun = async (api: ClientApi, id: string): Promise<PaperRun> => PaperRunResponse.parse(await api.post(`${runPath(id)}/stop`)).run
 
-export interface StartRun {
-  readonly file?: File
-  readonly target?: PaperTarget
+export type StartRun = ({ readonly file: File } | { readonly target: PaperTarget } | { readonly source: PaperProjectSource }) & {
   readonly title?: string
   readonly venue?: string
 }
 
-export async function startRun(api: ClientApi, { file, target, title, venue }: StartRun): Promise<PaperRun> {
-  let chosen = target
-  if (file !== undefined) {
+export async function startRun(api: ClientApi, request: StartRun): Promise<PaperRun> {
+  let body = request
+  if ('file' in request) {
+    const { file, ...fields } = request
     const uploaded = await api.upload('/api/paper/uploads', new Blob([file], { type: 'application/pdf' }))
     const upload = typeof uploaded === 'object' && uploaded !== null && 'upload' in uploaded && typeof uploaded.upload === 'string' ? uploaded.upload : undefined
     if (upload === undefined) throw new Error('The server did not return an upload id.')
-    chosen = { kind: 'upload', upload, name: file.name }
+    body = { ...fields, target: { kind: 'upload', upload, name: file.name } }
   }
-  if (chosen === undefined) throw new Error('Choose a paper first.')
-  return PaperRunResponse.parse(await api.post('/api/paper/runs', { target: chosen, ...(title === undefined ? {} : { title }), ...(venue === undefined ? {} : { venue }) })).run
+  return PaperRunResponse.parse(await api.post('/api/paper/runs', body)).run
 }
 
 export interface Polled<T> {

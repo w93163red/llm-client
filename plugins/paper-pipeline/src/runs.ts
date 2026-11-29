@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { AbsolutePath, AgentId, IsoTime, PaperRoleId, PaperRunId, PaperSettings, SessionId } from '@mishu/protocol'
+import { AbsolutePath, AgentId, IsoTime, PaperProjectSource, PaperRoleId, PaperRunId, PaperSettings, SessionId } from '@mishu/protocol'
 import type { PaperSettingsPatch } from '@mishu/protocol'
 import { z } from 'zod'
 import { defaultRoleAgents } from './stages.ts'
@@ -13,6 +13,7 @@ export const RunRecord = z.object({
   upstream: AbsolutePath,
   venue: z.string().optional(),
   createdAt: IsoTime,
+  source: PaperProjectSource.optional(),
   stopped: z.literal(true).optional(),
   retries: z.record(z.string(), z.number().int().positive()).optional(),
 })

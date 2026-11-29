@@ -21,7 +21,7 @@ export function RunTab({ sessionId }: ViewProps) {
   const { api, sessionHref } = useHost()
   const runs = usePolling(() => fetchRuns(api), () => TAB_MS, `tab:${sessionId ?? ''}`)
   const found = useMemo(() => (sessionId === undefined || runs.data === undefined ? undefined : runOfSession(runs.data, sessionId)), [runs.data, sessionId])
-  const runId = found?.run.id
+  const runId = found?.run.source === undefined ? found?.run.id : undefined
   const trajectory = usePolling(() => (runId === undefined ? Promise.resolve(undefined) : fetchTrajectory(api, runId)), () => TAB_MS, `trajectory:${runId ?? ''}`)
 
   if (runs.data === undefined) return <div className={styles['empty']}>{runs.error ?? 'Loading'}</div>

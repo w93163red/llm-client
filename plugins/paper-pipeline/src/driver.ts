@@ -137,7 +137,7 @@ export class Driver {
     return this.#track(
       (async () => {
         await this.#ready
-        await Promise.all(this.#deps.registry.list().map((run) => this.kick(run.id)))
+        await Promise.all(this.#deps.registry.list().filter((run) => run.source === undefined).map((run) => this.kick(run.id)))
       })(),
     )
   }
@@ -224,7 +224,7 @@ export class Driver {
 
   async #tick(run: string, previous: RunState): Promise<RunState> {
     const record = this.#deps.registry.get(run)
-    if (record === undefined || record.stopped === true) return { next: previous.next, gates: [], finished: previous.finished }
+    if (record === undefined || record.stopped === true || record.source !== undefined) return { next: previous.next, gates: [], finished: previous.finished }
     const { sessions } = this.#deps
     const endedBefore = new Set(this.keyedChildren(record).flatMap((child) => (hasEnded(child, sessions.events(child.id)) ? [child.id] : [])))
     let next: NextStep
