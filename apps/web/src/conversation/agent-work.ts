@@ -137,31 +137,47 @@ function subagentEntry(blocks: readonly Block[], turnEnds: readonly TurnEnd[], t
   return finished(shut.state, shut.endedAt)
 }
 
+interface CodexRun {
+  readonly spawn: ToolBlock
+  readonly startedAt: string
+  readonly turnEnd: TurnEnd | undefined
+  readonly finish?: Closing
+}
+
 function codexEntries(blocks: readonly Block[], turnEnds: readonly TurnEnd[]): SubagentEntry[] {
-  const activity = blocks.flatMap((block, index) => {
-    const kind = block.type === 'tool' ? text(block.rawInput, 'activityKind') : undefined
-    const thread = block.type === 'tool' ? text(block.rawInput, 'agentThreadId') : undefined
-    return block.type === 'tool' && kind !== undefined && thread !== undefined ? [{ tool: block, index, kind, thread }] : []
+  const threads = new Map<string, CodexRun>()
+  blocks.forEach((block, index) => {
+    if (block.type !== 'tool') return
+    const thread = text(block.rawInput, 'agentThreadId')
+    if (thread === undefined) return
+    const kind = text(block.rawInput, 'activityKind')
+    const run = threads.get(thread)
+    if (run === undefined) {
+      if (kind === 'started') threads.set(thread, { spawn: block, startedAt: block.startedAt, turnEnd: turnEndOf(turnEnds, index) })
+      return
+    }
+    if (kind === 'interacted' && (run.finish !== undefined || (run.turnEnd !== undefined && index >= run.turnEnd.blocks))) {
+      threads.set(thread, { spawn: run.spawn, startedAt: block.startedAt, turnEnd: turnEndOf(turnEnds, index) })
+    } else if (run.finish === undefined && (kind === 'completed' || kind === 'interrupted')) {
+      threads.set(thread, { ...run, finish: { state: kind === 'completed' ? 'done' : 'stopped', endedAt: block.startedAt } })
+    }
   })
-  return activity.flatMap(({ tool, index, kind, thread }) => {
-    if (kind !== 'started') return []
-    const finish = activity.find((other) => other.index > index && other.thread === thread && (other.kind === 'completed' || other.kind === 'interrupted'))
-    const end = turnEndOf(turnEnds, index)
-    const base = {
-      id: tool.toolCallId,
-      label: tool.title.startsWith(CODEX_START) ? tool.title.slice(CODEX_START.length) : tool.title,
+  return [...threads.values()].map(({ spawn, startedAt, turnEnd, finish }) => {
+    const { state, endedAt } = finish ?? closing(turnEnd, false)
+    return {
+      id: spawn.toolCallId,
+      label: spawn.title.startsWith(CODEX_START) ? spawn.title.slice(CODEX_START.length) : spawn.title,
       description: '',
+      state,
       background: false,
-      startedAt: tool.startedAt,
+      startedAt,
+      endedAt,
+      durationMs: endedAt === null ? null : Math.max(0, Date.parse(endedAt) - Date.parse(startedAt)),
       steps: 0,
       tokens: null,
       report: null,
-      source: 'codex' as const,
+      source: 'codex',
     }
-    const done = (state: SubagentState, endedAt: string | null): SubagentEntry => ({ ...base, state, endedAt, durationMs: endedAt === null ? null : Math.max(0, Date.parse(endedAt) - Date.parse(tool.startedAt)) })
-    if (finish !== undefined) return [done(finish.kind === 'interrupted' ? 'stopped' : 'done', finish.tool.startedAt)]
-    const shut = closing(end, false)
-    return [done(shut.state, shut.endedAt)]
   })
 }
 
