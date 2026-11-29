@@ -66,6 +66,21 @@ describe('Transcript follows the end', () => {
     expect(jumpButton()).toBeNull()
   })
 
+  it('keeps the reading position when a lone command is expanded while following', () => {
+    const next = eventStream()
+    const start = conversationReducer(initialConversation, { type: 'event', event: next({ kind: 'tool.start', toolCallId: 'cmd', toolKind: 'execute', title: 'Read build log' }) })
+    const state = conversationReducer(start, { type: 'event', event: next({ kind: 'tool.update', toolCallId: 'cmd', status: 'in_progress', content: [], output: 'first line\nsecond line' }) })
+    render(<Transcript state={state} agent="codex" now={NOW} onOpenSubagent={() => undefined} onOpenShells={() => undefined} />)
+    const geo = geometry(screen.getByTestId('transcript'), 1000)
+    geo.grow(0)
+    expect(atEnd(geo)).toBe(true)
+    const top = geo.top()
+    fireEvent.click(screen.getByRole('button', { name: 'Read build log', expanded: false }))
+    geo.grow(500)
+    expect(geo.top()).toBe(top)
+    expect(screen.getByRole('button', { name: 'Read build log', expanded: true })).toBeTruthy()
+  })
+
   it('lets go as soon as the wheel goes up and shows the jump button', () => {
     const { geo } = open()
     geo.setTop(500)

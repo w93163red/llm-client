@@ -145,7 +145,9 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, s
 
   return (
     <div ref={scroller} className={cx(styles['scroller'], 'scroll')} data-testid="transcript" {...SCROLL_ROOT_PROPS}>
-      <div ref={column} className={styles['col']}>
+      <div ref={column} className={styles['col']} onClickCapture={(event) => {
+        if (event.target instanceof Element && event.target.closest('[data-disclosure-toggle][aria-expanded="false"]')) release()
+      }}>
         {segments.map((segment, index) => {
           if (segment.kind === 'work') {
             const { group } = segment
@@ -158,7 +160,6 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, s
             return (
               <div key={group.key} className={styles['proc']}>
                 <WorkGroupRow group={group} status={status} open={open} onToggle={() => {
-                  if (!open) release()
                   setToggles((current) => ({ ...current, [key]: !open }))
                 }}>
                   {group.steps.map(renderStep)}

@@ -31,6 +31,7 @@ export function Disclosure({ icon: Icon, title, summary, meta, counts, end, open
           type={expandable ? 'button' : undefined}
           className={styles['main']}
           aria-description={running ? 'Running' : undefined}
+          data-disclosure-toggle={expandable ? '' : undefined}
           aria-expanded={expandable ? open : undefined}
           onClick={expandable ? onToggle : undefined}
         >
