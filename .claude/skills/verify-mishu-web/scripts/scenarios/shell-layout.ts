@@ -20,8 +20,9 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
   check('the composer shows no other option control until the settings open', (await page.count('[data-testid^="config-row-"]')) === 0 && (await page.count('[data-testid="config-settings"]')) === 1)
   await shot('chat-light')
 
-  const folder = 'button[title="/Users/demo/code/docs-site"][aria-expanded]'
-  const group = `[data-testid="folder-group"]:has(${folder})`
+  const newSession = 'button[aria-label="New session in docs-site"]'
+  const group = `[data-testid="folder-group"]:has(${newSession})`
+  const folder = `${group} button[aria-expanded]`
   const session = `${group} [data-testid="session-row"]`
   const hover = async (selector: string) => {
     const position = await page.eval<{ x: number; y: number }>(`(() => {
@@ -53,7 +54,7 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
     { directory, sessionFill })
   await shot('folder-hover')
 
-  await page.click('button[aria-label="New session in docs-site"]')
+  await page.click(newSession)
   await page.waitForSelector('[data-testid="folder-trigger"][title$="/docs-site"]')
   check('a folder button opens a new session in that folder', await page.count('[data-testid="new-session"]') === 1)
 
@@ -61,7 +62,7 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
   try {
     await page.goto(mockUrl(base, '&theme=light'))
     await page.waitFor('document.querySelector("[data-sidebar-overlay]") !== null && innerWidth === 360')
-    await page.click('button[aria-label="New session in docs-site"]')
+    await page.click(newSession)
     await page.waitForSelector('[data-testid="folder-trigger"][title$="/docs-site"]')
     check('the folder action at 360 px opens the draft and closes the sidebar overlay', await page.count('main > header button[aria-label="Show sidebar"]') === 1)
     await shot('new-session-narrow')
