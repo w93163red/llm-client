@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { AgentInfo } from '@mishu/protocol'
 import type { SelectOption, SessionView } from '@mishu/protocol'
@@ -82,7 +82,7 @@ describe('NewSession', () => {
     expect(createSession).toHaveBeenCalledWith({ agent: 'codex', cwd: '/work/app', agentMode: 'read-only' })
   })
 
-  it('requests the selected context window for a new Codex session', async () => {
+  it('shows only the four context window values and saves the selection for a new Codex session', async () => {
     const createSession = vi.fn<Api['createSession']>(() => Promise.resolve(summary('s9', 'New session', 'idle')))
     render(<NewSession api={stubApi({ createSession, listAgents: () => Promise.resolve([agent('codex', true)]) })} sessions={[]} onCreated={() => undefined} onOpenSession={() => undefined} />)
 
@@ -90,9 +90,16 @@ describe('NewSession', () => {
     typeFolder('/work/app')
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'use a larger window' } })
     fireEvent.click(screen.getByTestId('session-settings'))
-    fireEvent.click(screen.getByRole('button', { name: /Context window.*Codex default/ }))
-    fireEvent.click(screen.getByRole('option', { name: 'Up to 500,000 tokens' }))
-    expect(screen.getByTestId('context-window-picker').textContent).toContain('500,000')
+    fireEvent.click(screen.getByTestId('context-window-picker'))
+    const menu = screen.getByRole('listbox', { name: 'Context window' })
+    expect(within(menu).getAllByRole('option').map((option) => option.textContent)).toEqual(['Default', '128,000', '500,000', '1,000,000'])
+    expect(within(menu).getByRole('option', { name: 'Default' }).getAttribute('aria-selected')).toBe('true')
+    fireEvent.click(within(menu).getByRole('option', { name: '1,000,000' }))
+    expect(screen.getByTestId('context-window-current').textContent).toBe('1,000,000')
+    fireEvent.click(screen.getByTestId('context-window-picker'))
+    fireEvent.click(screen.getByRole('option', { name: '500,000' }))
+    expect(screen.getByTestId('context-window-current').textContent).toBe('500,000')
+    expect(screen.getByTestId('context-window-picker').getAttribute('title')).toBeNull()
     fireEvent.click(screen.getByTestId('start-button'))
 
     await waitFor(() => { expect(createSession).toHaveBeenCalledWith({ agent: 'codex', cwd: '/work/app', codexContextWindow: 500000 }) })

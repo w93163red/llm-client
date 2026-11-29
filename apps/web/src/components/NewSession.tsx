@@ -40,8 +40,8 @@ const CONTEXT_WINDOW = {
   source: 'config-option',
   currentValue: 'default',
   options: [
-    { value: 'default', name: 'Codex default', description: 'Use the window configured for this model.' },
-    ...CODEX_CONTEXT_WINDOWS.map((size) => ({ value: String(size), name: `Up to ${size.toLocaleString('en-US')} tokens` })),
+    { value: 'default', name: 'Default' },
+    ...CODEX_CONTEXT_WINDOWS.map((size) => ({ value: String(size), name: size.toLocaleString('en-US') })),
   ],
 } satisfies SelectOption
 
@@ -284,7 +284,6 @@ export function NewSession({ initialCwd, api, sessions, onCreated, onOpenSession
                         name={CONTEXT_WINDOW.name}
                         value={valueLabel(windowOption)}
                         valueTestId="context-window-current"
-                        title="Request a window for this session. Codex applies the model limit and reserves space for its own use."
                         onOpen={() => { nav.go(CONTEXT_WINDOW.id) }}
                       />
                     )}
