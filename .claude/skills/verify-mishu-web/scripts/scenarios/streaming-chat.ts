@@ -15,7 +15,7 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
   check('tool rows exist once the groups are open, one per call', (await page.count('[data-testid="tool-row"]')) === 8, await page.count('[data-testid="tool-row"]'))
   await shot('expanded')
 
-  await page.click('button[aria-label="New session"]')
+  await page.click('button[aria-label="New session in relay-sdk"]')
   await page.waitForSelector('[data-testid="new-session"]')
   await page.type('textarea[aria-label="Message"]', 'say hi from the verifier')
   await shot('typed')

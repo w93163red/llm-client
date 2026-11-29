@@ -13,6 +13,7 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
   const chip = await page.texts('[data-testid="child-chip"]')
   check('the parent row carries a child-count chip of 3 and no nested rows', chip.length === 1 && chip[0] === '3', chip)
   check('the sidebar omits the Agent bridge status row', (await page.count('[data-testid="bridge-widget"]')) === 0)
+  check('header has no duplicate New session button', (await page.count('main > header button[aria-label="New session"]')) === 0)
   check('header crumbs show folder and session title', (await page.text('header'))?.includes('relay-sdk/Fix flaky retry test') === true)
   check('header has the agent chip with the Claude mark and no letter', (await page.text('[data-testid="agent-chip"]')) === 'Claude Code' && (await page.count('[data-testid="agent-chip"] svg[role="img"][data-agent="claude"]')) === 1)
   check('composer shows context meter and one settings control that names the model', (await page.text('[data-testid="context-meter"]')) === 'Context 14%' && (await page.text('[data-testid="config-settings"]'))?.startsWith('claude-opus-5-5') === true)
@@ -22,4 +23,16 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
   await page.click('button[aria-label="New session in docs-site"]')
   await page.waitForSelector('[data-testid="folder-trigger"][title$="/docs-site"]')
   check('a folder button opens a new session in that folder', await page.count('[data-testid="new-session"]') === 1)
+
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 1, mobile: false })
+  try {
+    await page.goto(mockUrl(base, '&theme=light'))
+    await page.waitFor('document.querySelector("[data-sidebar-overlay]") !== null && innerWidth === 360')
+    await page.click('button[aria-label="New session in docs-site"]')
+    await page.waitForSelector('[data-testid="folder-trigger"][title$="/docs-site"]')
+    check('the folder action at 360 px opens the draft and closes the sidebar overlay', await page.count('main > header button[aria-label="Show sidebar"]') === 1)
+    await shot('new-session-narrow')
+  } finally {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
+  }
 }

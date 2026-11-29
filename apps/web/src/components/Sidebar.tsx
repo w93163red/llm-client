@@ -1,5 +1,6 @@
 import { Archive, ChevronRight, Ellipsis, Folder, FolderOpen, PanelLeftClose, Plus, Search, SquarePen } from 'lucide-react'
 import { useState } from 'react'
+import type { MouseEvent } from 'react'
 import type { SessionView } from '@mishu/protocol'
 import { cx } from '../lib/cx.ts'
 import { childrenByParent } from '../sessions/dots.ts'
@@ -21,7 +22,7 @@ export interface SidebarProps {
   drafting: boolean
   now: number
   showChildren: boolean
-  onNewSession: (cwd: string) => void
+  onNewSession: (cwd?: string) => void
   onSelect: (id: string) => void
   onOpenChildren: (parent: SessionView) => void
   onCollapse: () => void
@@ -40,6 +41,12 @@ export function Sidebar({ sessions, error, selectedId, drafting, now, showChildr
   const { folders, archived } = groupByFolder(visible)
   const children = childrenByParent(sessions)
   const searching = needle !== ''
+  const showUnscopedNewSession = !drafting && !sessions.some((session) => session.parent === undefined && session.archivedAt === null)
+
+  const newSession = (event: MouseEvent<HTMLButtonElement>, cwd?: string) => {
+    if (event.currentTarget.closest('[data-sidebar-overlay]') !== null) onCollapse()
+    onNewSession(cwd)
+  }
 
   const row = (session: SessionView) => (
     <SessionRow
@@ -78,10 +85,7 @@ export function Sidebar({ sessions, error, selectedId, drafting, now, showChildr
             className={styles['folderNew']}
             aria-label={`New session in ${folder.name}`}
             title={`New session in ${folder.cwd}`}
-            onClick={(event) => {
-              if (event.currentTarget.closest('[data-sidebar-overlay]') !== null) onCollapse()
-              onNewSession(folder.cwd)
-            }}
+            onClick={(event) => { newSession(event, folder.cwd) }}
           >
             <Plus aria-hidden="true" />
             New session
@@ -142,6 +146,14 @@ export function Sidebar({ sessions, error, selectedId, drafting, now, showChildr
             <SquarePen />
             New session
             <span className={styles['draftTag']}>draft</span>
+          </div>
+        )}
+        {showUnscopedNewSession && (
+          <div>
+            <button type="button" className={styles['folderNew']} onClick={newSession}>
+              <Plus aria-hidden="true" />
+              New session
+            </button>
           </div>
         )}
         {!drafting && folders.length === 0 && archived.length === 0 && <div className={styles['empty']}>{searching ? 'No sessions match.' : 'No sessions yet.'}</div>}

@@ -34,8 +34,8 @@ export const run: Scenario = async (context) => {
   check('the row is titled by mode and agent', row?.text.includes('Handoff to Fake agent') === true, row)
 
   await page.waitForSelector('[data-testid="panel-tab-tasks"]')
-  const tabs = await page.texts('[data-testid="side-panel"] [role=tab]')
-  check('Tasks and Messages tabs appear once the team has two members, with the paper plugin\'s Run tab last', tabs.join('|') === 'Work|Review|Files|PDF|LaTeX|Markdown|Tasks1|Messages|Run', tabs)
+  const tabs = await page.eval<string[]>('[...document.querySelectorAll("[data-testid=side-panel] [role=tab]")].map((tab) => tab.getAttribute("aria-label"))')
+  check('Tasks and Messages tabs appear once the team has two members, with the paper plugin\'s Run tab last', tabs.join('|') === 'Work|Review|Files|Preview|Tasks, 1|Messages|Run', tabs)
   await page.click('[data-testid="panel-tab-tasks"]')
   await page.waitForSelector('[data-testid="task-row"]')
   const task = (await page.text('[data-testid="task-row"]')) ?? ''

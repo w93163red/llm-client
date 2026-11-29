@@ -1,16 +1,31 @@
 import { mockUrl } from '../scenario.ts'
+import type { Page } from '../cdp.ts'
 import type { Scenario } from '../scenario.ts'
+
+const PANEL = '[data-testid="side-panel"]'
+const TAB = `${PANEL} [role=tab]`
+const WORK = '[data-testid="panel-tab-agents"]'
+const REVIEW = '[data-testid="panel-tab-review"]'
+
+const tabNames = (page: Page) => page.eval<string[]>(`[...document.querySelectorAll(${JSON.stringify(TAB)})].map((tab) => tab.getAttribute('aria-label'))`)
 
 export const run: Scenario = async ({ page, base, shot, check }) => {
   await page.goto(mockUrl(base, '&theme=light'))
   await page.waitForSelector('[data-testid="side-panel"]')
   await page.waitForSelector('[data-testid="panel-tab-messages"]')
-  const tabs = await page.texts('[data-testid="side-panel"] [role=tab]')
-  check('chip tabs come from the slots: Work, Review, Files, then Tasks and Messages for a team', tabs.join('|') === 'Work3|Review1|Files|Tasks3|Messages1', tabs)
+  const tabs = await tabNames(page)
+  check('the tab icons have accessible names and counts, in slot order', tabs.join('|') === 'Work, 3|Review, 1|Files|Tasks, 3|Messages, 1', tabs)
+  const text = await page.texts(TAB)
+  check('the icons show only numeric badges as text', text.join('|') === '3|1||3|1' && await page.count(`${TAB} svg[aria-hidden="true"]`) === tabs.length, text)
   check('Work lists delegated sessions and background shells together', (await page.count('[data-testid="agent-work-view"] [data-testid="delegated-row"]')) === 3 && (await page.count('[data-testid="agent-work-view"] [data-testid="shell-row"]')) === 2)
   await shot('shells')
 
-  await page.click('[data-testid="panel-tab-review"]')
+  await page.eval(`document.querySelector(${JSON.stringify(WORK)}).focus()`)
+  await page.pressChord('Tab', 'Tab', 9, 0)
+  check('keyboard Tab moves focus from Work to Review', await page.eval<boolean>(`document.activeElement.matches(${JSON.stringify(REVIEW)})`))
+  await page.pressEnter()
+  await page.waitForSelector(`${REVIEW}[aria-selected="true"]`)
+  check('keyboard Enter selects the Review icon and opens its view', await page.count('[data-testid="review-view"]') === 1)
   await page.click('[data-testid="working-row"] [title="Show shells in Work"]')
   await page.waitForSelector('[data-testid="panel-tab-agents"][aria-selected="true"]')
   check('the background-shell shortcut returns to Work', (await page.count('[data-testid="shell-row"]')) === 2)
@@ -42,8 +57,8 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
 
   await page.goto(mockUrl(base, '&theme=light', '#/sessions/s-tracing'))
   await page.waitForSelector('[data-testid="panel-tab-files"]')
-  const alone = await page.texts('[data-testid="side-panel"] [role=tab]')
-  check('a session outside any team has no Tasks or Messages tab', alone.join('|') === 'Work|Review1|Files', alone)
+  const alone = await tabNames(page)
+  check('a session outside any team has no Tasks or Messages tab', alone.join('|') === 'Work|Review, 1|Files', alone)
   await page.goto(mockUrl(base, '&theme=light', '#/sessions/s-fix-flaky'))
   await page.waitForSelector('[data-testid="panel-tab-tasks"]')
 
@@ -53,4 +68,20 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
   await page.click('button[aria-label="Show side panel"]')
   await page.waitForSelector('[data-testid="side-panel"]')
   check('and reopens from the header toggle', true)
+
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 1, mobile: false })
+  try {
+    await page.click('button[aria-label="Hide sidebar"]')
+    await page.waitFor('document.querySelector("[data-panel-overlay]") !== null && innerWidth === 360')
+    const visible = await page.eval<boolean>(`[...document.querySelectorAll(${JSON.stringify(TAB)})].every((tab) => {
+      const box = tab.getBoundingClientRect()
+      return tab.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+    })`)
+    check('all five icon buttons fit and can be clicked at 360 px', visible)
+    await page.click('[data-testid="panel-tab-messages"]')
+    await page.waitForSelector('[data-testid="panel-tab-messages"][aria-selected="true"]')
+    await shot('narrow')
+  } finally {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
+  }
 }

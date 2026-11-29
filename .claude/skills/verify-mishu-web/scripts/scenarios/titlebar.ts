@@ -37,9 +37,12 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
   check('plain browser: with the sidebar collapsed the header padding is still 16px', (await page.eval(styleOf(header, 'padding-left'))) === '16px')
   await shot('browser-collapsed')
 
+  const userAgent = await page.eval<string>('navigator.userAgent')
+  const macUserAgent = userAgent.replace(/\([^)]*\)/, '(Macintosh; Intel Mac OS X 10_15_7)')
+  await page.send('Network.setUserAgentOverride', { userAgent: macUserAgent })
   const registered = (await page.send('Page.addScriptToEvaluateOnNewDocument', { source: SHELL_BRIDGE })) as { identifier: string }
   try {
-    await page.goto(mockUrl(base, '&theme=light'))
+    await page.reload()
     await page.waitForSelector(header)
     await page.waitForSelector(crumb)
     check('shell: html carries data-shell=macos', (await page.eval('document.documentElement.dataset.shell')) === 'macos')
@@ -47,7 +50,7 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
     await page.eval('window.__posts.length = 0')
     check('shell: the main header is a drag region', (await page.eval(styleOf(header, '--wails-draggable'))) === 'drag')
     check('shell: the breadcrumb text inside it drags too', (await page.eval(styleOf(crumb, '--wails-draggable'))) === 'drag')
-    check('shell: the New session button inside it is no-drag', (await page.eval(styleOf(`${header} button[aria-label="New session"]`, '--wails-draggable'))) === 'no-drag')
+    check('shell: the Review changes button inside it is no-drag', (await page.eval(styleOf(`${header} button[aria-label="Review changes"]`, '--wails-draggable'))) === 'no-drag')
     check('shell: the Hide side panel button is no-drag', (await page.eval(styleOf(`${header} button[aria-label$="side panel"]`, '--wails-draggable'))) === 'no-drag')
     check('shell: the sidebar header is a drag region and its button is no-drag', (await page.eval(styleOf(sidebarTop, '--wails-draggable'))) === 'drag' && (await page.eval(styleOf(`${sidebarTop} button`, '--wails-draggable'))) === 'no-drag')
     check('shell: the sidebar header leaves 22px for the traffic lights (78 - 56)', (await page.eval(styleOf(sidebarTop, 'padding-left'))) === '22px')
@@ -63,10 +66,10 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
     check('shell: pressing and moving on the breadcrumb sends wails:drag', JSON.stringify(await page.eval('window.__posts')) === '["wails:drag"]', await page.eval('window.__posts'))
 
     await page.eval('window.__posts.length = 0')
-    const newSession = await pointerOn(page, `${header} button[aria-label="New session"]`)
-    await mouse(page, 'mousePressed', newSession, { buttons: 1 })
-    await mouse(page, 'mouseMoved', { x: newSession.x + 2, y: newSession.y }, { buttons: 1 })
-    await mouse(page, 'mouseReleased', newSession)
+    const review = await pointerOn(page, `${header} button[aria-label="Review changes"]`)
+    await mouse(page, 'mousePressed', review, { buttons: 1 })
+    await mouse(page, 'mouseMoved', { x: review.x + 2, y: review.y }, { buttons: 1 })
+    await mouse(page, 'mouseReleased', review)
     check('shell: pressing and moving on a button sends nothing', JSON.stringify(await page.eval('window.__posts')) === '[]', await page.eval('window.__posts'))
 
     await page.eval('window.__posts.length = 0')
@@ -94,5 +97,6 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
     await shot('shell-collapsed')
   } finally {
     await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: registered.identifier })
+    await page.send('Network.setUserAgentOverride', { userAgent })
   }
 }

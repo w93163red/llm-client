@@ -10,6 +10,6 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   await page.waitForSelector('[data-testid="shells-view"]')
   check('Work lists one shell from the real tool call', (await page.count('[data-testid="shell-row"]')) === 1, await page.count('[data-testid="shell-row"]'))
   check('the shell row shows the command', ((await page.text('[data-testid="shell-row"]')) ?? '').includes('npm run watch'))
-  check('the tab chip counts the shell', (await page.text('[data-testid="panel-tab-agents"]')) === 'Work1')
+  check('the tab chip counts the shell', (await page.text('[data-testid="panel-tab-agents"]')) === '1')
   await shot('shells')
 }

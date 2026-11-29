@@ -56,13 +56,13 @@ describe('the Work tab', () => {
   it('leads the tabs and counts the running subagents', () => {
     panel(busy)
     const tabs = within(screen.getByRole('tablist')).getAllByRole('tab')
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Work1', 'Review', 'Files'])
+    expect(tabs.map((tab) => tab.getAttribute('aria-label'))).toEqual(['Work, 1', 'Review', 'Files'])
     expect(tabs[0]?.getAttribute('aria-selected')).toBe('true')
   })
 
   it('counts the open items when no subagent is running', () => {
     panel(stateFrom([plan(['completed', 'in_progress', 'pending'])]))
-    expect(screen.getByTestId('panel-tab-agents').textContent).toBe('Work2')
+    expect(screen.getByRole('tab', { name: 'Work, 2' }).textContent).toBe('2')
   })
 
   it('lists the task list with one state per item', () => {
@@ -135,7 +135,7 @@ describe('the Work tab', () => {
     panel(busy, { comms: { sessionId: 'main', sessions: [], teams: [root], messages: [] } })
     const rows = screen.getAllByTestId('delegated-row')
     expect(rows.map((row) => [row.textContent, row.getAttribute('href')])).toEqual([[expect.stringContaining('Review the patch') as unknown, '#/sessions/role']])
-    expect(screen.getByTestId('panel-tab-agents').textContent).toBe('Work2')
+    expect(screen.getByRole('tab', { name: 'Work, 2' }).textContent).toBe('2')
   })
 
   it('shows a session that only delegated, with no agent-native work', () => {

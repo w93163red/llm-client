@@ -13,7 +13,7 @@ beforeEach(() => {
 })
 afterEach(() => { vi.unstubAllGlobals() })
 
-const tabNames = () => within(screen.getByRole('tablist')).getAllByRole('tab').map((tab) => tab.textContent)
+const tabNames = () => within(screen.getByRole('tablist')).getAllByRole('tab').map((tab) => tab.getAttribute('aria-label'))
 
 describe('agent-comms in the app, against the mock backend', () => {
   it('opens the Tasks tab from the child-count chip and lists each delegated session with its caller', async () => {
@@ -38,13 +38,13 @@ describe('agent-comms in the app, against the mock backend', () => {
   it('shows Tasks and Messages only for a session in a team', async () => {
     window.location.hash = '#/sessions/s-fix-flaky'
     render(<App api={createMockApi()} />)
-    await waitFor(() => { expect(tabNames()).toEqual(['Work3', 'Review1', 'Files', 'Tasks3', 'Messages1']) })
+    await waitFor(() => { expect(tabNames()).toEqual(['Work, 3', 'Review, 1', 'Files', 'Tasks, 3', 'Messages, 1']) })
     cleanup()
 
     window.location.hash = '#/sessions/s-tracing'
     render(<App api={createMockApi()} />)
     await screen.findByTestId('panel-tab-files')
-    await waitFor(() => { expect(tabNames()).toEqual(['Work', 'Review1', 'Files']) })
+    await waitFor(() => { expect(tabNames()).toEqual(['Work', 'Review, 1', 'Files']) })
   })
 
   it('lists the queue for the session with its state and both parties', async () => {
@@ -96,7 +96,7 @@ describe('child-count chip', () => {
 
 describe('MainHeader', () => {
   it('shows the cwd crumb for a root session and a "from" link for a child', () => {
-    const props = { drafting: false, title: null, sidebarOpen: true, panelOpen: true, onNewSession: () => undefined, onShowSidebar: () => undefined, onTogglePanel: () => undefined, onOpenReview: () => undefined, onDelete: () => undefined }
+    const props = { drafting: false, title: null, sidebarOpen: true, panelOpen: true, onShowSidebar: () => undefined, onTogglePanel: () => undefined, onOpenReview: () => undefined, onDelete: () => undefined }
     const parent = summary('main', 'Fix flaky retry test', 'running')
     const child = summary('kid', 'Review the retry patch', 'running', { agent: 'codex', parent: 'main' })
     const { rerender } = render(<MainHeader session={parent} parent={null} {...props} />)

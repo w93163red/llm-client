@@ -50,14 +50,15 @@ async function finishedTurn(context: ScenarioContext): Promise<void> {
   await gate(context, 'a: the turn ends', '[...document.querySelectorAll("[data-testid=assistant-text]")].some((text) => text.textContent.includes("All done.")) && document.querySelector("[data-testid=stop-button]") === null', TURN_MS)
   await awaitIdle(page, TURN_MS)
   await openWork(page)
-  check('a: the Work tab leads the tabs', (await page.texts('[data-testid="side-panel"] [role=tab]'))[0]?.startsWith('Work') === true, await page.texts('[data-testid="side-panel"] [role=tab]'))
+  const firstTab = await page.eval<string | null>('document.querySelector("[data-testid=side-panel] [role=tab]")?.getAttribute("aria-label") ?? null')
+  check('a: the Work tab leads the tabs', firstTab === 'Work', firstTab)
   check('a: the task list shows every item done', JSON.stringify(await statuses(page)) === JSON.stringify(['completed', 'completed', 'completed']), await statuses(page))
   const rows = await subagents(page)
   check('a: both subagents are listed, finished, the second one background', rows.length === 2 && rows.every((row) => row.state === 'done') && rows[0]?.background === 'false' && rows[1]?.background === 'true', rows)
   check('a: the foreground subagent shows its result and tokens', rows[0]?.text.includes('Explore') === true && rows[0].text.includes('Find the routes') && rows[0].text.includes('12.4k tokens') && rows[0].text.includes('Explore found the routes in routes.ts.'), rows[0])
   check('a: the background subagent shows its handed-back report', rows[1]?.text.includes('The build is green.') === true, rows[1])
   check('a: the strip is gone once nothing is open or running', (await page.count(STRIP)) === 0)
-  check('a: the tab counts nothing once everything is done', (await page.text(TAB))?.trim() === 'Work', await page.text(TAB))
+  check('a: the tab counts nothing once everything is done', (await page.text(TAB))?.trim() === '', await page.text(TAB))
   await inAllLooks(context, 'a-done')
 }
 
@@ -71,7 +72,7 @@ async function runningTurn(context: ScenarioContext): Promise<void> {
   await gate(context, 'b: the strip opens the Work tab, two subagents run', `document.querySelectorAll(${JSON.stringify(`${SUBAGENT}[data-state=running]`)}).length === 2`, 5000)
   const rows = await subagents(page)
   check('b: the background subagent shows while it runs after its Task call returned', rows[1]?.state === 'running' && rows[1].background === 'true', rows)
-  check('b: the tab counts the two running subagents', (await page.text(TAB))?.trim() === 'Work2', await page.text(TAB))
+  check('b: the tab counts the two running subagents', (await page.text(TAB))?.trim() === '2', await page.text(TAB))
   check('b: the task list shows one item in progress', JSON.stringify(await statuses(page)) === JSON.stringify(['in_progress', 'pending', 'pending']), await statuses(page))
   await inAllLooks(context, 'b-running')
 

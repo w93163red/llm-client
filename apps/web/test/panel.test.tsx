@@ -47,7 +47,8 @@ describe('side panel', () => {
   it('maps the former Shells selection to Work and counts its shells', () => {
     panel('core/shells')
     const tabs = within(screen.getByRole('tablist')).getAllByRole('tab')
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Work2', 'Review1', 'Files'])
+    expect(tabs.map((tab) => tab.getAttribute('aria-label'))).toEqual(['Work, 2', 'Review, 1', 'Files'])
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['2', '1', ''])
     expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false'])
   })
 
@@ -80,27 +81,20 @@ describe('side panel', () => {
     expect(await screen.findByRole('button', { name: 'retry.ts' })).toBeTruthy()
   })
 
-  it('shows only the selected tab label when five tabs would overflow, and names the others by tooltip and aria-label', () => {
+  it('shows only icons and numeric badges, with tooltips and accessible names for every tab', () => {
     const extra = [
       { plugin: 'demo', id: 'notes', order: 10, payload: { label: 'Notes' } },
       { plugin: 'demo', id: 'plan', order: 11, payload: { label: 'Plan' } },
     ]
     panel('core/review', { tabs: [...BUILTIN_PANEL_TABS, ...extra] })
-    const tabs = within(screen.getByRole('tablist')).getAllByRole('tab')
-    const labels = tabs.map((tab) => ({ text: tab.querySelector('span')?.textContent, hidden: tab.querySelector('span')?.hidden, title: tab.title, name: tab.getAttribute('aria-label') }))
-    expect(labels).toEqual([
-      { text: 'Work', hidden: true, title: 'Work', name: 'Work, 2' },
-      { text: 'Review', hidden: false, title: 'Review', name: null },
-      { text: 'Files', hidden: true, title: 'Files', name: 'Files' },
-      { text: 'Notes', hidden: true, title: 'Notes', name: 'Notes' },
-      { text: 'Plan', hidden: true, title: 'Plan', name: 'Plan' },
-    ])
-  })
-
-  it('keeps every label visible with three tabs', () => {
-    panel('core/shells')
-    const hidden = within(screen.getByRole('tablist')).getAllByRole('tab').map((tab) => tab.querySelector('span')?.hidden)
-    expect(hidden).toEqual([false, false, false])
+    const tabs = within(screen.getByRole('tablist'))
+    const buttons = tabs.getAllByRole('tab')
+    expect(buttons.map((tab) => tab.title)).toEqual(['Work', 'Review', 'Files', 'Notes', 'Plan'])
+    expect(buttons.map((tab) => tab.textContent)).toEqual(['2', '1', '', '', ''])
+    expect(buttons.every((tab) => tab.querySelector('svg[aria-hidden="true"]') !== null)).toBe(true)
+    expect(tabs.getByRole('tab', { name: 'Review, 1', selected: true })).toBeTruthy()
+    expect(tabs.getByRole('tab', { name: 'Work, 2', selected: false })).toBeTruthy()
+    expect(tabs.getByRole('tab', { name: 'Plan', selected: false })).toBeTruthy()
   })
 
   it('shows a plugin tab that asks for a team only on a session in one', () => {

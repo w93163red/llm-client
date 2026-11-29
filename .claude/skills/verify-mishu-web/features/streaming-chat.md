@@ -13,7 +13,7 @@ The conversation shows the user's messages as bubbles, the assistant's reply as 
 ## How to get to it (user POV)
 
 - Open a running session such as `Fix flaky retry test`.
-- Create a session with the `New session` header button: the welcome screen takes the first message (see new-session.md).
+- Create a session with the folder’s `New session` button in the sidebar: the welcome screen takes the first message (see new-session.md).
 
 ## Driving it with drive.ts
 
@@ -22,7 +22,7 @@ Preconditions: fresh page load, mock backend.
 - **Working row.** Run `node scripts/drive.ts "$RUN" streaming-chat`. `[data-testid="working-row"]` matches `Claude Code is working, <m>m <s>s1 shell in background`.
 - **Stream.** The scenario waits for an `assistant-text` block containing `stress loop is still going` and expects at least two inline `code` elements.
 - **Tool rows.** Exactly eight `[data-testid="tool-row"]` elements, one per tool call, including the Assign and Handoff rows.
-- **Send.** Click `button[aria-label="New session"]`, type `say hi from the verifier` into `textarea[aria-label="Message"]` on the welcome screen with `Input.insertText`, and click `[data-testid="start-button"]`. The mock opens `#/sessions/s-new-<n>`, `[data-testid="user-bubble"]` shows the text and a reply containing `scripted reply from the mock backend` streams in.
+- **Send.** Click `button[aria-label="New session in relay-sdk"]`, type `say hi from the verifier` into `textarea[aria-label="Message"]` on the welcome screen with `Input.insertText`, and click `[data-testid="start-button"]`. The mock opens `#/sessions/s-new-<n>`, `[data-testid="user-bubble"]` shows the text and a reply containing `scripted reply from the mock backend` streams in.
 - **Proof.** `streaming-chat/typed.png`, `streaming-chat/reply.png`.
 
 ## Gotchas

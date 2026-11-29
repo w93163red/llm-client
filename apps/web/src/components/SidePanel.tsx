@@ -31,8 +31,6 @@ function labelOf(entry: SlotEntryView): string {
   return typeof label === 'string' ? label : entry.id
 }
 
-const COMPACT_TAB_COUNT = 5
-
 export function SidePanel({ sessionId, tabs, activeTab, shellFocus = null, conversation, agent, comms, now, onSelectTab, onClose, onOpenSubagent }: SidePanelProps) {
   const clients = usePluginClients()
   const { blocks, turnEnds } = conversation
@@ -41,7 +39,6 @@ export function SidePanel({ sessionId, tabs, activeTab, shellFocus = null, conve
   const shown = tabs.filter((entry) => PANEL_VIEWS[slotKey(entry)]?.visible?.(context) ?? (entry.payload['visibleFor'] !== 'team' || inATeam(context)))
   const activeTabKey = activeTab === 'core/shells' ? WORK_TAB_KEY : activeTab
   const activeEntry = shown.find((entry) => slotKey(entry) === activeTabKey) ?? shown[0]
-  const compact = shown.length >= COMPACT_TAB_COUNT
   const activeKey = activeEntry === undefined ? null : slotKey(activeEntry)
   const ActiveView = activeEntry === undefined ? undefined : PANEL_VIEWS[slotKey(activeEntry)]?.View
 
@@ -55,7 +52,6 @@ export function SidePanel({ sessionId, tabs, activeTab, shellFocus = null, conve
             const Icon = view?.icon ?? Wrench
             const count = view?.count(context) ?? null
             const label = labelOf(entry)
-            const iconOnly = compact && key !== activeKey
             return (
               <button
                 key={key}
@@ -63,14 +59,13 @@ export function SidePanel({ sessionId, tabs, activeTab, shellFocus = null, conve
                 role="tab"
                 aria-selected={key === activeKey}
                 title={label}
-                {...(iconOnly ? { 'aria-label': count !== null && count > 0 ? `${label}, ${String(count)}` : label } : {})}
+                aria-label={count !== null && count > 0 ? `${label}, ${String(count)}` : label}
                 data-testid={`panel-tab-${entry.id}`}
                 className={cx(styles['tab'], key === activeKey && styles['active'])}
                 onClick={() => { onSelectTab(key) }}
               >
-                <Icon />
-                <span hidden={iconOnly}>{label}</span>
-                {count !== null && count > 0 && <span className={styles['count']}>{count}</span>}
+                <Icon aria-hidden="true" />
+                {count !== null && count > 0 && <span className={styles['count']} aria-hidden="true">{count}</span>}
               </button>
             )
           })}

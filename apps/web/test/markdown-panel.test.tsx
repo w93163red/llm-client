@@ -313,7 +313,7 @@ describe('the Markdown panel', () => {
     )
     await tick(10)
 
-    expect(screen.getByTestId('panel-tab-preview').textContent).toBe('Preview')
+    expect(screen.getByRole('tab', { name: 'Preview', selected: true }).textContent).toBe('')
     expect(screen.getByTestId('markdown-doc').querySelector('h1')?.textContent).toBe('From the tab')
   })
 

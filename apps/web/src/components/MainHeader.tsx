@@ -1,4 +1,4 @@
-import { ChevronDown, GitCompare, PanelLeftOpen, PanelRightClose, PanelRightOpen, SquarePen } from 'lucide-react'
+import { ChevronDown, GitCompare, PanelLeftOpen, PanelRightClose, PanelRightOpen } from 'lucide-react'
 import type { SessionView } from '@mishu/protocol'
 import { cx } from '../lib/cx.ts'
 import { basename } from '../lib/format.ts'
@@ -15,7 +15,6 @@ export interface MainHeaderProps {
   title: string | null
   sidebarOpen: boolean
   panelOpen: boolean
-  onNewSession: () => void
   onShowSidebar: () => void
   onTogglePanel: () => void
   onOpenReview: () => void
@@ -26,11 +25,10 @@ function appModeLabel(mode: string): string {
   return mode.charAt(0).toUpperCase() + mode.slice(1)
 }
 
-export function MainHeader({ session, parent, drafting, title, sidebarOpen, panelOpen, onNewSession, onShowSidebar, onTogglePanel, onOpenReview, onDelete }: MainHeaderProps) {
+export function MainHeader({ session, parent, drafting, title, sidebarOpen, panelOpen, onShowSidebar, onTogglePanel, onOpenReview, onDelete }: MainHeaderProps) {
   return (
     <header className={cx('titlebar-drag', styles['header'], !sidebarOpen && styles['beneathLights'])}>
       {!sidebarOpen && <IconButton icon={PanelLeftOpen} label="Show sidebar" onClick={onShowSidebar} />}
-      <IconButton icon={SquarePen} label="New session" active={drafting} onClick={onNewSession} />
       {drafting && (
         <div className={styles['crumbs']}>
           <span className={styles['current']}>New session</span>

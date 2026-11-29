@@ -14,7 +14,7 @@ The welcome screen starts a session: pick a folder, pick an agent from the regis
 
 ## How to get to it (user POV)
 
-- Click the `New session` header button, or open `#/new`.
+- Click `New session` beside a folder in the sidebar, or open `#/new`. A fresh installation opens the welcome screen automatically.
 - A fresh install with no sessions lands here by itself.
 
 ## Driving it with drive.ts

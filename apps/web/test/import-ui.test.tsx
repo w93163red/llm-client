@@ -161,10 +161,24 @@ const folderGroup = (name: string) => {
 }
 
 describe('new sessions from the sidebar', () => {
+  it('keeps an entry in the sidebar when all sessions are archived', async () => {
+    const api = createMockApi()
+    const archived = (await api.listSessions()).map((session) => ({ ...session, archivedAt: AGO }))
+    vi.spyOn(api, 'listSessions').mockResolvedValue(archived)
+    window.location.hash = '#/sessions/s-vitest'
+    render(<App api={api} />)
+    expect(await screen.findByTestId('session-title')).toBeTruthy()
+
+    const sidebar = within(screen.getByRole('complementary', { name: 'Sessions' }))
+    fireEvent.click(sidebar.getByRole('button', { name: 'New session' }))
+    expect(await screen.findByTestId('new-session')).toBeTruthy()
+  })
+
   it('prefills the chosen folder and creates the session there after sending', async () => {
     const api = createMockApi()
     const createSession = vi.spyOn(api, 'createSession')
     await openApp('#/sessions/s-vitest', api)
+    expect(screen.queryByRole('button', { name: 'New session' })).toBeNull()
 
     fireEvent.click(within(folderGroup('docs-site')).getByRole('button', { name: 'New session in docs-site' }))
     expect(await screen.findByRole('button', { name: 'Folder: /Users/demo/code/docs-site' })).toBeTruthy()
