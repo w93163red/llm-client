@@ -28,30 +28,37 @@ const run = (id: string, command: string) => ({ kind: 'tool.start', toolCallId: 
 const done = (id: string, ok = true) => ({ kind: 'tool.end', toolCallId: id, ok, output: '', fullOutputLength: 0, durationMs: 5 })
 
 const props = { agent: 'claude', now: 0, onOpenShells: () => undefined } as const
-const header = () => within(screen.getByTestId('work-group')).getAllByRole('button')[0] as HTMLElement
-const TURN = [user, running, think, say('n1', 'Let me read the config.'), read('t1', 'a.ts'), done('t1'), run('t2', 'npm test'), done('t2'), say('a1', 'All green.'), idle]
+const header = (index = 0) => within(screen.getAllByTestId('work-group')[index] as HTMLElement).getAllByRole('button')[0] as HTMLElement
+const TURN = [user, running, think, read('t1', 'a.ts'), done('t1'), say('n1', 'I found the config.'), run('t2', 'npm test'), done('t2'), run('t3', 'npm run lint'), done('t3'), say('a1', 'All green.'), idle]
+const replies = () => screen.getAllByTestId('assistant-text').map((text) => text.textContent.trim())
 
 describe('a turn of work in the transcript', () => {
-  it('shows one collapsed group with a summary header, then the final answer', () => {
+  it('shows replies in order between closed groups with completed counts', () => {
     render(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(...TURN)} />)
 
-    expect(screen.getAllByTestId('work-group')).toHaveLength(1)
-    expect(header().textContent).toContain('Thought, read 1 file, ran 1 command')
+    expect(screen.getAllByTestId('work-group')).toHaveLength(2)
+    expect(header().textContent).toBe('Thought, read 1 file')
+    expect(header(1).textContent).toBe('Ran 2 commands')
     expect(header().getAttribute('aria-expanded')).toBe('false')
+    expect(header(1).getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryAllByTestId('tool-row')).toHaveLength(0)
     expect(screen.queryAllByTestId('reasoning-row')).toHaveLength(0)
-    expect(screen.getAllByTestId('assistant-text').map((text) => text.textContent.trim())).toEqual(['All green.'])
+    expect(replies()).toEqual(['I found the config.', 'All green.'])
   })
 
-  it('expands to the existing rows, the short text among them, and collapses again', () => {
+  it('expands and collapses process rows while both replies stay visible', () => {
     render(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(...TURN)} />)
 
     fireEvent.click(header())
-    expect(screen.getAllByTestId('tool-row')).toHaveLength(2)
+    expect(screen.getAllByTestId('tool-row')).toHaveLength(1)
     expect(screen.getAllByTestId('reasoning-row')).toHaveLength(1)
-    expect(screen.getAllByTestId('assistant-text').map((text) => text.textContent.trim())).toEqual(['Let me read the config.', 'All green.'])
+    fireEvent.click(header(1))
+    expect(screen.getAllByTestId('tool-row')).toHaveLength(3)
+    expect(replies()).toEqual(['I found the config.', 'All green.'])
     fireEvent.click(header())
+    fireEvent.click(header(1))
     expect(screen.queryAllByTestId('tool-row')).toHaveLength(0)
+    expect(replies()).toEqual(['I found the config.', 'All green.'])
   })
 
   it('keeps the open state while the stream adds steps and re-renders', () => {
@@ -134,21 +141,23 @@ describe('what needs the user stays visible', () => {
 })
 
 describe('a search jump into a group', () => {
-  const state = replay(user, running, think, read('t1', 'a.ts'), done('t1'), say('n1', 'Now the tests.'), run('t2', 'npm test'), done('t2'), say('a1', 'Done.'), idle)
+  const state = replay(user, running, think, read('t1', 'a.ts'), done('t1'), say('n1', 'Now the tests.'), run('t2', 'npm test'), done('t2'), run('t3', 'npm run lint'), done('t3'), say('a1', 'Done.'), idle)
 
   it('opens a collapsed group and lands on the tool row', () => {
     const { rerender } = render(<Transcript onOpenSubagent={() => undefined} {...props} state={state} sessionId="s" />)
     expect(screen.queryAllByTestId('tool-row')).toHaveLength(0)
 
     rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={state} sessionId="s" jump={{ anchor: 'tool:t2', nonce: 1 }} />)
-    expect(header().getAttribute('aria-expanded')).toBe('true')
+    expect(header(1).getAttribute('aria-expanded')).toBe('true')
     expect(scrolled.map((element) => element.getAttribute('data-anchor'))).toEqual(['tool:t2'])
   })
 
-  it('does the same for a text the group took in', () => {
+  it('lands on an interleaved reply while both work groups stay closed', () => {
     const { rerender } = render(<Transcript onOpenSubagent={() => undefined} {...props} state={state} sessionId="s" />)
     rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={state} sessionId="s" jump={{ anchor: 'assistant:n1', nonce: 1 }} />)
     expect(scrolled.map((element) => element.getAttribute('data-anchor'))).toEqual(['assistant:n1'])
+    expect(header().getAttribute('aria-expanded')).toBe('false')
+    expect(header(1).getAttribute('aria-expanded')).toBe('false')
   })
 
   it('does not open a group for an anchor outside it', () => {

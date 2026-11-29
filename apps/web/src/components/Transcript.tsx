@@ -8,7 +8,7 @@ import type { SubagentEntry } from '../conversation/agent-work.ts'
 import type { ConversationState } from '../conversation/reducer.ts'
 import { withReviews } from '../conversation/reviews.ts'
 import { groupHolding, segmentBlocks, workStatus } from '../conversation/work.ts'
-import type { WorkStep } from '../conversation/work.ts'
+import type { ProcessBlock } from '../conversation/work.ts'
 import type { ReviewLogEntry } from '../api/skill-review.ts'
 import { formatClock } from '../lib/format.ts'
 import { cx } from '../lib/cx.ts'
@@ -117,7 +117,7 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, s
   const lastReply = state.blocks.findLastIndex((candidate) => candidate.type === 'assistant')
   const lastReplyBlock = lastReply > state.blocks.findLastIndex((candidate) => candidate.type === 'user') ? state.blocks[lastReply] : undefined
   const lastReplyId = lastReplyBlock?.type === 'assistant' ? lastReplyBlock.messageId : undefined
-  const renderStep = (step: WorkStep, i: number): ReactNode => {
+  const renderStep = (step: ProcessBlock, i: number): ReactNode => {
     if (step.type === 'tool' || step.type === 'subagent') {
       const tool = step.type === 'tool' ? step : step.task
       const entry = step.type === 'subagent' ? subagents.find((candidate) => candidate.id === tool.toolCallId) : undefined
@@ -139,7 +139,6 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, s
       )
     }
     if (step.type === 'reasoning') return <ReasoningRow key={step.messageId} text={step.text} streaming={step.streaming} />
-    if (step.type === 'assistant') return <Markdown key={step.messageId} text={step.text} streaming={step.streaming} anchor={`assistant:${step.messageId}`} />
     return <PlanRow key={`plan-${String(i)}`} plan={step} />
   }
 

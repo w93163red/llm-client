@@ -59,22 +59,24 @@ async function inAllLooks(context: ScenarioContext, label: string): Promise<void
 
 async function collapsedTurn(context: ScenarioContext): Promise<void> {
   const { page, shot, check } = context
-  await begin(context, 'run-work')
-  await gate(context, 'a: the turn ends', 'document.querySelectorAll("[data-testid=assistant-text]").length > 0 && document.querySelector("[data-testid=working-row]") === null && document.querySelector("[data-testid=stop-button]") === null', TURN_MS)
+  const replies = ['Let me read the config.', 'Now the tests.', 'All done.']
+  const groupedRows = `${GROUP} ${ROW}`
+  await begin(context, 'run-work batch')
+  await gate(context, 'a: the turn ends', '[...document.querySelectorAll("[data-testid=assistant-text]")].some((reply) => reply.textContent === "All done.") && document.querySelector("[data-testid=working-row]") === null && document.querySelector("[data-testid=stop-button]") === null', TURN_MS)
   const [group] = await groups(page, GROUP)
-  check('a: thinking, two tool calls and the short text between them make one group', (await page.count(GROUP)) === 1, await page.count(GROUP))
-  check('a: the header reads as a summary of the work', group?.title.includes('Thought, read 1 file, ran 1 command') === true, group)
+  check('a: adjacent tools form a group', (await page.count(GROUP)) === 1, await page.count(GROUP))
+  check('a: the header summarizes the contiguous work', group?.title === 'Ran 1 command, read 2 files', group)
   check('a: the group is collapsed and not running', group?.expanded === 'false' && group.status === 'done', group)
-  check('a: no tool row or thinking row shows while it is collapsed', (await page.count(ROW)) === 0 && (await page.count('[data-testid="reasoning-row"]')) === 0)
-  check('a: only the final answer shows as text; the narration is inside the group', JSON.stringify(await answers(page)) === JSON.stringify(['All done.']), await answers(page))
+  check('a: no grouped tool shows while it is collapsed', (await page.count(groupedRows)) === 0)
+  check('a: replies between steps stay visible in order with the group closed', JSON.stringify(await answers(page)) === JSON.stringify(replies), await answers(page))
   await inAllLooks(context, 'a-collapsed')
 
-  await toggle(page, GROUP, 0)
-  await page.waitFor(`document.querySelectorAll(${JSON.stringify(ROW)}).length === 2`)
-  check('a: opening the group shows the existing rows: two tools, the thinking and the narration', (await page.count(ROW)) === 2 && (await page.count('[data-testid="reasoning-row"]')) === 1 && (await answers(page)).includes('Let me read the config.'), await answers(page))
+  await page.click(`${GROUP} button[aria-expanded]`)
+  await page.waitFor(`document.querySelectorAll(${JSON.stringify(groupedRows)}).length === 3`)
+  check('a: opening the group reveals its tools while the replies stay in place', JSON.stringify(await answers(page)) === JSON.stringify(replies), await answers(page))
   await inAllLooks(context, 'a-expanded')
-  await toggle(page, GROUP, 0)
-  await page.waitFor(`document.querySelectorAll(${JSON.stringify(ROW)}).length === 0`)
+  await page.click(`${GROUP} button[aria-expanded]`)
+  await page.waitFor(`document.querySelectorAll(${JSON.stringify(groupedRows)}).length === 0`)
   check('a: the header closes it again', (await groups(page, GROUP))[0]?.expanded === 'false')
 
   await toggle(page, GROUP, 0)
@@ -91,7 +93,7 @@ async function searchJump(context: ScenarioContext): Promise<void> {
   await sleep(1500)
   await page.pressChord('k', 'KeyK', 75, META)
   await page.waitForSelector(PALETTE)
-  await page.type('[data-testid="search-input"]', 'config.json')
+  await page.type('[data-testid="search-input"]', 'fixture-1.txt')
   await page.waitForSelector(RESULT, 10000)
   const anchor = await page.eval<string | null>(`document.querySelector(${JSON.stringify(RESULT)}).dataset.anchor ?? null`)
   check('b: search finds the tool row inside the collapsed group', anchor?.startsWith('tool:') === true, anchor)
@@ -119,7 +121,7 @@ async function failedTool(context: ScenarioContext): Promise<void> {
   check('c: the failed tool row is on screen', (await page.eval<string[]>(`[...document.querySelectorAll(${JSON.stringify(ROW)})].map((row) => row.dataset.status)`)).includes('failed'))
   await shot('c-failed')
   await toggle(page, GROUP, 0)
-  await page.waitFor(`document.querySelectorAll(${JSON.stringify(ROW)}).length === 0`)
+  await page.waitFor(`document.querySelectorAll(${JSON.stringify(`${GROUP} ${ROW}`)}).length === 0`)
   check('c: the user can still close it', (await groups(page, GROUP))[0]?.expanded === 'false')
 }
 
@@ -166,18 +168,20 @@ async function stopMidGroup(context: ScenarioContext): Promise<void> {
 
 async function subagents(context: ScenarioContext): Promise<void> {
   const { page, check } = context
-  await begin(context, 'run-subagents')
+  await begin(context, 'run-subagents interleaved')
   await gate(context, 'f: the turn ends', 'document.querySelectorAll("[data-testid=assistant-text]").length > 1 && document.querySelector("[data-testid=working-row]") === null && document.querySelector("[data-testid=stop-button]") === null', TURN_MS)
   const rows = await page.eval<{ text: string; state: string }[]>(`[...document.querySelectorAll(${JSON.stringify(SUBAGENT)})].map((row) => ({ text: row.textContent, state: row.dataset.state }))`)
   check('f: the two Task rows are two subagent rows of their own, with no group around them', rows.length === 2 && (await page.count(GROUP)) === 0, rows)
   check('f: the rows show the type, the description, the state and the step count', rows[0]?.text.includes('Explore') === true && rows[0].text.includes('Find the routes') && rows[0].text.includes('done') && rows[0].text.includes('2 steps') && rows[1]?.text.includes('Plan') === true && rows[1].text.includes('Draft the plan'), rows)
   check('f: the parent answer holds only the parent text, and no step of a subagent shows', JSON.stringify(await answers(page)) === JSON.stringify(['Starting two subagents.', 'Both subagents finished.']) && (await page.count(ROW)) === 0, await answers(page))
   await inAllLooks(context, 'f-subagents')
-  await page.eval(`document.querySelectorAll(${JSON.stringify(SUBAGENT)})[0].click()`)
+  await page.click(`${SUBAGENT}[title*="Explore"]`)
   await page.waitForSelector('[data-testid="subagent-header"]', 5000)
   await sleep(400)
   const inside = await page.eval<{ rows: number; text: string }>('({ rows: document.querySelectorAll("[data-testid=tool-row]").length, text: document.querySelector("[data-testid=transcript]").textContent })')
   check('f: opening one subagent shows its own prompt, tools, thinking and text, and not the other\'s', inside.text.includes('Find the routes in this repository.') && inside.text.includes('Explore found what it needed.') && !inside.text.includes('Plan found'), inside)
+  const childGroup = (await groups(page, GROUP))[0]
+  check('f: the subagent\'s short reply stays visible while its group is collapsed', childGroup?.expanded === 'false' && (await answers(page)).includes('Explore finished scanning. I will read the file now.'), await answers(page))
   await page.reload()
   await page.waitForSelector('[data-testid="subagent-header"]', 15000)
   await sleep(800)

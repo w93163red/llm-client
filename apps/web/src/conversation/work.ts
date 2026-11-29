@@ -16,19 +16,12 @@ type Item = TimelineBlock | SubagentStep
 
 export interface WorkGroup {
   readonly key: string
-  readonly steps: readonly WorkStep[]
+  readonly steps: readonly ProcessBlock[]
 }
 
 export type Segment =
   | { readonly kind: 'block'; readonly block: Exclude<Item, ProcessBlock> }
   | { readonly kind: 'work'; readonly group: WorkGroup }
-
-export const NARRATION_CHARS = 300
-
-export function isNarration(block: AssistantBlock): boolean {
-  const text = block.text.trim()
-  return text.length <= NARRATION_CHARS && !text.includes('\n\n') && !text.includes('```')
-}
 
 function inputField(tool: ToolBlock, key: string): string | undefined {
   const input = tool.rawInput
@@ -85,14 +78,11 @@ function keyOf(step: ProcessBlock, position: number): string {
 
 export function segmentBlocks(blocks: readonly TimelineBlock[]): Segment[] {
   const segments: Segment[] = []
-  let steps: WorkStep[] = []
+  let steps: ProcessBlock[] = []
   let key = ''
-  let narration: AssistantBlock[] = []
   const closeGroup = () => {
     if (steps.length > 0) segments.push({ kind: 'work', group: { key, steps } })
-    for (const text of narration) segments.push({ kind: 'block', block: text })
     steps = []
-    narration = []
   }
   nestSubagents(blocks).forEach((item, position) => {
     if (isProcess(item) && isOwnRow(item)) {
@@ -102,12 +92,7 @@ export function segmentBlocks(blocks: readonly TimelineBlock[]): Segment[] {
     }
     if (isProcess(item)) {
       if (steps.length === 0) key = keyOf(item, position)
-      steps.push(...narration, item)
-      narration = []
-      return
-    }
-    if (item.type === 'assistant' && steps.length > 0 && isNarration(item)) {
-      narration.push(item)
+      steps.push(item)
       return
     }
     closeGroup()
@@ -117,10 +102,6 @@ export function segmentBlocks(blocks: readonly TimelineBlock[]): Segment[] {
   return segments
 }
 
-function* ownSteps(steps: readonly WorkStep[]): Generator<Leaf> {
-  for (const step of steps) yield step.type === 'subagent' ? step.task : step
-}
-
 export interface WorkStatus {
   readonly waiting: boolean
   readonly failed: number
@@ -128,7 +109,7 @@ export interface WorkStatus {
 }
 
 export function workStatus(group: WorkGroup, waiting: ReadonlySet<string | null>, runActive: boolean): WorkStatus {
-  const all = [...ownSteps(group.steps)]
+  const all = group.steps.map((step) => step.type === 'subagent' ? step.task : step)
   const tools = all.filter((step): step is ToolBlock => step.type === 'tool')
   const streaming = all.some((step) => step.type === 'reasoning' && step.streaming)
   const running = tools.some((tool) => isRunning(tool) && !isBackgroundShell(tool))
@@ -192,19 +173,18 @@ function toolLine(tool: ToolBlock): string {
 }
 
 export function currentStep(group: WorkGroup): string {
-  const last = group.steps.findLast((step) => step.type !== 'assistant')
+  const last = group.steps.at(-1)
   if (last === undefined) return ''
   if (last.type === 'reasoning') return 'Thinking'
   if (last.type === 'plan') return 'Updating the plan'
   return toolLine(last.type === 'subagent' ? last.task : last)
 }
 
-function holds(steps: readonly WorkStep[], anchor: string): boolean {
+function holds(steps: readonly ProcessBlock[], anchor: string): boolean {
   for (const step of steps) {
     if (
       (step.type === 'tool' && anchor === `tool:${step.toolCallId}`) ||
-      (step.type === 'reasoning' && anchor === `reasoning:${step.messageId}`) ||
-      (step.type === 'assistant' && anchor === `assistant:${step.messageId}`)
+      (step.type === 'reasoning' && anchor === `reasoning:${step.messageId}`)
     ) return true
   }
   return false

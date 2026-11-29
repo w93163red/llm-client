@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { TranscriptEvent } from '@mishu/protocol'
 import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
 import type { ConversationState } from '../src/conversation/reducer.ts'
-import { currentStep, groupHolding, isNarration, segmentBlocks, subagentLabel, workStatus, workSummary } from '../src/conversation/work.ts'
+import { currentStep, groupHolding, segmentBlocks, subagentLabel, workStatus, workSummary } from '../src/conversation/work.ts'
 import type { Segment, WorkGroup } from '../src/conversation/work.ts'
 
 const TS = '2026-11-20T10:00:00.000Z'
@@ -19,7 +19,7 @@ const end = (toolCallId: string, ok = true) => ({ kind: 'tool.end', toolCallId, 
 
 function shape(segments: readonly Segment[]): string[] {
   return segments.map((segment) => {
-    if (segment.kind === 'work') return `work[${segment.group.steps.map((step) => (step.type === 'subagent' ? step.task.toolCallId : step.type === 'tool' ? step.toolCallId : step.type === 'reasoning' ? `r:${step.messageId}` : step.type === 'assistant' ? `say:${step.messageId}` : 'plan')).join(' ')}]`
+    if (segment.kind === 'work') return `work[${segment.group.steps.map((step) => (step.type === 'subagent' ? step.task.toolCallId : step.type === 'tool' ? step.toolCallId : step.type === 'reasoning' ? `r:${step.messageId}` : 'plan')).join(' ')}]`
     return segment.block.type === 'assistant' ? `say:${segment.block.messageId}` : segment.block.type === 'user' ? `user:${segment.block.id}` : segment.block.type
   })
 }
@@ -36,9 +36,9 @@ describe('segmentBlocks', () => {
     expect(shape(segmentsOf(user('u1'), think('r1'), tool('t1', 'read'), end('t1'), tool('t2', 'execute'), end('t2'), say('a1', 'Done.')))).toEqual(['user:u1', 'work[r:r1 t1 t2]', 'say:a1'])
   })
 
-  it('takes the short text between tool calls into the group and leaves the final answer outside', () => {
+  it('keeps short replies in their original order around tool calls', () => {
     expect(shape(segmentsOf(user('u1'), say('n1', 'Let me check the config.'), tool('t1', 'read'), end('t1'), say('n2', 'Now the tests.'), tool('t2', 'execute'), end('t2'), say('a1', 'All green.')))).toEqual([
-      'user:u1', 'say:n1', 'work[t1 say:n2 t2]', 'say:a1',
+      'user:u1', 'say:n1', 'work[t1]', 'say:n2', 'work[t2]', 'say:a1',
     ])
   })
 
@@ -50,7 +50,7 @@ describe('segmentBlocks', () => {
   })
 
   it('keeps several short texts that sit between the same two steps in order', () => {
-    expect(shape(segmentsOf(tool('t1', 'read'), end('t1'), say('n1', 'one'), say('n2', 'two'), tool('t2', 'read'), end('t2')))).toEqual(['work[t1 say:n1 say:n2 t2]'])
+    expect(shape(segmentsOf(tool('t1', 'read'), end('t1'), say('n1', 'one'), say('n2', 'two'), tool('t2', 'read'), end('t2')))).toEqual(['work[t1]', 'say:n1', 'say:n2', 'work[t2]'])
   })
 
   it('never carries a group over a user message, so each turn has its own', () => {
@@ -72,15 +72,6 @@ describe('segmentBlocks', () => {
     const later = groupOf(think('r1'), tool('t1', 'read'), end('t1'), tool('t2', 'read'))
     expect(early.key).toBe('reasoning:r1')
     expect(later.key).toBe(early.key)
-  })
-})
-
-describe('isNarration', () => {
-  it('is a single short paragraph', () => {
-    const block = (text: string) => ({ type: 'assistant' as const, messageId: 'm', text, streaming: false })
-    expect(isNarration(block('Let me look.'))).toBe(true)
-    expect(isNarration(block('x'.repeat(301)))).toBe(false)
-    expect(isNarration(block('a\n\nb'))).toBe(false)
   })
 })
 
@@ -124,11 +115,11 @@ describe('currentStep', () => {
 })
 
 describe('groupHolding', () => {
-  it('names the group to open for a tool, a thinking step or an absorbed text', () => {
+  it('finds process anchors in their groups and leaves reply anchors outside', () => {
     const segments = segmentsOf(user('u1'), think('r1'), tool('t1', 'read'), end('t1'), say('n1', 'then'), tool('t2', 'read'), end('t2'), say('a1', 'final'))
-    expect(groupHolding(segments, 'tool:t2')).toBe('reasoning:r1')
+    expect(groupHolding(segments, 'tool:t2')).toBe('tool:t2')
     expect(groupHolding(segments, 'reasoning:r1')).toBe('reasoning:r1')
-    expect(groupHolding(segments, 'assistant:n1')).toBe('reasoning:r1')
+    expect(groupHolding(segments, 'assistant:n1')).toBeNull()
     expect(groupHolding(segments, 'assistant:a1')).toBeNull()
     expect(groupHolding(segments, 'tool:none')).toBeNull()
   })

@@ -594,12 +594,15 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     return 'end_turn'
   }
 
-  async function stampedSteps(client: AgentContext, sessionId: string, parent: string, tag: string, command: string): Promise<void> {
+  async function stampedSteps(client: AgentContext, sessionId: string, parent: string, tag: string, command: string, interleaved: boolean): Promise<void> {
     const meta = { _meta: { claudeCode: { parentToolUseId: parent } } }
     const callId = `t-${randomUUID()}`
     await emit(client, sessionId, { sessionUpdate: 'agent_thought_chunk', messageId: `th-${randomUUID()}`, content: { type: 'text', text: `${tag} is looking around.` }, ...meta }, true)
     await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId: callId, title: `Run ${command}`, kind: 'execute', status: 'in_progress', rawInput: { command }, ...meta }, true)
     await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId: callId, status: 'completed', rawOutput: `${tag} ran ${command}`, ...meta }, true)
+    if (interleaved) {
+      await emit(client, sessionId, { sessionUpdate: 'agent_message_chunk', messageId: `m-${randomUUID()}`, content: { type: 'text', text: `${tag} finished scanning. I will read the file now.` }, ...meta }, true)
+    }
     const readId = `t-${randomUUID()}`
     await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId: readId, title: `Read ${tag}.ts`, kind: 'read', status: 'completed', rawInput: { file_path: `${tag}.ts` }, rawOutput: 'contents', ...meta }, true)
     await emit(client, sessionId, { sessionUpdate: 'agent_message_chunk', messageId: `m-${randomUUID()}`, content: { type: 'text', text: `${tag} found what it needed.` }, ...meta }, true)
@@ -613,7 +616,8 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId: ids[i] ?? '', title: 'Task', kind: 'think', status: 'pending', rawInput: {} }, true)
       await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId: ids[i] ?? '', status: 'in_progress', rawInput: { subagent_type: type, description, prompt: `${description} in this repository.` } }, true)
     }
-    await Promise.all(launches.map(([type], i) => stampedSteps(client, sessionId, ids[i] ?? '', type, `scan ${type.toLowerCase()}`)))
+    const interleaved = /\binterleaved\b/.test(options)
+    await Promise.all(launches.map(([type], i) => stampedSteps(client, sessionId, ids[i] ?? '', type, `scan ${type.toLowerCase()}`, interleaved)))
     if (/\bhold\b/.test(options)) await sleep(60_000, signal)
     if (signal.aborted) return 'cancelled'
     for (const [i, [type]] of launches.entries()) await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId: ids[i] ?? '', status: 'completed', rawOutput: `${type} is done` }, true)
@@ -649,11 +653,10 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     await tool('Read config.json', 'read', { file_path: 'config.json' }, 'completed')
     await say(client, sessionId, 'Now the tests.')
     await tool('Run npm test', 'execute', { command: 'npm test' }, 'completed')
-    if (/\blong\b/.test(options)) {
-      for (let index = 1; index <= 40 && !signal.aborted; index += 1) {
-        const path = 'fixture-' + String(index) + '.txt'
-        await tool('Read ' + path, 'read', { file_path: path }, 'completed')
-      }
+    const reads = /\blong\b/.test(options) ? 40 : /\bbatch\b/.test(options) ? 2 : 0
+    for (let index = 1; index <= reads && !signal.aborted; index += 1) {
+      const path = 'fixture-' + String(index) + '.txt'
+      await tool('Read ' + path, 'read', { file_path: path }, 'completed')
     }
     if (/\bfail\b/.test(options)) await tool('Run npm run lint', 'execute', { command: 'npm run lint' }, 'failed')
     if (/\bask\b/.test(options)) {
