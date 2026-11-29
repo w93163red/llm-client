@@ -1,5 +1,7 @@
 import { memo, useMemo, useState } from 'react'
 import type { KeyboardEvent, MouseEvent } from 'react'
+import { ImageId } from '@mishu/protocol'
+import { ATTACHMENTS_PATH } from '../api/attachment-url.ts'
 import { renderMarkdown, splitBlocks } from '../conversation/markdown.ts'
 import { cx } from '../lib/cx.ts'
 import { linkOf, mathOf } from '../menu/targets.ts'
@@ -16,10 +18,25 @@ export const MARKDOWN_PATH_ATTRIBUTE = 'data-md'
 const LOCAL_PDF_LINK = /^(?![a-z][a-z0-9+.-]*:|\/\/)[^?#]*\.pdf$/i
 const LOCAL_MARKDOWN_LINK = /^(?![a-z][a-z0-9+.-]*:|\/\/)[^?#]*\.(?:md|markdown)$/i
 
-function withImageButtons(html: string): string {
-  if (!html.includes('<img ')) return html
+function isAttachmentLink(href: string): boolean {
+  try {
+    const { origin, pathname } = new URL(href, document.baseURI)
+    const prefix = `${ATTACHMENTS_PATH}/`
+    return origin === window.location.origin && pathname.startsWith(prefix) && ImageId.safeParse(pathname.slice(prefix.length)).success
+  } catch {
+    return false
+  }
+}
+
+function enhanceMedia(html: string): string {
+  if (!html.includes('<img ') && !html.includes('<a ')) return html
   const template = document.createElement('template')
   template.innerHTML = html
+  for (const link of template.content.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+    if (!isAttachmentLink(link.getAttribute('href') ?? '')) continue
+    link.target = '_blank'
+    link.rel = 'noopener noreferrer'
+  }
   for (const image of template.content.querySelectorAll('img')) {
     if (image.closest('a') !== null || !image.getAttribute('src')) continue
     const button = document.createElement('button')
@@ -42,7 +59,7 @@ interface Preview {
 }
 
 const Block = memo(function Block({ source, streaming, math }: { source: string; streaming: boolean; math: MathRender | null }) {
-  const html = useMemo(() => withImageButtons(renderMarkdown(source, streaming, math)), [source, streaming, math])
+  const html = useMemo(() => enhanceMedia(renderMarkdown(source, streaming, math)), [source, streaming, math])
   return <div className={styles['block']} dangerouslySetInnerHTML={{ __html: html }} />
 })
 

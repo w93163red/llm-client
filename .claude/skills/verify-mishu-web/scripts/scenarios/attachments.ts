@@ -2,7 +2,7 @@ import { createHash, randomInt } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gradient, png, size, solid } from '../../../../../scripts/verify/png.ts'
-import { gate, MESSAGE, READY_COUNT, sendInComposer, startFakeSession } from '../scenario.ts'
+import { awaitIdle, gate, MESSAGE, READY_COUNT, sendInComposer, sleep, startFakeSession, StepFailed } from '../scenario.ts'
 import type { Scenario } from '../scenario.ts'
 
 const TRAY = '[data-testid="attachment"]'
@@ -91,6 +91,29 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   await page.replaceText(MESSAGE, 'ok now')
   await page.click('[data-testid="send-button"]')
   await gate(step, 'the kept draft sends once the text no longer asks for a rejection', '[...document.querySelectorAll("[data-testid=assistant-text]")].filter((e) => e.textContent.startsWith("saw 1 image:")).length === 2 && document.querySelector("[data-testid=attachment]") === null', 15000)
+
+  await awaitIdle(page, 15000)
+  const screenshotPath = `/api/attachments/${ids[0] ?? ''}`
+  await sendInComposer(page, `stream-chunks 1024 0 message\n[Acceptance screenshot](${screenshotPath})`)
+  const screenshotLink = `[data-testid="assistant-text"] a[href="${screenshotPath}"]`
+  await page.waitForSelector(screenshotLink)
+  const conversation = await page.eval<string>('location.href')
+  await page.click(screenshotLink)
+
+  const screenshotUrl = new URL(screenshotPath, base).href
+  let opened: string | undefined
+  for (let attempt = 0; attempt < 30 && opened === undefined; attempt++) {
+    const { targetInfos } = await page.send('Target.getTargets') as { targetInfos: { targetId: string; type: string; url: string }[] }
+    if (targetInfos.some((target) => target.type === 'page' && target.url === conversation)) {
+      opened = targetInfos.find((target) => target.type === 'page' && target.url === screenshotUrl)?.targetId
+    }
+    if (opened === undefined) await sleep(100)
+  }
+  const original = await page.eval<string>('location.href')
+  const preserved = opened !== undefined && original === conversation && await page.count(screenshotLink) === 1
+  check('an attachment link opens a separate screenshot tab and keeps the conversation open', preserved, { conversation, original, opened })
+  if (opened === undefined || !preserved) throw new StepFailed('attachment link navigated away from the conversation')
+  await page.send('Target.closeTarget', { targetId: opened })
 
   const before = readdirSync(attachments).filter((name) => ids.some((id) => name.startsWith(id)) || name.startsWith(bigId))
   const response = await fetch(`${base}api/sessions/${encodeURIComponent(session.id)}`, { method: 'DELETE' })

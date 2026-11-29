@@ -256,6 +256,27 @@ describe('images in assistant Markdown', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open A wide screenshot' }))
   })
 
+  it('opens attachment links in a separate tab and preserves ordinary navigation', () => {
+    const attachment = '/api/attachments/' + ref('9').id
+    const text = [
+      `[Screenshot](${attachment})`,
+      `[Full URL](${new URL(attachment, window.location.href).href})`,
+      `[External](https://example.test${attachment})`,
+      '[Invalid](/api/attachments/missing)',
+      '[Session](#/sessions/main)',
+      '[Paper](paper.pdf)',
+    ].join('\n\n')
+    render(<Markdown text={text} streaming={false} />)
+    for (const name of ['Screenshot', 'Full URL']) {
+      const link = screen.getByRole('link', { name })
+      expect(link.getAttribute('target')).toBe('_blank')
+      expect(link.getAttribute('rel')).toBe('noopener noreferrer')
+    }
+    for (const name of ['External', 'Invalid', 'Session', 'Paper']) {
+      expect(screen.getByRole('link', { name }).getAttribute('target')).toBeNull()
+    }
+  })
+
   it('keeps a linked image as a link and names the control for an image with empty alt text', () => {
     render(<Markdown text={'[![Linked screenshot](/wide.png)](/source)\n\n![](/tall.png)'} streaming={false} />)
     const link = screen.getByRole('link', { name: 'Linked screenshot' })
