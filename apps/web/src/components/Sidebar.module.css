@@ -26,7 +26,8 @@
   display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-radius: var(--r-md);
   font-size: 14px; color: var(--label-primary); width: 100%; text-align: left;
 }
-.folderRow { display: flex; align-items: center; }
+.folderRow { display: flex; align-items: center; border-radius: var(--r-md); }
+.folderRow:hover, .folderRow:focus-within { background: var(--hover); }
 .folderRow .folder { flex: 1; min-width: 0; }
 .folderName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .emptyNew {
@@ -47,7 +48,7 @@
 @media (hover: none) {
   .folderMenu { visibility: visible; }
 }
-.folder:hover { background: var(--hover); }
+.group > .folder:hover { background: var(--hover); }
 .folder.collapsed { color: var(--label-secondary); }
 .lead { flex: none; width: 16px; height: 16px; display: grid; place-items: center; color: var(--label-tertiary); }
 .lead svg { width: 16px; height: 16px; }
