@@ -146,11 +146,15 @@ async function stopMidGroup(context: ScenarioContext): Promise<void> {
   await begin(context, 'run-work hold')
   await gate(context, 'e: the group runs and shows its current step in the header', `document.querySelector(${JSON.stringify(GROUP)})?.dataset.status === 'running' && document.querySelector(${JSON.stringify(GROUP)}).textContent.includes('Run npm run watch')`, TURN_MS)
   const [live] = await groups(page, GROUP)
-  check('e: while the turn runs the group is collapsed and the header names the step', live?.expanded === 'false' && live.title.startsWith('Working'), live)
+  check('e: while the turn runs the collapsed header is the current step', live?.expanded === 'false' && live.title === 'Run npm run watch', live)
   await shot('e-running')
-  const clipped = await page.eval<{ title: boolean; summary: boolean }>(`(() => { const group = document.querySelector(${JSON.stringify(GROUP)}); const title = group.querySelector('span[title]'); const summary = title.nextElementSibling.nextElementSibling; summary.textContent = 'cd workspace/some/deeply/nested/folder/of/evidence/20261128-12142 && rg -n something'.repeat(4); const range = document.createRange(); range.selectNodeContents(title); return { title: range.getBoundingClientRect().width > title.getBoundingClientRect().width + 0.01, summary: summary.scrollWidth > summary.clientWidth } })()`)
-  check('e: a header title ("Working") is never cut short by a long summary beside it, the summary is', !clipped.title && clipped.summary, clipped)
-  await shot('e-long-summary')
+  const header = await page.eval<{ children: number; clipped: boolean; description: string | null }>(`(() => {
+    const title = document.querySelector(${JSON.stringify(GROUP)}).querySelector('span[title]');
+    title.textContent = 'cd workspace/some/deeply/nested/folder/of/evidence/20261128-12142 && rg -n something'.repeat(4);
+    return { children: title.parentElement.childElementCount, clipped: title.scrollWidth > title.clientWidth, description: title.parentElement.getAttribute('aria-description') };
+  })()`)
+  check('e: the running step is a single title that truncates a long command and keeps its status description', header.children === 2 && header.clipped && header.description === 'Running', header)
+  await shot('e-long-title')
   const clickedAt = Date.now()
   await page.click('[data-testid="stop-button"]')
   await page.waitFor('document.querySelector("[data-testid=stop-button]") === null && document.querySelector("[data-testid=working-row]") === null', SETTLE_MS * 4)

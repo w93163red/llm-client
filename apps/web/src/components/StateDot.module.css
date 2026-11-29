@@ -7,8 +7,8 @@
 .ongoing::before { display: none; }
 .ongoing::after {
   content: ""; position: absolute; left: -2px; top: -2px; width: 14px; height: 14px; border-radius: 50%;
-  border: 1.75px solid color-mix(in srgb, var(--label-tertiary) 25%, transparent);
-  border-top-color: var(--label-tertiary); animation: spin 1.5s linear infinite;
+  border: 2px solid color-mix(in srgb, var(--business) 25%, transparent);
+  border-top-color: var(--business); animation: var(--running-spin);
 }
 @supports (corner-shape: round) {
   .dot, .dot::before, .ongoing::after { corner-shape: round; }

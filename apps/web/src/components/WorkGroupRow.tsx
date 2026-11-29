@@ -15,14 +15,15 @@ export interface WorkGroupRowProps {
 export function WorkGroupRow({ group, status, open, onToggle, children }: WorkGroupRowProps) {
   const { waiting, failed, live } = status
   const tone = waiting ? 'stopped' : failed > 0 ? 'error' : live ? 'running' : undefined
+  const step = live ? currentStep(group) : ''
   const note = waiting ? 'waiting for approval' : failed > 0 ? `${String(failed)} failed` : undefined
   return (
     <Disclosure
       testId="work-group"
       status={live ? 'running' : 'done'}
       icon={Layers}
-      title={live ? 'Working' : workSummary(group)}
-      summary={waiting || !live ? note : currentStep(group)}
+      title={step || workSummary(group)}
+      summary={note}
       open={open}
       onToggle={onToggle}
       tone={tone}

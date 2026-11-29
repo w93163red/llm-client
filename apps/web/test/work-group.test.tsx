@@ -74,12 +74,16 @@ describe('a turn of work in the transcript', () => {
 
   it('shows the step that runs in the header while the turn runs, then the counts when it ends', () => {
     const { rerender } = render(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(user, running, read('t1', 'a.ts'), done('t1'), run('t2', 'npm test'))} />)
-    expect(header().textContent).toContain('Working')
-    expect(header().textContent).toContain('Run npm test')
+    expect(header().textContent).toBe('Run npm test')
+    expect(header().getAttribute('aria-description')).toBe('Running')
     expect(screen.getByTestId('work-group').getAttribute('data-status')).toBe('running')
+
+    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(user, running, read('t1', 'a.ts'), done('t1'), think)} />)
+    expect(header().textContent).toBe('Thinking')
 
     rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(user, running, read('t1', 'a.ts'), done('t1'), run('t2', 'npm test'), done('t2'), say('a1', 'ok'), idle)} />)
     expect(header().textContent).toContain('Read 1 file, ran 1 command')
+    expect(header().hasAttribute('aria-description')).toBe(false)
     expect(screen.getByTestId('work-group').getAttribute('data-status')).toBe('done')
   })
 })
@@ -104,6 +108,11 @@ describe('what needs the user stays visible', () => {
     const steps = [user, running, read('t1', 'a.ts'), done('t1'), run('t2', 'npm test')]
     const { rerender } = render(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(...steps)} />)
     expect(header().getAttribute('aria-expanded')).toBe('false')
+
+    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(...steps, done('t2', false), run('t3', 'npm run lint'))} />)
+    expect(header().querySelector('[title]')?.textContent).toBe('Run npm run lint')
+    expect(header().querySelector('[title]')?.nextElementSibling?.textContent).toBe('1 failed')
+
     rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(...steps, done('t2', false), idle)} />)
 
     expect(header().getAttribute('aria-expanded')).toBe('false')
@@ -201,17 +210,19 @@ describe('a subagent in the transcript', () => {
 })
 
 describe('the header of a group that waits', () => {
-  it('says it waits for approval rather than naming the step, and names a step once without repeating its path', () => {
+  it('names the step awaiting approval and gives the reason the group is paused', () => {
     const request = { kind: 'permission.request', requestId: 'p1', title: 'Edit', toolCallId: 't2', options: [{ optionId: 'o', name: 'Allow', kind: 'allow_once' }] }
     const edit = { kind: 'tool.start', toolCallId: 't2', title: 'Edit notes.txt', toolKind: 'edit', rawInput: { path: 'notes.txt' } }
     render(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(user, running, read('t1', 'a.ts'), done('t1'), edit, request)} />)
-    expect(header().textContent).toBe('Workingwaiting for approval')
+    expect(header().querySelector('[title]')?.textContent).toBe('Edit notes.txt')
+    expect(header().querySelector('[title]')?.nextElementSibling?.textContent).toBe('waiting for approval')
+    expect(header().hasAttribute('aria-description')).toBe(false)
   })
 
   it('does not repeat the path when the title already holds it', () => {
     const edit = { kind: 'tool.start', toolCallId: 't2', title: 'Edit notes.txt', toolKind: 'edit', rawInput: { path: 'notes.txt' } }
     render(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(user, running, read('t1', 'a.ts'), done('t1'), edit)} />)
-    expect(header().textContent).toBe('WorkingEdit notes.txt')
+    expect(header().textContent).toBe('Edit notes.txt')
   })
 })
 

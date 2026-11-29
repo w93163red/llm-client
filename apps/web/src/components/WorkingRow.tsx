@@ -1,4 +1,4 @@
-import { Sparkle } from 'lucide-react'
+import { LoaderCircle } from 'lucide-react'
 import type { AgentId } from '@mishu/protocol'
 import { formatElapsed, secondsBetween } from '../lib/format.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
@@ -15,9 +15,7 @@ export interface WorkingRowProps {
 export function WorkingRow({ agent, since, now, shellsInBackground, onOpenShells }: WorkingRowProps) {
   return (
     <div className={styles['working']} data-testid="working-row">
-      <span className={styles['mark']}>
-        <Sparkle />
-      </span>
+      <LoaderCircle className={styles['mark']} aria-hidden />
       <span className={styles['text']}>{`${AGENT_NAMES[agent]} is working, ${formatElapsed(secondsBetween(since, now))}`}</span>
       {shellsInBackground > 0 && (
         <button type="button" className={styles['bg']} title="Show shells in Work" onClick={onOpenShells}>

@@ -66,14 +66,13 @@ describe('math in every place of a transcript', () => {
     expect(tex(text.querySelector('.math-block') as HTMLElement)).toEqual(['\\begin{align}\ny &= z\n\\end{align}'])
   })
 
-  it('draws math in a thinking row, in its summary and when it is opened', () => {
+  it('draws math in the summary of a short thinking row', () => {
     shown(<Transcript onOpenSubagent={() => undefined} state={state} agent="claude" now={0} onOpenShells={() => undefined} />)
     openWork()
 
     const row = screen.getByTestId('reasoning-row')
     expect(tex(row)).toEqual(['\\alpha'])
-    fireEvent.click(within(row).getAllByRole('button')[0] as HTMLElement)
-    expect(tex(row)).toEqual(['\\alpha'])
+    expect(within(row).queryByRole('button')).toBeNull()
   })
 
   it('draws math in a plan row once it is opened', () => {
