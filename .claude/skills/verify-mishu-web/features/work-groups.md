@@ -1,11 +1,11 @@
 # Work groups and subagents in the transcript
 
-After a user message, an agent's thinking, tool calls, plans and the short texts between them show as one collapsed row with a summary header ("Thought, read 3 files, ran 4 commands"). A subagent is one row of its own and its steps live in its session view (`subagent-session.md`). Decisions GW1 to GW10 in `docs/decisions.md`.
+The transcript shows assistant replies in order, with collapsible work groups between them. A subagent has its own row and its steps appear in its session view (`subagent-session.md`). See decisions GW1 to GW10 in `docs/decisions.md`.
 
 ## Sub-features
 
-- One group per run of work, short narration folded in, the final answer and any long text outside.
-- Header: counts by kind while done, `Working` and the current step while a step runs.
+- Consecutive thinking, tool calls, and plans can share a collapsible group. Every assistant reply stays visible in transcript order.
+- The header shows the current step while a group runs. A finished group shows counts by kind, such as "Thought, read 3 files, ran 4 commands".
 - A tool waiting for approval opens its group by default. The user can collapse it while the approval card stays visible. A failed tool adds the failure count to the header without changing whether the group is open.
 - Manually expanding a work group pauses automatic scrolling so the same header stays in view for collapsing it again.
 - A search jump into a collapsed group opens it and lands on the row.
