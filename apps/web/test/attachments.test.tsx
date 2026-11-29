@@ -6,6 +6,7 @@ import type { Api } from '../src/api/client.ts'
 import { createMockApi } from '../src/api/mock.ts'
 import { Composer } from '../src/components/Composer.tsx'
 import type { ComposerProps } from '../src/components/Composer.tsx'
+import { Markdown } from '../src/components/Markdown.tsx'
 import { Transcript } from '../src/components/Transcript.tsx'
 import { ApiProvider } from '../src/state/api-context.tsx'
 import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
@@ -233,5 +234,33 @@ describe('thumbnails in the transcript', () => {
     render(<Transcript onOpenSubagent={() => undefined} state={state} agent="claude" now={NOW} childOf={() => undefined} onOpenShells={() => undefined} />)
     expect(screen.queryByTestId('user-bubble')).toBeNull()
     expect(screen.getByTestId('image-thumb').querySelector('img')?.getAttribute('src')).toBe(`/api/attachments/${ref('8').id}`)
+  })
+})
+
+describe('images in assistant Markdown', () => {
+  it('opens a bare image in the shared viewer and returns focus to its button', () => {
+    const text = '![A wide screenshot](/wide.png)'
+    const { rerender } = render(<Markdown text={text} streaming />)
+    const trigger = screen.getByRole('button', { name: 'Open A wide screenshot' })
+    expect(trigger.contains(screen.getByRole('img', { name: 'A wide screenshot' }))).toBe(true)
+
+    fireEvent.click(trigger)
+    const close = screen.getByRole('button', { name: 'Close image' })
+    expect(screen.getByRole('dialog', { name: 'A wide screenshot' })).toBeTruthy()
+    expect(screen.getByTestId('image-viewer-image').getAttribute('src')).toBe(new URL('/wide.png', window.location.href).href)
+    expect(document.activeElement).toBe(close)
+
+    rerender(<Markdown text={text} streaming={false} />)
+    fireEvent.click(close)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open A wide screenshot' }))
+  })
+
+  it('keeps a linked image as a link and names the control for an image with empty alt text', () => {
+    render(<Markdown text={'[![Linked screenshot](/wide.png)](/source)\n\n![](/tall.png)'} streaming={false} />)
+    const link = screen.getByRole('link', { name: 'Linked screenshot' })
+    expect(link.getAttribute('href')).toBe('/source')
+    expect(link.querySelector('button')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Open image' })).toBeTruthy()
   })
 })

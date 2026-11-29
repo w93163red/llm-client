@@ -1,20 +1,46 @@
-import { useEffect, useState } from 'react'
+import { X } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { ReactNode } from 'react'
 import type { ImageAttachment } from '@mishu/protocol'
 import { attachmentUrl } from '../api/attachment-url.ts'
 import { useMaybeApi } from '../state/api-context.tsx'
 import styles from './ImageStrip.module.css'
 
-export function ImageViewer({ url, label, onClose }: { url: string; label: string; onClose: () => void }) {
+export function ImageViewer({ url, label, restoreFocus, onClose }: { url: string; label: string; restoreFocus?: () => void; onClose: () => void }) {
+  const closeButton = useRef<HTMLButtonElement>(null)
+
+  useLayoutEffect(() => {
+    const before = document.activeElement
+    closeButton.current?.focus({ preventScroll: true })
+    return () => {
+      if (restoreFocus !== undefined) restoreFocus()
+      else if (before instanceof HTMLElement) before.focus({ preventScroll: true })
+    }
+  }, [restoreFocus])
+
   useEffect(() => {
     const close = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
     window.addEventListener('keydown', close)
     return () => { window.removeEventListener('keydown', close) }
   }, [onClose])
-  return (
-    <div className={styles['viewer']} role="dialog" aria-modal="true" aria-label={label} data-testid="image-viewer" onClick={onClose}>
+
+  return createPortal(
+    <div
+      className={styles['viewer']}
+      role="dialog"
+      aria-modal="true"
+      aria-label={label}
+      data-testid="image-viewer"
+      onClick={(event) => { event.stopPropagation(); onClose() }}
+      onKeyDown={(event) => { if (event.key === 'Tab') event.preventDefault() }}
+    >
+      <button ref={closeButton} type="button" className={styles['close']} aria-label="Close image" title="Close image">
+        <X aria-hidden="true" />
+      </button>
       <img src={url} alt={label} className={styles['full']} data-testid="image-viewer-image" />
-    </div>
+    </div>,
+    document.body,
   )
 }
 
