@@ -69,6 +69,7 @@ export const UnsentMessage = z.object({
   files: z.array(FileAttachment).optional(),
   mentions: z.array(z.string().min(1)).optional(),
   at: IsoTime,
+  draft: z.literal(true).optional(),
 })
 export type UnsentMessage = z.infer<typeof UnsentMessage>
 

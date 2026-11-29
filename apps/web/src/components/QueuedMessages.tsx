@@ -27,6 +27,12 @@ export function QueuedMessages({ messages, onEdit, onRemove, paused, onResume }:
   const [problem, setProblem] = useState<string | null>(null)
   if (messages.length === 0) return null
 
+  const draft = paused && messages.length === 1 && messages[0]?.draft === true
+  const label = draft ? 'Draft message' : paused ? 'Queued messages, paused' : 'Messages queued for after this turn'
+  const heading = draft ? 'Draft ready to send.' : paused
+    ? `Queue paused after Stop (${String(messages.length)}). Nothing is sent until you resume it.`
+    : `Queued, sent in order after this turn (${String(messages.length)})`
+
   const attempt = async (work: () => Promise<void>) => {
     setProblem(null)
     try {
@@ -42,15 +48,13 @@ export function QueuedMessages({ messages, onEdit, onRemove, paused, onResume }:
     })
 
   return (
-    <div className={styles['queue']} data-testid="queued-messages" data-paused={paused ? 'true' : 'false'} role="group" aria-label={paused ? 'Queued messages, paused' : 'Messages queued for after this turn'}>
+    <div className={styles['queue']} data-testid="queued-messages" data-paused={paused ? 'true' : 'false'} role="group" aria-label={label}>
       <div className={styles['heading']}>
         <ListEnd />
-        <span className={styles['headingText']}>
-          {paused ? `Queue paused after Stop (${String(messages.length)}). Nothing is sent until you resume it.` : `Queued, sent in order after this turn (${String(messages.length)})`}
-        </span>
+        <span className={styles['headingText']}>{heading}</span>
         {paused && (
           <button type="button" className={styles['resume']} data-testid="queued-resume" onClick={() => void attempt(onResume)}>
-            Resume queue
+            {draft ? 'Send draft' : 'Resume queue'}
           </button>
         )}
       </div>

@@ -295,12 +295,12 @@ function projectDraft(source: PaperProjectSource, venue: string | undefined): st
   const task = source.kind === 'project'
     ? 'Help me continue the research project in this folder. First inspect its existing files and describe the current state.'
     : 'Help me plan a new research project from scratch.'
-  const brief = source.brief === undefined ? 'Ask me about the research goal if it is not clear from the available context.' : `Research brief:
-${source.brief}`
+  const brief = source.brief === undefined ? [] : [`Research brief:\n${source.brief}`]
   return [
+    ...brief,
     task,
     ...(venue === undefined ? [] : [`Target venue: ${venue}`]),
-    brief,
+    ...(brief.length === 0 ? ['Ask me about the research goal if it is not clear from the available context.'] : []),
     'Identify the next decisions and propose concrete next steps. Ask before changing any files, running experiments, or starting automated pipeline work.',
   ].join('\n\n')
 }

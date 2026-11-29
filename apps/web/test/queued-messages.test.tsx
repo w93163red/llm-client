@@ -130,6 +130,15 @@ describe('the paused queue after Stop', () => {
     expect(onResumeQueue).toHaveBeenCalledOnce()
   })
 
+  it('offers to send a prepared draft before any message has been sent', () => {
+    const { onResumeQueue } = composer([queued('a', 'Research brief', { draft: true })], {}, true)
+    expect(screen.getByRole('group', { name: 'Draft message' }).textContent).toContain('Draft ready to send.')
+    expect(onResumeQueue).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send draft' }))
+    expect(onResumeQueue).toHaveBeenCalledOnce()
+  })
+
   it('shows no Resume button for a queue that is not paused', () => {
     composer([queued('a', 'first one')])
     expect(screen.queryByTestId('queued-resume')).toBeNull()

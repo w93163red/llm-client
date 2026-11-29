@@ -71,9 +71,9 @@ describe('the paper routes', () => {
     expect(await readdir(folder)).toEqual(original)
     expect((await api(target, 'GET', `/api/paper/runs/${existing.id}/trajectory`)).status).toBe(409)
     const sessions = SessionsResponse.parse((await api(target, 'GET', '/api/sessions')).json).sessions
-    expect(sessions.find(({ id }) => id === existing.session)).toMatchObject({
-      cwd: folder, status: 'idle', queuePaused: true, unsent: [{ text: expect.stringContaining('Continue the replication.'), images: [] }],
-    })
+    const session = sessions.find(({ id }) => id === existing.session)
+    expect(session).toMatchObject({ cwd: folder, status: 'idle', queuePaused: true, unsent: [{ images: [], draft: true }] })
+    expect(session?.unsent[0]?.text).toContain('Continue the replication.')
     expect((await api(target, 'POST', '/api/paper/runs', { source: { kind: 'project', folder: join(folder, 'README.md') } })).status).toBe(400)
     expect((await api(target, 'POST', '/api/paper/runs', { source: { kind: 'project', folder: join(folder, 'missing') } })).status).toBe(400)
     expect((await api(target, 'POST', '/api/paper/runs', { source: { kind: 'project', folder: 'relative/path' } })).status).toBe(400)
@@ -87,7 +87,8 @@ describe('the paper routes', () => {
       [existing.id, 'planning', existing.session, { kind: 'project', folder, brief: 'Continue the replication.' }],
     ])
     const saved = SessionsResponse.parse((await api(restarted, 'GET', '/api/sessions')).json).sessions.find(({ id }) => id === existing.session)
-    expect(saved).toMatchObject({ cwd: folder, queuePaused: true, unsent: [{ text: expect.stringContaining('Continue the replication.') }] })
+    expect(saved).toMatchObject({ cwd: folder, queuePaused: true, unsent: [{ draft: true }] })
+    expect(saved?.unsent[0]?.text).toContain('Continue the replication.')
     expect((await api(restarted, 'POST', `/api/sessions/${existing.session}/resume-queue`)).status).toBe(200)
     const sent = (frames: readonly { readonly data?: string }[]) => frames.some(({ data }) => {
       if (data === undefined) return false

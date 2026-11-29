@@ -316,7 +316,7 @@ export class SessionService {
     const created = await this.#call(() => adapter.agent.request(methods.agent.session.new, { cwd: request.cwd, mcpServers, ...this.#attachmentDirectories(adapter) }))
     const now = this.#iso()
     const draft = options.initialDraft?.trim()
-    const unsent: UnsentMessage[] = draft ? [{ id: randomUUID(), text: draft, images: [], at: now }] : []
+    const unsent: UnsentMessage[] = draft ? [{ id: randomUUID(), text: draft, images: [], at: now, draft: true }] : []
     const session: Session = {
       id,
       agent: request.agent,
