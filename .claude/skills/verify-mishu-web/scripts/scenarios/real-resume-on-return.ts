@@ -47,6 +47,7 @@ const PANEL_MARK = 'PANEL-MARK-7'
 const PANEL_TEXT = `(document.querySelector(${JSON.stringify(PANEL)})?.innerText ?? "")`
 const TERMINAL_TEXT = `(document.querySelector(${JSON.stringify(TERMINAL)})?.innerText ?? "")`
 const TRANSCRIPT_TOP = `document.querySelector(${JSON.stringify(TRANSCRIPT)}).scrollTop`
+const CLOSED_TERMINAL = '[data-testid="tool-row"] button[aria-expanded="false"]:has([title="Run ls"])'
 
 export const run: Scenario = async ({ page, run: info, shot, check }) => {
   const step = { page, check }
@@ -68,6 +69,7 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
     await page.pressEnter()
     await page.waitFor(`${PANEL_TEXT}.replaceAll("\\n", "").split(${JSON.stringify(PANEL_MARK)}).length > 2`, 15000)
     await sendInComposer(page, 'termout')
+    await page.click(CLOSED_TERMINAL)
     await page.waitFor(`${TERMINAL_TEXT}.includes(${JSON.stringify(MARKER)})`, 15000)
     for (let i = 0; i < FILL_ROUNDS; i++) {
       await awaitIdle(page, TURN_MS)
@@ -135,7 +137,9 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
     await page.eval(setVisibility('visible'))
     await gate(step, 'after the restart the server resets the stream, because the cursor belongs to the old epoch', 'window.__resets === 1', 15000)
     await waitForOneOpenStream('restart')
-    await gate(step, 'the replay rebuilds the transcript', `${COUNT('user-bubble')} === ${String(rowsBeforeRestart.users)} && ${COUNT('assistant-text')} === ${String(rowsBeforeRestart.assistants)} && ${COUNT('tool-terminal')} > 0`, 15000)
+    await gate(step, 'the replay rebuilds the transcript', `${COUNT('user-bubble')} === ${String(rowsBeforeRestart.users)} && ${COUNT('assistant-text')} === ${String(rowsBeforeRestart.assistants)} && ${COUNT('tool-row')} === ${String(rowsBeforeRestart.tools)}`, 15000)
+    await page.click(CLOSED_TERMINAL)
+    await page.waitForSelector('[data-testid="tool-terminal"]')
     await page.eval(`document.querySelector('[data-testid="tool-terminal"]').scrollIntoView({ block: 'center' })`)
     await gate(step, 'scrolled to the tool terminal, the replay has drawn its output', `${TERMINAL_TEXT}.includes(${JSON.stringify(MARKER)})`, 15000)
     const restarted = await page.eval<{ urls: string[]; resets: number; users: number; assistants: number; tools: number; rowKept: boolean }>(`({

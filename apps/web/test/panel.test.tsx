@@ -34,7 +34,6 @@ function panel(activeTab: string, over: Partial<Parameters<typeof SidePanel>[0]>
       now={NOW}
       onSelectTab={() => undefined}
       onClose={() => undefined}
-      onJump={() => undefined}
       {...over}
     />,
   )

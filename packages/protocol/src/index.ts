@@ -20,6 +20,8 @@ export {
   PermissionAnswerRequest,
   PluginPageHash,
   AgentCommandsResponse,
+  AgentSkillsResponse,
+  SubagentEventsResponse,
   AgentModelResponse,
   FILE_LIST_LIMIT,
   FileListResponse,
@@ -46,6 +48,7 @@ export type { Cursor, CursorResolution } from './cursor.ts'
 export { BundlePath, Grants, HostApiVersion, PluginManifest, PluginName, ServiceName } from './manifest.ts'
 export { ATTACHMENT_TYPES, AbsolutePath, AttachmentMime, Branch, BranchContext, Delegation, DelegationKind, DocumentMime, FILE_LIMITS, FileAttachment, IMAGE_LIMITS, ImageAttachment, ImageId, ImageMime, ImportedFrom, IsoTime, Session, SessionId, SessionUsage, StoredAttachment, UnsentMessage } from './session.ts'
 export type { AttachmentType } from './session.ts'
+export { CODEX_CONTEXT_WINDOWS, CodexContextWindow } from './session.ts'
 export { isSlotName, RailBadge, SLOTS } from './slots.ts'
 export type { SlotName, SlotPayload } from './slots.ts'
 export {

@@ -414,7 +414,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
       ...(filesRestored ? { undoSnapshot: `mock-undo-${String(nextId)}` } : {}),
     })
     const childId = SessionId.parse(`s-new-${String(nextId++)}`)
-    const base = Session.parse({ ...newSession(childId, source.base.agent, source.base.cwd, `${source.title} (branch)`, iso(clock.now())), titleLocked: true })
+    const base = Session.parse({ ...newSession(childId, source.base.agent, source.base.cwd, `${source.title} (branch)`, iso(clock.now())), codexContextWindow: source.base.codexContextWindow, titleLocked: true })
     const m = add({ session: base, history: [], unseen: false })
     m.options = source.options
     m.config = source.config
@@ -491,7 +491,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
     createSession(request: CreateSessionRequest) {
       const now = iso(clock.now())
       const id = SessionId.parse(`s-new-${String(nextId++)}`)
-      const base = Session.parse(newSession(id, request.agent, request.cwd, request.title ?? 'New session', now))
+      const base = Session.parse({ ...newSession(id, request.agent, request.cwd, request.title ?? 'New session', now), codexContextWindow: request.codexContextWindow })
       const m = add({ session: base, history: announcedCommands(clock.now()), unseen: false })
       const { model } = request
       m.options = (newestOptions(request.agent) ?? []).map((o) => (model !== undefined && isModelOption(o) ? { ...o, currentValue: model } : o))

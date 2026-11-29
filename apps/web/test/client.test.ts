@@ -81,6 +81,15 @@ describe('http api', () => {
     expect(await createHttpApi().agentModel('pi')).toBeNull()
   })
 
+  it('requests Codex skills for the selected folder or the default scope', async () => {
+    const skills = [{ name: 'pstack:poteto-mode', description: 'A skill' }]
+    const request = stubFetch({ skills })
+    const api = createHttpApi()
+    expect(await api.codexSkills()).toEqual(skills)
+    expect(await api.codexSkills('/a & b')).toEqual(skills)
+    expect(request.mock.calls.map(([url]) => url)).toEqual(['/api/agents/codex/skills', '/api/agents/codex/skills?cwd=%2Fa+%26+b'])
+  })
+
   it('deletes a session with DELETE on its own route, and reports the 409 text of the server', async () => {
     const fetchStub = stubFetch(null)
     await createHttpApi().deleteSession('s 1')

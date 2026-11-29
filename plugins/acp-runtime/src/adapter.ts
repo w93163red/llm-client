@@ -161,7 +161,7 @@ function announcesSteering(meta: { readonly [key: string]: unknown } | null | un
 }
 
 // The adapter may start the real agent as a child (npx does), so signal the whole group.
-function killGroup(child: ChildProcess, signal: NodeJS.Signals): void {
+export function killGroup(child: ChildProcess, signal: NodeJS.Signals): void {
   if (child.pid === undefined) return
   try {
     process.kill(-child.pid, signal)

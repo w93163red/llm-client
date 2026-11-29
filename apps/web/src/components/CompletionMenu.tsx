@@ -1,5 +1,6 @@
 import { FileText } from 'lucide-react'
 import { useLayoutEffect, useRef } from 'react'
+import { COMPLETION_PREFIX } from '../composer/completion.ts'
 import { basename } from '../lib/format.ts'
 import type { ComposerInput } from '../composer/useComposerInput.ts'
 import styles from './CompletionMenu.module.css'
@@ -29,12 +30,12 @@ export function CompletionMenu({ menu, opens }: { menu: Menu; opens: 'above' | '
       id={menu.id}
       className={styles['menu']}
       role="listbox"
-      aria-label={content.kind === 'command' ? 'Commands' : 'Files'}
+      aria-label={{ command: 'Commands', skill: 'Skills', mention: 'Files' }[content.kind]}
       data-testid="completion-menu"
       data-kind={content.kind}
       data-opens={opens}
     >
-      {content.kind === 'command'
+      {content.kind !== 'mention'
         ? content.rows.map((command, index) => (
             <div
               key={command.name}
@@ -47,7 +48,7 @@ export function CompletionMenu({ menu, opens }: { menu: Menu; opens: 'above' | '
               onMouseMove={() => { if (index !== menu.active) menu.hover(index) }}
               onClick={() => { menu.pick(index) }}
             >
-              <span className={styles['name']}>{`/${command.name}`}</span>
+              <span className={styles['name']}>{`${COMPLETION_PREFIX[content.kind]}${command.name}`}</span>
               <span className={styles['description']}>{command.description}</span>
               {command.hint !== undefined && <span className={styles['hint']}>{command.hint}</span>}
             </div>

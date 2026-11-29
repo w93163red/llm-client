@@ -14,7 +14,7 @@ const FILL_ROUNDS = 4
 const SCROLL_TOLERANCE_PX = 2
 const FILLER = 'lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor '.repeat(9)
 const TRANSCRIPT = '[data-testid="transcript"]'
-const TERMINAL = '[data-testid="tool-terminal"]'
+const CLOSED_TERMINAL = '[data-testid="tool-row"] button[aria-expanded="false"]:has([title="Run ls"])'
 
 const [runDir] = process.argv.slice(2)
 if (runDir === undefined) {
@@ -59,7 +59,7 @@ interface Counts {
 
 function drive(url: string, steps: readonly string[], onLine: (label: string) => Promise<void>): Promise<Map<string, unknown>> {
   return new Promise((resolve, reject) => {
-    const child = spawn(helper, [url, String(WIDTH), String(HEIGHT), TERMINAL, ...steps], { stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn(helper, [url, String(WIDTH), String(HEIGHT), CLOSED_TERMINAL, ...steps], { stdio: ['ignore', 'pipe', 'pipe'] })
     const got = new Map<string, unknown>()
     let pending = ''
     let errors = ''
@@ -106,6 +106,8 @@ await withOwnServer(info, 'webkit-resume', {}, async (server) => {
   const url = `${server.url}/?theme=light#/sessions/${created.id}`
   const prompt = `fetch('/api/sessions/${created.id}/prompt', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'while hidden' }) })`
   const marks = [
+    `eval:open=(document.querySelector('${CLOSED_TERMINAL}').click(), true)`,
+    'wait:600',
     `eval:mark=(window.__row = document.querySelector('[data-testid="user-bubble"]'), window.__terminal = document.querySelector('[data-testid="tool-terminal"]'), true)`,
     `eval:scrolled=(() => { const e = document.querySelector('${TRANSCRIPT}'); e.scrollTop = e.scrollHeight / 2; return e.scrollTop })()`,
     'wait:600',

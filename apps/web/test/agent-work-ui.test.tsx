@@ -41,7 +41,6 @@ function panel(conversation: ConversationState, over: Partial<Parameters<typeof 
       now={NOW}
       onSelectTab={() => undefined}
       onClose={() => undefined}
-      onJump={() => undefined}
       {...over}
     />,
   )
@@ -101,22 +100,18 @@ describe('the Work tab', () => {
   })
 
   it('opens the subagent session when its row is clicked, and does not scroll the transcript', () => {
-    const onJump = vi.fn()
     const onOpenSubagent = vi.fn()
-    panel(busy, { onJump, onOpenSubagent })
+    panel(busy, { onOpenSubagent })
     fireEvent.click(screen.getAllByTestId('subagent-row')[1] as HTMLElement)
     expect(onOpenSubagent).toHaveBeenCalledExactlyOnceWith('k2')
-    expect(onJump).not.toHaveBeenCalled()
   })
 
-  it('jumps to the row of a Codex subagent, which has no session of its own to open', () => {
+  it('opens the child thread from a Codex Work row', () => {
     const codex = stateFrom([{ kind: 'tool.start', toolCallId: 'a1', title: 'Start subagent a', toolKind: 'other', rawInput: { agentThreadId: 'th1', activityKind: 'started' } }])
-    const onJump = vi.fn()
     const onOpenSubagent = vi.fn()
-    panel(codex, { onJump, onOpenSubagent })
+    panel(codex, { onOpenSubagent })
     fireEvent.click(screen.getByTestId('subagent-row'))
-    expect(onJump).toHaveBeenCalledExactlyOnceWith('tool:a1')
-    expect(onOpenSubagent).not.toHaveBeenCalled()
+    expect(onOpenSubagent).toHaveBeenCalledExactlyOnceWith('a1')
   })
 
   it('lists the sessions this one delegated to, next to its own subagents', () => {

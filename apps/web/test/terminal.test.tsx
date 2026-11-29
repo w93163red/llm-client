@@ -105,6 +105,8 @@ describe('display terminal in a tool call', () => {
   it('draws the output with its colours in a read-only terminal inside the tool card, and shows the exit code', async () => {
     render(<ToolRow tool={toolOf(stateFrom(lsEvents))} waitingForApproval={false} now={0} onOpenShells={() => undefined} />)
 
+    expect(screen.queryByTestId('tool-terminal')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
     expect(await screen.findByTestId('tool-terminal')).toBeTruthy()
     await waitFor(() => { expect(fake.screens).toHaveLength(1) })
     const [screenOfCard] = fake.screens
@@ -120,6 +122,7 @@ describe('display terminal in a tool call', () => {
         <ToolRow tool={toolOf(stateFrom(lsEvents))} waitingForApproval={false} now={0} onOpenShells={() => undefined} />
       </div>,
     )
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
     const host = await screen.findByTestId('tool-terminal')
     expect(observerOptionsFor(host)?.root).toBe(screen.getByTestId('scroller'))
     expect(host.getAttribute('style')).toContain('height')
@@ -135,6 +138,23 @@ describe('display terminal in a tool call', () => {
     act(() => { scrolledTo(host, true) })
     expect(fake.screens).toHaveLength(2)
     expect(textOf(fake.screens[1]?.writes ?? [])).toContain('second line')
+  })
+
+  it('preserves each terminal disclosure when a command fails during streaming', () => {
+    const cards = (failed: boolean) => ['build', 'test'].map((id) => {
+      const tool = toolOf(stateFrom([
+        { kind: 'tool.start', toolCallId: id, title: id, toolKind: 'execute' },
+        { kind: 'tool.update', toolCallId: id, status: 'in_progress', content: [], terminal: { id, data: 'running' } },
+        ...(failed && id === 'test' ? [{ kind: 'tool.update', toolCallId: id, status: 'failed', content: [], terminal: { id, exit: { code: 1, signal: null } } }] : []),
+      ]))
+      return <ToolRow key={id} tool={tool} waitingForApproval={false} now={0} onOpenShells={() => undefined} />
+    })
+    const { rerender } = render(<>{cards(false)}</>)
+    fireEvent.click(screen.getByRole('button', { name: 'build', expanded: false }))
+    rerender(<>{cards(true)}</>)
+
+    expect(screen.getByRole('button', { name: 'build', expanded: true })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /test.*exit 1/, expanded: false })).toBeTruthy()
   })
 
   it('keeps a tool call without a terminal as plain output text', () => {

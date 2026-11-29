@@ -55,7 +55,7 @@ export function subagentSession(state: ConversationState, work: AgentWork, id: s
   const { blocks } = state
   const entry = work.subagents.find((candidate) => candidate.id === id)
   const task = blocks.find((block) => block.type === 'tool' && block.toolCallId === id)
-  if (entry === undefined || task?.type !== 'tool' || !entry.session) return null
+  if (entry === undefined || task?.type !== 'tool') return null
   const { inside, tools } = descendants(blocks, id)
   const own = inside.filter((block) => !(block.type === 'tool' && block.title === HANDBACK && block.parent === id))
   const prompt = promptOf(task.rawInput) ?? (entry.description === '' ? undefined : entry.description)

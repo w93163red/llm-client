@@ -53,12 +53,13 @@ export function listMockFiles(query: string): string[] {
     .map((entry) => entry.path)
 }
 
-export function createMockComposer(): Pick<Api, 'listFiles' | 'agentCommands'> {
+export function createMockComposer(): Pick<Api, 'listFiles' | 'agentCommands' | 'codexSkills'> {
   return {
     listFiles: (_cwd, query) => {
       const files = listMockFiles(query)
       return Promise.resolve({ files, truncated: false })
     },
+    codexSkills: () => Promise.resolve([{ name: 'skill-creator', description: 'Create or update a skill' }]),
     agentCommands: () => Promise.resolve([...MOCK_COMMANDS]),
   }
 }

@@ -96,11 +96,15 @@ describe('what needs the user stays visible', () => {
     expect(screen.getAllByTestId('tool-row').at(-1)?.textContent).toContain('waiting for approval')
   })
 
-  it('opens a group that holds a failed tool, marks the header, and lets the user close it', () => {
-    render(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(user, running, read('t1', 'a.ts'), done('t1'), run('t2', 'npm test'), done('t2', false), idle)} />)
+  it('reports a failed command in the collapsed header and lets the user inspect it', () => {
+    const steps = [user, running, read('t1', 'a.ts'), done('t1'), run('t2', 'npm test')]
+    const { rerender } = render(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(...steps)} />)
+    expect(header().getAttribute('aria-expanded')).toBe('false')
+    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(...steps, done('t2', false), idle)} />)
 
-    expect(header().getAttribute('aria-expanded')).toBe('true')
+    expect(header().getAttribute('aria-expanded')).toBe('false')
     expect(header().textContent).toContain('1 failed')
+    fireEvent.click(header())
     expect(screen.getAllByTestId('tool-row').some((row) => row.getAttribute('data-status') === 'failed')).toBe(true)
     fireEvent.click(header())
     expect(header().getAttribute('aria-expanded')).toBe('false')
@@ -179,9 +183,9 @@ describe('a subagent in the transcript', () => {
     expect(rows()).toHaveLength(1)
   })
 
-  it('still opens the group of the parent for a step of its own that failed', () => {
+  it('marks the collapsed parent group for a failure in its own steps', () => {
     render(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(user, running, task('k1', 'Explore', 'Find'), read('t1', 'a.ts'), done('t1', false), read('t2', 'b.ts'), done('t2'), idle)} />)
-    expect(header().getAttribute('aria-expanded')).toBe('true')
+    expect(header().getAttribute('aria-expanded')).toBe('false')
     expect(header().textContent).toContain('1 failed')
   })
 

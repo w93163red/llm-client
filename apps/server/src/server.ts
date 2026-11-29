@@ -3,7 +3,7 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { AgentNotManagedError, AgentsService, AttachmentError, AttachmentsService, SessionError, SessionsService } from '@mishu/acp-runtime'
+import { AgentNotManagedError, AgentsService, AttachmentError, AttachmentsService, codexSkills, codexSubagentEvents, SessionError, SessionsService } from '@mishu/acp-runtime'
 import { AgentCommsService } from '@mishu/agent-comms'
 import { PaperRunsKey } from '@mishu/paper-pipeline'
 import { PluginManager, PluginOpError } from '@mishu/plugin-host'
@@ -40,7 +40,7 @@ import { BootLog } from './boot-log.ts'
 import { bindProblem, isOpenNetwork, terminalAccess } from './bind-policy.ts'
 import { builtins } from './builtins.ts'
 import { acquireDataDirLock } from './data-dir-lock.ts'
-import { FileIndex, registerFileRoutes } from './files.ts'
+import { FileIndex, registerFileRoutes, requireFolder } from './files.ts'
 import { registerFolderRoutes } from './folders.ts'
 import { registerLayoutRoutes } from './layout.ts'
 import { HttpError, readBytes, readJson, sendError, sendJson } from './http.ts'
@@ -244,6 +244,11 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     const body: AgentCommandsResponse = { commands: sessions.latestCommands(id.data) }
     sendJson(res, 200, body)
   })
+  router.add('GET', '/api/agents/codex/skills', async ({ req, url }, res) => {
+    if (!mayOperate(req)) throw new HttpError('forbidden', 'skills are only listed for requests that come from this machine or sign in first')
+    const cwd = await requireFolder(url.searchParams.get('cwd') ?? env['HOME'] ?? homedir())
+    sendJson(res, 200, await codexSkills(agents, cwd))
+  })
   router.add('GET', '/api/agents/:id/model', ({ params }, res) => {
     const id = AgentId.safeParse(params['id'])
     if (!id.success) throw new HttpError('not-found', `unknown agent ${params['id'] ?? ''}`)
@@ -342,6 +347,10 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   router.add('POST', '/api/sessions/:id/seen', (ctx, res) => {
     sessions.markSeen(ctx.params['id'] ?? '')
     sendJson(res, 200, OK)
+  })
+  router.add('GET', '/api/sessions/:id/subagents/:toolCallId/events', async ({ req, params }, res) => {
+    if (!mayOperate(req)) throw new HttpError('forbidden', 'child transcripts are only available to local or signed-in clients')
+    sendJson(res, 200, await codexSubagentEvents(agents, sessions, params['id'] ?? '', params['toolCallId'] ?? ''))
   })
   router.add('GET', '/api/sessions/:id/events', ({ req, url, params }, res) => {
     const id = params['id'] ?? ''

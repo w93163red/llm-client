@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import { deriveAgentWork } from '../conversation/agent-work.ts'
 import type { ConversationState } from '../conversation/reducer.ts'
 import { subagentSession } from '../conversation/subagent-session.ts'
+import { useCodexSubagent } from '../state/useCodexSubagent.ts'
 import { MessageActionsProvider } from '../state/message-actions.tsx'
 import { ApprovalCard } from './ApprovalCard.tsx'
 import { sessionHref } from './CommsViews.tsx'
@@ -40,6 +41,8 @@ export function SubagentSession({ session, parentTitle, state, subagentId, now, 
   const { blocks, turnEnds } = state
   const work = useMemo(() => deriveAgentWork({ blocks, turnEnds }), [blocks, turnEnds])
   const view = subagentSession(state, work, subagentId)
+  const fromCodex = view?.entry.source === 'codex'
+  const { snapshot, retry } = useCodexSubagent(session.id, fromCodex ? subagentId : null, view?.entry.state === 'running')
   if (view === null) {
     return (
       <div className={styles['missing']} data-testid="subagent-missing">
@@ -49,6 +52,8 @@ export function SubagentSession({ session, parentTitle, state, subagentId, now, 
     )
   }
   const { entry } = view
+  const transcript = fromCodex ? snapshot?.state : view.state
+  const steps = fromCodex ? transcript?.blocks.filter((block) => block.type === 'tool').length ?? 0 : entry.steps
   const elapsed = subagentElapsed(entry, now)
   const permission = view.state.permissions[0]
   const tool = permission?.toolCallId == null ? undefined : view.state.blocks.find((block) => block.type === 'tool' && block.toolCallId === permission.toolCallId)
@@ -64,13 +69,20 @@ export function SubagentSession({ session, parentTitle, state, subagentId, now, 
           <StateDot kind={SUBAGENT_DOT[entry.state]} />
           <span data-testid="subagent-header-state">{entry.state}</span>
           {entry.background && <span className={styles['tag']}>background</span>}
-          {entry.steps > 0 && <span>{stepsText(entry.steps)}</span>}
+          {steps > 0 && <span>{stepsText(steps)}</span>}
           {elapsed !== '' && <span className={styles['elapsed']}>{elapsed}</span>}
         </div>
       </div>
       <MessageActionsProvider value={null}>
-        <Transcript
-          state={view.state}
+        {fromCodex && snapshot?.error && (
+          <div role="alert" className={styles['note']}>{snapshot.error} <button type="button" onClick={retry}>Retry</button></div>
+        )}
+        {transcript == null ? (
+          !snapshot?.error && <div className={styles['missing']} role="status">Loading the Codex thread…</div>
+        ) : fromCodex && transcript.blocks.length === 0 ? (
+          <div className={styles['missing']}>Codex has not recorded any messages or tool calls for this subagent yet.</div>
+        ) : <Transcript
+          state={transcript}
           sessionId={`${session.id}/subagent/${subagentId}`}
           agent={session.agent}
           now={now}
@@ -78,7 +90,7 @@ export function SubagentSession({ session, parentTitle, state, subagentId, now, 
           onOpenSubagent={onOpenSubagent}
           onOpenShells={onOpenShells}
           jump={jump}
-        />
+        />}
       </MessageActionsProvider>
       <div className={conversation['foot']}>
         <div className={conversation['fade']} />

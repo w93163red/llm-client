@@ -5,7 +5,7 @@ Clicking a subagent opens that subagent's own session view. In the parent transc
 ## Sub-features
 
 - The row sits outside any work group. A failed or waiting step inside a subagent never opens or reddens a group of the parent; only the parent's own steps do.
-- A click on the row, or on a subagent row in the Work tab, opens `#/sessions/<id>/subagent/<toolCallId>`. A Codex subagent has no steps of its own, so its Work row still scrolls to its transcript row.
+- A click on the row, or on a subagent row in the Work tab, opens `#/sessions/<id>/subagent/<toolCallId>`. For Codex, both rows open the child thread recorded by the spawn. The view reads its messages and tool calls from Codex and refreshes while the subagent runs.
 - The view: a header (back link named after the parent session, type, description, state, `background`, step count, elapsed), the Task prompt as the opening message, the steps grouped as in a session, and the report (`SubagentHandback`, or the result of a foreground Task) as the answer. Read only: a note replaces the composer; an approval for a step of the subagent shows its approval card.
 - It follows the parent's live stream: a running subagent shows `running` and its steps arrive while the view is open. A reload on the address replays it.
 - Back: the header link, or the browser back button.

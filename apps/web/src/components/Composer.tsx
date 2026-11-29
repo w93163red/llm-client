@@ -105,6 +105,7 @@ export function Composer({ session, usage, commands = NO_COMMANDS, running, onSe
     text,
     setText,
     commands,
+    skillSource: session.agent === 'codex' ? 'announced' : null,
     cwd: session.cwd,
     onMention: (path) => { setMentioned((current) => (current.includes(path) ? current : [...current, path])) },
     onSend: (pressed) => { void send(pressed) },

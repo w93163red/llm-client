@@ -1,8 +1,8 @@
 import { z } from 'zod'
 import { AgentId, AgentRegistryEntry } from './agents.ts'
 import { ConfigChoice, ConfigOption, SelectOption } from './config.ts'
-import { AbsolutePath, BranchContext, FILE_LIMITS, IMAGE_LIMITS, ImageId, IsoTime, Session, UnsentMessage } from './session.ts'
-import { AgentCommand, PermissionOptionKind } from './transcript.ts'
+import { AbsolutePath, BranchContext, CodexContextWindow, FILE_LIMITS, IMAGE_LIMITS, ImageId, IsoTime, Session, UnsentMessage } from './session.ts'
+import { AgentCommand, PermissionOptionKind, TranscriptEvent } from './transcript.ts'
 
 export const LiveStatus = z.enum(['idle', 'running', 'needs-permission', 'failed', 'closed'])
 export type LiveStatus = z.infer<typeof LiveStatus>
@@ -36,7 +36,8 @@ export const CreateSessionRequest = z.object({
   title: z.string().min(1).optional(),
   agentMode: z.string().min(1).optional(),
   model: z.string().min(1).optional(),
-})
+  codexContextWindow: CodexContextWindow.optional(),
+}).refine((request) => request.codexContextWindow === undefined || request.agent === 'codex', 'context window overrides require Codex')
 export type CreateSessionRequest = z.infer<typeof CreateSessionRequest>
 
 export const PromptFile = z.object({ id: ImageId, name: z.string().trim().min(1).max(FILE_LIMITS.nameLength) })
@@ -100,6 +101,12 @@ export type FileListResponse = z.infer<typeof FileListResponse>
 
 export const AgentCommandsResponse = z.object({ commands: z.array(AgentCommand) })
 export type AgentCommandsResponse = z.infer<typeof AgentCommandsResponse>
+
+export const AgentSkillsResponse = z.object({ skills: z.array(AgentCommand.pick({ name: true, description: true })) })
+export type AgentSkillsResponse = z.infer<typeof AgentSkillsResponse>
+
+export const SubagentEventsResponse = z.object({ events: z.array(TranscriptEvent) })
+export type SubagentEventsResponse = z.infer<typeof SubagentEventsResponse>
 
 export const AgentModelResponse = z.object({ option: SelectOption.nullable() })
 export type AgentModelResponse = z.infer<typeof AgentModelResponse>

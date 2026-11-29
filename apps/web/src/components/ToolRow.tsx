@@ -57,7 +57,7 @@ export function ToolRow({ tool, child, waitingForApproval, now, onOpenShells }: 
   const [toggled, setToggled] = useState<boolean | null>(null)
   const terminal = tool.terminal
   const hasTerminal = terminal !== null && terminal.data !== ''
-  const open = toggled ?? ((diffs.length > 0 || hasTerminal) && !waitingForApproval)
+  const open = toggled ?? (diffs.length > 0 && !waitingForApproval)
   const running = isRunning(tool)
   const summary = summarizeTool(tool)
   const shortOutput = !hasTerminal && tool.output !== '' && tool.output.length <= SHORT_OUTPUT && !tool.output.includes('\n')

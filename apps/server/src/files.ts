@@ -193,7 +193,7 @@ function mentionable(cwd: string, path: string): boolean {
   }
 }
 
-async function requireFolder(requested: string | null): Promise<string> {
+export async function requireFolder(requested: string | null): Promise<string> {
   if (requested === null || !isAbsolute(requested) || requested.includes('\0')) throw new HttpError('bad-request', 'cwd must be an absolute path')
   const cwd = resolve(requested)
   try {

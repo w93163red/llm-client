@@ -105,8 +105,7 @@ describe('subagents of Claude Code and OpenCode', () => {
         steps: 2,
         tokens: 26000,
         report: 'one entry',
-        anchor: 'tool:k1',
-        session: true,
+        source: 'parent',
       },
     ])
   })
@@ -114,7 +113,7 @@ describe('subagents of Claude Code and OpenCode', () => {
   it('lists a tool that has steps of its own as a subagent even when its name is unknown', () => {
     const work = derive([running(0), { kind: 'tool.start', ts: at(1), toolCallId: 'k1', title: 'Delegate', toolKind: 'other', rawInput: {} }, child('c1', 'k1', 2)])
     expect(work.subagents).toHaveLength(1)
-    expect(work.subagents[0]).toMatchObject({ id: 'k1', steps: 1, session: true })
+    expect(work.subagents[0]).toMatchObject({ id: 'k1', steps: 1, source: 'parent' })
   })
 
   it('lists a running foreground subagent with no end time', () => {
@@ -181,7 +180,7 @@ describe('subagents of Codex', () => {
   it('pairs a start with its completion by the thread id', () => {
     const work = derive([running(0), activity('s1', 'Start subagent read_config', 'started', 't1', 1), activity('s2', 'Start subagent watch', 'started', 't2', 2), activity('e1', 'Complete subagent read_config', 'completed', 't1', 5)])
     expect(work.subagents.map((entry) => [entry.label, entry.state, entry.durationMs])).toEqual([['read_config', 'done', 4000], ['watch', 'running', null]])
-    expect(work.subagents[0]).toMatchObject({ anchor: 'tool:s1', steps: 0, background: false })
+    expect(work.subagents[0]).toMatchObject({ source: 'codex', id: 's1', steps: 0, background: false })
   })
 
   it('shows one that was interrupted as stopped, and an unfinished one as stopped after a cancel', () => {

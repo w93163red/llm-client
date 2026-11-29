@@ -1,4 +1,4 @@
-import { AgentCommandsResponse, AgentModelResponse, AgentsResponse, ApiError, AskAgentResponse, AuthStatus, BranchPreviewResponse, BranchResponse, CommsMessagesResponse, CommsTeamsResponse, FileListResponse, FolderListing, FolderPickResponse, ImportableResponse, ImportSessionResponse, SearchResponse, SendCommsMessageResponse, SessionsResponse, SessionView, SetConfigResponse, SlotResponse, StoredAttachment, TranscriptEvent } from '@mishu/protocol'
+import { AgentCommandsResponse, AgentModelResponse, AgentSkillsResponse, AgentsResponse, ApiError, AskAgentResponse, AuthStatus, BranchPreviewResponse, BranchResponse, CommsMessagesResponse, CommsTeamsResponse, FileListResponse, FolderListing, FolderPickResponse, ImportableResponse, ImportSessionResponse, SearchResponse, SendCommsMessageResponse, SessionsResponse, SessionView, SetConfigResponse, SlotResponse, StoredAttachment, TranscriptEvent } from '@mishu/protocol'
 import { createAppEvents } from './app-events.ts'
 import { ATTACHMENTS_PATH, attachmentUrl } from './attachment-url.ts'
 import { NO_ATTACHMENTS } from '../attachments/prompt.ts'
@@ -58,6 +58,7 @@ export interface Api {
   attachmentUrl(attachmentId: string): string
   listFiles(cwd: string, query: string): Promise<FileListResponse>
   agentCommands(agent: AgentId): Promise<AgentCommand[]>
+  codexSkills(cwd?: string): Promise<AgentCommand[]>
   agentModel(agent: AgentId): Promise<SelectOption | null>
   cancel(sessionId: string): Promise<void>
   answerPermission(sessionId: string, answer: PermissionAnswerRequest): Promise<void>
@@ -161,6 +162,8 @@ export function createHttpApi(clock: ReachClock = realClock): Api {
     attachmentUrl,
     listFiles: async (cwd, query) => FileListResponse.parse(await send(`/api/files?${new URLSearchParams({ cwd, q: query }).toString()}`, 'GET')),
     agentCommands: async (agent) => AgentCommandsResponse.parse(await send(`/api/agents/${encodeURIComponent(agent)}/commands`, 'GET')).commands,
+    codexSkills: async (cwd) =>
+      AgentSkillsResponse.parse(await send(`/api/agents/codex/skills${cwd === undefined ? '' : `?${new URLSearchParams({ cwd }).toString()}`}`, 'GET')).skills,
     agentModel: async (agent) => AgentModelResponse.parse(await send(`/api/agents/${encodeURIComponent(agent)}/model`, 'GET')).option,
     cancel: async (id) => { await send(sessionPath(id, 'cancel'), 'POST', {}) },
     answerPermission: async (id, answer) => { await send(sessionPath(id, 'permission'), 'POST', answer) },

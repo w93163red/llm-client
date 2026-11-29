@@ -407,6 +407,38 @@ describe('image attachments', () => {
   })
 })
 
+describe('GET /api/agents/codex/skills', () => {
+  it('lists enabled skills before a session exists, using the requested folder or the user home', async () => {
+    const cli = join(dir, 'codex')
+    writeFileSync(cli, `#!${process.execPath}
+import { createInterface } from 'node:readline'
+for await (const line of createInterface({ input: process.stdin })) {
+  const req = JSON.parse(line)
+  if (req.method === 'initialize') console.log(JSON.stringify({ id: req.id, result: {} }))
+  if (req.method === 'skills/list') {
+    const [cwd] = req.params.cwds
+    const skills = [
+      { name: 'pstack:poteto-mode', description: cwd, enabled: true },
+      { name: 'disabled', description: 'unavailable', enabled: false },
+    ]
+    console.log(JSON.stringify({ id: req.id, result: { data: [{ cwd, skills }] } }))
+  }
+}
+`, { mode: 0o755 })
+    const isolated = await startServer(join(dir, 'isolated'), { env: { PATH: '', HOME: dir, CODEX_PATH: cli } })
+    try {
+      const path = '/api/agents/codex/skills'
+      for (const [query, cwd] of [['', dir], [`?cwd=${encodeURIComponent(join(dir, 'isolated'))}`, join(dir, 'isolated')]] as const) {
+        expect(await api(isolated, 'GET', path + query)).toEqual({ status: 200, json: { skills: [{ name: 'pstack:poteto-mode', description: cwd }] } })
+      }
+      expect((await api(isolated, 'GET', path + '?cwd=relative')).status).toBe(400)
+      expect((await api(isolated, 'GET', '/api/sessions')).json).toEqual({ sessions: [] })
+    } finally {
+      await isolated.close()
+    }
+  })
+})
+
 describe('GET /api/agents/:id/commands', () => {
   it('answers an empty list for an agent that announced nothing, and not-found for an unknown agent', async () => {
     await createSession()

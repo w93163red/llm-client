@@ -204,7 +204,8 @@ export class SessionService {
   readonly #clock: () => number
   readonly #beforeCommsPrompt: ((id: string, commsId: string) => void) | undefined
   readonly #live = new Map<string, Live>()
-  readonly #adapters = new Map<AgentId, Promise<Adapter>>()
+  readonly #adapters = new Map<string, Promise<Adapter>>()
+  #lastCodexStart: Promise<void> = Promise.resolve()
   readonly #turns = new Set<Promise<TurnResult>>()
   readonly #steers = new Set<Promise<void>>()
   readonly #statusListeners = new Set<StatusListener>()
@@ -306,7 +307,7 @@ export class SessionService {
     if (!this.#agents.isInstalled(request.agent)) {
       throw new SessionError('agent-unavailable', this.#agents.isManaged(request.agent) ? `${request.agent} is not installed yet; install it from the agent list first` : `${entry.command} is not installed`)
     }
-    const adapter = await this.#adapter(request.agent)
+    const adapter = await this.#adapter(request.agent, request.codexContextWindow)
     const id = SessionId.parse(randomUUID())
     const mcpServers = this.#mcpServers(adapter, { id, agent: request.agent, ...(options.parent ? { parent: options.parent } : {}) })
     const created = await this.#call(() => adapter.agent.request(methods.agent.session.new, { cwd: request.cwd, mcpServers, ...this.#attachmentDirectories(adapter) }))
@@ -320,6 +321,7 @@ export class SessionService {
       extraDirs: [],
       appMode: 'default',
       ...(request.agentMode ? { agentMode: request.agentMode } : {}),
+      ...(request.codexContextWindow === undefined ? {} : { codexContextWindow: request.codexContextWindow }),
       config: {},
       configOptions: view(reported(created)),
       title: request.title ?? 'New session',
@@ -745,7 +747,7 @@ export class SessionService {
     const snapshot = request.files === 'restore' ? this.#snapshotOf(events, plan.user.id) : undefined
     const entry = this.#agents.get(source.agent)
     if (!entry || !this.#agents.isInstalled(source.agent)) throw new SessionError('agent-unavailable', `${source.agent} is not installed`)
-    const adapter = await this.#adapter(source.agent)
+    const adapter = await this.#adapter(source.agent, source.codexContextWindow)
     const newId = SessionId.parse(randomUUID())
     const mcpServers = this.#mcpServers(adapter, { id: newId, agent: source.agent })
     let context: BranchContext = plan.turns === 0 ? 'fresh' : 'replayed'
@@ -794,6 +796,7 @@ export class SessionService {
       extraDirs: source.extraDirs,
       appMode: source.appMode,
       ...(source.agentMode ? { agentMode: source.agentMode } : {}),
+      ...(source.codexContextWindow === undefined ? {} : { codexContextWindow: source.codexContextWindow }),
       config: { ...source.config },
       configOptions: view(reportedOptions),
       title: keepsTitle ? source.title : 'New session',
@@ -1166,21 +1169,36 @@ export class SessionService {
     }
   }
 
-  #adapter(kind: AgentId): Promise<Adapter> {
-    const existing = this.#adapters.get(kind)
+  #adapter(kind: AgentId, contextWindow?: Session['codexContextWindow']): Promise<Adapter> {
+    if (contextWindow !== undefined && kind !== 'codex') throw new SessionError('bad-request', 'Context window overrides require Codex')
+    const key = contextWindow === undefined ? kind : `${kind}:${String(contextWindow)}`
+    const existing = this.#adapters.get(key)
     if (existing) return existing
     const entry = this.#agents.get(kind)
     if (!entry) return Promise.reject(new SessionError('not-found', `unknown agent ${kind}`))
-    const started = Adapter.start(entry, this.#agents.childEnv(entry)).then(async (adapter) => {
+    const env = this.#agents.childEnv(entry)
+    if (contextWindow !== undefined) {
+      let overrides: Record<string, unknown>
+      try {
+        overrides = z.record(z.string(), z.unknown()).parse(JSON.parse(env['CODEX_CONFIG'] || '{}'))
+      } catch {
+        throw new SessionError('agent-unavailable', 'CODEX_CONFIG must contain a JSON object to set the context window')
+      }
+      env['CODEX_CONFIG'] = JSON.stringify({ ...overrides, model_context_window: contextWindow })
+    }
+    // Codex initializes a shared SQLite store on first launch.
+    const starting = kind === 'codex' ? this.#lastCodexStart.then(() => Adapter.start(entry, env)) : Adapter.start(entry, env)
+    if (kind === 'codex') this.#lastCodexStart = starting.then(() => undefined, () => undefined)
+    const started = starting.then(async (adapter) => {
       await this.#agents.recordCapabilities(kind, adapter.capabilities)
       void adapter.closed.then(() => {
-        this.#adapters.delete(kind)
+        this.#adapters.delete(key)
         this.#adapterLost(adapter)
       })
       return adapter
     })
-    this.#adapters.set(kind, started)
-    started.catch(() => this.#adapters.delete(kind))
+    this.#adapters.set(key, started)
+    started.catch(() => this.#adapters.delete(key))
     return started
   }
 
@@ -1329,7 +1347,7 @@ export class SessionService {
     const { session } = this.#find(id)
     const { agentSessionId: knownId } = session
     if (knownId === undefined || session.gone) throw new SessionError('conflict', 'the agent no longer has this session')
-    const adapter = await this.#adapter(session.agent)
+    const adapter = await this.#adapter(session.agent, session.codexContextWindow)
     const mcpServers = this.#mcpServers(adapter, { id: session.id, agent: session.agent, ...(session.parent ? { parent: session.parent } : {}) })
     const agentSessionId = session.started ? await this.#load(id, live, adapter, session, knownId, mcpServers) : await this.#renew(id, live, adapter, session, mcpServers)
     await this.#restoreSettings(id, live, adapter, session, agentSessionId)

@@ -27,7 +27,6 @@ export interface PanelContext {
   now: number
   comms: CommsContext
   work: AgentWork
-  onJump: (anchor: string) => void
   onOpenSubagent: (id: string) => void
 }
 
@@ -146,7 +145,7 @@ export const PANEL_VIEWS: Readonly<Record<string, PanelView>> = {
     icon: Workflow,
     visible: hasWork,
     count: (context) => workCount(context.work, delegatedOf(context)),
-    View: (context) => <AgentWorkView work={context.work} delegated={delegatedOf(context)} now={context.now} onJump={context.onJump} onOpenSubagent={context.onOpenSubagent} />,
+    View: (context) => <AgentWorkView work={context.work} delegated={delegatedOf(context)} now={context.now} onOpenSubagent={context.onOpenSubagent} />,
   },
   'core/shells': { icon: SquareTerminal, count: ({ blocks }) => backgroundShells(blocks).length, View: ShellsView },
   'core/review': { icon: GitCompare, count: ({ blocks }) => changedFiles(blocks).length, View: ReviewView },

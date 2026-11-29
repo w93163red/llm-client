@@ -8,7 +8,7 @@ import type { SubagentEntry } from '../conversation/agent-work.ts'
 import type { ConversationState } from '../conversation/reducer.ts'
 import { withReviews } from '../conversation/reviews.ts'
 import { groupHolding, segmentBlocks, workStatus } from '../conversation/work.ts'
-import type { WorkGroup, WorkStep } from '../conversation/work.ts'
+import type { WorkStep } from '../conversation/work.ts'
 import type { ReviewLogEntry } from '../api/skill-review.ts'
 import { formatClock } from '../lib/format.ts'
 import { cx } from '../lib/cx.ts'
@@ -84,11 +84,6 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, s
   const runningShells = backgroundShells(state.blocks).filter(isRunning).length
   const segments = segmentBlocks(withReviews(state.blocks, state.turnEnds, reviews))
   const toggleKey = useCallback((key: string) => `${sessionId ?? ''}:${key}`, [sessionId])
-  const isOpen = (group: WorkGroup): boolean => {
-    const { waiting: held, failed } = workStatus(group, waiting, false)
-    return held || (toggles[toggleKey(group.key)] ?? failed > 0)
-  }
-  const setOpen = (group: WorkGroup, open: boolean) => { setToggles((current) => ({ ...current, [toggleKey(group.key)]: open })) }
 
   useEffect(follow, [follow, sessionId, sends])
 
@@ -157,9 +152,12 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, s
             const [only] = group.steps
             const live = state.run.state === 'running'
             if (group.steps.length === 1 && only !== undefined) return <div key={group.key} className={styles['proc']}>{renderStep(only, 0)}</div>
+            const status = workStatus(group, waiting, live)
+            const key = toggleKey(group.key)
+            const open = status.waiting || (toggles[key] ?? false)
             return (
               <div key={group.key} className={styles['proc']}>
-                <WorkGroupRow group={group} status={workStatus(group, waiting, live)} open={isOpen(group)} onToggle={() => { setOpen(group, !isOpen(group)) }}>
+                <WorkGroupRow group={group} status={status} open={open} onToggle={() => { setToggles((current) => ({ ...current, [key]: !open })) }}>
                   {group.steps.map(renderStep)}
                 </WorkGroupRow>
               </div>

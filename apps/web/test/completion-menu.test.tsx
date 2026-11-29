@@ -447,6 +447,20 @@ describe('the menus on the welcome screen', () => {
     return { prompt, agentCommands, onCreated, api }
   }
 
+  it('uses Codex skill announcements in the session composer and keeps slash commands separate', () => {
+    const { box, onSend } = mount({
+      session: summary('s', 'S', 'idle', { agent: 'codex' }),
+      commands: [...COMMANDS, { name: '$pstack:poteto-mode', description: 'A skill' }],
+    })
+    type(box, '/')
+    expect(names()).toEqual(['/compact', '/review', '/preview', '/help'])
+    type(box, 'use $poteto')
+    expect(names()).toEqual(['$pstack:poteto-mode'])
+    key(box, 'Enter')
+    expect(onSend).not.toHaveBeenCalled()
+    expect(box.value).toBe('use $pstack:poteto-mode ')
+  })
+
   it('lists the commands of the chosen agent, and the commands of the other agent after it is picked', async () => {
     const { agentCommands } = welcome()
     await screen.findByText('Claude Code')
@@ -462,6 +476,34 @@ describe('the menus on the welcome screen', () => {
     await waitFor(() => { expect(agentCommands).toHaveBeenCalledWith('codex') })
     type(box, '/')
     await waitFor(() => { expect(names()).toEqual(['/fix']) })
+  })
+
+  it('offers Codex skills before a session exists and sends the chosen skill in the first message', async () => {
+    const codexSkills = vi.fn<Api['codexSkills']>((cwd) => Promise.resolve([
+      { name: cwd === undefined ? 'global-skill' : 'pstack:poteto-mode', description: 'A skill' },
+    ]))
+    const { prompt, onCreated } = welcome({ codexSkills })
+    await screen.findByText('Claude Code')
+    const box = screen.getByRole<HTMLTextAreaElement>('combobox', { name: 'Message' })
+    type(box, '$')
+    expect(codexSkills).not.toHaveBeenCalled()
+    expect(names()).toEqual([])
+
+    fireEvent.click(screen.getByTestId('session-settings'))
+    fireEvent.click(screen.getByTestId('agent-picker'))
+    fireEvent.click(screen.getByTestId('agent-option-codex'))
+    fireEvent.focus(box)
+    await waitFor(() => { expect(names()).toEqual(['$global-skill']) })
+
+    typeFolder('/work/app')
+    type(box, 'please $pot')
+    await screen.findByRole('option', { name: /\$pstack:poteto-mode/ })
+    key(box, 'Tab')
+    expect(box.value).toBe('please $pstack:poteto-mode ')
+    expect(codexSkills.mock.calls).toEqual([[undefined], ['/work/app']])
+    fireEvent.click(screen.getByTestId('start-button'))
+    await waitFor(() => { expect(onCreated).toHaveBeenCalledOnce() })
+    expect(prompt).toHaveBeenCalledExactlyOnceWith('s9', 'please $pstack:poteto-mode', NO_ATTACHMENTS)
   })
 
   it('has no at menu until a folder is chosen, then asks about that folder, and sends the mention with the first prompt', async () => {

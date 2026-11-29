@@ -38,6 +38,7 @@ function inputField(tool: ToolBlock, key: string): string | undefined {
 }
 
 export function isSubagentTool(tool: ToolBlock): boolean {
+  if (inputField(tool, 'activityKind') === 'started' && inputField(tool, 'agentThreadId') !== undefined) return true
   return inputField(tool, 'subagent_type') !== undefined || (tool.toolKind === 'think' && (tool.title === 'Task' || tool.title === 'Agent' || tool.title === 'subagent'))
 }
 

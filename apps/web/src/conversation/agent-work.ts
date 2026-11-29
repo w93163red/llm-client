@@ -23,8 +23,7 @@ export interface SubagentEntry {
   readonly steps: number
   readonly tokens: number | null
   readonly report: string | null
-  readonly anchor: string
-  readonly session: boolean
+  readonly source: 'parent' | 'codex'
 }
 
 export interface AgentWork {
@@ -120,8 +119,7 @@ function subagentEntry(blocks: readonly Block[], turnEnds: readonly TurnEnd[], t
     steps: childTools.filter((child) => child !== handback).length,
     tokens: facts?.tokens ?? null,
     report,
-    anchor: `tool:${tool.toolCallId}`,
-    session: true,
+    source: 'parent' as const,
   }
   const finished = (state: SubagentState, endedAt: string | null, known: number | null = null): SubagentEntry => {
     const durationMs = known ?? (endedAt === null ? null : Math.max(0, Date.parse(endedAt) - Date.parse(tool.startedAt)))
@@ -147,7 +145,7 @@ function codexEntries(blocks: readonly Block[], turnEnds: readonly TurnEnd[]): S
   })
   return activity.flatMap(({ tool, index, kind, thread }) => {
     if (kind !== 'started') return []
-    const finish = activity.find((other) => other.thread === thread && (other.kind === 'completed' || other.kind === 'interrupted'))
+    const finish = activity.find((other) => other.index > index && other.thread === thread && (other.kind === 'completed' || other.kind === 'interrupted'))
     const end = turnEndOf(turnEnds, index)
     const base = {
       id: tool.toolCallId,
@@ -158,8 +156,7 @@ function codexEntries(blocks: readonly Block[], turnEnds: readonly TurnEnd[]): S
       steps: 0,
       tokens: null,
       report: null,
-      anchor: `tool:${tool.toolCallId}`,
-      session: false,
+      source: 'codex' as const,
     }
     const done = (state: SubagentState, endedAt: string | null): SubagentEntry => ({ ...base, state, endedAt, durationMs: endedAt === null ? null : Math.max(0, Date.parse(endedAt) - Date.parse(tool.startedAt)) })
     if (finish !== undefined) return [done(finish.kind === 'interrupted' ? 'stopped' : 'done', finish.tool.startedAt)]

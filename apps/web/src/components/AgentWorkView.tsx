@@ -20,7 +20,6 @@ export interface AgentWorkViewProps {
   readonly work: AgentWork
   readonly delegated: readonly TeamNode[]
   readonly now: number
-  readonly onJump: (anchor: string) => void
   readonly onOpenSubagent: (id: string) => void
 }
 
@@ -52,11 +51,11 @@ function Section({ icon: Icon, title, sub, children }: { icon: LucideIcon; title
   )
 }
 
-function SubagentRow({ subagent, now, onJump, onOpenSubagent }: { subagent: SubagentEntry; now: number; onJump: AgentWorkViewProps['onJump']; onOpenSubagent: AgentWorkViewProps['onOpenSubagent'] }) {
+function SubagentRow({ subagent, now, onOpenSubagent }: { subagent: SubagentEntry; now: number; onOpenSubagent: AgentWorkViewProps['onOpenSubagent'] }) {
   const elapsed = subagentElapsed(subagent, now)
   const meta = [subagent.steps > 0 ? stepsText(subagent.steps) : '', subagent.tokens === null ? '' : `${String(Math.round(subagent.tokens / 100) / 10)}k tokens`].filter((part) => part !== '').join(', ')
   return (
-    <button type="button" className={styles['row']} data-testid="subagent-row" data-subagent-id={subagent.id} data-state={subagent.state} data-background={subagent.background} title={subagent.session ? 'Open the subagent session' : 'Show in the transcript'} onClick={() => { if (subagent.session) onOpenSubagent(subagent.id); else onJump(subagent.anchor) }}>
+    <button type="button" className={styles['row']} data-testid="subagent-row" data-subagent-id={subagent.id} data-state={subagent.state} data-background={subagent.background} title="Open the subagent session" onClick={() => { onOpenSubagent(subagent.id) }}>
       <span className={styles['t1']}>
         <StateDot kind={SUBAGENT_DOT[subagent.state]} />
         <span className={styles['label']}>{subagent.label}</span>
@@ -94,7 +93,7 @@ function DelegatedRow({ node, now }: { node: TeamNode; now: number }) {
   )
 }
 
-export function AgentWorkView({ work, delegated, now, onJump, onOpenSubagent }: AgentWorkViewProps) {
+export function AgentWorkView({ work, delegated, now, onOpenSubagent }: AgentWorkViewProps) {
   return (
     <div className={styles['body']} data-testid="agent-work-view">
       {work.tasks !== null && (
@@ -115,7 +114,7 @@ export function AgentWorkView({ work, delegated, now, onJump, onOpenSubagent }: 
       {work.subagents.length > 0 && (
         <Section icon={Workflow} title="Subagents" sub={subagentsSummary(work.subagents)}>
           {work.subagents.map((subagent) => (
-            <SubagentRow key={subagent.id} subagent={subagent} now={now} onJump={onJump} onOpenSubagent={onOpenSubagent} />
+            <SubagentRow key={subagent.id} subagent={subagent} now={now} onOpenSubagent={onOpenSubagent} />
           ))}
         </Section>
       )}

@@ -82,8 +82,9 @@ describe('the subagent session view', () => {
     open(stateOf(RUN))
     expect(screen.getByTestId('user-bubble').textContent).toBe('Find every route in the app.')
     const group = screen.getByTestId('work-group')
-    expect(within(group).getAllByRole('button')[0]?.getAttribute('aria-expanded')).toBe('true')
+    expect(within(group).getByRole('button', { expanded: false })).toBeTruthy()
     expect(group.textContent).toContain('1 failed')
+    fireEvent.click(within(group).getByRole('button', { expanded: false }))
     expect(screen.getAllByTestId('assistant-text').map((text) => text.textContent.trim())).toEqual(['Three routes.', 'Routes are in routes.ts.'])
     expect(screen.queryByText('The subagent is done.')).toBeNull()
     expect(screen.queryByText('Read a.ts')).toBeNull()
@@ -146,6 +147,27 @@ function appApi(search?: Api['search']): Api {
 }
 
 describe('the subagent session in the app', () => {
+  it('opens a recorded Codex child thread from the transcript and displays its own reply', async () => {
+    const api = appApi()
+    const childReply = TranscriptEvent.parse({ seq: 1, ts: TS, kind: 'assistant', messageId: 'child-message', text: 'I found the missing route.' })
+    window.location.hash = '#/sessions/s-tracing'
+    render(<App api={{
+      ...api,
+      openEvents(_id, handlers) {
+        handlers.onEvent(TranscriptEvent.parse({ seq: 1, ts: TS, kind: 'tool.start', toolCallId: 'spawn-1', title: 'Start subagent explorer', toolKind: 'other', rawInput: { activityKind: 'started', agentThreadId: 'thread-1' } }))
+        handlers.onSynced()
+        return () => undefined
+      },
+      request(path) {
+        expect(path).toBe('/api/sessions/s-tracing/subagents/spawn-1/events')
+        return Promise.resolve({ events: [childReply] })
+      },
+    }} />)
+    fireEvent.click(await screen.findByTestId('subagent-step'))
+    expect(await screen.findByText('I found the missing route.')).toBeTruthy()
+    expect(window.location.hash).toBe('#/sessions/s-tracing/subagent/spawn-1')
+  })
+
   it('opens from its row in the transcript, shows the view, and goes back to the parent session', async () => {
     window.location.hash = '#/sessions/s-tracing'
     render(<App api={appApi()} />)

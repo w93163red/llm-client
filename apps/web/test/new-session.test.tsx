@@ -82,12 +82,29 @@ describe('NewSession', () => {
     expect(createSession).toHaveBeenCalledWith({ agent: 'codex', cwd: '/work/app', agentMode: 'read-only' })
   })
 
+  it('requests the selected context window for a new Codex session', async () => {
+    const createSession = vi.fn<Api['createSession']>(() => Promise.resolve(summary('s9', 'New session', 'idle')))
+    render(<NewSession api={stubApi({ createSession, listAgents: () => Promise.resolve([agent('codex', true)]) })} sessions={[]} onCreated={() => undefined} onOpenSession={() => undefined} />)
+
+    await screen.findByText('Codex')
+    typeFolder('/work/app')
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'use a larger window' } })
+    fireEvent.click(screen.getByTestId('session-settings'))
+    fireEvent.click(screen.getByRole('button', { name: /Context window.*Codex default/ }))
+    fireEvent.click(screen.getByRole('option', { name: 'Up to 500,000 tokens' }))
+    expect(screen.getByTestId('context-window-picker').textContent).toContain('500,000')
+    fireEvent.click(screen.getByTestId('start-button'))
+
+    await waitFor(() => { expect(createSession).toHaveBeenCalledWith({ agent: 'codex', cwd: '/work/app', codexContextWindow: 500000 }) })
+  })
+
   it('hides Ask before edits for an agent whose strict mode is not a session mode', async () => {
     const opencode = AgentInfo.parse({ id: 'fake', command: 'fake', args: [], envDropPatterns: [], strictMode: { via: 'agent-config' }, installed: true })
     render(<NewSession api={stubApi({ listAgents: () => Promise.resolve([opencode]) })} sessions={[]} onCreated={() => undefined} onOpenSession={() => undefined} />)
 
     fireEvent.click(await screen.findByTestId('session-settings'))
     expect(screen.getByTestId('agent-picker')).toBeTruthy()
+    expect(screen.queryByTestId('context-window-picker')).toBeNull()
     expect(screen.queryByTestId('strict-toggle')).toBeNull()
   })
 

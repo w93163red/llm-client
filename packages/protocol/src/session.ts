@@ -109,6 +109,9 @@ export const ImportedFrom = z.object({
 })
 export type ImportedFrom = z.infer<typeof ImportedFrom>
 
+export const CODEX_CONTEXT_WINDOWS = [128_000, 500_000, 1_000_000] as const
+export const CodexContextWindow = z.literal(CODEX_CONTEXT_WINDOWS)
+
 export const Session = z.object({
   id: SessionId,
   agent: AgentId,
@@ -118,6 +121,7 @@ export const Session = z.object({
   extraDirs: z.array(AbsolutePath),
   appMode: z.string().min(1),
   agentMode: z.string().min(1).optional(),
+  codexContextWindow: CodexContextWindow.optional(),
   config: z.record(z.string(), ConfigChoice),
   configOptions: z.array(ConfigOption).optional(),
   title: z.string(),

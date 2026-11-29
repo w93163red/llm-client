@@ -1,6 +1,7 @@
 import type { AgentCommand } from '@mishu/protocol'
 
-export type CompletionKind = 'command' | 'mention'
+export const COMPLETION_PREFIX = { command: '/', mention: '@', skill: '$' } as const
+export type CompletionKind = keyof typeof COMPLETION_PREFIX
 
 export interface CompletionTrigger {
   readonly kind: CompletionKind
@@ -10,7 +11,7 @@ export interface CompletionTrigger {
 }
 
 export type Completion =
-  | { readonly kind: 'command'; readonly items: readonly AgentCommand[] }
+  | { readonly kind: 'command' | 'skill'; readonly items: readonly AgentCommand[] }
   | { readonly kind: 'mention'; readonly items: readonly string[] }
   | null
 
@@ -27,7 +28,7 @@ function atBoundary(text: string, at: number): boolean {
   return at === 0 || WHITESPACE.test(text.charAt(at - 1)) || OPENING_BRACKETS.includes(text.charAt(at - 1))
 }
 
-export function completionAt(text: string, caret: number): CompletionTrigger | null {
+export function completionAt(text: string, caret: number, skills = true): CompletionTrigger | null {
   if (caret < 0 || caret > text.length) return null
   const before = text.slice(0, caret)
   if (before.startsWith('/') && !WHITESPACE.test(before)) {
@@ -36,7 +37,9 @@ export function completionAt(text: string, caret: number): CompletionTrigger | n
   for (let at = caret - 1; at >= 0; at -= 1) {
     const char = text.charAt(at)
     if (WHITESPACE.test(char)) return null
-    if (char === '@' && atBoundary(text, at)) return { kind: 'mention', query: text.slice(at + 1, caret), start: at, end: wordEnd(text, caret) }
+    if ((char === '@' || (skills && char === '$')) && atBoundary(text, at)) {
+      return { kind: char === '@' ? 'mention' : 'skill', query: text.slice(at + 1, caret), start: at, end: wordEnd(text, caret) }
+    }
   }
   return null
 }

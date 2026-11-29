@@ -1,6 +1,6 @@
-import { ArrowUp, Bot, Check, ChevronDown, Cpu, Download, ShieldCheck } from 'lucide-react'
+import { ArrowUp, Bot, Check, ChevronDown, Cpu, Download, Gauge, ShieldCheck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { valueLabel } from '@mishu/protocol'
+import { CODEX_CONTEXT_WINDOWS, valueLabel } from '@mishu/protocol'
 import type { AgentCommand, AgentId, AgentInfo, SelectOption, SessionView } from '@mishu/protocol'
 import type { Api } from '../api/client.ts'
 import { useAttachments } from '../attachments/useAttachments.ts'
@@ -30,6 +30,17 @@ export interface NewSessionProps {
 
 const INSTALL_POLL_MS = 1000
 const MODEL_PAGE = 'model'
+const CONTEXT_WINDOW = {
+  id: 'context-window',
+  name: 'Context window',
+  type: 'select',
+  source: 'config-option',
+  currentValue: 'default',
+  options: [
+    { value: 'default', name: 'Codex default', description: 'Use the window configured for this model.' },
+    ...CODEX_CONTEXT_WINDOWS.map((size) => ({ value: String(size), name: `Up to ${size.toLocaleString('en-US')} tokens` })),
+  ],
+} satisfies SelectOption
 
 const NO_COMMANDS: readonly AgentCommand[] = []
 
@@ -43,6 +54,8 @@ export function NewSession({ api, sessions, onCreated, onOpenSession }: NewSessi
   const [announced, setAnnounced] = useState<{ readonly agent: AgentId; readonly commands: readonly AgentCommand[] } | null>(null)
   const [offered, setOffered] = useState<{ readonly agent: AgentId; readonly option: SelectOption | null } | null>(null)
   const [pickedModel, setPickedModel] = useState<{ readonly agent: AgentId; readonly value: string } | null>(null)
+  const [contextWindow, setContextWindow] = useState<SessionView['codexContextWindow']>()
+  const windowOption = { ...CONTEXT_WINDOW, currentValue: contextWindow === undefined ? 'default' : String(contextWindow) }
   const [askFirst, setAskFirst] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
@@ -116,6 +129,7 @@ export function NewSession({ api, sessions, onCreated, onOpenSession }: NewSessi
         cwd: cwd.trim(),
         ...(askFirst && strictModeId !== null ? { agentMode: strictModeId } : {}),
         ...(modelPick === null ? {} : { model: modelPick }),
+        ...(chosen.id === 'codex' && contextWindow !== undefined ? { codexContextWindow: contextWindow } : {}),
       })
       await api.prompt(created.current.id, message, { images: attachments.images, files: attachments.files, mentions: mentionsStillIn(message, mentioned) })
       onCreated(created.current)
@@ -149,6 +163,7 @@ export function NewSession({ api, sessions, onCreated, onOpenSession }: NewSessi
   const input = useComposerInput({
     text,
     setText,
+    skillSource: agent === 'codex' ? 'catalog' : null,
     commands: announced !== null && announced.agent === agent ? announced.commands : NO_COMMANDS,
     cwd: folderProblem === null && cwd.trim() !== '' ? cwd.trim() : null,
     onMention: (path) => { setMentioned((current) => (current.includes(path) ? current : [...current, path])) },
@@ -239,6 +254,8 @@ export function NewSession({ api, sessions, onCreated, onOpenSession }: NewSessi
                   </>
                 ) : nav.page === MODEL_PAGE && modelOption !== null ? (
                   <ValueList option={modelOption} back={nav.back} onPick={(value) => { if (agent !== null) setPickedModel({ agent, value }) }} />
+                ) : nav.page === CONTEXT_WINDOW.id && agent === 'codex' ? (
+                  <ValueList option={windowOption} back={nav.back} onPick={(value) => { setContextWindow(CODEX_CONTEXT_WINDOWS.find((size) => String(size) === value)) }} />
                 ) : (
                   <>
                     <SettingsRow
@@ -261,6 +278,18 @@ export function NewSession({ api, sessions, onCreated, onOpenSession }: NewSessi
                         valueTestId="model-current"
                         title={modelOption.description}
                         onOpen={() => { nav.go(MODEL_PAGE) }}
+                      />
+                    )}
+                    {agent === 'codex' && (
+                      <SettingsRow
+                        rowKey={CONTEXT_WINDOW.id}
+                        testId="context-window-picker"
+                        icon={<Gauge />}
+                        name={CONTEXT_WINDOW.name}
+                        value={valueLabel(windowOption)}
+                        valueTestId="context-window-current"
+                        title="Request a window for this session. Codex applies the model limit and reserves space for its own use."
+                        onOpen={() => { nav.go(CONTEXT_WINDOW.id) }}
                       />
                     )}
                     {strictModeId !== null && (

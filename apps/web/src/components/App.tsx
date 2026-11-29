@@ -163,10 +163,6 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
     openSubagent(selectedId, toolCallId)
   }, [selectedId, openSubagent])
 
-  const jumpTo = useCallback((sessionId: string, anchor: string) => {
-    setJump((previous) => ({ sessionId, anchor, nonce: (previous?.nonce ?? 0) + 1 }))
-  }, [])
-
   const showTab = useCallback((key: string) => {
     setPanelTab(key)
     setPanelOpen(true)
@@ -368,7 +364,6 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
               now={now}
               onSelectTab={setPanelTab}
               onClose={() => { setPanelOpen(false) }}
-              onJump={(anchor) => { jumpTo(selected.id, anchor) }}
               onOpenSubagent={openSubagentFromUi}
             />
           )}

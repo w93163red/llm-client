@@ -23,8 +23,8 @@ afterEach(async () => {
   await removeDir(work)
 })
 
-async function start(): Promise<Runtime> {
-  const runtime = await boot(dir, { MISHU_DEV_FAKE_CODEX: '1' })
+async function start(env: NodeJS.ProcessEnv = {}): Promise<Runtime> {
+  const runtime = await boot(dir, { MISHU_DEV_FAKE_CODEX: '1', ...env })
   running.push(runtime)
   return runtime
 }
@@ -50,6 +50,25 @@ function permissionRequest(events: readonly TranscriptEvent[]) {
 const notes = () => readFile(join(work, 'notes.txt'), 'utf8')
 
 describe('Codex profile of the fake agent', () => {
+  it('isolates context windows across simultaneous sessions and restores the requested window after restart', async () => {
+    const base = { model_context_window: 272000, model_reasoning_effort: 'high' }
+    const env = { CODEX_CONFIG: JSON.stringify(base) }
+    const runtime = await start(env)
+    const [wide, ordinary] = await Promise.all([
+      runtime.sessions.create({ agent: 'codex', cwd: work, codexContextWindow: 500000 }),
+      runtime.sessions.create({ agent: 'codex', cwd: work }),
+    ])
+    async function checkConfig({ sessions }: Runtime, id: string, size: number) {
+      await (await sessions.prompt(id, 'run-shell printenv CODEX_CONFIG')).done
+      const result = sessions.events(id).findLast((event) => event.kind === 'tool.end')
+      expect(JSON.parse(result?.output ?? 'null')).toEqual({ ...base, model_context_window: size })
+    }
+    await Promise.all([checkConfig(runtime, wide.id, 500000), checkConfig(runtime, ordinary.id, 272000)])
+    await stop(runtime)
+    const reopened = await start(env)
+    await checkConfig(reopened, wide.id, 500000)
+  })
+
   it('registers the fake agent under the codex id with the codex profile', async () => {
     const runtime = await start()
     const entry = runtime.agents.get('codex')

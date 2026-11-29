@@ -115,9 +115,9 @@ describe('subagentSession', () => {
     expect(view(state, 'k2').entry.steps).toBe(1)
   })
 
-  it('is none for a Task that is not in the session, or a Codex subagent that has no session of its own', () => {
+  it('links a recorded Codex spawn to its child thread and rejects unknown ids', () => {
     const codex = replay({ kind: 'tool.start', toolCallId: 'a1', title: 'Start subagent a', toolKind: 'other', rawInput: { agentThreadId: 'th1', activityKind: 'started' } })
-    expect(subagentSession(codex, deriveAgentWork(codex), 'a1')).toBeNull()
+    expect(subagentSession(codex, deriveAgentWork(codex), 'a1')?.entry.source).toBe('codex')
     expect(subagentSession(codex, deriveAgentWork(codex), 'none')).toBeNull()
   })
 })

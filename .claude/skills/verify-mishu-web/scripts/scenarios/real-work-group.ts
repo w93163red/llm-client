@@ -113,7 +113,9 @@ async function failedTool(context: ScenarioContext): Promise<void> {
   await begin(context, 'run-work fail')
   await gate(context, 'c: the turn ends', 'document.querySelector("[data-testid=assistant-text]") !== null && document.querySelector("[data-testid=working-row]") === null && document.querySelector("[data-testid=stop-button]") === null', TURN_MS)
   const [group] = await groups(page, GROUP)
-  check('c: a group with a failed tool opens by itself and says so in its header', group?.expanded === 'true' && group.title.includes('1 failed'), group)
+  check('c: a closed group reports the failed tool in its header', group?.expanded === 'false' && group.title.includes('1 failed'), group)
+  await toggle(page, GROUP, 0)
+  await page.waitForSelector(ROW)
   check('c: the failed tool row is on screen', (await page.eval<string[]>(`[...document.querySelectorAll(${JSON.stringify(ROW)})].map((row) => row.dataset.status)`)).includes('failed'))
   await shot('c-failed')
   await toggle(page, GROUP, 0)
@@ -154,7 +156,7 @@ async function stopMidGroup(context: ScenarioContext): Promise<void> {
   await page.waitFor('document.querySelector("[data-testid=stop-button]") === null && document.querySelector("[data-testid=working-row]") === null', SETTLE_MS * 4)
   check(`e: Send is back within ${String(SETTLE_MS)} ms of Stop`, Date.now() - clickedAt <= SETTLE_MS + 200, Date.now() - clickedAt)
   const [stopped] = await groups(page, GROUP)
-  check('e: the stopped group is not running, opens, and counts the tool that was cut off as failed', stopped?.status === 'done' && stopped.expanded === 'true' && stopped.title.includes('1 failed'), stopped)
+  check('e: the stopped group stays closed and counts the interrupted tool as failed', stopped?.status === 'done' && stopped.expanded === 'false' && stopped.title.includes('1 failed'), stopped)
   await shot('e-stopped')
 }
 

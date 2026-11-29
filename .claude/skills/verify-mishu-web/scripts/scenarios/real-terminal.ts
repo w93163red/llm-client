@@ -32,6 +32,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   const session = await startFakeSession({ page, base, run: info, message: 'hello terminal' })
 
   await sendInComposer(page, 'termout')
+  await page.click('[data-testid="tool-row"] button[aria-expanded="false"]:has([title="Run ls"])')
   await page.waitForSelector('[data-testid="tool-terminal"] .xterm-rows', 15000)
   await page.waitFor('document.querySelector("[data-testid=tool-terminal] .xterm-rows")?.innerText.includes("red line")', 15000)
   const toolScreen = await page.eval<string>('document.querySelector("[data-testid=tool-terminal] .xterm-rows").innerText')

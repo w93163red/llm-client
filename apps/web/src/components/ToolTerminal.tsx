@@ -6,7 +6,7 @@ import styles from './ToolTerminal.module.css'
 
 const MIN_ROWS = 2
 const MAX_ROWS = 18
-const ROW_PX = 15
+const ROW_PX = 20
 const HIDE_CURSOR = '\u001b[?25l'
 const MOUNT_MARGIN = '800px 0px'
 

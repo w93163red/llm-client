@@ -1,8 +1,9 @@
-import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FocusEvent, SyntheticEvent } from 'react'
 import type { AgentCommand, PromptDelivery } from '@mishu/protocol'
+import type { Api } from '../api/client.ts'
 import { useMaybeApi } from '../state/api-context.tsx'
-import { applyCompletion, completionAt, filterCommands } from './completion.ts'
+import { COMPLETION_PREFIX, applyCompletion, completionAt, filterCommands } from './completion.ts'
 import type { CompletionTrigger } from './completion.ts'
 import type { SendKeyMode } from './sendKey.ts'
 import { useComposerKeys } from './useComposerKeys.ts'
@@ -11,7 +12,7 @@ import { useFileSuggestions } from './useFileSuggestions.ts'
 export const NO_MATCHING_FILES = 'No matching files'
 
 export type MenuContent =
-  | { readonly kind: 'command'; readonly rows: readonly AgentCommand[] }
+  | { readonly kind: 'command' | 'skill'; readonly rows: readonly AgentCommand[] }
   | { readonly kind: 'mention'; readonly rows: readonly string[] }
 
 export interface ComposerInput {
@@ -49,6 +50,7 @@ export interface ComposerInputOptions {
   readonly text: string
   readonly setText: (text: string) => void
   readonly commands: readonly AgentCommand[]
+  readonly skillSource: 'catalog' | 'announced' | null
   readonly cwd: string | null
   readonly onMention: (path: string) => void
   readonly onSend: (deliver: PromptDelivery) => void
@@ -61,7 +63,35 @@ export function hintGhost(text: string, commands: readonly AgentCommand[]): stri
   return name === undefined ? null : (commands.find((command) => command.name === name)?.hint ?? null)
 }
 
-export function useComposerInput({ text, setText, commands, cwd, onMention, onSend }: ComposerInputOptions): ComposerInput {
+function namedCompletions(
+  kind: 'command' | 'skill',
+  commands: readonly AgentCommand[],
+  skillSource: ComposerInputOptions['skillSource'],
+  catalog: readonly AgentCommand[],
+): readonly AgentCommand[] {
+  if (kind === 'command') return skillSource === null ? commands : commands.filter((row) => !row.name.startsWith('$'))
+  if (skillSource === 'catalog') return catalog
+  return commands.filter((row) => row.name.startsWith('$')).map((row) => ({ ...row, name: row.name.slice(1) }))
+}
+
+function useSkillCatalog(api: Api | null, cwd: string | null, requested: boolean) {
+  const [catalog, setCatalog] = useState<{ cwd: string | null; skills: readonly AgentCommand[] } | null>(null)
+  const [failed, setFailed] = useState<{ cwd: string | null } | null>(null)
+  useEffect(() => {
+    if (!requested || api === null || catalog?.cwd === cwd) return
+    let current = true
+    setFailed(null)
+    api.codexSkills(cwd ?? undefined).then(
+      (skills) => { if (current) setCatalog({ cwd, skills }) },
+      () => { if (current) setFailed({ cwd }) },
+    )
+    return () => { current = false }
+  }, [api, cwd, requested, catalog])
+  if (catalog?.cwd === cwd) return { rows: catalog.skills, note: null }
+  return { rows: [], note: failed?.cwd === cwd ? 'Could not load Codex skills' : 'Loading Codex skills…' }
+}
+
+export function useComposerInput({ text, setText, commands, skillSource, cwd, onMention, onSend }: ComposerInputOptions): ComposerInput {
   const api = useMaybeApi()
   const listId = useId()
   const element = useRef<HTMLTextAreaElement | null>(null)
@@ -71,19 +101,28 @@ export function useComposerInput({ text, setText, commands, cwd, onMention, onSe
   const [dismissed, setDismissed] = useState<string | null>(null)
   const [cursor, setCursor] = useState({ key: '', index: 0 })
 
-  const trigger: CompletionTrigger | null = caret.at === null || caret.inText !== text || blurred ? null : completionAt(text, caret.at)
+  const trigger: CompletionTrigger | null = caret.at === null || caret.inText !== text || blurred ? null : completionAt(text, caret.at, skillSource !== null)
   const triggerKey = trigger === null ? null : `${trigger.kind}:${String(trigger.start)}`
   if (triggerKey === null && dismissed !== null) setDismissed(null)
   if (triggerKey === null && cursor.key !== '') setCursor({ key: '', index: 0 })
   const closed = triggerKey !== null && triggerKey === dismissed
 
-  const matchingCommands = trigger?.kind === 'command' && !closed ? filterCommands(commands, trigger.query) : []
+  const catalog = useSkillCatalog(api, cwd, skillSource === 'catalog' && trigger?.kind === 'skill' && !closed)
   const suggestions = useFileSuggestions(api, cwd, trigger?.kind === 'mention' && !closed ? trigger.query : null)
-  const content: MenuContent | null =
-    trigger?.kind === 'command' && matchingCommands.length > 0 ? { kind: 'command', rows: matchingCommands }
-    : trigger?.kind === 'mention' && !closed && suggestions.files.length > 0 ? { kind: 'mention', rows: suggestions.files }
-    : null
-  const note = trigger?.kind === 'mention' && !closed && content === null && trigger.query !== '' && suggestions.answeredFor === trigger.query ? NO_MATCHING_FILES : null
+  let content: MenuContent | null = null
+  if (trigger !== null && !closed) {
+    if (trigger.kind === 'mention') {
+      if (suggestions.files.length > 0) content = { kind: 'mention', rows: suggestions.files }
+    } else {
+      const rows = filterCommands(namedCompletions(trigger.kind, commands, skillSource, catalog.rows), trigger.query)
+      if (rows.length > 0) content = { kind: trigger.kind, rows }
+    }
+  }
+  let note: string | null = null
+  if (!closed && content === null) {
+    if (trigger?.kind === 'mention' && trigger.query !== '' && suggestions.answeredFor === trigger.query) note = NO_MATCHING_FILES
+    if (trigger?.kind === 'skill' && skillSource === 'catalog') note = catalog.note ?? 'No matching skills'
+  }
 
   const cursorKey = trigger === null ? '' : `${trigger.kind}:${trigger.query}`
   const active = content === null || cursor.key !== cursorKey ? 0 : Math.min(cursor.index, content.rows.length - 1)
@@ -106,7 +145,7 @@ export function useComposerInput({ text, setText, commands, cwd, onMention, onSe
     if (trigger === null || content === null) return
     const row = content.rows[index]
     if (row === undefined) return
-    const token = typeof row === 'string' ? `@${row}` : `/${row.name}`
+    const token = `${COMPLETION_PREFIX[content.kind]}${typeof row === 'string' ? row : row.name}`
     if (typeof row === 'string') onMention(row)
     const edited = applyCompletion(text, trigger, token)
     pendingCaret.current = edited.caret
