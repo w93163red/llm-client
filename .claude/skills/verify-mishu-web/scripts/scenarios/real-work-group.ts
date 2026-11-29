@@ -197,6 +197,28 @@ async function stopMidSubagent(context: ScenarioContext): Promise<void> {
   await shot('g-stopped')
 }
 
+async function foldAtTail(context: ScenarioContext): Promise<void> {
+  const { page } = context
+  const header = `${GROUP} button[aria-expanded]`
+  const reachable = (expanded: boolean) => `(() => {
+    const button = document.querySelector(${JSON.stringify(header)})
+    if (button?.getAttribute('aria-expanded') !== ${JSON.stringify(String(expanded))}) return false
+    const { left, top, width, height } = button.getBoundingClientRect()
+    return button.contains(document.elementFromPoint(left + width / 2, top + height / 2))
+  })()`
+
+  await begin(context, 'run-work long')
+  await gate(context, 'h: the long turn finishes', 'document.querySelectorAll("[data-testid=assistant-text]").length > 0', TURN_MS)
+  await awaitIdle(page, TURN_MS)
+  await gate(context, 'h: the long group starts collapsed with its button visible', reachable(false))
+  await page.click(header)
+  await gate(context, 'h: the long group opens', `document.querySelectorAll(${JSON.stringify(ROW)}).length === 42`)
+  await sleep(SETTLE_MS)
+  await gate(context, 'h: its fold button stays reachable after expanding at the end of the chat', reachable(true))
+  await page.click(header)
+  await gate(context, 'h: the same button closes the long group again', reachable(false))
+}
+
 export const run: Scenario = async (context) => {
   const { run: info } = context
   if (info.mode === 'mock') throw new Error('real-work-group needs a real or built run: launch with MISHU_VERIFY_MODE=real')
@@ -208,4 +230,5 @@ export const run: Scenario = async (context) => {
   await stopMidGroup(context)
   await subagents(context)
   await stopMidSubagent(context)
+  await foldAtTail(context)
 }

@@ -157,7 +157,10 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, s
             const open = status.waiting || (toggles[key] ?? false)
             return (
               <div key={group.key} className={styles['proc']}>
-                <WorkGroupRow group={group} status={status} open={open} onToggle={() => { setToggles((current) => ({ ...current, [key]: !open })) }}>
+                <WorkGroupRow group={group} status={status} open={open} onToggle={() => {
+                  if (!open) release()
+                  setToggles((current) => ({ ...current, [key]: !open }))
+                }}>
                   {group.steps.map(renderStep)}
                 </WorkGroupRow>
               </div>

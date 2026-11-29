@@ -649,6 +649,12 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     await tool('Read config.json', 'read', { file_path: 'config.json' }, 'completed')
     await say(client, sessionId, 'Now the tests.')
     await tool('Run npm test', 'execute', { command: 'npm test' }, 'completed')
+    if (/\blong\b/.test(options)) {
+      for (let index = 1; index <= 40 && !signal.aborted; index += 1) {
+        const path = 'fixture-' + String(index) + '.txt'
+        await tool('Read ' + path, 'read', { file_path: path }, 'completed')
+      }
+    }
     if (/\bfail\b/.test(options)) await tool('Run npm run lint', 'execute', { command: 'npm run lint' }, 'failed')
     if (/\bask\b/.test(options)) {
       const stopped = await editFlow(client, sessionId, signal)
