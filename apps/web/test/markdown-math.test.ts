@@ -172,7 +172,7 @@ describe('splitBlocks', () => {
 describe('PDF paths in markdown', () => {
   it('turns an inline code span that is a .pdf path into a button for the PDF tab', () => {
     expect(renderMarkdown('Open `build/main.pdf` now.', false).trim()).toBe(
-      '<p>Open <code class="md-pdf" data-pdf="build/main.pdf" role="button" tabindex="0" title="Open in the PDF tab">build/main.pdf</code> now.</p>',
+      '<p>Open <code class="md-pdf" data-pdf="build/main.pdf" role="button" tabindex="0" title="Open in Preview">build/main.pdf</code> now.</p>',
     )
   })
 

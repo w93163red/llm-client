@@ -49,7 +49,7 @@ const WEB_BREAKS: readonly Break[] = [
   { name: 'a .md code span opens the PDF tab', file: PANEL, from: 'if (codeMarkdown !== null) follow(codeMarkdown, \'\')', to: 'if (codeMarkdown !== null) openPdf(codeMarkdown)', test: PANEL_TEST },
   { name: 'the preview jumps to the newest file whenever the list changes', file: PANEL, from: 'const chosen = markdown ?? first ?? newest', to: 'const chosen = markdown ?? newest', test: PANEL_TEST },
   { name: 'a file asked for that is not in the list is left out of the select', file: PANEL, from: ': [current, ...files]', to: ': files', test: PANEL_TEST },
-  { name: 'the Markdown tab has no view', file: `${WEB}/components/PanelViews.tsx`, from: "'writing/markdown': {", to: "'writing/markdown-off': {", test: PANEL_TEST },
+  { name: 'the Preview tab has no view', file: `${WEB}/components/PanelViews.tsx`, from: "'writing/preview': {", to: "'writing/preview-off': {", test: PANEL_TEST },
   { name: 'a .md code span in chat opens nothing', file: `${WEB}/components/Markdown.tsx`, from: 'else if (markdown !== null) openMarkdown(markdown)', to: 'else if (markdown !== null) undefined', test: CHAT_TEST },
   { name: 'a relative .md link in chat opens nothing', file: `${WEB}/components/Markdown.tsx`, from: 'markdownCode ?? (href !== null', to: 'markdownCode ?? (false && href !== null', test: CHAT_TEST },
   { name: 'the tool row of a .md file has no button', file: `${WEB}/components/ToolRow.tsx`, from: ': markdown !== null\n', to: ': false\n', test: CHAT_TEST },
@@ -75,7 +75,7 @@ const SERVER_BREAKS: readonly Break[] = [
   { name: 'a refusal of the Markdown route is a server error', file: `${WRITING}/service.ts`, from: 'return readMarkdown(this.#cwd(sessionId), path, known).catch((error: unknown) => { throw toWritingError(error) })', to: 'return readMarkdown(this.#cwd(sessionId), path, known)', test: ROUTES_TEST },
   { name: 'an image is served without the sandbox', file: 'apps/server/src/writing.ts', from: `      'content-security-policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'",\n`, to: '', test: ROUTES_TEST },
   { name: 'an image is served without nosniff', file: 'apps/server/src/writing.ts', from: "'cache-control': 'no-cache',\n      'x-content-type-options': 'nosniff',", to: "'cache-control': 'no-cache',", test: ROUTES_TEST },
-  { name: 'the plugin adds no Markdown tab', file: `${WRITING}/index.ts`, from: "      ctx.contribute('panel.tab', { id: 'markdown', order: 6, payload: { label: 'Markdown' } })\n", to: '', test: SLOT_TEST },
+  { name: 'the plugin adds no Preview tab', file: `${WRITING}/index.ts`, from: "      ctx.contribute('panel.tab', { id: 'preview', order: 4, payload: { label: 'Preview' } })\n", to: '', test: SLOT_TEST },
 ]
 
 const root = resolve(import.meta.dirname, '../../../..')

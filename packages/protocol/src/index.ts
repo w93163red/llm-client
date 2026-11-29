@@ -25,6 +25,7 @@ export {
   AgentModelResponse,
   FILE_LIST_LIMIT,
   FileListResponse,
+  ProjectDirectory,
   PromptFile,
   PromptRequest,
   PromptDelivery,

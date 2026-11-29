@@ -1,7 +1,7 @@
 import { chmod, mkdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FileListResponse } from '@mishu/protocol'
+import { FileListResponse, ProjectDirectory, SessionView } from '@mishu/protocol'
 import { git } from '../../../plugins/skill-review/test/git-fixture.ts'
 import { FILE_INDEX, FileIndex, rankFiles } from '../src/files.ts'
 import type { MishuServer } from '../src/index.ts'
@@ -280,5 +280,33 @@ describe('GET /api/files', () => {
     expect((await api(server, 'GET', '/api/files')).status).toBe(400)
     expect((await api(server, 'GET', route(join(dir, 'nope')))).status).toBe(404)
     expect((await api(server, 'GET', route(join(repo, 'a.ts')))).status).toBe(404)
+  })
+})
+
+
+describe('GET /api/sessions/:id/project-files', () => {
+  it('lists a session project one directory at a time and confines traversal to its root', async () => {
+    await symlink(dir, join(repo, 'outside'))
+    const server = await startServer(join(dir, 'mishu'))
+    try {
+      const created = await api(server, 'POST', '/api/sessions', { agent: 'fake', cwd: repo })
+      const session = SessionView.parse(created.json)
+      const location = '/api/sessions/' + session.id + '/project-files'
+      const list = (path: string) => api(server, 'GET', location + '?' + new URLSearchParams({ path }).toString())
+      const root = await list('.')
+      expect(root.status).toBe(200)
+      const names = ProjectDirectory.parse(root.json).entries.map((entry) => entry.name)
+      expect(names).toContain('untracked.md')
+      expect(names).not.toContain('b.ts')
+      expect(names).not.toContain('outside')
+      expect(ProjectDirectory.parse((await list('src')).json).entries).toEqual([
+        { name: 'deep', kind: 'directory' },
+        { name: 'b.ts', kind: 'file' },
+      ])
+      expect((await list('outside')).status).toBe(403)
+      expect((await list('..')).status).toBe(400)
+    } finally {
+      await server.close()
+    }
   })
 })

@@ -1,0 +1,13 @@
+.root { padding: 8px 12px 16px; min-width: 0; }
+.header { display: flex; align-items: center; justify-content: space-between; min-height: 32px; font-size: 13px; font-weight: 500; color: var(--label-primary); }
+.entries { list-style: none; padding: 0; margin: 0; }
+.entry {
+  display: flex; align-items: center; gap: 7px; width: 100%; padding: 4px 5px;
+  min-height: 28px; min-width: 0; border-radius: var(--r-sm); text-align: left;
+  font-size: 13px; color: var(--label-primary);
+}
+.entry:hover { background: var(--hover); }
+.entry svg { width: 14px; height: 14px; flex: none; color: var(--label-tertiary); }
+.entry span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nested { margin-inline-start: 11px; padding-inline-start: 5px; border-inline-start: 1px solid var(--border-l3); }
+.note { padding: 6px 5px; font-size: 12px; color: var(--label-secondary); }

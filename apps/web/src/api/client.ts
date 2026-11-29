@@ -1,4 +1,4 @@
-import { AgentCommandsResponse, AgentModelResponse, AgentSkillsResponse, AgentsResponse, ApiError, AskAgentResponse, AuthStatus, BranchPreviewResponse, BranchResponse, CommsMessagesResponse, CommsTeamsResponse, FileListResponse, FolderListing, FolderPickResponse, ImportableResponse, ImportSessionResponse, SearchResponse, SendCommsMessageResponse, SessionsResponse, SessionView, SetConfigResponse, SlotResponse, StoredAttachment, TranscriptEvent } from '@mishu/protocol'
+import { AgentCommandsResponse, AgentModelResponse, AgentSkillsResponse, AgentsResponse, ApiError, AskAgentResponse, AuthStatus, BranchPreviewResponse, BranchResponse, CommsMessagesResponse, CommsTeamsResponse, FileListResponse, ProjectDirectory, FolderListing, FolderPickResponse, ImportableResponse, ImportSessionResponse, SearchResponse, SendCommsMessageResponse, SessionsResponse, SessionView, SetConfigResponse, SlotResponse, StoredAttachment, TranscriptEvent } from '@mishu/protocol'
 import { createAppEvents } from './app-events.ts'
 import { ATTACHMENTS_PATH, attachmentUrl } from './attachment-url.ts'
 import { NO_ATTACHMENTS } from '../attachments/prompt.ts'
@@ -57,6 +57,7 @@ export interface Api {
   uploadAttachment(attachment: Blob): Promise<StoredAttachment>
   attachmentUrl(attachmentId: string): string
   listFiles(cwd: string, query: string): Promise<FileListResponse>
+  projectDirectory(sessionId: string, path: string): Promise<ProjectDirectory>
   agentCommands(agent: AgentId): Promise<AgentCommand[]>
   codexSkills(cwd?: string): Promise<AgentCommand[]>
   agentModel(agent: AgentId): Promise<SelectOption | null>
@@ -160,6 +161,7 @@ export function createHttpApi(clock: ReachClock = realClock): Api {
     uploadAttachment: async (attachment) =>
       StoredAttachment.parse(await read(ATTACHMENTS_PATH, 'POST', await reach('POST', () => fetch(ATTACHMENTS_PATH, { method: 'POST', headers: { 'content-type': attachment.type }, body: attachment })))),
     attachmentUrl,
+    projectDirectory: async (id, path) => ProjectDirectory.parse(await send(`${sessionPath(id, 'project-files')}?${new URLSearchParams({ path }).toString()}`, 'GET')),
     listFiles: async (cwd, query) => FileListResponse.parse(await send(`/api/files?${new URLSearchParams({ cwd, q: query }).toString()}`, 'GET')),
     agentCommands: async (agent) => AgentCommandsResponse.parse(await send(`/api/agents/${encodeURIComponent(agent)}/commands`, 'GET')).commands,
     codexSkills: async (cwd) =>

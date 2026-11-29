@@ -48,6 +48,18 @@ export function alive(pid: number): boolean {
   }
 }
 
+export async function openPreview(page: Page, format: 'pdf' | 'latex' | 'markdown'): Promise<void> {
+  const tab = '[data-testid="panel-tab-preview"]'
+  const picker = '[data-testid="preview-format"]'
+  await page.click(tab)
+  await page.waitForSelector(picker)
+  await page.eval(`(() => {
+    const select = document.querySelector(${JSON.stringify(picker)})
+    select.value = ${JSON.stringify(format)}
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  })()`)
+}
+
 export const mockUrl = (base: string, query = '', hash = '') => `${base}?mock=1${query}${hash}`
 
 export const readRunInfo = (runDir: string): RunInfo => JSON.parse(readFileSync(join(runDir, 'run.json'), 'utf8')) as RunInfo

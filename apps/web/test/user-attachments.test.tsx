@@ -39,7 +39,7 @@ describe('a user message with a PDF and mentions', () => {
     expect(openUpload).toHaveBeenCalledExactlyOnceWith(ID, 'paper.pdf')
   })
 
-  it('opens a mentioned folder PDF in the PDF tab and leaves any other mention as plain text', () => {
+  it('opens a mentioned folder PDF in Preview and leaves any other mention as plain text', () => {
     const openPdf = vi.fn()
     transcriptOf([{ kind: 'user', id: 'u1', text: 'x', images: [], mentions: ['src/a.ts', 'Docs/Guide.PDF'] }], { openPdf })
 
@@ -67,13 +67,13 @@ describe('opening an attached PDF in the app', () => {
   })
   afterEach(() => { vi.unstubAllGlobals() })
 
-  it('sends a PDF, shows its chip, and opens it in a PDF tab that is not otherwise on offer, named after the upload and without a folder lookup', async () => {
+  it('sends a PDF, shows its chip, and opens it in Preview when the Writing plugin is disabled, named after the upload and without a folder lookup', async () => {
     const api = createMockApi()
     const pdfInfo = vi.spyOn(api.writing, 'pdfInfo')
     render(<App api={api} />)
     await screen.findAllByTestId('session-row')
     const composer = await screen.findByTestId('composer')
-    expect(screen.queryByTestId('panel-tab-pdf')).toBeNull()
+    expect(screen.queryByTestId('panel-tab-preview')).toBeNull()
 
     fireEvent.change(within(composer).getByTestId('attach-input'), { target: { files: [pdf('paper.pdf')] } })
     await waitFor(() => { expect(within(composer).getByTestId('attachment').getAttribute('data-state')).toBe('ready') })
@@ -83,7 +83,7 @@ describe('opening an attached PDF in the app', () => {
     const chip = await screen.findByTestId('pdf-chip')
     fireEvent.click(within(chip).getByRole('button'))
 
-    expect((await screen.findByTestId('panel-tab-pdf')).getAttribute('aria-selected')).toBe('true')
+    expect((await screen.findByTestId('panel-tab-preview')).getAttribute('aria-selected')).toBe('true')
     const viewer = await screen.findByTestId('fake-viewer')
     expect(viewer.dataset['url']).toMatch(/^blob:fake\/\d+$/)
     const select = screen.getByTestId<HTMLSelectElement>('pdf-file')

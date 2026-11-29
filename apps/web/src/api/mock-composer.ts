@@ -1,4 +1,4 @@
-import type { AgentCommand } from '@mishu/protocol'
+import type { AgentCommand, ProjectDirectory } from '@mishu/protocol'
 import { FILE_LIST_LIMIT } from '@mishu/protocol'
 import type { Api } from './client.ts'
 
@@ -53,8 +53,19 @@ export function listMockFiles(query: string): string[] {
     .map((entry) => entry.path)
 }
 
-export function createMockComposer(): Pick<Api, 'listFiles' | 'agentCommands' | 'codexSkills'> {
+export function createMockComposer(): Pick<Api, 'listFiles' | 'projectDirectory' | 'agentCommands' | 'codexSkills'> {
   return {
+    projectDirectory: (_sessionId, path) => {
+      const prefix = path === '.' ? '' : path + '/'
+      const entries = new Map<string, ProjectDirectory['entries'][number]>()
+      for (const file of FILES) {
+        if (!file.startsWith(prefix)) continue
+        const [name, child] = file.slice(prefix.length).split('/')
+        if (name === undefined || name === '') continue
+        entries.set(name, { name, kind: child === undefined ? 'file' : 'directory' })
+      }
+      return Promise.resolve({ entries: [...entries.values()], truncated: false })
+    },
     listFiles: (_cwd, query) => {
       const files = listMockFiles(query)
       return Promise.resolve({ files, truncated: false })

@@ -9,7 +9,7 @@ import { ApiProvider } from '../state/api-context.tsx'
 import { LayoutProvider } from '../state/layout.tsx'
 import { SkillsPageProvider } from '../state/skills-page.tsx'
 import { WritingSettingsProvider, WritingUiProvider } from '../state/writing.tsx'
-import type { PdfTarget, Quoted, WritingUi } from '../state/writing.tsx'
+import type { PreviewSelection, PreviewUi, Quoted, WritingUi } from '../state/writing.tsx'
 import { useRoute } from '../state/route.ts'
 import type { Route } from '../state/route.ts'
 import { useSessions } from '../state/useSessions.ts'
@@ -55,7 +55,7 @@ import { Sidebar } from './Sidebar.tsx'
 import { SidePanel } from './SidePanel.tsx'
 import type { TranscriptJump } from './Transcript.tsx'
 import { TerminalPanel } from './TerminalPanel.tsx'
-import { BUILTIN_PANEL_TABS, PDF_TAB_KEY, slotKey, UPLOAD_PDF_TAB, WORK_TAB_KEY } from './slots.tsx'
+import { BUILTIN_PANEL_TABS, FALLBACK_PREVIEW_TAB, PREVIEW_TAB_KEY, slotKey, WORK_TAB_KEY } from './slots.tsx'
 import type { ChildLink } from './ToolRow.tsx'
 import styles from './App.module.css'
 
@@ -74,8 +74,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
   const [jump, setJump] = useState<(TranscriptJump & { readonly sessionId: string }) | null>(null)
   const openTerminals = useOpenTerminals()
   const [panel, setPanel] = useState<{ key: string; shellFocus?: { sessionId: string } }>({ key: WORK_TAB_KEY })
-  const [pdfBySession, setPdfBySession] = useState<Readonly<Record<string, PdfTarget>>>({})
-  const [markdownBySession, setMarkdownBySession] = useState<Readonly<Record<string, string>>>({})
+  const [previews, setPreviews] = useState<Readonly<Record<string, PreviewSelection>>>({})
   const [quoted, setQuoted] = useState<Quoted | null>(null)
   const [commsNonce, setCommsNonce] = useState(0)
   const panelTabs = useSlot(api, 'panel.tab', BUILTIN_PANEL_TABS)
@@ -178,26 +177,34 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
 
   const quote = useCallback((text: string) => { setQuoted((previous) => ({ text, nonce: (previous?.nonce ?? 0) + 1 })) }, [])
 
-  const writingUi = useMemo<WritingUi>(() => {
-    const open = (target: PdfTarget) => {
-      if (selectedId !== null) setPdfBySession((current) => ({ ...current, [selectedId]: target }))
-      showTab(PDF_TAB_KEY)
+  const writingAvailable = panelTabs.some((entry) => slotKey(entry) === PREVIEW_TAB_KEY)
+  const preview = selectedId === null ? undefined : previews[selectedId]
+  const writingUi = useMemo<WritingUi & PreviewUi>(() => {
+    const open = (selection: PreviewSelection) => {
+      if (selectedId === null) return
+      setPreviews((current) => ({ ...current, [selectedId]: { ...current[selectedId], ...selection } }))
+      showTab(PREVIEW_TAB_KEY)
     }
     return {
-      pdf: selectedId === null ? null : (pdfBySession[selectedId] ?? null),
-      openPdf: (path) => { open({ kind: 'folder', path }) },
-      openUpload: (id, name) => { open({ kind: 'upload', id, name }) },
-      markdown: selectedId === null ? null : (markdownBySession[selectedId] ?? null),
-      openMarkdown: (path) => {
-        if (selectedId !== null) setMarkdownBySession((current) => ({ ...current, [selectedId]: path }))
-        showTab('writing/markdown')
+      pdf: preview?.pdf ?? null,
+      openPdf: (path) => { open({ mode: 'pdf', pdf: { kind: 'folder', path } }) },
+      openUpload: (id, name) => { open({ mode: 'pdf', pdf: { kind: 'upload', id, name } }) },
+      markdown: preview?.markdown ?? null,
+      openMarkdown: (path) => { open({ mode: 'markdown', markdown: path }) },
+      previewMode: preview?.mode ?? 'pdf',
+      previewSource: preview?.source ?? null,
+      writingAvailable,
+      selectPreview: (mode) => { open({ mode }) },
+      openProjectFile: (path) => {
+        if (/\.pdf$/i.test(path)) open({ mode: 'pdf', pdf: { kind: 'folder', path } })
+        else if (/\.(?:md|markdown)$/i.test(path)) open({ mode: 'markdown', markdown: path })
+        else open({ mode: 'source', source: path })
       },
       quote,
       quoted,
     }
-  }, [selectedId, pdfBySession, markdownBySession, quoted, quote, showTab])
-  const uploadOpen = selectedId !== null && pdfBySession[selectedId]?.kind === 'upload'
-  const tabs = uploadOpen && !panelTabs.some((entry) => slotKey(entry) === PDF_TAB_KEY) ? [...panelTabs, UPLOAD_PDF_TAB] : panelTabs
+  }, [selectedId, preview, writingAvailable, quoted, quote, showTab])
+  const tabs = preview !== undefined && !writingAvailable ? [...panelTabs, FALLBACK_PREVIEW_TAB] : panelTabs
 
   const openChildren = useCallback((parent: SessionView) => {
     select(parent.id)

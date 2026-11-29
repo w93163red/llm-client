@@ -290,28 +290,30 @@ describe('the Markdown panel', () => {
     expect(screen.getByTestId('markdown-doc').querySelector('h1')?.textContent).toBe('B')
   })
 
-  it('is the view of the Markdown tab of the side panel', async () => {
+  it('renders Markdown under the single Preview tab', async () => {
     const api = apiOver(disk({ 'a.md': '# From the tab' }))
     render(
       <ApiProvider api={api}>
         <WritingSettingsProvider>
-          <SidePanel onOpenSubagent={() => undefined}
-            sessionId="s1"
-            tabs={[{ plugin: 'writing', id: 'markdown', order: 6, payload: { label: 'Markdown' } }]}
-            activeTab="writing/markdown"
-            conversation={initialConversation}
-            agent="claude"
-            comms={{ sessionId: 's1', sessions: [], teams: [], messages: [] }}
-            now={0}
-            onSelectTab={() => undefined}
-            onClose={() => undefined}
-          />
+          <WritingUiProvider value={{ pdf: null, openPdf: () => undefined, openUpload: () => undefined, markdown: null, openMarkdown: () => undefined, quote: () => undefined, quoted: null, previewMode: 'markdown', writingAvailable: true }}>
+            <SidePanel onOpenSubagent={() => undefined}
+              sessionId="s1"
+              tabs={[{ plugin: 'writing', id: 'preview', order: 4, payload: { label: 'Preview' } }]}
+              activeTab="writing/preview"
+              conversation={initialConversation}
+              agent="claude"
+              comms={{ sessionId: 's1', sessions: [], teams: [], messages: [] }}
+              now={0}
+              onSelectTab={() => undefined}
+              onClose={() => undefined}
+            />
+          </WritingUiProvider>
         </WritingSettingsProvider>
       </ApiProvider>,
     )
     await tick(10)
 
-    expect(screen.getByTestId('panel-tab-markdown').textContent).toBe('Markdown')
+    expect(screen.getByTestId('panel-tab-preview').textContent).toBe('Preview')
     expect(screen.getByTestId('markdown-doc').querySelector('h1')?.textContent).toBe('From the tab')
   })
 

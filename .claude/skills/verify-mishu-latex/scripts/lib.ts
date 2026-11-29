@@ -1,11 +1,10 @@
 import { LatexState } from '@mishu/protocol'
 import type { Page } from '../../verify-mishu-web/scripts/cdp.ts'
-import { sleep } from '../../verify-mishu-web/scripts/scenario.ts'
+import { openPreview, sleep } from '../../verify-mishu-web/scripts/scenario.ts'
 import type { RunInfo } from '../../verify-mishu-web/scripts/scenario.ts'
 import type { PaperFacts } from './paper.ts'
 
 export const PANEL = '[data-testid="side-panel"]'
-export const tab = (id: string): string => `[data-testid="panel-tab-${id}"]`
 export const STATUS = '[data-testid="latex-status"]'
 export const PDF_CANVAS = '[data-testid="pdf-panel"] .page canvas'
 export const VIEWPORT = '[data-testid="pdf-viewport"]'
@@ -29,10 +28,7 @@ export async function latexState(base: string, sessionId: string): Promise<Latex
   return LatexState.parse(await (await fetch(`${base}api/sessions/${encodeURIComponent(sessionId)}/latex`)).json())
 }
 
-export async function openTab(page: Page, id: string): Promise<void> {
-  await page.click(tab(id))
-  await page.waitFor(`document.querySelector(${JSON.stringify(tab(id))})?.getAttribute("aria-selected") === "true"`)
-}
+export const openTab = openPreview
 
 export const pdfText = (page: Page): Promise<string> => page.eval<string>(`[...document.querySelectorAll('.textLayer span')].map((span) => span.textContent).join(' ')`)
 

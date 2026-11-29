@@ -12,8 +12,8 @@ const PATH_CODE = /<code>([^<>\n]*?\.(pdf|md|markdown))<\/code>/gi
 function linkFilePaths(html: string): string {
   return html.replace(PATH_CODE, (_match, path: string, extension: string) =>
     extension.toLowerCase() === 'pdf'
-      ? `<code class="md-pdf" data-pdf="${path}" role="button" tabindex="0" title="Open in the PDF tab">${path}</code>`
-      : `<code class="md-file" data-md="${path}" role="button" tabindex="0" title="Open in the Markdown tab">${path}</code>`)
+      ? `<code class="md-pdf" data-pdf="${path}" role="button" tabindex="0" title="Open in Preview">${path}</code>`
+      : `<code class="md-file" data-md="${path}" role="button" tabindex="0" title="Open in Preview">${path}</code>`)
 }
 
 export function renderMarkdown(source: string, streaming: boolean, math: MathRender | null = null): string {

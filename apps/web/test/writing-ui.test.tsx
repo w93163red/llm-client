@@ -70,7 +70,7 @@ describe('math in the transcript', () => {
     expect(document.querySelector('.katex')).toBeNull()
   })
 
-  it('opens a .pdf code span and a relative .pdf link in the PDF tab, and nothing else', () => {
+  it('opens a .pdf code span and a relative .pdf link in Preview, and nothing else', () => {
     const openPdf = vi.fn()
     renderIn(createMockApi(), <Markdown text={'Built `build/main.pdf`, see [the paper](docs/paper.pdf), [site](https://x.example/a.pdf) and `main.tex`.'} streaming={false} />, ui({ openPdf }))
 
@@ -86,7 +86,7 @@ describe('math in the transcript', () => {
 })
 
 describe('Markdown paths in the transcript', () => {
-  it('opens a .md code span and a relative .md link in the Markdown tab, and nothing else', () => {
+  it('opens a .md code span and a relative .md link in Preview, and nothing else', () => {
     const openMarkdown = vi.fn()
     const openPdf = vi.fn()
     renderIn(createMockApi(), <Markdown text={'Wrote `docs/plan.md`, see [the notes](notes/today.md), [site](https://x.example/a.md), `main.tex` and `build/main.pdf`.'} streaming={false} />, ui({ openMarkdown, openPdf }))
@@ -107,19 +107,19 @@ describe('Markdown paths in the transcript', () => {
 const toolBlock = (rawInput: unknown): ToolBlock => ({ type: 'tool', toolCallId: 't', title: 'Write', toolKind: 'edit', status: 'completed', rawInput, content: [], output: '', terminal: null, durationMs: null, startedAt: '2026-11-13T00:00:00.000Z' })
 
 describe('a tool row that names a file the tabs can show', () => {
-  it('opens a written .md file in the Markdown tab', () => {
+  it('opens a written .md file in Preview', () => {
     const openMarkdown = vi.fn()
     renderIn(createMockApi(), <ToolRow tool={toolBlock({ file_path: 'docs/plan.md' })} waitingForApproval={false} now={0} onOpenShells={() => undefined} />, ui({ openMarkdown }))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Open docs/plan.md in the Markdown tab' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open docs/plan.md in Preview' }))
 
     expect(openMarkdown).toHaveBeenCalledWith('docs/plan.md')
   })
 
-  it('still opens a .pdf in the PDF tab, and has no button for another file', () => {
+  it('still opens a .pdf in Preview, and has no button for another file', () => {
     const openPdf = vi.fn()
     const first = renderIn(createMockApi(), <ToolRow tool={toolBlock({ file_path: 'build/main.pdf' })} waitingForApproval={false} now={0} onOpenShells={() => undefined} />, ui({ openPdf }))
-    fireEvent.click(screen.getByRole('button', { name: 'Open build/main.pdf in the PDF tab' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open build/main.pdf in Preview' }))
     first.unmount()
     renderIn(createMockApi(), <ToolRow tool={toolBlock({ file_path: 'src/a.ts' })} waitingForApproval={false} now={0} onOpenShells={() => undefined} />)
 

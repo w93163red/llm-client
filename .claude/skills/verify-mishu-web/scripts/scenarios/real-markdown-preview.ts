@@ -1,4 +1,4 @@
-import { awaitIdle, gate, inBothThemes, sendInComposer, sessionIdOf, sleep, startSessionFromWelcome } from '../scenario.ts'
+import { awaitIdle, gate, inBothThemes, openPreview, sendInComposer, sessionIdOf, sleep, startSessionFromWelcome } from '../scenario.ts'
 import type { Scenario, ScenarioContext } from '../scenario.ts'
 import { ADDED_HEADING, DOC, EDITED_HEADING, TARGET_HEADING, FILE, HEADING, PAGE, PANEL, SCRIPT_LINE, TAB, writeFixture } from '../markdown-preview.ts'
 
@@ -8,11 +8,6 @@ const WIDE = { width: 1440, height: 900 }
 const q = (selector: string): string => `document.querySelector(${JSON.stringify(selector)})`
 const heading = (level: number): string => `${q(`${DOC} h${String(level)}`)}?.textContent`
 const selected = `${q(FILE)}?.value`
-
-async function openTab(page: ScenarioContext['page'], id: string): Promise<void> {
-  await page.click(`[data-testid="panel-tab-${id}"]`)
-  await page.waitFor(`${q(`[data-testid="panel-tab-${id}"]`)}?.getAttribute("aria-selected") === "true"`)
-}
 
 async function wheel(page: ScenarioContext['page'], deltaY: number): Promise<void> {
   const at = await page.eval<{ x: number; y: number }>(`(() => { const r = ${q(PAGE)}.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`)
@@ -39,8 +34,8 @@ export const run: Scenario = async (context) => {
 
   await startSession(context, fixture.folder, 'hello markdown')
   await page.eval('window.__markdownKept = true')
-  await openTab(page, 'markdown')
-  await gate(step, 'the Markdown tab opens its panel on the newest file, README.md', `${q(PANEL)} !== null && ${selected} === "README.md" && ${heading(1)} === ${JSON.stringify(HEADING)}`, 15000)
+  await openPreview(page, 'markdown')
+  await gate(step, 'Preview opens Markdown on the newest file, README.md', `${q(PANEL)} !== null && ${selected} === "README.md" && ${heading(1)} === ${JSON.stringify(HEADING)}`, 15000)
 
   const options = await page.eval<string[]>(`[...${q(FILE)}.options].map((option) => option.value)`)
   check('the select lists README.md and docs/next.md', options.includes('README.md') && options.includes('docs/next.md'), options)
@@ -108,26 +103,26 @@ export const run: Scenario = async (context) => {
   await shot('shell-minimum-600-sidebar-open')
   await page.send('Emulation.setDeviceMetricsOverride', { ...WIDE, deviceScaleFactor: 1, mobile: false })
 
-  await openTab(page, 'pdf')
-  await gate(step, 'the PDF tab is showing instead of the Markdown tab', `${q(PANEL)} === null`, 4000)
+  await openPreview(page, 'pdf')
+  await gate(step, 'Preview shows PDF instead of Markdown', `${q(PANEL)} === null`, 4000)
   await sendInComposer(page, 'see `docs/next.md`')
   await gate(step, 'the echoed path is a button in the transcript', 'document.querySelector("[data-testid=assistant-text] code.md-file[data-md]") !== null', 15000)
   await page.click('[data-testid="assistant-text"] code.md-file[data-md="docs/next.md"]')
-  await gate(step, 'clicking the path opens the Markdown tab on that file', `${q(TAB)}.getAttribute("aria-selected") === "true" && ${selected} === "docs/next.md" && ${heading(1)} === "Next page"`, 8000)
+  await gate(step, 'clicking the path opens Markdown preview on that file', `${q(TAB)}.getAttribute("aria-selected") === "true" && ${selected} === "docs/next.md" && ${heading(1)} === "Next page"`, 8000)
   await awaitIdle(page, 15000)
 
-  await openTab(page, 'pdf')
+  await openPreview(page, 'pdf')
   const written = `${fixture.folder}/docs/written.md`
   await sendInComposer(page, `writeskill ${written}`)
-  await gate(step, 'a Write tool row of a .md file has an Open in the Markdown tab button', `document.querySelector(${JSON.stringify(`[data-testid="tool-row"] button[aria-label="Open ${written} in the Markdown tab"]`)}) !== null`, 15000)
-  await page.click(`[data-testid="tool-row"] button[aria-label="Open ${written} in the Markdown tab"]`)
-  await gate(step, 'the Write row button opens the Markdown tab on the written file', `${q(TAB)}.getAttribute("aria-selected") === "true" && ${q(DOC)}?.textContent.includes("body") && ${q(DOC)}.textContent.includes("written-by-fake")`, 8000)
+  await gate(step, 'a Write tool row of a .md file has an Open in Preview button', `document.querySelector(${JSON.stringify(`[data-testid="tool-row"] button[aria-label="Open ${written} in Preview"]`)}) !== null`, 15000)
+  await page.click(`[data-testid="tool-row"] button[aria-label="Open ${written} in Preview"]`)
+  await gate(step, 'the Write row button opens Markdown preview on the written file', `${q(TAB)}.getAttribute("aria-selected") === "true" && ${q(DOC)}?.textContent.includes("body") && ${q(DOC)}.textContent.includes("written-by-fake")`, 8000)
   await awaitIdle(page, 15000)
 
-  await openTab(page, 'pdf')
+  await openPreview(page, 'pdf')
   await sendInComposer(page, `run-shell cat ${fixture.readme}`)
-  await gate(step, 'a command row that names a .md file has an Open button too', `document.querySelector(${JSON.stringify(`[data-testid="tool-row"] button[aria-label="Open ${fixture.readme} in the Markdown tab"]`)}) !== null`, 15000)
-  await page.click(`[data-testid="tool-row"] button[aria-label="Open ${fixture.readme} in the Markdown tab"]`)
+  await gate(step, 'a command row that names a .md file has an Open button too', `document.querySelector(${JSON.stringify(`[data-testid="tool-row"] button[aria-label="Open ${fixture.readme} in Preview"]`)}) !== null`, 15000)
+  await page.click(`[data-testid="tool-row"] button[aria-label="Open ${fixture.readme} in Preview"]`)
   await gate(step, 'the command row button opens that README by its absolute path', `${q(TAB)}.getAttribute("aria-selected") === "true" && ${heading(1)} === ${JSON.stringify(EDITED_HEADING)}`, 8000)
   await gate(step, 'the select names that file by its path inside the session folder', `${selected} === "README.md"`, 8000)
   await gate(step, 'the images of a document opened by an absolute path still load', `(() => { const img = document.querySelector(${JSON.stringify(`${DOC} img`)}); return img !== null && img.complete && img.naturalWidth === 240 })()`, 8000)
@@ -136,7 +131,7 @@ export const run: Scenario = async (context) => {
   await awaitIdle(page, 15000)
 
   await startSession(context, fixture.empty, 'hello empty folder')
-  await openTab(page, 'markdown')
+  await openPreview(page, 'markdown')
   await gate(step, 'a folder with no Markdown file shows the empty state', `${q('[data-testid="markdown-empty"]')} !== null && ${q('[data-testid="markdown-empty"]')}.textContent.includes("No Markdown file in this folder yet") && ${q(FILE)} === null`, 8000)
   await inBothThemes(context, 'empty')
 }

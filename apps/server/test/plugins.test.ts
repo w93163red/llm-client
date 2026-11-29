@@ -141,7 +141,7 @@ describe('local plugins', () => {
       expect(added.status).toBe(201)
       expect(PluginView.parse(added.json)).toMatchObject({ name: 'mine', source: 'local', path: folder, state: 'active', version: '0.1.0' })
       const tabs = SlotResponse.parse((await api(s, 'GET', '/api/slots/panel.tab')).json).entries
-      expect(tabs.map((tab) => `${tab.plugin}/${tab.id}`)).toEqual(['mine/mine', 'writing/pdf', 'writing/latex', 'writing/markdown', 'agent-comms/tasks', 'agent-comms/messages', 'paper-pipeline/run'])
+      expect(tabs.map((tab) => `${tab.plugin}/${tab.id}`)).toEqual(['mine/mine', 'writing/preview', 'agent-comms/tasks', 'agent-comms/messages', 'paper-pipeline/run'])
 
       await server?.close()
       server = null

@@ -42,6 +42,7 @@ import { builtins } from './builtins.ts'
 import { acquireDataDirLock } from './data-dir-lock.ts'
 import { FileIndex, registerFileRoutes, requireFolder } from './files.ts'
 import { registerFolderRoutes } from './folders.ts'
+import { registerProjectFiles } from './project-files.ts'
 import { registerLayoutRoutes } from './layout.ts'
 import { HttpError, readBytes, readJson, sendError, sendJson } from './http.ts'
 import { loopbackRejection } from './loopback.ts'
@@ -282,6 +283,7 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   registerFolderRoutes(router, env['HOME'] ?? homedir(), mayOperate)
   registerLayoutRoutes(router, options.dataDir)
   registerFileRoutes(router, new FileIndex({ env }), mayOperate)
+  registerProjectFiles(router, (id) => sessions.get(id)?.cwd, mayOperate)
   const terminalService = pluginHost.service(TerminalsService)
   const terminalRoutes = terminalService
     ? registerTerminalRoutes(router, { terminals: terminalService, sessions, rejection: terminalRejection })

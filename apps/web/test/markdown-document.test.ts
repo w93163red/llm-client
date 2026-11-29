@@ -141,7 +141,7 @@ describe('finding a Markdown file in a tool row', () => {
 describe('Markdown paths in chat', () => {
   it('turns an inline code span that is a .md or .markdown path into a button for the Markdown tab', () => {
     expect(renderMarkdown('Wrote `docs/plan.md` and `a.markdown`.', false).trim()).toBe(
-      '<p>Wrote <code class="md-file" data-md="docs/plan.md" role="button" tabindex="0" title="Open in the Markdown tab">docs/plan.md</code> and <code class="md-file" data-md="a.markdown" role="button" tabindex="0" title="Open in the Markdown tab">a.markdown</code>.</p>',
+      '<p>Wrote <code class="md-file" data-md="docs/plan.md" role="button" tabindex="0" title="Open in Preview">docs/plan.md</code> and <code class="md-file" data-md="a.markdown" role="button" tabindex="0" title="Open in Preview">a.markdown</code>.</p>',
     )
   })
 

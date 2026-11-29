@@ -20,6 +20,6 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
   await shot('chat-light')
 
   await page.click('button[aria-label="New session in docs-site"]')
-  await page.waitForSelector('[data-testid="folder-trigger"][title="/Users/demo/code/docs-site"]')
+  await page.waitForSelector('[data-testid="folder-trigger"][title$="/docs-site"]')
   check('a folder button opens a new session in that folder', await page.count('[data-testid="new-session"]') === 1)
 }

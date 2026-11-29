@@ -10,7 +10,7 @@ export function UserAttachments({ files, mentions }: { files: readonly FileAttac
   return (
     <div className={styles['row']} data-testid="user-files">
       {files.map((file, index) => (
-        <Chip key={`${file.id}-${String(index)}`} testId="pdf-chip" label={file.name} title={`Open ${file.name} in the PDF tab`} onOpen={() => { openUpload(file.id, file.name) }} />
+        <Chip key={`${file.id}-${String(index)}`} testId="pdf-chip" label={file.name} title={`Open ${file.name} in Preview`} onOpen={() => { openUpload(file.id, file.name) }} />
       ))}
       {mentions.map((path) => (
         <Chip
@@ -18,7 +18,7 @@ export function UserAttachments({ files, mentions }: { files: readonly FileAttac
           testId="mention-chip"
           label={path}
           fromLeft
-          {...(isPdfPath(path) ? { title: `Open ${path} in the PDF tab`, onOpen: () => { openPdf(path) } } : {})}
+          {...(isPdfPath(path) ? { title: `Open ${path} in Preview`, onOpen: () => { openPdf(path) } } : {})}
         />
       ))}
     </div>

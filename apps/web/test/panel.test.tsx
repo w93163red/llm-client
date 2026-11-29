@@ -2,6 +2,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { SessionId } from '@mishu/protocol'
 import type { TeamNode } from '@mishu/protocol'
+import { createMockApi } from '../src/api/mock.ts'
+import { ApiProvider } from '../src/state/api-context.tsx'
 import { SidePanel } from '../src/components/SidePanel.tsx'
 import { BUILTIN_PANEL_TABS } from '../src/components/slots.tsx'
 import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
@@ -24,6 +26,7 @@ const withShellsAndEdit = stateFrom([
 
 function panel(activeTab: string, over: Partial<Parameters<typeof SidePanel>[0]> = {}) {
   return render(
+    <ApiProvider api={createMockApi()}>
     <SidePanel onOpenSubagent={() => undefined}
       sessionId="main"
       tabs={BUILTIN_PANEL_TABS}
@@ -35,7 +38,8 @@ function panel(activeTab: string, over: Partial<Parameters<typeof SidePanel>[0]>
       onSelectTab={() => undefined}
       onClose={() => undefined}
       {...over}
-    />,
+    />
+    </ApiProvider>,
   )
 }
 
@@ -66,13 +70,14 @@ describe('side panel', () => {
     expect(screen.getByTestId('shells-view').textContent).toContain('1 running, 1 exited')
   })
 
-  it('shows the edited file as a diff in Review and the touched path in Files', () => {
-    const review = panel('core/review')
-    expect(screen.getByTestId('review-view').textContent).toContain('1 file changed')
-    expect(screen.getByTestId('review-view').textContent).toContain('+2')
-    review.unmount()
-    panel('core/files')
-    expect(screen.getByTestId('files-view').textContent).toContain('src/retry.ts')
+  it('lists project entries without a tool event and loads directories when expanded', async () => {
+    panel('core/files', { conversation: initialConversation })
+    expect(await screen.findByRole('button', { name: 'README.md' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'retry.ts' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'packages' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'client' }))
+    fireEvent.click(await screen.findByTitle('packages/client/src'))
+    expect(await screen.findByRole('button', { name: 'retry.ts' })).toBeTruthy()
   })
 
   it('shows only the selected tab label when five tabs would overflow, and names the others by tooltip and aria-label', () => {

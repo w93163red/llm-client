@@ -1,10 +1,10 @@
-import { BookOpen, FileText, GitCompare, Files, ListChecks, MessagesSquare, Sigma, SquareTerminal, Workflow } from 'lucide-react'
+import { BookOpen, GitCompare, Files, ListChecks, MessagesSquare, SquareTerminal, Workflow } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { AgentId, TeamNode } from '@mishu/protocol'
 import type { AgentWork } from '../conversation/agent-work.ts'
-import { backgroundShells, changedFiles, diffsOf, isRunning, summarizeTool, tools, touchedPaths } from '../conversation/derive.ts'
+import { backgroundShells, changedFiles, diffsOf, isRunning, summarizeTool, tools } from '../conversation/derive.ts'
 import type { Block, ToolBlock } from '../conversation/reducer.ts'
 import { formatElapsed, secondsBetween } from '../lib/format.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
@@ -14,9 +14,8 @@ import { AgentWorkView, workCount } from './AgentWorkView.tsx'
 import { MessagesView, TasksView } from './CommsViews.tsx'
 import type { CommsContext } from './CommsViews.tsx'
 import { DiffCard } from './DiffCard.tsx'
-import { LatexPanel } from './LatexPanel.tsx'
-import { MarkdownPanel } from './MarkdownPanel.tsx'
-import { PdfPanel } from './PdfPanel.tsx'
+import { ProjectFiles } from './ProjectFiles.tsx'
+import { PreviewPanel } from './PreviewPanel.tsx'
 import { StateDot } from './StateDot.tsx'
 import { WORK_TAB_KEY } from './slots.tsx'
 import styles from './PanelViews.module.css'
@@ -112,27 +111,6 @@ function ReviewView({ blocks }: PanelContext) {
   )
 }
 
-function FilesView({ blocks }: PanelContext) {
-  const paths = touchedPaths(blocks)
-  return (
-    <div className={styles['body']} data-testid="files-view">
-      <div className={styles['sec']}>
-        <span className={styles['secIcon']}><Files /></span>
-        <div>
-          <div className={styles['secTitle']}>Files the agent touched</div>
-          <div className={styles['secSub']}>{paths.length === 0 ? 'None yet' : `${String(paths.length)} ${paths.length === 1 ? 'file' : 'files'}`}</div>
-        </div>
-      </div>
-      {paths.map((path) => (
-        <div key={path} className={styles['file']} title={path}>
-          <FileText />
-          <span className={styles['cmd']}>{path}</span>
-        </div>
-      ))}
-    </div>
-  )
-}
-
 function teamSize({ comms }: PanelContext): number {
   const team = teamOf(comms.teams, comms.sessionId)
   return team === null ? 0 : membersOf(team).length
@@ -161,10 +139,8 @@ export const PANEL_VIEWS: Readonly<Record<string, PanelView>> = {
     View: WorkView,
   },
   'core/review': { icon: GitCompare, count: ({ blocks }) => changedFiles(blocks).length, View: ReviewView },
-  'core/files': { icon: Files, count: () => null, View: FilesView },
-  'writing/pdf': { icon: BookOpen, count: () => null, View: ({ sessionId }) => <PdfPanel sessionId={sessionId} /> },
-  'writing/markdown': { icon: FileText, count: () => null, View: ({ sessionId }) => <MarkdownPanel key={sessionId} sessionId={sessionId} /> },
-  'writing/latex': { icon: Sigma, count: () => null, View: ({ sessionId }) => <LatexPanel sessionId={sessionId} /> },
+  'core/files': { icon: Files, count: () => null, View: ({ sessionId }) => <ProjectFiles key={sessionId} sessionId={sessionId} /> },
+  'writing/preview': { icon: BookOpen, count: () => null, View: ({ sessionId }) => <PreviewPanel key={sessionId} sessionId={sessionId} /> },
   'agent-comms/tasks': {
     icon: ListChecks,
     visible: inATeam,

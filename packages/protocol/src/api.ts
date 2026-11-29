@@ -4,6 +4,12 @@ import { ConfigChoice, ConfigOption, SelectOption } from './config.ts'
 import { AbsolutePath, BranchContext, CodexContextWindow, FILE_LIMITS, IMAGE_LIMITS, ImageId, IsoTime, Session, UnsentMessage } from './session.ts'
 import { AgentCommand, PermissionOptionKind, TranscriptEvent } from './transcript.ts'
 
+export const ProjectDirectory = z.object({
+  entries: z.array(z.object({ name: z.string().min(1), kind: z.enum(['directory', 'file']) })),
+  truncated: z.boolean(),
+})
+export type ProjectDirectory = z.infer<typeof ProjectDirectory>
+
 export const LiveStatus = z.enum(['idle', 'running', 'needs-permission', 'failed', 'closed'])
 export type LiveStatus = z.infer<typeof LiveStatus>
 

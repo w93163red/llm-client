@@ -108,9 +108,9 @@ export function ToolRow({ tool, child, waitingForApproval, now, onOpenShells }: 
             ),
           }
         : pdf !== null
-        ? { end: <IconButton icon={FileSearch} label={`Open ${pdf} in the PDF tab`} size="sm" onClick={() => { openPdf(pdf) }} /> }
+        ? { end: <IconButton icon={FileSearch} label={`Open ${pdf} in Preview`} size="sm" onClick={() => { openPdf(pdf) }} /> }
         : markdown !== null
-        ? { end: <IconButton icon={FileSearch} label={`Open ${markdown} in the Markdown tab`} size="sm" onClick={() => { openMarkdown(markdown) }} /> }
+        ? { end: <IconButton icon={FileSearch} label={`Open ${markdown} in Preview`} size="sm" onClick={() => { openMarkdown(markdown) }} /> }
         : {})}
       open={open}
       onToggle={() => { setToggled(!open) }}

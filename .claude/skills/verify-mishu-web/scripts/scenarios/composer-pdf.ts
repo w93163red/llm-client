@@ -53,7 +53,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   await shot('sent')
 
   await page.click(`${SENT_CHIP} button`)
-  await gate(step, 'clicking the chip opens the PDF tab', 'document.querySelector("[data-testid=panel-tab-pdf]")?.getAttribute("aria-selected") === "true" && document.querySelector("[data-testid=pdf-panel]") !== null')
+  await gate(step, 'clicking the chip opens Preview in PDF format', 'document.querySelector("[data-testid=panel-tab-preview]")?.getAttribute("aria-selected") === "true" && document.querySelector("[data-testid=pdf-panel]") !== null')
   await gate(step, 'the viewer names the uploaded file', 'document.querySelector("[data-testid=pdf-file]")?.selectedOptions[0]?.textContent === "secret.pdf"')
   await gate(step, 'the viewer has a rendered page of the document', `document.querySelector(${JSON.stringify(VIEWER_PAGE)})?.width > 0`, 15000)
   await gate(step, 'the viewer counts one page', 'document.querySelector("[data-testid=pdf-pages]")?.textContent === "/ 1"')

@@ -53,6 +53,23 @@ export type PdfTarget =
   | { readonly kind: 'folder'; readonly path: string }
   | { readonly kind: 'upload'; readonly id: string; readonly name: string }
 
+export type PreviewMode = 'pdf' | 'latex' | 'markdown' | 'source'
+
+export interface PreviewSelection {
+  readonly mode: PreviewMode
+  readonly pdf?: PdfTarget
+  readonly markdown?: string
+  readonly source?: string
+}
+
+export interface PreviewUi {
+  readonly previewMode: PreviewMode
+  readonly previewSource: string | null
+  readonly writingAvailable: boolean
+  readonly selectPreview: (mode: PreviewMode) => void
+  readonly openProjectFile: (path: string) => void
+}
+
 export interface WritingUi {
   readonly pdf: PdfTarget | null
   readonly openPdf: (path: string) => void
@@ -65,12 +82,21 @@ export interface WritingUi {
 
 const NOTHING: WritingUi = { pdf: null, openPdf: () => undefined, openUpload: () => undefined, markdown: null, openMarkdown: () => undefined, quote: () => undefined, quoted: null }
 
-const WritingUiContext = createContext<WritingUi>(NOTHING)
-
-export function WritingUiProvider({ value, children }: { value: WritingUi; children: ReactNode }) {
-  return <WritingUiContext value={value}>{children}</WritingUiContext>
+const PREVIEW_DEFAULTS: PreviewUi = {
+  previewMode: 'pdf',
+  previewSource: null,
+  writingAvailable: false,
+  selectPreview: () => undefined,
+  openProjectFile: () => undefined,
 }
 
-export function useWritingUi(): WritingUi {
+const WritingUiContext = createContext<WritingUi & PreviewUi>({ ...NOTHING, ...PREVIEW_DEFAULTS })
+
+export function WritingUiProvider({ value, children }: { value: WritingUi & Partial<PreviewUi>; children: ReactNode }) {
+  const ui = useMemo(() => ({ ...PREVIEW_DEFAULTS, ...value }), [value])
+  return <WritingUiContext value={ui}>{children}</WritingUiContext>
+}
+
+export function useWritingUi(): WritingUi & PreviewUi {
   return useContext(WritingUiContext)
 }

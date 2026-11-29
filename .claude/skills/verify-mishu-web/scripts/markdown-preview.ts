@@ -7,7 +7,7 @@ export const PANEL = '[data-testid="markdown-panel"]'
 export const PAGE = '[data-testid="markdown-page"]'
 export const DOC = '[data-testid="markdown-doc"]'
 export const FILE = '[data-testid="markdown-file"]'
-export const TAB = '[data-testid="panel-tab-markdown"]'
+export const TAB = '[data-testid="panel-tab-preview"]'
 
 export const HEADING = 'Mishu Notes'
 export const EDITED_HEADING = 'Mishu Notes, edited live'
