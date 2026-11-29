@@ -6,6 +6,7 @@ import type { TerminalApi, TerminalConnection, TerminalHandlers } from '../src/a
 import type { Api } from '../src/api/client.ts'
 import { Rail } from '../src/components/Rail.tsx'
 import { TerminalPanel } from '../src/components/TerminalPanel.tsx'
+import { SCROLL_ROOT_PROPS } from '../src/lib/useNearViewport.ts'
 import { ToolRow } from '../src/components/ToolRow.tsx'
 import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
 import type { ConversationState, ToolBlock } from '../src/conversation/reducer.ts'
@@ -76,7 +77,6 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.unstubAllGlobals()
-  newTargetsStartNear(true)
 })
 
 function stateFrom(bodies: Record<string, unknown>[]): ConversationState {
@@ -116,7 +116,7 @@ describe('display terminal in a tool call', () => {
   it('opens no screen for a terminal far from the viewport, draws all its output once it comes near, and closes the screen when it leaves', async () => {
     newTargetsStartNear(false)
     render(
-      <div data-testid="scroller" data-scroll-root="">
+      <div data-testid="scroller" {...SCROLL_ROOT_PROPS}>
         <ToolRow tool={toolOf(stateFrom(lsEvents))} waitingForApproval={false} now={0} onOpenShells={() => undefined} />
       </div>,
     )

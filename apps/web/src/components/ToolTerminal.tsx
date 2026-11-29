@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNearViewport } from '../lib/useNearViewport.ts'
 import { mountTerminal } from '../terminal/xterm.ts'
 import type { MountedTerminal } from '../terminal/xterm.ts'
@@ -16,14 +16,14 @@ function rowsFor(data: string): number {
 
 export function ToolTerminal({ data }: { data: string }) {
   const host = useRef<HTMLDivElement>(null)
-  const mounted = useRef<MountedTerminal | null>(null)
+  const [view, setView] = useState<MountedTerminal | null>(null)
   const written = useRef('')
   const near = useNearViewport(host, MOUNT_MARGIN)
 
   useEffect(() => {
     const container = host.current
     if (container === null || !near) return
-    const view = mountTerminal(container, {
+    const mounted = mountTerminal(container, {
       disableStdin: true,
       convertEol: true,
       cursorBlink: false,
@@ -31,17 +31,16 @@ export function ToolTerminal({ data }: { data: string }) {
       scrollback: 2000,
       fontSize: 11,
     })
-    view.term.write(HIDE_CURSOR)
-    mounted.current = view
+    mounted.term.write(HIDE_CURSOR)
     written.current = ''
+    setView(mounted)
     return () => {
-      mounted.current = null
-      view.dispose()
+      setView(null)
+      mounted.dispose()
     }
   }, [near])
 
   useEffect(() => {
-    const view = mounted.current
     if (view === null) return
     if (data.startsWith(written.current)) view.term.write(data.slice(written.current.length))
     else {
@@ -49,7 +48,7 @@ export function ToolTerminal({ data }: { data: string }) {
       view.term.write(`${HIDE_CURSOR}${data}`)
     }
     written.current = data
-  }, [data, near])
+  }, [data, view])
 
   return <div ref={host} className={styles['screen']} style={{ height: `${String(rowsFor(data) * ROW_PX + 12)}px` }} data-testid="tool-terminal" />
 }

@@ -13,6 +13,7 @@ import type { ReviewLogEntry } from '../api/skill-review.ts'
 import { formatClock } from '../lib/format.ts'
 import { cx } from '../lib/cx.ts'
 import { useFollowTail } from '../lib/useFollowTail.ts'
+import { SCROLL_ROOT_PROPS } from '../lib/useNearViewport.ts'
 import { useMathCopy } from '../math/copy.ts'
 import { useMathFences } from '../math/fences.ts'
 import { linkOf, mathOf, toolCopyText } from '../menu/targets.ts'
@@ -148,7 +149,7 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, s
   }
 
   return (
-    <div ref={scroller} className={cx(styles['scroller'], 'scroll')} data-testid="transcript" data-scroll-root="">
+    <div ref={scroller} className={cx(styles['scroller'], 'scroll')} data-testid="transcript" {...SCROLL_ROOT_PROPS}>
       <div ref={column} className={styles['col']}>
         {segments.map((segment, index) => {
           if (segment.kind === 'work') {

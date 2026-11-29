@@ -1,9 +1,11 @@
 const observers = new Set<FakeIntersectionObserver>()
 let startsNear = true
 
-class FakeIntersectionObserver {
+class FakeIntersectionObserver implements IntersectionObserver {
   readonly root: Element | Document | null
   readonly rootMargin: string
+  readonly scrollMargin = '0px'
+  readonly thresholds: readonly number[] = [0]
   readonly #callback: IntersectionObserverCallback
   readonly #targets = new Set<Element>()
 
@@ -32,13 +34,19 @@ class FakeIntersectionObserver {
     return this.#targets.has(target)
   }
 
+  takeRecords(): IntersectionObserverEntry[] {
+    return []
+  }
+
   report(target: Element, isIntersecting: boolean): void {
-    if (this.#targets.has(target)) this.#callback([{ target, isIntersecting } as IntersectionObserverEntry], this as unknown as IntersectionObserver)
+    if (!this.#targets.has(target)) return
+    const box = target.getBoundingClientRect()
+    this.#callback([{ target, isIntersecting, boundingClientRect: box, intersectionRect: box, rootBounds: null, intersectionRatio: isIntersecting ? 1 : 0, time: 0 }], this)
   }
 }
 
 export function installIntersectionObserver(): void {
-  globalThis.IntersectionObserver = FakeIntersectionObserver as unknown as typeof IntersectionObserver
+  globalThis.IntersectionObserver = FakeIntersectionObserver
 }
 
 export function observerOptionsFor(target: Element): { root: Element | Document | null; rootMargin: string } | undefined {

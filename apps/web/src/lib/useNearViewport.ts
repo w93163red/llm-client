@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { RefObject } from 'react'
 
-export const SCROLL_ROOT_ATTRIBUTE = 'data-scroll-root'
+const SCROLL_ROOT_ATTRIBUTE = 'data-scroll-root'
+
+export const SCROLL_ROOT_PROPS = { [SCROLL_ROOT_ATTRIBUTE]: '' }
 
 export function useNearViewport(target: RefObject<Element | null>, margin: string): boolean {
   const [near, setNear] = useState(false)
