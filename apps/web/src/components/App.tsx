@@ -54,7 +54,7 @@ import { Sidebar } from './Sidebar.tsx'
 import { SidePanel } from './SidePanel.tsx'
 import type { TranscriptJump } from './Transcript.tsx'
 import { TerminalPanel } from './TerminalPanel.tsx'
-import { BUILTIN_PANEL_TABS, PDF_TAB_KEY, slotKey, UPLOAD_PDF_TAB, WidgetSlot } from './slots.tsx'
+import { BUILTIN_PANEL_TABS, PDF_TAB_KEY, slotKey, UPLOAD_PDF_TAB } from './slots.tsx'
 import type { ChildLink } from './ToolRow.tsx'
 import styles from './App.module.css'
 
@@ -66,7 +66,6 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
   const sessionEnded = useSessionEnded()
   const { sessions, loaded, error, refresh } = useSessions(api)
   const now = useNow(1000)
-  const widgets = useSlot(api, 'sessions.widget', NO_ENTRIES)
   const { route: addressed, settings, select, openSubagent, startNew, openPlugins, openPage, openSettings, closeSettings } = useRoute()
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [panelOpen, setPanelOpen] = useState(true)
@@ -91,6 +90,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
   const pluginsOpen = route.kind === 'plugins'
   const pageOpen = page !== null
   const overlayOpen = pluginsOpen || pageOpen || pagePending
+  const draftCwd = route.kind === 'new' ? route.cwd : undefined
   const creating = route.kind === 'new' || (route.kind === 'none' && loaded && sessions.length === 0)
   const selected: SessionView | null = creating
     ? null
@@ -289,7 +289,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
             selectedId={selected?.id ?? null}
             drafting={creating}
             now={now}
-            footer={<WidgetSlot entries={widgets} />}
+            onNewSession={startNew}
             onSelect={openFromList}
             showChildren={typeof opensOnChip === 'string'}
             onOpenChildren={openChildren}
@@ -305,14 +305,14 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
               sidebarOpen={sidebarOpen}
               panelOpen={panelOpen}
               drafting={creating}
-              onNewSession={startNew}
+              onNewSession={() => { startNew() }}
               onShowSidebar={() => { setSidebarOpen(true) }}
               onTogglePanel={() => { setPanelOpen(!panelOpen) }}
               onOpenReview={() => { showTab('core/review') }}
               onDelete={deletion.request}
             />
             {creating ? (
-              <NewSession api={api} sessions={sessions} onCreated={(session) => void started(session)} onOpenSession={openImported} />
+              <NewSession key={draftCwd} initialCwd={draftCwd} api={api} sessions={sessions} onCreated={(session) => void started(session)} onOpenSession={openImported} />
             ) : selected === null ? (
               <div className={styles['blank']}>{loaded ? 'Session not found' : 'Loading sessions'}</div>
             ) : (

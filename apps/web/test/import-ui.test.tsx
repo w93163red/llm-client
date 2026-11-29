@@ -160,6 +160,25 @@ const folderGroup = (name: string) => {
   return group
 }
 
+describe('new sessions from the sidebar', () => {
+  it('prefills the chosen folder and creates the session there after sending', async () => {
+    const api = createMockApi()
+    const createSession = vi.spyOn(api, 'createSession')
+    await openApp('#/sessions/s-vitest', api)
+
+    fireEvent.click(within(folderGroup('docs-site')).getByRole('button', { name: 'New session in docs-site' }))
+    expect(await screen.findByRole('button', { name: 'Folder: /Users/demo/code/docs-site' })).toBeTruthy()
+    expect(createSession).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Review the docs' } })
+    await waitFor(() => { expect(screen.getByTestId('start-button').hasAttribute('disabled')).toBe(false) })
+    fireEvent.click(screen.getByTestId('start-button'))
+    await waitFor(() => {
+      expect(createSession).toHaveBeenCalledWith(expect.objectContaining({ cwd: '/Users/demo/code/docs-site' }))
+    })
+  })
+})
+
 describe('the sidebar folder menu', () => {
   it('has Import sessions from this folder, reachable by right click and by the folder actions button', async () => {
     await openApp('#/sessions/s-vitest')

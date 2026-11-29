@@ -22,6 +22,7 @@ import { SettingsBack, SettingsRow, SettingsSwitchRow } from './SettingsRows.tsx
 import styles from './NewSession.module.css'
 
 export interface NewSessionProps {
+  initialCwd?: string | undefined
   api: Api
   sessions: readonly SessionView[]
   onCreated: (session: SessionView) => void
@@ -44,7 +45,7 @@ const CONTEXT_WINDOW = {
 
 const NO_COMMANDS: readonly AgentCommand[] = []
 
-export function NewSession({ api, sessions, onCreated, onOpenSession }: NewSessionProps) {
+export function NewSession({ initialCwd, api, sessions, onCreated, onOpenSession }: NewSessionProps) {
   const [agents, setAgents] = useState<readonly AgentInfo[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [pickedAgent, setPickedAgent] = useState<AgentId | null>(null)
@@ -106,7 +107,7 @@ export function NewSession({ api, sessions, onCreated, onOpenSession }: NewSessi
 
   const defaults = agents === null ? null : newSessionDefaults(sessions, agents)
   const agent = pickedAgent ?? defaults?.agent ?? null
-  const cwd = typedCwd ?? defaults?.cwd ?? ''
+  const cwd = typedCwd ?? initialCwd ?? defaults?.cwd ?? ''
   const recents = recentFolders(sessions)
   const chosen = agents?.find((entry) => entry.id === agent)
   const fetchedModel = offered !== null && offered.agent === agent ? offered.option : null

@@ -5,7 +5,6 @@ import { writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 const SEARCH = 'aside[aria-label=Sessions] label:has(input[aria-label="Search sessions"])'
-const WIDGET = '[data-testid="bridge-widget"]'
 const INPUT = 'input[aria-label="Search sessions"]'
 
 const style = (selector: string, property: string) =>
@@ -26,8 +25,6 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   for (const theme of ['light', 'dark'] as const) {
     await page.goto(mockUrl(base, `&theme=${theme}`))
     await page.waitForSelector(SEARCH)
-    await page.waitForSelector(WIDGET)
-    await page.waitFor(`document.querySelector(${JSON.stringify(WIDGET)}).textContent.includes("agents available")`)
 
     const fill = await page.eval<string>(style(SEARCH, 'background-color'))
     const rest = await page.eval<string>(style(SEARCH, 'box-shadow'))
@@ -35,11 +32,6 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
     check(`${theme}: the search field is flat at rest, no inset ring`, rest === 'none', rest)
     check(`${theme}: the search field keeps its icon and placeholder`, await page.eval<boolean>(`document.querySelector(${JSON.stringify(SEARCH)}).querySelector("svg") !== null && document.querySelector(${JSON.stringify(INPUT)}).placeholder === "Search sessions"`))
 
-    const widgetFill = await page.eval<string>(style(WIDGET, 'background-color'))
-    const widgetShadow = await page.eval<string>(style(WIDGET, 'box-shadow'))
-    check(`${theme}: the bridge row has no background layer`, widgetFill === 'rgba(0, 0, 0, 0)', widgetFill)
-    check(`${theme}: the bridge row has no inset ring or shadow`, widgetShadow === 'none', widgetShadow)
-    check(`${theme}: the bridge row reads Agent bridge with the agent count`, await page.eval<boolean>(`/Agent bridge/.test(document.querySelector(${JSON.stringify(WIDGET)}).textContent) && /\\d+ agents available/.test(document.querySelector(${JSON.stringify(WIDGET)}).textContent)`))
     await sidebarShot(page, dir, `${theme}-sidebar-rest`)
     await shot(`${theme}-rest`)
 

@@ -1,6 +1,5 @@
-import { Archive, ChevronRight, Ellipsis, Folder, FolderOpen, PanelLeftClose, Search, SquarePen } from 'lucide-react'
+import { Archive, ChevronRight, Ellipsis, Folder, FolderOpen, PanelLeftClose, Plus, Search, SquarePen } from 'lucide-react'
 import { useState } from 'react'
-import type { ReactNode } from 'react'
 import type { SessionView } from '@mishu/protocol'
 import { cx } from '../lib/cx.ts'
 import { childrenByParent } from '../sessions/dots.ts'
@@ -22,14 +21,14 @@ export interface SidebarProps {
   drafting: boolean
   now: number
   showChildren: boolean
-  footer: ReactNode
+  onNewSession: (cwd: string) => void
   onSelect: (id: string) => void
   onOpenChildren: (parent: SessionView) => void
   onCollapse: () => void
   onDelete: (session: SessionView) => void
 }
 
-export function Sidebar({ sessions, error, selectedId, drafting, now, showChildren, footer, onSelect, onOpenChildren, onCollapse, onDelete }: SidebarProps) {
+export function Sidebar({ sessions, error, selectedId, drafting, now, showChildren, onNewSession, onSelect, onOpenChildren, onCollapse, onDelete }: SidebarProps) {
   const { onFolder } = useSurfaceMenus()
   const [query, setQuery] = useState('')
   const [folderOpen, setFolderOpen] = useState<Readonly<Record<string, boolean>>>({})
@@ -71,8 +70,21 @@ export function Sidebar({ sessions, error, selectedId, drafting, now, showChildr
             onClick={() => { setFolderOpen({ ...folderOpen, [folder.cwd]: !open }) }}
           >
             <span className={styles['lead']}>{open ? <FolderOpen /> : <Folder />}</span>
-            {folder.name}
+            <span className={styles['folderName']}>{folder.name}</span>
             {!open && <span className={styles['count']}>{folder.roots.length}</span>}
+          </button>
+          <button
+            type="button"
+            className={styles['folderNew']}
+            aria-label={`New session in ${folder.name}`}
+            title={`New session in ${folder.cwd}`}
+            onClick={(event) => {
+              if (event.currentTarget.closest('[data-sidebar-overlay]') !== null) onCollapse()
+              onNewSession(folder.cwd)
+            }}
+          >
+            <Plus aria-hidden="true" />
+            New session
           </button>
           <button
             type="button"
@@ -146,7 +158,6 @@ export function Sidebar({ sessions, error, selectedId, drafting, now, showChildr
         )}
       </div>
       <ActiveList sessions={sessions} selectedId={selectedId} now={now} onSelect={onSelect} />
-      {footer}
     </aside>
   )
 }

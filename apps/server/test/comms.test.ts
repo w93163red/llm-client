@@ -41,10 +41,10 @@ describe('agent-comms over the HTTP API', () => {
     expect(await api(server, 'GET', '/api/comms/messages?session=nobody')).toEqual({ status: 200, json: { messages: [] } })
   })
 
-  it('serves the bridge widget on the sessions.widget slot', async () => {
+  it('leaves the sidebar widget slot empty', async () => {
     if (!server) throw new Error('no server')
     const slot = await api(server, 'GET', '/api/slots/sessions.widget')
-    expect(slot.json).toEqual({ slot: 'sessions.widget', entries: [{ plugin: 'agent-comms', id: 'bridge', order: 0, payload: {} }] })
+    expect(slot.json).toEqual({ slot: 'sessions.widget', entries: [] })
   })
 
   it('contributes the Tasks and Messages panel tabs and the child-count chip', async () => {

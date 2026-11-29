@@ -80,7 +80,6 @@ const AGENTS: AgentInfo[] = (['claude', 'codex', 'opencode', 'dsh', 'pi'] as con
 )
 
 const SLOT_TABLE: Partial<Record<SlotName, SlotEntryView[]>> = {
-  'sessions.widget': [{ plugin: 'agent-comms', id: 'bridge', order: 0, payload: {} }],
   'panel.tab': [
     { plugin: 'agent-comms', id: 'tasks', order: 10, payload: { label: 'Tasks' } },
     { plugin: 'agent-comms', id: 'messages', order: 11, payload: { label: 'Messages' } },

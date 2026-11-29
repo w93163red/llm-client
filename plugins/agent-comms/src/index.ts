@@ -53,7 +53,6 @@ export function agentComms(options: AgentCommsOptions): BuiltinPlugin {
         ]),
       )
       ctx.effect(() => () => Promise.all([comms.dispose(), loopback.close()]))
-      ctx.contribute('sessions.widget', { id: 'bridge', payload: {} })
       ctx.contribute('panel.tab', { id: 'tasks', order: 10, payload: { label: 'Tasks' } })
       ctx.contribute('panel.tab', { id: 'messages', order: 11, payload: { label: 'Messages' } })
       ctx.contribute('sessions.children', { id: 'children', payload: { opens: 'agent-comms/tasks' } })

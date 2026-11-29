@@ -33,7 +33,7 @@ Runs `npm run dev:server` on a free port with a throwaway data dir under `.scrat
 $S/doctor.sh
 ```
 
-Read-only. Checks the recorded pid, that the fake agent is installed, that `sessions.widget` carries `agent-comms/bridge`, that `/api/comms/teams` and `/api/comms/messages` answer, and that our process tree listens on a second port bound to 127.0.0.1 only (the loopback MCP server). Any `FAIL` line means stop and relaunch.
+Read-only. Checks the recorded pid, that the fake agent is installed, that the Tasks and Messages panel tabs are registered, that `/api/comms/teams` and `/api/comms/messages` answer, and that our process tree listens on a second port bound to 127.0.0.1 only (the loopback MCP server). Any `FAIL` line means stop and relaunch.
 
 ## Drive
 

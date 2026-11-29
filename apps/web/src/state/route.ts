@@ -9,7 +9,7 @@ const SUBAGENT_SEGMENT = 'subagent'
 
 export type Route =
   | { readonly kind: 'none' }
-  | { readonly kind: 'new' }
+  | { readonly kind: 'new'; readonly cwd?: string }
   | { readonly kind: 'plugins' }
   | { readonly kind: 'page'; readonly plugin: string; readonly id: string }
   | { readonly kind: 'session'; readonly id: string; readonly subagent?: string }
@@ -21,6 +21,10 @@ export interface SettingsRoute {
 
 export function parseHash(hash: string): Route {
   if (hash === NEW_HASH) return { kind: 'new' }
+  if (hash.startsWith(`${NEW_HASH}?`)) {
+    const cwd = new URLSearchParams(hash.slice(NEW_HASH.length + 1)).get('cwd')
+    return cwd ? { kind: 'new', cwd } : { kind: 'new' }
+  }
   if (hash === PLUGINS_HASH) return { kind: 'plugins' }
   if (hash.startsWith(PAGE_PREFIX)) {
     const [plugin, id] = hash.slice(PAGE_PREFIX.length).split('/').map(decodeURIComponent)
@@ -56,7 +60,7 @@ export interface Navigation {
   readonly settings: SettingsRoute | null
   readonly select: (id: string) => void
   readonly openSubagent: (sessionId: string, toolCallId: string) => void
-  readonly startNew: () => void
+  readonly startNew: (cwd?: string) => void
   readonly openPlugins: () => void
   readonly openPage: (plugin: string, id: string) => void
   readonly openSettings: () => void
@@ -85,8 +89,8 @@ export function useRoute(): Navigation {
   const openSubagent = useCallback((sessionId: string, toolCallId: string) => {
     window.location.hash = subagentHash(sessionId, toolCallId)
   }, [])
-  const startNew = useCallback(() => {
-    window.location.hash = NEW_HASH
+  const startNew = useCallback((cwd?: string) => {
+    window.location.hash = cwd === undefined ? NEW_HASH : `${NEW_HASH}?${new URLSearchParams({ cwd }).toString()}`
   }, [])
   const openPlugins = useCallback(() => {
     window.location.hash = PLUGINS_HASH

@@ -1,8 +1,0 @@
-.widget {
-  margin: 6px 8px 12px; padding: 10px 8px 0; border-top: .5px solid var(--border-l2);
-  display: flex; align-items: center; gap: 8px; min-width: 0;
-}
-.icon { width: 16px; height: 16px; display: grid; place-items: center; color: var(--label-tertiary); flex: none; }
-.icon svg { width: 16px; height: 16px; }
-.t1 { font-size: 13px; line-height: 20px; font-weight: 500; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-.t2 { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 16px; color: var(--label-tertiary); }

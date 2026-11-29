@@ -13,8 +13,8 @@ check() {
 check "recorded pid $MISHU_VERIFY_PID is alive" kill -0 "$MISHU_VERIFY_PID"
 check "GET /api/agents lists fake as installed" \
   sh -c "curl -fsS $MISHU_VERIFY_URL/api/agents | jq -e '.agents[] | select(.id==\"fake\") | .installed'"
-check "agent-comms contributes the bridge widget" \
-  sh -c "curl -fsS $MISHU_VERIFY_URL/api/slots/sessions.widget | jq -e '.entries | map(.plugin + \"/\" + .id) | index(\"agent-comms/bridge\")'"
+check "agent-comms contributes the Tasks and Messages panel tabs" \
+  sh -c "curl -fsS $MISHU_VERIFY_URL/api/slots/panel.tab | jq -e '[.entries[] | select(.plugin == \"agent-comms\") | .id] | sort == [\"messages\", \"tasks\"]'"
 check "GET /api/comms/teams answers with a teams array" \
   sh -c "curl -fsS $MISHU_VERIFY_URL/api/comms/teams | jq -e '.teams | type == \"array\"'"
 check "GET /api/comms/messages answers with a messages array" \

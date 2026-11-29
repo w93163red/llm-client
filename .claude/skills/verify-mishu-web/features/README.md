@@ -28,7 +28,7 @@ Each feature file starts with an H1 and one paragraph. It then uses exactly four
 
 ## Features
 
-- [Shell layout](./shell-layout.md) covers the rail, sessions sidebar, folder groups, child-count chip, the flat search field, the Agent bridge status row, header and composer chrome. Scenario `shell-layout`, and `flat-sidebar` for the flat look in light and dark.
+- [Shell layout](./shell-layout.md) covers the rail, sessions sidebar, folder groups, child-count chip, the flat search field, header and composer chrome. Scenario `shell-layout`, and `flat-sidebar` for the flat look in light and dark.
 - [Agent marks](./agent-marks.md) covers the agent logos that replace the letters, in every place they appear, in light and dark, and that each is legible at 16 and 13 px. Scenarios `agent-marks` (mock) and `real-agent-marks` (real).
 - [Card edges in WebKit](./card-edges.md) covers the outline of the Plugins cards and of the Settings fields as WebKit paints it. Script `edges.ts`, not a drive.ts scenario.
 - [Skill sources](./skill-sources.md) covers the Skill sources section of the Skills page: the add form, the source cards with status, skills, skipped folders and missing tools, Sync, Reset to remote and Remove behind a confirm, the sync interval and the source label in the skill table, in light and dark. Scenario `settings-sources` (mock), and the form fields in `edges.ts`.
