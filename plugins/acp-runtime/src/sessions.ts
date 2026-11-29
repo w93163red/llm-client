@@ -216,7 +216,7 @@ export class SessionService {
   readonly #waiting = new Map<string, { readonly reason: string | undefined; readonly page: PluginPageHash | undefined }>()
   readonly #commsWrites = new Map<string, TrackedCommsWrite>()
   readonly #importing = new Map<string, Promise<ImportOutcome>>()
-  #closing = false
+  #shutdown: 'open' | 'closing' | 'restarting' = 'open'
 
   constructor(options: SessionServiceOptions) {
     this.#store = options.store
@@ -303,7 +303,7 @@ export class SessionService {
   }
 
   async create(request: CreateSessionRequest, options: CreateOptions = {}): Promise<SessionView> {
-    this.#assertOpen()
+    this.#assertNotRestarting()
     const entry = this.#agents.get(request.agent)
     if (!entry) throw new SessionError('not-found', `unknown agent ${request.agent}`)
     if (!this.#agents.isInstalled(request.agent)) {
@@ -469,7 +469,7 @@ export class SessionService {
   }
 
   async prompt(id: string, text: string, display = text, origin?: UserOrigin, attachments: PromptAttachments = NO_ATTACHMENTS): Promise<Turn> {
-    this.#assertOpen()
+    this.#assertNotRestarting()
     const { live } = this.#find(id)
     live.promptsWaiting += 1
     try {
@@ -578,7 +578,7 @@ export class SessionService {
   }
 
   #isClosing(): boolean {
-    return this.#closing
+    return this.#shutdown !== 'open'
   }
 
   #queuePaused(id: string): boolean {
@@ -634,7 +634,7 @@ export class SessionService {
   }
 
   async promptIfIdle(id: string, text: string, commsId?: string): Promise<TurnOffer> {
-    if (this.#isClosing()) return { kind: 'deferred' }
+    if (this.#isRestarting()) return { kind: 'deferred' }
     const { live } = this.#find(id)
     await this.#ensureLive(id)
     if (commsId !== undefined) {
@@ -642,7 +642,7 @@ export class SessionService {
       if (prior.kind === 'written') return { kind: 'in-transcript', at: prior.at }
       if (prior.kind === 'failed') throw prior.error
     }
-    if (!(await this.#awaitStoppedPrompt(live)) || this.#isClosing()) return { kind: 'deferred' }
+    if (!(await this.#awaitStoppedPrompt(live)) || this.#isRestarting()) return { kind: 'deferred' }
     const startable = live.adapter !== null && (live.status === 'idle' || live.status === 'failed')
     if (!startable || live.promptsWaiting > 0) return { kind: 'deferred' }
     return { kind: 'started', turn: await this.#startTurn(id, live, { text, display: text, attachments: NO_ATTACHMENTS, commsId }) }
@@ -983,7 +983,7 @@ export class SessionService {
   }
 
   async sideTurn(id: string, options: SideTurnOptions): Promise<SideTurn> {
-    this.#assertOpen()
+    this.#assertNotRestarting()
     this.#sideTurns++
     try {
       const live = await this.#ensureLive(id)
@@ -1071,16 +1071,20 @@ export class SessionService {
     for (const live of this.#live.values()) {
       if (live.promptsWaiting > 0 || live.opening !== null || live.draining || live.settling !== null || this.#turnOpen(live)) return false
     }
-    this.#closing = true
+    this.#shutdown = 'restarting'
     return true
   }
 
-  #assertOpen(): void {
-    if (this.#isClosing()) throw new SessionError('conflict', 'Mishu is restarting')
+  #isRestarting(): boolean {
+    return this.#shutdown === 'restarting'
+  }
+
+  #assertNotRestarting(): void {
+    if (this.#isRestarting()) throw new SessionError('conflict', 'Mishu is restarting')
   }
 
   async close(): Promise<void> {
-    this.#closing = true
+    if (this.#shutdown === 'open') this.#shutdown = 'closing'
     for (const live of this.#live.values()) {
       for (const pending of live.pending.values()) pending.resolve(CANCELLED)
       live.pending.clear()

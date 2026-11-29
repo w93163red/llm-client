@@ -1,3 +1,4 @@
+import { SessionsService } from '@mishu/acp-runtime'
 import { SessionView, SessionsResponse, TranscriptEvent } from '@mishu/protocol'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -18,6 +19,9 @@ it('waits until the running turn and its queue finish, then keeps the same conve
     await waitFor(() => Promise.resolve(server.tryPrepareRestart()), 'the current conversation to finish')
     const paused = await fetch(`${server.url}${sessionPath}/prompt`, { method: 'POST' })
     expect(paused.status).toBe(503)
+    const sessions = server.pluginHost.service(SessionsService)
+    if (sessions === undefined) throw new Error('Session service did not start')
+    await expect(sessions.sideTurn(session.id, { mode: 'fresh', prompt: 'during restart' })).rejects.toThrow('Mishu is restarting')
 
     const port = Number(new URL(server.url).port)
     await server.close()
