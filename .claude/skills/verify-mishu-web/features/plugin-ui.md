@@ -8,6 +8,7 @@ A built-in plugin ships its own screens in `plugins/<name>/src/client/index.tsx`
 - `lazy-chunk` fetches a plugin's chunk when a view mounts, not when the entry is listed.
 - `host-api` gives the view the app's own API (`/api` paths only), its base components and the session link.
 - `isolation` shows a failing view as "The <plugin> view failed to load" with the cause and Try again, and leaves the rail and the rest of the app working.
+- `chat-return` brings the rail Chat button back to the session that was open before a plugin page, and to the new-session draft when that was the last chat view.
 - `panel-tab` mounts a plugin tab in the side panel with the session id.
 - `settings-page` mounts a plugin page in the Settings dialog.
 - `disable` removes the entries and unmounts the views when the plugin is turned off (state arrives over the `plugins` stream), falls back to Chat, and `enable` brings them back, including the page the address still names.
@@ -27,9 +28,10 @@ Preconditions: a real or built run (`MISHU_VERIFY_MODE=real`), because the scena
 - **Entry.** `[data-testid="rail-verify-ui-demo-demo"]` with `[data-testid="rail-badge"]` reading `3`. Click it. `[data-testid="plugin-page"] [data-testid="vud-page"]` mounts and `vud-agents` reads `N agents` (a call through the host to `/api/agents`).
 - **Failure.** `[data-testid="rail-verify-ui-demo-broken"]` shows `[data-testid="plugin-view-error"]`.
 - **Disable.** `POST /api/plugins/verify-ui-demo/disable` with the page open: the entry and the page go, the view cleanup ran (`window.__vud.unmounts`), the app shows the chat or the welcome screen. `enable` brings the entry and the page back.
+- **Chat return.** With a session open, click the plugin entry, then `[data-testid="rail-chat"]`. The address is the session's again and `[data-testid="session-title"]` shows it.
 - **Tab and settings.** `[data-testid="panel-tab-tab"]` shows `vud-tab`; `a[href="#/settings/demo"]` shows `vud-settings`.
 - **Headless.** `real-plugin-ui-headless` starts the server with `MISHU_HASHED_PASSWORD`: `GET /assets/<chunk>` is not 200 without a cookie, the browser signs in, the chunk loads on the first click and arrives as JavaScript, and after Sign out it is closed again.
-- **Proof.** `real-plugin-ui/rail-entry.png`, `plugin-page.png`, `failing-view.png`, `plugin-disabled.png`, `panel-tab.png`, `settings-page.png`, and `real-plugin-ui-headless/plugin-page-behind-password.png`.
+- **Proof.** `real-plugin-ui/rail-entry.png`, `plugin-page.png`, `failing-view.png`, `plugin-disabled.png`, `panel-tab.png`, `rail-chat-return.png`, `settings-page.png`, and `real-plugin-ui-headless/plugin-page-behind-password.png`.
 - **Breaks.** `node .claude/skills/verify-mishu-web/scripts/breaks-plugin-ui.ts` (needs no run directory) breaks the loader one line at a time and runs the unit tests that guard it.
 
 ## Gotchas

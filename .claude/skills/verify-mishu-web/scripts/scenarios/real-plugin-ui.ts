@@ -58,6 +58,13 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
     await gate(step, 'the plugin panel tab mounts in the side panel with the session id', `document.querySelector('[data-testid="vud-tab"]')?.textContent === "Demo tab for " + decodeURIComponent(location.hash.slice("#/sessions/".length))`)
     await shot('panel-tab')
 
+    const chatHash = await page.eval<string>('location.hash')
+    await page.click(railEntry('demo'))
+    await gate(step, 'the plugin page replaces the session', `${shown(PAGE)} && document.querySelector('[data-testid="session-title"]') === null`)
+    await page.click('[data-testid="rail-chat"]')
+    await gate(step, 'the rail Chat button returns to the session that was open before the page', `location.hash === ${JSON.stringify(chatHash)} && ${shown('[data-testid="session-title"]')} && ${gone('[data-testid="plugin-page"]')}`)
+    await shot('rail-chat-return')
+
     await page.click('[data-testid="rail-settings"]')
     await gate(step, 'the Settings dialog lists the plugin page', shown('a[href="#/settings/demo"]'))
     await page.click('a[href="#/settings/demo"]')
