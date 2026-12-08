@@ -83,6 +83,7 @@ export function railProps(overrides: Partial<ComponentProps<typeof Rail>> = {}):
     settingsOpen: false,
     onOpenSettings: () => undefined,
     searchOpen: false,
+    onOpenChat: () => undefined,
     onOpenSearch: () => undefined,
     pluginsOpen: false,
     onOpenPlugins: () => undefined,

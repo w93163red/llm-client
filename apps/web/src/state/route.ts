@@ -63,6 +63,7 @@ export interface Navigation {
   readonly startNew: (cwd?: string) => void
   readonly openPlugins: () => void
   readonly openPage: (plugin: string, id: string) => void
+  readonly openChat: () => void
   readonly openSettings: () => void
   readonly closeSettings: () => void
 }
@@ -70,10 +71,17 @@ export interface Navigation {
 interface Location {
   readonly hash: string
   readonly base: string
+  readonly chat: string
+}
+
+function isChat(hash: string): boolean {
+  const { kind } = parseHash(hash)
+  return kind === 'none' || kind === 'new' || kind === 'session'
 }
 
 function locationOf(hash: string, previous: Location | null): Location {
-  return { hash, base: parseSettingsHash(hash) === null ? hash : (previous?.base ?? '') }
+  const base = parseSettingsHash(hash) === null ? hash : (previous?.base ?? '')
+  return { hash, base, chat: isChat(base) ? base : (previous?.chat ?? '') }
 }
 
 export function useRoute(): Navigation {
@@ -98,6 +106,10 @@ export function useRoute(): Navigation {
   const openPage = useCallback((plugin: string, id: string) => {
     window.location.hash = pageHash(plugin, id)
   }, [])
+  const { chat } = where
+  const openChat = useCallback(() => {
+    window.location.hash = chat
+  }, [chat])
   const openSettings = useCallback(() => {
     window.location.hash = SETTINGS_HASH
   }, [])
@@ -105,5 +117,5 @@ export function useRoute(): Navigation {
   const closeSettings = useCallback(() => {
     window.location.hash = base
   }, [base])
-  return { route: parseHash(where.base), settings: parseSettingsHash(where.hash), select, openSubagent, startNew, openPlugins, openPage, openSettings, closeSettings }
+  return { route: parseHash(where.base), settings: parseSettingsHash(where.hash), select, openSubagent, startNew, openPlugins, openPage, openChat, openSettings, closeSettings }
 }

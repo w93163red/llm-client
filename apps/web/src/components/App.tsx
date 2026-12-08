@@ -67,7 +67,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
   const sessionEnded = useSessionEnded()
   const { sessions, loaded, error, refresh } = useSessions(api)
   const now = useNow(1000)
-  const { route: addressed, settings, select, openSubagent, startNew, openPlugins, openPage, openSettings, closeSettings } = useRoute()
+  const { route: addressed, settings, select, openSubagent, startNew, openPlugins, openPage, openChat, openSettings, closeSettings } = useRoute()
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [panelOpen, setPanelOpen] = useState(true)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -297,7 +297,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
       <SkillsPageProvider page={skillsPageId(settingsSections)}>
       <PluginClientsProvider loaders={clients}>
         <AppFrame sidebarOpen={sidebarOpen} panelShown={panelOpen && selected !== null && !overlayOpen} onCloseSidebar={() => { setSidebarOpen(false) }} onClosePanel={() => { setPanelOpen(false) }}>
-          <Rail theme={theme} onCycleTheme={cycleTheme} settingsOpen={settings !== null} onOpenSettings={openSettings} searchOpen={searchOpen} onOpenSearch={() => { setSearchOpen(true) }} pluginsOpen={pluginsOpen} onOpenPlugins={openPlugins} terminalOpen={terminalOpen} onToggleTerminal={() => { setTerminalOpen(!terminalOpen) }} pluginEntries={railEntries.entries} activePage={page === null ? null : slotKey(page)} onOpenPage={(entry) => { openPage(entry.plugin, entry.id) }} {...(auth.required ? { onSignOut: auth.signOut } : {})} />
+          <Rail onOpenChat={openChat} theme={theme} onCycleTheme={cycleTheme} settingsOpen={settings !== null} onOpenSettings={openSettings} searchOpen={searchOpen} onOpenSearch={() => { setSearchOpen(true) }} pluginsOpen={pluginsOpen} onOpenPlugins={openPlugins} terminalOpen={terminalOpen} onToggleTerminal={() => { setTerminalOpen(!terminalOpen) }} pluginEntries={railEntries.entries} activePage={page === null ? null : slotKey(page)} onOpenPage={(entry) => { openPage(entry.plugin, entry.id) }} {...(auth.required ? { onSignOut: auth.signOut } : {})} />
           <Sidebar
             sessions={sessions}
             error={error}
