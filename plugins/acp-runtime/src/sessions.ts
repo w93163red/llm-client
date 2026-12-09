@@ -26,6 +26,7 @@ import type {
   Session,
   SessionView,
   StopReason,
+  UiMessage,
   UnsentMessage,
   UserOrigin,
 } from '@mishu/protocol'
@@ -485,12 +486,12 @@ export class SessionService {
     }
   }
 
-  async submit(id: string, text: string, attachments: PromptAttachments = NO_ATTACHMENTS, deliver: PromptDelivery = 'now'): Promise<Submission> {
+  async submit(id: string, text: string, attachments: PromptAttachments = NO_ATTACHMENTS, deliver: PromptDelivery = 'now', origin?: UserOrigin): Promise<Submission> {
     const { live, session } = this.#find(id)
-    if (deliver === 'now' && this.#canSteer(live, session)) return { kind: 'steered', delivered: this.#steer(id, live, session, text, attachments) }
+    if (deliver === 'now' && origin === undefined && this.#canSteer(live, session)) return { kind: 'steered', delivered: this.#steer(id, live, session, text, attachments) }
     const behindQueue = session.unsent.length > 0 && session.queuePaused !== true
     const busy = live.status === 'running' || live.status === 'needs-permission' || live.promptsWaiting > 0 || behindQueue
-    if (!busy) return { kind: 'started', turn: await this.prompt(id, text, text, undefined, attachments) }
+    if (!busy) return { kind: 'started', turn: await this.prompt(id, text, text, origin, attachments) }
     const { images, files, mentions } = this.#promptBlocks(text, session.cwd, attachments)
     const message: UnsentMessage = {
       id: randomUUID(),
@@ -498,6 +499,7 @@ export class SessionService {
       images,
       ...(files.length > 0 ? { files } : {}),
       ...(mentions.length > 0 ? { mentions } : {}),
+      ...(origin === undefined ? {} : { origin }),
       at: this.#iso(),
     }
     this.#update(id, { unsent: [...session.unsent, message] })
@@ -544,6 +546,11 @@ export class SessionService {
     } finally {
       live.promptsWaiting -= 1
     }
+  }
+
+  recordUi(id: string, surfaces: readonly { readonly surfaceId: string; readonly messages: readonly UiMessage[] }[]): void {
+    const { live } = this.#find(id)
+    this.#append(id, [...live.mapper.interject(), ...surfaces.map(({ surfaceId, messages }): EventDraft => ({ kind: 'ui', surfaceId, messages: [...messages] }))])
   }
 
   queuedCount(id: string): number {
@@ -623,7 +630,7 @@ export class SessionService {
       const message = this.#store.get(id)?.unsent.find((m) => m.id === headId)
       if (message === undefined || this.#isClosing() || this.#queuePaused(id) || !startable(live)) return false
       const attachments: PromptAttachments = { images: message.images.map(({ id: imageId }) => imageId), files: (message.files ?? []).map(({ id: fileId, name }) => ({ id: fileId, name })), mentions: message.mentions ?? [] }
-      await this.#startTurn(id, live, { text: message.text, display: message.text, attachments, queuedId: message.id })
+      await this.#startTurn(id, live, { text: message.text, display: message.text, origin: message.origin, attachments, queuedId: message.id })
       return true
     } finally {
       live.promptsWaiting -= 1
