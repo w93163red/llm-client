@@ -4,11 +4,13 @@ import type { AddressInfo } from 'node:net'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { AgentNotManagedError, AgentsService, AttachmentError, AttachmentsService, codexSkills, codexSubagentEvents, SessionError, SessionsService } from '@mishu/acp-runtime'
+import { UiService } from '@mishu/a2ui'
 import { AgentCommsService } from '@mishu/agent-comms'
 import { PaperRunsKey } from '@mishu/paper-pipeline'
 import { PluginManager, PluginOpError } from '@mishu/plugin-host'
 import type { BuiltinRegistry, PluginHost, PluginOpErrorCode } from '@mishu/plugin-host'
 import {
+  A2uiAction,
   AddPluginRequest,
   AgentId,
   AskAgentRequest,
@@ -393,6 +395,14 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
     if (!state) throw new HttpError('not-found', 'the agent-comms plugin is not running')
     return state
   }
+  router.add('POST', '/api/a2ui/sessions/:id/actions', async ({ req, params }, res) => {
+    const ui = pluginHost.service(UiService)
+    if (!ui) throw new HttpError('not-found', 'the a2ui plugin is not running')
+    const action = await readJson(req, A2uiAction)
+    const submission = await ui.act(params['id'] ?? '', action)
+    const body: PromptResponse = submission.kind === 'queued' ? { ok: true, queued: submission.message } : OK
+    sendJson(res, 202, body)
+  })
   router.add('GET', '/api/comms/messages', ({ url }, res) => {
     const body: CommsMessagesResponse = { messages: comms().messages(url.searchParams.get('session') ?? undefined) }
     sendJson(res, 200, body)

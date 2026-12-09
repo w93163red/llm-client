@@ -45,15 +45,17 @@ describe('GET /api/plugins', () => {
     expect(warnings).toEqual([])
     expect(plugins.map((p) => [p.name, p.source, p.state, p.essential])).toEqual([
       ['acp-runtime', 'builtin', 'active', true],
+      ['a2ui', 'builtin', 'active', false],
       ['agent-comms', 'builtin', 'active', false],
       ['paper-pipeline', 'builtin', 'active', false],
       ['skill-review', 'builtin', 'active', false],
       ['terminal', 'builtin', 'active', false],
       ['writing', 'builtin', 'active', false],
     ])
-    expect(plugins[0]).toMatchObject({ provides: ['agents', 'sessions', 'mcpServers', 'attachments'], injects: [], dependents: ['writing', 'terminal', 'skill-review', 'paper-pipeline', 'agent-comms'] })
-    expect(plugins[1]).toMatchObject({ provides: ['agentComms'], injects: ['sessions', 'agents', 'mcpServers'], dependents: ['paper-pipeline'] })
-    expect(plugins[2]).toMatchObject({ provides: ['paperRuns'], injects: ['sessions', 'agentComms'], dependents: [] })
+    expect(plugins[0]).toMatchObject({ provides: ['agents', 'sessions', 'mcpServers', 'attachments'], injects: [], dependents: ['writing', 'terminal', 'skill-review', 'paper-pipeline', 'agent-comms', 'a2ui'] })
+    expect(plugins[1]).toMatchObject({ provides: ['a2ui'], injects: ['sessions', 'mcpServers'], dependents: [] })
+    expect(plugins[2]).toMatchObject({ provides: ['agentComms'], injects: ['sessions', 'agents', 'mcpServers'], dependents: ['paper-pipeline'] })
+    expect(plugins[3]).toMatchObject({ provides: ['paperRuns'], injects: ['sessions', 'agentComms'], dependents: [] })
   })
 })
 

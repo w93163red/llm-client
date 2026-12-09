@@ -105,6 +105,7 @@ describe('safe mode', () => {
     expect(list.safeMode).toBe(true)
     expect(list.plugins.map((p) => `${p.name}:${p.state}:${p.disabledReason ?? ''}`)).toEqual([
       'acp-runtime:active:',
+      'a2ui:disabled:safe-mode',
       'agent-comms:disabled:safe-mode',
       'paper-pipeline:disabled:safe-mode',
       'skill-review:disabled:safe-mode',
@@ -118,10 +119,10 @@ describe('safe mode', () => {
   it('POST /api/plugins/safe-mode switches at run time in both directions', async () => {
     const s = await start()
     const on = PluginsResponse.parse((await api(s, 'POST', '/api/plugins/safe-mode', { on: true })).json)
-    expect([on.safeMode, on.plugins.map((p) => p.state).join()]).toEqual([true, 'active,disabled,disabled,disabled,disabled,disabled'])
+    expect([on.safeMode, on.plugins.map((p) => p.state).join()]).toEqual([true, 'active,disabled,disabled,disabled,disabled,disabled,disabled'])
     expect((await api(s, 'POST', '/api/plugins/agent-comms/enable', {})).status).toBe(409)
     const off = PluginsResponse.parse((await api(s, 'POST', '/api/plugins/safe-mode', { on: false })).json)
-    expect([off.safeMode, off.plugins.map((p) => p.state).join()]).toEqual([false, 'active,active,active,active,active,active'])
+    expect([off.safeMode, off.plugins.map((p) => p.state).join()]).toEqual([false, 'active,active,active,active,active,active,active'])
     expect((await api(s, 'POST', '/api/plugins/safe-mode', { on: 'yes' })).status).toBe(400)
   })
 
