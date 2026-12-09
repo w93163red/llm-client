@@ -2,6 +2,7 @@ import { ArrowDown } from 'lucide-react'
 import { Fragment, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { AgentId } from '@mishu/protocol'
+import { actionLineOf } from '../a2ui/action-line.ts'
 import { backgroundShells, isRunning } from '../conversation/derive.ts'
 import { deriveAgentWork } from '../conversation/agent-work.ts'
 import type { SubagentEntry } from '../conversation/agent-work.ts'
@@ -21,6 +22,7 @@ import { useRovingAnchors } from '../menu/useRovingAnchors.ts'
 import { firstUserAfterBranch, retryPoint, versionGroups } from '../sessions/branches.ts'
 import { useMessageActions } from '../state/message-actions.tsx'
 import { useSurfaceMenus } from '../state/session-menus.tsx'
+import { ActionLine } from './ActionLine.tsx'
 import { BranchMarker } from './BranchMarker.tsx'
 import { ImageStrip } from './ImageStrip.tsx'
 import { ImportedMarker } from './ImportedMarker.tsx'
@@ -174,6 +176,8 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, s
           if (block.type === 'imported') return <ImportedMarker key={`imported-${String(index)}`} block={block} now={now} />
           if (block.type === 'branch') return <BranchMarker key={`branch-${block.beforeUserId}`} block={block} />
           if (block.type === 'user' && block.origin === 'skill-review') return <ReviewMarker key={block.id} text={block.text} />
+          const action = block.type === 'user' && block.origin === 'a2ui' ? actionLineOf(block.text) : undefined
+          if (block.type === 'user' && action !== undefined) return <ActionLine key={block.id} line={action} anchor={`user:${block.id}`} />
           if (block.type === 'user') {
             const editing = actions?.editing === block.id
             const versions = actions === null ? [] : versionGroups(actions.sessions, actions.session, block.id, block.id === replacementId)

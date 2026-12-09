@@ -1,6 +1,7 @@
 import { ListEnd, Pencil, X } from 'lucide-react'
 import { useState } from 'react'
 import { messageOf } from '@mishu/protocol'
+import { actionLineOf } from '../a2ui/action-line.ts'
 import type { UnsentMessage } from '@mishu/protocol'
 import styles from './QueuedMessages.module.css'
 
@@ -20,6 +21,11 @@ interface Editing {
 function attachmentNote(message: UnsentMessage): string {
   const count = message.images.length + (message.files?.length ?? 0)
   return count === 0 ? '' : `${String(count)} attachment${count === 1 ? '' : 's'}`
+}
+
+function shownText(message: UnsentMessage): string {
+  const line = message.origin === 'a2ui' ? actionLineOf(message.text) : undefined
+  return line?.headline ?? (message.text === '' ? attachmentNote(message) : message.text)
 }
 
 export function QueuedMessages({ messages, onEdit, onRemove, paused, onResume }: QueuedMessagesProps) {
@@ -83,11 +89,13 @@ export function QueuedMessages({ messages, onEdit, onRemove, paused, onResume }:
             </>
           ) : (
             <>
-              <span className={styles['text']} title={message.text} data-testid="queued-text">{message.text === '' ? attachmentNote(message) : message.text}</span>
+              <span className={styles['text']} title={message.text} data-testid="queued-text">{shownText(message)}</span>
               {message.text !== '' && attachmentNote(message) !== '' && <span className={styles['note']}>{attachmentNote(message)}</span>}
-              <button type="button" className={styles['icon']} aria-label="Edit queued message" title="Edit" data-testid="queued-edit" onClick={() => { setProblem(null); setEditing({ id: message.id, draft: message.text }) }}>
-                <Pencil />
-              </button>
+              {message.origin !== 'a2ui' && (
+                <button type="button" className={styles['icon']} aria-label="Edit queued message" title="Edit" data-testid="queued-edit" onClick={() => { setProblem(null); setEditing({ id: message.id, draft: message.text }) }}>
+                  <Pencil />
+                </button>
+              )}
               <button type="button" className={styles['icon']} aria-label="Remove queued message" title="Remove" data-testid="queued-remove" onClick={() => void attempt(() => onRemove(message.id))}>
                 <X />
               </button>

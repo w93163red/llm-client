@@ -1,0 +1,4 @@
+.row { display: flex; align-items: baseline; gap: 6px; margin: 12px 0; min-width: 0; font-size: 12px; line-height: 18px; color: var(--label-tertiary); }
+.row svg { flex: none; width: 13px; height: 13px; align-self: center; color: var(--label-caption); }
+.headline { flex: none; max-width: 100%; color: var(--label-secondary); overflow-wrap: anywhere; }
+.detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
