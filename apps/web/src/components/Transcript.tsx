@@ -194,6 +194,7 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, s
               </div>
             )
           }
+          if (block.type === 'ui') return null
           if (block.type === 'assistant') {
             const last = block.messageId === lastReplyId
             if (!last || actions === null) return <Markdown key={block.messageId} text={block.text} streaming={block.streaming} anchor={`assistant:${block.messageId}`} />

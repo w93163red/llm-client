@@ -241,3 +241,63 @@ describe('subagent steps', () => {
     expect(state.blocks[0]).toMatchObject({ rawInput: { subagent_type: 'Explore', description: 'Find' } })
   })
 })
+
+describe('interactive UI surfaces', () => {
+  const CATALOG = 'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json'
+  const create = (surfaceId: string) => ({ kind: 'ui', surfaceId, messages: [{ version: '1.0', createSurface: { surfaceId, catalogId: CATALOG } }] })
+  const update = (surfaceId: string) => ({ kind: 'ui', surfaceId, messages: [{ version: '1.0', updateDataModel: { surfaceId, path: '/x', value: 1 } }] })
+  const remove = (surfaceId: string) => ({ kind: 'ui', surfaceId, messages: [{ version: '1.0', deleteSurface: { surfaceId } }] })
+  const surfaces = (state: ConversationState) => state.blocks.flatMap((block) => (block.type === 'ui' ? [block] : []))
+
+  it('appends a block at the position of the create batch', () => {
+    const state = run([
+      { kind: 'assistant', messageId: 'a', text: 'Pick one' },
+      create('form'),
+      { kind: 'assistant', messageId: 'b', text: 'Thanks' },
+    ])
+    expect(state.blocks.map((block) => block.type)).toEqual(['assistant', 'ui', 'assistant'])
+    expect(surfaces(state)[0]).toMatchObject({ surfaceId: 'form', deleted: false })
+  })
+
+  it('adds later messages to the same block in place', () => {
+    const before = run([create('form'), { kind: 'assistant', messageId: 'b', text: 'Waiting' }])
+    const next = eventStream(10)
+    const after = conversationReducer(before, { type: 'event', event: next(update('form')) })
+    expect(after.blocks.map((block) => block.type)).toEqual(['ui', 'assistant'])
+    expect(surfaces(after)[0]?.messages).toHaveLength(2)
+    expect(after.blocks[0]).not.toBe(before.blocks[0])
+    expect(before.blocks[0]).toMatchObject({ messages: [expect.anything()] })
+  })
+
+  it('keeps separate surfaces apart', () => {
+    const state = run([create('one'), create('two'), update('one')])
+    expect(surfaces(state).map((block) => [block.surfaceId, block.messages.length])).toEqual([['one', 2], ['two', 1]])
+  })
+
+  it('keeps a deleted surface in the list marked deleted, and a recreate starts a new block', () => {
+    const deleted = run([create('form'), remove('form')])
+    expect(deleted.blocks).toHaveLength(1)
+    expect(surfaces(deleted)[0]).toMatchObject({ deleted: true, messages: [expect.anything(), expect.anything()] })
+
+    const recreated = run([create('form'), remove('form'), update('form'), create('form')])
+    expect(surfaces(recreated).map((block) => [block.deleted, block.messages.length])).toEqual([[true, 2], [false, 1]])
+  })
+
+  it('ignores updates for a surface that was never created', () => {
+    expect(run([update('ghost'), remove('ghost')]).blocks).toEqual([])
+  })
+
+  it('ignores a replayed event with a sequence it already applied', () => {
+    const next = eventStream()
+    const first = next(create('form'))
+    const once = conversationReducer(initialConversation, { type: 'event', event: first })
+    const twice = conversationReducer(once, { type: 'event', event: first })
+    expect(twice).toBe(once)
+    expect(surfaces(twice)).toHaveLength(1)
+  })
+
+  it('counts a surface block in the turn end so the turn boundary keeps its place', () => {
+    const state = run([create('form'), { kind: 'status', status: { state: 'idle', stopReason: 'end_turn' } }])
+    expect(state.turnEnds[0]?.blocks).toBe(1)
+  })
+})

@@ -1,4 +1,5 @@
-import type { AgentCommand, AgentId, BranchContext, FileAttachment, ImageAttachment, PermissionOptionKind, SubagentFacts, TerminalExit, ToolContent, ToolKind, ToolStatus, ToolTerminal, TranscriptEvent, TurnOutcome, UserOrigin } from '@mishu/protocol'
+import { messageKeyOf } from '@mishu/protocol'
+import type { AgentCommand, AgentId, BranchContext, FileAttachment, ImageAttachment, PermissionOptionKind, SubagentFacts, TerminalExit, ToolContent, ToolKind, ToolStatus, ToolTerminal, TranscriptEvent, TurnOutcome, UiMessage, UserOrigin } from '@mishu/protocol'
 
 export interface UserBlock {
   readonly type: 'user'
@@ -84,7 +85,14 @@ export interface ErrorBlock {
   readonly pickModel?: true
 }
 
-export type Block = UserBlock | AssistantBlock | ReasoningBlock | ToolBlock | PlanBlock | ErrorBlock | BranchBlock | ImportedBlock
+export interface UiBlock {
+  readonly type: 'ui'
+  readonly surfaceId: string
+  readonly messages: readonly UiMessage[]
+  readonly deleted: boolean
+}
+
+export type Block = UserBlock | AssistantBlock | ReasoningBlock | ToolBlock | PlanBlock | ErrorBlock | BranchBlock | ImportedBlock | UiBlock
 
 export interface PendingPermission {
   readonly requestId: string
@@ -201,6 +209,15 @@ function updateTool(blocks: readonly Block[], toolCallId: string, at: string, ch
   return [...blocks, change(emptyTool(toolCallId, at))]
 }
 
+function applyUi(blocks: readonly Block[], surfaceId: string, messages: readonly UiMessage[]): readonly Block[] {
+  const deleting = messages.some((message) => messageKeyOf(message) === 'deleteSurface')
+  const index = blocks.findLastIndex((block) => block.type === 'ui' && block.surfaceId === surfaceId && !block.deleted)
+  const live = blocks[index]
+  if (live?.type === 'ui') return replaceAt(blocks, index, { ...live, messages: [...live.messages, ...messages], deleted: deleting })
+  if (!messages.some((message) => messageKeyOf(message) === 'createSurface')) return blocks
+  return [...blocks, { type: 'ui', surfaceId, messages, deleted: deleting }]
+}
+
 function applyEvent(state: ConversationState, event: TranscriptEvent): ConversationState {
   const { blocks } = state
   switch (event.kind) {
@@ -303,6 +320,8 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
       }
     case 'imported':
       return { ...state, blocks: [...blocks, { type: 'imported', agent: event.agent, messages: event.messages, ...(event.lastActivity === undefined ? {} : { lastActivity: event.lastActivity }) }] }
+    case 'ui':
+      return { ...state, blocks: applyUi(blocks, event.surfaceId, event.messages) }
     case 'queued':
     case 'unsent':
       return state
