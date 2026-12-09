@@ -24,6 +24,19 @@ describe('http api', () => {
     })
   })
 
+  it('posts an A2UI action to the a2ui route of the session and returns the prompt response', async () => {
+    const fetchStub = vi.fn<typeof fetch>(() => Promise.resolve(new Response('{"ok":true}', { status: 202 })))
+    vi.stubGlobal('fetch', fetchStub)
+    const action = { name: 'order', surfaceId: 'form', sourceComponentId: 'send', context: { name: 'Ling' } }
+    const response = await createHttpApi().a2uiAction('s 1', action)
+    expect(response).toEqual({ ok: true })
+    expect(fetchStub).toHaveBeenCalledExactlyOnceWith('/api/a2ui/sessions/s%201/actions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(action),
+    })
+  })
+
   it('adds deliver to the prompt body only to queue it, and sends the body as before for now or nothing', async () => {
     const fetchStub = stubFetch(null)
     const api = createHttpApi()

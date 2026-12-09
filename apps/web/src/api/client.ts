@@ -1,4 +1,4 @@
-import { AgentCommandsResponse, AgentModelResponse, AgentSkillsResponse, AgentsResponse, ApiError, AskAgentResponse, AuthStatus, BranchPreviewResponse, BranchResponse, CommsMessagesResponse, CommsTeamsResponse, FileListResponse, ProjectDirectory, FolderListing, FolderPickResponse, ImportableResponse, ImportSessionResponse, SearchResponse, SendCommsMessageResponse, SessionsResponse, SessionView, SetConfigResponse, SlotResponse, StoredAttachment, TranscriptEvent } from '@mishu/protocol'
+import { AgentCommandsResponse, AgentModelResponse, AgentSkillsResponse, AgentsResponse, ApiError, AskAgentResponse, AuthStatus, BranchPreviewResponse, BranchResponse, CommsMessagesResponse, CommsTeamsResponse, FileListResponse, ProjectDirectory, FolderListing, FolderPickResponse, ImportableResponse, ImportSessionResponse, PromptResponse, SearchResponse, SendCommsMessageResponse, SessionsResponse, SessionView, SetConfigResponse, SlotResponse, StoredAttachment, TranscriptEvent } from '@mishu/protocol'
 import { createAppEvents } from './app-events.ts'
 import { ATTACHMENTS_PATH, attachmentUrl } from './attachment-url.ts'
 import { NO_ATTACHMENTS } from '../attachments/prompt.ts'
@@ -21,7 +21,7 @@ import { ApiRequestError } from './request-error.ts'
 import { realClock, reachServer } from './reach.ts'
 import type { ReachClock } from './reach.ts'
 import type { SkillReviewApi } from './skill-review.ts'
-import type { AgentCommand, AgentId, AgentInfo, AskAgentRequest, BranchRequest, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, ImportSessionRequest, PermissionAnswerRequest, PromptDelivery, SelectOption, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
+import type { A2uiAction, AgentCommand, AgentId, AgentInfo, AskAgentRequest, BranchRequest, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, ImportSessionRequest, PermissionAnswerRequest, PromptDelivery, SelectOption, SlotEntryView, SlotName, TeamNode } from '@mishu/protocol'
 
 export { ApiRequestError }
 
@@ -48,6 +48,7 @@ export interface Api {
   deleteSession(sessionId: string): Promise<void>
   renameSession(sessionId: string, title: string): Promise<void>
   prompt(sessionId: string, text: string, attachments?: PromptAttachments, deliver?: PromptDelivery): Promise<void>
+  a2uiAction(sessionId: string, action: A2uiAction): Promise<PromptResponse>
   editQueued(sessionId: string, messageId: string, text: string): Promise<void>
   removeQueued(sessionId: string, messageId: string): Promise<void>
   resumeQueue(sessionId: string): Promise<void>
@@ -152,6 +153,7 @@ export function createHttpApi(clock: ReachClock = realClock): Api {
         ...(deliver === 'queue' ? { deliver } : {}),
       })
     },
+    a2uiAction: async (id, action) => PromptResponse.parse(await send(`/api/a2ui/sessions/${encodeURIComponent(id)}/actions`, 'POST', action)),
     editQueued: async (id, messageId, text) => { await send(sessionPath(id, `queue/${encodeURIComponent(messageId)}`), 'POST', { text }) },
     removeQueued: async (id, messageId) => { await send(sessionPath(id, `queue/${encodeURIComponent(messageId)}`), 'DELETE') },
     resumeQueue: async (id) => { await send(sessionPath(id, 'resume-queue'), 'POST') },

@@ -1,5 +1,5 @@
 import { AgentInfo, Branch, FileAttachment, ImageAttachment, Session, SessionId, StoredAttachment, TranscriptEvent } from '@mishu/protocol'
-import { Epoch, MARK_CLOSE, MARK_OPEN, MAX_HITS_PER_GROUP, formatCursor, parseCursor } from '@mishu/protocol'
+import { Epoch, MARK_CLOSE, MARK_OPEN, MAX_HITS_PER_GROUP, formatActionMessage, formatCursor, parseCursor } from '@mishu/protocol'
 import type { AgentId, AskAgentRequest, BranchPreviewResponse, BranchRequest, BranchResponse, CommsMessage, ConfigChoice, ConfigOption, CreateSessionRequest, ImportSessionRequest, ImportSessionResponse, LiveStatus, PermissionAnswerRequest, PromptDelivery, SearchGroup, SearchHit, SelectOption, SessionView, SlotEntryView, SlotName, TeamNode, UnsentMessage } from '@mishu/protocol'
 import { attachmentUrl } from './attachment-url.ts'
 import { reportSessionEnded } from '../state/session-guard.ts'
@@ -547,6 +547,11 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
       }
       deliverPrompt(m, text, refs, documents, mentions)
       return Promise.resolve()
+    },
+    a2uiAction(id, action) {
+      const m = get(id)
+      push(m, { kind: 'user', id: `u-${String(m.events.length)}`, text: formatActionMessage(action), origin: 'a2ui', images: [] })
+      return Promise.resolve({ ok: true })
     },
     editQueued(id, messageId, text) {
       const m = get(id)
