@@ -6,7 +6,7 @@ An agent shows the user an interactive UI declared as A2UI v1.0 JSON (the `show_
 
 - `render` shows one surface block after the tool row, with Markdown text, a text field, a mutually exclusive choice list and a button, loaded from a lazy chunk.
 - `input` keeps what the user types and picks in place while the agent updates the surface.
-- `action` posts the action with its resolved context, shows "Sent to the agent", and renders the stored user message as `You chose <name> in <surface>` with the context beside it, no bubble and no raw JSON.
+- `action` posts the action with its resolved context, shows "Sent to the agent", and renders the stored user message as one compact line, no bubble and no raw JSON: the label of the pressed button (`Send`), then each field the user filled in as `<label>: <text the user saw>` (`Preference: B) Spaces`). The web app resolves that summary at click time and sends it beside the action, the server stores it on the user message, and the agent still gets the ids and values. An older message with no summary shows `You chose <name> in <surface>` with the raw context.
 - `update` applies the agent's `updateDataModel` to the same block, still one surface.
 - `replay` shows the same surface, its update and the action line again after a reload.
 - `narrow` fits a 360 px window with no horizontal overflow.

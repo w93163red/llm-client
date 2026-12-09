@@ -134,6 +134,37 @@ describe('an action on a surface', () => {
     expect(update?.messages[0]).toMatchObject({ updateDataModel: { surfaceId: 'form', path: '/status' } })
   })
 
+  it('carries the summary on the user message it starts and keeps the text the agent receives free of it', async () => {
+    const runtime = await start()
+    const root = await newRoot(runtime)
+    await say(runtime.sessions, root.id, showForm)
+    const summary = { label: 'Send', fields: [{ label: 'Name', value: 'Ling' }] }
+
+    const submission = await runtime.ui.act(root.id, action, summary)
+
+    if (submission.kind === 'started') await submission.turn.done
+    const acted = userEvents(runtime.sessions, root.id).at(-1)
+    expect(acted?.actionSummary).toEqual(summary)
+    expect(acted?.text).not.toContain('Ling')
+    expect(parseActionMessage(acted?.text ?? '')).toEqual(action)
+  })
+
+  it('keeps the summary on a queued action and on the user message it becomes', async () => {
+    const runtime = await start()
+    const root = await newRoot(runtime)
+    await say(runtime.sessions, root.id, showForm)
+    await runtime.sessions.submit(root.id, 'slow')
+    await waitFor(() => runtime.sessions.get(root.id)?.status === 'running', 'the turn to run')
+    const summary = { label: 'Send', fields: [{ label: 'Name', value: 'Ling' }] }
+
+    const submission = await runtime.ui.act(root.id, action, summary)
+
+    expect(submission.kind === 'queued' && submission.message.actionSummary).toEqual(summary)
+    expect(runtime.sessions.get(root.id)?.unsent[0]?.actionSummary).toEqual(summary)
+    await waitFor(() => userEvents(runtime.sessions, root.id).some((e) => e.origin === 'a2ui'), 'the queued action to be sent')
+    expect(userEvents(runtime.sessions, root.id).find((e) => e.origin === 'a2ui')?.actionSummary).toEqual(summary)
+  })
+
   it('queues behind a running turn and is sent, with its origin, when the turn ends', async () => {
     const runtime = await start()
     const root = await newRoot(runtime)

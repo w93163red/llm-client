@@ -548,9 +548,9 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
       deliverPrompt(m, text, refs, documents, mentions)
       return Promise.resolve()
     },
-    a2uiAction(id, action) {
+    a2uiAction(id, action, summary) {
       const m = get(id)
-      push(m, { kind: 'user', id: `u-${String(m.events.length)}`, text: formatActionMessage(action), origin: 'a2ui', images: [] })
+      push(m, { kind: 'user', id: `u-${String(m.events.length)}`, text: formatActionMessage(action), origin: 'a2ui', ...(summary === undefined ? {} : { actionSummary: summary }), images: [] })
       return Promise.resolve({ ok: true })
     },
     editQueued(id, messageId, text) {

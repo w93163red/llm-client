@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ActionSummary } from './a2ui.ts'
 import { AgentId } from './agents.ts'
 import { ConfigChoice, ConfigOption } from './config.ts'
 
@@ -74,6 +75,7 @@ export const UnsentMessage = z.object({
   at: IsoTime,
   draft: z.literal(true).optional(),
   origin: UserOrigin.optional(),
+  actionSummary: ActionSummary.optional(),
 })
 export type UnsentMessage = z.infer<typeof UnsentMessage>
 

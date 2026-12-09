@@ -11,6 +11,7 @@ import { eventStream, NOW } from './fixtures.ts'
 
 const CATALOG = 'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json'
 const ACTION = { name: 'order', surfaceId: 'form', sourceComponentId: 'send', context: { name: 'Ling', flavour: ['m'] } }
+const SUMMARY = { label: 'Order now', fields: [{ label: 'Your name', value: 'Ling' }, { label: 'Flavour', value: 'Mint' }] }
 
 function stateOf(bodies: Record<string, unknown>[], from: ConversationState = initialConversation, start = 0): ConversationState {
   const next = eventStream(start)
@@ -41,6 +42,16 @@ describe('the message the user sends by acting on a surface', () => {
     expect(line.textContent).toContain('name: Ling, flavour: m')
     expect(screen.queryByTestId('user-bubble')).toBeNull()
     expect(document.body.textContent).not.toContain('sourceComponentId')
+  })
+
+  it('reads in the words the user saw when the stored message carries a summary, without the ids', () => {
+    render(transcript(stateOf([{ kind: 'user', id: 'u1', text: formatActionMessage(ACTION), origin: 'a2ui', actionSummary: SUMMARY, images: [] }])))
+
+    const line = screen.getByTestId('a2ui-action-line')
+    expect(line.textContent).toContain('Order now')
+    expect(line.textContent).toContain('Your name: Ling, Flavour: Mint')
+    expect(line.textContent).not.toContain('order in form')
+    expect(line.textContent).not.toContain('flavour: m')
   })
 
   it('offers no message actions on that line', () => {
@@ -101,10 +112,16 @@ describe('the queued message list', () => {
   const queued = (id: string, text: string, over: Partial<UnsentMessage> = {}) => UnsentMessage.parse({ id, text, images: [], at: '2026-11-26T10:00:00.000Z', ...over })
   const list = (messages: UnsentMessage[]) => render(<QueuedMessages messages={messages} onEdit={() => Promise.resolve()} onRemove={() => Promise.resolve()} paused={false} onResume={() => Promise.resolve()} />)
 
-  it('shows the compact headline for a queued action instead of the raw text', () => {
+  it('shows the compact line for a queued action instead of the raw text', () => {
     list([queued('q1', formatActionMessage(ACTION), { origin: 'a2ui' }), queued('q2', 'a normal message')])
 
-    expect(screen.getAllByTestId('queued-text').map((text) => text.textContent)).toEqual(['You chose order in form', 'a normal message'])
+    expect(screen.getAllByTestId('queued-text').map((text) => text.textContent)).toEqual(['You chose order in form: name: Ling, flavour: m', 'a normal message'])
+  })
+
+  it('shows the button label and the fields the user saw for a queued action that carries a summary', () => {
+    list([queued('q1', formatActionMessage(ACTION), { origin: 'a2ui', actionSummary: SUMMARY })])
+
+    expect(screen.getByTestId('queued-text').textContent).toBe('Order now: Your name: Ling, Flavour: Mint')
   })
 
   it('offers Remove but not Edit on a queued action, and both on a normal message', () => {

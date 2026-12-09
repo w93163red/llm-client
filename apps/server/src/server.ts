@@ -10,7 +10,7 @@ import { PaperRunsKey } from '@mishu/paper-pipeline'
 import { PluginManager, PluginOpError } from '@mishu/plugin-host'
 import type { BuiltinRegistry, PluginHost, PluginOpErrorCode } from '@mishu/plugin-host'
 import {
-  A2uiAction,
+  A2uiActionRequest,
   AddPluginRequest,
   AgentId,
   AskAgentRequest,
@@ -398,8 +398,8 @@ async function startServer(options: MishuServerOptions): Promise<MishuServer> {
   router.add('POST', '/api/a2ui/sessions/:id/actions', async ({ req, params }, res) => {
     const ui = pluginHost.service(UiService)
     if (!ui) throw new HttpError('not-found', 'the a2ui plugin is not running')
-    const action = await readJson(req, A2uiAction)
-    const submission = await ui.act(params['id'] ?? '', action)
+    const { summary, ...action } = await readJson(req, A2uiActionRequest)
+    const submission = await ui.act(params['id'] ?? '', action, summary)
     const body: PromptResponse = submission.kind === 'queued' ? { ok: true, queued: submission.message } : OK
     sendJson(res, 202, body)
   })

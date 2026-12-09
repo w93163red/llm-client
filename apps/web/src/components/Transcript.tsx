@@ -175,7 +175,7 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, s
           if (block.type === 'imported') return <ImportedMarker key={`imported-${String(index)}`} block={block} now={now} />
           if (block.type === 'branch') return <BranchMarker key={`branch-${block.beforeUserId}`} block={block} />
           if (block.type === 'user' && block.origin === 'skill-review') return <ReviewMarker key={block.id} text={block.text} />
-          const action = block.type === 'user' && block.origin === 'a2ui' ? actionLineOf(block.text) : undefined
+          const action = block.type === 'user' && block.origin === 'a2ui' ? actionLineOf(block.text, block.actionSummary) : undefined
           if (block.type === 'user' && action !== undefined) return <ActionLine key={block.id} line={action} anchor={`user:${block.id}`} />
           if (block.type === 'user') {
             const editing = actions?.editing === block.id

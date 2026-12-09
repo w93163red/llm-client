@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { AgentId } from './agents.ts'
-import { UiMessage } from './a2ui.ts'
+import { ActionSummary, UiMessage } from './a2ui.ts'
 import { BranchContext, FileAttachment, ImageAttachment, IsoTime, UserOrigin } from './session.ts'
 import { ToolTerminal } from './terminal.ts'
 
@@ -71,6 +71,7 @@ export const TranscriptEvent = z.discriminatedUnion('kind', [
     files: z.array(FileAttachment).optional(),
     mentions: z.array(z.string().min(1)).optional(),
     origin: UserOrigin.optional(),
+    actionSummary: ActionSummary.optional(),
     commsId: z.string().min(1).optional(),
   }),
   event('assistant.delta', { messageId: z.string().min(1), text: z.string(), parentToolCallId: parent }),

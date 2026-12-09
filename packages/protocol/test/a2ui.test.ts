@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { describeAction, formatActionMessage, messageKeyOf, parseActionMessage, surfaceIdOf, TranscriptEvent, UiMessage } from '@mishu/protocol'
-import type { A2uiAction } from '@mishu/protocol'
+import { A2uiActionRequest, describeAction, formatActionMessage, messageKeyOf, parseActionMessage, surfaceIdOf, TranscriptEvent, UiMessage } from '@mishu/protocol'
+import type { A2uiAction, ActionSummary } from '@mishu/protocol'
 
 const action: A2uiAction = { name: 'order', surfaceId: 'form', sourceComponentId: 'send', context: { name: 'Ling', flavour: ['m'] } }
 
@@ -21,6 +21,52 @@ describe('A2UI action message', () => {
 
   it('says which action, on which surface, in one line and the context apart', () => {
     expect(describeAction(action)).toEqual({ headline: 'You chose order in form', detail: 'name: Ling, flavour: m' })
+  })
+
+  it('reads in the words the user saw when a summary is given, with no id and no raw value', () => {
+    const summary: ActionSummary = { label: 'Send', fields: [{ label: 'Preference', value: 'B) Spaces' }, { label: 'Your name', value: 'Ling' }] }
+
+    expect(describeAction(action, summary)).toEqual({ headline: 'Send', detail: 'Preference: B) Spaces, Your name: Ling' })
+  })
+
+  it('does not put a colon after a label that already ends in a question mark or a colon', () => {
+    const fields = [{ label: 'Which one do you prefer?', value: 'Salad' }, { label: 'Note:', value: 'none' }, { label: 'Name', value: 'Ling' }]
+
+    expect(describeAction(action, { label: 'Send', fields }).detail).toBe('Which one do you prefer? Salad, Note: none, Name: Ling')
+  })
+
+  it('shows a field with no label as its value alone and a missing button label as a plain headline', () => {
+    expect(describeAction(action, { fields: [{ value: '4' }] })).toEqual({ headline: 'You answered', detail: '4' })
+    expect(describeAction(action, { label: 'Send', fields: [] })).toEqual({ headline: 'Send', detail: '' })
+  })
+
+  it('falls back to the id text when the summary resolved nothing', () => {
+    expect(describeAction(action, { fields: [] })).toEqual({ headline: 'You chose order in form', detail: 'name: Ling, flavour: m' })
+  })
+
+  it('clips a long summary detail', () => {
+    const fields = Array.from({ length: 10 }, (_, index) => ({ label: `Field ${String(index)}`, value: 'x'.repeat(40) }))
+
+    const { detail } = describeAction(action, { label: 'Send', fields })
+
+    expect(detail).toHaveLength(120)
+    expect(detail.endsWith('…')).toBe(true)
+  })
+})
+
+describe('A2UI action request', () => {
+  it('accepts the action alone and with a summary', () => {
+    expect(A2uiActionRequest.safeParse(action).success).toBe(true)
+    expect(A2uiActionRequest.parse({ ...action, summary: { label: 'Send', fields: [{ label: 'Name', value: 'Ling' }] } }).summary?.label).toBe('Send')
+  })
+
+  it('refuses a summary that is too long or has too many fields or an empty value', () => {
+    const field = { label: 'Name', value: 'Ling' }
+
+    expect(A2uiActionRequest.safeParse({ ...action, summary: { label: 'x'.repeat(201), fields: [] } }).success).toBe(false)
+    expect(A2uiActionRequest.safeParse({ ...action, summary: { fields: Array.from({ length: 21 }, () => field) } }).success).toBe(false)
+    expect(A2uiActionRequest.safeParse({ ...action, summary: { fields: [{ value: '' }] } }).success).toBe(false)
+    expect(A2uiActionRequest.safeParse({ ...action, summary: { fields: [{ value: 'y'.repeat(201) }] } }).success).toBe(false)
   })
 })
 

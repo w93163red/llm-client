@@ -60,8 +60,9 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   await page.click(`${SURFACE} button`)
   await page.waitForSelector('[data-testid="a2ui-action-line"]', 15000)
   const line = (await page.text('[data-testid="a2ui-action-line"]')) ?? ''
-  check('the action shows as one compact line with its name and surface', line.includes('You chose lunch'), line)
-  check('the line shows the resolved context, not raw JSON', line.includes('Ling') && line.includes('salad') && !line.includes('{'), line)
+  check('the action line is headed by the label of the button the user pressed', line.startsWith('Send'), line)
+  check('the line names each field by its label with the option text the user saw', line.includes('Your name: Ling') && line.includes('Which one do you prefer? Salad'), line)
+  check('the line holds no surface id, action name, option value or raw JSON', !line.includes('lunch') && !line.includes('salad') && !line.includes('You chose') && !line.includes('{'), line)
   check('the action did not become a message bubble', (await page.count('[data-testid="user-bubble"]')) === 1)
   await page.waitFor(`document.querySelector('${SURFACE}').textContent.includes('Received lunch')`, 20000)
   check('the agent updated the same surface in place, still one block', (await page.eval<number>(BLOCKS)) === 1)
@@ -71,12 +72,14 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   const events = await eventLogOf(page, id)
   const acted = events.filter((event) => event.kind === 'user').at(-1)
   check('the server stored the action as a user message with its origin', acted !== undefined && (acted as { origin?: string }).origin === 'a2ui', acted)
+  const stored = acted as { text?: string; actionSummary?: { label?: string; fields?: { label?: string; value: string }[] } } | undefined
+  check('the stored message carries the summary and its text still holds the ids and values for the agent', stored?.actionSummary?.label === 'Send' && stored.actionSummary.fields?.length === 2 && (stored.text ?? '').includes('"surfaceId": "lunch"') && (stored.text ?? '').includes('"salad"'), stored)
   await inBothThemes({ page, shot }, 'acted')
 
   await page.reload()
   await page.waitForSelector(`${SURFACE} input[type="text"]`, 20000)
   check('a reload replays one surface with the agent update', (await page.eval<number>(BLOCKS)) === 1 && ((await page.text(SURFACE)) ?? '').includes('Received lunch'))
-  check('a reload replays the action line', (await page.count('[data-testid="a2ui-action-line"]')) === 1)
+  check('a reload replays the action line in the same words', (await page.count('[data-testid="a2ui-action-line"]')) === 1 && ((await page.text('[data-testid="a2ui-action-line"]')) ?? '') === line)
 
   await page.send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 1, mobile: false })
   await sleep(300)

@@ -4,7 +4,8 @@ import type { ActionPayload, ProcessableMessage, SurfaceModel } from '@a2ui/web_
 import { basicCatalog } from '@a2ui/web_core/catalogs/basic/v1'
 import type { ReactCatalogComponent } from '@a2ui/react'
 import { messageOf } from '@mishu/protocol'
-import type { UiMessage } from '@mishu/protocol'
+import type { ActionSummary, UiMessage } from '@mishu/protocol'
+import { summarizeAction } from './summarize.ts'
 
 export interface SurfaceFeed {
   readonly surface: SurfaceModel<ReactCatalogComponent> | undefined
@@ -18,7 +19,7 @@ interface Live {
 
 const EMPTY: SurfaceFeed = { surface: undefined, problem: null }
 
-export function useSurfaceFeed(surfaceId: string, messages: readonly UiMessage[], onAction: (action: ActionPayload) => Promise<void>): SurfaceFeed {
+export function useSurfaceFeed(surfaceId: string, messages: readonly UiMessage[], onAction: (action: ActionPayload, summary: ActionSummary | undefined) => Promise<void>): SurfaceFeed {
   const [feed, setFeed] = useState<SurfaceFeed>(EMPTY)
   const live = useRef<Live | null>(null)
   const handler = useRef(onAction)
@@ -28,7 +29,10 @@ export function useSurfaceFeed(surfaceId: string, messages: readonly UiMessage[]
   }, [onAction])
 
   useEffect(() => {
-    const processor = new MessageProcessor<ReactCatalogComponent>([basicCatalog], (action) => handler.current(action))
+    const processor: MessageProcessor<ReactCatalogComponent> = new MessageProcessor<ReactCatalogComponent>([basicCatalog], (action) => {
+      const surface = processor.getSurface(action.surfaceId)
+      return handler.current(action, surface === undefined ? undefined : summarizeAction(surface, action))
+    })
     live.current = { processor, processed: 0 }
     return () => {
       processor.dispose()

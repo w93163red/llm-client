@@ -1,5 +1,5 @@
 import { messageKeyOf } from '@mishu/protocol'
-import type { AgentCommand, AgentId, BranchContext, FileAttachment, ImageAttachment, PermissionOptionKind, SubagentFacts, TerminalExit, ToolContent, ToolKind, ToolStatus, ToolTerminal, TranscriptEvent, TurnOutcome, UiMessage, UserOrigin } from '@mishu/protocol'
+import type { ActionSummary, AgentCommand, AgentId, BranchContext, FileAttachment, ImageAttachment, PermissionOptionKind, SubagentFacts, TerminalExit, ToolContent, ToolKind, ToolStatus, ToolTerminal, TranscriptEvent, TurnOutcome, UiMessage, UserOrigin } from '@mishu/protocol'
 
 export interface UserBlock {
   readonly type: 'user'
@@ -7,6 +7,7 @@ export interface UserBlock {
   readonly text: string
   readonly at: string
   readonly origin?: UserOrigin
+  readonly actionSummary?: ActionSummary
   readonly images?: readonly ImageAttachment[]
   readonly files?: readonly FileAttachment[]
   readonly mentions?: readonly string[]
@@ -224,7 +225,7 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
   const { blocks } = state
   switch (event.kind) {
     case 'user':
-      return { ...state, blocks: [...blocks, { type: 'user', id: event.id, text: event.text, at: event.ts, ...(event.replayed === true ? { replayed: true as const } : {}), ...(event.origin ? { origin: event.origin } : {}), ...(event.images.length > 0 ? { images: event.images } : {}), ...(event.files === undefined || event.files.length === 0 ? {} : { files: event.files }), ...(event.mentions === undefined || event.mentions.length === 0 ? {} : { mentions: event.mentions }) }] }
+      return { ...state, blocks: [...blocks, { type: 'user', id: event.id, text: event.text, at: event.ts, ...(event.replayed === true ? { replayed: true as const } : {}), ...(event.origin ? { origin: event.origin } : {}), ...(event.actionSummary ? { actionSummary: event.actionSummary } : {}), ...(event.images.length > 0 ? { images: event.images } : {}), ...(event.files === undefined || event.files.length === 0 ? {} : { files: event.files }), ...(event.mentions === undefined || event.mentions.length === 0 ? {} : { mentions: event.mentions }) }] }
     case 'assistant.delta':
       return { ...state, blocks: appendDelta(blocks, 'assistant', event.messageId, event.text, event.parentToolCallId) }
     case 'reasoning.delta':

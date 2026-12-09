@@ -37,6 +37,19 @@ describe('http api', () => {
     })
   })
 
+  it('adds the summary of an A2UI action to the body and keeps the action fields as they are', async () => {
+    const fetchStub = vi.fn<typeof fetch>(() => Promise.resolve(new Response('{"ok":true}', { status: 202 })))
+    vi.stubGlobal('fetch', fetchStub)
+    const action = { name: 'order', surfaceId: 'form', sourceComponentId: 'send', context: { name: 'Ling' } }
+    const summary = { label: 'Send', fields: [{ label: 'Your name', value: 'Ling' }] }
+    await createHttpApi().a2uiAction('s1', action, summary)
+    expect(fetchStub).toHaveBeenCalledExactlyOnceWith('/api/a2ui/sessions/s1/actions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ...action, summary }),
+    })
+  })
+
   it('adds deliver to the prompt body only to queue it, and sends the body as before for now or nothing', async () => {
     const fetchStub = stubFetch(null)
     const api = createHttpApi()

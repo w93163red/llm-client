@@ -13,6 +13,21 @@ export const A2uiAction = z.object({
 })
 export type A2uiAction = z.infer<typeof A2uiAction>
 
+export const MAX_SUMMARY_TEXT = 200
+export const MAX_SUMMARY_FIELDS = 20
+
+export const ActionSummary = z.object({
+  label: z.string().min(1).max(MAX_SUMMARY_TEXT).optional(),
+  fields: z.array(z.object({
+    label: z.string().min(1).max(MAX_SUMMARY_TEXT).optional(),
+    value: z.string().min(1).max(MAX_SUMMARY_TEXT),
+  })).max(MAX_SUMMARY_FIELDS),
+})
+export type ActionSummary = z.infer<typeof ActionSummary>
+
+export const A2uiActionRequest = A2uiAction.extend({ summary: ActionSummary.optional() })
+export type A2uiActionRequest = z.infer<typeof A2uiActionRequest>
+
 export const A2UI_MESSAGE_KEYS = ['createSurface', 'updateComponents', 'updateDataModel', 'deleteSurface', 'callRendererFunction', 'agentFunctionResponse'] as const
 export type A2uiMessageKey = (typeof A2UI_MESSAGE_KEYS)[number]
 
@@ -68,11 +83,17 @@ export interface ActionLine {
   readonly detail: string
 }
 
-export function describeAction(action: A2uiAction): ActionLine {
-  const entries = Object.entries(action.context).map(([key, value]) => `${key}: ${plain(value)}`)
-  const joined = entries.join(', ')
-  return {
-    headline: `You chose ${action.name} in ${action.surfaceId}`,
-    detail: joined.length > MAX_DETAIL ? `${joined.slice(0, MAX_DETAIL - 1)}…` : joined,
+const ANSWERED = 'You answered'
+
+function clipped(text: string): string {
+  return text.length > MAX_DETAIL ? `${text.slice(0, MAX_DETAIL - 1)}…` : text
+}
+
+export function describeAction(action: A2uiAction, summary?: ActionSummary): ActionLine {
+  if (summary !== undefined && (summary.label !== undefined || summary.fields.length > 0)) {
+    const fields = summary.fields.map(({ label, value }) => (label === undefined ? value : `${label}${/[?!.:]$/.test(label) ? '' : ':'} ${value}`))
+    return { headline: summary.label ?? ANSWERED, detail: clipped(fields.join(', ')) }
   }
+  const entries = Object.entries(action.context).map(([key, value]) => `${key}: ${plain(value)}`)
+  return { headline: `You chose ${action.name} in ${action.surfaceId}`, detail: clipped(entries.join(', ')) }
 }

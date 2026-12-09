@@ -6,6 +6,7 @@ import { methods, RequestError } from '@agentclientprotocol/sdk'
 import type { ContentBlock, ListSessionsResponse, McpServer, PermissionOption, RequestPermissionRequest, RequestPermissionResponse, SessionConfigOption, SessionInfo, SessionModeState, SessionUpdate } from '@agentclientprotocol/sdk'
 import { defaultKey, FileAttachment, ImageAttachment, ImageMime, messageOf, offers, optionOfCategory, PluginPageHash, SessionId, supportsAdditionalDirectories, supportsFork, supportsList, supportsSteering, TranscriptEvent } from '@mishu/protocol'
 import type {
+  ActionSummary,
   AgentCommand,
   AgentId,
   BranchContext,
@@ -87,6 +88,7 @@ interface TurnRequest {
   readonly text: string
   readonly display: string
   readonly origin?: UserOrigin | undefined
+  readonly actionSummary?: ActionSummary | undefined
   readonly attachments: PromptAttachments
   readonly commsId?: string | undefined
   readonly queuedId?: string | undefined
@@ -473,25 +475,25 @@ export class SessionService {
     }
   }
 
-  async prompt(id: string, text: string, display = text, origin?: UserOrigin, attachments: PromptAttachments = NO_ATTACHMENTS): Promise<Turn> {
+  async prompt(id: string, text: string, display = text, origin?: UserOrigin, attachments: PromptAttachments = NO_ATTACHMENTS, actionSummary?: ActionSummary): Promise<Turn> {
     this.#assertNotRestarting()
     const { live } = this.#find(id)
     live.promptsWaiting += 1
     try {
       if (!(await this.#awaitStoppedPrompt(live))) throw new SessionError('conflict', 'the agent has not yet finished stopping the previous turn; try again in a moment')
       await this.#ensureLive(id)
-      return await this.#startTurn(id, live, { text, display, origin, attachments })
+      return await this.#startTurn(id, live, { text, display, origin, attachments, actionSummary })
     } finally {
       live.promptsWaiting -= 1
     }
   }
 
-  async submit(id: string, text: string, attachments: PromptAttachments = NO_ATTACHMENTS, deliver: PromptDelivery = 'now', origin?: UserOrigin): Promise<Submission> {
+  async submit(id: string, text: string, attachments: PromptAttachments = NO_ATTACHMENTS, deliver: PromptDelivery = 'now', origin?: UserOrigin, actionSummary?: ActionSummary): Promise<Submission> {
     const { live, session } = this.#find(id)
     if (deliver === 'now' && this.#canSteer(live, session)) return { kind: 'steered', delivered: this.#steer(id, live, session, text, attachments) }
     const behindQueue = session.unsent.length > 0 && session.queuePaused !== true
     const busy = live.status === 'running' || live.status === 'needs-permission' || live.promptsWaiting > 0 || behindQueue
-    if (!busy) return { kind: 'started', turn: await this.prompt(id, text, text, origin, attachments) }
+    if (!busy) return { kind: 'started', turn: await this.prompt(id, text, text, origin, attachments, actionSummary) }
     const { images, files, mentions } = this.#promptBlocks(text, session.cwd, attachments)
     const message: UnsentMessage = {
       id: randomUUID(),
@@ -500,6 +502,7 @@ export class SessionService {
       ...(files.length > 0 ? { files } : {}),
       ...(mentions.length > 0 ? { mentions } : {}),
       ...(origin === undefined ? {} : { origin }),
+      ...(actionSummary === undefined ? {} : { actionSummary }),
       at: this.#iso(),
     }
     this.#update(id, { unsent: [...session.unsent, message] })
@@ -630,7 +633,7 @@ export class SessionService {
       const message = this.#store.get(id)?.unsent.find((m) => m.id === headId)
       if (message === undefined || this.#isClosing() || this.#queuePaused(id) || !startable(live)) return false
       const attachments: PromptAttachments = { images: message.images.map(({ id: imageId }) => imageId), files: (message.files ?? []).map(({ id: fileId, name }) => ({ id: fileId, name })), mentions: message.mentions ?? [] }
-      await this.#startTurn(id, live, { text: message.text, display: message.text, origin: message.origin, attachments, queuedId: message.id })
+      await this.#startTurn(id, live, { text: message.text, display: message.text, origin: message.origin, actionSummary: message.actionSummary, attachments, queuedId: message.id })
       return true
     } finally {
       live.promptsWaiting -= 1
@@ -683,7 +686,7 @@ export class SessionService {
     return { blocks, images, files, mentions: resolved.map(({ relative }) => relative) }
   }
 
-  async #startTurn(id: string, live: Live, { text, display, origin, attachments, commsId, queuedId, sentAs }: TurnRequest): Promise<Turn> {
+  async #startTurn(id: string, live: Live, { text, display, origin, actionSummary, attachments, commsId, queuedId, sentAs }: TurnRequest): Promise<Turn> {
     const { session } = this.#find(id)
     const adapter = live.adapter
     if (adapter === null || session.agentSessionId === undefined) throw new SessionError('conflict', 'session has no live agent')
@@ -702,7 +705,7 @@ export class SessionService {
     })
     const userId = randomUUID()
     const opening: EventDraft[] = [
-      ...(sentAs === undefined ? [{ kind: 'user' as const, id: userId, text: display, images, ...(files.length > 0 ? { files } : {}), ...(mentions.length > 0 ? { mentions } : {}), ...(origin ? { origin } : {}), ...(commsId ? { commsId } : {}) }] : []),
+      ...(sentAs === undefined ? [{ kind: 'user' as const, id: userId, text: display, images, ...(files.length > 0 ? { files } : {}), ...(mentions.length > 0 ? { mentions } : {}), ...(origin ? { origin } : {}), ...(actionSummary ? { actionSummary } : {}), ...(commsId ? { commsId } : {}) }] : []),
       { kind: 'status', status: { state: 'running' } },
     ]
     const written = commsId === undefined ? null : this.#writeCommsEventDurably(id, commsId, opening)

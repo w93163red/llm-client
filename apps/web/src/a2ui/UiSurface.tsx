@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import { A2uiSurface, MarkdownComponentContext } from '@a2ui/react'
 import type { ActionPayload } from '@a2ui/web_core'
 import { messageOf } from '@mishu/protocol'
+import type { ActionSummary } from '@mishu/protocol'
 import { useMaybeApi } from '../state/api-context.tsx'
 import type { UiBlock } from '../conversation/reducer.ts'
 import { SurfaceMarkdown } from './SurfaceMarkdown.tsx'
@@ -20,14 +21,14 @@ export function UiSurface({ block, sessionId }: { block: UiBlock; sessionId: str
   const api = useMaybeApi()
   const [delivery, setDelivery] = useState<Delivery>({ kind: 'idle' })
 
-  const send = useCallback(async ({ name, surfaceId, sourceComponentId, context }: ActionPayload) => {
+  const send = useCallback(async ({ name, surfaceId, sourceComponentId, context }: ActionPayload, summary: ActionSummary | undefined) => {
     if (api === null || sessionId === undefined) {
       setDelivery({ kind: 'failed', message: NOT_CONNECTED })
       return
     }
     setDelivery({ kind: 'sending' })
     try {
-      await api.a2uiAction(sessionId, { name, surfaceId, sourceComponentId, context })
+      await api.a2uiAction(sessionId, { name, surfaceId, sourceComponentId, context }, summary)
       setDelivery({ kind: 'sent' })
     } catch (error) {
       setDelivery({ kind: 'failed', message: messageOf(error) })

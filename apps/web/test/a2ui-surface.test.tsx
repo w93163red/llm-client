@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { MessageProcessor } from '@a2ui/web_core'
-import type { A2uiAction, UiMessage } from '@mishu/protocol'
+import type { A2uiAction, ActionSummary, UiMessage } from '@mishu/protocol'
 import { createMockApi } from '../src/api/mock.ts'
 import type { Api } from '../src/api/client.ts'
 import { UiSurface } from '../src/a2ui/UiSurface.tsx'
@@ -56,9 +56,9 @@ function view(ui: UiBlock, a2uiAction: Api['a2uiAction'] = () => Promise.resolve
 
 describe('an A2UI surface in the transcript', () => {
   it('renders the components, types into a field, picks a choice and sends the resolved context on click', async () => {
-    const sent: [string, A2uiAction][] = []
-    view(block([create, components]), (sessionId, action) => {
-      sent.push([sessionId, action])
+    const sent: [string, A2uiAction, ActionSummary | undefined][] = []
+    view(block([create, components]), (sessionId, action, summary) => {
+      sent.push([sessionId, action, summary])
       return Promise.resolve({ ok: true })
     })
 
@@ -78,7 +78,11 @@ describe('an A2UI surface in the transcript', () => {
     fireEvent.click(button)
 
     await waitFor(() => { expect(sent).toHaveLength(1) })
-    expect(sent[0]).toEqual(['s1', { name: 'order', surfaceId: 'form', sourceComponentId: 'send', context: { name: 'Ling', flavour: ['m'] } }])
+    expect(sent[0]).toEqual([
+      's1',
+      { name: 'order', surfaceId: 'form', sourceComponentId: 'send', context: { name: 'Ling', flavour: ['m'] } },
+      { label: 'Order now', fields: [{ label: 'Your name', value: 'Ling' }, { label: 'Flavour', value: 'Mint' }] },
+    ])
     await waitFor(() => { expect(screen.getByTestId('a2ui-status').textContent).toBe('Sent to the agent') })
     expect(screen.getByTestId('a2ui-surface')).toBeTruthy()
   })

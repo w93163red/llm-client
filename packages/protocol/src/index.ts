@@ -67,7 +67,7 @@ export {
 } from './transcript.ts'
 export type { EventDraft, TranscriptEventKind, TranscriptEventOf } from './transcript.ts'
 export { AskAgentRequest, AskAgentResponse, CommsMessage, CommsMessageState, CommsMessagesResponse, CommsTeamsResponse, SendCommsMessageRequest, SendCommsMessageResponse, TeamNode } from './comms.ts'
-export { A2UI_VERSION, A2uiAction, describeAction, formatActionMessage, messageKeyOf, parseActionMessage, surfaceIdOf, UiMessage } from './a2ui.ts'
+export { A2UI_VERSION, A2uiAction, A2uiActionRequest, ActionSummary, describeAction, MAX_SUMMARY_FIELDS, MAX_SUMMARY_TEXT, formatActionMessage, messageKeyOf, parseActionMessage, surfaceIdOf, UiMessage } from './a2ui.ts'
 export type { A2uiMessageKey, ActionLine } from './a2ui.ts'
 export { messageOf } from './errors.ts'
 export {

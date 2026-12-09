@@ -24,8 +24,9 @@ function attachmentNote(message: UnsentMessage): string {
 }
 
 function shownText(message: UnsentMessage): string {
-  const line = message.origin === 'a2ui' ? actionLineOf(message.text) : undefined
-  return line?.headline ?? (message.text === '' ? attachmentNote(message) : message.text)
+  const line = message.origin === 'a2ui' ? actionLineOf(message.text, message.actionSummary) : undefined
+  if (line !== undefined) return line.detail === '' ? line.headline : `${line.headline}: ${line.detail}`
+  return message.text === '' ? attachmentNote(message) : message.text
 }
 
 export function QueuedMessages({ messages, onEdit, onRemove, paused, onResume }: QueuedMessagesProps) {
