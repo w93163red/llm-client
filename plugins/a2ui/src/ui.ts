@@ -42,7 +42,7 @@ export class Ui {
     if (!liveSurfaces(this.#sessions.events(sessionId)).has(action.surfaceId)) {
       throw new SessionError('conflict', `the surface "${action.surfaceId}" is no longer shown in this session`)
     }
-    if (JSON.stringify(action.context).length > MAX_CONTEXT_BYTES) throw new SessionError('bad-request', 'the action context is larger than 64 KiB')
+    if (Buffer.byteLength(JSON.stringify(action.context)) > MAX_CONTEXT_BYTES) throw new SessionError('bad-request', 'the action context is larger than 64 KiB')
     return await this.#sessions.submit(sessionId, formatActionMessage(action), NO_ATTACHMENTS, 'queue', 'a2ui')
   }
 }

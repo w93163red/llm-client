@@ -121,7 +121,6 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, s
   const lastReply = state.blocks.findLastIndex((candidate) => candidate.type === 'assistant')
   const lastReplyBlock = lastReply > state.blocks.findLastIndex((candidate) => candidate.type === 'user') ? state.blocks[lastReply] : undefined
   const lastReplyId = lastReplyBlock?.type === 'assistant' ? lastReplyBlock.messageId : undefined
-  const surfacesSeen = new Map<string, number>()
   const renderStep = (step: ProcessBlock, i: number): ReactNode => {
     if (step.type === 'tool' || step.type === 'subagent') {
       const tool = step.type === 'tool' ? step : step.task
@@ -202,10 +201,8 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, s
             )
           }
           if (block.type === 'ui') {
-            const nth = surfacesSeen.get(block.surfaceId) ?? 0
-            surfacesSeen.set(block.surfaceId, nth + 1)
             return (
-              <Suspense key={`ui-${block.surfaceId}-${String(nth)}`} fallback={<div className={styles['uiPending']} data-testid="a2ui-pending">Loading interface</div>}>
+              <Suspense key={`ui-${block.surfaceId}-${String(block.since)}`} fallback={<div className={styles['uiPending']} data-testid="a2ui-pending">Loading interface</div>}>
                 <UiSurface block={block} sessionId={sessionId} />
               </Suspense>
             )

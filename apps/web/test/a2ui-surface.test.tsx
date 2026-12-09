@@ -41,7 +41,7 @@ const components: UiMessage = {
   },
 }
 
-const block = (messages: UiMessage[], deleted = false): UiBlock => ({ type: 'ui', surfaceId: 'form', messages, deleted })
+const block = (messages: UiMessage[], deleted = false): UiBlock => ({ type: 'ui', since: 1, surfaceId: 'form', messages, deleted })
 
 function view(ui: UiBlock, a2uiAction: Api['a2uiAction'] = () => Promise.resolve({ ok: true })) {
   const api = { ...createMockApi(), a2uiAction }

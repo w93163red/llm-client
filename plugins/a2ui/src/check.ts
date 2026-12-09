@@ -1,4 +1,4 @@
-import { A2uiError, MessageProcessor, RELAXED_VALIDATION, STRICT_VALIDATION } from '@a2ui/web_core'
+import { A2uiError, A2uiValidationError, MessageProcessor, RELAXED_VALIDATION, STRICT_VALIDATION } from '@a2ui/web_core'
 import type { ProcessableMessagePayload, ValidationConfig } from '@a2ui/web_core'
 import { basicCatalog } from '@a2ui/web_core/catalogs/basic/v1'
 import { messageKeyOf, surfaceIdOf } from '@mishu/protocol'
@@ -39,25 +39,24 @@ function pointerOf(index: number, key: string, path = ''): string {
 }
 
 function describe(error: unknown, where: string): string {
-  if (error instanceof A2uiError) {
-    const path = 'path' in error && typeof error.path === 'string' ? error.path : ''
-    return `${error.code} at ${where}${path}: ${error.message}.`
-  }
+  if (error instanceof A2uiValidationError) return `${error.code} at ${where}${error.path ?? ''}: ${error.message}.`
+  if (error instanceof A2uiError) return `${error.code} at ${where}: ${error.message}.`
   return `INVALID_MESSAGE at ${where}: ${error instanceof Error ? error.message : String(error)}.`
 }
 
 function settle(processor: MessageProcessor, messages: readonly UiMessage[], config: ValidationConfig): void {
-  processor.processMessages(messages as unknown as ProcessableMessagePayload, { validationConfig: config })
+  processor.processMessages(messages as ProcessableMessagePayload, { validationConfig: config })
 }
 
 export function checkCall(history: ReadonlyMap<string, readonly UiMessage[]>, batch: readonly UiMessage[]): Checked {
   if (batch.length > MAX_MESSAGES_PER_CALL) return reject(`TOO_MANY_MESSAGES at /messages: ${String(batch.length)} messages, the limit is ${String(MAX_MESSAGES_PER_CALL)} per call.`)
-  if (JSON.stringify(batch).length > MAX_CALL_BYTES) return reject(`PAYLOAD_TOO_LARGE at /messages: the limit is ${String(MAX_CALL_BYTES / 1024)} KiB per call.`)
+  if (Buffer.byteLength(JSON.stringify(batch)) > MAX_CALL_BYTES) return reject(`PAYLOAD_TOO_LARGE at /messages: the limit is ${String(MAX_CALL_BYTES / 1024)} KiB per call.`)
   const processor = new MessageProcessor([basicCatalog])
   try {
     for (const messages of history.values()) settle(processor, messages, RELAXED_VALIDATION)
     const touched = new Map<string, UiMessage[]>()
     const before = new Map(history)
+    const grouped = new Map<string, UiMessage[]>()
     for (const [index, message] of batch.entries()) {
       const key = messageKeyOf(message)
       if (key === undefined) return reject(`INVALID_MESSAGE at /messages/${String(index)}: no createSurface, updateComponents, updateDataModel or deleteSurface key.`)
@@ -68,6 +67,7 @@ export function checkCall(history: ReadonlyMap<string, readonly UiMessage[]>, ba
       if (surfaceId === undefined) return reject(`INVALID_MESSAGE at ${pointerOf(index, key, '/surfaceId')}: surfaceId is required.`)
       const known = processor.model.surfacesMap.has(surfaceId)
       if (key !== 'createSurface' && !known) return reject(`UNKNOWN_SURFACE at ${pointerOf(index, key, '/surfaceId')}: no surface "${surfaceId}" is shown in this session. Send a createSurface first.`)
+      grouped.set(surfaceId, [...(grouped.get(surfaceId) ?? []), message])
       try {
         settle(processor, [message], PER_MESSAGE)
       } catch (error) {
@@ -88,13 +88,7 @@ export function checkCall(history: ReadonlyMap<string, readonly UiMessage[]>, ba
         strict.dispose()
       }
     }
-    const surfaces = batch.reduce<SurfaceBatch[]>((groups, message) => {
-      const surfaceId = surfaceIdOf(message) ?? ''
-      const at = groups.findIndex((group) => group.surfaceId === surfaceId)
-      if (at < 0) return [...groups, { surfaceId, messages: [message] }]
-      return groups.map((group, i) => (i === at ? { surfaceId, messages: [...group.messages, message] } : group))
-    }, [])
-    return { ok: true, surfaces }
+    return { ok: true, surfaces: [...grouped].map(([surfaceId, messages]) => ({ surfaceId, messages })) }
   } finally {
     processor.dispose()
   }

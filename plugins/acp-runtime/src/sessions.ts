@@ -488,7 +488,7 @@ export class SessionService {
 
   async submit(id: string, text: string, attachments: PromptAttachments = NO_ATTACHMENTS, deliver: PromptDelivery = 'now', origin?: UserOrigin): Promise<Submission> {
     const { live, session } = this.#find(id)
-    if (deliver === 'now' && origin === undefined && this.#canSteer(live, session)) return { kind: 'steered', delivered: this.#steer(id, live, session, text, attachments) }
+    if (deliver === 'now' && this.#canSteer(live, session)) return { kind: 'steered', delivered: this.#steer(id, live, session, text, attachments) }
     const behindQueue = session.unsent.length > 0 && session.queuePaused !== true
     const busy = live.status === 'running' || live.status === 'needs-permission' || live.promptsWaiting > 0 || behindQueue
     if (!busy) return { kind: 'started', turn: await this.prompt(id, text, text, origin, attachments) }

@@ -283,6 +283,13 @@ describe('interactive UI surfaces', () => {
     expect(surfaces(recreated).map((block) => [block.deleted, block.messages.length])).toEqual([[true, 2], [false, 1]])
   })
 
+  it('keeps a surface that one batch deletes and creates again, and tags a block with the seq of its create', () => {
+    const batch = { kind: 'ui', surfaceId: 'form', messages: [{ version: '1.0', deleteSurface: { surfaceId: 'form' } }, { version: '1.0', createSurface: { surfaceId: 'form', catalogId: CATALOG } }] }
+    const state = run([create('form'), batch])
+    expect(surfaces(state)).toHaveLength(1)
+    expect(surfaces(state)[0]).toMatchObject({ deleted: false, since: 0 })
+  })
+
   it('ignores updates for a surface that was never created', () => {
     expect(run([update('ghost'), remove('ghost')]).blocks).toEqual([])
   })
