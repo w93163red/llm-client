@@ -3999,6 +3999,6 @@ Topic `a2ui`, branch `a2ui`, cut from main at 7a50b7c. Agents in a Mishu session
 | # | Check | Result |
 |---|---|---|
 | AV1 | Real Claude Code (Opus 5.5) in a throwaway data dir asked to use `show_ui` for a three-option question: it called the tool, the surface rendered, an option and Send produced `You chose preference in indent-pref  choice: spaces`, and the agent answered `You chose B) Spaces.` | `.work/a2ui/real-claude/` (three screenshots) |
-| AV2 | `verify-mishu-server` `a2ui.sh`: MCP tool, rejects, action route, queue, replay after a restart | 25 PASS |
+| AV2 | `verify-mishu-server` `a2ui.sh`: MCP tool, rejects, action route, queue, replay after a restart | 26 PASS, 0 failed (run again after the review fixes) |
 | AV3 | `verify-mishu-web` `real-a2ui`, light and dark, 1440 and 360 px, with before and after screenshots | `.work/a2ui/screenshots/` |
 | AV4 | Hand breaks over the server, protocol and fake agent parts (`.work/a2ui/breaks-server.txt`) and the web parts (reported by the web worker) | all RED except the equivalent one dropped |
