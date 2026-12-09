@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { AgentId } from './agents.ts'
-import { BranchContext, FileAttachment, ImageAttachment, IsoTime } from './session.ts'
+import { UiMessage } from './a2ui.ts'
+import { BranchContext, FileAttachment, ImageAttachment, IsoTime, UserOrigin } from './session.ts'
 import { ToolTerminal } from './terminal.ts'
 
 const envelope = {
@@ -58,9 +59,6 @@ export const RetryHint = z.discriminatedUnion('action', [
   z.object({ action: z.literal('pick-model') }),
 ])
 export type RetryHint = z.infer<typeof RetryHint>
-
-export const UserOrigin = z.enum(['skill-review'])
-export type UserOrigin = z.infer<typeof UserOrigin>
 
 export const AgentCommand = z.object({ name: z.string().min(1), description: z.string(), hint: z.string().min(1).optional() })
 export type AgentCommand = z.infer<typeof AgentCommand>
@@ -126,6 +124,7 @@ export const TranscriptEvent = z.discriminatedUnion('kind', [
     cost: z.number().nonnegative().optional(),
   }),
   event('commands', { commands: z.array(AgentCommand) }),
+  event('ui', { surfaceId: z.string().min(1), messages: z.array(UiMessage).min(1) }),
   event('queued', { id: z.string().min(1), text: z.string(), steering: z.boolean() }),
   event('unsent', { id: z.string().min(1), text: z.string(), steering: z.boolean() }),
   event('checkpoint', { userId: z.string().min(1), snapshot: z.string().min(1).nullable(), why: z.string().min(1).optional() }),

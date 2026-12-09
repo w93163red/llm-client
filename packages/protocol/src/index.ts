@@ -47,7 +47,7 @@ export { IMPORT_LIST_LIMIT, ImportableResponse, ImportableSession, ImportSession
 export { Epoch, formatCursor, newEpoch, parseCursor, resolveCursor } from './cursor.ts'
 export type { Cursor, CursorResolution } from './cursor.ts'
 export { BundlePath, Grants, HostApiVersion, PluginManifest, PluginName, ServiceName } from './manifest.ts'
-export { ATTACHMENT_TYPES, AbsolutePath, AttachmentMime, Branch, BranchContext, Delegation, DelegationKind, DocumentMime, FILE_LIMITS, FileAttachment, IMAGE_LIMITS, ImageAttachment, ImageId, ImageMime, ImportedFrom, IsoTime, Session, SessionId, SessionUsage, StoredAttachment, UnsentMessage } from './session.ts'
+export { ATTACHMENT_TYPES, AbsolutePath, AttachmentMime, Branch, BranchContext, Delegation, DelegationKind, DocumentMime, FILE_LIMITS, FileAttachment, IMAGE_LIMITS, ImageAttachment, ImageId, ImageMime, ImportedFrom, IsoTime, Session, SessionId, SessionUsage, StoredAttachment, UnsentMessage, UserOrigin } from './session.ts'
 export type { AttachmentType } from './session.ts'
 export { CODEX_CONTEXT_WINDOWS, CodexContextWindow } from './session.ts'
 export { isSlotName, RailBadge, SLOTS } from './slots.ts'
@@ -64,10 +64,11 @@ export {
   ToolStatus,
   TranscriptEvent,
   TurnOutcome,
-  UserOrigin,
 } from './transcript.ts'
 export type { EventDraft, TranscriptEventKind, TranscriptEventOf } from './transcript.ts'
 export { AskAgentRequest, AskAgentResponse, CommsMessage, CommsMessageState, CommsMessagesResponse, CommsTeamsResponse, SendCommsMessageRequest, SendCommsMessageResponse, TeamNode } from './comms.ts'
+export { A2UI_VERSION, A2uiAction, describeAction, formatActionMessage, messageKeyOf, parseActionMessage, surfaceIdOf, UiMessage } from './a2ui.ts'
+export type { A2uiMessageKey, ActionLine } from './a2ui.ts'
 export { messageOf } from './errors.ts'
 export {
   AddPluginRequest,

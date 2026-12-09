@@ -62,6 +62,9 @@ export const FileAttachment = z.object({
 })
 export type FileAttachment = z.infer<typeof FileAttachment>
 
+export const UserOrigin = z.enum(['skill-review', 'a2ui'])
+export type UserOrigin = z.infer<typeof UserOrigin>
+
 export const UnsentMessage = z.object({
   id: z.string().min(1),
   text: z.string(),
@@ -70,6 +73,7 @@ export const UnsentMessage = z.object({
   mentions: z.array(z.string().min(1)).optional(),
   at: IsoTime,
   draft: z.literal(true).optional(),
+  origin: UserOrigin.optional(),
 })
 export type UnsentMessage = z.infer<typeof UnsentMessage>
 
