@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import { MessageProcessor } from '@a2ui/web_core'
 import type { A2uiAction, UiMessage } from '@mishu/protocol'
 import { createMockApi } from '../src/api/mock.ts'
 import type { Api } from '../src/api/client.ts'
@@ -112,6 +113,18 @@ describe('an A2UI surface in the transcript', () => {
     const problem = await screen.findByTestId('a2ui-problem')
     expect(problem.textContent).toContain('could not be shown')
     expect(problem.textContent.length).toBeGreaterThan('This interface could not be shown completely: '.length)
+  })
+
+  it('disposes its processor when it unmounts', async () => {
+    const dispose = vi.spyOn(MessageProcessor.prototype, 'dispose')
+    const { unmount } = view(block([create, components]))
+    await screen.findByTestId('a2ui-surface')
+    expect(dispose).not.toHaveBeenCalled()
+
+    unmount()
+
+    expect(dispose).toHaveBeenCalledOnce()
+    dispose.mockRestore()
   })
 
   it('renders nothing once the surface is deleted', async () => {
