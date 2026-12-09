@@ -66,7 +66,7 @@ const MAX_DETAIL = 120
 function plain(value: unknown): string {
   if (typeof value === 'string') return value
   if (Array.isArray(value)) return value.map(plain).join(', ')
-  return JSON.stringify(value) ?? ''
+  return JSON.stringify(value)
 }
 
 export interface ActionLine {
