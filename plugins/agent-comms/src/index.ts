@@ -1,10 +1,9 @@
-import { AgentsService, McpServersService, SessionsService } from '@mishu/acp-runtime'
+import { AgentsService, LoopbackServer, McpServersService, SessionsService } from '@mishu/acp-runtime'
 import { defineService } from '@mishu/plugin-host'
 import type { BuiltinPlugin } from '@mishu/plugin-host'
 import type { CommsMessage, SessionView, TeamNode } from '@mishu/protocol'
 import { Comms } from './comms.ts'
 import type { Outcome } from './comms.ts'
-import { LoopbackServer } from './loopback.ts'
 import { createCommsServer } from './tools.ts'
 import type { AllowPolicy } from './team.ts'
 
