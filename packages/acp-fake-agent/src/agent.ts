@@ -10,6 +10,7 @@ import type { AgentApp, AgentContext, AvailableCommand, ContentBlock, McpServer,
 import { z } from 'zod'
 import { agentWorkFlow } from './agent-work.ts'
 import { parseToolDirective } from './directive.ts'
+import { a2uiReply } from './a2ui.ts'
 import { callMcpTool } from './mcp-call.ts'
 
 export interface FakeAgentOptions {
@@ -123,16 +124,15 @@ interface Stored {
 interface Live extends Stored {
   turn: AbortController | null
   steers: number
-  mcpUrl?: string
+  mcpUrls: readonly string[]
   directories?: readonly string[]
 }
 
-function firstHttpServer(servers: readonly McpServer[]): string | undefined {
+function httpServers(servers: readonly McpServer[]): string[] {
   if (servers.some((server) => !('type' in server) || server.type !== 'http')) {
     throw RequestError.invalidParams(undefined, 'only http MCP servers are supported')
   }
-  for (const server of servers) if ('type' in server && server.type === 'http') return server.url
-  return undefined
+  return servers.flatMap((server) => ('type' in server && server.type === 'http' ? [server.url] : []))
 }
 
 interface PlannedWrite {
@@ -332,7 +332,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     if (live) return live
     const stored = stateDir ? readStored(id) : undefined
     if (!stored) throw RequestError.resourceNotFound(id)
-    const loaded: Live = { ...stored, turn: null, steers: 0 }
+    const loaded: Live = { ...stored, turn: null, steers: 0, mcpUrls: [] }
     sessions.set(id, loaded)
     return loaded
   }
@@ -547,14 +547,14 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
   }
 
   async function toolFlow(client: AgentContext, sessionId: string, tool: string, args: Record<string, unknown>, signal: AbortSignal): Promise<StopReason> {
-    const url = find(sessionId).mcpUrl
-    if (url === undefined) {
+    const urls = find(sessionId).mcpUrls
+    if (urls.length === 0) {
       await say(client, sessionId, `no MCP server was injected, cannot call ${tool}`)
       return 'end_turn'
     }
     const toolCallId = `t-${randomUUID()}`
     await emit(client, sessionId, { sessionUpdate: 'tool_call', toolCallId, title: `mcp ${tool}`, kind: 'other', status: 'in_progress', rawInput: args }, true)
-    const result = await callMcpTool(url, tool, args, signal)
+    const result = await callMcpTool(urls, tool, args, signal)
     await emit(client, sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: result.isError ? 'failed' : 'completed', rawOutput: result.text }, true)
     if (signal.aborted) return 'cancelled'
     await say(client, sessionId, `tool ${tool} ${result.isError ? 'failed' : 'returned'}: ${result.text}`)
@@ -715,6 +715,11 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     }
     const ask = /\bask (now|after-stop) (wait|abandon)\b/.exec(text)
     if (ask) return askFlow(client, sessionId, ask[1] === 'now' ? 'now' : 'after-stop', ask[2] === 'wait', signal)
+    const uiReply = a2uiReply(text)
+    if (uiReply) {
+      await say(client, sessionId, uiReply.said)
+      return toolFlow(client, sessionId, 'show_ui', uiReply.args, signal)
+    }
     const directive = parseToolDirective(text)
     if (directive) return toolFlow(client, sessionId, directive.tool, directive.args, signal)
     const shellCommand = SHELL_PROMPT.exec(text)?.[1]
@@ -837,8 +842,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
     })
     .onRequest(methods.agent.session.new, async ({ params, client }) => {
       const sessionId = `fake-${randomUUID()}`
-      const mcpUrl = firstHttpServer(params.mcpServers)
-      const session: Live = { cwd: params.cwd, model: DEFAULT_MODEL, mode: defaultMode, updates: [], turn: null, steers: 0, directories: params.additionalDirectories ?? [], ...(mcpUrl === undefined ? {} : { mcpUrl }) }
+      const session: Live = { cwd: params.cwd, model: DEFAULT_MODEL, mode: defaultMode, updates: [], turn: null, steers: 0, directories: params.additionalDirectories ?? [], mcpUrls: httpServers(params.mcpServers) }
       sessions.set(sessionId, session)
       persist(sessionId, session)
       await announceCommands(client, sessionId, session)
@@ -855,7 +859,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
         if (last < 0) throw RequestError.invalidParams({ messageId: at }, `Fork point message ${at} was not found in session ${params.sessionId}`)
         updates = updates.slice(0, last + 1)
       }
-      const copy: Live = { cwd: params.cwd, model: source.model, mode: source.mode, updates, turn: null, steers: 0 }
+      const copy: Live = { cwd: params.cwd, model: source.model, mode: source.mode, updates, turn: null, steers: 0, mcpUrls: [] }
       sessions.set(sessionId, copy)
       persist(sessionId, copy)
       return { sessionId, configOptions: configOptions(copy), ...modeState(copy) }
@@ -882,8 +886,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       delete session.effort
       delete session.fast
       delete session.collaboration
-      const mcpUrl = firstHttpServer(params.mcpServers)
-      if (mcpUrl !== undefined) session.mcpUrl = mcpUrl
+      session.mcpUrls = httpServers(params.mcpServers)
       session.directories = params.additionalDirectories ?? []
       for (const update of session.updates) await emit(client, params.sessionId, update, false)
       await announceCommands(client, params.sessionId, session)
