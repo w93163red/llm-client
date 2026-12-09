@@ -1,0 +1,70 @@
+.block { display: flex; flex-direction: column; gap: 6px; margin: 16px 0; min-width: 0; }
+
+.surface {
+  min-width: 0; max-width: 100%; overflow-x: auto;
+  font-family: var(--font-ui); font-size: 14px; line-height: 22px; color: var(--label-primary);
+
+  --a2ui-color-background: var(--bg-base);
+  --a2ui-color-on-background: var(--label-primary);
+  --a2ui-color-surface: var(--bg-module);
+  --a2ui-color-on-surface: var(--label-primary);
+  --a2ui-color-primary: var(--ink);
+  --a2ui-color-primary-light: var(--ink-hover);
+  --a2ui-color-primary-dark: var(--ink-hover);
+  --a2ui-color-primary-hover: var(--ink-hover);
+  --a2ui-color-on-primary: var(--label-on-ink);
+  --a2ui-color-secondary: var(--bg-module);
+  --a2ui-color-secondary-light: var(--hover-solid);
+  --a2ui-color-secondary-dark: var(--hover-solid);
+  --a2ui-color-secondary-hover: var(--hover-solid);
+  --a2ui-color-on-secondary: var(--label-primary);
+  --a2ui-color-border: var(--border-l3);
+  --a2ui-color-input: var(--input-major);
+  --a2ui-color-on-input: var(--label-primary);
+  --a2ui-border-radius: var(--r-sm);
+  --a2ui-border-width: var(--hairline);
+  --a2ui-border: var(--hairline) solid var(--border-l3);
+  --a2ui-font-family-title: var(--font-ui);
+  --a2ui-font-family-monospace: var(--font-mono);
+  --a2ui-grid-base: 8px;
+  --a2ui-font-size: 14px;
+  --a2ui-font-scale: 1.15;
+  --a2ui-line-height-body: 1.55;
+  --a2ui-label-font-size: 12px;
+  --a2ui-label-font-weight: 500;
+
+  --a2ui-card-padding: 14px;
+  --a2ui-card-margin: 0;
+  --a2ui-card-border-radius: var(--r-sm);
+  --a2ui-card-box-shadow: none;
+  --a2ui-card-background: var(--bg-module);
+  --a2ui-button-margin: 0;
+  --a2ui-button-padding: 6px 14px;
+  --a2ui-button-border-radius: var(--r-sm);
+  --a2ui-button-font-weight: 500;
+  --a2ui-textfield-padding: 7px 10px;
+  --a2ui-textfield-border-radius: var(--r-sm);
+  --a2ui-textfield-color-border-focus: var(--business);
+  --a2ui-textfield-color-error: var(--error);
+  --a2ui-checkbox-margin: 0;
+  --a2ui-checkbox-color-error: var(--error);
+  --a2ui-choicepicker-color-error: var(--error);
+  --a2ui-choicepicker-chip-background: var(--bg-base);
+  --a2ui-choicepicker-chip-background-selected: var(--ink);
+  --a2ui-text-caption-color: var(--label-tertiary);
+  --a2ui-text-a-color: var(--link);
+  --a2ui-text-a-font-weight: 500;
+}
+
+.surface :where(input, textarea, select, button) { min-width: 0; font-family: inherit; font-size: 14px; }
+.surface :where(img, video) { max-width: 100%; }
+.surface :where(input[type="text"], input[type="number"], input[type="password"], textarea):focus-visible { box-shadow: 0 0 0 3px var(--focus-halo); }
+.surface :where(button):focus-visible { outline: 2px solid var(--focus-halo); outline-offset: 2px; }
+
+.surface .markdown { margin: 0; font: inherit; color: inherit; }
+.surface .markdown p { margin: 0 0 8px; }
+.surface .markdown :is(h1, h2, h3, h4) { margin: 0 0 6px; font-size: inherit; line-height: inherit; }
+
+.status, .failed { font-size: 12px; line-height: 18px; color: var(--label-tertiary); }
+.failed, .problem { color: var(--error); }
+.problem { padding: 8px 12px; border-radius: var(--r-md); background: var(--error-tertiary); font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }

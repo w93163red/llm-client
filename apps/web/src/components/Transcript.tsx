@@ -1,5 +1,5 @@
 import { ArrowDown } from 'lucide-react'
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { AgentId } from '@mishu/protocol'
 import { backgroundShells, isRunning } from '../conversation/derive.ts'
@@ -41,6 +41,8 @@ import { WorkingRow } from './WorkingRow.tsx'
 import styles from './Transcript.module.css'
 
 const JUMPED = styles['jumped'] ?? ''
+
+const UiSurface = lazy(() => import('../a2ui/UiSurface.tsx').then((module) => ({ default: module.UiSurface })))
 
 export interface TranscriptProps {
   state: ConversationState
@@ -117,6 +119,7 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, s
   const lastReply = state.blocks.findLastIndex((candidate) => candidate.type === 'assistant')
   const lastReplyBlock = lastReply > state.blocks.findLastIndex((candidate) => candidate.type === 'user') ? state.blocks[lastReply] : undefined
   const lastReplyId = lastReplyBlock?.type === 'assistant' ? lastReplyBlock.messageId : undefined
+  const surfacesSeen = new Map<string, number>()
   const renderStep = (step: ProcessBlock, i: number): ReactNode => {
     if (step.type === 'tool' || step.type === 'subagent') {
       const tool = step.type === 'tool' ? step : step.task
@@ -194,7 +197,15 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, s
               </div>
             )
           }
-          if (block.type === 'ui') return null
+          if (block.type === 'ui') {
+            const nth = surfacesSeen.get(block.surfaceId) ?? 0
+            surfacesSeen.set(block.surfaceId, nth + 1)
+            return (
+              <Suspense key={`ui-${block.surfaceId}-${String(nth)}`} fallback={<div className={styles['uiPending']} data-testid="a2ui-pending">Loading interface</div>}>
+                <UiSurface block={block} sessionId={sessionId} />
+              </Suspense>
+            )
+          }
           if (block.type === 'assistant') {
             const last = block.messageId === lastReplyId
             if (!last || actions === null) return <Markdown key={block.messageId} text={block.text} streaming={block.streaming} anchor={`assistant:${block.messageId}`} />
