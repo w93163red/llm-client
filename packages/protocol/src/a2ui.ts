@@ -28,31 +28,25 @@ export function surfaceIdOf(message: UiMessage): string | undefined {
 }
 
 const HEADER = 'The user acted on the interactive UI you showed with show_ui.'
-const OPENING_FENCE = /^(`{3,})json$/
-
-function fenceFor(json: string): string {
-  const longest = Math.max(0, ...(json.match(/`+/g) ?? []).map((run) => run.length))
-  return '`'.repeat(Math.max(3, longest + 1))
-}
+const FENCE = '```'
+const OPENING_FENCE = `${FENCE}json`
 
 export function formatActionMessage(action: A2uiAction): string {
   const json = JSON.stringify({ name: action.name, surfaceId: action.surfaceId, sourceComponentId: action.sourceComponentId, context: action.context }, null, 2)
-  const fence = fenceFor(json)
   return [
     HEADER,
-    `Action "${action.name}" on surface "${action.surfaceId}".`,
-    `${fence}json`,
+    `Action ${JSON.stringify(action.name)} on surface ${JSON.stringify(action.surfaceId)}.`,
+    OPENING_FENCE,
     json,
-    fence,
+    FENCE,
   ].join('\n')
 }
 
 export function parseActionMessage(text: string): A2uiAction | undefined {
   const lines = text.split('\n')
   if (lines[0] !== HEADER) return undefined
-  const opening = lines.findIndex((line) => OPENING_FENCE.test(line))
-  const fence = OPENING_FENCE.exec(lines[opening] ?? '')?.[1]
-  if (fence === undefined || lines.at(-1) !== fence) return undefined
+  const opening = lines.indexOf(OPENING_FENCE)
+  if (opening < 0 || lines.at(-1) !== FENCE) return undefined
   try {
     const parsed = A2uiAction.safeParse(JSON.parse(lines.slice(opening + 1, -1).join('\n')))
     return parsed.success ? parsed.data : undefined

@@ -9,8 +9,8 @@ describe('A2UI action message', () => {
     expect(parseActionMessage(formatActionMessage(action))).toEqual(action)
   })
 
-  it('survives a context that holds a backtick fence', () => {
-    const tricky: A2uiAction = { ...action, context: { note: 'a\n```json\n{"name":"x"}\n```\nb' } }
+  it('survives a name, a surface and a context that hold a fence', () => {
+    const tricky: A2uiAction = { ...action, name: 'x\n```json\ny', context: { note: 'a\n```json\n{"name":"x"}\n```\nb' } }
     expect(parseActionMessage(formatActionMessage(tricky))).toEqual(tricky)
   })
 
