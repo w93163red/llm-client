@@ -11,7 +11,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
     const main = document.querySelector('main').getBoundingClientRect()
     return main.bottom - composer.bottom === 14
   })()`))
-  check('the draft row is selected in the sidebar', (await page.count('[data-testid="draft-row"]')) === 1)
+  check('the New session row is current in the sidebar', (await page.count('aside[aria-label=Sessions] button[aria-current="page"]')) === 1)
   check('the fake agent is the default agent', ((await page.text('[data-testid="session-settings"]')) ?? '').includes('Fake agent'))
   check('the agent menu is closed until the settings open', (await page.count('[role="menu"][aria-label="Agent"]')) === 0)
   check('send is disabled while the message is empty', await page.eval('document.querySelector("[data-testid=start-button]").disabled'))

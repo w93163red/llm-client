@@ -9,12 +9,12 @@ The welcome screen starts a session: pick a folder, pick an agent from the regis
 - `model-picker` is a row under `agent-picker` that appears once the chosen agent has run a session on this server (`GET /api/agents/:id/model` answers its model option, current on the remembered model). It opens the same searchable value list as the composer. The pick is sent as `model` with the create request, so the session starts on it and the server remembers it. The control reads `Agent, Model[, Ask first]`. Choosing another agent drops the pick. An agent that never ran here has no row, and Mishu does not start it to find out.
 - `agent-picker` lists every agent from `GET /api/agents`. An agent that is not installed is disabled, tagged `Not installed`, and says `<command> is not installed on this machine`. The default is the last session's agent, then the fake agent when the server lists it, then the first installed agent.
 - `start` sends with Enter or the arrow button. It stays disabled until the folder is absolute and the message is not empty. A failure keeps the text and shows the server's message.
-- `draft-row` marks the draft in the sidebar while the screen is open.
+- The sidebar New session row carries `aria-current="page"` while the screen is open.
 - `import-entry` is the quiet text link "Import an earlier session" under the composer (caption color, no border, underline on hover); it opens the dialog described in [import](./import.md) on the chosen agent.
 
 ## How to get to it (user POV)
 
-- Click `New session` beside a folder in the sidebar, or open `#/new`. A fresh installation opens the welcome screen automatically.
+- Click `New session` at the top of the sidebar (or in the header while the sidebar is hidden), the `+` beside a folder to preselect that folder, or open `#/new`. A fresh installation opens the welcome screen automatically.
 - A fresh install with no sessions lands here by itself.
 
 ## Driving it with drive.ts
@@ -22,7 +22,7 @@ The welcome screen starts a session: pick a folder, pick an agent from the regis
 Preconditions: a real-server run (`MISHU_VERIFY_MODE=real`) with a fresh data directory, or a mock run for the layout checks.
 
 - **Run.** `node scripts/drive.ts "$RUN" real-welcome`.
-- **Checks.** `[data-testid="new-session"] h1` reads `Mishu`; `[data-testid="draft-row"]` exists; `[data-testid="session-settings"]` reads `Fake agent`; `[data-testid="start-button"]` is disabled. Click the control, then the `agent-picker` row, then every `[data-testid^="agent-option-"]` is listed, and each one with `aria-disabled="true"` says `Not installed`.
+- **Checks.** `[data-testid="new-session"] h1` reads `Mishu`; the sidebar button `aside[aria-label="Sessions"] button[aria-current="page"]` exists; `[data-testid="session-settings"]` reads `Fake agent`; `[data-testid="start-button"]` is disabled. Click the control, then the `agent-picker` row, then every `[data-testid^="agent-option-"]` is listed, and each one with `aria-disabled="true"` says `Not installed`.
 - **Fill and send.** `startSessionFromWelcome` in `scripts/scenario.ts` opens the folder popover and replaces the path (`setFolder`), picks the agent through the popover (`pickAgentInSettings`, then `closeSettings`), types in `textarea[aria-label="Message"]` and clicks `[data-testid="start-button"]`. It resolves when the hash becomes `#/sessions/<id>`.
 - **Proof.** `real-welcome/welcome.png`, `real-welcome/agent-menu.png`.
 

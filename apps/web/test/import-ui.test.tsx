@@ -178,7 +178,6 @@ describe('new sessions from the sidebar', () => {
     const api = createMockApi()
     const createSession = vi.spyOn(api, 'createSession')
     await openApp('#/sessions/s-vitest', api)
-    expect(screen.queryByRole('button', { name: 'New session' })).toBeNull()
 
     fireEvent.click(within(folderGroup('docs-site')).getByRole('button', { name: 'New session in docs-site' }))
     expect(await screen.findByRole('button', { name: 'Folder: /Users/demo/code/docs-site' })).toBeTruthy()

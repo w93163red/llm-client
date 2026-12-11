@@ -11,6 +11,13 @@
 .mark { width: 22px; height: 22px; border-radius: 7px; background: var(--ink); color: var(--label-on-ink); display: grid; place-items: center; flex: none; }
 .mark svg { width: 14px; height: 14px; }
 .brandName { font-size: 15px; line-height: 22px; font-weight: 600; letter-spacing: .01em; }
+.newSession {
+  display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; margin: 6px 12px 0; border-radius: var(--r-md);
+  font-size: 14px; color: var(--label-primary); text-align: left; white-space: nowrap; flex: none;
+}
+.newSession svg { width: 16px; height: 16px; flex: none; color: var(--business); }
+.newSession:hover { background: var(--hover); }
+.newSession.drafting { background: var(--active); }
 .search {
   display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; margin: 6px 12px 10px;
   border-radius: var(--r-md); background: var(--field-fill); color: var(--label-tertiary);
@@ -30,16 +37,10 @@
 .folderRow:hover, .folderRow:focus-within { background: var(--hover); }
 .folderRow .folder { flex: 1; min-width: 0; }
 .folderName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.emptyNew {
-  flex: none; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 6px;
-  border-radius: var(--r-sm); font-size: 14px; color: var(--label-secondary); white-space: nowrap;
-}
-.emptyNew svg { width: 14px; height: 14px; color: var(--business); }
-.emptyNew:hover { background: var(--hover); }
 .folderMenu { flex: none; width: 24px; height: 28px; display: grid; place-items: center; border-radius: var(--r-sm); color: var(--label-tertiary); visibility: hidden; }
 .folderMenu svg { width: 14px; height: 14px; }
 .folderMenu:hover { background: var(--hover); color: var(--label-primary); }
-.emptyNew:focus-visible, .folderNew:focus-visible, .folderMenu:focus-visible { outline: 2px solid var(--business); outline-offset: -2px; }
+.newSession:focus-visible, .folderNew:focus-visible, .folderMenu:focus-visible { outline: 2px solid var(--business); outline-offset: -2px; }
 .folderRow:hover .folderMenu, .folderRow:focus-within .folderMenu { visibility: visible; }
 @media (hover: hover) {
   .folderNew { opacity: 0; pointer-events: none; }

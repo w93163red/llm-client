@@ -321,6 +321,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
               panelOpen={panelOpen}
               drafting={creating}
               onShowSidebar={() => { setSidebarOpen(true) }}
+              onNewSession={startNew}
               onTogglePanel={() => { setPanelOpen(!panelOpen) }}
               onOpenReview={() => { showTab('core/review') }}
               onDelete={deletion.request}

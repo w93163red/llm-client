@@ -85,7 +85,7 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
             check(`${label}, sidebar open: the rail border starts ${shell ? '52px down' : 'at the top edge'}`, open.railBorderTop === (shell ? '52px' : '0px'), open.railBorderTop)
             check(`${label}, sidebar open: the brand row starts ${shell ? 'under the 52px band' : 'at the top edge and is 52px tall'}`, open.brandTop === (shell ? 52 : 0) && open.brandHeight === (shell ? 36 : 52), [open.brandTop, open.brandHeight])
             check(`${label}, sidebar open: the Hide sidebar button is centred on the 52px header line`, open.hideCentreY === 26, open.hideCentreY)
-            check(`${label}, sidebar open: the search field sits ${shell ? '94' : '58'}px down`, open.searchTop === (shell ? 94 : 58), open.searchTop)
+            check(`${label}, sidebar open: the search field sits ${shell ? '132' : '96'}px down`, open.searchTop === (shell ? 132 : 96), open.searchTop)
             check(`${label}, sidebar open: the main header starts at the top edge and is 52px tall`, open.headerTop === 0 && open.headerHeight === 52, [open.headerTop, open.headerHeight])
             await page.click(hide)
             await page.waitForSelector(show)

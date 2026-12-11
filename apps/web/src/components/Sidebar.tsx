@@ -1,4 +1,4 @@
-import { Archive, ChevronRight, Ellipsis, Folder, FolderOpen, PanelLeftClose, Plus, Search } from 'lucide-react'
+import { Archive, ChevronRight, Ellipsis, Folder, FolderOpen, PanelLeftClose, Plus, Search, SquarePen } from 'lucide-react'
 import { useState } from 'react'
 import type { MouseEvent } from 'react'
 import type { SessionView } from '@mishu/protocol'
@@ -41,7 +41,6 @@ export function Sidebar({ sessions, error, selectedId, drafting, now, showChildr
   const { folders, archived } = groupByFolder(visible)
   const children = childrenByParent(sessions)
   const searching = needle !== ''
-  const showUnscopedNewSession = !drafting && !sessions.some((session) => session.parent === undefined && session.archivedAt === null)
 
   const newSession = (event: MouseEvent<HTMLButtonElement>, cwd?: string) => {
     if (event.currentTarget.closest('[data-sidebar-overlay]') !== null) onCollapse()
@@ -125,6 +124,10 @@ export function Sidebar({ sessions, error, selectedId, drafting, now, showChildr
         </div>
         <span className={styles['brandName']}>Mishu</span>
       </div>
+      <button type="button" className={cx(styles['newSession'], drafting && styles['drafting'])} aria-current={drafting ? 'page' : undefined} onClick={newSession}>
+        <SquarePen aria-hidden="true" />
+        New session
+      </button>
       <label className={styles['search']}>
         <Search />
         <input
@@ -139,14 +142,6 @@ export function Sidebar({ sessions, error, selectedId, drafting, now, showChildr
       </div>
       {error !== null && <div className={styles['problem']} role="alert">{error}</div>}
       <div className={cx(styles['list'], 'scroll')} data-testid="session-list">
-        {showUnscopedNewSession && (
-          <div>
-            <button type="button" className={styles['emptyNew']} onClick={newSession}>
-              <Plus aria-hidden="true" />
-              New session
-            </button>
-          </div>
-        )}
         {!drafting && folders.length === 0 && archived.length === 0 && <div className={styles['empty']}>{searching ? 'No sessions match.' : 'No sessions yet.'}</div>}
         {folders.map(folderBlock)}
         {archived.length > 0 && (

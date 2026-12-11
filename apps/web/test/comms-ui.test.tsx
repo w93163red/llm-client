@@ -96,7 +96,7 @@ describe('child-count chip', () => {
 
 describe('MainHeader', () => {
   it('shows the cwd crumb for a root session and a "from" link for a child', () => {
-    const props = { drafting: false, title: null, sidebarOpen: true, panelOpen: true, onShowSidebar: () => undefined, onTogglePanel: () => undefined, onOpenReview: () => undefined, onDelete: () => undefined }
+    const props = { drafting: false, title: null, sidebarOpen: true, panelOpen: true, onShowSidebar: () => undefined, onNewSession: () => undefined, onTogglePanel: () => undefined, onOpenReview: () => undefined, onDelete: () => undefined }
     const parent = summary('main', 'Fix flaky retry test', 'running')
     const child = summary('kid', 'Review the retry patch', 'running', { agent: 'codex', parent: 'main' })
     const { rerender } = render(<MainHeader session={parent} parent={null} {...props} />)

@@ -20,6 +20,32 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
   check('the composer shows no other option control until the settings open', (await page.count('[data-testid^="config-row-"]')) === 0 && (await page.count('[data-testid="config-settings"]')) === 1)
   await shot('chat-light')
 
+  const sidebarEntry = await page.eval<{ shown: boolean; opacity: string; label: string }>(`(() => {
+    const button = [...document.querySelectorAll('aside[aria-label=Sessions] button')].find((b) => b.textContent.trim() === 'New session')
+    if (button === undefined) return { shown: false, opacity: '', label: '' }
+    const rect = button.getBoundingClientRect()
+    return { shown: rect.width > 0 && rect.height > 0 && !button.matches(':hover'), opacity: getComputedStyle(button).opacity, label: button.textContent.trim() }
+  })()`)
+  check('the sidebar has a New session row that is visible without hovering', sidebarEntry.shown && sidebarEntry.opacity === '1', sidebarEntry)
+  await page.click('aside[aria-label=Sessions] button:has(> svg.lucide-square-pen)')
+  await page.waitForSelector('[data-testid="new-session"]')
+  check('the sidebar New session row opens the new-session screen at #/new', await page.eval<string>('location.hash') === '#/new')
+  check('the sidebar New session row is marked current while drafting', await page.count('aside[aria-label=Sessions] button[aria-current="page"]') === 1)
+  await page.click('button[aria-label="Hide sidebar"]')
+  await page.waitForSelector('main > header button[aria-label="Show sidebar"]')
+  check('with the sidebar hidden the header has a New session button', await page.count('main > header button[aria-label="New session"]') === 1)
+  await page.click('main > header button[aria-label="Show sidebar"]')
+  await page.waitForSelector('aside[aria-label=Sessions]')
+  await page.click('[data-testid="session-row"]')
+  await page.waitFor('document.querySelector("[data-testid=transcript]") !== null')
+  await page.click('button[aria-label="Hide sidebar"]')
+  await page.click('main > header button[aria-label="New session"]')
+  await page.waitForSelector('[data-testid="new-session"]')
+  check('the header New session button opens the new-session screen', await page.eval<string>('location.hash') === '#/new')
+  await shot('header-new-session')
+  await page.click('main > header button[aria-label="Show sidebar"]')
+  await page.waitForSelector('aside[aria-label=Sessions]')
+
   const newSession = 'button[aria-label="New session in docs-site"]'
   const group = `[data-testid="folder-group"]:has(${newSession})`
   const folder = `${group} button[aria-expanded]`
