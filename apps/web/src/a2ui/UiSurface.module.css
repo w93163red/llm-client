@@ -78,3 +78,41 @@
 .status, .failed { font-size: 12px; line-height: 18px; color: var(--label-tertiary); }
 .failed, .problem { color: var(--error); }
 .problem { padding: 8px 12px; border-radius: var(--r-md); background: var(--error-tertiary); font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
+
+.move {
+  align-self: flex-end; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: var(--r-sm);
+  font-size: 12px; line-height: 16px; color: var(--label-tertiary);
+}
+.move svg { width: 13px; height: 13px; }
+.move:hover { background: var(--hover); color: var(--label-primary); }
+.move:focus-visible { outline: 2px solid var(--focus-halo); outline-offset: 1px; }
+
+.card {
+  display: flex; align-items: center; gap: 12px; margin: 16px 0; padding: 10px 12px; min-width: 0; max-width: 480px;
+  border: var(--hairline) solid var(--border-l3); border-radius: var(--r-md); background: var(--bg-module);
+}
+.card[data-selected="true"] { border-color: var(--border-l1); }
+.cardIcon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--r-sm); background: var(--tag-fill); color: var(--label-secondary); }
+.cardIcon svg { width: 16px; height: 16px; }
+.cardText { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.cardTitle { overflow: hidden; font-size: 14px; font-weight: 500; line-height: 20px; color: var(--label-primary); text-overflow: ellipsis; white-space: nowrap; }
+.cardKind { font-size: 12px; line-height: 16px; color: var(--label-tertiary); }
+.cardOpen {
+  flex: none; height: 28px; padding: 0 12px; border-radius: var(--r-sm); background: var(--ink); color: var(--label-on-ink);
+  font-size: 13px; font-weight: 500;
+}
+.cardOpen:hover { background: var(--ink-hover); }
+.cardOpen:focus-visible { outline: 2px solid var(--focus-halo); outline-offset: 2px; }
+
+.artifact { display: flex; flex-direction: column; min-width: 0; min-height: 0; flex: 1; }
+.switch { display: flex; flex: none; gap: 4px; padding: 8px 12px; overflow-x: auto; border-bottom: var(--hairline) solid var(--border-l3); scrollbar-width: none; }
+.switchItem {
+  flex: none; max-width: 220px; height: 26px; padding: 0 10px; overflow: hidden; border-radius: var(--r-sm);
+  font-size: 12px; color: var(--label-secondary); text-overflow: ellipsis; white-space: nowrap;
+}
+.switchItem:hover { background: var(--hover); }
+.switchActive { background: var(--tag-fill); color: var(--label-primary); }
+.artifactPage { flex: 1; min-width: 0; min-height: 0; padding: 4px 16px 24px; overflow-y: auto; }
+.artifactPage[hidden] { display: none; }
+.inPanel { margin: 12px 0 0; }
+.inPanel .surface :where(img, svg, video) { max-width: 100%; height: auto; }

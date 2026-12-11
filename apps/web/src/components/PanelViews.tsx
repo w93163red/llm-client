@@ -1,6 +1,6 @@
-import { BookOpen, GitCompare, Files, ListChecks, MessagesSquare, SquareTerminal, Workflow } from 'lucide-react'
+import { BookOpen, FileText, GitCompare, Files, ListChecks, MessagesSquare, SquareTerminal, Workflow } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { AgentId, TeamNode } from '@mishu/protocol'
 import type { AgentWork } from '../conversation/agent-work.ts'
@@ -17,7 +17,8 @@ import { DiffCard } from './DiffCard.tsx'
 import { ProjectFiles } from './ProjectFiles.tsx'
 import { PreviewPanel } from './PreviewPanel.tsx'
 import { StateDot } from './StateDot.tsx'
-import { WORK_TAB_KEY } from './slots.tsx'
+import { ARTIFACT_TAB_KEY, WORK_TAB_KEY } from './slots.tsx'
+import type { ArtifactsState } from '../state/artifacts.tsx'
 import styles from './PanelViews.module.css'
 
 export interface PanelContext {
@@ -27,9 +28,12 @@ export interface PanelContext {
   now: number
   comms: CommsContext
   work: AgentWork
+  artifacts: ArtifactsState
   shellFocus: { readonly sessionId: string } | null
   onOpenSubagent: (id: string) => void
 }
+
+const ArtifactView = lazy(async () => ({ default: (await import('../a2ui/ArtifactView.tsx')).ArtifactView }))
 
 export interface PanelView {
   icon: LucideIcon
@@ -139,6 +143,16 @@ export const PANEL_VIEWS: Readonly<Record<string, PanelView>> = {
     View: WorkView,
   },
   'core/review': { icon: GitCompare, count: ({ blocks }) => changedFiles(blocks).length, View: ReviewView },
+  [ARTIFACT_TAB_KEY]: {
+    icon: FileText,
+    visible: ({ artifacts }) => artifacts.blocks.length > 0,
+    count: ({ artifacts }) => (artifacts.blocks.length > 1 ? artifacts.blocks.length : null),
+    View: ({ sessionId, artifacts }) => (
+      <Suspense fallback={<div className={styles['body']} data-testid="artifact-pending">Loading document</div>}>
+        <ArtifactView sessionId={sessionId} blocks={artifacts.blocks} selected={artifacts.selected} onSelect={artifacts.select} />
+      </Suspense>
+    ),
+  },
   'core/files': { icon: Files, count: () => null, View: ({ sessionId }) => <ProjectFiles key={sessionId} sessionId={sessionId} /> },
   'writing/preview': { icon: BookOpen, count: () => null, View: ({ sessionId }) => <PreviewPanel key={sessionId} sessionId={sessionId} /> },
   'agent-comms/tasks': {

@@ -8,7 +8,10 @@ export const BUILTIN_PANEL_TABS: readonly SlotEntryView[] = [
   { plugin: 'core', id: 'agents', order: -1, payload: { label: 'Work' } },
   { plugin: 'core', id: 'review', order: 1, payload: { label: 'Review' } },
   { plugin: 'core', id: 'files', order: 2, payload: { label: 'Files' } },
+  { plugin: 'core', id: 'artifact', order: 3, payload: { label: 'Artifact' } },
 ]
+
+export const ARTIFACT_TAB_KEY = 'core/artifact'
 
 export const PREVIEW_TAB_KEY = 'writing/preview'
 

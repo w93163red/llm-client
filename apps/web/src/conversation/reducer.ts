@@ -1,5 +1,5 @@
 import { messageKeyOf } from '@mishu/protocol'
-import type { ActionSummary, AgentCommand, AgentId, BranchContext, FileAttachment, ImageAttachment, PermissionOptionKind, SubagentFacts, TerminalExit, ToolContent, ToolKind, ToolStatus, ToolTerminal, TranscriptEvent, TurnOutcome, UiMessage, UserOrigin } from '@mishu/protocol'
+import type { ActionSummary, AgentCommand, AgentId, BranchContext, FileAttachment, ImageAttachment, PermissionOptionKind, SubagentFacts, TerminalExit, ToolContent, ToolKind, ToolStatus, ToolTerminal, TranscriptEvent, TurnOutcome, UiMessage, UiPlacement, UserOrigin } from '@mishu/protocol'
 
 export interface UserBlock {
   readonly type: 'user'
@@ -91,6 +91,7 @@ export interface UiBlock {
   readonly since: number
   readonly surfaceId: string
   readonly messages: readonly UiMessage[]
+  readonly placement: UiPlacement
   readonly deleted: boolean
 }
 
@@ -211,14 +212,14 @@ function updateTool(blocks: readonly Block[], toolCallId: string, at: string, ch
   return [...blocks, change(emptyTool(toolCallId, at))]
 }
 
-function applyUi(blocks: readonly Block[], seq: number, surfaceId: string, messages: readonly UiMessage[]): readonly Block[] {
+function applyUi(blocks: readonly Block[], seq: number, surfaceId: string, messages: readonly UiMessage[], placement: UiPlacement | undefined): readonly Block[] {
   const lifecycle = messages.findLast((message) => messageKeyOf(message) === 'deleteSurface' || messageKeyOf(message) === 'createSurface')
   const deleting = lifecycle !== undefined && messageKeyOf(lifecycle) === 'deleteSurface'
   const index = blocks.findLastIndex((block) => block.type === 'ui' && block.surfaceId === surfaceId && !block.deleted)
   const live = blocks[index]
   if (live?.type === 'ui') return replaceAt(blocks, index, { ...live, messages: [...live.messages, ...messages], deleted: deleting })
   if (!messages.some((message) => messageKeyOf(message) === 'createSurface')) return blocks
-  return [...blocks, { type: 'ui', since: seq, surfaceId, messages, deleted: deleting }]
+  return [...blocks, { type: 'ui', since: seq, surfaceId, messages, placement: placement ?? 'inline', deleted: deleting }]
 }
 
 function applyEvent(state: ConversationState, event: TranscriptEvent): ConversationState {
@@ -324,7 +325,7 @@ function applyEvent(state: ConversationState, event: TranscriptEvent): Conversat
     case 'imported':
       return { ...state, blocks: [...blocks, { type: 'imported', agent: event.agent, messages: event.messages, ...(event.lastActivity === undefined ? {} : { lastActivity: event.lastActivity }) }] }
     case 'ui':
-      return { ...state, blocks: applyUi(blocks, event.seq, event.surfaceId, event.messages) }
+      return { ...state, blocks: applyUi(blocks, event.seq, event.surfaceId, event.messages, event.placement) }
     case 'queued':
     case 'unsent':
       return state

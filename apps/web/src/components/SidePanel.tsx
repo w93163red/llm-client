@@ -4,6 +4,8 @@ import type { SlotEntryView } from '@mishu/protocol'
 import { deriveAgentWork } from '../conversation/agent-work.ts'
 import type { ConversationState } from '../conversation/reducer.ts'
 import { cx } from '../lib/cx.ts'
+import { NO_ARTIFACTS } from '../state/artifacts.tsx'
+import type { ArtifactsState } from '../state/artifacts.tsx'
 import { IconButton } from './IconButton.tsx'
 import { PluginView } from '../plugins/PluginView.tsx'
 import { usePluginClients } from '../plugins/PluginClients.tsx'
@@ -21,6 +23,7 @@ export interface SidePanelProps {
   agent: PanelContext['agent']
   comms: PanelContext['comms']
   now: number
+  artifacts?: ArtifactsState
   onSelectTab: (key: string) => void
   onClose: () => void
   onOpenSubagent: (id: string) => void
@@ -31,11 +34,11 @@ function labelOf(entry: SlotEntryView): string {
   return typeof label === 'string' ? label : entry.id
 }
 
-export function SidePanel({ sessionId, tabs, activeTab, shellFocus = null, conversation, agent, comms, now, onSelectTab, onClose, onOpenSubagent }: SidePanelProps) {
+export function SidePanel({ sessionId, tabs, activeTab, shellFocus = null, conversation, agent, comms, now, artifacts = NO_ARTIFACTS, onSelectTab, onClose, onOpenSubagent }: SidePanelProps) {
   const clients = usePluginClients()
   const { blocks, turnEnds } = conversation
   const work = useMemo(() => deriveAgentWork({ blocks, turnEnds }), [blocks, turnEnds])
-  const context: PanelContext = { sessionId, blocks, agent, now, comms, work, shellFocus, onOpenSubagent }
+  const context: PanelContext = { sessionId, blocks, agent, now, comms, work, artifacts, shellFocus, onOpenSubagent }
   const shown = tabs.filter((entry) => PANEL_VIEWS[slotKey(entry)]?.visible?.(context) ?? (entry.payload['visibleFor'] !== 'team' || inATeam(context)))
   const activeTabKey = activeTab === 'core/shells' ? WORK_TAB_KEY : activeTab
   const activeEntry = shown.find((entry) => slotKey(entry) === activeTabKey) ?? shown[0]

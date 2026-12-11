@@ -8,6 +8,7 @@ import { childLinks, parentOf } from '../sessions/comms.ts'
 import { ApiProvider } from '../state/api-context.tsx'
 import { LayoutProvider } from '../state/layout.tsx'
 import { SkillsPageProvider } from '../state/skills-page.tsx'
+import { ArtifactsProvider, useArtifactsState } from '../state/artifacts.tsx'
 import { WritingSettingsProvider, WritingUiProvider } from '../state/writing.tsx'
 import type { PreviewSelection, PreviewUi, Quoted, WritingUi } from '../state/writing.tsx'
 import { useRoute } from '../state/route.ts'
@@ -55,7 +56,7 @@ import { Sidebar } from './Sidebar.tsx'
 import { SidePanel } from './SidePanel.tsx'
 import type { TranscriptJump } from './Transcript.tsx'
 import { TerminalPanel } from './TerminalPanel.tsx'
-import { BUILTIN_PANEL_TABS, FALLBACK_PREVIEW_TAB, PREVIEW_TAB_KEY, slotKey, WORK_TAB_KEY } from './slots.tsx'
+import { ARTIFACT_TAB_KEY, BUILTIN_PANEL_TABS, FALLBACK_PREVIEW_TAB, PREVIEW_TAB_KEY, slotKey, WORK_TAB_KEY } from './slots.tsx'
 import type { ChildLink } from './ToolRow.tsx'
 import styles from './App.module.css'
 
@@ -174,6 +175,9 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
     setPanel({ key: WORK_TAB_KEY, shellFocus: { sessionId: selectedId } })
     setPanelOpen(true)
   }, [selectedId])
+
+  const revealArtifact = useCallback(() => { showTab(ARTIFACT_TAB_KEY) }, [showTab])
+  const artifacts = useArtifactsState({ sessionId: selectedId, blocks: conversationBlocks, synced: conversation.synced, reveal: revealArtifact })
 
   const quote = useCallback((text: string) => { setQuoted((previous) => ({ text, nonce: (previous?.nonce ?? 0) + 1 })) }, [])
 
@@ -294,6 +298,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
       <MessageActionsProvider value={messageActions}>
       <WritingSettingsProvider>
       <WritingUiProvider value={writingUi}>
+      <ArtifactsProvider value={artifacts}>
       <SkillsPageProvider page={skillsPageId(settingsSections)}>
       <PluginClientsProvider loaders={clients}>
         <AppFrame sidebarOpen={sidebarOpen} panelShown={panelOpen && selected !== null && !overlayOpen} onCloseSidebar={() => { setSidebarOpen(false) }} onClosePanel={() => { setPanelOpen(false) }}>
@@ -378,6 +383,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
               agent={selected.agent}
               comms={{ sessionId: selected.id, sessions, teams: comms.teams, messages: comms.messages }}
               now={now}
+              artifacts={artifacts}
               onSelectTab={showTab}
               onClose={() => { setPanelOpen(false) }}
               onOpenSubagent={openSubagentFromUi}
@@ -393,6 +399,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
         </AppFrame>
       </PluginClientsProvider>
       </SkillsPageProvider>
+      </ArtifactsProvider>
       </WritingUiProvider>
       </WritingSettingsProvider>
       </MessageActionsProvider>
