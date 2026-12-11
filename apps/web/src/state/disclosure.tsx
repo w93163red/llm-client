@@ -1,10 +1,11 @@
-import { createContext, useCallback, useContext, useSyncExternalStore } from 'react'
+import { createContext, useCallback, useContext, useState, useSyncExternalStore } from 'react'
 
 const MAX_SESSIONS = 50
 const MAX_ITEMS = 1000
 
 const sessions = new Map<string, Map<string, boolean>>()
 const listeners = new Set<() => void>()
+let version = 0
 
 export function peekOpen(sessionId: string, key: string): boolean | undefined {
   return sessions.get(sessionId)?.get(key)
@@ -24,11 +25,8 @@ export function setOpen(sessionId: string, key: string, open: boolean): void {
     if (sessions.size <= MAX_SESSIONS) break
     sessions.delete(stale)
   }
+  version++
   for (const listener of listeners) listener()
-}
-
-export function clearOpenStates(): void {
-  sessions.clear()
 }
 
 function subscribe(listener: () => void): () => void {
@@ -36,17 +34,21 @@ function subscribe(listener: () => void): () => void {
   return () => { listeners.delete(listener) }
 }
 
-const SessionScope = createContext('')
+const SessionScope = createContext<string | null>(null)
 
 export const DisclosureScope = SessionScope.Provider
 
-export function useSessionScope(): string {
-  return useContext(SessionScope)
+export function useStoreVersion(): number {
+  return useSyncExternalStore(subscribe, () => version)
 }
 
 export function useOpenState(key: string, fallback: boolean): readonly [boolean, (open: boolean) => void] {
   const sessionId = useContext(SessionScope)
-  const explicit = useSyncExternalStore(subscribe, () => peekOpen(sessionId, key))
-  const set = useCallback((open: boolean) => { setOpen(sessionId, key, open) }, [sessionId, key])
-  return [explicit ?? fallback, set]
+  const explicit = useSyncExternalStore(subscribe, () => (sessionId === null ? undefined : peekOpen(sessionId, key)))
+  const [local, setLocal] = useState<boolean | undefined>(undefined)
+  const set = useCallback((open: boolean) => {
+    if (sessionId === null) setLocal(open)
+    else setOpen(sessionId, key, open)
+  }, [sessionId, key])
+  return [(sessionId === null ? local : explicit) ?? fallback, set]
 }

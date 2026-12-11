@@ -1,5 +1,5 @@
 import { ArrowDown } from 'lucide-react'
-import { Fragment, Suspense, lazy, useEffect, useMemo, useReducer, useRef } from 'react'
+import { Fragment, Suspense, lazy, useEffect, useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
 import type { AgentId } from '@mishu/protocol'
 import { actionLineOf } from '../a2ui/action-line.ts'
@@ -20,7 +20,7 @@ import { useMathFences } from '../math/fences.ts'
 import { linkOf, mathOf, toolCopyText } from '../menu/targets.ts'
 import { useRovingAnchors } from '../menu/useRovingAnchors.ts'
 import { firstUserAfterBranch, retryPoint, versionGroups } from '../sessions/branches.ts'
-import { DisclosureScope, peekOpen, setOpen } from '../state/disclosure.tsx'
+import { DisclosureScope, peekOpen, setOpen, useStoreVersion } from '../state/disclosure.tsx'
 import { useMessageActions } from '../state/message-actions.tsx'
 import { useSurfaceMenus } from '../state/session-menus.tsx'
 import { ActionLine } from './ActionLine.tsx'
@@ -71,7 +71,7 @@ const NO_REVIEWS: readonly ReviewLogEntry[] = []
 
 export function Transcript(props: TranscriptProps) {
   return (
-    <DisclosureScope value={props.sessionId ?? ''}>
+    <DisclosureScope value={props.sessionId ?? null}>
       <TranscriptBody {...props} />
     </DisclosureScope>
   )
@@ -89,7 +89,7 @@ function TranscriptBody({ state, agent, now, childOf, reviews = NO_REVIEWS, suba
   const lastJumpNonce = useRef(0)
   const lastSessionId = useRef(sessionId)
   const awaitingReset = useRef(false)
-  const [, rerunJump] = useReducer((count: number) => count + 1, 0)
+  useStoreVersion()
 
   const { blocks, turnEnds } = state
   const subagents = useMemo(() => given ?? deriveAgentWork({ blocks, turnEnds }).subagents, [given, blocks, turnEnds])
@@ -110,9 +110,8 @@ function TranscriptBody({ state, agent, now, childOf, reviews = NO_REVIEWS, suba
     const target = [...element.querySelectorAll<HTMLElement>('[data-anchor]')].find((candidate) => candidate.dataset['anchor'] === jump.anchor)
     if (target === undefined) {
       const holder = groupHolding(segments, jump.anchor)
-      if (holder !== null && peekOpen(sessionId ?? '', workKey(holder)) !== true) {
-        setOpen(sessionId ?? '', workKey(holder), true)
-        rerunJump()
+      if (holder !== null && sessionId !== undefined && peekOpen(sessionId, workKey(holder)) !== true) {
+        setOpen(sessionId, workKey(holder), true)
         return
       }
       lastJumpNonce.current = jump.nonce

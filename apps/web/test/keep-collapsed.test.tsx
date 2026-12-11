@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { Transcript } from '../src/components/Transcript.tsx'
 import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
 import type { ConversationState } from '../src/conversation/reducer.ts'
@@ -44,46 +44,50 @@ function show(state: ConversationState, sessionId: string) {
   return <Transcript {...props} state={state} sessionId={sessionId} key={sessionId} />
 }
 
+let runs = 0
+let ns = ''
+beforeEach(() => { ns = `run${String(++runs)}-` })
+
 describe('disclosures keep the choice the user made in each session', () => {
   it('keeps a collapsed diff collapsed after switching sessions and back', () => {
     const state = replay(...edit)
-    const { rerender, unmount } = render(show(state, 'A'))
+    const { rerender, unmount } = render(show(state, `${ns}A`))
     const row = () => screen.getByTestId('tool-row')
     const toggle = () => within(row()).getAllByRole('button')[0] as HTMLElement
     expect(toggle().getAttribute('aria-expanded')).toBe('true')
     fireEvent.click(toggle())
     expect(toggle().getAttribute('aria-expanded')).toBe('false')
 
-    rerender(show(state, 'B'))
+    rerender(show(state, `${ns}B`))
     expect(toggle().getAttribute('aria-expanded')).toBe('true')
-    rerender(show(state, 'A'))
+    rerender(show(state, `${ns}A`))
     expect(toggle().getAttribute('aria-expanded')).toBe('false')
 
     unmount()
-    render(show(state, 'A'))
+    render(show(state, `${ns}A`))
     expect(toggle().getAttribute('aria-expanded')).toBe('false')
   })
 
   it('keeps an opened work group and reasoning row open after the transcript is remounted', () => {
     const state = replay(...work)
-    const { unmount } = render(show(state, 'A'))
+    const { unmount } = render(show(state, `${ns}A`))
     fireEvent.click(within(screen.getByTestId('work-group')).getAllByRole('button')[0] as HTMLElement)
     fireEvent.click(within(screen.getByTestId('reasoning-row')).getAllByRole('button')[0] as HTMLElement)
     unmount()
 
-    render(show(state, 'A'))
+    render(show(state, `${ns}A`))
     expect(within(screen.getByTestId('work-group')).getAllByRole('button')[0]?.getAttribute('aria-expanded')).toBe('true')
     expect(within(screen.getByTestId('reasoning-row')).getAllByRole('button')[0]?.getAttribute('aria-expanded')).toBe('true')
   })
 
   it('keeps a closed work group closed and does not leak the choice into another session', () => {
     const state = replay(...work)
-    const { rerender } = render(show(state, 'A'))
+    const { rerender } = render(show(state, `${ns}A`))
     const header = () => within(screen.getByTestId('work-group')).getAllByRole('button')[0] as HTMLElement
     fireEvent.click(header())
-    rerender(show(state, 'B'))
+    rerender(show(state, `${ns}B`))
     expect(header().getAttribute('aria-expanded')).toBe('false')
-    rerender(show(state, 'A'))
+    rerender(show(state, `${ns}A`))
     expect(header().getAttribute('aria-expanded')).toBe('true')
   })
 })
@@ -91,10 +95,10 @@ describe('disclosures keep the choice the user made in each session', () => {
 describe('a plan row', () => {
   it('stays open after the transcript is remounted', () => {
     const state = replay({ kind: 'status', status: { state: 'running' } }, { kind: 'plan', entries: [{ content: 'Do it', priority: 'high', status: 'pending' }] })
-    const { unmount } = render(show(state, 'A'))
+    const { unmount } = render(show(state, `${ns}A`))
     fireEvent.click(within(screen.getByTestId('plan-row')).getAllByRole('button')[0] as HTMLElement)
     unmount()
-    render(show(state, 'A'))
+    render(show(state, `${ns}A`))
     expect(within(screen.getByTestId('plan-row')).getAllByRole('button')[0]?.getAttribute('aria-expanded')).toBe('true')
   })
 })

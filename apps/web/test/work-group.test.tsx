@@ -8,7 +8,11 @@ import type { ConversationState } from '../src/conversation/reducer.ts'
 const TS = '2026-11-20T10:00:00.000Z'
 const scrolled: Element[] = []
 
+let sid = ''
+let runs = 0
+
 beforeEach(() => {
+  sid = `s${String(++runs)}`
   scrolled.length = 0
   Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this) }
 })
@@ -63,11 +67,11 @@ describe('a turn of work in the transcript', () => {
 
   it('keeps the open state while the stream adds steps and re-renders', () => {
     const early = replay(user, running, read('t1', 'a.ts'), done('t1'), read('t2', 'b.ts'), done('t2'))
-    const { rerender } = render(<Transcript onOpenSubagent={() => undefined} {...props} state={early} sessionId="s" />)
+    const { rerender } = render(<Transcript onOpenSubagent={() => undefined} {...props} state={early} sessionId={sid} />)
     fireEvent.click(header())
     expect(screen.getAllByTestId('tool-row')).toHaveLength(2)
 
-    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(user, running, read('t1', 'a.ts'), done('t1'), read('t2', 'b.ts'), done('t2'), run('t3', 'ls'))} sessionId="s" />)
+    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(user, running, read('t1', 'a.ts'), done('t1'), read('t2', 'b.ts'), done('t2'), run('t3', 'ls'))} sessionId={sid} />)
     expect(screen.getAllByTestId('tool-row')).toHaveLength(3)
     expect(header().getAttribute('aria-expanded')).toBe('true')
   })
@@ -144,25 +148,25 @@ describe('a search jump into a group', () => {
   const state = replay(user, running, think, read('t1', 'a.ts'), done('t1'), say('n1', 'Now the tests.'), run('t2', 'npm test'), done('t2'), run('t3', 'npm run lint'), done('t3'), say('a1', 'Done.'), idle)
 
   it('opens a collapsed group and lands on the tool row', () => {
-    const { rerender } = render(<Transcript onOpenSubagent={() => undefined} {...props} state={state} sessionId="s" />)
+    const { rerender } = render(<Transcript onOpenSubagent={() => undefined} {...props} state={state} sessionId={sid} />)
     expect(screen.queryAllByTestId('tool-row')).toHaveLength(0)
 
-    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={state} sessionId="s" jump={{ anchor: 'tool:t2', nonce: 1 }} />)
+    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={state} sessionId={sid} jump={{ anchor: 'tool:t2', nonce: 1 }} />)
     expect(header(1).getAttribute('aria-expanded')).toBe('true')
     expect(scrolled.map((element) => element.getAttribute('data-anchor'))).toEqual(['tool:t2'])
   })
 
   it('lands on an interleaved reply while both work groups stay closed', () => {
-    const { rerender } = render(<Transcript onOpenSubagent={() => undefined} {...props} state={state} sessionId="s" />)
-    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={state} sessionId="s" jump={{ anchor: 'assistant:n1', nonce: 1 }} />)
+    const { rerender } = render(<Transcript onOpenSubagent={() => undefined} {...props} state={state} sessionId={sid} />)
+    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={state} sessionId={sid} jump={{ anchor: 'assistant:n1', nonce: 1 }} />)
     expect(scrolled.map((element) => element.getAttribute('data-anchor'))).toEqual(['assistant:n1'])
     expect(header().getAttribute('aria-expanded')).toBe('false')
     expect(header(1).getAttribute('aria-expanded')).toBe('false')
   })
 
   it('does not open a group for an anchor outside it', () => {
-    const { rerender } = render(<Transcript onOpenSubagent={() => undefined} {...props} state={state} sessionId="s" />)
-    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={state} sessionId="s" jump={{ anchor: 'assistant:a1', nonce: 1 }} />)
+    const { rerender } = render(<Transcript onOpenSubagent={() => undefined} {...props} state={state} sessionId={sid} />)
+    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={state} sessionId={sid} jump={{ anchor: 'assistant:a1', nonce: 1 }} />)
     expect(header().getAttribute('aria-expanded')).toBe('false')
     expect(scrolled.map((element) => element.getAttribute('data-anchor'))).toEqual(['assistant:a1'])
   })
