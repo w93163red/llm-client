@@ -8,7 +8,9 @@ import { DOC, FILE, PANEL, writeFixture } from '../markdown-preview.ts'
 const SIDE = '[data-testid="side-panel"]'
 const SPEC_MAX_BEFORE = 800
 const widthOf = (selector: string) => `document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().width`
-const viewport = (width: number) => ({ width, height: 900, deviceScaleFactor: 1, mobile: false })
+const viewport = (width: number, height = 900) => ({ width, height, deviceScaleFactor: 1, mobile: false })
+const SIDEBAR = 'aside[aria-label="Sessions"]'
+const SIDEBAR_MIN = 200
 
 function wideTable(): string {
   const head = Array.from({ length: 8 }, (_, i) => `列${String(i + 1)}`)
@@ -22,8 +24,8 @@ export const run: Scenario = async (context) => {
   const step = { page, check }
   const fixture = writeFixture(info.scratch)
   writeFileSync(join(fixture.folder, 'interview-prep.md'), wideTable())
-  const setWindow = async (width: number) => {
-    await page.send('Emulation.setDeviceMetricsOverride', viewport(width))
+  const setWindow = async (width: number, height = 900) => {
+    await page.send('Emulation.setDeviceMetricsOverride', viewport(width, height))
     await sleep(500)
   }
   const panelWidth = () => page.eval<number>(widthOf(SIDE))
@@ -81,6 +83,43 @@ export const run: Scenario = async (context) => {
   await shot('panel-dragged-far-left-1920')
   check(`at 1920 the panel grows past ${String(SPEC_MAX_BEFORE)} px, down to the main column minimum`, wide.panel > SPEC_MAX_BEFORE && wide.main === MAIN_MIN && String(wide.panel) === wide.max, wide)
 
+  const sidebarWidth = () => page.eval<number>(widthOf(SIDEBAR))
+  const savedSizes = () => page.eval<{ sidebar?: number; panel?: number }>(`fetch('/api/layout').then((r) => r.json()).then((body) => body.sizes ?? body)`)
+  const resetSizes = async () => {
+    for (const id of ['sidebar', 'panel']) await page.eval(`fetch('/api/layout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: ${JSON.stringify(id)}, size: null }) })`)
+    await page.goto(`${base}#/sessions/${session}`)
+    await page.eval('location.reload()')
+    await gate(step, 'the side panel is back with the default widths', `document.querySelector(${JSON.stringify(SIDE)}) !== null`, 15000)
+    await sleep(800)
+  }
+  const squeezeAt = async (width: number, height: number) => {
+    const t = `${String(width)}x${String(height)}`
+    await setWindow(width, height)
+    await resetSizes()
+    const before = { panel: await panelWidth(), sidebar: await sidebarWidth(), rail: await page.eval<number>(widthOf('nav[aria-label="App"]')) }
+    const oldLimit = width - before.rail - MAIN_MIN - before.sidebar
+    if (width === 1440) await shot('panel-before-far-left-1440')
+    await dragHandle(-3000)
+    const far = { panel: await panelWidth(), sidebar: await sidebarWidth(), main: await mainWidth(), max: await page.eval<string>('document.querySelector("[data-resize-id=panel]").getAttribute("aria-valuemax")') }
+    if (width === 1440) await shot('panel-after-far-left-1440')
+    check(`${t}: dragging the panel left goes past the old limit of ${String(oldLimit)} px`, far.panel > oldLimit && far.panel > before.panel, { before, oldLimit, far })
+    check(`${t}: the sidebar is squeezed down to ${String(SIDEBAR_MIN)} and the main column keeps ${String(MAIN_MIN)}`, far.sidebar === SIDEBAR_MIN && far.main === MAIN_MIN, far)
+    check(`${t}: aria-valuemax is the reachable maximum and the panel is on it`, String(far.panel) === far.max, far)
+    await sleep(600)
+    const stored = await savedSizes()
+    check(`${t}: both widths are saved`, stored.panel === far.panel && stored.sidebar === SIDEBAR_MIN, { stored, far })
+    await dragHandle(300)
+    const back = { panel: await panelWidth(), main: await mainWidth() }
+    check(`${t}: dragging back right shrinks the panel`, back.panel === far.panel - 300 && back.main === far.main + 300, { far, back })
+    await dragHandle(-3000)
+    await sleep(600)
+    await page.eval('location.reload()')
+    await gate(step, `${t}: the side panel is back after a reload`, `document.querySelector(${JSON.stringify(SIDE)}) !== null`, 15000)
+    await sleep(800)
+    const kept = { panel: await panelWidth(), sidebar: await sidebarWidth() }
+    check(`${t}: after a reload both widths are kept`, kept.panel === far.panel && kept.sidebar === SIDEBAR_MIN, { kept, far })
+  }
+
   await sleep(500)
   await page.goto(`${base}#/sessions/${session}`)
   await page.eval('location.reload()')
@@ -89,5 +128,6 @@ export const run: Scenario = async (context) => {
   const persisted = await panelWidth()
   check('the dragged width persists after a reload', persisted === wide.panel, { wide: wide.panel, persisted })
   await shot('panel-after-reload-1920')
-  await setWindow(1440)
+  await squeezeAt(1366, 768)
+  await squeezeAt(1440, 900)
 }

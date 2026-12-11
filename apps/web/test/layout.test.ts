@@ -10,6 +10,7 @@ import {
   LAYOUT_SPECS,
   MAIN_MIN,
   outerMax,
+  squeezeOuter,
   overlayMax,
   placeOuter,
   resolveSize,
@@ -209,9 +210,9 @@ describe('fitWidths', () => {
 describe('outerMax', () => {
   it('leaves the main column its minimum next to the other pane', () => {
     expect(outerMax('sidebar', 1400, 52, 380)).toBe(480)
-    expect(outerMax('sidebar', 900, 52, 380)).toBe(200)
-    expect(outerMax('panel', 1200, 52, 280)).toBe(508)
-    expect(outerMax('panel', 2400, 52, 280)).toBe(1708)
+    expect(outerMax('sidebar', 900, 52, 380)).toBe(208)
+    expect(outerMax('panel', 1200, 52, 280)).toBe(588)
+    expect(outerMax('panel', 2400, 52, 280)).toBe(1788)
     expect(outerMax('panel', 1920, 52, null)).toBe(1508)
   })
 
@@ -222,6 +223,38 @@ describe('outerMax', () => {
       expect(max).toBeLessThanOrEqual(LAYOUT_SPECS.panel.max)
     }))
     expect(outerMax('sidebar', 1000, 52, null)).toBe(480)
+  })
+})
+
+describe('squeezeOuter', () => {
+  const rail = 56
+
+  it('takes the room from the neighbor down to its minimum once the main column is at its minimum', () => {
+    expect(squeezeOuter({ id: 'panel', requested: 5000, app: 1440, rail, neighbor: 280 })).toEqual({ size: 824, neighbor: 200 })
+    expect(squeezeOuter({ id: 'panel', requested: 600, app: 1440, rail, neighbor: 280 })).toEqual({ size: 600, neighbor: 280 })
+  })
+
+  it('squeezes only as much as needed', () => {
+    expect(squeezeOuter({ id: 'panel', requested: 750, app: 1440, rail, neighbor: 280 })).toEqual({ size: 750, neighbor: 274 })
+  })
+
+  it('mirrors for the sidebar, squeezing the panel to its minimum', () => {
+    expect(squeezeOuter({ id: 'sidebar', requested: 5000, app: 1440, rail, neighbor: 700 })).toEqual({ size: 480, neighbor: 544 })
+    expect(squeezeOuter({ id: 'sidebar', requested: 480, app: 900, rail, neighbor: 400 })).toEqual({ size: 204, neighbor: 280 })
+  })
+
+  it('leaves a missing neighbor alone and only bounds the size', () => {
+    expect(squeezeOuter({ id: 'panel', requested: 5000, app: 1440, rail, neighbor: null })).toEqual({ size: 1024, neighbor: null })
+  })
+
+  it('never breaks the minimums or the main column room', () => {
+    fc.assert(fc.property(fc.constantFrom<'sidebar' | 'panel'>('sidebar', 'panel'), fc.integer({ min: 0, max: 4000 }), fc.integer({ min: 1000, max: 3000 }), fc.integer({ min: 200, max: 1500 }), (id, requested, app, neighbor) => {
+      const other = id === 'sidebar' ? 'panel' : 'sidebar'
+      const out = squeezeOuter({ id, requested, app, rail, neighbor: Math.max(neighbor, LAYOUT_SPECS[other].min) })
+      expect(out.size).toBeGreaterThanOrEqual(LAYOUT_SPECS[id].min)
+      expect(out.neighbor).toBeGreaterThanOrEqual(LAYOUT_SPECS[other].min)
+      expect(out.size + (out.neighbor ?? 0)).toBeLessThanOrEqual(app - rail - MAIN_MIN)
+    }))
   })
 })
 

@@ -188,21 +188,81 @@ describe('the sidebar and panel handles', () => {
     act(() => { boxes.set(root, { width: 1000, height: 700 }) })
     expect(width(root, '--sidebar-w')).toBe('280px')
     expect(width(root, '--panel-w')).toBe('360px')
-    expect(handleOf('sidebar').getAttribute('aria-valuemax')).toBe('280')
-    expect(handleOf('panel').getAttribute('aria-valuemax')).toBe('360')
+    expect(handleOf('sidebar').getAttribute('aria-valuemax')).toBe('360')
+    expect(handleOf('panel').getAttribute('aria-valuemax')).toBe('440')
   })
 
   it('lets the panel grow past 800 px until the main column is down to its minimum', async () => {
     const fake = recordingLayout()
     const { root } = frame(fake)
     act(() => { boxes.set(root, { width: 2400, height: 700 }) })
-    expect(handleOf('panel').getAttribute('aria-valuemax')).toBe('1760')
+    expect(handleOf('panel').getAttribute('aria-valuemax')).toBe('1840')
     drag(handleOf('panel'), 'clientX', 2000, 1000)
     expect(width(root, '--panel-w')).toBe('1380px')
     fireEvent.pointerMove(handleOf('panel'), { pointerId: 1, clientX: 0 })
-    expect(width(root, '--panel-w')).toBe('1760px')
+    expect(width(root, '--panel-w')).toBe('1840px')
     release(handleOf('panel'), 'clientX', 0)
-    await writesAfterSettle(fake, [{ id: 'panel', size: 1760 }])
+    await writesAfterSettle(fake, [{ id: 'panel', size: 1840 }, { id: 'sidebar', size: 200 }])
+  })
+
+  describe('squeezing the neighbor like a split view', () => {
+    async function at1440() {
+      const fake = recordingLayout()
+      const { root } = frame(fake)
+      await loaded()
+      act(() => { boxes.set(root, { width: 1440, height: 700 }) })
+      return { fake, root }
+    }
+
+    it('shrinks the main column to its minimum, then the sidebar to its minimum, while the panel handle is dragged left', async () => {
+      const { fake, root } = await at1440()
+      expect(handleOf('panel').getAttribute('aria-valuemax')).toBe('880')
+      drag(handleOf('panel'), 'clientX', 1000, 0)
+      expect(width(root, '--panel-w')).toBe('880px')
+      expect(width(root, '--sidebar-w')).toBe('200px')
+      expect(fake.writes).toEqual([])
+      release(handleOf('panel'), 'clientX', 0)
+      await writesAfterSettle(fake, [{ id: 'panel', size: 880 }, { id: 'sidebar', size: 200 }])
+    })
+
+    it('gives the sidebar its width back when the panel handle is dragged back right', async () => {
+      const { fake, root } = await at1440()
+      drag(handleOf('panel'), 'clientX', 1000, 0)
+      fireEvent.pointerMove(handleOf('panel'), { pointerId: 1, clientX: 1100 })
+      expect(width(root, '--sidebar-w')).toBe('280px')
+      expect(width(root, '--panel-w')).toBe('280px')
+      release(handleOf('panel'), 'clientX', 1100)
+      await writesAfterSettle(fake, [{ id: 'panel', size: 280 }])
+    })
+
+    it('squeezes the panel to its minimum while the sidebar handle is dragged right', async () => {
+      const { root } = await at1440()
+      expect(handleOf('sidebar').getAttribute('aria-valuemax')).toBe('480')
+      drag(handleOf('sidebar'), 'clientX', 300, 900)
+      expect(width(root, '--sidebar-w')).toBe('480px')
+      expect(width(root, '--panel-w')).toBe('380px')
+    })
+
+    it('squeezes the panel when the sidebar grows past the room', async () => {
+      const fake = recordingLayout({ sidebar: 280, panel: 700 })
+      const { root } = frame(fake)
+      await waitFor(() => { expect(width(root, '--panel-w')).toBe('700px') })
+      act(() => { boxes.set(root, { width: 1100, height: 700 }) })
+      expect(width(root, '--panel-w')).toBe('460px')
+      drag(handleOf('sidebar'), 'clientX', 300, 440)
+      expect(width(root, '--sidebar-w')).toBe('420px')
+      expect(width(root, '--panel-w')).toBe('320px')
+      release(handleOf('sidebar'), 'clientX', 440)
+      await writesAfterSettle(fake, [{ id: 'sidebar', size: 420 }, { id: 'panel', size: 320 }])
+    })
+
+    it('uses the same rule for the End key', async () => {
+      const { fake, root } = await at1440()
+      fireEvent.keyDown(handleOf('panel'), { key: 'End' })
+      expect(width(root, '--panel-w')).toBe('880px')
+      expect(width(root, '--sidebar-w')).toBe('200px')
+      await writesAfterSettle(fake, [{ id: 'panel', size: 880 }, { id: 'sidebar', size: 200 }])
+    })
   })
 
   it('floats the panel over the main column when the sidebar and the main column leave it less than its minimum', () => {

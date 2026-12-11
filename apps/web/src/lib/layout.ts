@@ -104,9 +104,35 @@ export function fitWidths({ app, rail, sidebar, panel }: OuterWidths): FittedWid
   return { sidebar: fittedSidebar, panel: fittedPanel }
 }
 
-export function outerMax(id: 'sidebar' | 'panel', app: number, rail: number, other: number | null): number {
+export type OuterId = 'sidebar' | 'panel'
+
+const OTHER_OUTER: Record<OuterId, OuterId> = { sidebar: 'panel', panel: 'sidebar' }
+
+export function outerMax(id: OuterId, app: number, rail: number, neighbor: number | null): number {
   const spec = LAYOUT_SPECS[id]
-  return Math.max(spec.min, Math.min(spec.max, budgetOf(app, rail) - (other ?? 0)))
+  const neighborMin = neighbor === null ? 0 : LAYOUT_SPECS[OTHER_OUTER[id]].min
+  return Math.max(spec.min, Math.min(spec.max, budgetOf(app, rail) - neighborMin))
+}
+
+export interface SqueezeInput {
+  readonly id: OuterId
+  readonly requested: number
+  readonly app: number
+  readonly rail: number
+  readonly neighbor: number | null
+}
+
+export interface Squeezed {
+  readonly size: number
+  readonly neighbor: number | null
+}
+
+export function squeezeOuter({ id, requested, app, rail, neighbor }: SqueezeInput): Squeezed {
+  const spec = LAYOUT_SPECS[id]
+  const size = clampSize(requested, spec.min, outerMax(id, app, rail, neighbor))
+  if (neighbor === null) return { size, neighbor }
+  const neighborMin = LAYOUT_SPECS[OTHER_OUTER[id]].min
+  return { size, neighbor: Math.min(neighbor, Math.max(neighborMin, budgetOf(app, rail) - size)) }
 }
 
 export interface OuterPlacement {

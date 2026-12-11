@@ -172,7 +172,8 @@ const clamp = (n: number, min: number, max: number) => Math.round(Math.max(min, 
 export async function expectedMax(page: Page, def: PaneDef): Promise<number> {
   if (def.id === 'sidebar' || def.id === 'panel') {
     const g = await geometry(page)
-    const other = def.id === 'sidebar' ? g.panel : g.sidebar
+    const otherMin = def.id === 'sidebar' ? PANES.panel.min : PANES.sidebar.min
+    const other = (def.id === 'sidebar' ? g.panel : g.sidebar) > 0 ? otherMin : 0
     return Math.max(def.min, Math.min(def.max, g.innerWidth - g.rail - MAIN_MIN - other))
   }
   if (def.id === 'settingsNav') {

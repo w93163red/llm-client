@@ -9,6 +9,7 @@ import { useElementSize } from './useElementSize.ts'
 
 export interface Pane {
   readonly size: number | 'auto'
+  readonly saved: number | 'auto'
   readonly live: boolean
   readonly resize: (px: number) => void
   readonly commit: (px: number) => void
@@ -38,7 +39,8 @@ export function usePane(id: LayoutId): Pane {
   }, [id, save])
   const cancel = useCallback(() => { setLive(null) }, [])
 
-  return { size: live ?? resolveSize(sizes[id], LAYOUT_SPECS[id]), live: live !== null, resize: setLive, commit, reset, cancel }
+  const saved = resolveSize(sizes[id], LAYOUT_SPECS[id])
+  return { size: live ?? saved, saved, live: live !== null, resize: setLive, commit, reset, cancel }
 }
 
 export type PaneHandleProps = Omit<ResizeHandleProps, 'label' | 'className' | 'style' | 'onCollapse'>

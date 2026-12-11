@@ -2,7 +2,7 @@ import { writePaper } from '../../verify-mishu-latex/scripts/paper.ts'
 import type { PaperFacts } from '../../verify-mishu-latex/scripts/paper.ts'
 import { openHome } from './resize-panes.ts'
 import type { Env, Rig } from './resize-panes.ts'
-import { gate } from './scenario.ts'
+import { gate, openPreview } from './scenario.ts'
 
 const TAB = (id: string) => `[data-testid="panel-tab-${id}"]`
 const STATUS = '[data-testid="latex-status"]'
@@ -18,9 +18,9 @@ export function peekEnv(rig: Rig, paper: PaperFacts): Env {
     open: async () => {
       await openHome(rig)
       if ((await page.count(PEEK_HANDLE)) > 0) return
-      await page.waitForSelector(TAB('latex'), 15000)
-      await page.click(TAB('latex'))
-      await page.waitFor(`document.querySelector(${JSON.stringify(TAB('latex'))})?.getAttribute("aria-selected") === "true"`)
+      await page.waitForSelector(TAB('preview'), 15000)
+      await openPreview(page, 'latex')
+      await page.waitFor(`document.querySelector(${JSON.stringify(TAB('preview'))})?.getAttribute("aria-selected") === "true"`)
       await gate(step, 'the LaTeX tab finds the fixture paper', 'document.querySelector("[data-testid=latex-root-name]")?.textContent === "main.tex"', 15000)
       const built = await page.eval<boolean>(`['failed', 'ok'].includes(document.querySelector(${JSON.stringify(STATUS)})?.dataset.state)`)
       if (!built) {
