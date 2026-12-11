@@ -1,5 +1,5 @@
 import { ArrowDown } from 'lucide-react'
-import { Fragment, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, Suspense, lazy, useEffect, useMemo, useReducer, useRef } from 'react'
 import type { ReactNode } from 'react'
 import type { AgentId } from '@mishu/protocol'
 import { actionLineOf } from '../a2ui/action-line.ts'
@@ -20,6 +20,7 @@ import { useMathFences } from '../math/fences.ts'
 import { linkOf, mathOf, toolCopyText } from '../menu/targets.ts'
 import { useRovingAnchors } from '../menu/useRovingAnchors.ts'
 import { firstUserAfterBranch, retryPoint, versionGroups } from '../sessions/branches.ts'
+import { DisclosureScope, peekOpen, setOpen } from '../state/disclosure.tsx'
 import { useMessageActions } from '../state/message-actions.tsx'
 import { useSurfaceMenus } from '../state/session-menus.tsx'
 import { ActionLine } from './ActionLine.tsx'
@@ -38,7 +39,7 @@ import { UserAttachments } from './UserAttachments.tsx'
 import { UserEditor } from './UserEditor.tsx'
 import type { ChildLink } from './ToolRow.tsx'
 import { VersionSwitch } from './VersionSwitch.tsx'
-import { WorkGroupRow } from './WorkGroupRow.tsx'
+import { WorkGroupRow, workKey } from './WorkGroupRow.tsx'
 import { WorkingRow } from './WorkingRow.tsx'
 import styles from './Transcript.module.css'
 
@@ -68,7 +69,15 @@ export interface TranscriptJump {
 
 const NO_REVIEWS: readonly ReviewLogEntry[] = []
 
-export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, subagents: given, onOpenSubagent, onOpenShells, onPickModel, sessionId, jump, sends }: TranscriptProps) {
+export function Transcript(props: TranscriptProps) {
+  return (
+    <DisclosureScope value={props.sessionId ?? ''}>
+      <TranscriptBody {...props} />
+    </DisclosureScope>
+  )
+}
+
+function TranscriptBody({ state, agent, now, childOf, reviews = NO_REVIEWS, subagents: given, onOpenSubagent, onOpenShells, onPickModel, sessionId, jump, sends }: TranscriptProps) {
   useMathCopy()
   useMathFences()
   const scroller = useRef<HTMLDivElement>(null)
@@ -80,14 +89,13 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, s
   const lastJumpNonce = useRef(0)
   const lastSessionId = useRef(sessionId)
   const awaitingReset = useRef(false)
-  const [toggles, setToggles] = useState<Readonly<Record<string, boolean>>>({})
+  const [, rerunJump] = useReducer((count: number) => count + 1, 0)
 
   const { blocks, turnEnds } = state
   const subagents = useMemo(() => given ?? deriveAgentWork({ blocks, turnEnds }).subagents, [given, blocks, turnEnds])
   const waiting = new Set(state.permissions.map((permission) => permission.toolCallId))
   const runningShells = backgroundShells(state.blocks).filter(isRunning).length
   const segments = segmentBlocks(withReviews(state.blocks, state.turnEnds, reviews))
-  const toggleKey = useCallback((key: string) => `${sessionId ?? ''}:${key}`, [sessionId])
 
   useEffect(follow, [follow, sessionId, sends])
 
@@ -102,8 +110,9 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, s
     const target = [...element.querySelectorAll<HTMLElement>('[data-anchor]')].find((candidate) => candidate.dataset['anchor'] === jump.anchor)
     if (target === undefined) {
       const holder = groupHolding(segments, jump.anchor)
-      if (holder !== null && toggles[toggleKey(holder)] !== true) {
-        setToggles((current) => ({ ...current, [toggleKey(holder)]: true }))
+      if (holder !== null && peekOpen(sessionId ?? '', workKey(holder)) !== true) {
+        setOpen(sessionId ?? '', workKey(holder), true)
+        rerunJump()
         return
       }
       lastJumpNonce.current = jump.nonce
@@ -142,7 +151,7 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, s
         </div>
       )
     }
-    if (step.type === 'reasoning') return <ReasoningRow key={step.messageId} text={step.text} streaming={step.streaming} />
+    if (step.type === 'reasoning') return <ReasoningRow key={step.messageId} id={step.messageId} text={step.text} streaming={step.streaming} />
     return <PlanRow key={`plan-${String(i)}`} plan={step} />
   }
 
@@ -158,13 +167,9 @@ export function Transcript({ state, agent, now, childOf, reviews = NO_REVIEWS, s
             const live = state.run.state === 'running'
             if (group.steps.length === 1 && only !== undefined) return <div key={group.key} className={styles['proc']}>{renderStep(only, 0)}</div>
             const status = workStatus(group, waiting, live)
-            const key = toggleKey(group.key)
-            const open = toggles[key] ?? status.waiting
             return (
               <div key={group.key} className={styles['proc']}>
-                <WorkGroupRow group={group} status={status} open={open} onToggle={() => {
-                  setToggles((current) => ({ ...current, [key]: !open }))
-                }}>
+                <WorkGroupRow group={group} status={status}>
                   {group.steps.map(renderStep)}
                 </WorkGroupRow>
               </div>

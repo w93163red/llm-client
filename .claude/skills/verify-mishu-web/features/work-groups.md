@@ -9,6 +9,7 @@ The transcript shows assistant replies in order, with collapsible work groups be
 - A tool waiting for approval opens its group by default. The user can collapse it while the approval card stays visible. A failed tool adds the failure count to the header without changing whether the group is open.
 - Manually expanding a work group pauses automatic scrolling so the same header stays in view for collapsing it again.
 - A search jump into a collapsed group opens it and lands on the row.
+- A row the user opened or closed (work group, tool row with its diff, thinking, plan) keeps that choice when the user switches to another session, the Plugins page or Settings and comes back. The choice lives in memory for the page's life, so a reload returns every row to its default. Scenario `real-keep-collapsed`.
 - Subagent steps (Claude Code `parentToolUseId`, OpenCode child session) are not drawn in the transcript; the Task row is one row outside any group, and a failure inside a subagent does not open a group of the parent.
 
 ## How to get to it (user POV)
@@ -18,7 +19,7 @@ Send any prompt that makes the agent use tools. With the fake agent: `run-work`,
 ## Drive
 
 ```bash
-node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-work-group
+node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-work-group real-keep-collapsed
 MISHU_REAL_WORK_GROUPS=1 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-agent-work-groups
 ```
 

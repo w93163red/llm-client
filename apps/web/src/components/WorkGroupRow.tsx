@@ -2,17 +2,21 @@ import { Layers } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { currentStep, workSummary } from '../conversation/work.ts'
 import type { WorkGroup, WorkStatus } from '../conversation/work.ts'
+import { useOpenState } from '../state/disclosure.tsx'
 import { Disclosure } from './Disclosure.tsx'
 
 export interface WorkGroupRowProps {
   group: WorkGroup
   status: WorkStatus
-  open: boolean
-  onToggle: () => void
   children: ReactNode
 }
 
-export function WorkGroupRow({ group, status, open, onToggle, children }: WorkGroupRowProps) {
+export function workKey(groupKey: string): string {
+  return `work:${groupKey}`
+}
+
+export function WorkGroupRow({ group, status, children }: WorkGroupRowProps) {
+  const [open, setOpen] = useOpenState(workKey(group.key), status.waiting)
   const { waiting, failed, live } = status
   const tone = waiting ? 'stopped' : failed > 0 ? 'error' : live ? 'running' : undefined
   const step = live ? currentStep(group) : ''
@@ -25,7 +29,7 @@ export function WorkGroupRow({ group, status, open, onToggle, children }: WorkGr
       title={step || workSummary(group)}
       summary={note}
       open={open}
-      onToggle={onToggle}
+      onToggle={() => { setOpen(!open) }}
       tone={tone}
       expandable
     >

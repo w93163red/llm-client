@@ -1,6 +1,6 @@
 import { Brain } from 'lucide-react'
-import { useState } from 'react'
 import { cx } from '../lib/cx.ts'
+import { useOpenState } from '../state/disclosure.tsx'
 import { findMath } from '../math/find.ts'
 import { Disclosure } from './Disclosure.tsx'
 import { MathText } from './MathText.tsx'
@@ -14,8 +14,8 @@ function summarize(flat: string): string {
   return `${flat.slice(0, cut)}…`
 }
 
-export function ReasoningRow({ text, streaming }: { text: string; streaming: boolean }) {
-  const [open, setOpen] = useState(false)
+export function ReasoningRow({ id, text, streaming }: { id: string; text: string; streaming: boolean }) {
+  const [open, setOpen] = useOpenState(`reasoning:${id}`, false)
   const flat = text.replace(/\s+/g, ' ').trim()
   return (
     <Disclosure

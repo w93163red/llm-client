@@ -1,6 +1,6 @@
 import { Brain, FilePenLine, FileText, FileSearch, Globe, PanelRight, Repeat, Search, Send, SquareTerminal, Trash2, Wrench, FolderInput } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { Suspense, useState } from 'react'
+import { Suspense } from 'react'
 import type { AgentId, ToolKind } from '@mishu/protocol'
 import { diffsOf, isBackgroundShell, isRunning, markdownPathOf, pdfPathOf, summarizeTool } from '../conversation/derive.ts'
 import type { ToolBlock } from '../conversation/reducer.ts'
@@ -8,6 +8,7 @@ import { formatElapsed, secondsBetween } from '../lib/format.ts'
 import { lazyNamed } from '../lib/lazyNamed.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
 import { delegationOf } from '../sessions/comms.ts'
+import { useOpenState } from '../state/disclosure.tsx'
 import { useWritingUi } from '../state/writing.tsx'
 import { describeExit } from '../terminal/exit.ts'
 import { AgentTile } from './AgentTile.tsx'
@@ -54,10 +55,9 @@ export interface ToolRowProps {
 
 export function ToolRow({ tool, child, waitingForApproval, now, onOpenShells }: ToolRowProps) {
   const diffs = diffsOf(tool)
-  const [toggled, setToggled] = useState<boolean | null>(null)
   const terminal = tool.terminal
   const hasTerminal = terminal !== null && terminal.data !== ''
-  const open = toggled ?? (diffs.length > 0 && !waitingForApproval)
+  const [open, setOpen] = useOpenState(`tool:${tool.toolCallId}`, diffs.length > 0 && !waitingForApproval)
   const running = isRunning(tool)
   const summary = summarizeTool(tool)
   const shortOutput = !hasTerminal && tool.output !== '' && tool.output.length <= SHORT_OUTPUT && !tool.output.includes('\n')
@@ -113,7 +113,7 @@ export function ToolRow({ tool, child, waitingForApproval, now, onOpenShells }: 
         ? { end: <IconButton icon={FileSearch} label={`Open ${markdown} in Preview`} size="sm" onClick={() => { openMarkdown(markdown) }} /> }
         : {})}
       open={open}
-      onToggle={() => { setToggled(!open) }}
+      onToggle={() => { setOpen(!open) }}
       tone={waitingForApproval ? 'stopped' : tool.status === 'failed' ? 'error' : running ? 'running' : undefined}
       expandable={hasBody}
     >

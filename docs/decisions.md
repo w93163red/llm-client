@@ -4003,3 +4003,11 @@ Topic `a2ui`, branch `a2ui`, cut from main at 7a50b7c. Agents in a Mishu session
 | AV2 | `verify-mishu-server` `a2ui.sh`: MCP tool, rejects, action route, queue, replay after a restart | 26 PASS, 0 failed (run again after the review fixes) |
 | AV3 | `verify-mishu-web` `real-a2ui`, light and dark, 1440 and 360 px, with before and after screenshots | `.work/a2ui/screenshots/` |
 | AV4 | Hand breaks over the server, protocol and fake agent parts (`.work/a2ui/breaks-server.txt`) and the web parts (reported by the web worker) | all RED except the equivalent one dropped |
+
+## Open and closed rows survive a switch
+
+| # | Decision |
+|---|---|
+| KC1 | A transcript row the user opens or closes (work group, tool row with its diff, thinking, plan) keeps that choice per session. The cause of the bug: each row held its choice in `useState`, so leaving the transcript (another session, Plugins, Settings) dropped it and a diff opened again. |
+| KC2 | `state/disclosure.tsx` holds the choices in memory, keyed by session id and a stable item id (`tool:<toolCallId>`, `work:<group key>`, `reasoning:<messageId>`, `plan:<turn>`). It keeps the 50 most recently used sessions and 1000 choices per session. A row the user never touched keeps its default. |
+| KC3 | Not kept across a reload, like composer drafts. A reload re-derives every default from the replayed log, and the choice is a view state, not a preference like the pane widths in localStorage. |

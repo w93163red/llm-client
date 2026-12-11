@@ -1,13 +1,13 @@
 import { ListChecks } from 'lucide-react'
-import { useState } from 'react'
 import type { PlanBlock } from '../conversation/reducer.ts'
 import { cx } from '../lib/cx.ts'
+import { useOpenState } from '../state/disclosure.tsx'
 import { Disclosure } from './Disclosure.tsx'
 import { MathText } from './MathText.tsx'
 import styles from './ToolRow.module.css'
 
 export function PlanRow({ plan }: { plan: PlanBlock }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useOpenState(`plan:${String(plan.turn)}`, false)
   const done = plan.entries.filter((entry) => entry.status === 'completed').length
   return (
     <Disclosure

@@ -89,7 +89,7 @@ node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-plugins real-p
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-plugin-ui real-plugin-ui-headless
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-paper-pipeline
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-markdown-preview
-node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-work-group
+node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-work-group real-keep-collapsed
 MISHU_FAKE_FORK=1 MISHU_VERIFY_MODE=real .claude/skills/verify-mishu-web/scripts/launch.sh   # then: drive.ts "$RUN" real-branch; branch-webkit.ts "$RUN" on a mock run
 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-import
 MISHU_REAL_WORK_GROUPS=1 node .claude/skills/verify-mishu-web/scripts/drive.ts "$RUN" real-agent-work-groups
