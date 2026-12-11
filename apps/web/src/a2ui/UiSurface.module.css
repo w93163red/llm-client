@@ -116,3 +116,5 @@
 .artifactPage[hidden] { display: none; }
 .inPanel { margin: 12px 0 0; }
 .inPanel .surface :where(img, svg, video) { max-width: 100%; height: auto; }
+.inPanel .markdown table { overflow-wrap: normal; word-break: normal; }
+.inPanel .markdown :is(th, td) { min-width: 4.5em; }

@@ -9,6 +9,7 @@ An agent shows the user an interactive UI, declared as A2UI v1.0 JSON with the b
 - `update` and `delete` record a later call for the same `surfaceId` as another `ui` event; the web client updates the one block in place and `deleteSurface` removes it.
 - `action` is `POST /api/a2ui/sessions/:id/actions` with `{name, surfaceId, sourceComponentId, context}` and an optional `summary` (`{label?, fields: [{label?, value}]}`, at most 20 fields and 200 characters per text, else 400) that the web app resolves from the labels the user saw. The server stores it as `actionSummary` on the user message and the queued message; the fenced text the agent receives does not hold it. On an idle session it starts a turn; during a turn it is queued (`queued.origin` is `a2ui`). The user message starts with `The user acted on the interactive UI you showed with show_ui.` and holds the action in a fenced `json` block. Its `origin` is `a2ui`.
 - `action-refused` answers 409 for a surface that is not shown (deleted or never created), 404 for an unknown session, 400 for a body with no name.
+- `placement` takes `placement: "inline" | "panel"` beside `messages` in `show_ui` (anything else is a tool error that shows nothing). It is stored on the `ui` event of each surface the call creates with `createSurface`; update and delete events carry none. It replays after a restart.
 - `replay` serves the `ui` events again after a restart and still accepts an action for a shown surface.
 
 ## How to get to it (user POV)

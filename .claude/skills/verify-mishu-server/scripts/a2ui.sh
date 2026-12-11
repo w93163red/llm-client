@@ -102,11 +102,33 @@ check "f: the reason names the surface" jq -e '.error.message | test("surface \"
 check "f: an action for an unknown session answers 404" test "$(post_raw POST /api/a2ui/sessions/nobody/actions "$ACTION" act-nobody)" = 404
 check "f: an action with no name answers 400" test "$(post_raw POST "/api/a2ui/sessions/$ID/actions" '{"surfaceId":"form","sourceComponentId":"send","context":{}}' act-bad)" = 400
 
+ID3=$(new_session fake /tmp a2ui-placement)
+DOC=$(jq -c '. + {placement:"panel"}' <<<"$FORM")
+placements() { log_events "$1" "$2"; jq -c -s '[.[] | select(.kind == "ui") | [.surfaceId, (.placement // "none")]]' <"$MISHU_VERIFY_EVID/events-$2.jsonl"; }
+wait_placements() {
+  for _ in $(seq 60); do
+    [ "$(placements "$1" "$3")" = "$2" ] && return 0
+    sleep 0.2
+  done
+  return 1
+}
+show "$ID3" "$DOC"
+check "h: a createSurface with placement panel stores the placement on the ui event" wait_placements "$ID3" '[["form","panel"]]' placement-panel
+show "$ID3" '{"placement":"panel","messages":[{"version":"1.0","updateDataModel":{"surfaceId":"form","path":"/status","value":"more"}}]}'
+check "h: an update event does not carry a placement" wait_placements "$ID3" '[["form","panel"],["form","none"]]' placement-update
+show "$ID3" '{"placement":"sidebar","messages":[{"version":"1.0","createSurface":{"surfaceId":"other","catalogId":"'"$CATALOG"'"}}]}'
+check "h: a placement that is neither inline nor panel is a tool error that shows nothing" test "$(last_assistant "$ID3" placement-bad | grep -c 'tool show_ui failed')" = 1
+check "h: the refused call appended no event" test "$(placements "$ID3" placement-refused)" = '[["form","panel"],["form","none"]]'
+show "$ID3" "$(jq -c '.messages[0].createSurface.surfaceId = "plain" | . + {placement:"inline"}' <<<"$FORM")"
+check "h: an explicit inline placement is stored as inline" wait_placements "$ID3" '[["form","panel"],["form","none"],["plain","inline"]]' placement-inline
+
 "$S/restart.sh" >/dev/null
 check "g: after a restart the ui events replay in order" wait_ui "$ID" '[["form","createSurface"],["form","updateDataModel"]]' restart
 check "g: an action on the replayed surface still answers 202" test "$(post_raw POST "/api/a2ui/sessions/$ID/actions" "$ACTION" act-restart)" = 202
 "$S/wait-status.sh" "$ID" idle 20 >/dev/null
 check "g: it is sent as the next user message" wait_origins "$ID" '["typed","typed","typed","typed","typed","a2ui","a2ui"]' restart-origin
+
+check "h: after a restart the placement replays on the same events" wait_placements "$ID3" '[["form","panel"],["form","none"],["plain","inline"]]' placement-restart
 
 echo "$FAILS failed" | tee -a "$SUMMARY"
 [ "$FAILS" = 0 ]
