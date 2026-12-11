@@ -11,12 +11,11 @@ export interface LayoutSpec {
   readonly collapse: boolean
 }
 
-// The panel has no cap of its own: outerMax stops it where the main column is down to MAIN_MIN. This is only the server's LayoutPx limit.
-const PANEL_CEILING = 10_000
+const LAYOUT_PX_LIMIT = 10_000
 
 export const LAYOUT_SPECS: Record<LayoutId, LayoutSpec> = {
   sidebar: { axis: 'width', default: 280, min: 200, max: 480, collapse: true },
-  panel: { axis: 'width', default: 380, min: 280, max: PANEL_CEILING, collapse: true },
+  panel: { axis: 'width', default: 380, min: 280, max: LAYOUT_PX_LIMIT, collapse: true },
   active: { axis: 'height', default: 'auto', min: 72, max: 600, collapse: false },
   terminal: { axis: 'height', default: 300, min: 120, max: 900, collapse: true },
   peek: { axis: 'height', default: 'auto', min: 48, max: 600, collapse: false },
