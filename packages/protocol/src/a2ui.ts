@@ -2,6 +2,9 @@ import { z } from 'zod'
 
 export const A2UI_VERSION = '1.0'
 
+export const UiPlacement = z.enum(['inline', 'panel'])
+export type UiPlacement = z.infer<typeof UiPlacement>
+
 export const UiMessage = z.looseObject({ version: z.literal(A2UI_VERSION) })
 export type UiMessage = z.infer<typeof UiMessage>
 

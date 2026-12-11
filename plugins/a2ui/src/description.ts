@@ -29,12 +29,14 @@ export const EXAMPLE_MESSAGES = [
 
 export const SHOW_UI_DESCRIPTION = `Show the user an interactive UI inside the Mishu transcript, declared as A2UI v1.0 JSON with the basic catalog. Use it when a form, a choice list or a card serves the user better than prose. It returns at once; do not wait for the user.
 
-Input: {"messages": [...]}. Every message is {"version":"1.0", <one key>: {...}}. Keys:
+Input: {"messages": [...], "placement": "inline" | "panel" (optional, default "inline")}. Every message is {"version":"1.0", <one key>: {...}}. Keys:
 - createSurface {surfaceId, catalogId:"${CATALOG_ID}", components?, dataModel?, sendDataModel?}: shows a new surface. surfaceId must be new in this session. components (array) and dataModel (object) may be given inline.
 - updateComponents {surfaceId, components:[...]}: adds or replaces components by id. A flat list; one component has id "root".
 - updateDataModel {surfaceId, path?, value}: path is a JSON Pointer such as "/choice" (default "/"); omit value to delete.
 - deleteSurface {surfaceId}.
 One call may hold several messages for one or more surfaces. An invalid call shows nothing and returns an error that names the JSON pointer of the fault; fix it and call again. callRendererFunction is not supported.
+
+Placement: it applies to every surface this call creates with createSurface, and is kept for the life of the surface. Use "panel" for documents and long or reference content (study guides, reports, multi-tab layouts, anything the user reads or comes back to): the user sees one compact artifact card in the transcript and the surface opens in the side panel, like a document beside the chat. Use "inline" (the default) for short forms and questions that need an answer, so the answer sits in the conversation. Later updateComponents and updateDataModel follow the surface where it is.
 
 Components, each {"id", "component", ...props}. A child is a component id; children is an id array or {"componentId","path"} to repeat a template per list item:
 - Text {text, variant: caption|body}. text is Markdown.

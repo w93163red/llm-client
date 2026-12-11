@@ -1,7 +1,7 @@
 import { NO_ATTACHMENTS, SessionError } from '@mishu/acp-runtime'
 import type { SessionService, Submission } from '@mishu/acp-runtime'
-import { formatActionMessage } from '@mishu/protocol'
-import type { A2uiAction, ActionSummary, UiMessage } from '@mishu/protocol'
+import { formatActionMessage, messageKeyOf } from '@mishu/protocol'
+import type { A2uiAction, ActionSummary, UiMessage, UiPlacement } from '@mishu/protocol'
 import { checkCall, liveSurfaces } from './check.ts'
 
 export const MAX_CONTEXT_BYTES = 64 * 1024
@@ -27,13 +27,15 @@ export class Ui {
     this.#sessions = sessions
   }
 
-  show(sessionId: string, messages: readonly UiMessage[]): Shown {
+  show(sessionId: string, messages: readonly UiMessage[], placement?: UiPlacement): Shown {
     const session = this.#sessions.get(sessionId)
     if (session === undefined) return { ok: false, text: `unknown session ${sessionId}` }
     if (session.runningSince === undefined) return { ok: false, text: `session ${sessionId} is not running a turn, so show_ui is refused` }
     const checked = checkCall(liveSurfaces(this.#sessions.events(sessionId)), messages)
     if (!checked.ok) return checked
-    this.#sessions.recordUi(sessionId, checked.surfaces)
+    this.#sessions.recordUi(sessionId, checked.surfaces.map((batch) => (
+      placement !== undefined && batch.messages.some((message) => messageKeyOf(message) === 'createSurface') ? { ...batch, placement } : batch
+    )))
     return accepted(checked.surfaces.map(({ surfaceId }) => surfaceId))
   }
 

@@ -28,6 +28,7 @@ import type {
   SessionView,
   StopReason,
   UiMessage,
+  UiPlacement,
   UnsentMessage,
   UserOrigin,
 } from '@mishu/protocol'
@@ -551,9 +552,9 @@ export class SessionService {
     }
   }
 
-  recordUi(id: string, surfaces: readonly { readonly surfaceId: string; readonly messages: readonly UiMessage[] }[]): void {
+  recordUi(id: string, surfaces: readonly { readonly surfaceId: string; readonly messages: readonly UiMessage[]; readonly placement?: UiPlacement }[]): void {
     const { live } = this.#find(id)
-    this.#append(id, [...live.mapper.interject(), ...surfaces.map(({ surfaceId, messages }): EventDraft => ({ kind: 'ui', surfaceId, messages: [...messages] }))])
+    this.#append(id, [...live.mapper.interject(), ...surfaces.map(({ surfaceId, messages, placement }): EventDraft => ({ kind: 'ui', surfaceId, messages: [...messages], ...(placement === undefined ? {} : { placement }) }))])
   }
 
   queuedCount(id: string): number {

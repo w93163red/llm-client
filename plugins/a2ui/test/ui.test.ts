@@ -43,6 +43,28 @@ describe('show_ui through the agent', () => {
     expect(lastAssistantText(runtime.sessions, root.id)).toContain('Shown to the user: form')
   })
 
+  it('stores the placement of a created surface on its ui event', async () => {
+    const runtime = await start()
+    const root = await newRoot(runtime)
+
+    await say(runtime.sessions, root.id, directive('show_ui', { placement: 'panel', messages: [create('guide', { components: FORM, dataModel: { choice: [], status: '' } })] }))
+    await say(runtime.sessions, root.id, directive('show_ui', { placement: 'panel', messages: [{ version: '1.0', updateDataModel: { surfaceId: 'guide', path: '/status', value: 'more' } }] }))
+    await say(runtime.sessions, root.id, showForm)
+
+    const events = uiEvents(runtime.sessions, root.id)
+    expect(events.map(({ surfaceId, placement }) => [surfaceId, placement])).toEqual([['guide', 'panel'], ['guide', undefined], ['form', undefined]])
+  })
+
+  it('rejects a placement that is neither inline nor panel and shows nothing', async () => {
+    const runtime = await start()
+    const root = await newRoot(runtime)
+
+    await say(runtime.sessions, root.id, directive('show_ui', { placement: 'sidebar', messages: [create('guide', { components: FORM })] }))
+
+    expect(uiEvents(runtime.sessions, root.id)).toEqual([])
+    expect(lastAssistantText(runtime.sessions, root.id)).toContain('tool show_ui failed')
+  })
+
   it('returns a tool error that names the JSON pointer and appends nothing for an invalid call', async () => {
     const runtime = await start()
     const root = await newRoot(runtime)
@@ -90,7 +112,7 @@ describe('show_ui through the agent', () => {
   it('keeps the events after a restart and still accepts an update and an action for the surface', async () => {
     const first = await start()
     const root = await newRoot(first)
-    await say(first.sessions, root.id, showForm)
+    await say(first.sessions, root.id, directive('show_ui', { placement: 'panel', messages: [create('form', { components: FORM, dataModel: { choice: [], status: '' } })] }))
     await first.sessions.close()
     await first.host.dispose()
     running.splice(0)
@@ -98,6 +120,7 @@ describe('show_ui through the agent', () => {
     const second = await start()
 
     expect(uiEvents(second.sessions, root.id)).toHaveLength(1)
+    expect(uiEvents(second.sessions, root.id)[0]?.placement).toBe('panel')
     expect(second.ui.show(root.id, [{ version: '1.0', updateDataModel: { surfaceId: 'form', path: '/status', value: 'back' } }]).ok).toBe(false)
     await say(second.sessions, root.id, directive('show_ui', { messages: [{ version: '1.0', updateDataModel: { surfaceId: 'form', path: '/status', value: 'back' } }] }))
     expect(uiEvents(second.sessions, root.id)).toHaveLength(2)
