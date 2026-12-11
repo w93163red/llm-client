@@ -6,7 +6,7 @@ Every boundary between two panes of Mishu can be dragged: the sessions sidebar, 
 
 - `handles` are the seven separators, found by `[data-resize-id="<id>"]` and named by their `aria-label`. Each has `role=separator`, `aria-orientation`, `aria-valuenow`, `aria-valuemin`, `aria-valuemax`, `tabindex=0`, `touch-action: none`, `--wails-draggable: no-drag` and the `col-resize` or `row-resize` cursor, and is the topmost element along its whole length.
   - `sidebar` "Resize sessions sidebar", width 280 (200 to 480), closes when dragged far below the minimum.
-  - `panel` "Resize side panel", width 380 (280 to 800), closes the same way. Dragging left grows it.
+  - `panel` "Resize side panel", width 380 (280, no cap of its own: it grows until the main column is down to its 360 px minimum), closes the same way. Dragging left grows it. `real-panel-resize-markdown` drags it with the Markdown tab open on a wide table, by mouse and by touch, and checks the width past 800 px at a 1920 window and after a reload.
   - `active` "Resize Active list", height, `auto` (its content, up to 300) until dragged, 72 to 600 and at most the sidebar height minus 180.
   - `terminal` "Resize terminal", height 300 (120 to 900, at most 70% of the main column), closes (hides the dock) when dragged far below the minimum.
   - `peek` "Resize source preview", height, `auto` (up to 160) until dragged, 48 to 600 and at most 60% of its column. It appears under the PDF after a double click on the PDF and Show, or from a LaTeX error row.

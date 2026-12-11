@@ -192,6 +192,19 @@ describe('the sidebar and panel handles', () => {
     expect(handleOf('panel').getAttribute('aria-valuemax')).toBe('360')
   })
 
+  it('lets the panel grow past 800 px until the main column is down to its minimum', async () => {
+    const fake = recordingLayout()
+    const { root } = frame(fake)
+    act(() => { boxes.set(root, { width: 2400, height: 700 }) })
+    expect(handleOf('panel').getAttribute('aria-valuemax')).toBe('1760')
+    drag(handleOf('panel'), 'clientX', 2000, 1000)
+    expect(width(root, '--panel-w')).toBe('1380px')
+    fireEvent.pointerMove(handleOf('panel'), { pointerId: 1, clientX: 0 })
+    expect(width(root, '--panel-w')).toBe('1760px')
+    release(handleOf('panel'), 'clientX', 0)
+    await writesAfterSettle(fake, [{ id: 'panel', size: 1760 }])
+  })
+
   it('floats the panel over the main column when the sidebar and the main column leave it less than its minimum', () => {
     const fake = recordingLayout()
     const { root } = frame(fake)

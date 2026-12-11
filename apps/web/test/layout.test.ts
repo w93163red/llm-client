@@ -36,7 +36,7 @@ describe('the spec table', () => {
     }
     expect(Object.fromEntries(LAYOUT_IDS.map((id) => [id, pin(id)]))).toEqual({
       sidebar: [280, 200, 480],
-      panel: [380, 280, 800],
+      panel: [380, 280, 10_000],
       active: ['auto', 72, 600],
       terminal: [300, 120, 900],
       peek: ['auto', 48, 600],
@@ -211,13 +211,15 @@ describe('outerMax', () => {
     expect(outerMax('sidebar', 1400, 52, 380)).toBe(480)
     expect(outerMax('sidebar', 900, 52, 380)).toBe(200)
     expect(outerMax('panel', 1200, 52, 280)).toBe(508)
+    expect(outerMax('panel', 2400, 52, 280)).toBe(1708)
+    expect(outerMax('panel', 1920, 52, null)).toBe(1508)
   })
 
   it('never drops below the pane minimum and treats a closed neighbor as zero', () => {
     fc.assert(fc.property(fc.integer({ min: 0, max: 3000 }), fc.option(fc.integer({ min: 200, max: 800 }), { nil: null }), (app, other) => {
       const max = outerMax('panel', app, 52, other)
       expect(max).toBeGreaterThanOrEqual(280)
-      expect(max).toBeLessThanOrEqual(800)
+      expect(max).toBeLessThanOrEqual(LAYOUT_SPECS.panel.max)
     }))
     expect(outerMax('sidebar', 1000, 52, null)).toBe(480)
   })

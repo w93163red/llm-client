@@ -233,7 +233,7 @@ Every boundary between two panes has the same handle (`[data-resize-id]`, an ARI
 | id | aria-label | boundary | default | min | max |
 |---|---|---|---|---|---|
 | `sidebar` | Resize sessions sidebar | sessions sidebar and main column | 280 wide | 200 | 480 |
-| `panel` | Resize side panel | main column and side panel | 380 wide | 280 | 800 |
+| `panel` | Resize side panel | main column and side panel | 380 wide | 280 | no cap of its own, the main column keeps 360 |
 | `active` | Resize Active list | session list and Active list, in the sidebar | auto, up to 300 high | 72 | 600, and the sidebar height minus 180 |
 | `terminal` | Resize terminal | conversation and terminal dock | 300 high | 120 | 900, and 70% of the main column |
 | `peek` | Resize source preview | PDF and its source lines | auto, up to 160 high | 48 | 600, and 60% of its column |

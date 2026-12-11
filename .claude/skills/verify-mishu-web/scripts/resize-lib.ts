@@ -19,7 +19,7 @@ export interface PaneDef {
 
 export const PANES: Readonly<Record<PaneId, PaneDef>> = {
   sidebar: { id: 'sidebar', label: 'Resize sessions sidebar', axis: 'width', sign: 1, def: 280, min: 200, max: 480, collapse: true, box: 'aside[aria-label="Sessions"]' },
-  panel: { id: 'panel', label: 'Resize side panel', axis: 'width', sign: -1, def: 380, min: 280, max: 800, collapse: true, box: '[data-testid="side-panel"]' },
+  panel: { id: 'panel', label: 'Resize side panel', axis: 'width', sign: -1, def: 380, min: 280, max: 10_000, collapse: true, box: '[data-testid="side-panel"]' },
   active: { id: 'active', label: 'Resize Active list', axis: 'height', sign: -1, def: 'auto', min: 72, max: 600, collapse: false, box: '[data-testid="active-list"]' },
   terminal: { id: 'terminal', label: 'Resize terminal', axis: 'height', sign: -1, def: 300, min: 120, max: 900, collapse: true, box: '[data-testid="terminal-panel"]' },
   peek: { id: 'peek', label: 'Resize source preview', axis: 'height', sign: -1, def: 'auto', min: 48, max: 600, collapse: false, box: '[data-testid="source-peek"]' },
