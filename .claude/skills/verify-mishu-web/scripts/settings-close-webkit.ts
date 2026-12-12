@@ -24,6 +24,9 @@ interface Case {
   readonly click: string
 }
 
+// The snapshot window sits off screen, so its CSS animations never advance and an overlay that fades in stays at its first frame.
+const STILL = "document.addEventListener('DOMContentLoaded', () => { const style = document.createElement('style'); style.textContent = '*, *::before, *::after { animation: none !important; transition: none !important }'; document.head.append(style) })"
+
 const CLOSE = 'button[aria-label="Close"]'
 const INTERACTIVE = '[data-testid="settings-page"] :is(button, a[href], input, select, textarea, [role="switch"], [role="radio"])'
 const PAGE = '[data-testid="settings-page"]'
@@ -66,7 +69,7 @@ const meets = (a: Rect, b: Rect) => Math.min(a.right, b.right) > Math.max(a.left
 for (const theme of ['light', 'dark']) {
   for (const c of CASES) {
     const url = `http://127.0.0.1:${String(port)}/${c.mocked ? '?mock=1&' : '?'}theme=${theme}${c.hash}`
-    const run = spawnSync(helper, [url, join(dir, `${c.name}-${theme}.png`), '1440', '900', c.wait, c.click, CLOSE, INTERACTIVE, SYNC_ALL], { encoding: 'utf8' })
+    const run = spawnSync(helper, [url, join(dir, `${c.name}-${theme}.png`), '1440', '900', c.wait, c.click, CLOSE, INTERACTIVE, SYNC_ALL], { encoding: 'utf8', env: { ...process.env, MISHU_SNAP_SCRIPT: STILL } })
     if (run.status !== 0) {
       check(`${c.name} ${theme}: WebKit took the screenshot`, false, run.stderr)
       continue

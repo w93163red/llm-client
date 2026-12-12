@@ -303,7 +303,7 @@ describe('Skills page', () => {
     open({ ...api, skillReview: { ...api.skillReview, updateSettings: () => Promise.reject(new Error('threshold must be at most 10000')) } })
     fireEvent.click(await screen.findByRole('switch', { name: 'Skip non-interactive sessions' }))
     expect((await screen.findByRole('alert')).textContent).toBe('threshold must be at most 10000')
-    await waitFor(() => { expect(screen.getByRole<HTMLInputElement>('switch', { name: 'Skip non-interactive sessions' }).checked).toBe(true) })
+    await waitFor(() => { expect(screen.getByRole('switch', { name: 'Skip non-interactive sessions' }).getAttribute('aria-checked')).toBe('true') })
   })
 })
 
@@ -314,11 +314,11 @@ describe('Skills page, adopted skills and copies', () => {
     const paper = within(rows.find((row) => row.getAttribute('data-skill') === 'paper-writing') as HTMLElement)
     expect(paper.getByTestId('skill-adopted').textContent).toContain('Adopted from /Users/demo/.zcode/skills/paper-writing')
     expect(paper.getByTestId('skill-registry').textContent).toBe('Set in your registry')
-    expect(paper.getByRole<HTMLInputElement>('switch', { name: 'Auto-update paper-writing' }).disabled).toBe(true)
-    expect(paper.getByRole<HTMLInputElement>('switch', { name: 'Auto-update paper-writing' }).checked).toBe(true)
+    expect(paper.getByRole<HTMLButtonElement>('switch', { name: 'Auto-update paper-writing' }).disabled).toBe(true)
+    expect(paper.getByRole('switch', { name: 'Auto-update paper-writing' }).getAttribute('aria-checked')).toBe('true')
     const own = within(rows.find((row) => row.getAttribute('data-skill') === 'release-checklist') as HTMLElement)
     expect(own.queryByTestId('skill-adopted')).toBeNull()
-    expect(own.getByRole<HTMLInputElement>('switch', { name: 'Auto-update release-checklist' }).disabled).toBe(false)
+    expect(own.getByRole<HTMLButtonElement>('switch', { name: 'Auto-update release-checklist' }).disabled).toBe(false)
   })
 
   it('adopts a folder by path and shows it in the table with the path it came from', async () => {
