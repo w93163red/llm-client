@@ -101,15 +101,14 @@ describe('ConfigSettings', () => {
     openSettings()
 
     fireEvent.click(screen.getByTestId('config-row-model'))
-    fireEvent.change(screen.getByRole('textbox', { name: 'Search Model' }), { target: { value: 'v4' } })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Search Model' }), { target: { value: 'v4' } })
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['V4'])
 
     fireEvent.click(screen.getByTestId('settings-back'))
     fireEvent.click(screen.getByTestId('config-row-g'))
-    expect(screen.queryByRole('textbox', { name: 'Search Grouped' })).toBeNull()
+    expect(screen.queryByRole('combobox', { name: 'Search Grouped' })).toBeNull()
     const menu = within(screen.getByTestId('config-menu-g'))
-    expect(menu.getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['One', 'Two'])
-    expect(menu.getAllByRole('group').map((g) => g.firstElementChild?.textContent)).toEqual(['One', 'Two'])
+    expect(menu.getAllByRole('group').map((g) => g.getAttribute('aria-labelledby')).map((id) => document.getElementById(id ?? '')?.textContent)).toEqual(['One', 'Two'])
   })
 
   it('shows nothing for an agent that advertised no options', () => {
@@ -168,9 +167,12 @@ describe('ConfigSettings', () => {
       openSettings()
       fireEvent.click(screen.getByTestId('config-row-model'))
 
-      expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Search Model' }))
-      fireEvent.keyDown(screen.getByTestId('config-popover'), { key: 'ArrowDown' })
-      expect(document.activeElement).toBe(screen.getByTestId('config-value-v1'))
+      const search = screen.getByRole('combobox', { name: 'Search Model' })
+      expect(document.activeElement).toBe(search)
+      expect(screen.getByTestId('config-value-v1').getAttribute('aria-selected')).toBe('true')
+      fireEvent.keyDown(search, { key: 'ArrowDown' })
+      expect(screen.getByTestId('config-value-v2').getAttribute('aria-selected')).toBe('true')
+      expect(search.getAttribute('aria-activedescendant')).toBe(screen.getByTestId('config-value-v2').id)
     })
 
     it('closes on a press outside', () => {

@@ -1,7 +1,8 @@
 import { ListChecks } from 'lucide-react'
 import { currentTask, openTasks } from '../conversation/agent-work.ts'
 import type { AgentWork } from '../conversation/agent-work.ts'
-import styles from './AgentWorkStrip.module.css'
+import { Badge } from './ui/badge.tsx'
+import { Trace, TraceDescription, TraceIcon, TraceLine, TraceTitle } from './ui/trace.tsx'
 
 export interface AgentWorkStripProps {
   work: AgentWork
@@ -13,10 +14,16 @@ export function AgentWorkStrip({ work, onOpen }: AgentWorkStripProps) {
   if (left === 0) return null
   const current = currentTask(work.tasks)
   return (
-    <button type="button" className={styles['strip']} data-testid="work-strip" title="Show in the Work tab" onClick={onOpen}>
-      <ListChecks />
-      <span className={styles['current']}>{current === null ? 'Plan' : `Current: ${current.content}`}</span>
-      <span className={styles['counts']}>{`${String(left)} left`}</span>
-    </button>
+    <Trace className="mb-1">
+      <button type="button" className="min-w-0 max-w-full" data-testid="work-strip" title="Show in the Work tab" onClick={onOpen}>
+        <TraceLine className="w-full text-xs">
+          <TraceIcon><ListChecks /></TraceIcon>
+          <TraceTitle>{current === null ? 'Plan' : `Current: ${current.content}`}</TraceTitle>
+          <TraceDescription>
+            <Badge variant="secondary" className="h-5 text-[11px]">{`${String(left)} left`}</Badge>
+          </TraceDescription>
+        </TraceLine>
+      </button>
+    </Trace>
   )
 }

@@ -11,3 +11,6 @@ afterEach(() => {
 
 installIntersectionObserver()
 installResizeObserver()
+
+// jsdom has no layout, so cmdk's scroll of the highlighted row has nothing to call.
+Object.defineProperty(Element.prototype, 'scrollIntoView', { value: () => undefined, configurable: true, writable: true })
