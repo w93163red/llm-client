@@ -61,6 +61,7 @@ const mishu = (part: { providerMetadata?: unknown }): Record<string, unknown> =>
 function canonParts(parts: readonly MishuPart[]): Canon[] {
   const replaced = new Set(parts.flatMap((part) => (part.type === 'data-error' && part.data.replaces !== undefined ? [part.data.replaces] : [])))
   const terminals = new Map(parts.flatMap((part) => (part.type === 'data-terminal' && part.id !== undefined ? [[part.id, part.data] as const] : [])))
+  const snapshots = new Map(parts.flatMap((part) => (part.type === 'data-checkpoint' ? [[part.data.userId, part.data.snapshot] as const] : [])))
   const out: Canon[] = []
   for (const part of parts) {
     switch (part.type) {
@@ -95,7 +96,7 @@ function canonParts(parts: readonly MishuPart[]): Canon[] {
         break
       case 'steering-message': {
         const meta = mishu(part.parts[0] ?? {}) as { at?: string; origin?: UserOrigin; actionSummary?: ActionSummary; images?: ImageAttachment[]; files?: FileAttachment[]; mentions?: string[]; replayed?: true }
-        out.push({ kind: 'user', id: part.id, text: part.parts.flatMap((inner) => (inner.type === 'text' ? [inner.text] : [])).join(''), at: meta.at ?? '', ...(meta.origin === undefined ? {} : { origin: meta.origin }), ...(meta.actionSummary === undefined ? {} : { actionSummary: meta.actionSummary }), ...(meta.images === undefined ? {} : { images: meta.images }), ...(meta.files === undefined ? {} : { files: meta.files }), ...(meta.mentions === undefined ? {} : { mentions: meta.mentions }), ...(meta.replayed === undefined ? {} : { replayed: meta.replayed }) })
+        out.push({ kind: 'user', id: part.id, text: part.parts.flatMap((inner) => (inner.type === 'text' ? [inner.text] : [])).join(''), at: meta.at ?? '', ...(meta.origin === undefined ? {} : { origin: meta.origin }), ...(meta.actionSummary === undefined ? {} : { actionSummary: meta.actionSummary }), ...(meta.images === undefined ? {} : { images: meta.images }), ...(meta.files === undefined ? {} : { files: meta.files }), ...(meta.mentions === undefined ? {} : { mentions: meta.mentions }), ...(snapshots.has(part.id) ? { snapshot: snapshots.get(part.id) as boolean } : {}), ...(meta.replayed === undefined ? {} : { replayed: meta.replayed }) })
         break
       }
       default:

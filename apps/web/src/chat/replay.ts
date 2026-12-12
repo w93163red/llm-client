@@ -8,6 +8,7 @@ export interface Replayed {
   readonly messages: MishuMessage[]
   readonly translator: EventTranslator
   readonly inflight: readonly MishuChunk[] | null
+  readonly running: MishuMessage | null
   readonly ambient: MessageBuilder | null
 }
 
@@ -104,9 +105,17 @@ export class BatchSink {
 
 /**
  * Builds every message of a stored log in one pass and hands back the translator, so live events can continue from it.
+ * `running` is the reply of a turn that has not ended yet, built from `inflight`; `messages` leaves it out.
  */
 export function replay(events: readonly TranscriptEvent[], options: TranslatorOptions, translator: EventTranslator = new EventTranslator(options)): Replayed {
   const sink = new BatchSink()
   for (const event of events) sink.apply(translator.push(event))
-  return { messages: sink.messages, translator, inflight: sink.inflight, ambient: sink.ambient }
+  const held = sink.inflight
+  let running: MishuMessage | null = null
+  if (held !== null) {
+    const builder = new MessageBuilder(emptyMessage(''))
+    for (const chunk of held) builder.apply(chunk)
+    running = builder.message
+  }
+  return { messages: sink.messages, translator, inflight: held, running, ambient: sink.ambient }
 }

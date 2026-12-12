@@ -186,7 +186,7 @@ export class SessionChat {
   #adopt(replayed: Replayed): void {
     this.#translator = replayed.translator
     this.#ambient = replayed.ambient
-    this.chat.store.messages = replayed.messages
+    this.chat.store.messages = replayed.running === null ? replayed.messages : [...replayed.messages, replayed.running]
     if (replayed.inflight !== null) {
       const channel = new TurnChannel(replayed.inflight)
       this.#channel = channel

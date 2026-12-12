@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { emptyMessage, MessageBuilder } from '../src/chat/builder.ts'
 import { replay } from '../src/chat/replay.ts'
 import type { Replayed } from '../src/chat/replay.ts'
 import type { MishuMessage } from '../src/chat/types.ts'
@@ -8,12 +7,7 @@ import { canonOfBlocks, canonOfMessages, reduce } from './chat-canon.ts'
 import type { Canon } from './chat-canon.ts'
 import { MOCK_SESSIONS, mockLog, recordedLog } from './chat-sources.ts'
 
-function withRunningTurn(replayed: Replayed): MishuMessage[] {
-  if (replayed.inflight === null) return replayed.messages
-  const builder = new MessageBuilder(emptyMessage(''))
-  for (const chunk of replayed.inflight) builder.apply(chunk)
-  return [...replayed.messages, builder.message]
-}
+const withRunningTurn = (replayed: Replayed): MishuMessage[] => (replayed.running === null ? replayed.messages : [...replayed.messages, replayed.running])
 
 function streamedTextOfShortFinals(events: readonly TranscriptEvent[]): Map<string, string> {
   const streamed = new Map<string, string>()

@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { emptyMessage, MessageBuilder } from '../src/chat/builder.ts'
 import { replay } from '../src/chat/replay.ts'
 import { SessionChat } from '../src/chat/session-chat.ts'
 import type { MishuMessage } from '../src/chat/types.ts'
@@ -16,10 +15,7 @@ const options = { attachmentUrl: (id: string) => `/attachments/${id}` }
 
 function whole(events: Parameters<typeof replay>[0]): MishuMessage[] {
   const replayed = replay(events, options)
-  if (replayed.inflight === null) return replayed.messages
-  const builder = new MessageBuilder(emptyMessage(''))
-  for (const chunk of replayed.inflight) builder.apply(chunk)
-  return [...replayed.messages, builder.message]
+  return replayed.running === null ? replayed.messages : [...replayed.messages, replayed.running]
 }
 
 const cases = [
