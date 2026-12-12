@@ -64,14 +64,14 @@ describe('the login shell environment reaches what Mishu starts', () => {
   })
 
   it('lets the registry find an agent command that only the login PATH holds', async () => {
-    server = await startServer(dir, { env: { ...(await loginEnv()), MISHU_AGENTS_DIR: join(dir, 'agents'), MISHU_NPM_CLI: '/nonexistent', MISHU_CACHE_DIR: join(dir, 'cache') } })
+    server = await startServer(dir, { env: { ...(await loginEnv()), MISHU_AGENTS_DIR: join(dir, 'agents'), MISHU_BUN: '/nonexistent', MISHU_CACHE_DIR: join(dir, 'cache') } })
 
     const agents = AgentsResponse.parse((await api(server, 'GET', '/api/agents')).json).agents
     expect(agents.find((agent) => agent.id === 'opencode')?.installed).toBe(true)
   })
 
   it('reports that agent as missing with the Finder environment', async () => {
-    server = await startServer(dir, { env: { ...finderEnv(), MISHU_AGENTS_DIR: join(dir, 'agents'), MISHU_NPM_CLI: '/nonexistent', MISHU_CACHE_DIR: join(dir, 'cache') } })
+    server = await startServer(dir, { env: { ...finderEnv(), MISHU_AGENTS_DIR: join(dir, 'agents'), MISHU_BUN: '/nonexistent', MISHU_CACHE_DIR: join(dir, 'cache') } })
 
     const agents = AgentsResponse.parse((await api(server, 'GET', '/api/agents')).json).agents
     expect(agents.find((agent) => agent.id === 'opencode')?.installed).toBe(false)

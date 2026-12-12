@@ -194,10 +194,10 @@ describe('installing an agent from the picker', () => {
     AgentInfo.parse({ id: 'codex', command: 'node', args: [], envDropPatterns: [], strictMode: { via: 'session-mode', modeId: 'read-only' }, installed: false, install })
   const claude = agent('claude', true)
 
-  it('starts the install when the missing agent is clicked, shows npm progress, and selects the agent once it is installed', async () => {
+  it('starts the install when the missing agent is clicked, shows the install progress, and selects the agent once it is installed', async () => {
     let current: AgentInfo[] = [claude, managed({ state: 'missing' })]
     const installAgent = vi.fn<Api['installAgent']>(() => {
-      current = [claude, managed({ state: 'installing', progress: 'Installing codex-acp: npm http fetch GET 200' })]
+      current = [claude, managed({ state: 'installing', progress: 'Installing codex-acp: Resolved, downloaded and extracted [4]' })]
       return Promise.resolve(current)
     })
     render(<NewSession api={stubApi({ listAgents: () => Promise.resolve(current), installAgent })} sessions={[]} onCreated={() => undefined} onOpenSession={() => undefined} />)
@@ -207,7 +207,7 @@ describe('installing an agent from the picker', () => {
     fireEvent.click(screen.getByTestId('agent-option-codex'))
 
     expect(installAgent).toHaveBeenCalledExactlyOnceWith('codex')
-    await waitFor(() => { expect(screen.getByTestId('agent-option-codex').textContent).toContain('npm http fetch GET 200') })
+    await waitFor(() => { expect(screen.getByTestId('agent-option-codex').textContent).toContain('Resolved, downloaded and extracted [4]') })
     expect(screen.getByTestId('agent-option-codex').textContent).toContain('Installing')
 
     current = [claude, AgentInfo.parse({ ...managed({ state: 'ready' }), installed: true })]
@@ -216,12 +216,12 @@ describe('installing an agent from the picker', () => {
 
   it('shows the failure text in an alert and lets the user retry', async () => {
     const installAgent = vi.fn<Api['installAgent']>(() => Promise.resolve([claude, managed({ state: 'installing', progress: 'again' })]))
-    render(<NewSession api={stubApi({ listAgents: () => Promise.resolve([claude, managed({ state: 'failed', error: 'npm error 404 Not Found' })]), installAgent })} sessions={[]} onCreated={() => undefined} onOpenSession={() => undefined} />)
+    render(<NewSession api={stubApi({ listAgents: () => Promise.resolve([claude, managed({ state: 'failed', error: 'bun add failed (exit 1): GET registry 404' })]), installAgent })} sessions={[]} onCreated={() => undefined} onOpenSession={() => undefined} />)
 
     await openAgentList()
     const option = screen.getByTestId('agent-option-codex')
     expect(option.textContent).toContain('Install failed')
-    expect(option.querySelector('[role=alert]')?.textContent).toBe('Install failed. npm error 404 Not Found')
+    expect(option.querySelector('[role=alert]')?.textContent).toBe('Install failed. bun add failed (exit 1): GET registry 404')
     fireEvent.click(option)
     expect(installAgent).toHaveBeenCalledExactlyOnceWith('codex')
   })

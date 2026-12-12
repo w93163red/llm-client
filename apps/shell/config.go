@@ -21,7 +21,7 @@ type bundleConfig struct {
 	WebDir      string `json:"webDir"`
 	Packaged    bool   `json:"packaged"`
 	BundleID    string `json:"bundleId"`
-	NPMCLI      string `json:"npmCli"`
+	Bun         string `json:"bun"`
 }
 
 type config struct {
@@ -96,7 +96,7 @@ func packagedConfig(cfg config, bundled bundleConfig, env func(string) string) (
 	cfg.serverEnv = []string{
 		"MISHU_AGENTS_DIR=" + filepath.Join(cfg.dataDir, "agents"),
 		"MISHU_CACHE_DIR=" + cacheDir,
-		"MISHU_NPM_CLI=" + bundled.NPMCLI,
+		"MISHU_BUN=" + bundled.Bun,
 	}
 	return cfg, nil
 }
@@ -135,7 +135,7 @@ func readBundleConfig(exe string) (bundleConfig, error) {
 	out.Node = underResources(resources, out.Node)
 	out.ServerEntry = underResources(resources, out.ServerEntry)
 	out.WebDir = underResources(resources, out.WebDir)
-	out.NPMCLI = underResources(resources, out.NPMCLI)
+	out.Bun = underResources(resources, out.Bun)
 	return out, nil
 }
 

@@ -41,7 +41,7 @@ func TestLinuxDataDirFollowsXDGDataHomeWhenItIsAbsolute(t *testing.T) {
 
 func TestLinuxInstallKeepsItsFilesInResourcesBesideTheExecutable(t *testing.T) {
 	root := t.TempDir()
-	shellJSON := `{"packaged":true,"bundleId":"app.mishu.shell","node":"runtime/node/bin/node","serverEntry":"server/main.mjs","webDir":"web","npmCli":"runtime/node/lib/node_modules/npm/bin/npm-cli.js"}`
+	shellJSON := `{"packaged":true,"bundleId":"app.mishu.shell","node":"runtime/node/bin/node","serverEntry":"server/main.mjs","webDir":"web","bun":"runtime/bun/bin/bun"}`
 	if err := os.MkdirAll(filepath.Join(root, "resources"), 0o755); err != nil {
 		t.Fatal(err)
 	}

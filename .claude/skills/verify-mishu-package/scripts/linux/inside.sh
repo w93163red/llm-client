@@ -125,7 +125,7 @@ install_scenario() {
   check "install: the web engine package the Depends line names is installed" dpkg -s libwebkit2gtk-4.1-0
   local missing=0 file
   [ "${BREAK:-}" = deps ] && rm -f /usr/lib/*-linux-gnu/libwebkit2gtk-4.1.so.0
-  for file in /opt/mishu/mishu /opt/mishu/resources/runtime/node/bin/node /opt/mishu/resources/server/node_modules/@lydell/node-pty-linux-*/prebuilds/*/pty.node; do
+  for file in /opt/mishu/mishu /opt/mishu/resources/runtime/node/bin/node /opt/mishu/resources/runtime/bun/bin/bun /opt/mishu/resources/server/node_modules/@lydell/node-pty-linux-*/prebuilds/*/pty.node; do
     ldd "$file" 2>&1 | grep 'not found' >>"$EVID/ldd-missing.txt" && missing=1
   done
   check "install: every shared library of the shell, node and pty.node resolves (ldd finds none missing)" test "$missing" = 0
@@ -135,6 +135,22 @@ install_scenario() {
   check "install: the install folder is not writable by an ordinary user" bash -c "! runuser -u tester -- test -w /opt/mishu && ! runuser -u tester -- test -w /opt/mishu/resources"
   check "install: the bundled node is the pinned version" test "$(/opt/mishu/resources/runtime/node/bin/node --version)" = v24.22.3
   /opt/mishu/resources/runtime/node/bin/node --version >"$EVID/node-version.txt"
+  runuser -u tester -- /opt/mishu/resources/runtime/bun/bin/bun --version >"$EVID/bun-version.txt" 2>&1
+  check "install: the bundled bun runs as an ordinary user and is the pinned version" test "$(cat "$EVID/bun-version.txt")" = 1.4.2
+  check "install: the runtime folder holds only bun and node, and node only its binary and licence" bash -c "[ \"\$(LC_ALL=C ls /opt/mishu/resources/runtime | tr '\\n' ' ')\" = 'bun node ' ] && [ \"\$(LC_ALL=C ls /opt/mishu/resources/runtime/node | tr '\\n' ' ')\" = 'LICENSE bin ' ]"
+  : >"$EVID/native-libc.txt"
+  local musl=0 elfs=0
+  while IFS= read -r file; do
+    if [ "$(head -c4 "$file" | od -An -tx1 | tr -d ' \n')" = 7f454c46 ]; then
+      elfs=$((elfs + 1))
+      { echo "== $file"; readelf -h "$file" | grep -E 'Machine'; readelf -l "$file" | grep -i 'interpreter'; readelf -d "$file" | grep NEEDED; } >>"$EVID/native-libc.txt" 2>&1
+      readelf -d "$file" | grep NEEDED | grep -q musl && musl=1
+      readelf -l "$file" | grep -qi 'ld-musl' && musl=1
+    else
+      echo "== $file (not an ELF file, so no libc: $(head -c4 "$file" | od -An -tx1 | tr -d ' \n'))" >>"$EVID/native-libc.txt"
+    fi
+  done < <(find /opt/mishu -type f \( -name '*.node' -o -name spawn-helper -o -path '*/runtime/*/bin/*' \))
+  check "install: the ELF native modules and runtimes of the package ($elfs) link glibc, none links musl" bash -c "test $elfs -gt 0 && test $musl = 0"
   check "install: the bundled node-pty loads and runs a command on a pseudo terminal" \
     bash -c "cd /opt/mishu/resources/server && ./../runtime/node/bin/node -e \"const p=require('@lydell/node-pty'); const t=p.spawn('/bin/sh',['-c','echo pty-ok-\$((6*7))'],{}); let out=''; t.onData(d=>{out+=d}); t.onExit(()=>{process.stdout.write(out); process.exit(out.includes('pty-ok-42')?0:1)})\""
   dpkg -L mishu >"$EVID/dpkg-L-before.txt"
@@ -360,9 +376,9 @@ purge_scenario() {
 }
 
 adapter_scenario() {
-  echo "== first-use adapter installs (real npm registry)"
+  echo "== first-use adapter installs (real registry, through the bundled bun)"
   if [ "${MISHU_PACKAGE_REAL_INSTALL:-}" != 1 ]; then
-    echo "SKIP adapter install: set MISHU_PACKAGE_REAL_INSTALL=1 (it downloads from the npm registry)" | tee -a "$EVID/drive.log"
+    echo "SKIP adapter install: set MISHU_PACKAGE_REAL_INSTALL=1 (it downloads from registry.npmjs.org)" | tee -a "$EVID/drive.log"
     return 0
   fi
   start_display

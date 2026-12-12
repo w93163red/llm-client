@@ -4,7 +4,7 @@ Mishu runs on macOS and on Debian and Ubuntu. For Linux jump to [Install on Debi
 
 On a Mac, Mishu is an app. This build is signed ad hoc and not yet notarized, so macOS asks you to approve it once. It needs macOS 13 or newer. Pick the DMG that matches your Mac: `arm64` for Apple silicon (M1 and later), `x64` for Intel.
 
-You do not need Node, npm or any other tool. Mishu carries its own.
+You do not need Node, bun or any other tool. Mishu carries its own.
 
 ## Install
 
@@ -53,7 +53,7 @@ Your files:
 |---|---|
 | Sessions, settings, logs, locks | `~/.local/share/app.mishu.shell` (or `$XDG_DATA_HOME/app.mishu.shell`) |
 | Downloaded agent adapters | `~/.local/share/app.mishu.shell/agents` |
-| npm download cache | `~/.cache/app.mishu.shell` |
+| bun download cache | `~/.cache/app.mishu.shell` |
 
 The package installs only under `/opt/mishu`, `/usr/bin/mishu`, `/usr/share/applications` and `/usr/share/icons/hicolor`. Update with `sudo apt install ./mishu_<new version>_<arch>.deb`. Remove with `sudo apt purge mishu`; that never deletes the folders above.
 
@@ -63,9 +63,9 @@ Build it yourself on a Mac or Linux machine with Docker: `bun run package --targ
 
 Mishu drives coding agents. It does not ship them.
 
-- Claude Code and Codex: pick one in the agent list when you start a session. Mishu downloads the matching adapter once, shows progress in the list, and shows the error there if the download fails. Click the agent again to retry. This needs an internet connection the first time. If you already have the `claude` or `codex` command installed (in the PATH your login shell sets up, so nvm, fnm, asdf, Homebrew and `.zprofile` or `.zshrc` variables count; or in `~/.local/bin`, `~/.claude/local`, `~/.bun/bin`, `~/.npm-global/bin`, `/opt/homebrew/bin` or `/usr/local/bin`), Mishu uses it and skips the large download. Sign in to the agent the way you normally do, for example `claude` or `codex login` in Terminal. Mishu does not manage your logins.
+- Claude Code and Codex: pick one in the agent list when you start a session. Mishu downloads the matching adapter once, shows progress in the list, and shows the error there if the download fails. Click the agent again to retry. This needs an internet connection the first time. The download uses Mishu's own copy of bun and follows your `~/.npmrc` or `~/.bunfig.toml`: the registry, the scoped registries and the auth tokens. Put a proxy in the `HTTPS_PROXY` environment variable, or in the `proxy` or `https-proxy` line of `~/.npmrc`. An adapter that an earlier Mishu downloaded keeps working and is not downloaded again. If you already have the `claude` or `codex` command installed (in the PATH your login shell sets up, so nvm, fnm, asdf, Homebrew and `.zprofile` or `.zshrc` variables count; or in `~/.local/bin`, `~/.claude/local`, `~/.bun/bin`, `~/.npm-global/bin`, `/opt/homebrew/bin` or `/usr/local/bin`), Mishu uses it and skips the large download. Sign in to the agent the way you normally do, for example `claude` or `codex login` in Terminal. Mishu does not manage your logins.
 - OpenCode and DeepSeek Harness: install their commands yourself. Mishu finds them in the folders above.
-- Pi: nothing to install. Mishu carries the official Pi SDK (`@earendil-works/pi-coding-agent`) and runs Pi's coding agent itself, so no `pi` command is needed. A Pi session uses your own Pi setup: the models and endpoints in `~/.pi/agent/models.json`, the default model and thinking level in `~/.pi/agent/settings.json`, and the logins in `~/.pi/agent/auth.json` (the folder `PI_CODING_AGENT_DIR` names, when it is set). Mishu has no model settings of its own for Pi; set them up the way Pi documents (https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/models.md). To log in, run `pi` once (`npm i -g @earendil-works/pi-coding-agent`) and type `/login`, or set a provider's API key variable. With no model configured, starting a Pi session fails and says so. The model and thinking level are the ones the session settings list, taken from that setup. Pi sessions are saved in Pi's own session folder, so `pi --resume` opens them too. Pi can hand off and assign work to other agents, and "Ask before edits" works for it.
+- Pi: nothing to install. Mishu carries the official Pi SDK (`@earendil-works/pi-coding-agent`) and runs Pi's coding agent itself, so no `pi` command is needed. A Pi session uses your own Pi setup: the models and endpoints in `~/.pi/agent/models.json`, the default model and thinking level in `~/.pi/agent/settings.json`, and the logins in `~/.pi/agent/auth.json` (the folder `PI_CODING_AGENT_DIR` names, when it is set). Mishu has no model settings of its own for Pi; set them up the way Pi documents (https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/models.md). To log in, run `pi` once (`bun add -g @earendil-works/pi-coding-agent`) and type `/login`, or set a provider's API key variable. With no model configured, starting a Pi session fails and says so. The model and thinking level are the ones the session settings list, taken from that setup. Pi sessions are saved in Pi's own session folder, so `pi --resume` opens them too. Pi can hand off and assign work to other agents, and "Ask before edits" works for it.
 
 ## Where your files live
 
@@ -73,7 +73,7 @@ Mishu drives coding agents. It does not ship them.
 |---|---|
 | Sessions, settings, logs, locks | `~/Library/Application Support/app.mishu.shell` |
 | Downloaded agent adapters | `~/Library/Application Support/app.mishu.shell/agents` |
-| npm download cache | `~/Library/Caches/app.mishu.shell` |
+| bun download cache | `~/Library/Caches/app.mishu.shell` |
 
 Mishu never writes inside Mishu.app. The logs are `shell.log` and `server.log` in the Application Support folder. The agents keep their own data where they always did, for example `~/.claude` and `~/.codex`.
 

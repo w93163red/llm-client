@@ -20,12 +20,13 @@ case "${1:-all}" in
     exit "$status"
     ;;
   break)
-    name=${2:?usage: package.sh break relocate|datadir|repo-path|native-exec|native-sign|login-env|terminal-login|terminal-kill}
+    name=${2:?usage: package.sh break relocate|datadir|repo-path|native-exec|native-sign|bun-missing|login-env|terminal-login|terminal-kill}
     case "$name" in
       relocate) scenario=relocate ;;
       datadir) scenario=data ;;
       repo-path) scenario=repo-paths ;;
       native-exec|native-sign) scenario=native ;;
+      bun-missing) scenario=runtime ;;
       login-env) scenario=login-env ;;
       terminal-login|terminal-kill) scenario=terminal ;;
       *) echo "unknown break $name" >&2; exit 2 ;;

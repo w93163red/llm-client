@@ -41,7 +41,7 @@ export const PluginManifest = z
     description: z.string().max(500).optional(),
     dependencies: z
       .record(z.string(), z.string())
-      .refine((deps) => Object.keys(deps).length === 0, 'must be empty: bundles carry no npm dependencies')
+      .refine((deps) => Object.keys(deps).length === 0, 'must be empty: bundles carry no package dependencies')
       .optional(),
     exports: z
       .strictObject({ '.': BundlePath.optional(), './client': BundlePath.optional(), './icon': BundlePath.optional() })

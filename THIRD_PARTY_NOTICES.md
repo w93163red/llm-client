@@ -39,3 +39,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Bun
+
+The app and the Debian package carry the official Bun 1.4.2 binary at `runtime/bun/bin/bun`, unmodified, from https://github.com/oven-sh/bun/releases/tag/bun-v1.4.2. Mishu runs it only to download the agent adapters (`bun add`). Bun itself is MIT licensed. It statically links JavaScriptCore and WebKit (LGPL 2), and other libraries under their own licences. The licence terms, the list of libraries and the steps to relink Bun with a changed WebKit are in https://github.com/oven-sh/bun/blob/bun-v1.4.2/LICENSE.md. The patched WebKit source is at https://github.com/oven-sh/webkit.

@@ -78,11 +78,11 @@ The server prints a warning on every start in this mode.
 
 You pick the agent when you start a session. Each agent needs one sign-in for the user that runs Mishu. Mishu does not sign in for you. If you already use an agent on this machine and are signed in, skip its step.
 
-- **Claude Code and Codex** need no install. Mishu starts their ACP adapters with `npx` at the versions pinned in `plugins/acp-runtime/src/agents.ts`. Each adapter carries its own copy of the agent's command, and the first session downloads it. Sign in through the same adapters:
+- **Claude Code and Codex** need no install. Mishu starts their ACP adapters with `bunx` at the versions pinned in `plugins/acp-runtime/src/agents.ts`. Each adapter carries its own copy of the agent's command, and the first session downloads it. Sign in through the same adapters:
 
   ```bash
-  npx -y @agentclientprotocol/claude-agent-acp@0.106.0 --cli auth login
-  npx -y @agentclientprotocol/codex-acp@2.6.0 cli login
+  bunx @agentclientprotocol/claude-agent-acp@0.106.0 --cli auth login
+  bunx @agentclientprotocol/codex-acp@2.6.0 cli login
   ```
 
   These run `claude auth login` and `codex login`. A `claude` or `codex` that you installed yourself shares the same login. Add `--console` to the Claude command to sign in with an Anthropic Console account. Add `--device-auth` to the Codex command on a machine with no browser.
@@ -90,7 +90,7 @@ You pick the agent when you start a session. Each agent needs one sign-in for th
   To use an API key for Claude Code, set `ANTHROPIC_API_KEY` in the environment that starts Mishu. To use an API key for Codex, store it once:
 
   ```bash
-  printenv OPENAI_API_KEY | npx -y @agentclientprotocol/codex-acp@2.6.0 cli login --with-api-key
+  printenv OPENAI_API_KEY | bunx @agentclientprotocol/codex-acp@2.6.0 cli login --with-api-key
   ```
 
 - **OpenCode** needs the `opencode` command on your `PATH`. Install it yourself. Mishu runs `opencode acp`. Sign in with `opencode auth login`.
