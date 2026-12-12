@@ -31,4 +31,4 @@ Preconditions: a real-server run (`MISHU_VERIFY_MODE=real`) with a fresh data di
 ## Gotchas
 
 - Typing into the folder path with plain `click` plus `insertText` appends to the default value. Use `setFolder`, which opens the popover, replaces the text and closes it.
-- The `claude`, `codex` and `opencode` entries show as installed whenever `npx` or `opencode` is on PATH. Never pick them in a drive: they start a real agent.
+- The `claude`, `codex` and `opencode` entries show as installed whenever `bunx` or `opencode` is on PATH. Never pick them in a drive: they start a real agent.

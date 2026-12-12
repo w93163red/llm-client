@@ -19,7 +19,7 @@ A skill folder that already lives elsewhere (the user's `paper-writing`, kept in
 
 ## Driving it with curl helpers
 
-Launch `$S/launch.sh`, then `$S/drive.sh adopt` (offline) or `$S/drive.sh lists` (also asks the real Claude and Codex adapters which skills they list, no model turn, needs `npx` and the login links).
+Launch `$S/launch.sh`, then `$S/drive.sh adopt` (offline) or `$S/drive.sh lists` (also asks the real Claude and Codex adapters which skills they list, no model turn, needs `bunx` and the login links).
 
 - `adopt` makes a copy of `~/.zcode/skills/paper-writing` (override with `MISHU_PAPER_WRITING_SRC`; a small fixture is used when it is absent) under the run's scratch folder, writes a registry into the scratch HOME, adopts the copy, drives a `.tex` session to a patched review, checks the copy against a pristine copy with `diff -r`, restores and diffs again, drives a skill that is in no registry (proposed, folder unchanged, no copy kept), and releases it.
 - The real folder is only read. When `MISHU_PAPER_WRITING_BACKUP` (default `<main checkout>/.work/skill-backups/paper-writing-20261113`) exists, the run diffs the real folder against it before and after and fails on any difference. The diffs are `real-paper-writing-diff-before.txt` and `-after.txt` in the evidence.

@@ -5,7 +5,7 @@ need curl jq lsof
 load_state
 [ -d "$VERIFY_APP" ] || { echo "no app copy; run install.sh" >&2; exit 2; }
 
-for tool in node npm npx bun bunx claude codex; do
+for tool in node bun bunx claude codex; do
   if PATH=$CLEAN_PATH command -v "$tool" >/dev/null 2>&1; then
     echo "the clean PATH $CLEAN_PATH still finds $tool; the test would prove nothing" >&2
     exit 2
@@ -23,6 +23,7 @@ cp "$FAKE_BIN/mishu-fake-tool" "$FAKE_BIN/opencode"
 chmod +x "$FAKE_BIN/mishu-fake-tool" "$FAKE_BIN/opencode"
 printf 'ZPROFILE_RAN=yes\nexport PATH="$HOME/fakebin:$PATH"\n' >"$VERIFY_HOME/.zprofile"
 cp "$VERIFY_HOME/.zprofile" "$VERIFY_HOME/.bash_profile"
+mkdir -p "$VERIFY_HOME/.codex" "$VERIFY_HOME/.claude"
 printf 'export PROBE_FROM_ZSHRC=zshrc-value\n' >"$VERIFY_HOME/.zshrc"
 cp "$VERIFY_HOME/.zshrc" "$VERIFY_HOME/.bashrc"
 

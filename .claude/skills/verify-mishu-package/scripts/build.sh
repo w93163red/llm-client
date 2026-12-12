@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
-need node bun npm go hdiutil codesign jq
+need node bun unzip go hdiutil codesign jq
 ARCH=${1:-$(host_arch)}
 
 refuse_if_active VERIFY_PID

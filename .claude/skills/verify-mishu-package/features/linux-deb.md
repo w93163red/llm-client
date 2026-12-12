@@ -7,7 +7,7 @@ A recipient on Debian 12 or Ubuntu 24.04 runs `sudo apt install ./mishu_<version
 - `depends` apt resolves the `Depends` line (libwebkit2gtk-4.1-0 and GTK 3 among them) with no manual step, on both distros.
 - `layout` the files sit in `/opt/mishu`, `/usr/bin/mishu`, one desktop entry named for the application id and the hicolor icons; the app writes nothing into `/opt/mishu`.
 - `bundled-node` the server is `/opt/mishu/resources/runtime/node/bin/node` running `/opt/mishu/resources/server/main.mjs`.
-- `data-dir` data is in `$XDG_DATA_HOME/app.mishu.shell` (default `~/.local/share/app.mishu.shell`), the npm cache in `$XDG_CACHE_HOME/app.mishu.shell`.
+- `data-dir` data is in `$XDG_DATA_HOME/app.mishu.shell` (default `~/.local/share/app.mishu.shell`), the bun cache in `$XDG_CACHE_HOME/app.mishu.shell/bun`.
 - `native-window` the window keeps the desktop's title bar and the page runs with `data-shell=linux`, so it has no drag strip and no traffic-light padding.
 - `close-quits` closing the window quits through the busy-session question; a termination signal ends the shell even while that question is open.
 - `folder-chooser` Browse opens the GTK folder chooser; cancelling answers `path: null`.

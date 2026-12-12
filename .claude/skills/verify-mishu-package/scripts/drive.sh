@@ -96,6 +96,18 @@ native() {
   check "native: spawn-helper passes codesign --verify --strict" codesign --verify --strict "$helper"
 }
 
+runtime() {
+  echo "== bundled runtimes"
+  local bun=$RESOURCES/runtime/bun/bin/bun arch
+  arch=$([ "$VERIFY_ARCH" = arm64 ] && echo arm64 || echo x86_64)
+  [ "${BREAK:-}" = bun-missing ] && rm -f "$bun"
+  { ls -l "$bun"; file "$bun"; codesign -dv "$bun" 2>&1; cat "$RESOURCES/shell.json"; echo; ls "$RESOURCES/runtime" "$RESOURCES/runtime/node"; } >runtime-files.txt 2>&1
+  check "runtime: shell.json names the bundled bun under runtime/bun/bin" bash -c "jq -e '.bun == \"runtime/bun/bin/bun\" and .node == \"runtime/node/bin/node\"' '$RESOURCES/shell.json'"
+  check "runtime: the bundled bun is a Mach-O $arch executable and runs as version 1.4.2" bash -c "file '$bun' | grep -q 'Mach-O 64-bit executable $arch' && [ \"\$(env -i '$bun' --version)\" = 1.4.2 ]"
+  check "runtime: the bundled bun passes codesign --verify --strict" codesign --verify --strict "$bun"
+  check "runtime: the runtime folder holds only bun and node, and node only its binary and licence (no package manager folder next to it)" bash -c "[ \"\$(LC_ALL=C ls '$RESOURCES/runtime' | tr '\\n' ' ')\" = 'bun node ' ] && [ \"\$(LC_ALL=C ls '$RESOURCES/runtime/node' | tr '\\n' ' ')\" = 'LICENSE bin ' ]"
+}
+
 login_env() {
   echo "== login shell environment"
   enter
@@ -213,9 +225,9 @@ relocate() {
 }
 
 adapter() {
-  echo "== first-use adapter install (real npm registry)"
+  echo "== first-use adapter install (real registry, through the bundled bun)"
   if [ "${MISHU_PACKAGE_REAL_INSTALL:-}" != 1 ]; then
-    echo "SKIP adapter install: set MISHU_PACKAGE_REAL_INSTALL=1 (it downloads about 150 MB from the npm registry)" | tee -a drive.log
+    echo "SKIP adapter install: set MISHU_PACKAGE_REAL_INSTALL=1 (it downloads about 150 MB from registry.npmjs.org)" | tee -a drive.log
     return 0
   fi
   enter
@@ -243,7 +255,7 @@ adapter() {
   folder=$(basename "$(dirname "$(dirname "$(dirname "$(dirname "${pkg:-/x/x/x/x/x}")")")")")
   check "adapter: codex-acp sits in the scratch Application Support agents folder, named for its own version" \
     bash -c "[ -s '$pkg' ] && [ \"\$(jq -r .version '$pkg')\" = '$folder' ]"
-  check "adapter: the npm cache is under the scratch HOME's Library/Caches/$BUNDLE_ID" test -d "$VERIFY_HOME/Library/Caches/$BUNDLE_ID/npm"
+  check "adapter: the bun cache is under the scratch HOME's Library/Caches/$BUNDLE_ID" test -d "$VERIFY_HOME/Library/Caches/$BUNDLE_ID/bun"
   check "adapter: /api/agents now lists codex as installed" bash -c "api '$base/api/agents' | jq -e '.agents[] | select(.id == \"codex\") | .installed'"
   id=$(api -X POST -d "{\"agent\":\"codex\",\"cwd\":\"$work\"}" -w '\n%{http_code}\n' "$base/api/sessions" | tee adapter-session.txt | head -1 | jq -r .id)
   check "adapter: the installed adapter answered initialize on the bundled node (its capabilities are recorded in the data dir)" \
@@ -258,13 +270,14 @@ case "${1:-all}" in
   data) data_dir ;;
   agent) agent ;;
   native) native ;;
+  runtime) runtime ;;
   login-env) login_env ;;
   terminal) terminal ;;
   signing) signing ;;
   repo-paths) repo_paths ;;
   relocate) relocate ;;
   adapter) adapter ;;
-  all) serve first; data_dir; agent; native; login_env; terminal; signing; repo_paths; adapter; relocate ;;
+  all) serve first; data_dir; agent; native; runtime; login_env; terminal; signing; repo_paths; adapter; relocate ;;
   *) echo "unknown scenario $1" >&2; exit 2 ;;
 esac
 
