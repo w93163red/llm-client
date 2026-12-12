@@ -91,7 +91,7 @@ export function AppFrame({ sidebarOpen, panelShown, onCloseSidebar, onSidebarDoc
   }
 
   return (
-    <div ref={root} className={cx(styles['app'], !ready && styles['pending'])} style={sizes} data-sidebar-overlay={placed.sidebarOverlay ? '' : undefined} data-panel-overlay={placed.panelOverlay ? '' : undefined}>
+    <div ref={root} className={cx(styles['app'], 'bg-background', !ready && styles['pending'])} style={sizes} data-sidebar-overlay={placed.sidebarOverlay ? '' : undefined} data-panel-overlay={placed.panelOverlay ? '' : undefined}>
       {children}
       {sidebarOpen && (
         <ResizeHandle

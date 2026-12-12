@@ -20,7 +20,7 @@ const SHELL_BRIDGE = "Object.defineProperty(window, 'webkit', { value: { message
 const HIDE = 'button[aria-label="Hide sidebar"]'
 const RAIL_BUTTON = 'nav[aria-label=App] button'
 const BRAND = 'aside[aria-label=Sessions] > div:nth-child(2)'
-const SEARCH = 'aside[aria-label=Sessions] label'
+const SEARCH = 'aside[aria-label=Sessions] [data-slot="input-group"]'
 const SHOW = 'button[aria-label="Show sidebar"]'
 
 const [runDir] = process.argv.slice(2)
