@@ -41,7 +41,7 @@ Preconditions: a mock run for `plugins-page`; a real or built run for `real-plug
 ## Gotchas
 
 - The manager routes answer only to a loopback `Host` and `Origin`. Opening the app through a LAN address shows the page's error banner on every action.
-- A plugin row is found by `data-plugin`. The switch is an `input[role=switch]` named `<name> enabled`.
+- A plugin row is found by `data-plugin`. The switch is a `button[role=switch]` (Base UI) named `<name> enabled`, with `aria-checked` and a native `disabled`. The confirm dialogs (`confirm-<kind>`, `confirm-restart`) are `role=alertdialog` popups rendered in a portal at the end of `body`, not inside `plugins-page`, with a backdrop that blocks the page until Cancel or the confirm button closes them. Wait for the popup to be gone before the next click on the page.
 - The page listens on `GET /api/events` and never polls. The scenarios wait with `becomes` and `holds` from `scripts/plugins.ts`, which return a boolean after a timeout, and check the result, so a missed update fails the named check instead of timing out the scenario.
 - `real-plugins` adds three plugins and removes them again, so the run's data directory ends as it began.
 - The repo fixtures `greeter` and `consumer` are added by path and must not be edited by a run.

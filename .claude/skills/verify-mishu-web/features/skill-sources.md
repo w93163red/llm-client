@@ -9,8 +9,8 @@ The Skills page of Settings has a Skill sources section. Mishu pulls skills from
 - `skills` lists each skill the source provides as `linked`, or with the conflict text (for example `dotfiles is already a skill in your library`), and the folders it skipped with the reason.
 - `requirements` lists the tools the skills declare, `found` with a path or a red `missing`, and which skills need each. Mishu never offers to install.
 - `sync` runs Sync on one card, and Sync all, which updates the commit, the status and the fetch time.
-- `reset-confirm` offers Reset to remote only for dirty, diverged and ahead sources, behind a confirm that says local changes in Mishu's own clone are discarded.
-- `remove-confirm` offers Remove behind a confirm that says the skills are unlinked and Mishu's clone is deleted, never the remote.
+- `reset-confirm` offers Reset to remote only for dirty, diverged and ahead sources, behind an alert dialog (`source-confirm`, a portal popup outside the card) that says local changes in Mishu's own clone are discarded.
+- `remove-confirm` offers Remove behind the same alert dialog, which says the skills are unlinked and Mishu's clone is deleted, never the remote.
 - `interval` is the field Sync every N hours (0 to 168, 0 means only on Sync and at start), posted as `sourceSyncHours`.
 - `table` shows `source: <name>` under a pulled skill in Who owns each skill, and locks its auto-update switch with a reason.
 
