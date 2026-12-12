@@ -52,7 +52,7 @@ export function ImageViewer({ url, label, restoreFocus, onClose }: { url: string
 export function Thumb({ url, label, children, onOpen }: { url: string; label: string; children?: ReactNode; onOpen: () => void }) {
   return (
     <span className="relative inline-flex">
-      <Attachment className="size-18 flex-none overflow-hidden rounded-2xl p-0">
+      <Attachment className="isolate size-18 flex-none overflow-hidden rounded-2xl p-0">
         <AttachmentTrigger className="cursor-zoom-in" aria-label={`Open ${label}`} title={label} onClick={onOpen} data-testid="image-thumb">
           <img src={url} alt={label} className="block size-full object-cover" />
         </AttachmentTrigger>

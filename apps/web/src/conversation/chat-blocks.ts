@@ -176,8 +176,3 @@ export interface ChatConversation {
   readonly synced: boolean
   readonly syncs: number
 }
-
-export function conversationOfChat(chat: ChatConversation): ConversationState {
-  const { blocks, turnEnds } = blocksOfMessages(chat.messages, chat.run, chat.turnEnds)
-  return { blocks, turnEnds, lastSeq: chat.lastSeq, run: chat.run, permissions: chat.permissions, title: chat.title, usage: chat.usage, commands: chat.commands, synced: chat.synced, syncs: chat.syncs }
-}

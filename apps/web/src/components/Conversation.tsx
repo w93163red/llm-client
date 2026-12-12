@@ -3,9 +3,8 @@ import type { ConfigChoice, PermissionOptionKind, SessionView } from '@mishu/pro
 import type { ReviewLogEntry } from '../api/skill-review.ts'
 import { promptOutcome } from '../attachments/outcome.ts'
 import { requestModelPicker } from '../lib/model-picker.ts'
-import { useSessionChat } from '../chat/use-session-chat.ts'
 import { deriveAgentWork } from '../conversation/agent-work.ts'
-import { conversationOfChat } from '../conversation/chat-blocks.ts'
+import { useChatConversation } from '../conversation/use-chat-conversation.ts'
 import { AgentWorkStrip } from './AgentWorkStrip.tsx'
 import { ApprovalCard } from './ApprovalCard.tsx'
 import { Composer } from './Composer.tsx'
@@ -38,11 +37,7 @@ export function Conversation({ session, childOf, reviews, onOpenShells, onOpenSu
     setSends((count) => count + 1)
     return onSend(...message)
   }
-  const { messages, turnEnds: chatTurnEnds, lastSeq, run, permissions, title, usage, commands, synced, syncs } = useSessionChat(session.id)
-  const state = useMemo(
-    () => conversationOfChat({ messages, turnEnds: chatTurnEnds, lastSeq, run, permissions, title, usage, commands, synced, syncs }),
-    [messages, chatTurnEnds, lastSeq, run, permissions, title, usage, commands, synced, syncs],
-  )
+  const state = useChatConversation(session.id)
   const { blocks, turnEnds } = state
   const work = useMemo(() => deriveAgentWork({ blocks, turnEnds }), [blocks, turnEnds])
   const permission = state.permissions[0]
