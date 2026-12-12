@@ -4296,5 +4296,10 @@ Slice S6 (aie-panel) of the move to AI Elements: the side panel tab bodies, the 
 | PA10 | `PdfPanel.module.css` keeps `.viewport` and its pdf.js rules, `.source`, `.source[data-sized] > .peek` and `.peek` (`resize-sites.test.tsx` reads them); `TerminalPanel.module.css` keeps `.dock`. `SourcePeek` is a `CodeBlock` whose class is `.peek`, a direct child of `.source`, with one `CodeBlockLine` per source line (`data-line`, `data-marked`). The `pre` of `CodeBlockContent` is `relative` so `offsetTop` of the marked line still centers it. |
 | PA11 | No test or scenario selected a class of the six deleted CSS Modules (checked with `rg`). Test edits: `preview.test.tsx` now reads the toggle group instead of the combobox (PA4). Scenario edits: `openPreview` (PA4). Handles added to `SKILL.md`: `preview-format`, `preview-format-<mode>`, `artifact-switch-<id>` as a `role=tab`, `terminal-tab` as a `role=tab`. |
 | PA12 | `ProjectFiles` rows stay `button` elements with `title` and `aria-expanded` (the tests find them by name and title) and load a folder only when it is opened, so File Tree's `Collapsible` was not used: it mounts nothing until opened, but the lazy `Directory` fetch already is that. |
+
+### Findings
+
+| # | Finding |
+|---|---|
 | PF1 | `TraceLine` sets `data-status` itself (`running`, `error`, `pending`). `task-item` needs `data-status` of `pending`, `in_progress`, `completed`, `stopped`, so the `data-status` handle is on a wrapper `listitem` and the `TraceLine` inside takes the Trace status. |
 | PF2 | `TraceTitle` is `truncate`. A task or an excerpt path that must wrap uses `whitespace-normal!`, `overflow-visible!` and `text-clip!`: `cn` does not merge `truncate` with `whitespace-normal`, and unmarked utilities lose on order. |
