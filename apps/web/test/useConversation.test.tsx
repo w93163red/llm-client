@@ -77,6 +77,30 @@ describe('useConversation and the back/forward cache', () => {
   })
 })
 
+describe('useConversation while the log replays', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  it('renders once when the whole log has arrived, not once per macrotask of the replay', () => {
+    vi.useFakeTimers()
+    const { api, streams } = fakeApi()
+    const next = eventStream()
+    let renders = 0
+    const { result } = renderHook(() => { renders += 1; return useConversation(api, 's1') })
+    const opened = renders
+    act(() => {
+      for (let i = 0; i < 50; i++) {
+        streams[0]?.emit(next({ kind: 'user', id: `u${String(i)}`, text: 'hi', images: [] }))
+        vi.advanceTimersByTime(1)
+      }
+    })
+    expect(renders).toBe(opened)
+    expect(result.current.blocks).toHaveLength(0)
+    act(() => { streams[0]?.sync() })
+    expect(result.current.blocks).toHaveLength(50)
+    expect(renders - opened).toBe(1)
+  })
+})
+
 describe('useConversation while the tab is hidden', () => {
   beforeEach(() => { vi.useFakeTimers() })
   afterEach(() => {

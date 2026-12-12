@@ -33,10 +33,7 @@ export function useConversation(api: Api, sessionId: string | null): Conversatio
     let cursor: string | undefined = back === null ? undefined : `${back.epoch}.${String(shown.current.state.lastSeq)}`
     let replaying = true
     let queued: TranscriptEvent[] = []
-    let flushTimer: ReturnType<typeof setTimeout> | undefined
     const flush = () => {
-      clearTimeout(flushTimer)
-      flushTimer = undefined
       if (queued.length > 0) dispatch({ type: 'events', events: queued.splice(0) })
     }
     const open = () => {
@@ -50,7 +47,6 @@ export function useConversation(api: Api, sessionId: string | null): Conversatio
               return
             }
             queued.push(event)
-            flushTimer ??= setTimeout(flush, 0)
           },
           onCursor: (next) => {
             cursor = next
@@ -93,7 +89,6 @@ export function useConversation(api: Api, sessionId: string | null): Conversatio
       window.removeEventListener('pagehide', closeStreamForBackForwardCache)
       window.removeEventListener('pageshow', returnToPage)
       stopWatchingVisibility()
-      clearTimeout(flushTimer)
       close?.()
       if (shown.current.epoch !== '' && shown.current.state.synced) rememberConversation(api, sessionId, { state: shown.current.state, epoch: shown.current.epoch })
     }
