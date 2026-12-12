@@ -4029,3 +4029,61 @@ Topic `a2ui`, branch `a2ui`, cut from main at 7a50b7c. Agents in a Mishu session
 | FM4 | A failed tool row inside the expanded group keeps its own red marker (`ToolRow` tone `error`). Only the roll-up changed. |
 | FM5 | Real outcomes of a delegated session stay: the subagent state `failed` (AgentWorkView summary, SessionRow subagent count, subagent step dot), the delegated task state `failed` (CommsViews, task summary), and the session status `failed` (ActiveList). They are the outcome of a whole delegated session, not one tool call. |
 | FM6 | Prior art: a GitHub Actions step with `continue-on-error` does not fail the job. Claude Code and Cursor mark an errored call on the call only. |
+
+## Bun workstream
+
+The user asked on 2026-12-12 to replace npm with bun. Branch `bun`, task B1.
+
+### Decisions
+
+| # | Decision |
+|---|---|
+| BN1 | bun 1.4.2 is the package manager and the script runner for development, build, test and packaging. The root `package.json` says `"packageManager": "bun@1.4.2"`, the lockfile is the text `bun.lock`, and `package-lock.json` is deleted. `bun install` migrated the old lockfile and kept every resolved version. |
+| BN2 | One form for a workspace script: `bun run --cwd apps/web <script>`. Chosen over `bun --filter @mishu/web run <script>` because `--cwd` runs exactly one script in one folder with its output unprefixed, and `--filter` is meant to fan a script out over many packages. Arguments after the script name reach the script, and bun drops a bare `--`, so `bun run package --target deb` replaces `npm run package -- --target deb`. |
+| BN3 | `bunfig.toml` pins `[install] linker = "hoisted"`. The packaging code (`productionClosure` and `nativeReport` in `scripts/package`) reads `node_modules/<name>` at the top level. The default for a new workspace project is the isolated linker, which nests packages under `node_modules/.bun`. The migrated lockfile already installs hoisted; the file keeps it that way for a fresh clone without a lockfile. |
+| BN4 | Node stays the runtime for the server, the scripts and the tools. `node scripts/dev.ts` and `node apps/server/src/main.ts` are unchanged, and no script uses `bun --bun`. Confirmed: with `NODE_OPTIONS=--require=<marker>` the marker fired under node for `tsc` (twice), `eslint`, `vite`, `vitest`, its worker and `scripts/check-ui-copy.ts` through `bun run typecheck`, `lint`, the web build and `test`, and a test asserted `process.versions.bun` is undefined inside a vitest worker. `test/package-manager.test.ts` now fails on `--bun` in any manifest script, on `npm` or `npx` in one, on `npm run`, `npm ci`, `npm test`, `npm -w` or `npx vitest` in a skill helper or script, and when `bun.lock` is missing or `package-lock.json` is back. |
+| BN5 | `npx` became `bunx` in the verify helpers that run `vitest` (`bunx` finds the local `node_modules/.bin/vitest` and runs it by its `#!/usr/bin/env node` shebang). `npm run X` became `bun run X`, `npm ci` became `bun install --frozen-lockfile` (including `scripts/watch-main.ts`, which builds each release in its own folder). |
+| BN6 | `packages/plugin-host` `inspect` read the folder npm was started from through `INIT_CWD`. bun does not set `INIT_CWD` and runs a script in the package folder, so the equivalent would silently resolve against the wrong folder. The script is removed, `cli.ts` resolves relative paths against the current directory, and the docs say `node packages/plugin-host/src/cli.ts <dir>...`, which is what the skill helpers already ran. `inspect.test.ts` sets the child's `cwd` instead of `INIT_CWD`. This is the only edit to a shared package. |
+| BN7 | Tests that assert repo tooling changed: `test/verify-isolation.test.ts` and `test/verify-loopback.test.ts` match a launch line by `(?:bun\|npm) run <script>`, and their sample lines use bun. Left alone, because the `npm` text is data about what a user's agent runs or what the product runs: `packages/acp-fake-agent` tool calls such as `npm run watch`, the `fixtures/*.jsonl` transcripts, `apps/web/test/work*.ts*`, `packages/pi-agent/test/tools.test.ts`, `plugins/skill-review` tests, and the installer tests of `plugins/acp-runtime`. |
+| BN8 | Skipped on purpose, as the brief says: `verify:formal:*` (their `npm run` lines in the SKILL.md files became `bun run`, but no formal gate was run). |
+| BN9 | The package step that installs the native modules into the stage per target stays on npm (`scripts/package/package.ts`, `npm install --prefix <stage> --os --cpu --libc=glibc --omit=dev --ignore-scripts`). What bun 1.4.2 lacks: it has `--os`, `--cpu`, `--omit` and `--ignore-scripts`, but its `install` and `add` help list no `--libc` flag. The docs at bun.sh/docs/cli/install describe `--libc`, which is newer than 1.4.2. Run on 1.4.2 with `bun add --os=linux --cpu=x64 --libc=glibc @parcel/watcher` it exited 0 and installed both `watcher-linux-x64-glibc` and `watcher-linux-x64-musl`, because from a non-Linux host bun does not check `libc`. The Debian package would then carry musl binaries npm never installed. The web build step of the package moved to bun. |
+| BN10 | The `npm` that stays in the product is untouched: the packaged app ships `runtime/node/bin/node` and `runtime/node/lib/node_modules/npm` (`shellJson.npmCli`, `MISHU_NPM_CLI`), and the agent installer runs it to install the pinned ACP adapter. In development the registry launches the adapters with `npx -y` (`plugins/acp-runtime/src/agents.ts`). The README sign-in commands for those adapters keep `npx`. They are what the user's machine runs for the agents, not the repo tooling. |
+
+### Open questions for the user
+
+| # | Question |
+|---|---|
+| BQ1 | Should the packaged app ship a bun binary in place of npm for the agent installs? It removes about 10 MB of npm and its `docs`/`man` stripping, and bun installs faster, but it adds a second runtime to every download, needs a per-platform fetch with a checksum (the way `node-runtime.ts` fetches node), and the installer's `--cache`, two blank npmrc files and `npm_config_*` handling would have to be redone and re-proven for bun. Not done, because it changes the product. |
+| BQ2 | Should the registry launch the ACP adapters with `bunx` instead of `npx` in development? Same reason: it changes what a user's machine must have. Not done. |
+| BQ3 | `bun install` blocks dependency lifecycle scripts unless the package is listed in `trustedDependencies`. One was blocked: `protobufjs` runs `node scripts/postinstall`, which only warns about its optional CLI version. Nothing in the repo needs it, so it is not trusted. |
+| BQ4 | `bun run start:watch` now spawns `bun`. The process that starts the watcher must have bun on its PATH (the installer puts it in `~/.bun/bin`, which a login shell adds, a launchd job may not). |
+
+### Findings
+
+| # | Finding |
+|---|---|
+| BF1 | `bun run` stores no `INIT_CWD`; a stale `INIT_CWD` or `npm_*` variable from an npm parent is inherited unchanged. A shell started by an `npm run start:watch` server has `MISHU_*`, `INIT_CWD` and `npm_*` set, and `verify-mishu-package` launched from it started the app against the real `~/.mishu` data dir (see AF6). Run the verify skills with those variables removed, for example `env -u` for each `MISHU_*`. |
+| BF2 | `bun add --cwd <dir> <pkg>` in a folder with no `package.json` walks up and adds the package to the repo root manifest. The tokenizer instruction in `verify-mishu-server` therefore writes `{}` to `<dir>/package.json` first. |
+| BF3 | Killing the `bun run start` process with SIGTERM left the node server it started running, like the shell it runs through. The verify helpers stop the whole process tree, so they are unaffected. |
+| BF4 | `test/package.test.ts` "is one file that starts and answers initialize, with the Pi SDK" timed out once at 30 s in the full suite while other agents loaded the machine, and passed alone and on the next full run. |
+
+### Verification
+
+| # | Check | Result |
+|---|---|---|
+| BV1 | `bun install --frozen-lockfile` in a fresh `git clone` of the branch | 385 packages, the same set as the worktree |
+| BV2 | `bun run test`, `bun run typecheck`, `bun run lint`, `bun run --cwd apps/web build` | pass (3419 tests, BF4 aside) |
+| BV3 | `verify-mishu-server`: launch, doctor, main path, subagents, restart, a second start refused by the data-dir lock, stop | `bun run dev:server` as the wrapper; no failure |
+| BV4 | `verify-mishu-agent-comms`: launch, doctor, `drive.sh all` (includes SIGKILL restarts) | 75 PASS, 0 FAIL |
+| BV5 | `verify-mishu-web`: mock set (shell-layout through titlebar, settings-sources, agent-marks, plugins-page, folder-picker, session-ended) and a real run (`bun run dev`) with real-welcome, real-pong, real-shells, real-work-group, real-keep-collapsed | mock: 332 PASS, 1 FAIL in `panel-tabs` ("Review" had no count badge), which passed twice on its own, no file under apps/web changed; real: 73 PASS, 0 FAIL |
+| BV6 | `verify-mishu-package`: `bun run package` (DMG 202 MB, native step on npm), then `package.sh all` with the DMG | 54 PASS, 0 FAIL |
+| BV7 | `bun run start` on a throwaway data dir | `GET /` titled Mishu, `/api/agents` answered; stopped afterwards |
+
+### Prior art
+
+| # | Source | What was borrowed |
+|---|---|---|
+| BP1 | https://bun.sh/docs/install/lockfile (read 2026-12-12) | `bun install` migrates `package-lock.json` automatically and the default lockfile is the text `bun.lock`. |
+| BP2 | https://bun.sh/docs/runtime/bunfig, section `install.linker` | `linker = "hoisted"`; the default is isolated for new workspace projects. |
+| BP3 | https://bun.sh/docs/install/workspaces and https://bun.sh/docs/cli/run, sections `--cwd`, `--filter`, `--bun` | the `--cwd` versus `--filter` choice in BN2; a script runs a `#!/usr/bin/env node` tool with node unless `--bun` is given. |
+| BP4 | https://bun.sh/docs/cli/install and `bun install --help`, `bun add --help` on 1.4.2 | `--os`, `--cpu`, `--omit`, `--ignore-scripts`, `--frozen-lockfile`, `--cwd`; the docs list `--libc`, the 1.4.2 help does not (BN9). |
