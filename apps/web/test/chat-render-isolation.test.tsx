@@ -108,6 +108,22 @@ describe('what a long transcript renders from the Chat while something else chan
   })
 })
 
+it('shows the reply to a message sent from this tab as it streams, and not before the log reports it', async () => {
+  const server = fakeServer()
+  render(<ChatTranscript sessionId="sent" api={server.api} />)
+  await act(async () => { await server.replay([]) })
+  server.whenPrompted((prompt) => {
+    server.push(logOf([{ kind: 'user', id: prompt.clientMessageId ?? '', text: prompt.text, images: [] }, { kind: 'status', status: { state: 'running' } }], 1)[0] as never)
+  })
+  await act(async () => { await chatRegistry(server.api).get('sent').send('say hi') })
+  const reply = () => screen.queryByTestId('assistant-message')?.textContent ?? null
+  expect(reply()).toBeNull()
+  await act(async () => { await server.play(logOf([{ kind: 'assistant.delta', messageId: 'm', text: 'one' }], 10)) })
+  expect(reply()).toContain('one')
+  await act(async () => { await server.play(logOf([{ kind: 'assistant.delta', messageId: 'm', text: ' two' }], 20)) })
+  expect(reply()).toContain('one two')
+})
+
 it('leaves the registry holding one Chat per session', () => {
   const server = fakeServer()
   const registry = chatRegistry(server.api)

@@ -45,14 +45,23 @@ describe('a session that other writers also use', () => {
     const session = open(server)
     await server.replay([])
     const burst = logOf([
-      { kind: 'user', id: 'u1', text: 'one', images: [] }, running, { kind: 'assistant.delta', messageId: 'm1', text: 'first' }, { kind: 'assistant', messageId: 'm1', text: 'first' }, idle,
+      { kind: 'user', id: 'u1', text: 'one', images: [] }, running, ...Array.from({ length: 60 }, () => ({ kind: 'assistant.delta', messageId: 'm1', text: 'first ' })), { kind: 'assistant', messageId: 'm1', text: 'first '.repeat(60) }, idle,
       { kind: 'user', id: 'u2', text: 'two', images: [] }, running, { kind: 'assistant.delta', messageId: 'm2', text: 'second' }, { kind: 'assistant', messageId: 'm2', text: 'second' }, idle,
     ])
     for (const event of burst) server.push(event)
     await tick()
     await tick()
-    expect(session.chat.messages.map((message) => message.id)).toEqual(['u1', 'a-2', 'u2', 'a-7'])
+    expect(session.chat.messages.map((message) => message.id)).toEqual(['u1', 'a-2', 'u2', 'a-69'])
     expect(session.chat.status).toBe('ready')
+  })
+
+  it('reports synced only once the reply of a running turn is already in the Chat', async () => {
+    const server = fakeServer()
+    const session = open(server)
+    const seen: number[] = []
+    session.subscribeMeta(() => { if (session.getMeta().synced) seen.push(session.chat.messages.length) })
+    await server.replay(logOf([{ kind: 'user', id: 'u1', text: 'go', images: [] }, running, { kind: 'assistant.delta', messageId: 'm1', text: 'half' }]))
+    expect(seen).toEqual([2])
   })
 
   it('applies a late update to a message of an earlier turn without waiting for a turn to end', async () => {

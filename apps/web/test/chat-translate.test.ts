@@ -40,6 +40,14 @@ describe('a turn', () => {
     ])
   })
 
+  it('closes a text part when its final event arrives and a thinking part when the next part starts, before the turn ends', () => {
+    const next = eventStream()
+    const translator = new EventTranslator(options)
+    const types = (bodies: Record<string, unknown>[]) => bodies.flatMap((body) => translator.push(next(body)).map((emission) => (emission.kind === 'chunk' ? emission.chunk.type : emission.kind)))
+    expect(types([running, { kind: 'reasoning.delta', messageId: 'r1', text: 'a' }, { kind: 'assistant.delta', messageId: 'm1', text: 'b' }])).toEqual(['start', 'reasoning-start', 'reasoning-delta', 'reasoning-end', 'text-start', 'text-delta'])
+    expect(types([{ kind: 'assistant', messageId: 'm1', text: 'b' }])).toEqual(['text-end'])
+  })
+
   it('records a finish reason for a stopped turn and a failed one', () => {
     const stopped = new EventTranslator(options)
     const next = eventStream()
