@@ -249,3 +249,7 @@ RUN_MOCK=<mock run dir> RUN_REAL=<real run dir> node .claude/skills/verify-mishu
 ```
 
 Same runner as the Plugins breaks. Eleven breaks: the server stops writing the file, the provider ignores the saved sizes, a double click does not reset, a reset keeps the saved size, the handle loses `role=separator`, Home and End are swapped, the main column minimum is dropped, the collapse threshold is dropped, the handle loses `--wails-draggable: no-drag`, the panel never floats over the main column, the panel handle grows the wrong way. Each runs the part of `resize-panes` or `real-resize-panes` that guards it (the server break starts a fresh real run and also runs `apps/server/test/layout.test.ts`). Expect `11 of 11 breaks caught`; run `git status` afterwards.
+
+## Long-session performance
+
+`scripts/long-session-perf.ts <run-dir> <out.json> <cpu-rate> <session-id>...` measures, against a real or built run whose data dir holds long sessions (copy them in with `MISHU_VERIFY_SEED_DATA`): keystroke to paint, main-thread task per keystroke, DOM nodes, JS heap, idle work and the time from clicking a session row to a settled scroll position, first visit and revisit. `COUNTS=1` (dev build only) also counts React components rendered per keystroke and while idle. `scripts/long-session-perf-webkit.ts` runs the same page script in a WKWebView (macOS, `WEBKIT_VISIBLE=1`; the window stays occluded, so its timings are main-thread only).
