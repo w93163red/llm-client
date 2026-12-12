@@ -178,10 +178,10 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
 
   const steerable = (m: MockSession): boolean => !NOT_STEERABLE.has(m.base.agent)
 
-  function appendUser(m: MockSession, text: string, images: readonly ImageAttachment[], files: readonly FileAttachment[], mentions: readonly string[]): void {
+  function appendUser(m: MockSession, text: string, images: readonly ImageAttachment[], files: readonly FileAttachment[], mentions: readonly string[], clientMessageId?: string): void {
     push(m, {
       kind: 'user',
-      id: `u-${String(m.events.length)}`,
+      id: clientMessageId ?? `u-${String(m.events.length)}`,
       text,
       images: [...images],
       ...(files.length > 0 ? { files: [...files] } : {}),
@@ -190,13 +190,13 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
     if (!m.events.some((event) => event.kind === 'title')) push(m, { kind: 'title', text: text.slice(0, 48) })
   }
 
-  function steer(m: MockSession, text: string, images: readonly ImageAttachment[], files: readonly FileAttachment[], mentions: readonly string[]): void {
-    appendUser(m, text, images, files, mentions)
+  function steer(m: MockSession, text: string, images: readonly ImageAttachment[], files: readonly FileAttachment[], mentions: readonly string[], clientMessageId?: string): void {
+    appendUser(m, text, images, files, mentions, clientMessageId)
     stream(m, `steered-${String(m.events.length)}`, `Taking "${text}" into the turn that is already running.`, () => undefined)
   }
 
-  function deliverPrompt(m: MockSession, text: string, images: readonly ImageAttachment[], files: readonly FileAttachment[], mentions: readonly string[]): void {
-    appendUser(m, text, images, files, mentions)
+  function deliverPrompt(m: MockSession, text: string, images: readonly ImageAttachment[], files: readonly FileAttachment[], mentions: readonly string[], clientMessageId?: string): void {
+    appendUser(m, text, images, files, mentions, clientMessageId)
     if (m.running) return
     if (/\bfail\b/i.test(text) || (images.length > 0 && /rejectimages/i.test(text))) fail(m)
     else reply(m, text)
@@ -519,7 +519,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
       return stored
     },
     attachmentUrl: (id) => attachments.get(id)?.url ?? attachmentUrl(id),
-    prompt(id, text, { images = [], files = [], mentions = [] } = NO_ATTACHMENTS, deliver: PromptDelivery = 'now') {
+    prompt(id, text, { images = [], files = [], mentions = [] } = NO_ATTACHMENTS, deliver: PromptDelivery = 'now', clientMessageId?: string) {
       const m = get(id)
       const refs = images.flatMap((imageId) => {
         const stored = attachments.get(imageId)?.stored
@@ -530,7 +530,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
         return stored === undefined ? [] : [FileAttachment.parse({ ...stored, name: file.name })]
       })
       if (m.running && m.pending.size === 0 && deliver === 'now' && steerable(m)) {
-        steer(m, text, refs, documents, mentions)
+        steer(m, text, refs, documents, mentions, clientMessageId)
         return Promise.resolve()
       }
       if (m.running || m.pending.size > 0 || (m.queued.length > 0 && !m.paused)) {
@@ -545,7 +545,7 @@ export function createMockApi(clock: MockClock = realClock, plugins: MockPlugins
         m.queued.push(queued)
         return Promise.resolve()
       }
-      deliverPrompt(m, text, refs, documents, mentions)
+      deliverPrompt(m, text, refs, documents, mentions, clientMessageId)
       return Promise.resolve()
     },
     a2uiAction(id, action, summary) {

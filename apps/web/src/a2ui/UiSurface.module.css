@@ -1,29 +1,27 @@
-.block { display: flex; flex-direction: column; gap: 6px; margin: 16px 0; min-width: 0; }
-
 .surface {
   min-width: 0; max-width: 100%; overflow-x: auto;
-  font-family: var(--font-ui); font-size: 14px; line-height: 22px; color: var(--label-primary);
+  font-family: var(--font-ui); font-size: 14px; line-height: 22px; color: var(--foreground);
 
-  --a2ui-color-background: var(--bg-base);
-  --a2ui-color-on-background: var(--label-primary);
-  --a2ui-color-surface: var(--bg-module);
-  --a2ui-color-on-surface: var(--label-primary);
-  --a2ui-color-primary: var(--ink);
-  --a2ui-color-primary-light: var(--ink-hover);
-  --a2ui-color-primary-dark: var(--ink-hover);
-  --a2ui-color-primary-hover: var(--ink-hover);
-  --a2ui-color-on-primary: var(--label-on-ink);
-  --a2ui-color-secondary: var(--bg-module);
-  --a2ui-color-secondary-light: var(--hover-solid);
-  --a2ui-color-secondary-dark: var(--hover-solid);
-  --a2ui-color-secondary-hover: var(--hover-solid);
-  --a2ui-color-on-secondary: var(--label-primary);
-  --a2ui-color-border: var(--border-l3);
-  --a2ui-color-input: var(--input-major);
-  --a2ui-color-on-input: var(--label-primary);
+  --a2ui-color-background: var(--background);
+  --a2ui-color-on-background: var(--foreground);
+  --a2ui-color-surface: var(--card);
+  --a2ui-color-on-surface: var(--card-foreground);
+  --a2ui-color-primary: var(--primary);
+  --a2ui-color-primary-light: color-mix(in oklch, var(--primary) 85%, var(--background));
+  --a2ui-color-primary-dark: color-mix(in oklch, var(--primary) 85%, var(--background));
+  --a2ui-color-primary-hover: color-mix(in oklch, var(--primary) 85%, var(--background));
+  --a2ui-color-on-primary: var(--primary-foreground);
+  --a2ui-color-secondary: var(--secondary);
+  --a2ui-color-secondary-light: color-mix(in oklch, var(--secondary) 92%, var(--foreground));
+  --a2ui-color-secondary-dark: color-mix(in oklch, var(--secondary) 92%, var(--foreground));
+  --a2ui-color-secondary-hover: color-mix(in oklch, var(--secondary) 92%, var(--foreground));
+  --a2ui-color-on-secondary: var(--secondary-foreground);
+  --a2ui-color-border: var(--border);
+  --a2ui-color-input: var(--background);
+  --a2ui-color-on-input: var(--foreground);
   --a2ui-border-radius: var(--r-sm);
   --a2ui-border-width: var(--hairline);
-  --a2ui-border: var(--hairline) solid var(--border-l3);
+  --a2ui-border: var(--hairline) solid var(--border);
   --a2ui-font-family-title: var(--font-ui);
   --a2ui-font-family-monospace: var(--font-mono);
   --a2ui-grid-base: 8px;
@@ -47,73 +45,34 @@
   --a2ui-card-margin: 0;
   --a2ui-card-border-radius: var(--r-sm);
   --a2ui-card-box-shadow: none;
-  --a2ui-card-background: var(--bg-module);
+  --a2ui-card-background: var(--card);
   --a2ui-button-margin: 0;
   --a2ui-button-padding: 6px 14px;
   --a2ui-button-border-radius: var(--r-sm);
   --a2ui-button-font-weight: 500;
   --a2ui-textfield-padding: 7px 10px;
   --a2ui-textfield-border-radius: var(--r-sm);
-  --a2ui-textfield-color-border-focus: var(--business);
-  --a2ui-textfield-color-error: var(--error);
+  --a2ui-textfield-color-border-focus: var(--ring);
+  --a2ui-textfield-color-error: var(--destructive);
   --a2ui-checkbox-margin: 0;
-  --a2ui-checkbox-color-error: var(--error);
-  --a2ui-choicepicker-color-error: var(--error);
-  --a2ui-choicepicker-chip-background: var(--bg-base);
-  --a2ui-choicepicker-chip-background-selected: var(--ink);
-  --a2ui-text-caption-color: var(--label-tertiary);
+  --a2ui-checkbox-color-error: var(--destructive);
+  --a2ui-choicepicker-color-error: var(--destructive);
+  --a2ui-choicepicker-chip-background: var(--background);
+  --a2ui-choicepicker-chip-background-selected: var(--primary);
+  --a2ui-text-caption-color: var(--muted-foreground);
   --a2ui-text-a-color: var(--link);
   --a2ui-text-a-font-weight: 500;
 }
 
 .surface :where(input, textarea, select, button) { min-width: 0; font-family: inherit; font-size: 14px; }
 .surface :where(img, video) { max-width: 100%; }
-.surface :where(input[type="text"], input[type="number"], input[type="password"], textarea):focus-visible { box-shadow: 0 0 0 3px var(--focus-halo); }
-.surface :where(button):focus-visible { outline: 2px solid var(--focus-halo); outline-offset: 2px; }
+.surface :where(input[type="text"], input[type="number"], input[type="password"], textarea):focus-visible { box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); }
+.surface :where(button):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 .surface .markdown { margin: 0; font: inherit; color: inherit; }
 .surface .markdown p { margin: 0 0 8px; }
 .surface .markdown :is(h1, h2, h3, h4) { margin: 0 0 6px; font-size: inherit; line-height: inherit; }
 
-.status, .failed { font-size: 12px; line-height: 18px; color: var(--label-tertiary); }
-.failed, .problem { color: var(--error); }
-.problem { padding: 8px 12px; border-radius: var(--r-md); background: var(--error-tertiary); font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
-
-.move {
-  align-self: flex-end; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: var(--r-sm);
-  font-size: 12px; line-height: 16px; color: var(--label-tertiary);
-}
-.move svg { width: 13px; height: 13px; }
-.move:hover { background: var(--hover); color: var(--label-primary); }
-.move:focus-visible { outline: 2px solid var(--focus-halo); outline-offset: 1px; }
-
-.card {
-  display: flex; align-items: center; gap: 12px; margin: 16px 0; padding: 10px 12px; min-width: 0; max-width: 480px;
-  border: var(--hairline) solid var(--border-l3); border-radius: var(--r-md); background: var(--bg-module);
-}
-.card[data-selected="true"] { border-color: var(--border-l1); }
-.cardIcon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--r-sm); background: var(--tag-fill); color: var(--label-secondary); }
-.cardIcon svg { width: 16px; height: 16px; }
-.cardText { display: flex; flex: 1; flex-direction: column; min-width: 0; }
-.cardTitle { overflow: hidden; font-size: 14px; font-weight: 500; line-height: 20px; color: var(--label-primary); text-overflow: ellipsis; white-space: nowrap; }
-.cardKind { font-size: 12px; line-height: 16px; color: var(--label-tertiary); }
-.cardOpen {
-  flex: none; height: 28px; padding: 0 12px; border-radius: var(--r-sm); background: var(--ink); color: var(--label-on-ink);
-  font-size: 13px; font-weight: 500;
-}
-.cardOpen:hover { background: var(--ink-hover); }
-.cardOpen:focus-visible { outline: 2px solid var(--focus-halo); outline-offset: 2px; }
-
-.artifact { display: flex; flex-direction: column; min-width: 0; min-height: 0; flex: 1; }
-.switch { display: flex; flex: none; gap: 4px; padding: 8px 12px; overflow-x: auto; border-bottom: var(--hairline) solid var(--border-l3); scrollbar-width: none; }
-.switchItem {
-  flex: none; max-width: 220px; height: 26px; padding: 0 10px; overflow: hidden; border-radius: var(--r-sm);
-  font-size: 12px; color: var(--label-secondary); text-overflow: ellipsis; white-space: nowrap;
-}
-.switchItem:hover { background: var(--hover); }
-.switchActive { background: var(--tag-fill); color: var(--label-primary); }
-.artifactPage { flex: 1; min-width: 0; min-height: 0; padding: 4px 16px 24px; overflow-y: auto; }
-.artifactPage[hidden] { display: none; }
 .inPanel { margin: 12px 0 0; }
 .inPanel .surface :where(img, svg, video) { max-width: 100%; height: auto; }
 .inPanel .markdown table { overflow-wrap: normal; word-break: normal; }

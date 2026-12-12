@@ -47,7 +47,7 @@ export interface Api {
   importSession(request: ImportSessionRequest): Promise<ImportSessionResponse>
   deleteSession(sessionId: string): Promise<void>
   renameSession(sessionId: string, title: string): Promise<void>
-  prompt(sessionId: string, text: string, attachments?: PromptAttachments, deliver?: PromptDelivery): Promise<void>
+  prompt(sessionId: string, text: string, attachments?: PromptAttachments, deliver?: PromptDelivery, clientMessageId?: string): Promise<void>
   a2uiAction(sessionId: string, action: A2uiAction, summary?: ActionSummary): Promise<PromptResponse>
   editQueued(sessionId: string, messageId: string, text: string): Promise<void>
   removeQueued(sessionId: string, messageId: string): Promise<void>
@@ -144,9 +144,10 @@ export function createHttpApi(clock: ReachClock = realClock): Api {
     importSession: async (request) => ImportSessionResponse.parse(await send('/api/sessions/import', 'POST', request)),
     deleteSession: async (id) => { await send(`/api/sessions/${encodeURIComponent(id)}`, 'DELETE') },
     renameSession: async (id, title) => { await send(sessionPath(id, 'rename'), 'POST', { title }) },
-    prompt: async (id, text, { images, files, mentions } = NO_ATTACHMENTS, deliver) => {
+    prompt: async (id, text, { images, files, mentions } = NO_ATTACHMENTS, deliver, clientMessageId) => {
       await send(sessionPath(id, 'prompt'), 'POST', {
         text,
+        ...(clientMessageId === undefined ? {} : { clientMessageId }),
         ...(images.length > 0 ? { images } : {}),
         ...(files.length > 0 ? { files } : {}),
         ...(mentions.length > 0 ? { mentions } : {}),
