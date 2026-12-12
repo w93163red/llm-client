@@ -43,8 +43,8 @@ async function stage(repo: string, releases: string, revision: string, signal: A
     } finally {
       await rm(archive, { force: true })
     }
-    await command(spawn('npm', ['ci', '--no-audit', '--no-fund'], { cwd: dir, stdio: 'inherit', signal }))
-    await command(spawn('npm', ['-w', 'apps/web', 'run', 'build'], {
+    await command(spawn('bun', ['install', '--frozen-lockfile'], { cwd: dir, stdio: 'inherit', signal }))
+    await command(spawn('bun', ['run', '--cwd', 'apps/web', 'build'], {
       cwd: dir, stdio: 'inherit', signal, env: { ...process.env, VITE_MISHU_SOURCE_REVISION: revision },
     }))
     return { revision, dir }

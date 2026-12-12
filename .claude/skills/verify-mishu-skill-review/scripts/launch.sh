@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
-need node npm curl jq lsof
+need node bun curl jq lsof
 
 fork=0
 delay=0
@@ -58,7 +58,7 @@ start_server() {
   MISHU_DATA_DIR="$SCRATCH/data" MISHU_PORT="$PORT" \
     MISHU_FAKE_FORK=$fork MISHU_FAKE_REVIEW_DELAY_MS=$delay MISHU_SKILL_REVIEW_IDLE_MS=$idle \
     MISHU_FAKE_REVIEW_PLAN="$SCRATCH/plan.json" \
-    isolated_run "$SCRATCH" npm run dev:server >"$EVID/server.log" 2>&1 &
+    isolated_run "$SCRATCH" bun run dev:server >"$EVID/server.log" 2>&1 &
   PID=$!
   cat >"$STATE_DIR/current.env" <<STATE_EOF
 export MISHU_VERIFY_PID=$PID

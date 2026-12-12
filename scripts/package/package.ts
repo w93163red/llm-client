@@ -88,6 +88,7 @@ export async function buildServer(stageResources: string, os: NodeOs, arch: Arch
     const node = closure.get(name)
     return node ? [`${name}@${node.version}`] : []
   })
+  // bun 1.4.2 has no --libc flag and installs both the glibc and the musl variant of a native package, so this step stays on npm.
   run(['npm', 'install', '--prefix', stage, `--os=${os}`, `--cpu=${arch}`, ...(os === 'linux' ? ['--libc=glibc'] : []), '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund', ...pinned])
   await cp(join(stage, 'node_modules'), join(out, 'node_modules'), { recursive: true, verbatimSymlinks: true })
 }
@@ -116,7 +117,7 @@ function packageCache(env: NodeJS.ProcessEnv): string {
 }
 
 async function stageResources(resources: string, os: NodeOs, arch: Arch, cacheDir: string): Promise<void> {
-  run(['npm', '-w', 'apps/web', 'run', 'build'], { cwd: REPO })
+  run(['bun', 'run', '--cwd', 'apps/web', 'build'], { cwd: REPO })
   await cp(join(REPO, 'apps', 'web', 'dist'), join(resources, 'web'), { recursive: true })
 
   const nodeDir = await fetchNode(arch, cacheDir, os)

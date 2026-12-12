@@ -127,7 +127,7 @@ describe('against a real listener', () => {
   })
 })
 
-const SERVER_START_SH = /\bnpm run (?:dev:server|dev:web|dev|start|start:lan)(?![\w:-])/
+const SERVER_START_SH = /\b(?:bun|npm) run (?:dev:server|dev:web|dev|start|start:lan)(?![\w:-])/
 const SERVER_START_TS = /\bspawn\([^)]*apps\/server\/src\/main\.ts/
 const GUARD_SH = /\bassert_loopback(?:_or_stop)?\b|\bawait_server\b/
 const GUARD_TS = /\bcheckLoopback\('tree'/
@@ -154,10 +154,10 @@ describe('every verify launch is checked for a listener beyond loopback', () => 
   )
 
   it('recognises an unguarded launch and a guarded one', () => {
-    expect(unguarded('MISHU_PORT=$p isolated_run "$d" npm run dev:server >log 2>&1 &', 'a.sh')).toBe(true)
-    expect(unguarded('MISHU_PORT=$p isolated_run "$d" npm run dev:server &\nawait_server "$url" "$pid" "$log"', 'a.sh')).toBe(false)
-    expect(unguarded('npm run dev:web &\nassert_loopback group "$pid"', 'a.sh')).toBe(false)
-    expect(unguarded('# npm run dev:server is started by launch.sh', 'a.sh')).toBe(false)
+    expect(unguarded('MISHU_PORT=$p isolated_run "$d" bun run dev:server >log 2>&1 &', 'a.sh')).toBe(true)
+    expect(unguarded('MISHU_PORT=$p isolated_run "$d" bun run dev:server &\nawait_server "$url" "$pid" "$log"', 'a.sh')).toBe(false)
+    expect(unguarded('bun run dev:web &\nassert_loopback group "$pid"', 'a.sh')).toBe(false)
+    expect(unguarded('# bun run dev:server is started by launch.sh', 'a.sh')).toBe(false)
     expect(unguarded("spawn('node', ['apps/server/src/main.ts'], { env })", 'a.ts')).toBe(true)
     expect(unguarded("spawnSync('node', ['apps/server/src/main.ts'], { env })", 'a.ts')).toBe(false)
     expect(unguarded("spawn('node', ['apps/server/src/main.ts'], { env })\ncheckLoopback('tree', pid)", 'a.ts')).toBe(false)

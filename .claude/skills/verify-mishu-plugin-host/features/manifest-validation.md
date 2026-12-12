@@ -13,7 +13,7 @@ A plugin author points the host at a folder and learns whether the folder is a p
 
 ## How to get to it (user POV)
 
-- Run `npm -w @mishu/plugin-host run inspect -- <plugin-dir>...` on the folders.
+- Run `node packages/plugin-host/src/cli.ts <plugin-dir>...` on the folders.
 - Pass `--caps grants.json` to state what the profile allows.
 
 ## Driving it with the inspect command

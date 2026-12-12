@@ -21,4 +21,4 @@ A Finder launch hands the app launchd's PATH (`/usr/bin:/bin:/usr/sbin:/sbin`). 
 ## Gotchas
 
 - The login PATH comes from `/etc/paths` and `/etc/paths.d` plus the scratch HOME's rc files. A Mac with Homebrew has `/opt/homebrew/bin` there, so this run is not a Mac without Homebrew any more, which is the point of the feature.
-- The Go shell sets `MISHU_LOGIN_ENV=1` for the server unless the launcher already set it. A server started by hand (`npm run dev:server`) keeps the environment of the terminal it runs in.
+- The Go shell sets `MISHU_LOGIN_ENV=1` for the server unless the launcher already set it. A server started by hand (`bun run dev:server`) keeps the environment of the terminal it runs in.

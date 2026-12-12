@@ -10,9 +10,9 @@ Four TLA+ models describe how `plugins/agent-comms` and `SessionService` interle
 ## Run
 
 ```sh
-npm run verify:formal:comms
-npm run verify:formal:comms -- CommsDeliveryOpen  # one config (or one spec name)
-npm run verify:formal:comms -- durable            # only the fast-check property, about 25 s
+bun run verify:formal:comms
+bun run verify:formal:comms CommsDeliveryOpen  # one config (or one spec name)
+bun run verify:formal:comms durable            # only the fast-check property, about 25 s
 ```
 
 `run.sh` checks each rule in its own TLC run through the shared runner `scripts/verify/formal/tlc.sh` (tla2tools 1.7.4, pinned by sha256, cached in `~/.cache/mishu-formal`, Java 21). It compares each verdict with `scripts/verify/formal/comms/expected.txt`, whose lines read `spec cfg rule verdict`. TLC's RMI port binds loopback only and a watcher stops the run if it does not; the details are in `verify-mishu-formal-shell`.
@@ -22,7 +22,7 @@ npm run verify:formal:comms -- durable            # only the fast-check property
 - Exit 1. A line is marked `MISMATCH`. Either a rule that held now breaks (a new bug or a model that no longer fits the code) or a rule recorded as `breaks` now holds (the code was fixed, so change its line to `holds`).
 - Exit 2. TLC did not finish. The log path is printed.
 
-Regression seeds. Each seed below once failed and is also kept as a script in `REGRESSIONS` in `durable.prop.ts`, which runs before the random cases. Replay one with `MISHU_FORMAL_SEED=<seed> npm run verify:formal:comms -- durable`.
+Regression seeds. Each seed below once failed and is also kept as a script in `REGRESSIONS` in `durable.prop.ts`, which runs before the random cases. Replay one with `MISHU_FORMAL_SEED=<seed> bun run verify:formal:comms durable`.
 
 | Seed | Script | Cause |
 |---|---|---|

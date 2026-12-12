@@ -16,7 +16,7 @@ When the user switches back to a Mishu tab that was hidden for more than 10 seco
 
 ## Driving it with drive.ts
 
-Preconditions: a real or built run, and `npm -w apps/web run build` (the scenario starts its own server on `apps/web/dist`, so it can stop and start it).
+Preconditions: a real or built run, and `bun run --cwd apps/web build` (the scenario starts its own server on `apps/web/dist`, so it can stop and start it).
 
 - **Run.** `node scripts/drive.ts "$RUN" real-resume-on-return`. It wraps `EventSource` and `WebSocket` to record the streams, opens a Terminal panel, a `termout` tool terminal and five long turns, scrolls up, then emulates `document.visibilityState` and a `visibilitychange`. It waits for the session stream to close, posts a prompt through the HTTP API, returns, and asserts: the new stream URL carries `?after=`, no `reset` arrived, the first row, the tool terminal and the Terminal panel are the same DOM nodes, each new event shows once, and the scroll position held. Then it hides again, stops and starts the server, returns, and asserts one `reset`, the same row counts as before (replaced, not doubled) and the old rows gone.
 - **WebKit.** `node scripts/webkit-resume.ts "$RUN"` runs the same two paths in a WKWebView through `webkit-menu.swift`. It checks DOM node identity, counts and scroll position; it does not read the tool terminal text, because xterm paints in a frame callback that an offscreen WKWebView does not run.

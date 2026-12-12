@@ -23,8 +23,8 @@ With a password, every route needs a session, including the web app files and th
 Debian and Ubuntu: see "Install from the Debian package". macOS: see "Run from Mishu.app". From a checkout:
 
 ```bash
-npm ci
-npm -w apps/web run build
+bun install --frozen-lockfile
+bun run --cwd apps/web build
 MISHU_WEB_DIR=apps/web/dist MISHU_HOST=0.0.0.0 MISHU_HASHED_PASSWORD='...' node apps/server/src/main.ts
 ```
 
@@ -58,7 +58,7 @@ Flags win over environment variables.
 | | `MISHU_PASSWORD` | A plain password, hashed in memory. |
 | | `MISHU_AUTH` | `password` or `none`. Default: `password` when a password is set. |
 | | `MISHU_PUBLIC_URL` | The URL people type, for example `https://mishu.example.com`. Comma separated for more than one. |
-| | `MISHU_ALLOWED_HOSTS` | `*` accepts any `Host` header on a server with no password. For development servers only (`npm run dev` sets it so the LAN address works). |
+| | `MISHU_ALLOWED_HOSTS` | `*` accepts any `Host` header on a server with no password. For development servers only (`bun run dev` sets it so the LAN address works). |
 | | `MISHU_TRUSTED_PROXIES` | Addresses or CIDR ranges of reverse proxies, for example `127.0.0.1`. |
 | | `MISHU_TERMINALS` | `0` switches the terminal panel off. |
 | | `MISHU_LOGIN_ENV` | `1` runs the user's login shell once to get its `PATH` and variables for the agents. |

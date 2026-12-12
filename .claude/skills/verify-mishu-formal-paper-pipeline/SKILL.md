@@ -10,9 +10,9 @@ description: Model-check the paper-run driver of plugins/paper-pipeline with TLA
 ## Run
 
 ```sh
-npm run verify:formal:paper-pipeline
-npm run verify:formal:paper-pipeline -- PaperDriverBack    # one TLC config
-npm run verify:formal:paper-pipeline -- driver             # only the property, about 20 s
+bun run verify:formal:paper-pipeline
+bun run verify:formal:paper-pipeline PaperDriverBack    # one TLC config
+bun run verify:formal:paper-pipeline driver             # only the property, about 20 s
 ```
 
 The runner `scripts/verify/formal/paper/run.sh` checks each rule in its own TLC run through `scripts/verify/formal/tlc.sh` (tla2tools 1.7.4 pinned by sha256, cached in `~/.cache/mishu-formal`, Java 21). It compares each verdict with `expected.txt` (lines `spec cfg rule verdict`) and, for the real driver, with `expected-props.txt` (lines `file verdict`). The whole run takes about 8 minutes on 10 cores. The longest TLC lines are the five `PaperDriver` rules, about 10 million states each; `PaperDriverLive` has about 2.3 million, and the seven `PaperDriverBack` rules and `PaperDriverBackLive` about 1.3 million each.
@@ -74,7 +74,7 @@ Bounds and assumptions:
 
 After each step it checks OneWorkingPerKey and AttemptsBounded on the run session's children. At the end it releases every hold and runs the run to `finished`, answering each gate: after each wait the run must be `finished` or have a gate (RunSettles), and each `stalled` gate must have exactly 2 plus retries ended sessions (GateAtSecondAttempt). A working session is one that has neither `delegation.endedAt` nor a turn end after its task; the check reads the times of those two events, not `hasEnded`, so a break of `hasEnded` cannot hide.
 
-`REGRESSIONS` in `driver.prop.ts` are scripts that run before the random cases. Each one catches a break of the real driver that the random scripts missed in a short run: three SIGKILL restarts of a held drafter (cut sessions are attempts), two disable and enable calls with a reviewer `askAgent` in flight, kicks during a slow `askAgent`, and parallel code tasks with an answer and a restart. A failing case prints `seed`; replay it with `MISHU_FORMAL_SEED=<seed> npm run verify:formal:paper-pipeline -- driver`.
+`REGRESSIONS` in `driver.prop.ts` are scripts that run before the random cases. Each one catches a break of the real driver that the random scripts missed in a short run: three SIGKILL restarts of a held drafter (cut sessions are attempts), two disable and enable calls with a reviewer `askAgent` in flight, kicks during a slow `askAgent`, and parallel code tasks with an answer and a restart. A failing case prints `seed`; replay it with `MISHU_FORMAL_SEED=<seed> bun run verify:formal:paper-pipeline driver`.
 
 A graceful `shutDown` waits for the driver's work and lets the runtime write a turn end, so it is a weaker restart than a SIGKILL. The model covers a kill in the middle of `askAgent`; the property reaches only kills after `askAgent` returned.
 

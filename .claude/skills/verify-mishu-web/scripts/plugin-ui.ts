@@ -24,7 +24,7 @@ export function buildDemoWeb(run: RunInfo, name: string): DemoWeb {
   mkdirSync(join(clientFolder, 'src'), { recursive: true })
   try {
     cpSync(join(fixtures(run), 'client'), join(clientFolder, 'src', 'client'), { recursive: true })
-    const built = spawnSync('npm', ['-w', 'apps/web', 'run', 'build', '--', '--outDir', dist, '--emptyOutDir'], { cwd: run.repo, encoding: 'utf8' })
+    const built = spawnSync('bun', ['run', '--cwd', 'apps/web', 'build', '--outDir', dist, '--emptyOutDir'], { cwd: run.repo, encoding: 'utf8' })
     if (built.status !== 0) throw new Error(`the web build failed:\n${built.stdout}\n${built.stderr}`)
   } finally {
     rmSync(clientFolder, { recursive: true, force: true })

@@ -32,7 +32,7 @@ const BREAKS: readonly SettingsBreak[] = [
 ]
 
 const sh = (command: string, args: readonly string[]) => spawnSync(command, args, { cwd: root, encoding: 'utf8' })
-const build = () => sh('npm', ['-w', 'apps/web', 'run', 'build'])
+const build = () => sh('bun', ['run', '--cwd', 'apps/web', 'build'])
 
 try {
   process.exitCode = await runBreaks({
@@ -48,7 +48,7 @@ try {
       const failed: string[] = []
       for (const guard of b.guards) {
         const result =
-          guard.endsWith('.test.tsx') ? sh('npx', ['vitest', 'run', guard])
+          guard.endsWith('.test.tsx') ? sh('bunx', ['vitest', 'run', guard])
           : guard.endsWith('.ts') ? sh('node', [`.claude/skills/verify-mishu-web/scripts/${guard}`, run])
           : sh('node', ['.claude/skills/verify-mishu-web/scripts/drive.ts', run, guard])
         if (result.status === 1) failed.push(guard)

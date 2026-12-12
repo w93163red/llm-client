@@ -1,13 +1,13 @@
 ---
 name: verify-mishu-server
-description: Use to prove the Mishu server works by driving its real HTTP and SSE API with curl against the fake ACP agent. Launches `npm run dev:server` on a free port with a throwaway data dir, runs a doctor check, drives sessions, prompt streaming, permissions, SSE resume, the agents registry, global search, image and PDF attachments, the Markdown preview routes, `@` file mentions and slash commands of the composer, a message sent while the agent works (sent at once to an agent that takes input mid-turn, queued otherwise, and what Stop does to each), the per-session terminals and the headless server with a password (loopback only unless `MISHU_VERIFY_LAN=1`), saves evidence, and cleans up only what it started. Reach for it after any change under apps/server, plugins/acp-runtime, packages/acp-fake-agent or the protocol API types.
+description: Use to prove the Mishu server works by driving its real HTTP and SSE API with curl against the fake ACP agent. Launches `bun run dev:server` on a free port with a throwaway data dir, runs a doctor check, drives sessions, prompt streaming, permissions, SSE resume, the agents registry, global search, image and PDF attachments, the Markdown preview routes, `@` file mentions and slash commands of the composer, a message sent while the agent works (sent at once to an agent that takes input mid-turn, queued otherwise, and what Stop does to each), the per-session terminals and the headless server with a password (loopback only unless `MISHU_VERIFY_LAN=1`), saves evidence, and cleans up only what it started. Reach for it after any change under apps/server, plugins/acp-runtime, packages/acp-fake-agent or the protocol API types.
 ---
 
 # Verify the Mishu server
 
 Mishu's server (`apps/server`) is a plain Node HTTP server. A user, or the web client, touches it through a JSON API and one SSE stream per session. This skill starts a real instance, drives that API with `curl`, and keeps the responses and SSE transcripts as proof. The agent behind it is the scripted fake ACP agent (`packages/acp-fake-agent`), so a run needs no login and no network.
 
-Prerequisites on the machine: `node` 24 or newer, `npm`, `curl`, `jq`, `lsof`, `perl` (millisecond clock of `stop.sh`). Run every command from any directory inside the repo; the scripts find the repo themselves.
+Prerequisites on the machine: `node` 24 or newer, `bun`, `curl`, `jq`, `lsof`, `perl` (millisecond clock of `stop.sh`). Run every command from any directory inside the repo; the scripts find the repo themselves.
 
 All scripts live in `.claude/skills/verify-mishu-server/scripts/`. In the commands below, `S` means that directory:
 
@@ -27,7 +27,7 @@ A run never writes into the user's home. Every launch starts its server or app t
 $S/launch.sh
 ```
 
-This runs `npm run dev:server` (which sets `MISHU_DEV_FAKE_AGENT=1`) with `MISHU_DATA_DIR` and `MISHU_PORT` set to the run's own values. It polls `GET /api/agents` for up to 20 s and prints `ready: http://127.0.0.1:<port> (pid <pid>)`, the evidence dir and the data dir. The server log goes to `<evidence>/server.log`; its first line reads `Mishu server listening on http://127.0.0.1:<port> (data in <dir>)`.
+This runs `bun run dev:server` (which sets `MISHU_DEV_FAKE_AGENT=1`) with `MISHU_DATA_DIR` and `MISHU_PORT` set to the run's own values. It polls `GET /api/agents` for up to 20 s and prints `ready: http://127.0.0.1:<port> (pid <pid>)`, the evidence dir and the data dir. The server log goes to `<evidence>/server.log`; its first line reads `Mishu server listening on http://127.0.0.1:<port> (data in <dir>)`.
 
 If it exits early, `launch.sh` prints the log and exits 1. Fix the cause, then run `$S/cleanup.sh` before trying again. The picked port is released before the server binds it. When a stranger takes it in between and the server dies with `EADDRINUSE`, `launch.sh` picks again, up to five times. To rehearse that, run it with `MISHU_VERIFY_PORT_PICKER=$PWD/scripts/verify/steal-port-picker.ts` and `MISHU_VERIFY_PICKER_STATE=<scratch dir>`: the first pick is taken 100 ms later, and stderr shows `a port was taken after it was picked` before the run comes up. Once the server answers, `await_server` (`scripts/verify/common.sh`) runs `scripts/verify/loopback.ts tree <pid>` and kills the server with exit 1 when any process of it listens beyond loopback; `MISHU_VERIFY_LAN=1` is the only allowance. `restart.sh` and agent comms' `relaunch.sh` go through the same function.
 
@@ -131,7 +131,7 @@ Proof standards:
 - Use the public routes only. Do not write into the data dir, call the runtime from a script, or use a test-only endpoint. The one exception is `corrupt-line.sh`, which damages one line of an event file while the server is stopped. The other exception is `MISHU_VERIFY_RM` on `restart.sh`, which removes files while the server is stopped.
 - Capture the action and the resulting state. A prompt is proven by the SSE transcript showing the events, not by the 202 alone.
 - Check the stored side effect with a second view: after a turn, `GET /api/sessions` for the status and `unseen`, and the files under `$MISHU_VERIFY_DATA/sessions/` (one `<id>.json` and one `<id>.events.jsonl`).
-- The fake agent stands in for the real adapters. Everything else (HTTP, SSE, persistence, ACP over stdio) is the production path. A real-agent check is a different command: `MISHU_REAL_AGENT=claude npx vitest run plugins/acp-runtime/test/real-agent`.
+- The fake agent stands in for the real adapters. Everything else (HTTP, SSE, persistence, ACP over stdio) is the production path. A real-agent check is a different command: `MISHU_REAL_AGENT=claude bunx vitest run plugins/acp-runtime/test/real-agent`.
 - Report a feature you could not reach with the command you tried and the unmet precondition. Do not report it as verified through another path.
 
 ## Cleanup

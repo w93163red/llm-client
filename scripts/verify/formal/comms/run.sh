@@ -40,7 +40,7 @@ done < "$here/expected.txt"
 if [ ${#models[@]} -eq 0 ] || [[ " ${models[*]} " == *" durable "* ]]; then
   log="$out/durable.prop.out"
   got=holds
-  (cd "$root" && npx vitest run --config "$here/vitest.config.ts") >"$log" 2>&1 || got=breaks
+  (cd "$root" && bunx vitest run --config "$here/vitest.config.ts") >"$log" 2>&1 || got=breaks
   mark=ok
   if [ "$got" != holds ]; then mark=MISMATCH; mismatches=$((mismatches + 1)); fi
   printf '%-9s %-18s %-30s %-7s expected %-7s %s\n' "$mark" durable.prop "real queue, restarts" "$got" holds "${MISHU_FORMAL_RUNS:-12} runs"

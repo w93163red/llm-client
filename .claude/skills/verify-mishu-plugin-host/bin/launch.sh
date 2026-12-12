@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 source "$(dirname "$0")/common.sh"
 
-[[ -d "$REPO/node_modules/@deepseek-ai/cordis" ]] || (cd "$REPO" && npm ci >&2)
+[[ -d "$REPO/node_modules/@deepseek-ai/cordis" ]] || (cd "$REPO" && bun install --frozen-lockfile >&2)
 
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 run="$EVIDENCE_ROOT/$stamp"

@@ -11,7 +11,7 @@ serve() {
   local log=$1
   MISHU_DATA_DIR="$MISHU_VERIFY_DATA" MISHU_PORT="$MISHU_VERIFY_PORT" MISHU_FAKE_PROMPT_HOOK="$ROLE_HOOK" MISHU_PAPER_CANNED="$MISHU_VERIFY_UPSTREAM/skills/research-pipeline/scripts" \
     MISHU_PAPER_HARNESS="$MISHU_VERIFY_SCRATCH/scenario.json" MISHU_PAPER_HARNESS_STATE="$MISHU_VERIFY_SCRATCH/harness-state" \
-    isolated_run "$MISHU_VERIFY_SCRATCH" npm run dev:server >"$log" 2>&1 &
+    isolated_run "$MISHU_VERIFY_SCRATCH" bun run dev:server >"$log" 2>&1 &
   MISHU_VERIFY_PID=$!
   { grep -v '^export MISHU_VERIFY_PID=' "$STATE_DIR/current.env" || true; echo "export MISHU_VERIFY_PID=$MISHU_VERIFY_PID"; } >"$STATE_DIR/current.env.new"
   mv "$STATE_DIR/current.env.new" "$STATE_DIR/current.env"

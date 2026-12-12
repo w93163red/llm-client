@@ -135,9 +135,9 @@ describe('inspectPlugins boot', () => {
 })
 
 describe('inspect command line', () => {
-  it('prints the JSON report and resolves relative paths against INIT_CWD', async () => {
+  it('prints the JSON report and resolves relative paths against the current directory', async () => {
     const { stdout } = await run('node', [CLI, '--safe-mode', 'core-shell', 'greeter'], {
-      env: { ...process.env, INIT_CWD: join(fixtures, 'plugins') },
+      cwd: join(fixtures, 'plugins'),
     })
     const report = JSON.parse(stdout) as InspectReport
     expect(report.safeMode).toBe(true)

@@ -7,7 +7,7 @@ import { inspectPlugins } from './inspect.ts'
 const USAGE = `usage: inspect [--safe-mode] [--caps <grants.json>] [--apply-timeout-ms <n>] <plugin-dir>...
 
 Parses each plugin folder, boots a PluginHost with the ones that load, and prints a JSON report.
-Relative paths resolve against the directory npm was invoked from.`
+Relative paths resolve against the current directory.`
 
 async function main(argv: readonly string[]): Promise<number> {
   const { values, positionals } = parseArgs({
@@ -24,7 +24,7 @@ async function main(argv: readonly string[]): Promise<number> {
     process.stderr.write(`${USAGE}\n`)
     return values.help === true ? 0 : 2
   }
-  const base = process.env['INIT_CWD'] ?? process.cwd()
+  const base = process.cwd()
   const timeout = values['apply-timeout-ms']
   if (timeout !== undefined && !/^[1-9]\d*$/.test(timeout)) {
     process.stderr.write(`--apply-timeout-ms must be a positive integer, got "${timeout}"\n`)

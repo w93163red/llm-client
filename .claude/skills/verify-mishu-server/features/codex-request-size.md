@@ -14,7 +14,7 @@ How many tokens the first request of a Codex session holds, and how many of them
 
 ## Driving it with curl helpers
 
-Preconditions: Codex installed through `npx` (the registry entry), network for the first `npx` fetch only, and the tokenizer: `npm install --prefix .scratch/tokenizer js-tiktoken`.
+Preconditions: Codex installed through `npx` (the registry entry), network for the first `npx` fetch only, and the tokenizer: `mkdir -p .scratch/tokenizer && echo '{}' > .scratch/tokenizer/package.json && bun add --cwd .scratch/tokenizer js-tiktoken`.
 
 - **Run.** `node $S/codex-request-size.ts`. It takes about a minute.
 - **Evidence.** `sizes.json` in `.work/verify-evidence/server/codex-request-size-<stamp>/`. The raw request bodies stay in the gitignored `.scratch/codex-request-size/` because they hold the user's AGENTS.md and skill list.

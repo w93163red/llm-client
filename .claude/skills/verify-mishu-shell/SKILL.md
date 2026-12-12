@@ -7,7 +7,7 @@ description: Use to prove the Mishu macOS shell (apps/shell, Go + Wails v3) work
 
 The shell (`apps/shell`) is a Go program. It starts the Node server in its own process group on a free 127.0.0.1 port, puts a reverse proxy in front of it that demands a per-launch secret cookie, and shows the proxy URL in a WKWebView window. This skill runs the real built binary and proves each of those behaviors from outside, with `curl`, `lsof` and `ps`. The agent behind the server is the fake ACP agent (`MISHU_DEV_FAKE_AGENT=1`), so a run needs no login and no network.
 
-Prerequisites: macOS, `go`, `node` 24 or newer, `npm`, `curl`, `jq`, `lsof`, `perl`, and `swiftc` for the window check. Run commands from any directory in the repo. `S` means the scripts directory:
+Prerequisites: macOS, `go`, `node` 24 or newer, `bun`, `curl`, `jq`, `lsof`, `perl`, and `swiftc` for the window check. Run commands from any directory in the repo. `S` means the scripts directory:
 
 ```bash
 S=.claude/skills/verify-mishu-shell/scripts
@@ -30,7 +30,7 @@ $S/launch.sh            # headless: the binary with MISHU_SHELL_HEADLESS=1, no w
 $S/launch.sh app        # the real .app through `open -n`, with a window and tray item
 ```
 
-Both build `apps/shell/build/Mishu.app` first when it is missing or when a file under `apps/shell`, `apps/server/src` or `apps/web/src` is newer than its binary (`npm run build:shell`). Launch waits up to 30 s for `shell-state.json` in the data dir to show a server port, then prints the shell pid, proxy port, server port, the evidence dir and the data dir. Headless mode prints `MISHU_LAUNCH_URL=...` on stdout (into `shell.stdout` in the evidence dir). The shell writes the same URL to `shell-state.json` (mode 0600); the scripts read it from there.
+Both build `apps/shell/build/Mishu.app` first when it is missing or when a file under `apps/shell`, `apps/server/src` or `apps/web/src` is newer than its binary (`bun run build:shell`). Launch waits up to 30 s for `shell-state.json` in the data dir to show a server port, then prints the shell pid, proxy port, server port, the evidence dir and the data dir. Headless mode prints `MISHU_LAUNCH_URL=...` on stdout (into `shell.stdout` in the evidence dir). The shell writes the same URL to `shell-state.json` (mode 0600); the scripts read it from there.
 
 ## Doctor
 

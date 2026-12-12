@@ -20,10 +20,10 @@ A recipient opens Mishu.app from the DMG and it runs with nothing else installed
 - `$S/drive.sh serve`, `data`, `repo-paths` and `relocate` after `launch.sh`.
 - `$S/package.sh break relocate|datadir|repo-path` shows the `relocate`, `data` and `repo-paths` scenarios go red when the build writes absolute paths into shell.json, the data dir is elsewhere, or a repo path is in the bundle.
 
-- `node $S/pi-bundle.ts <evidence-dir>` builds the server folder with the same function as `npm run package` (`buildServer`), then runs `pi-agent.mjs` from it. It needs the network for the npm install of the Pi SDK, uses a scratch npm cache, and does a real turn when `MISHU_PI_CONFIG_FROM` (default `~/.pi/agent`) holds a `models.json` and a `settings.json`; otherwise it checks the login message. It does not build the DMG; `package.sh all` still must run for the signed Mach-O files of the Pi SDK.
+- `node $S/pi-bundle.ts <evidence-dir>` builds the server folder with the same function as `bun run package` (`buildServer`), then runs `pi-agent.mjs` from it. It needs the network for the npm install of the Pi SDK, uses a scratch npm cache, and does a real turn when `MISHU_PI_CONFIG_FROM` (default `~/.pi/agent`) holds a `models.json` and a `settings.json`; otherwise it checks the login message. It does not build the DMG; `package.sh all` still must run for the signed Mach-O files of the Pi SDK.
 
 ## Gotchas
 
 - The scratch HOME means the real HOME never gets a `Mishu` folder from this run.
 - The server log line `data in <dir>` is the app's own statement of its data dir; the check compares it to the expected path.
-- The dev app from `npm run build:shell` is a different bundle: its `shell.json` has absolute repo paths, no `packaged` flag, and its data dir stays `~/.mishu`.
+- The dev app from `bun run build:shell` is a different bundle: its `shell.json` has absolute repo paths, no `packaged` flag, and its data dir stays `~/.mishu`.

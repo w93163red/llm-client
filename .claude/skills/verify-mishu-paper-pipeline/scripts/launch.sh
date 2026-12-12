@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
-need node npm curl jq lsof python3
+need node bun curl jq lsof python3
 refuse_if_active MISHU_VERIFY_PID
 SOURCE_UPSTREAM=$(paper_upstream) || exit 2
 

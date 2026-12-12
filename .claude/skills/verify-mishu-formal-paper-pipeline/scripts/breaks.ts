@@ -175,7 +175,7 @@ const BREAKS: readonly Break[] = [
 const firstLine = (out: string, pattern: RegExp) => out.split('\n').find((line) => pattern.test(line))?.trim() ?? ''
 
 function property(file: string): Verdict {
-  const run = spawnSync('npx', ['vitest', 'run', '--config', join(MODELS, 'vitest.config.ts'), `${file}.prop`], {
+  const run = spawnSync('bunx', ['vitest', 'run', '--config', join(MODELS, 'vitest.config.ts'), `${file}.prop`], {
     cwd: repo,
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,

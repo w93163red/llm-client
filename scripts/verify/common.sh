@@ -88,7 +88,7 @@ descendants() {
 
 dev_server_tree() {
   if ! ps -o command= -p "$1" 2>/dev/null | grep -q 'dev:server'; then
-    echo "pid $1 is not our npm run dev:server; leaving it alone" >&2
+    echo "pid $1 is not our bun run dev:server; leaving it alone" >&2
     return 1
   fi
   descendants "$1"

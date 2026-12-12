@@ -23,4 +23,4 @@ Preconditions: a run with a real server. The scenario starts its own server with
 
 ## Gotchas
 
-- The scenario needs `apps/web/dist` (`npm -w apps/web run build`), as every own-server scenario does.
+- The scenario needs `apps/web/dist` (`bun run --cwd apps/web build`), as every own-server scenario does.

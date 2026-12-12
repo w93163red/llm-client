@@ -30,5 +30,5 @@ Preconditions:
 ## Gotchas
 
 - `installed` checks the command on `PATH`, not that the agent can log in or answer.
-- The `fake` entry exists only when the server runs with `MISHU_DEV_FAKE_AGENT=1`. `npm run dev:server` sets it.
+- The `fake` entry exists only when the server runs with `MISHU_DEV_FAKE_AGENT=1`. `bun run dev:server` sets it.
 - Capabilities appear only after an adapter has been started, and then persist across restarts.

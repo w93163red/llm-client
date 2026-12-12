@@ -15,7 +15,7 @@ Two checks, two tools.
 ## Run
 
 ```bash
-npm run verify:formal:shell          # FUZZTIME=2m npm run verify:formal:shell for a longer fuzz
+bun run verify:formal:shell          # FUZZTIME=2m bun run verify:formal:shell for a longer fuzz
 ```
 
 `scripts/run.sh` prints one `PASS` or `FAIL` line per check and writes every tool output to `<main checkout>/.work/verify-evidence/formal-shell/<timestamp>/`. It runs:
@@ -27,7 +27,7 @@ npm run verify:formal:shell          # FUZZTIME=2m npm run verify:formal:shell f
 3. `scripts/mutants.ts`: eighteen copies of the model and seven copies of `proxy.go`, each with one code break written in (tables below). Each must be caught. `STALE` means a mutant's anchor text no longer matches the model or `proxy.go`; update the anchor with the code.
 4. `go test -race` on the `FuzzGate` seed corpus (it holds a seed for each refusal of the folder and restart routes and for one accepted folder request), then `go test -fuzz` for `FUZZTIME` (default 30 s, about 40k execs/s).
 
-TLC comes from `scripts/verify/formal/tlc.sh` (tla2tools 1.7.4 pinned by sha256, java 21). All six formal skills share that file, so check any change to it with all six `npm run verify:formal:*`. TLC opens an RMI port on every run. `tlc.sh` starts it through `scripts/verify/formal/LoopbackTlc.java`, which binds that port to 127.0.0.1, and a watcher (`scripts/verify/loopback.ts tree <pid>`, every 0.5 s) stops the run with exit 3 when any listener of the TLC process is wider than loopback.
+TLC comes from `scripts/verify/formal/tlc.sh` (tla2tools 1.7.4 pinned by sha256, java 21). All six formal skills share that file, so check any change to it with all six `bun run verify:formal:*`. TLC opens an RMI port on every run. `tlc.sh` starts it through `scripts/verify/formal/LoopbackTlc.java`, which binds that port to 127.0.0.1, and a watcher (`scripts/verify/loopback.ts tree <pid>`, every 0.5 s) stops the run with exit 3 when any listener of the TLC process is wider than loopback.
 
 ## Reading a failure
 

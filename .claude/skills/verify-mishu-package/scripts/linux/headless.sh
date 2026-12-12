@@ -2,7 +2,7 @@
 set -uo pipefail
 S=$(cd "$(dirname "$0")" && pwd)
 . "$S/../lib.sh"
-need docker jq node npm curl
+need docker jq node bun curl
 PAPER_UPSTREAM=$(paper_upstream) || exit 2
 
 ARCH=${ARCH:-$(host_arch)}
@@ -44,7 +44,7 @@ cleanup() {
 trap cleanup EXIT
 
 if [ ! -f "$DEB" ]; then
-  (cd "$REPO" && npm run package -- --target deb --arch "$ARCH") >"$EVID/package.log" 2>&1 || { echo "FAIL build (see $EVID/package.log)"; exit 1; }
+  (cd "$REPO" && bun run package --target deb --arch "$ARCH") >"$EVID/package.log" 2>&1 || { echo "FAIL build (see $EVID/package.log)"; exit 1; }
   DEB=$(latest_deb)
 fi
 cp "$DEB" "$SCRATCH/mishu.deb"

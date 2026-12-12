@@ -98,7 +98,7 @@ process.exitCode = await runBreaks({
   filter: process.argv.slice(2),
   key: (b) => b.test,
   test: (b) => {
-    const run = spawnSync('npx', ['vitest', 'run', b.test], { cwd: root, encoding: 'utf8' })
+    const run = spawnSync('bunx', ['vitest', 'run', b.test], { cwd: root, encoding: 'utf8' })
     const firstFail = /^ *(?:FAIL|×).*$/m.exec(run.stdout + run.stderr)?.[0] ?? ''
     return { red: run.status !== 0 && firstFail !== '', line: firstFail.trim().slice(0, 200) }
   },

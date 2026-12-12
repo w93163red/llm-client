@@ -12,12 +12,12 @@ The companion skill `verify-mishu-plugin-host` drives the `inspect` command by h
 ## Run it
 
 ```
-npm run verify:formal:plugin-host
+bun run verify:formal:plugin-host
 ```
 
 - About 70 s. 400 plugin sets per boot property, 200 plugin sets with operation sequences per operation property, and 8000 grant pairs per grant property.
-- `MISHU_FORMAL_RUNS=1500 npm run verify:formal:plugin-host` searches harder (about 3 min). Use it after a change to `#nextToStart`, `#start`, `#fail` or `dispose`.
-- One property: `npx vitest run --config packages/plugin-host/test/formal/vitest.config.ts -t 'rollback:'`.
+- `MISHU_FORMAL_RUNS=1500 bun run verify:formal:plugin-host` searches harder (about 3 min). Use it after a change to `#nextToStart`, `#start`, `#fail` or `dispose`.
+- One property: `bunx vitest run --config packages/plugin-host/test/formal/vitest.config.ts -t 'rollback:'`.
 - Expected: `21 passed`, no expected fail. `shutdown:`, `effects:`, `containment:` and `exactness:` pin their old counterexample as the first fast-check example.
 
 ## What each property says
@@ -90,7 +90,7 @@ It applies one hand break at a time to the real source, runs the property that g
 
 ## Coverage record
 
-Sync commit: the formal-plugin-host-sync merge of origin/main (branch `formal-plugin-host-sync`, main at 4a53474). At this commit `npm run verify:formal:plugin-host` passes and `breaks.ts` catches every break in its table. The properties describe this code:
+Sync commit: the formal-plugin-host-sync merge of origin/main (branch `formal-plugin-host-sync`, main at 4a53474). At this commit `bun run verify:formal:plugin-host` passes and `breaks.ts` catches every break in its table. The properties describe this code:
 
 | File | Functions | Properties |
 |---|---|---|

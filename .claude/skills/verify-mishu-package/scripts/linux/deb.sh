@@ -2,7 +2,7 @@
 set -uo pipefail
 S=$(cd "$(dirname "$0")" && pwd)
 . "$S/../lib.sh"
-need docker jq node npm
+need docker jq node bun
 
 ARCH=${ARCH:-$(host_arch)}
 case "$ARCH" in
@@ -18,7 +18,7 @@ latest_deb() { ls -t "$REPO"/dist/mishu_*_"$DEB_ARCH".deb 2>/dev/null | head -1;
 DEB=$(latest_deb)
 
 build() {
-  (cd "$REPO" && npm run package -- --target deb --arch "$ARCH") 2>&1 | tee "$RUN_EVID/package.log"
+  (cd "$REPO" && bun run package --target deb --arch "$ARCH") 2>&1 | tee "$RUN_EVID/package.log"
   [ "${PIPESTATUS[0]}" = 0 ]
 }
 

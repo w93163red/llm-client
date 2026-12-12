@@ -68,7 +68,7 @@ interface OwnServer {
 export async function withOwnServer(run: RunInfo, name: string, options: OwnServer, body: (server: VerifyServer) => Promise<void>): Promise<void> {
   if (run.mode === 'mock') throw new Error(`${name} needs a real-server run: launch with MISHU_VERIFY_MODE=real or built`)
   const webDir = options.webDir ?? join(run.repo, 'apps/web/dist')
-  if (!existsSync(join(webDir, 'index.html'))) throw new Error(`build the web app first: npm -w apps/web run build (${webDir} has no index.html)`)
+  if (!existsSync(join(webDir, 'index.html'))) throw new Error(`build the web app first: bun run --cwd apps/web build (${webDir} has no index.html)`)
   const data = join(run.workspace, '..', `${name}-data`)
   rmSync(data, { recursive: true, force: true })
   mkdirSync(data, { recursive: true })
@@ -100,7 +100,7 @@ export const becomes = (page: Page, name: string, state: string, timeoutMs = 800
 export async function withShellStandIn(run: RunInfo, name: string, holdMs: number, body: (front: ShellStandIn, data: string) => Promise<void>, env?: Readonly<Record<string, string>>): Promise<void> {
   if (run.mode === 'mock') throw new Error(`${name} needs a real-server run: launch with MISHU_VERIFY_MODE=real or built`)
   const webDir = join(run.repo, 'apps/web/dist')
-  if (!existsSync(join(webDir, 'index.html'))) throw new Error(`build the web app first: npm -w apps/web run build (${webDir} has no index.html)`)
+  if (!existsSync(join(webDir, 'index.html'))) throw new Error(`build the web app first: bun run --cwd apps/web build (${webDir} has no index.html)`)
   const data = join(run.workspace, '..', `${name}-data`)
   rmSync(data, { recursive: true, force: true })
   mkdirSync(data, { recursive: true })

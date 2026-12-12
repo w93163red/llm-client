@@ -9,7 +9,7 @@ The built-in plugin `plugins/agent-comms` runs a loopback MCP server (Streamable
 
 The fake agent acts as an MCP client when a prompt line starts with `call <tool> <json>`, for example `call handoff {"agent":"fake","prompt":"pong"}`. Strict JSON nests, so a prompt can carry another directive as an escaped string. Single quotes and bare keys also work for one level.
 
-Prerequisites: `node` 24 or newer, `npm`, `curl`, `jq`, `lsof`. All scripts are in `.claude/skills/verify-mishu-agent-comms/scripts/`; below, `S` is that directory.
+Prerequisites: `node` 24 or newer, `bun`, `curl`, `jq`, `lsof`. All scripts are in `.claude/skills/verify-mishu-agent-comms/scripts/`; below, `S` is that directory.
 
 ```bash
 S=.claude/skills/verify-mishu-agent-comms/scripts
@@ -25,7 +25,7 @@ A run never writes into the user's home. Every launch starts its server or app t
 $S/launch.sh
 ```
 
-Runs `npm run dev:server` on a free port with a throwaway data dir under `.scratch/verify-agent-comms/<timestamp>/data` (gitignored). It prints `ready: <url> (pid <pid>)` and the evidence dir. It refuses to start while a recorded run is alive. If it fails, run `$S/cleanup.sh` before retrying. Every other script drives only the instance recorded in `.scratch/verify-agent-comms/current.env`. The picked port is released before the server binds it. When a stranger takes it in between and the server dies with `EADDRINUSE`, `launch.sh` picks again, up to five times. To rehearse that, run it with `MISHU_VERIFY_PORT_PICKER=$PWD/scripts/verify/steal-port-picker.ts` and `MISHU_VERIFY_PICKER_STATE=<scratch dir>`: the first pick is taken 100 ms later, and stderr shows `a port was taken after it was picked` before the run comes up.
+Runs `bun run dev:server` on a free port with a throwaway data dir under `.scratch/verify-agent-comms/<timestamp>/data` (gitignored). It prints `ready: <url> (pid <pid>)` and the evidence dir. It refuses to start while a recorded run is alive. If it fails, run `$S/cleanup.sh` before retrying. Every other script drives only the instance recorded in `.scratch/verify-agent-comms/current.env`. The picked port is released before the server binds it. When a stranger takes it in between and the server dies with `EADDRINUSE`, `launch.sh` picks again, up to five times. To rehearse that, run it with `MISHU_VERIFY_PORT_PICKER=$PWD/scripts/verify/steal-port-picker.ts` and `MISHU_VERIFY_PICKER_STATE=<scratch dir>`: the first pick is taken 100 ms later, and stderr shows `a port was taken after it was picked` before the run comes up.
 
 ## Doctor
 

@@ -42,7 +42,7 @@ export interface PaperWorld {
 function webDist(run: RunInfo): string {
   const dist = join(run.scratch, 'paper-dist')
   if (existsSync(join(dist, 'index.html'))) return dist
-  const built = spawnSync('npm', ['-w', 'apps/web', 'run', 'build', '--', '--outDir', dist, '--emptyOutDir'], { cwd: run.repo, encoding: 'utf8' })
+  const built = spawnSync('bun', ['run', '--cwd', 'apps/web', 'build', '--outDir', dist, '--emptyOutDir'], { cwd: run.repo, encoding: 'utf8' })
   if (built.status !== 0) throw new Error(`the web build failed:\n${built.stdout}\n${built.stderr}`)
   return dist
 }

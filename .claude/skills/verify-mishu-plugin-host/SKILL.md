@@ -12,10 +12,10 @@ Read `features/README.md` before driving. Each feature file is a recipe. A proof
 ## The command
 
 ```
-npm -w @mishu/plugin-host run inspect -- [--safe-mode] [--caps grants.json] [--apply-timeout-ms N] <plugin-dir>...
+node packages/plugin-host/src/cli.ts [--safe-mode] [--caps grants.json] [--apply-timeout-ms N] <plugin-dir>...
 ```
 
-- Relative directories resolve against the directory npm was invoked from (`INIT_CWD`). The helpers pass absolute paths.
+- Relative directories resolve against the current directory. The helpers pass absolute paths.
 - Exit code 0 means a report was printed, even when plugins failed. Exit code 2 means a usage error.
 - `--caps` is the profile's grant caps as JSON. Without it the caps are empty, so any plugin that asks for a grant is `invalid-manifest`.
 - A folder's host entry is `exports["."]`. Its default export is `{ essential?: true, apply(ctx) }`. Services and `minHostApi` come from the manifest (`mishu.builtin.provides`, `mishu.builtin.inject`, `mishu.minHostApi`). This folder convention belongs to the inspect command only, not to a product loader.
@@ -41,7 +41,7 @@ There is no server. Launch checks dependencies and opens a run directory for evi
 RUN_DIR="$(.claude/skills/verify-mishu-plugin-host/bin/launch.sh)"; export RUN_DIR
 ```
 
-Run from the repo root or the worktree. It runs `npm ci` only when `node_modules` lacks cordis. It prints the run directory, `<evidence root>/<UTC timestamp>/`, and writes `meta.json` (git SHA, node, cordis) and a scratch pointer there. The default evidence root is `<main checkout>/.work/verify-evidence/plugin-host`. Override it with `MISHU_VERIFY_EVIDENCE_ROOT`.
+Run from the repo root or the worktree. It runs `bun install --frozen-lockfile` only when `node_modules` lacks cordis. It prints the run directory, `<evidence root>/<UTC timestamp>/`, and writes `meta.json` (git SHA, node, cordis) and a scratch pointer there. The default evidence root is `<main checkout>/.work/verify-evidence/plugin-host`. Override it with `MISHU_VERIFY_EVIDENCE_ROOT`.
 
 Runs are isolated: each `launch.sh` creates its own directory and scratch folder, and no command binds a port or keeps a process alive.
 
@@ -102,4 +102,4 @@ Removes the scratch directory `launch.sh` created, after checking its name, and 
 - `bin/common.sh` is sourced by the others. Do not run it.
 - `scripts/manager.ts` runs the manager features; `scripts/breaks.ts` breaks each one. Both are TypeScript under `scripts/`, so the repo typecheck and lint cover them. They share `scripts/verify/server.ts` (`VerifyServer`: spawn, wait, SIGTERM stop, SIGKILL crash) and `scripts/verify/breaks.ts` (`runBreaks`: lock, dirty-diff guard, restore) with the web and formal skills.
 - Fixtures: `packages/plugin-host/test/fixtures/plugins/<name>/` (host.js and package.json each; `needs-fix` also has `host.fixed.js`, which a feature copies over `host.js` in a scratch copy, and `hangs-apply` logs each start to `starts.log`) plus the older manifest fixtures `ok`, `bad-export`, `malformed-json`, `no-key`, `no-package-json`. Add a new scenario as a fixture folder, a `drive.sh` function and a feature file entry together.
-- The same fixtures back `packages/plugin-host/test/inspect.test.ts`. Run `npm test` after changing one.
+- The same fixtures back `packages/plugin-host/test/inspect.test.ts`. Run `bun run test` after changing one.

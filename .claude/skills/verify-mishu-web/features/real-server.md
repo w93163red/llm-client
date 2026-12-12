@@ -12,7 +12,7 @@ The web app talks to `apps/server` over HTTP and SSE, with the fake ACP agent be
 
 ## How to get to it (user POV)
 
-- `npm run dev` and open the Vite URL it prints, or `npm run start` and open the server URL it prints.
+- `bun run dev` and open the Vite URL it prints, or `bun run start` and open the server URL it prints.
 - Choose `Fake agent` on the welcome screen. Prompt keywords: `pong`, `edit`, `background`, `slow`, `big`, `fail`.
 
 ## Driving it with drive.ts

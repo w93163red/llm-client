@@ -371,13 +371,13 @@ const BREAKS: readonly Break[] = [
 const firstLine = (out: string, pattern: RegExp) => out.split('\n').find((line) => pattern.test(line))?.trim() ?? ''
 
 function vitest(test: string, name: string): Verdict {
-  const run = spawnSync('npx', ['vitest', 'run', test, '-t', name], { cwd: repo, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  const run = spawnSync('bunx', ['vitest', 'run', test, '-t', name], { cwd: repo, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
   const out = `${run.stdout}${run.stderr}`
   return { red: run.status !== 0 && / {5}× /.test(out), line: firstLine(out, / {5}× /) }
 }
 
 function property(): Verdict {
-  const run = spawnSync('npx', ['vitest', 'run', '--config', join(MODELS, 'vitest.config.ts')], {
+  const run = spawnSync('bunx', ['vitest', 'run', '--config', join(MODELS, 'vitest.config.ts')], {
     cwd: repo,
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,

@@ -50,7 +50,7 @@ if (runs.mock === undefined || runs.real === undefined) {
 }
 const driver = join(root, '.claude/skills/verify-mishu-web/scripts/drive.ts')
 
-const rebuild = () => spawnSync('npm', ['-w', 'apps/web', 'run', 'build'], { cwd: root, encoding: 'utf8' })
+const rebuild = () => spawnSync('bun', ['run', '--cwd', 'apps/web', 'build'], { cwd: root, encoding: 'utf8' })
 const built = { web: false }
 
 process.exitCode = await runBreaks({

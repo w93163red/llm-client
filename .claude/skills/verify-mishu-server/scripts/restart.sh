@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
-need npm curl lsof
+need bun curl lsof
 load_state
 for name in ${MISHU_VERIFY_UNSET:-}; do unset "$name"; done
 
@@ -17,7 +17,7 @@ if [ "$#" -gt 0 ]; then "$@"; fi
 n=$(( $(find "$MISHU_VERIFY_EVID" -name 'server*.log' | wc -l) + 1 ))
 log=$MISHU_VERIFY_EVID/server-$n.log
 cd "$REPO"
-MISHU_DATA_DIR="$MISHU_VERIFY_DATA" MISHU_PORT="$MISHU_VERIFY_PORT" isolated_run "$MISHU_VERIFY_SCRATCH" npm run dev:server >"$log" 2>&1 &
+MISHU_DATA_DIR="$MISHU_VERIFY_DATA" MISHU_PORT="$MISHU_VERIFY_PORT" isolated_run "$MISHU_VERIFY_SCRATCH" bun run dev:server >"$log" 2>&1 &
 pid=$!
 sed -i '' "s/^export MISHU_VERIFY_PID=.*/export MISHU_VERIFY_PID=$pid/" "$STATE_DIR/current.env"
 

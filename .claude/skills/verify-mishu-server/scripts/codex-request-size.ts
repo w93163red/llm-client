@@ -48,7 +48,7 @@ async function loadTokenizer(): Promise<Tokenizer> {
   const lite = join(tokenizerDir, 'node_modules/js-tiktoken/dist/lite.js')
   const ranks = join(tokenizerDir, 'node_modules/js-tiktoken/dist/ranks/o200k_base.js')
   if (!existsSync(lite)) {
-    console.error(`install the tokenizer first: npm install --prefix ${tokenizerDir} js-tiktoken`)
+    console.error(`install the tokenizer first: mkdir -p ${tokenizerDir} && echo '{}' > ${tokenizerDir}/package.json && bun add --cwd ${tokenizerDir} js-tiktoken`)
     process.exit(2)
   }
   const { Tiktoken } = (await import(pathToFileURL(lite).href)) as { Tiktoken: new (ranks: unknown) => Tokenizer }

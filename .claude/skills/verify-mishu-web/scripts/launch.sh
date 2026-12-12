@@ -52,9 +52,9 @@ start_run() {
 
   set -m
   case "$mode" in
-    mock) MISHU_WEB_PORT=$port npm run dev:web >"$dir/dev.log" 2>&1 & ;;
-    real) MISHU_FAKE_REVIEW_PLAN=$dir/plan.json MISHU_WEB_PORT=$port MISHU_PORT=$api_port MISHU_DATA_DIR=$dir/data isolated_run "$dir" npm run dev >"$dir/dev.log" 2>&1 & ;;
-    built) MISHU_FAKE_REVIEW_PLAN=$dir/plan.json MISHU_DEV_FAKE_AGENT=1 MISHU_PORT=$port MISHU_DATA_DIR=$dir/data isolated_run "$dir" npm run start >"$dir/dev.log" 2>&1 & ;;
+    mock) MISHU_WEB_PORT=$port bun run dev:web >"$dir/dev.log" 2>&1 & ;;
+    real) MISHU_FAKE_REVIEW_PLAN=$dir/plan.json MISHU_WEB_PORT=$port MISHU_PORT=$api_port MISHU_DATA_DIR=$dir/data isolated_run "$dir" bun run dev >"$dir/dev.log" 2>&1 & ;;
+    built) MISHU_FAKE_REVIEW_PLAN=$dir/plan.json MISHU_DEV_FAKE_AGENT=1 MISHU_PORT=$port MISHU_DATA_DIR=$dir/data isolated_run "$dir" bun run start >"$dir/dev.log" 2>&1 & ;;
   esac
   pid=$!
   set +m

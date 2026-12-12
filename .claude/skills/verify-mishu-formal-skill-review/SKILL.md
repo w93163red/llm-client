@@ -10,7 +10,7 @@ The skill-review plugin counts tool calls per session. When a turn ends at or pa
 ## Run
 
 ```bash
-npm run verify:formal:skill-review
+bun run verify:formal:skill-review
 ```
 
 It needs java 11 or newer (`MISHU_JAVA` overrides the path) and runs in about a minute. `scripts/verify/formal/tlc.sh` downloads tla2tools 1.7.4 once, checks its sha256 and caches it in `~/.cache/mishu-formal`. The script prints one line per TLC config and exits non-zero if any result differs from the expected one. Each config's full TLC output, and the commit it ran on, go to `.work/verify-evidence/formal-skill-review/<timestamp>/` in the main checkout (`MISHU_VERIFY_EVIDENCE_ROOT` overrides the root). TLC's RMI port binds loopback only and a watcher stops the run if it does not; the details are in `verify-mishu-formal-shell`.
@@ -70,7 +70,7 @@ To tell a real bug from a modeling error, replay the trace against the code, ste
 
 ## Coverage record
 
-Sync commit: `eed9ec1` (skill-sources, merged with origin/main at eda155b). The covered code last changed in skill-sources (the source gate `#exclusive`, the `#pump` guard, the release refusal, the extra await of `#registryNow`) and before it in paper-skills and fix-review-findings (7a9d629): the `phase` of a running review, the `closed` interruption, `shouldRestoreToolCalls(interruption, failed)`, the inline job that waits for its session, and `#failTurn` setting the failed status before it appends the idle event. At that commit the model describes the code and `npm run verify:formal:skill-review` passes all 23 configs. Move it forward only after you have checked that the model still describes the code at the new commit, and after the check has passed there.
+Sync commit: `eed9ec1` (skill-sources, merged with origin/main at eda155b). The covered code last changed in skill-sources (the source gate `#exclusive`, the `#pump` guard, the release refusal, the extra await of `#registryNow`) and before it in paper-skills and fix-review-findings (7a9d629): the `phase` of a running review, the `closed` interruption, `shouldRestoreToolCalls(interruption, failed)`, the inline job that waits for its session, and `#failTurn` setting the failed status before it appends the idle event. At that commit the model describes the code and `bun run verify:formal:skill-review` passes all 23 configs. Move it forward only after you have checked that the model still describes the code at the new commit, and after the check has passed there.
 
 Since paper-skills, `#execute` has more awaits between `await snapshot(library)` and the prompt (`#registryNow`, which since skill-sources also reads `SkillSources.owned()`, and `#snapshotAdopted`), all still in phase `snapshot`, and a failed copy of an adopted skill ends the review as a failed turn without prompting, so the count is restored as for `inline-failure`. The model now has that edge as `SnapshotFail` (pc `snapshot` straight to `conclude` with `failure`), checked by every config. `SessionTracker.feed` takes a config object and also tracks an `academicWriting` flag that never changes a signal, so no model change.
 
@@ -111,7 +111,7 @@ A change to any function in this table needs a look at the model, even when the 
 ## When you change the covered code
 
 1. Find the actions the change touches in the coverage table, and edit those actions so they say what the code now does, keeping one await-to-await step as one action.
-2. Run `npm run verify:formal:skill-review`.
+2. Run `bun run verify:formal:skill-review`.
 3. If a property fails, replay the trace as described above. Never change a property to make it pass unless the promise changed on purpose, and cite the decision in `docs/decisions.md` that changed it.
 4. Break the new code the way a property guards against, model the break as a `Break` value with its own `cfg/break-*.cfg`, and confirm that the check catches it.
 5. Update the coverage table and move the sync commit forward.

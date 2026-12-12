@@ -25,7 +25,7 @@ Preconditions: a mock run for `settings-close` (General and Skills, mock backend
 
 ## Gotchas
 
-- The run serves `apps/web/dist`: rebuild it (`npm -w apps/web run build`) after a source change, a launch in built mode does it for you.
+- The run serves `apps/web/dist`: rebuild it (`bun run --cwd apps/web build`) after a source change, a launch in built mode does it for you.
 - Real runs have no skill sources, so the Sync all case is only in the mock run.
 - The Writing page needs the writing plugin, so it is only in a real or built run.
 - A page shorter than the dialog has no scroll range, and the sweep checks one stop.

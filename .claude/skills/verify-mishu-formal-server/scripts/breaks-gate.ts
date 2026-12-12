@@ -30,7 +30,7 @@ process.exitCode = await runBreaks({
   filter: process.argv.slice(2),
   key: () => PROP,
   test: () => {
-    const run = spawnSync('npx', ['vitest', 'run', '--config', 'scripts/verify/formal/server/vitest.config.ts', PROP], { cwd: root, encoding: 'utf8' })
+    const run = spawnSync('bunx', ['vitest', 'run', '--config', 'scripts/verify/formal/server/vitest.config.ts', PROP], { cwd: root, encoding: 'utf8' })
     const line = /^\s*(?:×|✗|FAIL).*$/m.exec(run.stdout)?.[0]?.trim() ?? ''
     return { red: run.status !== 0, line }
   },

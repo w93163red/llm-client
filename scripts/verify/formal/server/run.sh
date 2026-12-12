@@ -39,7 +39,7 @@ check_tlc() {
 check_prop() {
   local label=$1 file=$2 expect=$3 got=pass
   local log="$OUT/$label.out"
-  (cd "$REPO" && npx vitest run --config "$HERE/vitest.config.ts" "$HERE/$file") >"$log" 2>&1 || got=fail
+  (cd "$REPO" && bunx vitest run --config "$HERE/vitest.config.ts" "$HERE/$file") >"$log" 2>&1 || got=fail
   report "$label" "$expect" "$got" "$log"
 }
 

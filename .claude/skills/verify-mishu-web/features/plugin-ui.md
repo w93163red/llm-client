@@ -36,7 +36,7 @@ Preconditions: a real or built run (`MISHU_VERIFY_MODE=real`), because the scena
 
 ## Gotchas
 
-- `import.meta.glob` runs at build time, so a plugin folder added after `npm -w apps/web run build` has no client until the next build.
+- `import.meta.glob` runs at build time, so a plugin folder added after `bun run --cwd apps/web build` has no client until the next build.
 - A plugin client may call `/api/...` only. The host refuses any other path.
 - The demo client folder exists under `plugins/` only during the build step. If a drive is killed in the middle of it, delete `plugins/verify-ui-demo` by hand.
 - The `plugins` stream sends one frame per change, and every slot list is read again for each frame, so a page that was open shows the new state without a reload.

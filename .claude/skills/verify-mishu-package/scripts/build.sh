@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
-need node npm go hdiutil codesign jq
+need node bun npm go hdiutil codesign jq
 ARCH=${1:-$(host_arch)}
 
 refuse_if_active VERIFY_PID
@@ -19,7 +19,7 @@ mkdir -p "$VERIFY_EVID" "$VERIFY_HOME" "$STATE_DIR"
 if [ "${SKIP_BUILD:-}" = 1 ] && ls "$REPO"/dist/Mishu-*-"$ARCH".dmg >/dev/null 2>&1; then
   echo "SKIP_BUILD=1: using the dmg already in dist/"
 else
-  (cd "$REPO" && npm run package -- --arch "$ARCH") 2>&1 | tee "$VERIFY_EVID/package.log"
+  (cd "$REPO" && bun run package --arch "$ARCH") 2>&1 | tee "$VERIFY_EVID/package.log"
 fi
 export VERIFY_DMG
 VERIFY_DMG=$(ls -t "$REPO"/dist/Mishu-*-"$ARCH".dmg | head -1)

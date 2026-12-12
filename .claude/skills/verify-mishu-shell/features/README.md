@@ -4,7 +4,7 @@ This directory is the maintained source for verifying what a user of the desktop
 
 ## Baseline preconditions
 
-- `apps/shell/build/Mishu.app` built from the current Go sources (`npm run build:shell`).
+- `apps/shell/build/Mishu.app` built from the current Go sources (`bun run build:shell`).
 - A run started with `scripts/launch.sh` and checked with `scripts/doctor.sh` (all lines `ok`).
 - Never drive a shell that was not started by this verification run.
 

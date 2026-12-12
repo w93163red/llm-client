@@ -1,13 +1,13 @@
 ---
 name: verify-mishu-skill-review
-description: Use to prove Mishu's self-improving skills feature (plugins/skill-review) through the real server and the fake ACP agent. Launches `npm run dev:server` with a throwaway data dir, drives the settings routes, the tool-call threshold, reset on a skill write, inline and fork runs, wait-until-idle, ownership and size limits, an external skill folder adopted into the library and linked into Claude and Codex (a copy of the user's paper-writing, never the real folder), the user's ownership registry, the copy kept before an edit and its restore, skills pulled from a git repository into the library (a local bare repository in the scratch folder: add, Sync, a skill added and removed upstream, local changes, divergence, a conflict with a user skill, Reset, Remove, no push and no commit, a review that leaves the source untouched), saves evidence and cleans up. Reach for it after any change under plugins/skill-review (the git runner, the sources, the requirement scan included), the session observer or side turns in plugins/acp-runtime, the fake agent's review hooks, or the skill-review routes in apps/server.
+description: Use to prove Mishu's self-improving skills feature (plugins/skill-review) through the real server and the fake ACP agent. Launches `bun run dev:server` with a throwaway data dir, drives the settings routes, the tool-call threshold, reset on a skill write, inline and fork runs, wait-until-idle, ownership and size limits, an external skill folder adopted into the library and linked into Claude and Codex (a copy of the user's paper-writing, never the real folder), the user's ownership registry, the copy kept before an edit and its restore, skills pulled from a git repository into the library (a local bare repository in the scratch folder: add, Sync, a skill added and removed upstream, local changes, divergence, a conflict with a user skill, Reset, Remove, no push and no commit, a review that leaves the source untouched), saves evidence and cleans up. Reach for it after any change under plugins/skill-review (the git runner, the sources, the requirement scan included), the session observer or side turns in plugins/acp-runtime, the fake agent's review hooks, or the skill-review routes in apps/server.
 ---
 
 # Verify Mishu skill review
 
 The skill-review plugin counts tool calls per session from the transcript, and past a threshold asks the agent to patch or add skills in the app's skill library, inline in the same session or in a background fork. This skill starts a real server and drives that through its HTTP API. The agent is the scripted fake ACP agent, which writes whatever the run's plan file says when it gets the review prompt.
 
-Prerequisites: `node` 24 or newer, `npm`, `curl`, `jq`, `lsof`, `shasum`. Run from any directory inside the repo.
+Prerequisites: `node` 24 or newer, `bun`, `curl`, `jq`, `lsof`, `shasum`. Run from any directory inside the repo.
 
 ```bash
 S=.claude/skills/verify-mishu-skill-review/scripts
@@ -63,7 +63,7 @@ Helpers for hand driving: `call.sh METHOD PATH [JSON]` (saves request, status, b
 
 ## Real mode
 
-Gated by `MISHU_REAL_REVIEW=1`, so CI and `npm test` never run it. Without it `launch.sh --real` and `real-review.sh claude|codex` exit 2.
+Gated by `MISHU_REAL_REVIEW=1`, so CI and `bun run test` never run it. Without it `launch.sh --real` and `real-review.sh claude|codex` exit 2.
 
 ```bash
 $S/skill-folders.sh all                       # no quota, scratch HOME: which folders do Claude and Codex list skills from

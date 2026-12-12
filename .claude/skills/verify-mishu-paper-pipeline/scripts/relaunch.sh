@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
-need npm curl lsof
+need bun curl lsof
 load_state
 
 if kill -0 "$MISHU_VERIFY_PID" 2>/dev/null; then

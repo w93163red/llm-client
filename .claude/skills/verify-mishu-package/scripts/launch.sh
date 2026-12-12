@@ -5,7 +5,7 @@ need curl jq lsof
 load_state
 [ -d "$VERIFY_APP" ] || { echo "no app copy; run install.sh" >&2; exit 2; }
 
-for tool in node npm npx claude codex; do
+for tool in node npm npx bun bunx claude codex; do
   if PATH=$CLEAN_PATH command -v "$tool" >/dev/null 2>&1; then
     echo "the clean PATH $CLEAN_PATH still finds $tool; the test would prove nothing" >&2
     exit 2

@@ -20,7 +20,7 @@ app_stale() {
 
 ensure_app_built() {
   if app_stale "$REPO"; then
-    (cd "$REPO" && npm run build:shell)
+    (cd "$REPO" && bun run build:shell)
   fi
 }
 

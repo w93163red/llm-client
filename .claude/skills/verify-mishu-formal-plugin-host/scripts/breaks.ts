@@ -302,7 +302,7 @@ process.exitCode = await runBreaks({
   filter: process.argv.slice(2),
   key: (b) => b.property,
   test: (b) => {
-    const run = spawnSync('npx', ['vitest', 'run', '--config', config, '-t', `^[^:]*${b.property}:`], { cwd: root, encoding: 'utf8' })
+    const run = spawnSync('bunx', ['vitest', 'run', '--config', config, '-t', `^[^:]*${b.property}:`], { cwd: root, encoding: 'utf8' })
     const output = `${run.stdout}${run.stderr}`
     return {
       red: run.status !== 0 && output.includes('Property failed'),

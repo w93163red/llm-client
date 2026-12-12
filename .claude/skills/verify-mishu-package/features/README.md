@@ -4,7 +4,7 @@ The maintained source for what a recipient of the DMG gets. Read this index, the
 
 ## Baseline preconditions
 
-- `npm run package` builds on this Mac (Go, Xcode tools, network for the Node download on the first build).
+- `bun run package` builds on this Mac (Go, Xcode tools, network for the Node download on the first build).
 - A run started with `$S/package.sh all`, or `build.sh`, `install.sh` and `launch.sh` by hand, then `doctor.sh` all `ok`.
 
 ## Driving conventions

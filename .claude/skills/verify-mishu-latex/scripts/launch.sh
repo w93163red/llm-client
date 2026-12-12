@@ -44,7 +44,7 @@ start_run() {
     return 2
   fi
   set -m
-  PATH=$server_path MISHU_DEV_FAKE_AGENT=1 MISHU_PORT=$port MISHU_DATA_DIR=$scratch/data MISHU_TERMINAL_SHELL=/bin/sh isolated_run "$scratch" npm run start >"$dir/dev.log" 2>&1 &
+  PATH=$server_path MISHU_DEV_FAKE_AGENT=1 MISHU_PORT=$port MISHU_DATA_DIR=$scratch/data MISHU_TERMINAL_SHELL=/bin/sh isolated_run "$scratch" bun run start >"$dir/dev.log" 2>&1 &
   pid=$!
   set +m
   for _ in $(seq 1 120); do

@@ -18,7 +18,7 @@ function filesUnder(dir: string): string[] {
   })
 }
 
-const BASH_STARTS = [/\bnpm run (?:dev:server|dev|start|start:lan)(?![\w:-])/, /\bopen -n\b/, /\bMISHU_SHELL_HEADLESS=1\b/]
+const BASH_STARTS = [/\b(?:bun|npm) run (?:dev:server|dev|start|start:lan)(?![\w:-])/, /\bopen -n\b/, /\bMISHU_SHELL_HEADLESS=1\b/]
 const BASH_HELPERS = /\bisolated_run\b|\bISOLATED_OPEN_ARGS\b/
 const TS_STARTS = [/\bspawn(?:Sync)?\([^)]*apps\/server\/src\/main\.ts/, /\bcreateMishuServer\(/]
 const TS_HELPERS = /\bisolationEnv\b/
@@ -50,9 +50,9 @@ describe('verify launches keep HOME writes inside their scratch folder', () => {
   })
 
   it.each([
-    'MISHU_DATA_DIR="$SCRATCH/data" MISHU_PORT="$PORT" npm run dev:server >"$EVID/server.log" 2>&1 &',
-    'MISHU_PORT=$port MISHU_DATA_DIR=$dir/data npm run start >"$dir/dev.log" 2>&1 &',
-    'MISHU_WEB_PORT=$port MISHU_PORT=$api MISHU_DATA_DIR=$d/data npm run dev >"$d/dev.log" 2>&1 &',
+    'MISHU_DATA_DIR="$SCRATCH/data" MISHU_PORT="$PORT" bun run dev:server >"$EVID/server.log" 2>&1 &',
+    'MISHU_PORT=$port MISHU_DATA_DIR=$dir/data bun run start >"$dir/dev.log" 2>&1 &',
+    'MISHU_WEB_PORT=$port MISHU_PORT=$api MISHU_DATA_DIR=$d/data bun run dev >"$d/dev.log" 2>&1 &',
     'open -n "$APP" --env MISHU_DATA_DIR="$DATA" \\\n  --stdout "$o"',
     'MISHU_SHELL_HEADLESS=1 MISHU_DATA_DIR="$DATA" "$BIN" >out 2>&1 &',
   ])('flags a bash launch with no isolation helper: %s', (line) => {
@@ -60,10 +60,10 @@ describe('verify launches keep HOME writes inside their scratch folder', () => {
   })
 
   it.each([
-    'MISHU_DATA_DIR="$SCRATCH/data" MISHU_PORT="$PORT" isolated_run "$SCRATCH" npm run dev:server >"$EVID/server.log" 2>&1 &',
+    'MISHU_DATA_DIR="$SCRATCH/data" MISHU_PORT="$PORT" isolated_run "$SCRATCH" bun run dev:server >"$EVID/server.log" 2>&1 &',
     'open -n "$APP" "${ISOLATED_OPEN_ARGS[@]}" --env MISHU_DATA_DIR="$DATA" \\\n  --stdout "$o"',
-    'MISHU_WEB_PORT=$port npm run dev:web >"$dir/dev.log" 2>&1 &',
-    '# npm run dev:server is started by launch.sh',
+    'MISHU_WEB_PORT=$port bun run dev:web >"$dir/dev.log" 2>&1 &',
+    '# bun run dev:server is started by launch.sh',
   ])('lets a safe bash line through: %s', (line) => {
     expect(bashStartsWithoutHelper(line)).toEqual([])
   })

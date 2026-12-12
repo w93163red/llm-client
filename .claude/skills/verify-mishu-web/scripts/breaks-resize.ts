@@ -43,7 +43,7 @@ const drive = (run: string, scenario: string, resizeOnly: string) => sh('node', 
 const failedLine = (out: string) => /^FAIL .*$/m.exec(out)?.[0]?.slice(0, 160) ?? ''
 
 function testServerBreak(b: ResizeBreak) {
-  const unit = sh('npx', ['vitest', 'run', 'apps/server/test/layout.test.ts'])
+  const unit = sh('bunx', ['vitest', 'run', 'apps/server/test/layout.test.ts'])
   const launched = sh('.claude/skills/verify-mishu-web/scripts/launch.sh', [], { MISHU_VERIFY_MODE: 'real' })
   const run = launched.stdout.trim().split('\n').pop() ?? ''
   try {

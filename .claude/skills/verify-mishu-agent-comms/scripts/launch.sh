@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
-need node npm curl jq lsof
+need node bun curl jq lsof
 refuse_if_active MISHU_VERIFY_PID
 
 TS=$(date +%Y%m%d-%H%M%S)
@@ -12,7 +12,7 @@ cd "$REPO"
 
 start_server() {
   PORT=$(pick_ports 1)
-  MISHU_DATA_DIR="$SCRATCH/data" MISHU_PORT="$PORT" isolated_run "$SCRATCH" npm run dev:server >"$EVID/server.log" 2>&1 &
+  MISHU_DATA_DIR="$SCRATCH/data" MISHU_PORT="$PORT" isolated_run "$SCRATCH" bun run dev:server >"$EVID/server.log" 2>&1 &
   PID=$!
   cat >"$STATE_DIR/current.env" <<STATE_EOF
 export MISHU_VERIFY_PID=$PID

@@ -7,10 +7,10 @@ APP=$SHELL_DIR/build/Mishu.app
 NODE=$(command -v node || true)
 
 [ -n "$NODE" ] || { echo "node not found on PATH" >&2; exit 1; }
-[ -d "$REPO/node_modules" ] || { echo "run npm ci first" >&2; exit 1; }
+[ -d "$REPO/node_modules" ] || { echo "run bun install first" >&2; exit 1; }
 [ -f "$REPO/apps/server/src/main.ts" ] || { echo "apps/server/src/main.ts missing" >&2; exit 1; }
 
-(cd "$REPO" && npm -w apps/web run build >/dev/null)
+(cd "$REPO" && bun run --cwd apps/web build >/dev/null)
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"

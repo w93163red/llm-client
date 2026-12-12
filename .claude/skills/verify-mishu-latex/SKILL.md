@@ -5,7 +5,7 @@ description: Drive Mishu's PDF viewer, LaTeX build and preview, math in messages
 
 # Verify the Mishu PDF, LaTeX and math features
 
-The surface is the right panel's PDF and LaTeX tabs, math in the transcript and Settings, Writing. A run is a real `npm run start` server (the web app is built first) with the fake ACP agent, an isolated HOME and data dir, on a loopback port. The paper is a scratch folder inside this worktree, `.scratch/verify-latex/<run>/paper`, written by `scripts/paper.ts`: a title, an abstract-free three page body, `\cite` with a `.bib`, a PNG figure and one deliberate error (`\undefinedmacro{oops}`). `run.json` carries the paper facts (`paper.errorLine`, `paper.introLine`).
+The surface is the right panel's PDF and LaTeX tabs, math in the transcript and Settings, Writing. A run is a real `bun run start` server (the web app is built first) with the fake ACP agent, an isolated HOME and data dir, on a loopback port. The paper is a scratch folder inside this worktree, `.scratch/verify-latex/<run>/paper`, written by `scripts/paper.ts`: a title, an abstract-free three page body, `\cite` with a `.bib`, a PNG figure and one deliberate error (`\undefinedmacro{oops}`). `run.json` carries the paper facts (`paper.errorLine`, `paper.introLine`).
 
 All commands run from the repo root (or worktree root). Evidence goes to `<main checkout>/.work/verify-evidence/latex/<run>/`; override the root with `MISHU_VERIFY_EVIDENCE_ROOT`.
 
