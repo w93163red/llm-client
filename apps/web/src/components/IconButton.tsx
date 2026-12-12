@@ -32,7 +32,7 @@ export function IconButton({ icon: Icon, label, size = 'md', active = false, cla
       >
         <Icon />
       </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
+      <TooltipContent className="pointer-events-none">{label}</TooltipContent>
     </Tooltip>
   )
 }
