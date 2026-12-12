@@ -12,7 +12,7 @@ export interface ComposerFieldProps {
   opens?: 'above' | 'below'
 }
 
-const TEXT = 'min-h-9 max-h-50 pt-1.5 pr-2 pb-0 pl-4.5 text-sm md:text-sm leading-6'
+const TEXT = 'min-h-10 max-h-50 pt-3 pr-3 pb-1 pl-4 text-sm md:text-sm leading-6'
 const NO_WIRING: CompletionWiring = { controls: undefined, active: undefined }
 
 export function ComposerField({ input, placeholder, rows, opens = 'above' }: ComposerFieldProps) {

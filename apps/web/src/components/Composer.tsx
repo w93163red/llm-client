@@ -100,18 +100,18 @@ export function Composer({ session, usage, commands = NO_COMMANDS, running, onSe
   return (
     <AttachDropZone attachments={attachments} className="relative z-1 flex flex-col gap-2" data-testid="composer">
       {onEditQueued !== undefined && onRemoveQueued !== undefined && onResumeQueue !== undefined && <QueuedMessages messages={session.unsent} onEdit={onEditQueued} onRemove={onRemoveQueued} paused={session.queuePaused === true} onResume={onResumeQueue} />}
-      <InputGroup className="h-auto flex-col items-stretch rounded-3xl bg-input/30 shadow-sm">
+      <InputGroup className="h-auto flex-col items-stretch rounded-3xl border-border bg-card shadow-sm">
         <AttachmentTray attachments={attachments} />
         <MentionStrip paths={liveMentions} onRemove={(path) => { setText(withoutMention(text, path)); setMentioned((current) => current.filter((entry) => entry !== path)) }} />
         <ComposerField input={input} placeholder={running ? copy.placeholder : placeholderFor('Ask anything…', input.mode)} rows={1} />
-        {failure !== null && <div className="px-4.5 text-xs text-destructive" role="alert">{failure}</div>}
+        {failure !== null && <div className="px-4 text-xs text-destructive" role="alert">{failure}</div>}
         <InputGroupAddon align="block-end" className="min-w-0 gap-1 px-2 pb-2">
           <AttachButton attachments={attachments} className={undefined} />
-          <Badge variant="outline" className="h-7 min-w-0 gap-1.5 px-2 text-[13px] text-muted-foreground" title="Agent" data-testid="composer-agent">
+          <Badge variant="outline" className="h-7 min-w-0 gap-1.5 px-2 max-[520px]:shrink text-[13px] text-muted-foreground" title="Agent" data-testid="composer-agent">
             <AgentTile agent={session.agent} />
             <span className="truncate">{AGENT_NAMES[session.agent]}</span>
           </Badge>
-          {running && <span className="min-w-0 truncate px-1 text-xs font-normal text-muted-foreground/70" data-testid="composer-delivery">{copy.hint}</span>}
+          {running && <span className="min-w-0 shrink-[8] truncate px-1 text-xs font-normal text-muted-foreground/70 max-[520px]:hidden" data-testid="composer-delivery">{copy.hint}</span>}
           <span className="flex-1" />
           {meter !== null && <Context used={meter.used} size={meter.size} />}
           <ConfigSettings options={session.configOptions ?? []} onChange={onConfig} onFailure={setFailure} />

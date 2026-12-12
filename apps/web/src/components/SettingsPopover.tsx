@@ -67,10 +67,11 @@ export function SettingsPopover({ trigger, triggerTestId, triggerLabel, triggerT
       else back()
     }
     document.addEventListener('pointerdown', away)
-    document.addEventListener('keydown', escape)
+    // Base UI's own Escape handler stops the event before a bubbling listener sees it.
+    document.addEventListener('keydown', escape, true)
     return () => {
       document.removeEventListener('pointerdown', away)
-      document.removeEventListener('keydown', escape)
+      document.removeEventListener('keydown', escape, true)
     }
   })
 
@@ -113,7 +114,7 @@ export function SettingsPopover({ trigger, triggerTestId, triggerLabel, triggerT
       <PopoverTrigger
         ref={button}
         render={<Button variant="ghost" size="sm" />}
-        className={cn('h-7 max-w-full min-w-0 gap-1.5 rounded-xl px-2 text-[13px] font-medium whitespace-nowrap text-muted-foreground aria-expanded:text-foreground max-[520px]:gap-1 max-[520px]:px-1', placement === 'composer' && 'min-w-0')}
+        className="h-7 max-w-full min-w-0 shrink gap-1.5 rounded-xl px-2 text-[13px] font-medium whitespace-nowrap text-muted-foreground aria-expanded:text-foreground max-[520px]:gap-1 max-[520px]:px-1"
         aria-label={triggerLabel}
         title={triggerTitle}
         disabled={disabled}
