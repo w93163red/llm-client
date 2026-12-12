@@ -10,7 +10,7 @@ import { cn } from '../lib/utils.ts'
 
 const TYPEAHEAD_RESET_MS = 600
 
-const PANEL = 'fixed z-90 flex max-h-[calc(100vh-16px)] max-w-[min(320px,calc(100vw-16px))] min-w-[200px] flex-col gap-px overflow-y-auto rounded-2xl bg-popover p-1 text-[13px]/[18px] text-popover-foreground shadow-lg ring-1 ring-foreground/5 outline-none dark:ring-foreground/10'
+const PANEL = 'fixed z-90 flex max-h-[calc(100vh-16px)] max-w-[min(320px,calc(100vw-16px))] min-w-[200px] flex-col gap-px overflow-y-auto rounded-2xl bg-popover p-1 text-[13px]/[18px] text-popover-foreground shadow-lg ring-(length:--hairline) ring-foreground/5 outline-none dark:ring-foreground/10'
 const ITEM = 'relative flex min-h-7 w-full cursor-default items-center gap-2 rounded-xl px-2 py-1.5 text-left outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-[open=true]:bg-accent data-[open=true]:text-accent-foreground aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*=size-])]:size-4'
 const DANGER = 'text-destructive focus:bg-destructive/10 focus:text-destructive data-[open=true]:bg-destructive/10 data-[open=true]:text-destructive dark:focus:bg-destructive/20 dark:data-[open=true]:bg-destructive/20 [&_svg]:text-destructive'
 
