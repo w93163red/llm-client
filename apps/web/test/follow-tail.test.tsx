@@ -8,6 +8,7 @@ import { eventStream, NOW, summary } from './fixtures.ts'
 import { layoutChanged } from './resize-observer.ts'
 
 const VIEWPORT = 400
+const SYNCED = conversationReducer(initialConversation, { type: 'synced' })
 
 interface Geometry {
   readonly scroller: HTMLElement
@@ -15,6 +16,7 @@ interface Geometry {
   readonly viewport: number
   top: () => number
   setTop: (top: number) => void
+  dragTo: (top: number) => void
   grow: (by: number, observed?: boolean) => void
   shrinkViewport: (by: number) => void
 }
@@ -33,6 +35,7 @@ function geometry(scroller: HTMLElement, height: number): Geometry {
     get viewport() { return model.viewport },
     top: () => model.top,
     setTop: (top) => { model.top = top; fireEvent.scroll(scroller) },
+    dragTo: (top) => { fireEvent.pointerDown(scroller); model.top = top; fireEvent.scroll(scroller) },
     grow: (by, observed = true) => {
       model.height += by
       if (observed) act(() => { layoutChanged(column) })
@@ -46,7 +49,7 @@ function geometry(scroller: HTMLElement, height: number): Geometry {
 
 function open(props: { sessionId?: string; sends?: number } = {}) {
   const element = (next: { sessionId?: string; sends?: number }) => (
-    <Transcript onOpenSubagent={() => undefined} state={initialConversation} agent="claude" now={0} onOpenShells={() => undefined} {...next} />
+    <Transcript onOpenSubagent={() => undefined} state={SYNCED} agent="claude" now={0} onOpenShells={() => undefined} {...next} />
   )
   const view = render(element(props))
   const geo = geometry(screen.getByTestId('transcript'), 1000)
@@ -69,7 +72,7 @@ describe('Transcript follows the end', () => {
   it('keeps the reading position when a lone command is expanded while following', () => {
     const next = eventStream()
     const start = conversationReducer(initialConversation, { type: 'event', event: next({ kind: 'tool.start', toolCallId: 'cmd', toolKind: 'execute', title: 'Read build log' }) })
-    const state = conversationReducer(start, { type: 'event', event: next({ kind: 'tool.update', toolCallId: 'cmd', status: 'in_progress', content: [], output: 'first line\nsecond line' }) })
+    const state = conversationReducer(conversationReducer(start, { type: 'event', event: next({ kind: 'tool.update', toolCallId: 'cmd', status: 'in_progress', content: [], output: 'first line\nsecond line' }) }), { type: 'synced' })
     render(<Transcript state={state} agent="codex" now={NOW} onOpenSubagent={() => undefined} onOpenShells={() => undefined} />)
     const geo = geometry(screen.getByTestId('transcript'), 1000)
     geo.grow(0)
@@ -90,12 +93,22 @@ describe('Transcript follows the end', () => {
     expect(geo.top()).toBe(500)
   })
 
-  it('lets go when the view moves up by any other means and the content did not change', () => {
+  it('lets go when the user drags the scrollbar up, which sends no wheel event', () => {
     const { geo } = open()
-    geo.setTop(500)
+    geo.dragTo(500)
     expect(jumpButton()).not.toBeNull()
     geo.grow(500)
     expect(geo.top()).toBe(500)
+  })
+
+  it('does not let go when the browser moves the view up a few pixels while content grows, as it does when it rounds or anchors', () => {
+    const { geo } = open()
+    geo.grow(1000)
+    expect(atEnd(geo)).toBe(true)
+    geo.setTop(geo.top() - 5)
+    expect(jumpButton()).toBeNull()
+    geo.grow(300)
+    expect(atEnd(geo)).toBe(true)
   })
 
   it('does not take a scroll that came with a layout change for the user', () => {
@@ -150,7 +163,7 @@ describe('Transcript follows the end', () => {
 
   it('follows again when the user scrolls back to the end', () => {
     const { geo } = open()
-    geo.setTop(500)
+    geo.dragTo(500)
     expect(jumpButton()).not.toBeNull()
     geo.setTop(geo.height - geo.viewport)
     expect(jumpButton()).toBeNull()
@@ -158,21 +171,17 @@ describe('Transcript follows the end', () => {
     expect(atEnd(geo)).toBe(true)
   })
 
-  it('goes to the end when a message is sent, and when another session opens', () => {
+  it('goes to the end when a message is sent', () => {
     const { geo, again } = open({ sessionId: 'a', sends: 0 })
     geo.setTop(100)
     again({ sessionId: 'a', sends: 1 })
-    expect(atEnd(geo)).toBe(true)
-    expect(jumpButton()).toBeNull()
-    geo.setTop(100)
-    again({ sessionId: 'b', sends: 1 })
     expect(atEnd(geo)).toBe(true)
     expect(jumpButton()).toBeNull()
   })
 
   it('goes to the end and follows again when the jump button is clicked', () => {
     const { geo } = open()
-    geo.setTop(100)
+    geo.dragTo(100)
     fireEvent.click(screen.getByTestId('jump-to-latest'))
     expect(atEnd(geo)).toBe(true)
     expect(jumpButton()).toBeNull()
@@ -209,7 +218,7 @@ describe('Conversation sends', () => {
     render(
       <Conversation onOpenSubagent={() => undefined}
         session={summary('main', 'Title', 'idle')}
-        state={initialConversation}
+        state={SYNCED}
         now={NOW}
         childOf={() => undefined}
         onOpenShells={() => undefined}
@@ -220,7 +229,7 @@ describe('Conversation sends', () => {
     )
     const geo = geometry(screen.getByTestId('transcript'), 1000)
     act(() => { layoutChanged(geo.scroller.firstElementChild ?? geo.scroller) })
-    geo.setTop(100)
+    geo.dragTo(100)
     expect(jumpButton()).not.toBeNull()
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'hello' } })
     fireEvent.click(screen.getByTestId('send-button'))

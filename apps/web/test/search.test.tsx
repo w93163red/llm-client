@@ -167,11 +167,8 @@ describe('Transcript jump', () => {
   const second = conversationOf(user('b1'), user('b2'))
   const props = { agent: 'claude', now: 0, onOpenShells: () => undefined } as const
 
-  it('scrolls to the anchored event once the new session has loaded, ignoring the previous session still on screen', () => {
+  it('scrolls to the anchored event once the new session has loaded', () => {
     const { rerender } = render(<Transcript onOpenSubagent={() => undefined} {...props} state={first} sessionId="a" />)
-
-    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={first} sessionId="b" jump={{ anchor: 'user:b2', nonce: 1 }} />)
-    expect(scrolled).toEqual([])
 
     rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={initialConversation} sessionId="b" jump={{ anchor: 'user:b2', nonce: 1 }} />)
     expect(scrolled).toEqual([])
@@ -181,13 +178,26 @@ describe('Transcript jump', () => {
   })
 
   it('scrolls at once when the session is already open, and again for a new request', () => {
-    const { rerender } = render(<Transcript onOpenSubagent={() => undefined} {...props} state={second} sessionId="b" />)
+    const { rerender } = render(<Transcript onOpenSubagent={() => undefined} {...props} state={second} sessionId="c" />)
 
-    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={second} sessionId="b" jump={{ anchor: 'user:b1', nonce: 1 }} />)
-    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={second} sessionId="b" jump={{ anchor: 'user:b2', nonce: 2 }} />)
-    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={second} sessionId="b" jump={{ anchor: 'user:b2', nonce: 2 }} />)
+    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={second} sessionId="c" jump={{ anchor: 'user:b1', nonce: 7 }} />)
+    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={second} sessionId="c" jump={{ anchor: 'user:b2', nonce: 8 }} />)
+    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={second} sessionId="c" jump={{ anchor: 'user:b2', nonce: 8 }} />)
 
     expect(scrolled.map((element) => element.getAttribute('data-anchor'))).toEqual(['user:b1', 'user:b2'])
+  })
+})
+
+describe('Transcript jump after the transcript mounts again', () => {
+  it('does not apply a search jump a second time when the user returns to the session from another page', () => {
+    const second = conversationOf({ kind: 'user', id: 'r1', text: 'message r1', images: [] }, { kind: 'user', id: 'r2', text: 'message r2', images: [] })
+    const props = { agent: 'claude', now: 0, onOpenShells: () => undefined, sessionId: 'returns', jump: { anchor: 'user:r2', nonce: 41 } } as const
+    const before = scrolled.length
+    const view = render(<Transcript onOpenSubagent={() => undefined} {...props} state={second} />)
+    view.unmount()
+    render(<Transcript onOpenSubagent={() => undefined} {...props} state={second} />)
+
+    expect(scrolled.length - before).toBe(1)
   })
 })
 

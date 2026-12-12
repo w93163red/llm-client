@@ -1,5 +1,5 @@
 import { ArrowDown } from 'lucide-react'
-import { Fragment, Suspense, lazy, useEffect, useMemo, useRef } from 'react'
+import { Fragment, Suspense, lazy, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { AgentId } from '@mishu/protocol'
 import { actionLineOf } from '../a2ui/action-line.ts'
@@ -13,6 +13,7 @@ import type { ProcessBlock } from '../conversation/work.ts'
 import type { ReviewLogEntry } from '../api/skill-review.ts'
 import { formatClock } from '../lib/format.ts'
 import { cx } from '../lib/cx.ts'
+import { AT_END, consumeJump, jumpConsumed, peekPlace, rememberPlace } from '../lib/scroll-place.ts'
 import { useFollowTail } from '../lib/useFollowTail.ts'
 import { SCROLL_ROOT_PROPS } from '../lib/useNearViewport.ts'
 import { useMathCopy } from '../math/copy.ts'
@@ -72,7 +73,7 @@ const NO_REVIEWS: readonly ReviewLogEntry[] = []
 export function Transcript(props: TranscriptProps) {
   return (
     <DisclosureScope value={props.sessionId ?? null}>
-      <TranscriptBody {...props} />
+      <TranscriptBody key={props.sessionId ?? ''} {...props} />
     </DisclosureScope>
   )
 }
@@ -85,10 +86,10 @@ function TranscriptBody({ state, agent, now, childOf, reviews = NO_REVIEWS, suba
   const actions = useMessageActions()
   useRovingAnchors(scroller)
   const column = useRef<HTMLDivElement>(null)
-  const { following, follow, release } = useFollowTail(scroller, column)
-  const lastJumpNonce = useRef(0)
-  const lastSessionId = useRef(sessionId)
-  const awaitingReset = useRef(false)
+  const { following, follow, release, land, place } = useFollowTail(scroller, column)
+  const landed = useRef(false)
+  const [revealed, setRevealed] = useState(false)
+  const seenSends = useRef(sends)
   useStoreVersion()
 
   const { blocks, turnEnds } = state
@@ -97,16 +98,40 @@ function TranscriptBody({ state, agent, now, childOf, reviews = NO_REVIEWS, suba
   const runningShells = backgroundShells(state.blocks).filter(isRunning).length
   const segments = segmentBlocks(withReviews(state.blocks, state.turnEnds, reviews))
 
-  useEffect(follow, [follow, sessionId, sends])
+  useLayoutEffect(() => {
+    if (!state.synced || landed.current) return
+    landed.current = true
+    land(sessionId === undefined ? AT_END : (peekPlace(sessionId) ?? AT_END))
+    setRevealed(true)
+  }, [state.synced, land, sessionId])
 
-  useEffect(() => {
-    if (lastSessionId.current !== sessionId) {
-      lastSessionId.current = sessionId
-      awaitingReset.current = true
-    }
-    if (!state.synced) awaitingReset.current = false
+  useLayoutEffect(() => {
+    if (sends === seenSends.current) return
+    seenSends.current = sends
+    follow()
+  }, [sends, follow])
+
+  useLayoutEffect(() => {
     const element = scroller.current
-    if (!element || jump === undefined || lastJumpNonce.current === jump.nonce || !state.synced || awaitingReset.current) return
+    if (element === null || sessionId === undefined) return undefined
+    let frame = 0
+    const save = () => {
+      frame = 0
+      const here = place()
+      if (landed.current && here !== null) rememberPlace(sessionId, here)
+    }
+    const schedule = () => { frame ||= requestAnimationFrame(save) }
+    element.addEventListener('scroll', schedule, { passive: true })
+    return () => {
+      element.removeEventListener('scroll', schedule)
+      cancelAnimationFrame(frame)
+      save()
+    }
+  }, [place, sessionId])
+
+  useLayoutEffect(() => {
+    const element = scroller.current
+    if (!element || jump === undefined || !state.synced || (sessionId !== undefined && jumpConsumed(sessionId, jump.nonce))) return
     const target = [...element.querySelectorAll<HTMLElement>('[data-anchor]')].find((candidate) => candidate.dataset['anchor'] === jump.anchor)
     if (target === undefined) {
       const holder = groupHolding(segments, jump.anchor)
@@ -114,10 +139,10 @@ function TranscriptBody({ state, agent, now, childOf, reviews = NO_REVIEWS, suba
         setOpen(sessionId, workKey(holder), true)
         return
       }
-      lastJumpNonce.current = jump.nonce
+      if (sessionId !== undefined) consumeJump(sessionId, jump.nonce)
       return
     }
-    lastJumpNonce.current = jump.nonce
+    if (sessionId !== undefined) consumeJump(sessionId, jump.nonce)
     release()
     target.scrollIntoView({ block: 'center' })
     target.classList.add(JUMPED)
@@ -155,7 +180,7 @@ function TranscriptBody({ state, agent, now, childOf, reviews = NO_REVIEWS, suba
   }
 
   return (
-    <div ref={scroller} className={cx(styles['scroller'], 'scroll')} data-testid="transcript" {...SCROLL_ROOT_PROPS}>
+    <div ref={scroller} className={cx(styles['scroller'], 'scroll')} style={revealed ? undefined : { opacity: 0 }} data-testid="transcript" {...SCROLL_ROOT_PROPS}>
       <div ref={column} className={styles['col']} onClickCapture={(event) => {
         if (event.target instanceof Element && event.target.closest('[data-disclosure-toggle][aria-expanded="false"]')) release()
       }}>

@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TranscriptEvent } from '@mishu/protocol'
@@ -185,5 +186,26 @@ describe('useConversation while the tab is hidden', () => {
     act(() => { vi.advanceTimersByTime(HIDDEN_GRACE_MS * 2) })
     act(() => { setTabVisibility('visible') })
     expect(streams).toHaveLength(1)
+  })
+})
+
+describe('useConversation when the session changes', () => {
+  it('returns an empty, unsynced transcript on the first render for the new session, not the old one', () => {
+    const { api, streams } = fakeApi()
+    const next = eventStream()
+    const seen: { id: string; blocks: number; synced: boolean }[] = []
+    const { rerender } = renderHook(({ id }) => {
+      const state = useConversation(api, id)
+      useEffect(() => { seen.push({ id, blocks: state.blocks.length, synced: state.synced }) })
+      return state
+    }, { initialProps: { id: 's1' } })
+    act(() => { streams[0]?.emit(next({ kind: 'user', id: 'u1', text: 'hi', images: [] })) })
+    act(() => { streams[0]?.reset() })
+    act(() => { streams[0]?.emit(next({ kind: 'user', id: 'u1', text: 'hi', images: [] })) })
+
+    seen.length = 0
+    rerender({ id: 's2' })
+
+    expect(seen.filter((entry) => entry.id === 's2')).toEqual([{ id: 's2', blocks: 0, synced: false }])
   })
 })

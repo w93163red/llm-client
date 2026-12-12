@@ -1,4 +1,4 @@
-import { useEffect, useReducer } from 'react'
+import { useEffect, useReducer, useState } from 'react'
 import type { Api } from '../api/client.ts'
 import { releaseWhileHidden } from '../api/tab-visibility.ts'
 import { conversationReducer, initialConversation } from '../conversation/reducer.ts'
@@ -6,6 +6,11 @@ import type { ConversationState } from '../conversation/reducer.ts'
 
 export function useConversation(api: Api, sessionId: string | null): ConversationState {
   const [state, dispatch] = useReducer(conversationReducer, initialConversation)
+  const [owner, setOwner] = useState(sessionId)
+  if (owner !== sessionId) {
+    setOwner(sessionId)
+    dispatch({ type: 'reset' })
+  }
 
   useEffect(() => {
     dispatch({ type: 'reset' })
