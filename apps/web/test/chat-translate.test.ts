@@ -46,6 +46,7 @@ describe('a turn', () => {
     const types = (bodies: Record<string, unknown>[]) => bodies.flatMap((body) => translator.push(next(body)).map((emission) => (emission.kind === 'chunk' ? emission.chunk.type : emission.kind)))
     expect(types([running, { kind: 'reasoning.delta', messageId: 'r1', text: 'a' }, { kind: 'assistant.delta', messageId: 'm1', text: 'b' }])).toEqual(['start', 'reasoning-start', 'reasoning-delta', 'reasoning-end', 'text-start', 'text-delta'])
     expect(types([{ kind: 'assistant', messageId: 'm1', text: 'b' }])).toEqual(['text-end'])
+    expect(types([{ kind: 'reasoning.delta', messageId: 'r2', text: 'c' }, { kind: 'tool.start', toolCallId: 't1', title: 'Read', toolKind: 'read', rawInput: {} }])).toEqual(['reasoning-start', 'reasoning-delta', 'reasoning-end', 'tool-input-start', 'tool-input-available'])
   })
 
   it('records a finish reason for a stopped turn and a failed one', () => {
