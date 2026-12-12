@@ -3,8 +3,9 @@ import type { ConfigChoice, PermissionOptionKind, SessionView } from '@mishu/pro
 import type { ReviewLogEntry } from '../api/skill-review.ts'
 import { promptOutcome } from '../attachments/outcome.ts'
 import { requestModelPicker } from '../lib/model-picker.ts'
+import { useSessionChat } from '../chat/use-session-chat.ts'
 import { deriveAgentWork } from '../conversation/agent-work.ts'
-import type { ConversationState } from '../conversation/reducer.ts'
+import { conversationOfChat } from '../conversation/chat-blocks.ts'
 import { AgentWorkStrip } from './AgentWorkStrip.tsx'
 import { ApprovalCard } from './ApprovalCard.tsx'
 import { Composer } from './Composer.tsx'
@@ -16,7 +17,6 @@ import styles from './Conversation.module.css'
 
 export interface ConversationProps {
   session: SessionView
-  state: ConversationState
   childOf: (toolCallId: string) => ChildLink | undefined
   reviews?: readonly ReviewLogEntry[] | undefined
   onOpenShells: () => void
@@ -32,12 +32,17 @@ export interface ConversationProps {
   jump?: TranscriptJump | undefined
 }
 
-export function Conversation({ session, state, childOf, reviews, onOpenShells, onOpenSubagent, onOpenWork, onSend, onStop, onEditQueued, onRemoveQueued, onResumeQueue, onConfig, onAnswer, jump }: ConversationProps) {
+export function Conversation({ session, childOf, reviews, onOpenShells, onOpenSubagent, onOpenWork, onSend, onStop, onEditQueued, onRemoveQueued, onResumeQueue, onConfig, onAnswer, jump }: ConversationProps) {
   const [sends, setSends] = useState(0)
   const send = (...message: Parameters<ConversationProps['onSend']>) => {
     setSends((count) => count + 1)
     return onSend(...message)
   }
+  const { messages, turnEnds: chatTurnEnds, lastSeq, run, permissions, title, usage, commands, synced, syncs } = useSessionChat(session.id)
+  const state = useMemo(
+    () => conversationOfChat({ messages, turnEnds: chatTurnEnds, lastSeq, run, permissions, title, usage, commands, synced, syncs }),
+    [messages, chatTurnEnds, lastSeq, run, permissions, title, usage, commands, synced, syncs],
+  )
   const { blocks, turnEnds } = state
   const work = useMemo(() => deriveAgentWork({ blocks, turnEnds }), [blocks, turnEnds])
   const permission = state.permissions[0]
