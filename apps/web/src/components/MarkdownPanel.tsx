@@ -10,7 +10,6 @@ import type { MathRender } from '../math/render.ts'
 import { useApi } from '../state/api-context.tsx'
 import { useMarkdownList, useMarkdownText } from '../state/useMarkdownFiles.ts'
 import { useWritingUi } from '../state/writing.tsx'
-import markdownStyles from './Markdown.module.css'
 import styles from './MarkdownPanel.module.css'
 
 const scrolls = new Map<string, number>()
@@ -19,7 +18,7 @@ const scrollKey = (sessionId: string, path: string): string => `${sessionId}|${p
 
 const Block = memo(function Block({ source, math, context }: { source: string; math: MathRender | null; context: DocumentContext }) {
   const html = useMemo(() => rewriteDocument(renderMarkdown(source, false, math), context), [source, math, context])
-  return <div className={markdownStyles['block']} dangerouslySetInnerHTML={{ __html: html }} />
+  return <div data-slot="markdown-block" dangerouslySetInnerHTML={{ __html: html }} />
 })
 
 function scrollToHeading(root: HTMLElement, anchor: string): void {
@@ -125,7 +124,7 @@ export function MarkdownPanel({ sessionId }: { sessionId: string }) {
         {chosen !== null && text === null && error === null && <div className={styles['empty']}>Loading {chosen}</div>}
         {text !== null && (
           <div className={styles['sheet']}>
-            <div ref={doc} className={cx(markdownStyles['md'], styles['doc'], 'math-scope')} data-testid="markdown-doc" onClick={activate} onKeyDown={(event) => { if (event.key === 'Enter') activate(event) }}>
+            <div ref={doc} className={cx(styles['doc'], 'math-scope')} data-slot="markdown" data-testid="markdown-doc" onClick={activate} onKeyDown={(event) => { if (event.key === 'Enter') activate(event) }}>
               {blocks.map((source, index) => <Block key={index} source={source} math={math} context={context} />)}
             </div>
           </div>

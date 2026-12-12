@@ -5,7 +5,6 @@ import type { RowWork } from '../conversation/row-work.ts'
 import { workStatus } from '../conversation/work.ts'
 import type { ProcessBlock, Segment } from '../conversation/work.ts'
 import { formatClock } from '../lib/format.ts'
-import { cx } from '../lib/cx.ts'
 import { shallowEqual } from '../lib/shallow-equal.ts'
 import { linkOf, mathOf, toolCopyText } from '../menu/targets.ts'
 import type { MessageTarget } from '../menu/builders.ts'
@@ -28,7 +27,14 @@ import { UserAttachments } from './UserAttachments.tsx'
 import { UserEditor } from './UserEditor.tsx'
 import { VersionSwitch } from './VersionSwitch.tsx'
 import { WorkGroupRow } from './WorkGroupRow.tsx'
-import styles from './Transcript.module.css'
+import { Bubble, BubbleContent } from './ui/bubble.tsx'
+import { Button } from './ui/button.tsx'
+import { Item, ItemContent } from './ui/item.tsx'
+import { Marker, MarkerContent } from './ui/marker.tsx'
+import { Message, MessageContent, MessageFooter } from './ui/message.tsx'
+
+const PROCESS = 'mt-4 mb-3 flex flex-col gap-1'
+const FOOTER = 'min-h-6 gap-1.5 px-0 tabular-nums'
 
 const UiSurface = lazy(() => import('../a2ui/UiSurface.tsx').then((module) => ({ default: module.UiSurface })))
 
@@ -140,9 +146,9 @@ function stepKey(step: ProcessBlock, position: number): string {
 
 function WorkSegment({ group, env, work }: { group: Extract<Segment, { kind: 'work' }>['group']; env: RowEnv; work: RowWork }) {
   const [only] = group.steps
-  if (group.steps.length === 1 && only !== undefined) return <div className={styles['proc']}><Step step={only} env={env} work={work} /></div>
+  if (group.steps.length === 1 && only !== undefined) return <div className={PROCESS}><Step step={only} env={env} work={work} /></div>
   return (
-    <div className={styles['proc']}>
+    <div className={PROCESS}>
       <WorkGroupRow group={group} status={workStatus(group, work.waiting, env.live)}>
         {group.steps.map((step, i) => <Step key={stepKey(step, i)} step={step} env={env} work={work} />)}
       </WorkGroupRow>
@@ -162,60 +168,79 @@ function BlockSegment({ block, env }: { block: Extract<Segment, { kind: 'block' 
     const editing = actions?.editing === block.id
     const versions = actions === null ? [] : versionGroups(actions.sessions, actions.session, block.id, block.id === env.replacementId)
     return (
-      <div
-        className={styles['turn']}
+      <Message
+        align="end"
+        className="mt-7 first:mt-0"
         data-anchor={`user:${block.id}`}
         data-bar-host=""
         onContextMenu={(event) => { onMessage(event, { kind: 'user', text: block.text, math: mathOf(event.target), link: linkOf(event.target), ...(actions === null ? {} : { user: { id: block.id, snapshot: block.snapshot === true } }) }) }}
       >
-        {block.images !== undefined && <ImageStrip images={block.images} />}
-        {editing && <UserEditor block={block} />}
-        {!editing && (block.text !== '' || (block.images === undefined && block.files === undefined)) && <div className={cx(styles['bubble'], 'math-scope')} data-testid="user-bubble"><MathText text={block.text} /></div>}
-        {(block.files !== undefined || block.mentions !== undefined) && <UserAttachments files={block.files ?? []} mentions={block.mentions ?? []} />}
-        <div className={styles['meta']}>
-          {versions.map((group) => <VersionSwitch key={group.siblings.map((sibling) => sibling.id).join(',')} group={group} onOpen={actions?.open ?? (() => undefined)} />)}
-          {!editing && <UserBar block={block} />}
-          {block.replayed !== true && <span data-testid="user-time">{formatClock(block.at)}</span>}
-        </div>
-      </div>
+        <MessageContent className="gap-1">
+          {block.images !== undefined && <ImageStrip images={block.images} />}
+          {editing && <UserEditor block={block} />}
+          {!editing && (block.text !== '' || (block.images === undefined && block.files === undefined)) && (
+            <Bubble variant="muted" align="end">
+              <BubbleContent className="math-scope whitespace-pre-wrap" data-testid="user-bubble"><MathText text={block.text} /></BubbleContent>
+            </Bubble>
+          )}
+          {(block.files !== undefined || block.mentions !== undefined) && <UserAttachments files={block.files ?? []} mentions={block.mentions ?? []} />}
+          <MessageFooter className={FOOTER}>
+            {versions.map((group) => <VersionSwitch key={group.siblings.map((sibling) => sibling.id).join(',')} group={group} onOpen={actions?.open ?? (() => undefined)} />)}
+            {!editing && <UserBar block={block} />}
+            {block.replayed !== true && <span data-testid="user-time">{formatClock(block.at)}</span>}
+          </MessageFooter>
+        </MessageContent>
+      </Message>
     )
   }
   if (block.type === 'ui') {
     return (
-      <Suspense fallback={<div className={styles['uiPending']} data-testid="a2ui-pending">Loading interface</div>}>
+      <Suspense fallback={<div className="my-4 text-xs leading-[18px] text-muted-foreground" data-testid="a2ui-pending">Loading interface</div>}>
         <UiSurface block={block} sessionId={sessionId} />
       </Suspense>
     )
   }
   if (block.type === 'assistant') {
     const last = block.messageId === env.lastReplyId
-    if (!last || actions === null) return <Markdown text={block.text} streaming={block.streaming} anchor={`assistant:${block.messageId}`} />
+    if (!last || actions === null) {
+      return (
+        <Message>
+          <MessageContent className="gap-0"><Markdown text={block.text} streaming={block.streaming} anchor={`assistant:${block.messageId}`} /></MessageContent>
+        </Message>
+      )
+    }
     return (
-      <div data-bar-host="">
-        <Markdown text={block.text} streaming={block.streaming} anchor={`assistant:${block.messageId}`} retry={env.point} />
-        <div className={styles['replyFoot']}>{env.point !== null && env.idle && <ReplyBar text={block.text} point={env.point} />}</div>
-      </div>
+      <Message data-bar-host="">
+        <MessageContent className="gap-0">
+          <Markdown text={block.text} streaming={block.streaming} anchor={`assistant:${block.messageId}`} retry={env.point} />
+          <MessageFooter className="mt-0.5 min-h-6 px-0">{env.point !== null && env.idle && <ReplyBar text={block.text} point={env.point} />}</MessageFooter>
+        </MessageContent>
+      </Message>
     )
   }
   return (
     <Fragment>
       {block.notices?.map((notice) => (
-        <div key={notice} className={styles['notice']} data-testid="notice-row">{notice}</div>
+        <Marker key={notice} className="mt-2 px-3.5 text-xs text-muted-foreground/80" data-testid="notice-row"><MarkerContent>{notice}</MarkerContent></Marker>
       ))}
-      <div className={styles['error']} role="alert" data-testid="error-row">
-        {block.endedTurn === true && <strong>Turn failed. </strong>}
-        {block.message}
-        {block.pickModel === true && (
-          <div className={styles['errorAction']}>
-            <span>This request is over your per-minute token limit for the model.</span>
-            {onPickModel !== undefined && (
-              <button type="button" className={styles['errorButton']} data-testid="error-pick-model" onClick={onPickModel}>
-                Choose another model
-              </button>
-            )}
+      <Item size="sm" className="my-3 border-transparent bg-destructive/10 text-destructive" role="alert" data-testid="error-row">
+        <ItemContent className="gap-0 text-[13px] leading-5">
+          <div>
+            {block.endedTurn === true && <strong className="font-semibold">Turn failed. </strong>}
+            {block.message}
           </div>
-        )}
-      </div>
+          {block.pickModel === true && (
+            <div className="mt-2 flex items-center justify-between gap-3 text-xs leading-[18px]">
+              <span>This request is over your per-minute token limit for the model.</span>
+              {onPickModel !== undefined && (
+                <Button variant="outline" size="xs" className="flex-none border-current bg-transparent text-inherit hover:bg-destructive/10 hover:text-inherit" data-testid="error-pick-model" onClick={onPickModel}>
+                  Choose another model
+                </Button>
+              )}
+            </div>
+          )}
+        </ItemContent>
+      </Item>
     </Fragment>
   )
 }

@@ -1,8 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import type { MarkdownComponentProps } from '@a2ui/react'
 import { renderMarkdown } from '../conversation/markdown.ts'
-import { cx } from '../lib/cx.ts'
-import markdownStyles from '../components/Markdown.module.css'
 import styles from './UiSurface.module.css'
 
 export function SurfaceMarkdown({ markdown }: MarkdownComponentProps) {
@@ -13,5 +11,5 @@ export function SurfaceMarkdown({ markdown }: MarkdownComponentProps) {
       link.rel = 'noopener noreferrer'
     }
   }, [html])
-  return <div ref={openLinksInNewTab} className={cx(markdownStyles['md'], styles['markdown'])} dangerouslySetInnerHTML={{ __html: html }} />
+  return <div ref={openLinksInNewTab} className={styles['markdown']} data-slot="markdown" dangerouslySetInnerHTML={{ __html: html }} />
 }
