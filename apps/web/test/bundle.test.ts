@@ -24,4 +24,26 @@ describe('the production bundle', () => {
       rmSync(outDir, { recursive: true, force: true })
     }
   }, 60_000)
+
+  it('keeps the shiki themes and grammars out of the chunk that imports Code Block', async () => {
+    const probe = join(root, 'test', 'support', 'code-block-entry.ts')
+    await build({ root, logLevel: 'silent', build: { outDir, emptyOutDir: true, rolldownOptions: { input: { index: join(root, 'index.html'), probe }, preserveEntrySignatures: 'strict' } } })
+    try {
+      const assets = join(outDir, 'assets')
+      const chunks = readdirSync(assets).filter((name) => name.endsWith('.js'))
+      const source = (name: string) => readFileSync(join(assets, name), 'utf8')
+      const entry = chunks.find((name) => name.startsWith('probe-'))
+      expect(entry).toBeDefined()
+      const entrySource = source(entry ?? '')
+      expect(entrySource).toContain('loadLanguage')
+      expect(entrySource).not.toContain('source.ts')
+      expect(entrySource).not.toContain('GitHub Light')
+      expect(chunks.filter((name) => name !== entry && source(name).includes('source.ts')).length).toBeGreaterThan(0)
+      expect(chunks.filter((name) => name !== entry && source(name).includes('GitHub Light'))).toHaveLength(1)
+      const app = chunks.find((name) => name.startsWith('index-'))
+      expect(source(app ?? '')).not.toContain('loadLanguage')
+    } finally {
+      rmSync(outDir, { recursive: true, force: true })
+    }
+  }, 60_000)
 })
