@@ -44,7 +44,8 @@ export function Context({ used, size, className }: ContextProps) {
         }
       >
         <Ring fraction={fraction} />
-        <span className="max-[520px]:sr-only">{`Context ${String(percent)}%`}</span>
+        <span className="@max-[640px]/composer:sr-only">Context </span>
+        {`${String(percent)}%`}
       </HoverCardTrigger>
       <HoverCardContent side="top" align="end" className="flex w-64 flex-col gap-3" data-testid="context-detail">
         <div className="flex items-center justify-between gap-3 text-sm">

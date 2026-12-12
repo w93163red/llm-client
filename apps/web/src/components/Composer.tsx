@@ -98,7 +98,7 @@ export function Composer({ session, usage, commands = NO_COMMANDS, running, onSe
   }, [session.id, focusEnd])
 
   return (
-    <AttachDropZone attachments={attachments} className="relative z-1 flex flex-col gap-2" data-testid="composer">
+    <AttachDropZone attachments={attachments} className="@container/composer relative z-1 flex flex-col gap-2" data-testid="composer">
       {onEditQueued !== undefined && onRemoveQueued !== undefined && onResumeQueue !== undefined && <QueuedMessages messages={session.unsent} onEdit={onEditQueued} onRemove={onRemoveQueued} paused={session.queuePaused === true} onResume={onResumeQueue} />}
       <InputGroup className="h-auto flex-col items-stretch rounded-3xl border-border bg-card shadow-sm">
         <AttachmentTray attachments={attachments} />
