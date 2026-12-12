@@ -1,10 +1,16 @@
-import { useEffect, useRef } from 'react'
-import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
+import { AlertDialog as AlertDialogPrimitive } from '@base-ui/react/alert-dialog'
+import { useRef } from 'react'
+import type { ReactNode, RefObject } from 'react'
+import { cn } from '../lib/utils.ts'
+import { AlertDialog, AlertDialogOverlay, AlertDialogPortal, AlertDialogTitle } from './ui/alert-dialog.tsx'
+import { Dialog as UiDialog, DialogContent, DialogTitle } from './ui/dialog.tsx'
 import styles from './Dialog.module.css'
 
-const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [href]'
-
 export { styles as dialogStyles }
+
+const FRAME = 'flex max-h-[76vh] w-full max-w-[520px] flex-col gap-2.5 overflow-y-auto rounded-xl p-5 sm:max-w-[520px]'
+const ALERT_FRAME = 'group/alert-dialog-content fixed top-1/2 left-1/2 z-50 -translate-x-1/2 -translate-y-1/2 bg-popover text-popover-foreground shadow-xl ring-1 ring-foreground/5 outline-none dark:ring-foreground/10'
+const TITLE = 'text-base leading-snug font-semibold [overflow-wrap:anywhere]'
 
 export interface DialogProps {
   title: string
@@ -13,46 +19,39 @@ export interface DialogProps {
   busy: boolean
   onClose: () => void
   children: ReactNode
+  alert?: boolean
+  initialFocus?: RefObject<HTMLElement | null>
 }
 
-export function Dialog({ title, titleId, testId, busy, onClose, children }: DialogProps) {
+export function Dialog({ title, titleId, testId, busy, onClose, children, alert = false, initialFocus }: DialogProps) {
   const frame = useRef<HTMLDivElement>(null)
+  const focus = () => initialFocus?.current ?? frame.current?.querySelector<HTMLElement>('[data-autofocus]') ?? true
+  const onOpenChange = (open: boolean, details: { cancel: () => void }) => {
+    if (open) return
+    if (busy) details.cancel()
+    else onClose()
+  }
 
-  useEffect(() => {
-    const before = document.activeElement
-    const first = frame.current?.querySelector<HTMLElement>('[data-autofocus]') ?? frame.current?.querySelector<HTMLElement>(FOCUSABLE)
-    first?.focus({ preventScroll: true })
-    return () => {
-      if (before instanceof HTMLElement) before.focus({ preventScroll: true })
-    }
-  }, [])
-
-  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Escape' && !busy) {
-      event.stopPropagation()
-      onClose()
-      return
-    }
-    if (event.key !== 'Tab' || frame.current === null) return
-    const stops = [...frame.current.querySelectorAll<HTMLElement>(FOCUSABLE)]
-    const first = stops[0]
-    const last = stops.at(-1)
-    if (first === undefined || last === undefined) return
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault()
-      last.focus()
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault()
-      first.focus()
-    }
+  if (alert) {
+    return (
+      <AlertDialog open onOpenChange={onOpenChange}>
+        <AlertDialogPortal>
+          <AlertDialogOverlay onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose() }} />
+          <AlertDialogPrimitive.Popup ref={frame} className={cn(ALERT_FRAME, FRAME)} data-testid={testId} initialFocus={focus}>
+            <AlertDialogTitle id={titleId} className={TITLE}>{title}</AlertDialogTitle>
+            {children}
+          </AlertDialogPrimitive.Popup>
+        </AlertDialogPortal>
+      </AlertDialog>
+    )
   }
 
   return (
-    <div className={styles['mask']} onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose() }}>
-      <div ref={frame} className={styles['dialog']} role="dialog" aria-modal="true" aria-labelledby={titleId} data-testid={testId} onKeyDown={onKeyDown}>
-        <h2 id={titleId} className={styles['title']}>{title}</h2>
+    <UiDialog open onOpenChange={onOpenChange}>
+      <DialogContent ref={frame} showCloseButton={false} className={FRAME} data-testid={testId} initialFocus={focus}>
+        <DialogTitle id={titleId} className={TITLE}>{title}</DialogTitle>
         {children}
-      </div>
-    </div>
+      </DialogContent>
+    </UiDialog>
   )
 }

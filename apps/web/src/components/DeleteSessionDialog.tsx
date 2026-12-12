@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { SessionView } from '@mishu/protocol'
-import styles from './DeleteSessionDialog.module.css'
+import { Dialog } from './Dialog.tsx'
+import { AlertDialogDescription } from './ui/alert-dialog.tsx'
+import { Button } from './ui/button.tsx'
 
 export const DELETE_TIMEOUT_MS = 15_000
 
@@ -22,14 +24,6 @@ export function DeleteSessionDialog({ session, onConfirm, onCancel }: DeleteSess
   const [failure, setFailure] = useState<string | null>(null)
   const cancel = useRef<HTMLButtonElement>(null)
 
-  useEffect(() => {
-    const before = document.activeElement
-    cancel.current?.focus()
-    return () => {
-      if (before instanceof HTMLElement) before.focus()
-    }
-  }, [])
-
   const confirm = async () => {
     setBusy(true)
     setFailure(null)
@@ -42,28 +36,17 @@ export function DeleteSessionDialog({ session, onConfirm, onCancel }: DeleteSess
   }
 
   return (
-    <div className={styles['mask']} onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onCancel() }}>
-      <div
-        className={styles['dialog']}
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="delete-session-title"
-        aria-describedby="delete-session-body"
-        data-testid="delete-dialog"
-        onKeyDown={(event) => { if (event.key === 'Escape' && !busy) onCancel() }}
-      >
-        <h2 id="delete-session-title" className={styles['title']}>{`Delete "${session.title}"?`}</h2>
-        <p id="delete-session-body" className={styles['body']}>
-          The transcript, its attached images and its terminals are removed from this computer. This cannot be undone.
-        </p>
-        {failure !== null && <div className={styles['failure']} role="alert" data-testid="delete-error">{failure}</div>}
-        <div className={styles['actions']}>
-          <button ref={cancel} type="button" className={styles['cancel']} data-testid="delete-cancel" disabled={busy} onClick={onCancel}>Cancel</button>
-          <button type="button" className={styles['confirm']} data-testid="delete-confirm" disabled={busy} onClick={() => void confirm()}>
-            {busy ? 'Deleting' : 'Delete'}
-          </button>
-        </div>
+    <Dialog alert title={`Delete "${session.title}"?`} titleId="delete-session-title" testId="delete-dialog" busy={busy} onClose={onCancel} initialFocus={cancel}>
+      <AlertDialogDescription id="delete-session-body" className="text-[13px]/5">
+        The transcript, its attached images and its terminals are removed from this computer. This cannot be undone.
+      </AlertDialogDescription>
+      {failure !== null && <div className="rounded-md bg-destructive/10 px-2.5 py-2 text-xs/[17px] text-destructive" role="alert" data-testid="delete-error">{failure}</div>}
+      <div className="mt-1.5 flex justify-end gap-2">
+        <Button ref={cancel} variant="outline" data-testid="delete-cancel" disabled={busy} onClick={onCancel}>Cancel</Button>
+        <Button variant="destructive" data-testid="delete-confirm" disabled={busy} onClick={() => void confirm()}>
+          {busy ? 'Deleting' : 'Delete'}
+        </Button>
       </div>
-    </div>
+    </Dialog>
   )
 }

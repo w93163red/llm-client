@@ -73,6 +73,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   await page.waitForSelector(MENU)
   await page.click(ITEM('rename'))
   await page.waitForSelector('[data-testid="rename-input"]')
+  await gate(step, 'the rename input has the focus', `document.activeElement === document.querySelector('[data-testid="rename-input"]')`)
   await page.send('Input.insertText', { text: 'Renamed in the real app' })
   await page.pressEnter()
   await gate(step, 'the row shows the new name', `document.querySelector('${row(lead.id)}')?.textContent.includes('Renamed in the real app')`, 8000)

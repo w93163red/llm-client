@@ -1,8 +1,11 @@
 import { useId } from 'react'
 import type { Branching } from '../state/useBranching.ts'
 import type { Api } from '../api/client.ts'
-import { Dialog, dialogStyles as styles } from './Dialog.tsx'
+import { Dialog } from './Dialog.tsx'
 import { RewindDialog } from './RewindDialog.tsx'
+import { Button } from './ui/button.tsx'
+import { DialogFooter } from './ui/dialog.tsx'
+import { FieldError } from './ui/field.tsx'
 
 export function BranchDialogHost({ api, branching }: { api: Api; branching: Branching }) {
   const { dialog, closeDialog, submit } = branching
@@ -10,11 +13,11 @@ export function BranchDialogHost({ api, branching }: { api: Api; branching: Bran
   if (dialog === null) return null
   if (dialog.kind === 'error') {
     return (
-      <Dialog title={dialog.title} titleId={`${id}-title`} testId="branch-error-dialog" busy={false} onClose={closeDialog}>
-        <div className={styles['failure']} role="alert" data-testid="dialog-error">{dialog.message}</div>
-        <div className={styles['actions']}>
-          <button type="button" className={styles['confirm']} data-testid="dialog-confirm" onClick={closeDialog}>Close</button>
-        </div>
+      <Dialog alert title={dialog.title} titleId={`${id}-title`} testId="branch-error-dialog" busy={false} onClose={closeDialog}>
+        <FieldError data-testid="dialog-error" className="rounded-md bg-destructive/10 px-2.5 py-2 text-xs/[17px]">{dialog.message}</FieldError>
+        <DialogFooter className="mt-1.5">
+          <Button data-testid="dialog-confirm" onClick={closeDialog}>Close</Button>
+        </DialogFooter>
       </Dialog>
     )
   }
