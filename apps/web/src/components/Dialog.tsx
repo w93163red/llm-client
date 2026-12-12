@@ -1,6 +1,6 @@
 import { AlertDialog as AlertDialogPrimitive } from '@base-ui/react/alert-dialog'
 import { useRef } from 'react'
-import type { ReactNode, RefObject } from 'react'
+import type { ReactNode } from 'react'
 import { cn } from '../lib/utils.ts'
 import { AlertDialog, AlertDialogOverlay, AlertDialogPortal, AlertDialogTitle } from './ui/alert-dialog.tsx'
 import { Dialog as UiDialog, DialogContent, DialogTitle } from './ui/dialog.tsx'
@@ -20,13 +20,12 @@ export interface DialogProps {
   onClose: () => void
   children: ReactNode
   alert?: boolean
-  initialFocus?: RefObject<HTMLElement | null>
 }
 
-export function Dialog({ title, titleId, testId, busy, onClose, children, alert = false, initialFocus }: DialogProps) {
+export function Dialog({ title, titleId, testId, busy, onClose, children, alert = false }: DialogProps) {
   const frame = useRef<HTMLDivElement>(null)
   const actions = useRef<AlertDialogPrimitive.Root.Actions>(null)
-  const focus = () => initialFocus?.current ?? frame.current?.querySelector<HTMLElement>('[data-autofocus]') ?? true
+  const focus = () => frame.current?.querySelector<HTMLElement>('[data-autofocus]') ?? true
   const onOpenChange = (open: boolean, details: { cancel: () => void }) => {
     if (open) return
     if (busy) details.cancel()

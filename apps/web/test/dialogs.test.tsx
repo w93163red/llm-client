@@ -131,7 +131,7 @@ describe('the delete dialog', () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
     expect(screen.getByTestId('delete-dialog')).toBeTruthy()
 
-    await act(async () => { refuse(new Error('stop the session first')) })
+    act(() => { refuse(new Error('stop the session first')) })
     expect((await screen.findByTestId('delete-error')).textContent).toBe('stop the session first')
     expect(screen.getByTestId('delete-dialog')).toBeTruthy()
     vi.unstubAllGlobals()
