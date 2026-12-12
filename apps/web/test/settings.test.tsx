@@ -49,6 +49,20 @@ function open(api: Api, route: { page: string | null; skill: string | null } = {
 }
 
 describe('settings pages', () => {
+  it('asks to close on Escape and on the Close button, and names the dialog Settings', async () => {
+    const onClose = vi.fn<() => void>()
+    render(
+      <ApiProvider api={createMockApi()}>
+        <SettingsDialog entries={[SKILL_REVIEW]} route={{ page: 'general', skill: null }} onClose={onClose} />
+      </ApiProvider>,
+    )
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    fireEvent.keyDown(screen.getByTestId('settings'), { key: 'Escape' })
+    await waitFor(() => { expect(onClose).toHaveBeenCalledTimes(2) })
+  })
+
   it('puts Close in a bar above the scrolling page, never inside it or over it', () => {
     open(createMockApi())
     const dialog = screen.getByTestId('settings')
