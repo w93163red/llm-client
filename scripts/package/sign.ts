@@ -6,6 +6,7 @@ import type { Argv } from './run.ts'
 export interface SigningOptions {
   readonly identity: string | undefined
   readonly entitlements: string
+  readonly bunEntitlements: string
 }
 
 export interface SignStep {
@@ -17,11 +18,11 @@ function isAdHoc(identity: string | undefined): boolean {
   return identity === undefined || identity === '' || identity === '-'
 }
 
-function codesignArgv(path: string, options: SigningOptions, entitlements: boolean): Argv {
+function codesignArgv(path: string, options: SigningOptions, entitlements: string | undefined): Argv {
   const identity = isAdHoc(options.identity) ? undefined : options.identity
   const argv: [string, ...string[]] = ['codesign', '--force', '--sign', identity ?? '-']
   if (identity !== undefined) argv.push('--options', 'runtime', '--timestamp')
-  if (entitlements) argv.push('--entitlements', options.entitlements)
+  if (entitlements !== undefined) argv.push('--entitlements', entitlements)
   argv.push(path)
   return argv
 }
@@ -30,9 +31,10 @@ function codesignArgv(path: string, options: SigningOptions, entitlements: boole
 export function signPlan(app: string, machos: readonly string[], options: SigningOptions): SignStep[] {
   const mainExecutable = join(app, 'Contents', 'MacOS', 'Mishu')
   const nested = machos.filter((path) => path !== mainExecutable).sort((a, b) => b.split('/').length - a.split('/').length || a.localeCompare(b))
-  const steps = nested.map((path) => ({ path, argv: codesignArgv(path, options, /\/bin\/node$/.test(path)) }))
-  steps.push({ path: mainExecutable, argv: codesignArgv(mainExecutable, options, false) })
-  steps.push({ path: app, argv: codesignArgv(app, options, false) })
+  const entitlementsOf = (path: string): string | undefined => (/\/runtime\/node\/bin\/node$/.test(path) ? options.entitlements : /\/runtime\/bun\/bin\/bun$/.test(path) ? options.bunEntitlements : undefined)
+  const steps = nested.map((path) => ({ path, argv: codesignArgv(path, options, entitlementsOf(path)) }))
+  steps.push({ path: mainExecutable, argv: codesignArgv(mainExecutable, options, undefined) })
+  steps.push({ path: app, argv: codesignArgv(app, options, undefined) })
   return steps
 }
 

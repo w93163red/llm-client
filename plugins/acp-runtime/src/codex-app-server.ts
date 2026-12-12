@@ -14,12 +14,17 @@ const Reply = z.object({
   error: z.object({ message: z.string() }).optional(),
 })
 
+// bunx downloads the adapter and its bundled Codex binary the first time it runs.
+export function appServerTimeoutMs(cli: string | undefined, command: string): number {
+  return !cli && command === 'bunx' ? 120_000 : 10_000
+}
+
 export async function readCodexAppServer(agents: AgentRegistry, method: 'skills/list' | 'thread/read', params: Record<string, unknown>): Promise<unknown> {
   const entry = agents.get('codex')
   if (!entry || entry.env?.['MISHU_FAKE_PROFILE'] === 'codex') throw new SessionError('agent-unavailable', 'Codex is unavailable')
   const env = agents.childEnv(entry)
   const cli = env['CODEX_PATH'] || findOnPath('codex', env)
-  // Packaged and npx installs can both use the CLI bundled with the ACP adapter.
+  // Packaged and bunx installs can both use the CLI bundled with the ACP adapter.
   const args = cli ? [] : [...entry.args, 'cli']
   const child = spawn(cli ?? entry.command, [...args, 'app-server'], { env, detached: true, stdio: ['pipe', 'pipe', 'ignore'] })
   const closed = new Promise<void>((resolve) => child.once('close', () => { resolve() }))
@@ -27,7 +32,7 @@ export async function readCodexAppServer(agents: AgentRegistry, method: 'skills/
   let timer: NodeJS.Timeout | undefined
   try {
     return await new Promise<unknown>((resolve, reject) => {
-      timer = setTimeout(() => { reject(new Error(`Codex timed out reading ${method}`)) }, !cli && entry.command === 'npx' ? 120_000 : 10_000)
+      timer = setTimeout(() => { reject(new Error(`Codex timed out reading ${method}`)) }, appServerTimeoutMs(cli, entry.command))
       child.once('error', reject)
       child.once('close', () => { reject(new Error(`Codex closed before answering ${method}`)) })
       child.stdin.on('error', reject)

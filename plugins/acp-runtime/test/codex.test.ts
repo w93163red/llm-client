@@ -2,6 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { TranscriptEvent } from '@mishu/protocol'
+import { appServerTimeoutMs } from '../src/codex-app-server.ts'
 import { boot, removeDir, tempDir, waitFor } from './helpers.ts'
 
 type Runtime = Awaited<ReturnType<typeof boot>>
@@ -235,5 +236,13 @@ describe('Codex across a restart', () => {
       { message: 'could not restore the retired setting x: the agent has no such setting' },
     ])
     expect(second.sessions.events(id).flatMap((e) => (e.kind === 'assistant' ? [e.text] : []))).toEqual(['pong', 'model: fake-smart'])
+  })
+})
+
+describe('the wait for the Codex app server', () => {
+  it('allows two minutes when bunx may still have to download the adapter, and ten seconds when a Codex command or an installed adapter answers', () => {
+    expect(appServerTimeoutMs(undefined, 'bunx')).toBe(120_000)
+    expect(appServerTimeoutMs('/usr/local/bin/codex', 'bunx')).toBe(10_000)
+    expect(appServerTimeoutMs(undefined, '/opt/node/bin/node')).toBe(10_000)
   })
 })

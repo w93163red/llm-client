@@ -18,8 +18,8 @@ describe('AgentRegistry', () => {
     const registry = await AgentRegistry.open({ dataDir: dir, env: { PATH: '' } })
     const agents = registry.list()
     expect(agents.map((a) => [a.id, a.command, ...a.args])).toEqual([
-      ['claude', 'npx', '-y', '@agentclientprotocol/claude-agent-acp@0.106.0'],
-      ['codex', 'npx', '-y', '@agentclientprotocol/codex-acp@2.6.0'],
+      ['claude', 'bunx', '@agentclientprotocol/claude-agent-acp@0.106.0'],
+      ['codex', 'bunx', '@agentclientprotocol/codex-acp@2.6.0'],
       ['opencode', 'opencode', 'acp'],
       ['dsh', 'dsh', '--profile', 'acp'],
       ['pi', process.execPath, PI_AGENT_ENTRY],

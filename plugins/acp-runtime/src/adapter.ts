@@ -160,7 +160,7 @@ function announcesSteering(meta: { readonly [key: string]: unknown } | null | un
   return typeof steering === 'object' && steering !== null && 'supported' in steering && steering.supported === true
 }
 
-// The adapter may start the real agent as a child (npx does), so signal the whole group.
+// The adapter may start the real agent as a child (bunx does), so signal the whole group.
 export function killGroup(child: ChildProcess, signal: NodeJS.Signals): void {
   if (child.pid === undefined) return
   try {

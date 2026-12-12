@@ -18,6 +18,12 @@ describe('third-party notices', () => {
     expect(notices).toContain('The above copyright notice and this permission notice shall be included in all')
   })
 
+  it('names the Bun binary the package ships, its release and its licence page', () => {
+    expect(notices).toContain('https://github.com/oven-sh/bun/releases/tag/bun-v1.4.2')
+    expect(notices).toContain('MIT licensed')
+    expect(notices).toContain('https://github.com/oven-sh/bun/blob/bun-v1.4.2/LICENSE.md')
+  })
+
   it('goes into the package next to the Node licence', () => {
     expect(readFileSync(join(root, 'scripts/package/package.ts'), 'utf8')).toContain("join(REPO, 'THIRD_PARTY_NOTICES.md')")
   })

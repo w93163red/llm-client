@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
 import { chmod, mkdir, mkdtemp, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,6 +8,8 @@ import { bundleEntry } from '../scripts/package/bundle.ts'
 import { APP_ID, controlFields, debArch, debFileName, desktopEntry, iconPath, SANDBOX, serverEnvExample, systemdUnit } from '../scripts/package/deb.ts'
 import { findElf, findMachO, makeHelpersExecutable } from '../scripts/package/macho.ts'
 import { nativeReport, productionClosure } from '../scripts/package/natives.ts'
+import { BUN_SHA256, bunArchive, bunUrl } from '../scripts/package/bun-runtime.ts'
+import { dropNonGlibc, fitsGlibc } from '../scripts/package/libc.ts'
 import { ChecksumError, NODE_SHA256, nodeTarball, verifyChecksum } from '../scripts/package/node-runtime.ts'
 import { infoPlist, parseArch, parseTarget, serverLauncher, shellJson } from '../scripts/package/package.ts'
 import { notarizationRequest, notarizeCommands, signPlan } from '../scripts/package/sign.ts'
@@ -68,19 +71,22 @@ describe('signPlan', () => {
   const machos = [
     `${app}/Contents/MacOS/Mishu`,
     `${app}/Contents/Resources/runtime/node/bin/node`,
+    `${app}/Contents/Resources/runtime/bun/bin/bun`,
     `${app}/Contents/Resources/server/node_modules/p/prebuilds/pty.node`,
   ] as const
 
   it('signs nested code first, deepest first, then the main executable, then the bundle, ad hoc and never with --deep', () => {
-    const steps = signPlan(app, machos, { identity: undefined, entitlements: '/e.plist' })
+    const steps = signPlan(app, machos, { identity: undefined, entitlements: '/e.plist', bunEntitlements: '/b.plist' })
     expect(steps.map((step) => step.path)).toEqual([
       `${app}/Contents/Resources/server/node_modules/p/prebuilds/pty.node`,
+      `${app}/Contents/Resources/runtime/bun/bin/bun`,
       `${app}/Contents/Resources/runtime/node/bin/node`,
       `${app}/Contents/MacOS/Mishu`,
       app,
     ])
     expect(steps.map((step) => step.argv.join(' '))).toEqual([
-      `codesign --force --sign - ${machos[2]}`,
+      `codesign --force --sign - ${machos[3]}`,
+      `codesign --force --sign - --entitlements /b.plist ${machos[2]}`,
       `codesign --force --sign - --entitlements /e.plist ${machos[1]}`,
       `codesign --force --sign - ${machos[0]}`,
       `codesign --force --sign - ${app}`,
@@ -89,7 +95,7 @@ describe('signPlan', () => {
   })
 
   it('adds hardened runtime and a secure timestamp when a Developer ID is given', () => {
-    const steps = signPlan(app, machos, { identity: 'Developer ID Application: X (TEAM)', entitlements: '/e.plist' })
+    const steps = signPlan(app, machos, { identity: 'Developer ID Application: X (TEAM)', entitlements: '/e.plist', bunEntitlements: '/b.plist' })
     for (const step of steps) {
       expect(step.argv).toEqual(expect.arrayContaining(['--options', 'runtime', '--timestamp', '--sign', 'Developer ID Application: X (TEAM)']))
     }
@@ -129,13 +135,81 @@ describe('node runtime pin', () => {
   })
 })
 
+describe('bun runtime pin', () => {
+  it('names the official release archive per platform, x64 as the baseline build that runs without AVX2', () => {
+    expect(bunArchive('arm64', 'darwin')).toBe('bun-darwin-aarch64.zip')
+    expect(bunArchive('x64', 'darwin')).toBe('bun-darwin-x64-baseline.zip')
+    expect(bunArchive('arm64', 'linux')).toBe('bun-linux-aarch64.zip')
+    expect(bunArchive('x64', 'linux')).toBe('bun-linux-x64-baseline.zip')
+    expect(bunUrl('arm64', 'linux')).toBe('https://github.com/oven-sh/bun/releases/download/bun-v1.4.2/bun-linux-aarch64.zip')
+  })
+
+  it('pins each archive to the sha256 in SHASUMS256.txt of release bun-v1.4.2 and rejects other bytes', () => {
+    expect(BUN_SHA256).toEqual({
+      darwin: {
+        arm64: '90987a3a16d7db556d886ac3d551e7b6d3edf0a1cf43acaed622e8676be1d12f',
+        x64: 'bad5bbd6cf14d0980d115f5954c9ff904df619d5e994d2da1ffccd3f316300b0',
+      },
+      linux: {
+        arm64: '54328bbc2d9c8e0c9f892c544d66c57a83b84139e34909e5ee81758f1ac8fda7',
+        x64: 'c678040f14fe0440eb839d37cbd0ce4c051a32da72806ac97de6a6aab6bf728f',
+      },
+    })
+    expect(() => { verifyChecksum(Buffer.from('tampered'), BUN_SHA256.linux.x64, 'bun-linux-x64-baseline.zip') }).toThrow(ChecksumError)
+  })
+
+  it('is the version the root manifest names as the package manager', () => {
+    const { packageManager } = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8')) as { packageManager: string }
+    expect(bunUrl('arm64', 'darwin')).toContain(`bun-v${packageManager.replace('bun@', '')}/`)
+  })
+})
+
+describe('the glibc filter for a Linux native install', () => {
+  async function installed(name: string, libc: string[] | undefined): Promise<void> {
+    const folder = join(dir, 'node_modules', ...name.split('/'))
+    await mkdir(folder, { recursive: true })
+    await writeFile(join(folder, 'package.json'), JSON.stringify({ name, version: '1.0.0', ...(libc ? { libc } : {}) }))
+    await writeFile(join(folder, 'watcher.node'), name)
+  }
+
+  it('reads the libc field as an allowed set, and a !name entry as a blocked one', () => {
+    expect(fitsGlibc([])).toBe(true)
+    expect(fitsGlibc(['glibc'])).toBe(true)
+    expect(fitsGlibc(['musl'])).toBe(false)
+    expect(fitsGlibc(['glibc', 'musl'])).toBe(true)
+    expect(fitsGlibc(['!musl'])).toBe(true)
+    expect(fitsGlibc(['!glibc'])).toBe(false)
+  })
+
+  it('removes the packages whose libc field is not glibc, keeps glibc and libc-free ones, and reads the field, not the name', async () => {
+    await installed('@acme/native-linux-x64-glibc', ['glibc'])
+    await installed('@acme/native-linux-x64-musl', ['musl'])
+    await installed('@acme/native-linux-x64-gnu', ['musl'])
+    await installed('@acme/native-linux-x64-musl-named-glibc-field', ['glibc'])
+    await installed('pty', undefined)
+    await installed('plain', [])
+    await mkdir(join(dir, 'node_modules', 'host', 'node_modules', 'inner'), { recursive: true })
+    await writeFile(join(dir, 'node_modules', 'host', 'package.json'), '{"name":"host"}')
+    await writeFile(join(dir, 'node_modules', 'host', 'node_modules', 'inner', 'package.json'), '{"name":"inner","libc":["musl"]}')
+
+    const dropped = await dropNonGlibc(join(dir, 'node_modules'))
+
+    expect(dropped).toEqual(['@acme/native-linux-x64-gnu', '@acme/native-linux-x64-musl', 'host/node_modules/inner'])
+    expect(existsSync(join(dir, 'node_modules', '@acme', 'native-linux-x64-glibc', 'watcher.node'))).toBe(true)
+    expect(existsSync(join(dir, 'node_modules', '@acme', 'native-linux-x64-musl-named-glibc-field', 'watcher.node'))).toBe(true)
+    expect(existsSync(join(dir, 'node_modules', '@acme', 'native-linux-x64-musl'))).toBe(false)
+    expect(existsSync(join(dir, 'node_modules', 'pty', 'watcher.node'))).toBe(true)
+    expect(existsSync(join(dir, 'node_modules', 'host', 'node_modules', 'inner'))).toBe(false)
+  })
+})
+
 describe('bundle metadata', () => {
   it('writes relative paths, so the bundle can move, and marks the build packaged', () => {
     expect(JSON.parse(shellJson())).toEqual({
       packaged: true,
       bundleId: 'app.mishu.shell',
       node: 'runtime/node/bin/node',
-      npmCli: 'runtime/node/lib/node_modules/npm/bin/npm-cli.js',
+      bun: 'runtime/bun/bin/bun',
       serverEntry: 'server/main.mjs',
       webDir: 'web',
     })
