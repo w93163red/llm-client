@@ -128,7 +128,9 @@ export interface ConversationState {
 
 export type ConversationAction =
   | { readonly type: 'event'; readonly event: TranscriptEvent }
+  | { readonly type: 'events'; readonly events: readonly TranscriptEvent[] }
   | { readonly type: 'reset' }
+  | { readonly type: 'restore'; readonly state: ConversationState }
   | { readonly type: 'synced' }
   | { readonly type: 'problem'; readonly message: string }
 
@@ -155,7 +157,9 @@ function indexOfTool(blocks: readonly Block[], toolCallId: string): number {
 }
 
 function replaceAt(blocks: readonly Block[], index: number, block: Block): Block[] {
-  return blocks.map((existing, i) => (i === index ? block : existing))
+  const copy = blocks.slice()
+  copy[index] = block
+  return copy
 }
 
 function appendDelta(
@@ -337,8 +341,12 @@ export function conversationReducer(state: ConversationState, action: Conversati
     case 'event':
       if (action.event.seq <= state.lastSeq) return state
       return { ...applyEvent(state, action.event), lastSeq: action.event.seq }
+    case 'events':
+      return action.events.reduce<ConversationState>((current, event) => conversationReducer(current, { type: 'event', event }), state)
     case 'reset':
       return initialConversation
+    case 'restore':
+      return action.state
     case 'synced':
       return { ...state, synced: true }
     case 'problem':

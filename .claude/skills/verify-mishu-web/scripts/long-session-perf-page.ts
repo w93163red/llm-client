@@ -1,12 +1,25 @@
 export const PAGE_SCRIPT = `(() => {
-  const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
-  const paint = () => new Promise((resolve) => {
-    requestAnimationFrame(() => {
-      const channel = new MessageChannel()
-      channel.port1.onmessage = () => { resolve(performance.now()) }
-      channel.port2.postMessage(0)
-    })
+  const hidden = () => document.visibilityState === 'hidden'
+  const yielded = () => new Promise((resolve) => {
+    const channel = new MessageChannel()
+    channel.port1.onmessage = () => { resolve(performance.now()) }
+    channel.port2.postMessage(0)
   })
+  const sleep = async (ms) => {
+    if (!hidden()) { await new Promise((resolve) => { setTimeout(resolve, ms) }); return }
+    const end = performance.now() + ms
+    while (performance.now() < end) await yielded()
+  }
+  const paint = async (minWait = 0) => {
+    if (hidden()) {
+      await sleep(minWait)
+      document.body.offsetHeight
+      return yielded()
+    }
+    return new Promise((resolve) => {
+      requestAnimationFrame(() => { yielded().then(resolve) })
+    })
+  }
   const hook = window.__lspHook
   const transcript = () => document.querySelector('[data-testid="transcript"]')
   const size = () => ({
@@ -69,7 +82,7 @@ export const PAGE_SCRIPT = `(() => {
     const clickDone = performance.now()
     const loop = async () => {
       while (running) {
-        const t = await paint()
+        const t = await paint(16)
         const el = transcript()
         frames.push({ t: t - t0, top: el?.scrollTop ?? -1, height: el?.scrollHeight ?? -1, client: el?.clientHeight ?? -1, rows: el?.querySelectorAll('[data-anchor]').length ?? -1, hash: location.hash })
       }

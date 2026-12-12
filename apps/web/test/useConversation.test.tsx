@@ -14,6 +14,7 @@ type Stream = {
   closed: boolean
   emit: (event: TranscriptEvent, cursor?: string) => void
   reset: () => void
+  sync: () => void
 }
 
 function fakeApi() {
@@ -29,6 +30,7 @@ function fakeApi() {
           handlers.onCursor(cursor)
         },
         reset: () => { handlers.onReset() },
+        sync: () => { handlers.onSynced() },
       }
       streams.push(stream)
       return () => {
@@ -46,7 +48,10 @@ describe('useConversation and the back/forward cache', () => {
     const { api, streams } = fakeApi()
     const next = eventStream()
     const { result, unmount } = renderHook(() => useConversation(api, 's1'))
-    act(() => { streams[0]?.emit(next({ kind: 'user', id: 'u1', text: 'hi', images: [] })) })
+    act(() => {
+      streams[0]?.emit(next({ kind: 'user', id: 'u1', text: 'hi', images: [] }))
+      streams[0]?.sync()
+    })
     expect(result.current.blocks).toHaveLength(1)
 
     act(() => { window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })) })
@@ -112,13 +117,17 @@ describe('useConversation while the tab is hidden', () => {
     act(() => {
       streams[0]?.emit(next({ kind: 'user', id: 'u1', text: 'hi', images: [] }))
       streams[0]?.emit(next({ kind: 'user', id: 'u2', text: 'again', images: [] }))
+      streams[0]?.sync()
     })
     const before = result.current.blocks
     hideAndReturn()
     expect(streams.map((s) => [s.sessionId, s.closed, s.after])).toEqual([['s1', true, undefined], ['s1', false, '00000001.1']])
     expect(result.current.blocks).toBe(before)
 
-    act(() => { streams[1]?.emit(next({ kind: 'user', id: 'u3', text: 'later', images: [] })) })
+    act(() => {
+      streams[1]?.sync()
+      streams[1]?.emit(next({ kind: 'user', id: 'u3', text: 'later', images: [] }))
+    })
     expect(result.current.blocks).toHaveLength(3)
   })
 
@@ -143,6 +152,7 @@ describe('useConversation while the tab is hidden', () => {
     act(() => {
       streams[1]?.reset()
       streams[1]?.emit(fresh({ kind: 'user', id: 'n1', text: 'new', images: [] }), 'beefbeef.0')
+      streams[1]?.sync()
     })
     expect(result.current.blocks).toMatchObject([{ type: 'user', text: 'new' }])
 
@@ -207,5 +217,40 @@ describe('useConversation when the session changes', () => {
     rerender({ id: 's2' })
 
     expect(seen.filter((entry) => entry.id === 's2')).toEqual([{ id: 's2', blocks: 0, synced: false }])
+  })
+})
+
+describe('useConversation when a session is shown again', () => {
+  it('shows the transcript it kept at once and asks only for the events after it', () => {
+    const { api, streams } = fakeApi()
+    const next = eventStream()
+    const { result, rerender } = renderHook(({ id }) => useConversation(api, id), { initialProps: { id: 's1' } })
+    act(() => {
+      streams[0]?.emit(next({ kind: 'user', id: 'u1', text: 'hi', images: [] }))
+      streams[0]?.emit(next({ kind: 'user', id: 'u2', text: 'again', images: [] }))
+      streams[0]?.sync()
+    })
+    rerender({ id: 's2' })
+    expect(result.current.blocks).toHaveLength(0)
+    rerender({ id: 's1' })
+
+    expect(result.current.blocks.map((block) => block.type === 'user' && block.id)).toEqual(['u1', 'u2'])
+    expect(result.current.synced).toBe(true)
+    expect(streams.map((s) => [s.sessionId, s.after])).toEqual([['s1', undefined], ['s2', undefined], ['s1', '00000001.1']])
+  })
+
+  it('replays from the start when the server answers the resume with a reset', () => {
+    const { api, streams } = fakeApi()
+    const next = eventStream()
+    const { result, rerender } = renderHook(({ id }) => useConversation(api, id), { initialProps: { id: 's1' } })
+    act(() => {
+      streams[0]?.emit(next({ kind: 'user', id: 'u1', text: 'old', images: [] }))
+      streams[0]?.sync()
+    })
+    rerender({ id: 's2' })
+    rerender({ id: 's1' })
+    act(() => { streams[2]?.reset() })
+    expect(result.current.blocks).toHaveLength(0)
+    expect(result.current.synced).toBe(false)
   })
 })

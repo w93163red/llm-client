@@ -19,13 +19,13 @@ import { PreviewPanel } from './PreviewPanel.tsx'
 import { StateDot } from './StateDot.tsx'
 import { ARTIFACT_TAB_KEY, WORK_TAB_KEY } from './slots.tsx'
 import type { ArtifactsState } from '../state/artifacts.tsx'
+import { Live } from './Live.tsx'
 import styles from './PanelViews.module.css'
 
 export interface PanelContext {
   sessionId: string
   blocks: readonly Block[]
   agent: AgentId
-  now: number
   comms: CommsContext
   work: AgentWork
   artifacts: ArtifactsState
@@ -47,7 +47,7 @@ function shellElapsed(shell: ToolBlock, now: number): string {
   return formatElapsed(Math.round((shell.durationMs ?? 0) / 1000))
 }
 
-function ShellRow({ shell, agent, now }: { shell: ToolBlock; agent: AgentId; now: number }) {
+function ShellRow({ shell, agent }: { shell: ToolBlock; agent: AgentId }) {
   const running = isRunning(shell)
   const [toggled, setToggled] = useState<boolean | null>(null)
   const open = toggled ?? running
@@ -59,7 +59,7 @@ function ShellRow({ shell, agent, now }: { shell: ToolBlock; agent: AgentId; now
         <StateDot kind={running ? 'ongoing' : shell.status === 'failed' ? 'error' : 'done'} />
         <span className={styles['cmd']}>{command}</span>
         {!running && <span className={shell.status === 'failed' ? styles['tagDanger'] : styles['tagSuccess']}>{shell.status === 'failed' ? 'failed' : 'done'}</span>}
-        <span className={styles['el']}>{shellElapsed(shell, now)}</span>
+        <Live running={running} text={(now) => shellElapsed(shell, now)} className={styles['el']} />
       </button>
       {open && (
         <>
@@ -74,7 +74,7 @@ function ShellRow({ shell, agent, now }: { shell: ToolBlock; agent: AgentId; now
   )
 }
 
-function ShellsView({ shells, agent, now, shellFocus }: Pick<PanelContext, 'agent' | 'now' | 'shellFocus'> & { shells: readonly ToolBlock[] }) {
+function ShellsView({ shells, agent, shellFocus }: Pick<PanelContext, 'agent' | 'shellFocus'> & { shells: readonly ToolBlock[] }) {
   const section = useRef<HTMLElement>(null)
   const running = shells.filter(isRunning).length
   useEffect(() => {
@@ -90,7 +90,7 @@ function ShellsView({ shells, agent, now, shellFocus }: Pick<PanelContext, 'agen
         </div>
       </div>
       {shells.map((shell) => (
-        <ShellRow key={shell.toolCallId} shell={shell} agent={agent} now={now} />
+        <ShellRow key={shell.toolCallId} shell={shell} agent={agent} />
       ))}
     </section>
   )
@@ -127,11 +127,11 @@ const delegatedOf = ({ comms }: PanelContext): TeamNode[] => delegatedBy(comms.t
 function WorkView(context: PanelContext) {
   const shells = backgroundShells(context.blocks)
   const delegated = delegatedOf(context)
-  const { work, now, onOpenSubagent } = context
+  const { work, onOpenSubagent } = context
   const hasAgentWork = work.tasks !== null || work.subagents.length > 0 || delegated.length > 0
   return (
-    <AgentWorkView work={work} delegated={delegated} now={now} onOpenSubagent={onOpenSubagent}>
-      {(shells.length > 0 || !hasAgentWork) && <ShellsView shells={shells} agent={context.agent} now={now} shellFocus={context.shellFocus} />}
+    <AgentWorkView work={work} delegated={delegated} onOpenSubagent={onOpenSubagent}>
+      {(shells.length > 0 || !hasAgentWork) && <ShellsView shells={shells} agent={context.agent} shellFocus={context.shellFocus} />}
     </AgentWorkView>
   )
 }
@@ -162,7 +162,7 @@ export const PANEL_VIEWS: Readonly<Record<string, PanelView>> = {
       const team = teamOf(comms.teams, comms.sessionId)
       return team === null ? null : tasksOf(team).length
     },
-    View: ({ comms, now }) => <TasksView comms={comms} now={now} />,
+    View: ({ comms }) => <TasksView comms={comms} />,
   },
   'agent-comms/messages': {
     icon: MessagesSquare,

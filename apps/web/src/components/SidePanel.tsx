@@ -1,7 +1,6 @@
 import { Wrench, X } from 'lucide-react'
 import { useMemo } from 'react'
 import type { SlotEntryView } from '@mishu/protocol'
-import { useClock } from '../state/clock.ts'
 import { deriveAgentWork } from '../conversation/agent-work.ts'
 import type { ConversationState } from '../conversation/reducer.ts'
 import { cx } from '../lib/cx.ts'
@@ -36,10 +35,9 @@ function labelOf(entry: SlotEntryView): string {
 
 export function SidePanel({ sessionId, tabs, activeTab, shellFocus = null, conversation, agent, comms, artifacts = NO_ARTIFACTS, onSelectTab, onClose, onOpenSubagent }: SidePanelProps) {
   const clients = usePluginClients()
-  const now = useClock()
   const { blocks, turnEnds } = conversation
   const work = useMemo(() => deriveAgentWork({ blocks, turnEnds }), [blocks, turnEnds])
-  const context: PanelContext = { sessionId, blocks, agent, now, comms, work, artifacts, shellFocus, onOpenSubagent }
+  const context: PanelContext = { sessionId, blocks, agent, comms, work, artifacts, shellFocus, onOpenSubagent }
   const shown = tabs.filter((entry) => PANEL_VIEWS[slotKey(entry)]?.visible?.(context) ?? (entry.payload['visibleFor'] !== 'team' || inATeam(context)))
   const activeTabKey = activeTab === 'core/shells' ? WORK_TAB_KEY : activeTab
   const activeEntry = shown.find((entry) => slotKey(entry) === activeTabKey) ?? shown[0]

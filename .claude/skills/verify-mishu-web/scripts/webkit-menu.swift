@@ -8,7 +8,7 @@ func fail(_ message: String) -> Never {
 
 setvbuf(stdout, nil, _IOLBF, 0)
 
-let usage = "usage: webkit-menu <url> <width> <height> <wait-selector> <step>... where a step is wait:<ms>, rightclick:<selector>[@dx,dy], rightclickat:<x>,<y>, key:<name>, eval:<label>=<js>, shot:<path>, native:<label>, hover:<selector>[@dx,dy], press:<selector>[@dx,dy], moveby:<dx>,<dy>, release or dblclick:<selector>[@dx,dy]; drag:<selector>@<dx>,<dy> is press, six moves and release from the element's centre; reload:<wait-selector> reloads the page; dragfrom:<selector>@<fx>,<fy>@<dx>,<dy> presses at an offset from the centre; posts:<label> prints what the page posted to the shell (the environment variable WEBKIT_SHELL=1 registers the handler the macOS shell has); the environment variable WEBKIT_DPR=2 runs the page at a device scale factor of 2"
+let usage = "usage: webkit-menu <url> <width> <height> <wait-selector> <step>... where a step is wait:<ms>, rightclick:<selector>[@dx,dy], rightclickat:<x>,<y>, key:<name>, eval:<label>=<js>, shot:<path>, native:<label>, hover:<selector>[@dx,dy], press:<selector>[@dx,dy], moveby:<dx>,<dy>, release or dblclick:<selector>[@dx,dy]; drag:<selector>@<dx>,<dy> is press, six moves and release from the element's centre; reload:<wait-selector> reloads the page; dragfrom:<selector>@<fx>,<fy>@<dx>,<dy> presses at an offset from the centre; posts:<label> prints what the page posted to the shell (the environment variable WEBKIT_SHELL=1 registers the handler the macOS shell has); the environment variable WEBKIT_VISIBLE=1 puts the window on screen so requestAnimationFrame runs (the page is visible); the environment variable WEBKIT_DPR=2 runs the page at a device scale factor of 2"
 let args = CommandLine.arguments
 if args.count < 6 { fail(usage) }
 let url = URL(string: args[1])!
@@ -46,7 +46,8 @@ final class Loaded: NSObject, WKNavigationDelegate {
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
-let window = NSWindow(contentRect: NSRect(x: -9000, y: -9000, width: width, height: height), styleMask: [.titled], backing: .buffered, defer: false)
+let onScreen = ProcessInfo.processInfo.environment["WEBKIT_VISIBLE"] == "1"
+let window = NSWindow(contentRect: NSRect(x: onScreen ? 0 : -9000, y: onScreen ? 0 : -9000, width: width, height: height), styleMask: [.titled], backing: .buffered, defer: false)
 let bridge = Bridge()
 let configuration = WKWebViewConfiguration()
 if ProcessInfo.processInfo.environment["WEBKIT_SHELL"] == "1" {
@@ -54,7 +55,11 @@ if ProcessInfo.processInfo.environment["WEBKIT_SHELL"] == "1" {
 }
 let web = Probe(frame: NSRect(x: 0, y: 0, width: width, height: height), configuration: configuration)
 window.contentView = web
-window.orderBack(nil)
+if onScreen {
+  app.setActivationPolicy(.regular)
+  window.makeKeyAndOrderFront(nil)
+  app.activate(ignoringOtherApps: true)
+} else { window.orderBack(nil) }
 window.makeFirstResponder(web)
 if scale != 1 {
   let setter = NSSelectorFromString("_setOverrideDeviceScaleFactor:")
@@ -254,6 +259,7 @@ func waitFor(_ selector: String, tries: Int, _ then: @escaping () -> Void) {
   }
 }
 
-loaded.onLoad = { waitFor(waitSelector, tries: 60) { DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { run(0) } } }
+if onScreen { DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { FileHandle.standardError.write(Data("visible=\(window.isVisible) occ=\(window.occlusionState.contains(.visible)) key=\(window.isKeyWindow) screens=\(NSScreen.screens.count)\n".utf8)) } }
+loaded.onLoad = { waitFor(waitSelector, tries: 300) { DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { run(0) } } }
 web.load(URLRequest(url: url))
 app.run()

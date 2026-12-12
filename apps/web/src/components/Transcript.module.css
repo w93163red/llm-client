@@ -29,3 +29,6 @@
 @keyframes jumped { 0%, 40% { background: var(--hover-accent); } 100% { background: transparent; } }
 
 .col [data-anchor]:focus-visible { outline: 2px solid var(--focus-halo); outline-offset: 3px; border-radius: var(--r-md); }
+.earlier { display: flex; justify-content: center; padding: 4px 0 20px; }
+.earlierButton { padding: 4px 12px; border: .5px solid var(--border-l2); border-radius: var(--r-md); background: transparent; color: var(--label-secondary); font: inherit; font-size: 12px; cursor: pointer; }
+.earlierButton:hover { background: var(--hover-solid); color: var(--label-primary); }

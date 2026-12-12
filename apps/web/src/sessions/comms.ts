@@ -1,6 +1,6 @@
 import type { CommsMessage, DelegationKind, SessionView, TeamNode } from '@mishu/protocol'
 import type { Block, ToolBlock } from '../conversation/reducer.ts'
-import { secondsBetween } from '../lib/format.ts'
+import { formatElapsed, secondsBetween } from '../lib/format.ts'
 
 const TOOL_NAME = /(?:^|[^a-z0-9])(handoff|assign)(?:\s*\(mcp\))?$/i
 
@@ -72,6 +72,13 @@ export function taskElapsedSeconds(node: TeamNode, nowMs: number): number | null
   if (node.status === 'running' || node.status === 'needs-permission') return secondsBetween(node.createdAt, nowMs)
   if (node.endedAt === undefined) return null
   return Math.max(0, Math.floor((Date.parse(node.endedAt) - Date.parse(node.createdAt)) / 1000))
+}
+
+export const isLiveTask = (node: TeamNode): boolean => node.status === 'running' || node.status === 'needs-permission'
+
+export function taskElapsedText(node: TeamNode, nowMs: number): string | null {
+  const seconds = taskElapsedSeconds(node, nowMs)
+  return seconds === null ? null : formatElapsed(seconds)
 }
 
 export function taskSummary(tasks: readonly TeamNode[]): string {

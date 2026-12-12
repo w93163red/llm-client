@@ -1,13 +1,14 @@
 import { ArrowRight } from 'lucide-react'
 import type { CommsMessage, SessionView, TeamNode } from '@mishu/protocol'
-import { formatClock, formatElapsed } from '../lib/format.ts'
+import { formatClock } from '../lib/format.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
 import { useSurfaceMenus } from '../state/session-menus.tsx'
-import { callerOf, taskElapsedSeconds, taskState, taskSummary, tasksOf, teamOf } from '../sessions/comms.ts'
+import { callerOf, isLiveTask, taskElapsedText, taskState, taskSummary, tasksOf, teamOf } from '../sessions/comms.ts'
 import type { TaskState } from '../sessions/comms.ts'
 import type { DotKind } from '../sessions/dots.ts'
 import { AgentTile } from './AgentTile.tsx'
 import { StateDot } from './StateDot.tsx'
+import { Live } from './Live.tsx'
 import styles from './CommsViews.module.css'
 
 export interface CommsContext {
@@ -22,7 +23,7 @@ export const TASK_LABEL: Record<TaskState, string> = { running: 'running', 'need
 
 export const sessionHref = (id: string) => `#/sessions/${encodeURIComponent(id)}`
 
-export function TasksView({ comms, now }: { comms: CommsContext; now: number }) {
+export function TasksView({ comms }: { comms: CommsContext }) {
   const team = teamOf(comms.teams, comms.sessionId)
   const tasks = team === null ? [] : tasksOf(team)
   const { onSession } = useSurfaceMenus()
@@ -37,7 +38,6 @@ export function TasksView({ comms, now }: { comms: CommsContext; now: number }) 
       {tasks.map((task) => {
         const state = taskState(task.status)
         const caller = team === null ? undefined : callerOf(team, task.id)
-        const seconds = taskElapsedSeconds(task, now)
         return (
           <a key={task.id} className={styles['task']} href={sessionHref(task.id)} data-testid="task-row" data-session-id={task.id} data-state={state} onContextMenu={(event) => { const session = comms.sessions.find((candidate) => candidate.id === task.id); if (session !== undefined) onSession(event, session) }}>
             <span className={styles['t1']}>
@@ -49,7 +49,7 @@ export function TasksView({ comms, now }: { comms: CommsContext; now: number }) 
               <AgentTile agent={task.agent} size="sm" />
               <span className={styles['grow']}>{`${AGENT_NAMES[task.agent]}, from ${caller?.title ?? 'its caller'}`}</span>
               <span className={styles['state']}>{TASK_LABEL[state]}</span>
-              {seconds !== null && <span className={styles['el']}>{formatElapsed(seconds)}</span>}
+              <Live running={isLiveTask(task)} text={(now) => taskElapsedText(task, now)} className={styles['el']} />
             </span>
           </a>
         )

@@ -9,6 +9,15 @@ export interface SessionsState {
   readonly refresh: () => Promise<void>
 }
 
+function reuseUnchanged(previous: readonly SessionView[], next: readonly SessionView[]): readonly SessionView[] {
+  const before = new Map(previous.map((session) => [session.id, session]))
+  const merged = next.map((session) => {
+    const old = before.get(session.id)
+    return old !== undefined && JSON.stringify(old) === JSON.stringify(session) ? old : session
+  })
+  return merged.length === previous.length && merged.every((session, index) => session === previous[index]) ? previous : merged
+}
+
 export function useSessions(api: Api, intervalMs = 2000): SessionsState {
   const [sessions, setSessions] = useState<readonly SessionView[]>([])
   const [loaded, setLoaded] = useState(false)
@@ -16,7 +25,8 @@ export function useSessions(api: Api, intervalMs = 2000): SessionsState {
 
   const refresh = useCallback(async () => {
     try {
-      setSessions(await api.listSessions())
+      const listed = await api.listSessions()
+      setSessions((previous) => reuseUnchanged(previous, listed))
       setError(null)
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Could not load sessions.')

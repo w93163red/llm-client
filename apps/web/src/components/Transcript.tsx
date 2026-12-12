@@ -1,12 +1,14 @@
 import { ArrowDown } from 'lucide-react'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { AgentId } from '@mishu/protocol'
 import { backgroundShells, isRunning } from '../conversation/derive.ts'
 import { deriveAgentWork } from '../conversation/agent-work.ts'
 import type { SubagentEntry } from '../conversation/agent-work.ts'
 import type { ConversationState } from '../conversation/reducer.ts'
 import { withReviews } from '../conversation/reviews.ts'
+import { LOAD_STEP, segmentIndexOf, windowStart } from '../conversation/window.ts'
 import { groupHolding, segmentBlocks } from '../conversation/work.ts'
+import type { Segment } from '../conversation/work.ts'
 import type { ReviewLogEntry } from '../api/skill-review.ts'
 import { cx } from '../lib/cx.ts'
 import { AT_END, consumeJump, jumpConsumed, peekPlace, rememberPlace } from '../lib/scroll-place.ts'
@@ -80,6 +82,39 @@ function TranscriptBody({ state, agent, childOf, reviews = NO_REVIEWS, subagents
   const runningShells = useMemo(() => backgroundShells(blocks).filter(isRunning).length, [blocks])
   const segments = useMemo(() => segmentBlocks(withReviews(blocks, turnEnds, reviews)), [blocks, turnEnds, reviews])
 
+  const mountedFrom = useRef<string | null | undefined>(undefined)
+  const [earlier, setEarlier] = useState<string | null>(null)
+  if (state.synced && mountedFrom.current === undefined) {
+    const remembered = sessionId === undefined ? undefined : peekPlace(sessionId)
+    const wanted = [...(remembered?.kind === 'anchor' ? [remembered.anchor] : []), ...(jump !== undefined && (sessionId === undefined || !jumpConsumed(sessionId, jump.nonce)) ? [jump.anchor] : [])]
+    const first = windowStart(segments, wanted)
+    mountedFrom.current = first === 0 ? null : segmentKey(segments[first] as Segment, first)
+  }
+  const from = earlier ?? mountedFrom.current
+  const start = from === undefined ? windowStart(segments, []) : from === null ? 0 : Math.max(0, segments.findIndex((segment, index) => segmentKey(segment, index) === from))
+  const keptBottom = useRef<number | null>(null)
+  const showEarlier = useStable(() => {
+    const element = scroller.current
+    if (element === null || start === 0) return
+    keptBottom.current = element.scrollHeight - element.scrollTop
+    const next = Math.max(0, start - LOAD_STEP)
+    setEarlier(segmentKey(segments[next] as Segment, next))
+  })
+  useLayoutEffect(() => {
+    const element = scroller.current
+    if (element === null || keptBottom.current === null) return
+    element.scrollTop = element.scrollHeight - keptBottom.current
+    keptBottom.current = null
+  }, [start])
+  const sentinel = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const node = sentinel.current
+    if (node === null || !revealed || typeof IntersectionObserver === 'undefined') return undefined
+    const observer = new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting)) showEarlier() }, { root: scroller.current, rootMargin: '600px 0px 0px 0px' })
+    observer.observe(node)
+    return () => { observer.disconnect() }
+  }, [start, revealed, showEarlier])
+
   useLayoutEffect(() => {
     if (!state.synced || landed.current) return
     landed.current = true
@@ -116,6 +151,11 @@ function TranscriptBody({ state, agent, childOf, reviews = NO_REVIEWS, subagents
     if (!element || jump === undefined || !state.synced || (sessionId !== undefined && jumpConsumed(sessionId, jump.nonce))) return
     const target = [...element.querySelectorAll<HTMLElement>('[data-anchor]')].find((candidate) => candidate.dataset['anchor'] === jump.anchor)
     if (target === undefined) {
+      const at = segmentIndexOf(segments, jump.anchor)
+      if (at >= 0 && at < start) {
+        setEarlier(segmentKey(segments[Math.max(0, at - 5)] as Segment, Math.max(0, at - 5)))
+        return
+      }
       const holder = groupHolding(segments, jump.anchor)
       if (holder !== null && sessionId !== undefined && peekOpen(sessionId, workKey(holder)) !== true) {
         setOpen(sessionId, workKey(holder), true)
@@ -162,7 +202,12 @@ function TranscriptBody({ state, agent, childOf, reviews = NO_REVIEWS, subagents
       <div ref={column} className={styles['col']} onClickCapture={(event) => {
         if (event.target instanceof Element && event.target.closest('[data-disclosure-toggle][aria-expanded="false"]')) release()
       }}>
-        {segments.map((segment, index) => <TranscriptRow key={segmentKey(segment, index)} segment={segment} env={env} />)}
+        {start > 0 && (
+          <div ref={sentinel} className={styles['earlier']}>
+            <button type="button" className={styles['earlierButton']} data-testid="load-earlier" onClick={showEarlier}>Show earlier messages</button>
+          </div>
+        )}
+        {segments.slice(start).map((segment, offset) => <TranscriptRow key={segmentKey(segment, start + offset)} segment={segment} env={env} />)}
         {state.run.state === 'running' && state.permissions.length === 0 && (
           <WorkingRow agent={agent} since={state.run.since} shellsInBackground={runningShells} onOpenShells={onOpenShells} />
         )}
