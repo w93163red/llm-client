@@ -1,10 +1,6 @@
 import type { ChatTransport } from 'ai'
 import type { MishuChunk, MishuMessage } from './types.ts'
 
-/**
- * The chunks of one turn. A reader gets every chunk since the turn began, then the live ones,
- * so a Chat that attaches halfway through a turn (a reload, a turn another browser started) rebuilds the whole reply.
- */
 export class TurnChannel {
   readonly #chunks: MishuChunk[]
   readonly #readers = new Set<ReadableStreamDefaultController<MishuChunk>>()
@@ -68,10 +64,6 @@ export interface TransportHost {
   post(message: MishuMessage): Promise<void>
 }
 
-/**
- * Sends a prompt through Mishu's own route and answers with the chunks of the turn it starts.
- * The events come from the session's event stream, which the session's SessionChat already reads.
- */
 export class MishuChatTransport implements ChatTransport<MishuMessage> {
   readonly resumeStreamIsReplay = true
   readonly #host: TransportHost

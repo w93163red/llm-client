@@ -42,11 +42,6 @@ export interface SessionChatView {
 
 const NO_QUEUE: SessionQueueSource = { unsent: [] }
 
-/**
- * The state of one session's chat: the AI SDK Chat's messages and status, Mishu's run state, and the routes
- * that stay outside the Chat (queue, stop, permission answers). The Chat and its event stream outlive the component:
- * a session opened again picks up where it was.
- */
 export function useSessionChat(sessionId: string | null, source: SessionQueueSource = NO_QUEUE, override?: ChatApi): SessionChatView {
   const inContext = useMaybeApi()
   const api = override ?? inContext

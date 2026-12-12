@@ -9,11 +9,7 @@ function sameFields(a: object, b: object): boolean {
   return left.every((key) => Object.is((a as Record<string, unknown>)[key], other[key]))
 }
 
-/**
- * The AI SDK builds a reply by mutating one message in place and hands it to replaceMessage on every chunk.
- * React's own state copies every part of it each time, so every row of the message looks new to a memo.
- * This keeps the previous part object whenever the new one has the same fields.
- */
+/** The AI SDK mutates one message in place and passes that same object to replaceMessage on every chunk. */
 export function shareParts(previous: MishuMessage | undefined, next: MishuMessage): MishuMessage {
   const before = previous?.parts
   let same = before !== undefined && before.length === next.parts.length
@@ -132,10 +128,6 @@ function throttled(callback: () => void, waitMs: number): () => void {
   }
 }
 
-/**
- * @ai-sdk/react's Chat with Mishu's state in place of the React one. useChat({ chat }) subscribes
- * through the four registration methods below, so they point at the Mishu state.
- */
 export class MishuChat extends Chat<MishuMessage> {
   readonly store: MishuChatState
 

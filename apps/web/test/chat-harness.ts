@@ -14,10 +14,6 @@ export interface SentPrompt {
   readonly clientMessageId: string | undefined
 }
 
-/**
- * A server stand-in for one session: it hands the test the stream handlers, records prompts,
- * and lets the test play the log the real server would append.
- */
 export function fakeServer() {
   let handlers: EventStreamHandlers | null = null
   const sent: SentPrompt[] = []

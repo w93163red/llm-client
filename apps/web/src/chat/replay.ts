@@ -12,11 +12,6 @@ export interface Replayed {
   readonly ambient: MessageBuilder | null
 }
 
-/**
- * Folds emissions into finished messages. It builds messages with MessageBuilder instead of the AI SDK's
- * readUIMessageStream, which structured-clones the whole message on every chunk.
- * A message whose turn is still running is not built: its chunks are kept so the Chat can replay them as a live stream.
- */
 export class BatchSink {
   readonly messages: MishuMessage[] = []
   readonly #index = new Map<string, number>()
@@ -103,10 +98,6 @@ export class BatchSink {
   }
 }
 
-/**
- * Builds every message of a stored log in one pass and hands back the translator, so live events can continue from it.
- * `running` is the reply of a turn that has not ended yet, built from `inflight`; `messages` leaves it out.
- */
 export function replay(events: readonly TranscriptEvent[], options: TranslatorOptions, translator: EventTranslator = new EventTranslator(options)): Replayed {
   const sink = new BatchSink()
   for (const event of events) sink.apply(translator.push(event))

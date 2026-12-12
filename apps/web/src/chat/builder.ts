@@ -16,11 +16,6 @@ export function emptyMessage(id: string): MishuMessage {
   return { id, role: 'assistant', parts: [] }
 }
 
-/**
- * Applies the chunks Mishu emits to a UIMessage without mutating anything it has handed out.
- * The AI SDK builds the message in flight by mutating it. This builder replaces the part that
- * changed and keeps every other part by identity, so a snapshot can share parts with the one before it.
- */
 export class MessageBuilder {
   #base: MishuMessage
   #parts: MishuPart[]

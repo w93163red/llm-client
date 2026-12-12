@@ -338,11 +338,6 @@ export class SessionChat {
     return run.state === 'idle' && permissions.length === 0 && (this.#channel === null || this.#channel.closed)
   }
 
-  /**
-   * Sends a prompt. An idle session takes it as a Chat message, so the reply streams into that Chat's state.
-   * A running session keeps Mishu's own routes: the server steers the message into the turn or queues it,
-   * and the log brings the result back.
-   */
   async send(text: string, attachments: PromptAttachments = NO_ATTACHMENTS, deliver: PromptDelivery = 'now'): Promise<void> {
     if (deliver !== 'now' || !this.#idle) {
       await this.#api.prompt(this.sessionId, text, attachments, deliver)

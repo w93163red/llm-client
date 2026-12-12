@@ -22,10 +22,6 @@ export function textOf(message: MishuMessage): string {
   return message.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('')
 }
 
-/**
- * What the chat reducer kept on a tool block, read back from the tool part.
- * A failed call has no output object in the AI SDK, so its content and child ride in the tool metadata.
- */
 export function toolFacts(part: ToolPart): ToolFacts {
   const meta = part.toolMetadata as unknown as ToolMeta | undefined
   const out = part.state === 'output-error' ? undefined : ((part as { output?: unknown }).output as ToolOutput | undefined)

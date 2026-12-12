@@ -163,14 +163,6 @@ const initialMeta: EventMeta = {
   lastSeq: -1,
 }
 
-/**
- * Turns Mishu's event log into AI SDK UI message chunks, one event at a time.
- *
- * No DOM and no React: the same instance replays a stored log and follows a live one.
- * A user message outside a running turn is a message of its own. Everything else lands in one assistant
- * message that opens at the first event with content and closes when the turn ends or the next user message arrives.
- * A subagent's events are folded into its parent tool call's output as a child message.
- */
 export class EventTranslator {
   readonly #attachmentUrl: (id: string) => string
   #meta: EventMeta = initialMeta
