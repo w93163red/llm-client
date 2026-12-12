@@ -214,7 +214,7 @@ function TranscriptBody({ state, agent, childOf, reviews = NO_REVIEWS, subagents
       </div>
       {!following && (
         <div className="sticky bottom-0 z-[1] h-0">
-          <Button variant="secondary" size="icon-sm" className="absolute bottom-2.5 left-1/2 -translate-x-1/2 border-border bg-background text-foreground shadow-sm hover:bg-muted" aria-label="Jump to latest" data-testid="jump-to-latest" onClick={follow}>
+          <Button variant="secondary" size="icon-sm" className="absolute bottom-10 left-1/2 -translate-x-1/2 border-border bg-background text-foreground shadow-sm hover:bg-muted" aria-label="Jump to latest" data-testid="jump-to-latest" onClick={follow}>
             <ArrowDown aria-hidden="true" />
           </Button>
         </div>

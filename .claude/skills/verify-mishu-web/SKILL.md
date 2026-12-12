@@ -177,7 +177,7 @@ Same runner as the folder picker breaks. Sixteen breaks change the retry loop, t
 node .claude/skills/verify-mishu-web/scripts/breaks-streams.ts [word...]
 ```
 
-Sixteen breaks, each guarded by a vitest file: the keep-alive timeout of the server (`apps/server/test/keep-alive.test.ts`, about 7 s per break) and the hidden-tab release of the app event stream and the session stream (`apps/web/test/app-events.test.tsx`, `apps/web/test/useConversation.test.tsx`), and the resume after a cursor: the hook reopening with a reset, passing no cursor, never recording it or keeping it after a reset, the client dropping `?after=` or the event id, and the mock replaying everything or not resetting on an unknown cursor (`apps/web/test/client.test.ts`, `apps/web/test/mock.test.ts`). Expect `16 of 16 breaks caught`. Dropping the `removeEventListener` in `releaseWhileHidden` is not a break: the resume guard makes a leaked listener do nothing.
+Nineteen breaks, each guarded by a vitest file: the keep-alive timeout of the server (`apps/server/test/keep-alive.test.ts`, about 7 s per break) and the hidden-tab release of the app event stream and the session stream (`apps/web/test/app-events.test.tsx`, `apps/web/test/useConversation.test.tsx`, and for the transcript's Chat `apps/web/test/chat-visibility.test.tsx`, `apps/web/test/chat-session.test.tsx`), and the resume after a cursor: the hook reopening with a reset, passing no cursor, never recording it or keeping it after a reset, the client dropping `?after=` or the event id, and the mock replaying everything or not resetting on an unknown cursor (`apps/web/test/client.test.ts`, `apps/web/test/mock.test.ts`), plus three on `chat/session-chat.ts`: ignoring visibility, reopening with no cursor and never recording it. Expect `19 of 19 breaks caught`. Dropping the `removeEventListener` in `releaseWhileHidden` is not a break: the resume guard makes a leaked listener do nothing.
 
 ## Break each context menu check once
 
@@ -261,14 +261,17 @@ Same runner as the Plugins breaks. Eleven breaks: the server stops writing the f
 
 ## Chat bridge (AI SDK `Chat` per session)
 
-`apps/web/src/chat/` turns a session's event log into AI SDK UI messages (`useSessionChat(sessionId)`). It changes no screen, so no scenario drives it yet. Its checks are unit tests that call it the way the transcript will:
+`apps/web/src/chat/` turns a session's event log into AI SDK UI messages (`useSessionChat(sessionId)`). Since slice S3a the conversation column reads only that path: `Conversation` calls `useChatConversation(session.id)` (`conversation/use-chat-conversation.ts`), which defers the Chat and its meta together (`useDeferredValue`, so a rejected prompt or a finished turn is never seen half applied) and draws the messages as the blocks the rows take (`conversation/chat-blocks.ts`, cached per part so a reply that grows renders only itself). The shell (`App`, side panel, subagent view) still reads the reducer through `useConversation`, so an open session holds two session event streams until those move: the Chat's and the reducer's. `real-bfcache` counts them (`READERS`).
 
-- `apps/web/test/chat-parity.test.ts`: the messages built from each recorded or mock log carry the content of the reducer's blocks.
+Its checks are unit tests that call it the way the transcript does:
+
+- `apps/web/test/chat-parity.test.ts`: the messages built from each recorded or mock log carry the content of the reducer's blocks. `chat-blocks.test.ts`: the blocks drawn from the messages give the same segments and turn ends, keep the object of every block whose part did not change, and draw a thinking block as running while its reply is in flight.
 - `chat-live.test.tsx`: the same log played event by event through a `SessionChat` (and cut in the middle, as a reload would) builds the same messages as a replay.
-- `chat-stream.test.tsx`, `chat-session.test.tsx`: Chat status, send, steer, queue and permission routes, cursor resume, reset.
-- `chat-render-isolation.test.tsx`: no row renders on a keystroke or a clock tick, and only the reply that grew renders on a delta.
+- `chat-stream.test.tsx`, `chat-session.test.tsx`: Chat status, send, steer, queue and permission routes, cursor resume, reset. `chat-visibility.test.tsx`: the Chat's stream closes after the grace period of a hidden tab and reopens after the last cursor.
+- `chat-render-isolation.test.tsx` and `render-isolation.test.tsx` (through `Conversation`): no row renders on a keystroke or a clock tick, and only the reply that grew renders on a delta. `transcript-window.test.tsx`: the window and the jumps through `Conversation`, next to the block path that the subagent view still uses. `use-chat-conversation.test.tsx`: the user message, the run state and the error of a failed turn arrive together, and a switch of session never shows the old messages.
 - `chat-translate.test.ts`, `chat-state.test.ts`: one case per kind of event, the structural sharing of parts.
 - `apps/server/test/client-message-id.test.ts`: the prompt route keeps the id the client chose.
 
-When a slice switches the transcript to the Chat, move the matching scenarios (`streaming-chat`, `real-reload`, `real-bfcache`) onto it and list their handles here.
+Scenarios on this path: `streaming-chat`, `failed-turn`, `approval-card` (mock); `real-welcome`, `real-pong`, `real-edit`, `real-reload`, `real-bfcache` (built), `real-scroll-follow`, `real-skill-review`, `attachments`, `real-import`, `real-branch` (a run launched with `MISHU_FAKE_FORK=1`), `real-codex` (`MISHU_CODEX_TARGET=fake` and `MISHU_DEV_FAKE_CODEX=1` at launch and at drive time).
 
+Handles of the transcript after S3a, besides the `data-testid` list above: `data-slot="transcript"` on the column, `data-slot="markdown"` (with `data-variant="chat"` in replies) and `data-slot="markdown-block"` on rendered Markdown, `version-switch` and `version-count`, `user-time`, `user-files`, `pdf-chip`, `mention-chip`, `a2ui-action-line`, `a2ui-pending`, `branch-marker`, `imported-marker`, `load-earlier` and `jump-to-latest`. The message footer buttons keep `msg-copy`, `msg-edit`, `msg-rewind` and `msg-retry` (an `aria-label` names each, and `title` carries the reason while one is disabled). The jump flash is `[data-jumped]`, drawn by `globals.css`.
