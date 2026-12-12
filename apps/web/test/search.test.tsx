@@ -15,6 +15,7 @@ import { SearchPalette } from '../src/components/SearchPalette.tsx'
 
 const TS = '2026-11-11T10:00:00.000Z'
 const scrolled: Element[] = []
+const jumped = (): Element[] => scrolled.filter((element) => element.closest('[data-slot="command"]') === null)
 
 function apiReturning(search: Api['search']): Api {
   return { ...createMockApi(), search }
@@ -106,11 +107,11 @@ describe('SearchPalette', () => {
     const onPick = vi.fn()
     render(<SearchPalette api={apiReturning(() => Promise.resolve(response('one', 'two')))} onClose={() => undefined} onPick={onPick} />)
     type('x')
-    await screen.findAllByTestId('search-result')
+    const [, second] = await screen.findAllByTestId('search-result')
     const input = screen.getByTestId('search-input')
 
-    expect(input.getAttribute('aria-activedescendant')).toBe('search-option-0')
     fireEvent.keyDown(input, { key: 'ArrowDown' })
+    await waitFor(() => { expect(input.getAttribute('aria-activedescendant')).toBe(second?.id) })
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(onPick).toHaveBeenLastCalledWith('s1', 'user:u1')
 
@@ -139,7 +140,8 @@ describe('SearchPalette', () => {
     render(<SearchPalette api={apiReturning(() => Promise.resolve(response()))} onClose={onClose} onPick={() => undefined} />)
 
     fireEvent.keyDown(screen.getByTestId('search-input'), { key: 'Escape' })
-    fireEvent.mouseDown(screen.getByTestId('search-palette').parentElement as HTMLElement)
+    fireEvent.pointerDown(document.querySelector('[data-slot="dialog-overlay"]') as HTMLElement)
+    fireEvent.click(document.querySelector('[data-slot="dialog-overlay"]') as HTMLElement)
 
     expect(onClose).toHaveBeenCalledTimes(2)
   })
@@ -222,11 +224,12 @@ describe('search in the app, against the mock backend', () => {
     type('flaky one')
     const result = await screen.findByTestId('search-result')
     expect(result.getAttribute('data-anchor')).toBe('user:u2')
+    await waitFor(() => { expect(result.getAttribute('aria-selected')).toBe('true') })
     fireEvent.keyDown(screen.getByTestId('search-input'), { key: 'Enter' })
 
     await waitFor(() => { expect(window.location.hash).toBe('#/sessions/s-fix-flaky') })
     await waitFor(() => {
-      expect(scrolled.at(-1)?.getAttribute('data-anchor')).toBe('user:u2')
+      expect(jumped().at(-1)?.getAttribute('data-anchor')).toBe('user:u2')
     })
     expect(screen.queryByTestId('search-palette')).toBeNull()
   })
