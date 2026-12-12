@@ -4,14 +4,16 @@
 .md > .block:last-child > :last-child { margin-bottom: 0; }
 .md p { margin: 0 0 16px; }
 .md :is(li, blockquote) > p:last-child { margin-bottom: 0; }
-.md ul, .md ol { margin: 0 0 16px; padding-left: 18px; }
+.md ul, .md ol { margin: 0 0 16px; padding-left: 18px; list-style: revert; }
 .md li { margin: 0 0 6px; }
 .md li::marker { color: var(--label-secondary); }
 .md strong { font-weight: 600; }
 .md a { color: var(--link); font-weight: 500; text-decoration: none; }
-.chat img { max-width: 100%; max-height: min(60vh, 480px); width: auto; height: auto; vertical-align: middle; }
+.chat img { display: inline; max-width: 100%; max-height: min(60vh, 480px); width: auto; height: auto; vertical-align: middle; }
 .chat button[data-image-preview] { max-width: 100%; border-radius: var(--r-md); vertical-align: middle; cursor: zoom-in; }
 .chat button[data-image-preview] img { display: block; border-radius: inherit; }
+.md h5, .md h6 { font: revert; margin: revert; }
+.md hr { margin: revert; border: revert; height: revert; color: revert; }
 .md h1, .md h2, .md h3, .md h4 { font-size: 16px; line-height: 26px; font-weight: 600; margin: 24px 0 10px; }
 .md table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; margin: 0 0 16px; font-size: 13px; line-height: 20px; }
 .md th, .md td { padding: 6px 12px; text-align: left; box-shadow: inset 0 0 0 var(--hairline) var(--border-l2); }
