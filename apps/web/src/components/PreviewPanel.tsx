@@ -77,7 +77,7 @@ export function PreviewPanel({ sessionId }: { sessionId: string }) {
             if (selected !== undefined) selectPreview(selected)
           }}
         >
-          {modes.map((mode) => <ToggleGroupItem key={mode} value={mode} className="text-[13px]">{FORMATS[mode]}</ToggleGroupItem>)}
+          {modes.map((mode) => <ToggleGroupItem key={mode} value={mode} className="text-[13px]" data-testid={`preview-format-${mode}`}>{FORMATS[mode]}</ToggleGroupItem>)}
         </ToggleGroup>
       </div>
       {previewMode === 'pdf' && <PdfPanel sessionId={sessionId} />}

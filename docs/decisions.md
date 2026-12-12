@@ -4182,3 +4182,31 @@ Slice F0 (aie-foundation) of the move to the AI SDK and AI Elements.
 | # | Question |
 |---|---|
 | AQ1 | Rhea's neutral palette has no blue. Mishu's blue (`--business`, `--link`, `--info`) stays on links, focus rings of unmigrated modules and the send button, while `--primary` and `--ink` are now near black in light and near white in dark. Keep Mishu's blue as `--primary`, or stay neutral? F0 stays neutral, the default of the preset. |
+
+## AI Elements S6 workstream
+
+Slice S6 (aie-panel) of the move to AI Elements: the side panel tab bodies, the terminal dock and the A2UI frames.
+
+### Decisions
+
+| # | Decision |
+|---|---|
+| PA1 | Patterns read: the saved pages `.work/ai-elements/scratch/docs/docs_ai-elements_base_{subagent,task,queue,terminal,file-tree}.md` (from `https://ui.shadcn.com/docs/ai-elements/base/<name>.md`). All five are built from `Trace`, `TraceLine`, `TraceIcon`, `TraceTitle`, `TraceCollapsible` and `CodeBlock`, except File Tree, which is `Collapsible` with a ghost `Button` per row. What was borrowed: Subagent (a `TraceLine` with a status icon, then the report under a left rule), Task (one `TraceLine` per step, `running` shimmers the title, `pending` fades it), Terminal (a collapsible `TraceLine` that opens a `CodeBlock` with the output), File Tree (ghost `Button`, a chevron that turns, children under a left rule). |
+| PA2 | Queue was not used for `task-list`. Queue splits the todo list into "to do" and "completed", and `agent-work-ui.test.tsx` and `real-agent-work` read the items in plan order (`completed, in_progress, pending`). Task's one-line-per-step layout keeps that order, so the items are `TraceLine` rows in plan order with the same `task-item` and `data-status`. |
+| PA3 | `Select` stays the native `<select>` of `Fields.Select` (AF8) for the Markdown file, the PDF file, the LaTeX root and the engine. Tests and scenarios read `.value`, `.options` and `selectedOptions` and fire `change`, and a Base UI listbox has none of those. The look is the shadcn field. |
+| PA4 | The Preview format is a `ToggleGroup` (outline, `spacing={0}`), not `Tabs`. `preview.test.tsx` asserts that no `role=tab` named PDF, LaTeX or Markdown exists next to the panel's own tabs, and a second `tablist` would also make `getByRole('tablist')` ambiguous in `panel.test.tsx`. Each item has `data-testid="preview-format-<mode>"`; `openPreview` in `scripts/scenario.ts` clicks it instead of setting a select. |
+| PA5 | Terminal tabs are `Tabs` and `TabsTrigger` (`role=tab`, `aria-selected`) with the close `IconButton` as the next sibling of each trigger, which `real-terminal` selects with `[aria-selected="true"] + button`. There are no tab panels: the xterm view stays outside the tab list and is keyed by the active terminal. |
+| PA6 | The artifact switcher is `Tabs` too, with `artifact-switch-<surfaceId>` on each trigger. The pages stay plain `div`s with `hidden`, not `TabsContent`, because `a2ui-artifact.test.tsx` and `real-a2ui` read `page.hidden` and need every page mounted so that typed text survives a switch. |
+| PA7 | One new file, `components/PanelSection.tsx`, holds the pieces the three panel files repeated: the section header, a `StateIcon` (spinner, check, alert, pause, ban with the colors of the old state dots) and `lineStatus`, which spreads `status` only when it is set because `exactOptionalPropertyTypes` rejects `status={undefined}` on `TraceLine`. |
+| PA8 | The `--a2ui-*` block stays in `a2ui/UiSurface.module.css` (it is CSS variables on the surface, not a utility), now mapped to the shadcn variables (`--background`, `--card`, `--primary`, `--secondary`, `--border`, `--ring`, `--destructive`, `--muted-foreground`), and the hover shades are `color-mix` of those. Everything else of that file moved to Tailwind except the three descendant rules for `.inPanel`, which style `@a2ui/react` markup that carries no class of ours. |
+| PA9 | S3a has not landed, so `MarkdownPanel.module.css` keeps its own scoped block, now `.doc.doc` rules (the doubled class beats the `.md` rules of `Markdown.module.css` the way `.page .doc` did, and Tailwind utilities are layered and lose to them). `MarkdownPanel` and `SurfaceMarkdown` set `data-slot="markdown"` so the shared styles reach them when S3a lands. |
+| PA10 | `PdfPanel.module.css` keeps `.viewport` and its pdf.js rules, `.source`, `.source[data-sized] > .peek` and `.peek` (`resize-sites.test.tsx` reads them); `TerminalPanel.module.css` keeps `.dock`. `SourcePeek` is a `CodeBlock` whose class is `.peek`, a direct child of `.source`, with one `CodeBlockLine` per source line (`data-line`, `data-marked`). The `pre` of `CodeBlockContent` is `relative` so `offsetTop` of the marked line still centers it. |
+| PA11 | No test or scenario selected a class of the six deleted CSS Modules (checked with `rg`). Test edits: `preview.test.tsx` now reads the toggle group instead of the combobox (PA4). Scenario edits: `openPreview` (PA4). Handles added to `SKILL.md`: `preview-format`, `preview-format-<mode>`, `artifact-switch-<id>` as a `role=tab`, `terminal-tab` as a `role=tab`. |
+| PA12 | `ProjectFiles` rows stay `button` elements with `title` and `aria-expanded` (the tests find them by name and title) and load a folder only when it is opened, so File Tree's `Collapsible` was not used: it mounts nothing until opened, but the lazy `Directory` fetch already is that. |
+
+### Findings
+
+| # | Finding |
+|---|---|
+| PF1 | `TraceLine` sets `data-status` itself (`running`, `error`, `pending`). `task-item` needs `data-status` of `pending`, `in_progress`, `completed`, `stopped`, so the `data-status` handle is on a wrapper `listitem` and the `TraceLine` inside takes the Trace status. |
+| PF2 | `TraceTitle` is `truncate`. A task or an excerpt path that must wrap uses `whitespace-normal!`, `overflow-visible!` and `text-clip!`: `cn` does not merge `truncate` with `whitespace-normal`, and unmarked utilities lose on order. |
