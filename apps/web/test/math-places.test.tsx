@@ -128,7 +128,7 @@ describe('math in every place of a transcript', () => {
     const text = `${'a'.repeat(130)} $x_{1234567890}$ tail`
     shown(<Transcript onOpenSubagent={() => undefined} state={conversationOf({ kind: 'reasoning.delta', messageId: 'r3', text })} agent="claude" onOpenShells={() => undefined} />)
 
-    const summary = screen.getByTestId('reasoning-row').querySelector('[class*="summary"]') as HTMLElement
+    const summary = screen.getByTestId('reasoning-row').querySelector('[data-testid="disclosure-summary"]') as HTMLElement
     expect(summary.textContent).toBe(`${'a'.repeat(130)} …`)
   })
 })

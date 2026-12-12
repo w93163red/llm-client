@@ -104,7 +104,7 @@ async function searchJump(context: ScenarioContext): Promise<void> {
     const target = document.querySelector('[data-anchor=${JSON.stringify(anchor)}]')
     const box = document.querySelector('[data-testid=transcript]').getBoundingClientRect()
     const at = target.getBoundingClientRect()
-    return { expanded: document.querySelector(${JSON.stringify(GROUP)}).querySelector('button').getAttribute('aria-expanded'), inView: at.top >= box.top && at.bottom <= box.bottom, flashed: [...target.classList].some((name) => name.includes('jumped')) }
+    return { expanded: document.querySelector(${JSON.stringify(GROUP)}).querySelector('button').getAttribute('aria-expanded'), inView: at.top >= box.top && at.bottom <= box.bottom, flashed: target.hasAttribute('data-jumped') }
   })()`)
   check('b: the jump opens the group and lands on the row', landed.expanded === 'true' && landed.inView, landed)
   await shot('b-search-jump')

@@ -97,7 +97,7 @@ function RowView({ row, props }: { readonly row: Row; readonly props: TreeProps 
           <span />
         )}
         <span className={styles['dot']} aria-hidden data-dot={row.id} />
-        <span className={styles['nm']}>
+        <span className={styles['nm']} data-testid="paper-row-name">
           {row.number !== undefined && <span className={styles['no']}>{row.number}</span>}
           {namedByChip(row) ? null : row.title}
           <Chips row={row} />

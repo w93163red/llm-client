@@ -141,10 +141,10 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
     check('the shell keeps its width: the run list is not squeezed by the lanes', (await page.eval<number>(`document.querySelector('[data-testid="paper-runs"]').getBoundingClientRect().left`)) > 300)
     await aligned(page, 'running, rows collapsed', check)
     check('the legend lists only the glyphs present: no Waiting for you and no Invalid artifact in a run that needs neither', await page.eval<boolean>(`(() => { const l = [...document.querySelectorAll('[data-legend]')].map((e) => e.dataset.legend); return l.includes('artifact') && l.includes('verdict') && l.includes('now') && l.includes('next') && !l.includes('wait') && !l.includes('error') })()`))
-    const ring = await page.eval<string>(`getComputedStyle(document.querySelector('[class*="sNow"] [class*="ring"]')).animationName`)
+    const ring = await page.eval<string>(`getComputedStyle(document.querySelector('[data-mark="now"] [data-testid="mark-ring"]')).animationName`)
     check('a running node turns its ring', ring !== 'none', ring)
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
-    const calm = await page.eval<string>(`getComputedStyle(document.querySelector('[class*="sNow"] [class*="ring"]')).animationName`)
+    const calm = await page.eval<string>(`getComputedStyle(document.querySelector('[data-mark="now"] [data-testid="mark-ring"]')).animationName`)
     check('with prefers-reduced-motion the running ring does not turn', calm === 'none', calm)
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
 
@@ -219,7 +219,7 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
     check('back at 1440 px the lanes stay on, as chosen', (await page.count(LANES)) === 1)
 
     world.open('critic.go')
-    await gate(step, 'when the held critic ends, its node lands with an arrival animation along its curve', `!!document.querySelector('${LANES} [class*="arrive"]')`, 30000)
+    await gate(step, 'when the held critic ends, its node lands with an arrival animation along its curve', `!!document.querySelector('${LANES} [data-arriving]')`, 30000)
     await gate(step, 'the run goes on to the end', `document.querySelector(${JSON.stringify(RUN)})?.dataset.status === "finished"`, 180000)
     await sleep(1800)
     await inBothThemes(themes, 'finished-wide')

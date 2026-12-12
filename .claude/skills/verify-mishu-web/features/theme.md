@@ -18,8 +18,8 @@ The theme toggle in the rail cycles system, light and dark. System follows the O
 Preconditions: a fresh browser profile (drive.ts uses a throwaway one) so no theme is saved.
 
 - **Run.** `node scripts/drive.ts "$RUN" theme`.
-- **System.** With the OS emulated dark, `data-theme` is absent and the body background is `rgb(21, 21, 23)`.
-- **Light.** Click `[data-testid="theme-toggle"]`. `data-theme` is `light`, the body background is `rgb(255, 255, 255)` and `localStorage["mishu.theme"]` is `light`.
+- **System.** With the OS emulated dark, `data-theme` is absent and the body background is `oklch(0.145 0 0)`.
+- **Light.** Click `[data-testid="theme-toggle"]`. `data-theme` is `light`, the body background is `oklch(1 0 0)` and `localStorage["mishu.theme"]` is `light`.
 - **Dark and reload.** Click again for dark, emulate a light OS, reload. `data-theme` is still `dark`.
 - **System again.** Click once more. `data-theme` is absent and storage holds `system`.
 - **Proof.** `theme/system-dark.png`, `theme/forced-light.png`.

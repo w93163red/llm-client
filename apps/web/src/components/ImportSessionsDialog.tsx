@@ -42,9 +42,9 @@ function Row({ session, agent, home, now, importing, onImport, onOpen }: RowProp
   return (
     <li className={local['row']} data-testid="import-row" data-session={session.agentSessionId}>
       <div className={local['text']}>
-        <div className={local['title']}>{title}</div>
+        <div className={local['title']} data-testid="import-title">{title}</div>
         <div className={local['meta']}>
-          <span className={local['folder']} title={session.cwd}>{shortFolder(session.cwd, home)}</span>
+          <span className={local['folder']} title={session.cwd} data-testid="import-folder">{shortFolder(session.cwd, home)}</span>
           {session.updatedAt !== null && (
             <span title={new Date(session.updatedAt).toLocaleString()} data-testid="import-when">{formatAgo(secondsBetween(session.updatedAt, now))}</span>
           )}

@@ -131,6 +131,7 @@ export function LaneCanvas({ graph, ys, height, focus, selected, hovered, arrivi
           <g
             key={node.id}
             className={cx(styles['node'], selected === node.id && styles['isSel'], dimmed(node.id) && styles['dim'], arriving.has(node.id) && styles['arrive'])}
+            data-arriving={arriving.has(node.id) ? '' : undefined}
             transform={`translate(${String(p.x)} ${String(p.y)})`}
             tabIndex={0}
             role="button"

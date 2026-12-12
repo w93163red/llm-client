@@ -15,8 +15,8 @@ const STATE_CLASS: Readonly<Record<ActState, string | undefined>> = { done: styl
 
 export function Mark({ kind, state, count = 1, score }: MarkProps) {
   return (
-    <g className={cx(styles['mark'], STATE_CLASS[state], kind === 'error' && styles['kError'], kind === 'wait' && styles['kWait'])}>
-      <circle className={styles['ring']} r={12} />
+    <g className={cx(styles['mark'], STATE_CLASS[state], kind === 'error' && styles['kError'], kind === 'wait' && styles['kWait'])} data-mark={state}>
+      <circle className={styles['ring']} r={12} data-testid="mark-ring" />
       <g className={styles['glyph']}>
         {kind === 'start' && (
           <>

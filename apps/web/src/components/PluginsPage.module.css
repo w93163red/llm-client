@@ -51,5 +51,5 @@
 .mask { position: absolute; inset: 0; z-index: 20; background: var(--bg-mask); display: grid; place-items: center; padding: 24px; }
 .dialog { width: min(420px, 100%); padding: 20px; border-radius: var(--r-panel); background: var(--bg-layer-2); box-shadow: var(--elev-prominent); display: flex; flex-direction: column; gap: 8px; }
 .dialogTitle { margin: 0; font-size: 16px; line-height: 24px; font-weight: 500; }
-.dependents { margin: 0; padding-left: 20px; font: 12px/20px var(--font-mono); color: var(--label-primary); }
+.dependents { margin: 0; padding-left: 20px; list-style: disc; font: 12px/20px var(--font-mono); color: var(--label-primary); }
 .dialogActions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }

@@ -39,7 +39,7 @@ export function SessionRow({ session, selected, subagents, now, onSelect, onOpen
       >
         <StateDot kind={dotKind(session)} />
         <AgentTile agent={session.agent} />
-        <span className={styles['title']}>{session.title}</span>
+        <span className={styles['title']} data-testid="session-row-title">{session.title}</span>
         {session.branch !== undefined && <GitBranch className={styles['branchMark']} aria-label="A branch of another session" data-testid="branch-mark" />}
       </button>
       {subagents.length > 0 && (

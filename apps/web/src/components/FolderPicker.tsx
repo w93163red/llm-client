@@ -47,7 +47,7 @@ export function FolderPicker({ api, cwd, recents, disabled, onChange }: FolderPi
         trigger={
           <>
             <Folder className={cx(problem !== null && styles['problem'])} />
-            <span className={cx(styles['name'], problem !== null && styles['problem'])}>{shown}</span>
+            <span className={cx(styles['name'], problem !== null && styles['problem'])} data-testid="folder-name" data-problem={problem !== null ? '' : undefined}>{shown}</span>
             <ChevronDown className={styles['chev']} />
           </>
         }
@@ -92,8 +92,8 @@ export function FolderPicker({ api, cwd, recents, disabled, onChange }: FolderPi
                       onClick={() => { onChange(path); nav.close() }}
                     >
                       <span className={styles['who']}>
-                        <span className={styles['nm']}>{labels[index]}</span>
-                        <span className={styles['sub']}>{path}</span>
+                        <span className={styles['nm']} data-testid="recent-folder-name">{labels[index]}</span>
+                        <span className={styles['sub']} data-testid="recent-folder-path">{path}</span>
                       </span>
                       {path === current && <Check className={styles['check']} />}
                     </button>

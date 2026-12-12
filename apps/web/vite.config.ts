@@ -1,4 +1,6 @@
+import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
+import { join } from 'node:path'
 import { defineConfig } from 'vite'
 import type { Plugin } from 'vite'
 
@@ -17,7 +19,8 @@ function katexWoff2Only(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), katexWoff2Only()],
+  plugins: [react(), tailwindcss(), katexWoff2Only()],
+  resolve: { alias: { '@': join(import.meta.dirname, 'src') } },
   build: { cssTarget: ['chrome123', 'safari17.5'] },
   server: {
     host: process.env['MISHU_WEB_HOST'] ?? '0.0.0.0',

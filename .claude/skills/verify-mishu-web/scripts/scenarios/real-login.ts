@@ -23,7 +23,7 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
     await page.emulateColorScheme('dark')
     await page.goto(`${server.url}/login?to=%2F`)
     const dark = await page.eval<string>('getComputedStyle(document.body).backgroundColor')
-    check('the login page follows a dark OS', dark === 'rgb(21, 21, 23)', dark)
+    check('the login page follows a dark OS', dark === 'oklch(0.145 0 0)', dark)
     await shot('login-dark')
     await page.emulateColorScheme('light')
 

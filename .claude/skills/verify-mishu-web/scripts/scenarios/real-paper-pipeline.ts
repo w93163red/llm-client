@@ -13,7 +13,7 @@ const sessionRowNames = (state: string) => `[...document.querySelectorAll('[data
 const GATED = 'Paper run: gated.pdf'
 const gatedRows = `(() => ({
   active: [...document.querySelectorAll('[data-testid="active-row"]')].filter((r) => r.textContent.includes(${JSON.stringify(GATED)})).map((r) => ({ group: r.dataset.group, text: r.textContent, title: r.title, color: getComputedStyle(r.children[2]).color })),
-  folder: [...document.querySelectorAll('[data-testid="session-row"]')].filter((r) => r.textContent.includes(${JSON.stringify(GATED)})).map((r) => ({ titleWidth: r.querySelector('[class*="title"]').getBoundingClientRect().width, text: r.querySelector('[data-testid="session-waiting"]')?.textContent ?? null, color: r.querySelector('[data-testid="session-waiting"]') ? getComputedStyle(r.querySelector('[data-testid="session-waiting"]')).color : null })),
+  folder: [...document.querySelectorAll('[data-testid="session-row"]')].filter((r) => r.textContent.includes(${JSON.stringify(GATED)})).map((r) => ({ titleWidth: r.querySelector('[data-testid="session-row-title"]').getBoundingClientRect().width, text: r.querySelector('[data-testid="session-waiting"]')?.textContent ?? null, color: r.querySelector('[data-testid="session-waiting"]') ? getComputedStyle(r.querySelector('[data-testid="session-waiting"]')).color : null })),
   badge: document.querySelector(${JSON.stringify(ENTRY)} + ' [data-testid="rail-badge"]')?.textContent ?? null,
 }))()`
 const openEveryRow = `(async () => { for (let pass = 0; pass < 6; pass++) { const shut = [...document.querySelectorAll('[data-testid="paper-row"] > div > button[aria-expanded="false"]')]; if (shut.length === 0) break; shut.forEach((b) => b.click()); await new Promise((r) => setTimeout(r, 100)) } })()`
@@ -104,7 +104,7 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
     for (const theme of ['light', 'dark']) {
       await page.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`)
       const waiting = await page.eval<{ active: { group: string; text: string; title: string; color: string }[]; folder: { titleWidth: number; text: string | null; color: string | null }[]; badge: string | null }>(gatedRows)
-      const plain = await page.eval<string>(`getComputedStyle(document.querySelector('[data-testid="active-row"] [class*="l2"]')).color`)
+      const plain = await page.eval<string>(`getComputedStyle(document.querySelector('[data-testid="active-row"] [data-testid="active-row-detail"]')).color`)
       check(`${theme}: the Active row reads "waiting, new data", is not "done", and is set in the warning colour`, waiting.active[0]?.text.includes('waiting, new data') === true && !waiting.active[0].text.includes('done') && waiting.active[0].title === 'Waiting for you: new data' && waiting.active[0].color !== plain, waiting.active)
       check(`${theme}: the folder list row reads the gate kind in the warning colour and keeps room for the title`, waiting.folder.length === 1 && waiting.folder[0]?.text === 'new data' && waiting.folder[0].color === waiting.active[0]?.color && waiting.folder[0].titleWidth >= 60, waiting.folder)
       check(`${theme}: the Paper runs rail entry counts the open gate`, waiting.badge === '1', waiting.badge)
@@ -139,8 +139,8 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
     await page.click('[aria-label="New run"]')
     const stopped = await startFromUpload(page, world.pdf('stopped.pdf'))
     await gate(step, 'the first session of a new run is the running node, at 3.1', `${rowState('p0/limitations')} === "now"`, 60000)
-    await page.click('[data-testid="paper-run"] header button')
-    await page.click('[data-testid="paper-run"] header button[class*="danger"], [data-testid="paper-run"] header button:nth-of-type(1)')
+    await page.click('[data-testid="paper-stop"]')
+    await page.click('[data-testid="paper-run"] [data-testid="paper-stop-confirm"]')
     await gate(step, 'Stop run, confirmed, shows the run as stopped, not running', `document.querySelector(${JSON.stringify(STATUS)})?.dataset.tone === "stopped" && ${rowState('p0/limitations')} === "stopped"`, 20000)
     await gate(step, 'the list shows the stopped run as stopped', `document.querySelector('[data-testid="paper-run-item"][data-run="${stopped}"]')?.textContent.includes("Stopped")`, 10000)
     await shot('stopped')

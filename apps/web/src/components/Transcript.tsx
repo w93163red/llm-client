@@ -171,7 +171,11 @@ function TranscriptBody({ state, agent, childOf, reviews = NO_REVIEWS, subagents
     release()
     target.scrollIntoView({ block: 'center' })
     target.classList.add(JUMPED)
-    target.addEventListener('animationend', () => { target.classList.remove(JUMPED) }, { once: true })
+    target.dataset['jumped'] = ''
+    target.addEventListener('animationend', () => {
+      target.classList.remove(JUMPED)
+      delete target.dataset['jumped']
+    }, { once: true })
   })
 
   const replacementId = firstUserAfterBranch(state.blocks)

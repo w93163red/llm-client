@@ -1,15 +1,31 @@
 import type { ButtonProps, InputProps, SelectProps } from '@mishu/plugin-client'
-import { cx } from '../lib/cx.ts'
-import styles from './Fields.module.css'
+import { cn } from '../lib/utils.ts'
+import { Button as UiButton } from './ui/button.tsx'
+import { Input as UiInput } from './ui/input.tsx'
 
 export function Button({ tone = 'default', className, ...rest }: ButtonProps) {
-  return <button type="button" className={cx(styles['btn'], tone === 'primary' && styles['primary'], tone === 'danger' && styles['danger'], className)} {...rest} />
+  return (
+    <UiButton
+      variant={tone === 'primary' ? 'default' : 'outline'}
+      size="sm"
+      className={cn('rounded-(--r-sm) px-2.5 text-xs font-medium', tone === 'danger' && 'text-destructive hover:text-destructive', className)}
+      {...rest}
+    />
+  )
 }
 
 export function Input({ className, ...rest }: InputProps) {
-  return <input className={cx(styles['field'], className)} {...rest} />
+  return <UiInput className={cn('w-auto rounded-(--r-md) text-[13px]/5 md:text-[13px]/5', className)} {...rest} />
 }
 
 export function Select({ className, ...rest }: SelectProps) {
-  return <select className={cx(styles['field'], className)} {...rest} />
+  return (
+    <select
+      className={cn(
+        'h-8 min-w-0 rounded-(--r-md) border border-transparent bg-input/50 px-2.5 text-[13px]/5 text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 disabled:opacity-50 dark:bg-input/30',
+        className,
+      )}
+      {...rest}
+    />
+  )
 }

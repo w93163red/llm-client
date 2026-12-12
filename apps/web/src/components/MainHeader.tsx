@@ -32,13 +32,13 @@ export function MainHeader({ session, parent, drafting, title, sidebarOpen, pane
       {!sidebarOpen && <IconButton icon={PanelLeftOpen} label="Show sidebar" onClick={onShowSidebar} />}
       {!sidebarOpen && <IconButton icon={SquarePen} label="New session" active={drafting} onClick={() => { onNewSession() }} />}
       {drafting && (
-        <div className={styles['crumbs']}>
+        <div className={styles['crumbs']} data-testid="header-crumbs">
           <span className={styles['crumb']}>New session</span>
         </div>
       )}
       {session !== null && (
         <>
-          <div className={styles['crumbs']}>
+          <div className={styles['crumbs']} data-testid="header-crumbs">
             {parent === null ? (
               <span className={styles['crumb']} title={session.cwd}>{basename(session.cwd)}</span>
             ) : (
