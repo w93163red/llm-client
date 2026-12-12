@@ -22,7 +22,7 @@ const BREAKS: readonly Break[] = [
   { name: 'one confirm swallows every Enter', file: KEYS, from: '    this.clear()\n    return confirms', to: '    return confirms' },
   { name: 'another key keeps the confirm alive', file: KEYS, from: "    tracker.clear()\n    return 'leave'", to: "    return 'leave'" },
   { name: 'blur keeps an open composition', file: KEYS, from: '    this.#composing = false\n    this.clear()', to: '    this.clear()' },
-  { name: 'a menu that prevented the key is overridden', file: KEYS, from: "KeyAction {\n  if (facts.defaultPrevented) return 'leave'\n", to: 'KeyAction {\n' },
+  { name: 'a menu that prevented the key is overridden', file: KEYS, from: "tracker: CompositionTracker): KeyAction {\n  if (facts.defaultPrevented) return 'leave'\n", to: 'tracker: CompositionTracker): KeyAction {\n' },
   { name: 'Shift+Enter sends', file: KEYS, from: "  if (facts.shiftKey) return 'leave'\n", to: '' },
   { name: 'Alt+Enter does not queue', file: KEYS, from: "  if (facts.altKey) return 'queue'\n", to: '' },
   { name: 'plain Enter sends in ⌘Enter mode', file: KEYS, from: "if (mode === 'modifier') return", to: "if (mode === 'never') return" },
