@@ -47,7 +47,7 @@ describe('the real Claude Code session with a background subagent', () => {
     const own = segments.filter((segment) => segment.kind === 'work' && segment.group.key === `tool:${TASK}`)
     expect(own).toHaveLength(1)
     for (const segment of segments) {
-      if (segment.kind === 'work') expect(workStatus(segment.group, new Set(), false)).toMatchObject({ failed: 0, waiting: false })
+      if (segment.kind === 'work') expect(workStatus(segment.group, new Set(), false)).toMatchObject({ failed: false, waiting: false })
     }
   })
 

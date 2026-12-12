@@ -18,9 +18,9 @@ export function workKey(groupKey: string): string {
 export function WorkGroupRow({ group, status, children }: WorkGroupRowProps) {
   const [open, setOpen] = useOpenState(workKey(group.key), status.waiting)
   const { waiting, failed, live } = status
-  const tone = waiting ? 'stopped' : failed > 0 ? 'error' : live ? 'running' : undefined
+  const tone = waiting ? 'stopped' : failed ? 'error' : live ? 'running' : undefined
   const step = live ? currentStep(group) : ''
-  const note = waiting ? 'waiting for approval' : failed > 0 ? `${String(failed)} failed` : undefined
+  const note = waiting ? 'waiting for approval' : failed ? 'failed' : undefined
   return (
     <Disclosure
       testId="work-group"

@@ -115,23 +115,35 @@ describe('what needs the user stays visible', () => {
     expect(header().getAttribute('aria-expanded')).toBe('true')
   })
 
-  it('reports a failed command in the collapsed header and lets the user inspect it', () => {
-    const steps = [user, running, read('t1', 'a.ts'), done('t1'), run('t2', 'npm test')]
-    const { rerender } = render(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(...steps)} />)
-    expect(header().getAttribute('aria-expanded')).toBe('false')
-
-    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(...steps, done('t2', false), run('t3', 'npm run lint'))} />)
-    expect(header().querySelector('[title]')?.textContent).toBe('Run npm run lint')
-    expect(header().querySelector('[title]')?.nextElementSibling?.textContent).toBe('1 failed')
-
-    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(...steps, done('t2', false), idle)} />)
+  it('reports a failed last command in the collapsed header and lets the user inspect it', () => {
+    const steps = [user, running, read('t1', 'a.ts'), done('t1'), run('t2', 'npm test'), done('t2', false)]
+    render(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(...steps, { kind: 'error', message: 'Internal error', source: 'agent' }, { kind: 'status', status: { state: 'idle', stopReason: 'failed' } })} />)
 
     expect(header().getAttribute('aria-expanded')).toBe('false')
-    expect(header().textContent).toContain('1 failed')
+    expect(header().textContent).toContain('failed')
     fireEvent.click(header())
     expect(screen.getAllByTestId('tool-row').some((row) => row.getAttribute('data-status') === 'failed')).toBe(true)
     fireEvent.click(header())
     expect(header().getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('keeps the header quiet when the agent carried on after a failed command, and the failed row stays red inside', () => {
+    const steps = [user, running, run('t1', 'rg missing'), done('t1', false), run('t2', 'npm test'), done('t2'), say('a1', 'Done.'), idle]
+    render(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(...steps)} />)
+
+    expect(header().textContent).toBe('Ran 2 commands')
+    expect(header().textContent).not.toContain('failed')
+    expect(screen.getByTestId('work-group').querySelector('[data-status="failed"]')).toBeNull()
+    fireEvent.click(header())
+    const statuses = screen.getAllByTestId('tool-row').map((row) => row.getAttribute('data-status'))
+    expect(statuses).toEqual(['failed', 'completed'])
+    expect(header().textContent).not.toContain('failed')
+  })
+
+  it('does not flag a group while a command that follows a failed one still runs', () => {
+    render(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(user, running, read('t1', 'a.ts'), done('t1'), run('t2', 'npm test'), done('t2', false), run('t3', 'npm run lint'))} />)
+    expect(header().querySelector('[title]')?.textContent).toBe('Run npm run lint')
+    expect(header().textContent).not.toContain('failed')
   })
 
   it('shows a turn error and a delegation row outside the group', () => {
@@ -209,10 +221,13 @@ describe('a subagent in the transcript', () => {
     expect(rows()).toHaveLength(1)
   })
 
-  it('marks the collapsed parent group for a failure in its own steps', () => {
-    render(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(user, running, task('k1', 'Explore', 'Find'), read('t1', 'a.ts'), done('t1', false), read('t2', 'b.ts'), done('t2'), idle)} />)
+  it('marks the collapsed parent group when its own last step failed, and not when a later step succeeded', () => {
+    const { unmount } = render(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(user, running, task('k1', 'Explore', 'Find'), read('t1', 'a.ts'), done('t1'), read('t2', 'b.ts'), done('t2', false), idle)} />)
     expect(header().getAttribute('aria-expanded')).toBe('false')
-    expect(header().textContent).toContain('1 failed')
+    expect(header().textContent).toContain('failed')
+    unmount()
+    render(<Transcript onOpenSubagent={() => undefined} {...props} state={replay(user, running, task('k1', 'Explore', 'Find'), read('t1', 'a.ts'), done('t1', false), read('t2', 'b.ts'), done('t2'), idle)} />)
+    expect(header().textContent).not.toContain('failed')
   })
 
   it('shows the parent as working only for its own running steps', () => {

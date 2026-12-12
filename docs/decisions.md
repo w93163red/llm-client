@@ -4018,3 +4018,14 @@ Topic `a2ui`, branch `a2ui`, cut from main at 7a50b7c. Agents in a Mishu session
 | KC1 | A transcript row the user opens or closes (work group, tool row with its diff, thinking, plan) keeps that choice per session. The cause of the bug: each row held its choice in `useState`, so leaving the transcript (another session, Plugins, Settings) dropped it and a diff opened again. |
 | KC2 | `state/disclosure.tsx` holds the choices in memory, keyed by session id and a stable item id (`tool:<toolCallId>`, `work:<group key>`, `reasoning:<messageId>`, `plan:<turn>`). It keeps the 50 most recently used sessions and 1000 choices per session. A row the user never touched keeps its default. |
 | KC3 | Not kept across a reload, like composer drafts. A reload re-derives every default from the replayed log, and the choice is a view state, not a preference like the pane widths in localStorage. |
+
+## A failed call does not fail its group
+
+| # | Decision |
+|---|---|
+| FM1 | A work group header (`WorkGroupRow`) shows the error tone and the note `failed` only when the group as a whole failed. The rule: the last tool call of the group (a subagent step counts by its Task call) has status `failed`. A call that failed and was followed by a successful or still running call does not count, because the agent recovered or is still going. Reasoning and plan steps are not tool calls and do not recover a group. |
+| FM2 | The turn clause is covered by the same rule. A turn that ends in error or is stopped leaves its last call `failed`, so its group still shows failed. A turn that ended cleanly after a recovered call shows nothing. |
+| FM3 | No substitute hint such as "1 retried" is shown. The count is gone from the header, so `workStatus` returns `failed: boolean`. |
+| FM4 | A failed tool row inside the expanded group keeps its own red marker (`ToolRow` tone `error`). Only the roll-up changed. |
+| FM5 | Real outcomes of a delegated session stay: the subagent state `failed` (AgentWorkView summary, SessionRow subagent count, subagent step dot), the delegated task state `failed` (CommsViews, task summary), and the session status `failed` (ActiveList). They are the outcome of a whole delegated session, not one tool call. |
+| FM6 | Prior art: a GitHub Actions step with `continue-on-error` does not fail the job. Claude Code and Cursor mark an errored call on the call only. |

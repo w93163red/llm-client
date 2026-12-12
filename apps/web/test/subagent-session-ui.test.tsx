@@ -82,7 +82,7 @@ describe('the subagent session view', () => {
     expect(screen.getByTestId('user-bubble').textContent).toBe('Find every route in the app.')
     const group = screen.getByTestId('work-group')
     expect(within(group).getByRole('button', { expanded: false })).toBeTruthy()
-    expect(group.textContent).toContain('1 failed')
+    expect(group.textContent).toContain('failed')
     fireEvent.click(within(group).getByRole('button', { expanded: false }))
     expect(screen.getAllByTestId('assistant-text').map((text) => text.textContent.trim())).toEqual(['Three routes.', 'Routes are in routes.ts.'])
     expect(screen.queryByText('The subagent is done.')).toBeNull()

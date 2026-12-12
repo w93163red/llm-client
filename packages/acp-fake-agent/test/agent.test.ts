@@ -197,6 +197,16 @@ describe('fake agent', () => {
     expect(textOf(h.updates, 'agent_message_chunk')).toContain('All done.')
   })
 
+  it('retries a failing tool once when the work turn says retry, so the last call completes', async () => {
+    const h = start()
+    const id = await h.newSession()
+
+    expect(await h.prompt(id, 'run-work retry')).toBe('end_turn')
+
+    const statuses = h.updates.filter((u) => u.sessionUpdate === 'tool_call_update').map((u) => u.status)
+    expect(statuses.slice(-2)).toEqual(['failed', 'completed'])
+  })
+
   it('runs two parallel subagents whose steps name their Task tool call as the parent', async () => {
     const h = start()
     const id = await h.newSession()

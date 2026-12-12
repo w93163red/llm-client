@@ -90,9 +90,15 @@ describe('workSummary', () => {
 describe('workStatus', () => {
   const group = () => groupOf(tool('t1', 'read'), end('t1', false), tool('t2', 'execute'))
 
-  it('counts failed tools and finds one waiting for approval', () => {
+  it('finds a tool waiting for approval and flags no failure while a later tool is still running', () => {
     const status = workStatus(group(), new Set(['t2']), false)
-    expect(status).toEqual({ waiting: true, failed: 1, live: false })
+    expect(status).toEqual({ waiting: true, failed: false, live: false })
+  })
+
+  it('flags the group as failed only when its last tool failed', () => {
+    expect(workStatus(groupOf(tool('t1', 'read'), end('t1', false), tool('t2', 'read'), end('t2')), new Set(), false).failed).toBe(false)
+    expect(workStatus(groupOf(tool('t1', 'read'), end('t1'), tool('t2', 'read'), end('t2', false)), new Set(), false).failed).toBe(true)
+    expect(workStatus(groupOf(tool('t1', 'read'), end('t1', false), think('r1')), new Set(), false).failed).toBe(true)
   })
 
   it('is live only while the run is active and a step runs or thinks', () => {
@@ -190,7 +196,7 @@ describe('subagent nesting', () => {
   it('does not see the waiting, failed or running steps inside a subagent from a group of the parent', () => {
     const segments = segmentsOf(tool('t1', 'read'), end('t1'), task('k1'), inside('k1', tool('c1', 'read')), inside('k1', end('c1', false)), inside('k1', tool('c2', 'execute')), tool('t2', 'read'), end('t2'))
     const parent = groupAt(segments, 0)
-    expect(parent === undefined ? null : workStatus(parent, new Set(['c2']), true)).toEqual({ waiting: false, failed: 0, live: false })
+    expect(parent === undefined ? null : workStatus(parent, new Set(['c2']), true)).toEqual({ waiting: false, failed: false, live: false })
   })
 
   it('finds a Task row in no group, since it stays on the page, and a step inside it in none either', () => {
@@ -237,8 +243,7 @@ describe('subagent rows as the agents send them', () => {
   })
 
   it('counts a failed or running Task row itself, though it has no steps', () => {
-    const failed = groupOf(task('k1'), end('k1', false), tool('t1', 'read'))
-    expect(workStatus(failed, new Set(), false).failed).toBe(1)
+    expect(workStatus(groupOf(task('k1'), end('k1', false)), new Set(), false).failed).toBe(true)
     expect(workStatus(groupOf(task('k1'), tool('t1', 'read')), new Set(['k1']), false).waiting).toBe(true)
   })
 })

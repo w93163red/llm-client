@@ -115,7 +115,7 @@ async function failedTool(context: ScenarioContext): Promise<void> {
   await begin(context, 'run-work fail')
   await gate(context, 'c: the turn ends', 'document.querySelector("[data-testid=assistant-text]") !== null && document.querySelector("[data-testid=working-row]") === null && document.querySelector("[data-testid=stop-button]") === null', TURN_MS)
   const [group] = await groups(page, GROUP)
-  check('c: a closed group reports the failed tool in its header', group?.expanded === 'false' && group.title.includes('1 failed'), group)
+  check('c: a closed group reports the failed tool in its header', group?.expanded === 'false' && group.title.endsWith('failed'), group)
   await toggle(page, GROUP, 0)
   await page.waitForSelector(ROW)
   check('c: the failed tool row is on screen', (await page.eval<string[]>(`[...document.querySelectorAll(${JSON.stringify(ROW)})].map((row) => row.dataset.status)`)).includes('failed'))
@@ -123,6 +123,21 @@ async function failedTool(context: ScenarioContext): Promise<void> {
   await toggle(page, GROUP, 0)
   await page.waitFor(`document.querySelectorAll(${JSON.stringify(`${GROUP} ${ROW}`)}).length === 0`)
   check('c: the user can still close it', (await groups(page, GROUP))[0]?.expanded === 'false')
+}
+
+async function recoveredTool(context: ScenarioContext): Promise<void> {
+  const { page, shot, check } = context
+  await begin(context, 'run-work retry')
+  await gate(context, 'i: the turn ends', 'document.querySelector("[data-testid=assistant-text]") !== null && document.querySelector("[data-testid=working-row]") === null && document.querySelector("[data-testid=stop-button]") === null', TURN_MS)
+  const [group] = await groups(page, GROUP)
+  const failed = group?.title.includes('failed') === true
+  check('i: a failed call that the agent retried successfully leaves the closed header without failed', group?.expanded === 'false' && !failed, group)
+  await shot('i-retried-collapsed')
+  await toggle(page, GROUP, 0)
+  await page.waitForSelector(ROW)
+  const statuses = await page.eval<string[]>(`[...document.querySelectorAll(${JSON.stringify(ROW)})].map((row) => row.dataset.status)`)
+  check('i: the failed tool row keeps its own failed status inside the open group', statuses.includes('failed') && statuses.at(-1) === 'completed', statuses)
+  await shot('i-retried-expanded')
 }
 
 async function approval(context: ScenarioContext): Promise<void> {
@@ -162,7 +177,7 @@ async function stopMidGroup(context: ScenarioContext): Promise<void> {
   await page.waitFor('document.querySelector("[data-testid=stop-button]") === null && document.querySelector("[data-testid=working-row]") === null', SETTLE_MS * 4)
   check(`e: Send is back within ${String(SETTLE_MS)} ms of Stop`, Date.now() - clickedAt <= SETTLE_MS + 200, Date.now() - clickedAt)
   const [stopped] = await groups(page, GROUP)
-  check('e: the stopped group stays closed and counts the interrupted tool as failed', stopped?.status === 'done' && stopped.expanded === 'false' && stopped.title.includes('1 failed'), stopped)
+  check('e: the stopped group stays closed and counts the interrupted tool as failed', stopped?.status === 'done' && stopped.expanded === 'false' && stopped.title.endsWith('failed'), stopped)
   await shot('e-stopped')
 }
 
@@ -234,6 +249,7 @@ export const run: Scenario = async (context) => {
   await sessionIdOf(context.page)
   await searchJump(context)
   await failedTool(context)
+  await recoveredTool(context)
   await approval(context)
   await stopMidGroup(context)
   await subagents(context)

@@ -104,7 +104,7 @@ export function segmentBlocks(blocks: readonly TimelineBlock[]): Segment[] {
 
 export interface WorkStatus {
   readonly waiting: boolean
-  readonly failed: number
+  readonly failed: boolean
   readonly live: boolean
 }
 
@@ -115,7 +115,7 @@ export function workStatus(group: WorkGroup, waiting: ReadonlySet<string | null>
   const running = tools.some((tool) => isRunning(tool) && !isBackgroundShell(tool))
   return {
     waiting: tools.some((tool) => waiting.has(tool.toolCallId)),
-    failed: tools.filter((tool) => tool.status === 'failed').length,
+    failed: tools.at(-1)?.status === 'failed',
     live: runActive && (streaming || running),
   }
 }

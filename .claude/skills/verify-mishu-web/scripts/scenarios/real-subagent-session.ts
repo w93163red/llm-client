@@ -71,7 +71,7 @@ async function fromTranscriptRow(context: ScenarioContext): Promise<void> {
   check('b: the header names the type, the description and the state, and links back to the parent', head?.includes('Explore') === true && head.includes('Find the routes') && head.includes('done') && (await page.count(BACK)) === 1, head)
   check('b: the prompt is the opening message', (await page.text('[data-testid="user-bubble"]'))?.trim() === 'Find the routes in this repository.', await page.text('[data-testid="user-bubble"]'))
   const groups = await groupState(page, GROUP)
-  check('b: its collapsed group reports its own failed step', groups.length === 1 && groups[0]?.expanded === 'false' && groups[0].title.includes('1 failed'), groups)
+  check('b: its collapsed group stays quiet about a failed step the subagent got past', groups.length === 1 && groups[0]?.expanded === 'false' && !groups[0].title.includes('failed'), groups)
   await page.click(`${GROUP} button[aria-expanded="false"]`)
   await page.waitForSelector(TOOL)
   check('b: the failed step is on screen', (await page.eval<string[]>(`[...document.querySelectorAll(${JSON.stringify(TOOL)})].map((row) => row.dataset.status)`)).includes('failed'))

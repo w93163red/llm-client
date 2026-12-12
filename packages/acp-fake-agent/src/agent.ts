@@ -659,6 +659,10 @@ export function createFakeAgent(options: FakeAgentOptions = {}): AgentApp {
       await tool('Read ' + path, 'read', { file_path: path }, 'completed')
     }
     if (/\bfail\b/.test(options)) await tool('Run npm run lint', 'execute', { command: 'npm run lint' }, 'failed')
+    if (/\bretry\b/.test(options)) {
+      await tool('Run npm run lint', 'execute', { command: 'npm run lint' }, 'failed')
+      await tool('Run npm run lint', 'execute', { command: 'npm run lint' }, 'completed')
+    }
     if (/\bask\b/.test(options)) {
       const stopped = await editFlow(client, sessionId, signal)
       if (stopped === 'cancelled') return stopped

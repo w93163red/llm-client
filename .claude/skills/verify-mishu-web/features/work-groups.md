@@ -6,7 +6,7 @@ The transcript shows assistant replies in order, with collapsible work groups be
 
 - Consecutive thinking, tool calls, and plans can share a collapsible group. Every assistant reply stays visible in transcript order.
 - The header shows the current step while a group runs. A finished group shows counts by kind, such as "Thought, read 3 files, ran 4 commands".
-- A tool waiting for approval opens its group by default. The user can collapse it while the approval card stays visible. A failed tool adds the failure count to the header without changing whether the group is open.
+- A tool waiting for approval opens its group by default. The user can collapse it while the approval card stays visible. The header says `failed` (error tone) only when the last tool of the group failed, so the agent did not recover. A failed tool followed by a successful one leaves the header quiet, and the failed row keeps its own red marker inside the open group. A failed tool never changes whether the group is open.
 - Manually expanding a work group pauses automatic scrolling so the same header stays in view for collapsing it again.
 - A search jump into a collapsed group opens it and lands on the row.
 - A row the user opened or closed (work group, tool row with its diff, thinking, plan) keeps that choice when the user switches to another session, the Plugins page or Settings and comes back. The choice lives in memory for the page's life, so a reload returns every row to its default. Scenario `real-keep-collapsed`.
@@ -14,7 +14,7 @@ The transcript shows assistant replies in order, with collapsible work groups be
 
 ## How to get to it (user POV)
 
-Send any prompt that makes the agent use tools. With the fake agent: `run-work`, `run-work fail`, `run-work ask`, `run-work hold`, `run-work long`, `run-subagents`, `run-subagents hold`.
+Send any prompt that makes the agent use tools. With the fake agent: `run-work`, `run-work fail`, `run-work retry` (a failed command, then the same command succeeding), `run-work ask`, `run-work hold`, `run-work long`, `run-subagents`, `run-subagents hold`.
 
 ## Drive
 
