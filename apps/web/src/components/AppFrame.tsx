@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { cx } from '../lib/cx.ts'
 import { LAYOUT_SPECS, outerMax, overlayMax, placeOuter, squeezeOuter } from '../lib/layout.ts'
@@ -13,6 +13,7 @@ export interface AppFrameProps {
   readonly sidebarOpen: boolean
   readonly panelShown: boolean
   readonly onCloseSidebar: () => void
+  readonly onSidebarDocked: () => void
   readonly onClosePanel: () => void
   readonly children: ReactNode
 }
@@ -28,7 +29,7 @@ function floatingNeighbor(id: OuterId, placed: OuterPlacement): number | null {
   return placed.sidebar
 }
 
-export function AppFrame({ sidebarOpen, panelShown, onCloseSidebar, onClosePanel, children }: AppFrameProps) {
+export function AppFrame({ sidebarOpen, panelShown, onCloseSidebar, onSidebarDocked, onClosePanel, children }: AppFrameProps) {
   const root = useRef<HTMLDivElement>(null)
   const { ready } = useLayout()
   const sidebar = usePane('sidebar')
@@ -39,6 +40,11 @@ export function AppFrame({ sidebarOpen, panelShown, onCloseSidebar, onClosePanel
   useLayoutEffect(() => {
     if (root.current !== null) setRail(railWidth(root.current))
   }, [app])
+
+  const dockable = app > 0 && !placeOuter({ app, rail, sidebar: sidebar.size, panel: null }).sidebarOverlay
+  useEffect(() => {
+    if (dockable) onSidebarDocked()
+  }, [dockable, onSidebarDocked])
 
   const wanted = { sidebar: sidebarOpen ? sidebar.size : null, panel: panelShown ? panel.size : null }
   const measured = app > 0

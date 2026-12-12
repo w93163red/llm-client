@@ -23,6 +23,11 @@ async function sizes(): Promise<LayoutResponse['sizes']> {
   return LayoutResponse.parse(json).sizes
 }
 
+async function shown(): Promise<LayoutResponse['shown']> {
+  const { json } = await api(server, 'GET', '/api/layout')
+  return LayoutResponse.parse(json).shown
+}
+
 async function restart(): Promise<void> {
   await server.close()
   server = await startServer(dir)
@@ -136,6 +141,39 @@ describe('/api/layout', () => {
     await rm(blocker, { recursive: true })
     expect((await api(server, 'POST', '/api/layout', { id: 'sidebar', size: 260 })).status).toBe(200)
     expect(await sizes()).toEqual({ sidebar: 260 })
+  })
+
+  it('stores whether the sidebar and the side panel are shown, apart from the sizes', async () => {
+    expect(await shown()).toEqual({})
+    await api(server, 'POST', '/api/layout', { id: 'sidebar', size: 300 })
+    expect(await api(server, 'POST', '/api/layout', { pane: 'sidebar', shown: false })).toEqual({ status: 200, json: { ok: true } })
+    await api(server, 'POST', '/api/layout', { pane: 'panel', shown: false })
+    await api(server, 'POST', '/api/layout', { pane: 'panel', shown: true })
+    expect(await shown()).toEqual({ sidebar: false, panel: true })
+    expect(await sizes()).toEqual({ sidebar: 300 })
+    await restart()
+    expect(await shown()).toEqual({ sidebar: false, panel: true })
+    expect(JSON.parse(await readFile(join(dir, 'layout.json'), 'utf8'))).toEqual({ sizes: { sidebar: 300 }, shown: { sidebar: false, panel: true } })
+  })
+
+  it('keeps a shown choice when a size is saved afterwards', async () => {
+    await api(server, 'POST', '/api/layout', { pane: 'panel', shown: false })
+    await api(server, 'POST', '/api/layout', { id: 'panel', size: 400 })
+    expect(await shown()).toEqual({ panel: false })
+  })
+
+  it.each([
+    ['an unknown pane', { pane: 'terminal', shown: false }],
+    ['a string for shown', { pane: 'panel', shown: 'no' }],
+    ['a missing shown', { pane: 'panel' }],
+  ])('rejects %s with 400 and stores nothing', async (_name, body) => {
+    expect((await api(server, 'POST', '/api/layout', body)).status).toBe(400)
+    expect(await shown()).toEqual({})
+  })
+
+  it('drops a damaged shown entry from a file', async () => {
+    await writeFile(join(dir, 'layout.json'), JSON.stringify({ sizes: {}, shown: { sidebar: 'x', panel: false, bogus: true } }))
+    expect(await shown()).toEqual({ panel: false })
   })
 
   it('refuses a request from a foreign Host like the other routes', async () => {

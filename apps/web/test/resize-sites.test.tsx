@@ -55,7 +55,7 @@ describe('the sidebar and panel handles', () => {
   function frame(fake: ReturnType<typeof recordingLayout>, over: { sidebarOpen?: boolean; panelShown?: boolean; closeSidebar?: () => void; closePanel?: () => void } = {}) {
     const view = render(
       <LayoutProvider api={fake.api}>
-        <AppFrame sidebarOpen={over.sidebarOpen ?? true} panelShown={over.panelShown ?? true} onCloseSidebar={over.closeSidebar ?? noop} onClosePanel={over.closePanel ?? noop}>
+        <AppFrame sidebarOpen={over.sidebarOpen ?? true} panelShown={over.panelShown ?? true} onSidebarDocked={() => undefined} onCloseSidebar={over.closeSidebar ?? noop} onClosePanel={over.closePanel ?? noop}>
           <main />
         </AppFrame>
       </LayoutProvider>,
@@ -92,7 +92,7 @@ describe('the sidebar and panel handles', () => {
     expect(width(root, '--sidebar-w')).toBe('0px')
     view.rerender(
       <LayoutProvider api={fake.api}>
-        <AppFrame sidebarOpen panelShown onCloseSidebar={noop} onClosePanel={noop}><main /></AppFrame>
+        <AppFrame sidebarOpen panelShown onSidebarDocked={() => undefined} onCloseSidebar={noop} onClosePanel={noop}><main /></AppFrame>
       </LayoutProvider>,
     )
     expect(width(root, '--sidebar-w')).toBe('300px')
@@ -150,12 +150,12 @@ describe('the sidebar and panel handles', () => {
     fireEvent.pointerMove(handleOf('panel'), { pointerId: 1, clientX: 1100 })
     view.rerender(
       <LayoutProvider api={fake.api}>
-        <AppFrame sidebarOpen={false} panelShown={false} onCloseSidebar={noop} onClosePanel={noop}><main /></AppFrame>
+        <AppFrame sidebarOpen={false} panelShown={false} onSidebarDocked={() => undefined} onCloseSidebar={noop} onClosePanel={noop}><main /></AppFrame>
       </LayoutProvider>,
     )
     view.rerender(
       <LayoutProvider api={fake.api}>
-        <AppFrame sidebarOpen panelShown onCloseSidebar={noop} onClosePanel={noop}><main /></AppFrame>
+        <AppFrame sidebarOpen panelShown onSidebarDocked={() => undefined} onCloseSidebar={noop} onClosePanel={noop}><main /></AppFrame>
       </LayoutProvider>,
     )
     expect(width(root, '--sidebar-w')).toBe('300px')

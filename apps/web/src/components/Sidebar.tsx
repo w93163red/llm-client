@@ -26,10 +26,11 @@ export interface SidebarProps {
   onSelect: (id: string) => void
   onOpenChildren: (parent: SessionView) => void
   onCollapse: () => void
+  onDismissOverlay: () => void
   onDelete: (session: SessionView) => void
 }
 
-export function Sidebar({ sessions, error, selectedId, drafting, showChildren, onNewSession, onSelect, onOpenChildren, onCollapse, onDelete }: SidebarProps) {
+export function Sidebar({ sessions, error, selectedId, drafting, showChildren, onNewSession, onSelect, onOpenChildren, onCollapse, onDismissOverlay, onDelete }: SidebarProps) {
   const { onFolder } = useSurfaceMenus()
   const now = useClock()
   const [query, setQuery] = useState('')
@@ -44,7 +45,7 @@ export function Sidebar({ sessions, error, selectedId, drafting, showChildren, o
   const searching = needle !== ''
 
   const newSession = (event: MouseEvent<HTMLButtonElement>, cwd?: string) => {
-    if (event.currentTarget.closest('[data-sidebar-overlay]') !== null) onCollapse()
+    if (event.currentTarget.closest('[data-sidebar-overlay]') !== null) onDismissOverlay()
     onNewSession(cwd)
   }
 

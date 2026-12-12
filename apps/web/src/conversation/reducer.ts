@@ -124,6 +124,7 @@ export interface ConversationState {
   readonly usage: { readonly used: number; readonly size: number } | null
   readonly commands: readonly AgentCommand[]
   readonly synced: boolean
+  readonly syncs: number
 }
 
 export type ConversationAction =
@@ -144,6 +145,7 @@ export const initialConversation: ConversationState = {
   usage: null,
   commands: [],
   synced: false,
+  syncs: 0,
 }
 
 const parentOf = (parent: string | undefined) => (parent === undefined ? {} : { parent })
@@ -344,11 +346,11 @@ export function conversationReducer(state: ConversationState, action: Conversati
     case 'events':
       return action.events.reduce<ConversationState>((current, event) => conversationReducer(current, { type: 'event', event }), state)
     case 'reset':
-      return initialConversation
+      return state.syncs === 0 ? initialConversation : { ...initialConversation, syncs: state.syncs }
     case 'restore':
       return action.state
     case 'synced':
-      return { ...state, synced: true }
+      return { ...state, synced: true, syncs: state.syncs + 1 }
     case 'problem':
       return { ...state, blocks: [...state.blocks, { type: 'error', message: action.message }] }
   }

@@ -75,6 +75,7 @@ export function subagentSession(state: ConversationState, work: AgentWork, id: s
       usage: null,
       commands: [],
       synced: state.synced,
+      syncs: state.syncs,
     },
   }
 }

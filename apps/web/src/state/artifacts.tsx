@@ -32,19 +32,20 @@ export function useArtifacts(): ArtifactsState {
 
 const NONE: readonly string[] = []
 
-type Watch = { sessionId: string | null; phase: 'stale' | 'pending' | 'live'; seen: ReadonlySet<string> }
+type Watch = { sessionId: string | null; syncs: number | null; seen: ReadonlySet<string> }
 
 export interface ArtifactsInput {
   readonly sessionId: string | null
   readonly blocks: readonly Block[]
   readonly synced: boolean
+  readonly syncs: number
   readonly reveal: () => void
 }
 
-export function useArtifactsState({ sessionId, blocks, synced, reveal }: ArtifactsInput): ArtifactsState {
+export function useArtifactsState({ sessionId, blocks, synced, syncs, reveal }: ArtifactsInput): ArtifactsState {
   const [moved, setMoved] = useState<Readonly<Record<string, readonly string[]>>>({})
   const [chosen, setChosen] = useState<Readonly<Record<string, string>>>({})
-  const watch = useRef<Watch>({ sessionId: null, phase: 'stale', seen: new Set() })
+  const watch = useRef<Watch>({ sessionId: null, syncs: null, seen: new Set() })
   const movedHere = sessionId === null ? NONE : (moved[sessionId] ?? NONE)
 
   const panelBlocks = useMemo(
@@ -59,22 +60,25 @@ export function useArtifactsState({ sessionId, blocks, synced, reveal }: Artifac
   }, [sessionId])
 
   useEffect(() => {
-    if (watch.current.sessionId !== sessionId) watch.current = { sessionId, phase: 'stale', seen: new Set() }
+    if (watch.current.sessionId !== sessionId) watch.current = { sessionId, syncs: null, seen: new Set() }
     const current = watch.current
     if (!synced) {
-      current.phase = 'pending'
+      watch.current = { ...current, syncs: null }
       return
     }
-    const here = new Set(panelBlocks.map((block) => block.surfaceId))
-    if (current.phase === 'stale') return
-    const arrived = panelBlocks.filter((block) => !current.seen.has(block.surfaceId))
-    watch.current = { ...current, phase: 'live', seen: new Set([...current.seen, ...here]) }
-    const newest = arrived.at(-1)
-    if (current.phase === 'live' && newest !== undefined) {
+    const here = panelBlocks.map((block) => block.surfaceId)
+    const seen = new Set([...current.seen, ...here])
+    if (current.syncs !== syncs) {
+      watch.current = { ...current, syncs, seen }
+      return
+    }
+    watch.current = { ...current, seen }
+    const newest = panelBlocks.filter((block) => !current.seen.has(block.surfaceId)).at(-1)
+    if (newest !== undefined) {
       choose(newest.surfaceId)
       reveal()
     }
-  }, [sessionId, synced, panelBlocks, choose, reveal])
+  }, [sessionId, synced, syncs, panelBlocks, choose, reveal])
 
   const open = useCallback((surfaceId: string) => {
     if (sessionId === null) return

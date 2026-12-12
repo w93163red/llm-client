@@ -13,7 +13,8 @@ export function recordingLayout(initial: LayoutSizes = {}) {
   let sizes: LayoutSizes = { ...initial }
   const writes: Write[] = []
   const layout: LayoutApi = {
-    get: () => Promise.resolve({ ...sizes }),
+    get: () => Promise.resolve({ sizes: { ...sizes }, shown: {} }),
+    setShown: () => Promise.resolve(),
     set: (id, size) => {
       writes.push({ id, size })
       const others = Object.entries(sizes).filter(([key]) => key !== id)

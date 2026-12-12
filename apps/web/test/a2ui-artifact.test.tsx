@@ -35,7 +35,7 @@ function stateOf(bodies: Record<string, unknown>[], from: ConversationState = in
 const synced = (state: ConversationState): ConversationState => conversationReducer(state, { type: 'synced' })
 
 function Harness({ state, reveal, panelTab = 'core/artifact' }: { state: ConversationState; reveal: () => void; panelTab?: string }) {
-  const artifacts = useArtifactsState({ sessionId: 's1', blocks: state.blocks, synced: state.synced, reveal })
+  const artifacts = useArtifactsState({ sessionId: 's1', blocks: state.blocks, synced: state.synced, syncs: state.syncs, reveal })
   return (
     <ArtifactsProvider value={artifacts}>
       <Transcript onOpenSubagent={() => undefined} state={state} agent="claude" childOf={() => undefined} onOpenShells={() => undefined} sessionId="s1" />

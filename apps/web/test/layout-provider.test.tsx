@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import type { LayoutId, LayoutSizes } from '@mishu/protocol'
+import type { LayoutId, LayoutResponse, LayoutSizes } from '@mishu/protocol'
 import type { LayoutApi } from '../src/api/layout.ts'
 import { LayoutProvider, useLayout } from '../src/state/layout.tsx'
 
@@ -17,8 +17,9 @@ function fakeApi(options: { sizes?: LayoutSizes; getFails?: boolean; setFails?: 
   const layout: LayoutApi = {
     get: () => {
       gets += 1
-      return options.getFails === true ? Promise.reject(new Error('down')) : Promise.resolve(options.sizes ?? {})
+      return options.getFails === true ? Promise.reject(new Error('down')) : Promise.resolve({ sizes: options.sizes ?? {}, shown: {} })
     },
+    setShown: () => Promise.resolve(),
     set: (id, size) => {
       started.push({ id, size })
       const settle = () => {
@@ -64,7 +65,7 @@ describe('LayoutProvider', () => {
 
   it('ignores a load that finishes after the layout api was replaced', async () => {
     let finishOld: (sizes: LayoutSizes) => void = () => undefined
-    const old: LayoutApi = { get: () => new Promise<LayoutSizes>((resolve) => { finishOld = resolve }), set: () => Promise.resolve() }
+    const old: LayoutApi = { get: () => new Promise<LayoutResponse>((resolve) => { finishOld = (sizes) => { resolve({ sizes, shown: {} }) } }), set: () => Promise.resolve(), setShown: () => Promise.resolve() }
     const current = fakeApi({ sizes: { panel: 400 } })
     const view = render(<LayoutProvider api={{ layout: old }}><Probe /></LayoutProvider>)
     view.rerender(<LayoutProvider api={current.api}><Probe /></LayoutProvider>)

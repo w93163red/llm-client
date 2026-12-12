@@ -7,6 +7,7 @@ import { subagentOwner } from '../conversation/subagent-session.ts'
 import { childLinks, parentOf } from '../sessions/comms.ts'
 import { ApiProvider } from '../state/api-context.tsx'
 import { LayoutProvider } from '../state/layout.tsx'
+import { useShellVisibility } from '../state/useShellVisibility.ts'
 import { SkillsPageProvider } from '../state/skills-page.tsx'
 import { ArtifactsProvider, useArtifactsState } from '../state/artifacts.tsx'
 import { WritingSettingsProvider, WritingUiProvider } from '../state/writing.tsx'
@@ -62,13 +63,20 @@ import styles from './App.module.css'
 const NO_ENTRIES: readonly SlotEntryView[] = []
 
 export function App({ api, clients = builtinClients }: { api: Api; clients?: ClientLoaders }) {
+  return (
+    <LayoutProvider api={api}>
+      <AppShell api={api} clients={clients} />
+    </LayoutProvider>
+  )
+}
+
+function AppShell({ api, clients }: { api: Api; clients: ClientLoaders }) {
   const [theme, cycleTheme] = useTheme()
   const auth = useAuth(api)
   const sessionEnded = useSessionEnded()
   const { sessions, loaded, error, refresh } = useSessions(api)
   const { route: addressed, settings, select, openSubagent, startNew, openPlugins, openPage, openChat, openSettings, closeSettings } = useRoute()
-  const [sidebarOpen, setSidebarOpen] = useState(true)
-  const [panelOpen, setPanelOpen] = useState(true)
+  const { sidebarOpen, panelOpen, setSidebarOpen, setPanelOpen, dismissSidebarOverlay, sidebarDocked } = useShellVisibility()
   const [searchOpen, setSearchOpen] = useState(false)
   const [jump, setJump] = useState<(TranscriptJump & { readonly sessionId: string }) | null>(null)
   const openTerminals = useOpenTerminals()
@@ -166,16 +174,16 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
   const showTab = useCallback((key: string) => {
     setPanel({ key })
     setPanelOpen(true)
-  }, [])
+  }, [setPanelOpen])
 
   const showShells = useCallback(() => {
     if (selectedId === null) return
     setPanel({ key: WORK_TAB_KEY, shellFocus: { sessionId: selectedId } })
     setPanelOpen(true)
-  }, [selectedId])
+  }, [selectedId, setPanelOpen])
 
   const revealArtifact = useCallback(() => { showTab(ARTIFACT_TAB_KEY) }, [showTab])
-  const artifacts = useArtifactsState({ sessionId: selectedId, blocks: conversationBlocks, synced: conversation.synced, reveal: revealArtifact })
+  const artifacts = useArtifactsState({ sessionId: selectedId, blocks: conversationBlocks, synced: conversation.synced, syncs: conversation.syncs, reveal: revealArtifact })
 
   const quote = useCallback((text: string) => { setQuoted((previous) => ({ text, nonce: (previous?.nonce ?? 0) + 1 })) }, [])
 
@@ -290,7 +298,6 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
 
   return (
     <ApiProvider api={api}>
-      <LayoutProvider api={api}>
       <MenuProvider>
       <SessionMenusProvider value={talk.menus}>
       <MessageActionsProvider value={messageActions}>
@@ -299,7 +306,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
       <ArtifactsProvider value={artifacts}>
       <SkillsPageProvider page={skillsPageId(settingsSections)}>
       <PluginClientsProvider loaders={clients}>
-        <AppFrame sidebarOpen={sidebarOpen} panelShown={panelOpen && selected !== null && !overlayOpen} onCloseSidebar={() => { setSidebarOpen(false) }} onClosePanel={() => { setPanelOpen(false) }}>
+        <AppFrame sidebarOpen={sidebarOpen} panelShown={panelOpen && selected !== null && !overlayOpen} onCloseSidebar={() => { setSidebarOpen(false) }} onSidebarDocked={sidebarDocked} onClosePanel={() => { setPanelOpen(false) }}>
           <Rail onOpenChat={openChat} theme={theme} onCycleTheme={cycleTheme} settingsOpen={settings !== null} onOpenSettings={openSettings} searchOpen={searchOpen} onOpenSearch={() => { setSearchOpen(true) }} pluginsOpen={pluginsOpen} onOpenPlugins={openPlugins} terminalOpen={terminalOpen} onToggleTerminal={() => { setTerminalOpen(!terminalOpen) }} pluginEntries={railEntries.entries} activePage={page === null ? null : slotKey(page)} onOpenPage={(entry) => { openPage(entry.plugin, entry.id) }} {...(auth.required ? { onSignOut: auth.signOut } : {})} />
           <Sidebar
             sessions={sessions}
@@ -311,6 +318,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
             showChildren={typeof opensOnChip === 'string'}
             onOpenChildren={openChildren}
             onCollapse={() => { setSidebarOpen(false) }}
+            onDismissOverlay={dismissSidebarOverlay}
             onDelete={deletion.request}
           />
           <main className={styles['main']}>
@@ -399,7 +407,6 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
       </MessageActionsProvider>
       </SessionMenusProvider>
       </MenuProvider>
-      </LayoutProvider>
     </ApiProvider>
   )
 }
