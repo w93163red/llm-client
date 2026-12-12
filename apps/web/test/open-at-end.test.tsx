@@ -129,7 +129,7 @@ describe('a transcript opens where the user left it', () => {
     first.layout.scrollTo(700)
     fireEvent.wheel(first.scroller, { deltaY: -10 })
     first.view.unmount()
-    const again = open('gone', conversation(2))
+    const again = open('gone', conversation(3))
     expect(again.layout.gap()).toBe(0)
   })
 

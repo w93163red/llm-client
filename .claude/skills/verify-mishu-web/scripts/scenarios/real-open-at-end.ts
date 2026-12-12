@@ -199,6 +199,14 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   check('reload lands at the end after the late content loaded', (await gap(page)) <= AT_BOTTOM_PX && !(await jumpShown(page)), await gap(page))
   await stopSampling(page)
 
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 1, mobile: false })
+  await page.click(JUMP).catch(() => undefined)
+  await page.reload()
+  await page.waitFor(`(() => { const e = document.querySelector(${JSON.stringify(TRANSCRIPT)}); return e !== null && getComputedStyle(e).opacity !== '0' && e.querySelectorAll('[data-anchor]').length > 0 })()`, 15000)
+  await sleep(LATE_MS)
+  check('a reload at 360 px lands at the end after the late content loaded', (await gap(page)) <= AT_BOTTOM_PX, await gap(page))
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
+  await sleep(SETTLE_MS)
   const viaPlugins = async (label: string, target: 'end' | { first: string; offset: number }) => {
     await page.click('[data-testid="rail-plugins"]')
     await page.waitFor('document.querySelector("[data-testid=transcript]") === null', 5000)
@@ -207,6 +215,8 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
     await page.waitFor(`(() => { const e = document.querySelector(${JSON.stringify(TRANSCRIPT)}); return e !== null && getComputedStyle(e).opacity !== '0' && e.querySelectorAll('[data-anchor]').length > 0 })()`, 15000)
     await noTravel(label, target, countA, null)
   }
+  await page.click(JUMP).catch(() => undefined)
+  await sleep(SETTLE_MS)
   await viaPlugins('Plugins and back (at the end)', 'end')
   await page.wheel(TRANSCRIPT, -1200)
   await sleep(SETTLE_MS)

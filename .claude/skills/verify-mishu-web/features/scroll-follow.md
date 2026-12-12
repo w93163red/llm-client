@@ -1,6 +1,6 @@
 # Scroll follow
 
-After the user sends a message the transcript scrolls to the end and keeps following the reply, including content that grows after the last render (an image that loads, math that draws). Scrolling up lets go at once and shows a Jump to latest button; clicking it, sending, or scrolling back to the end follows again. Opening a session lands at the end.
+After the user sends a message the transcript scrolls to the end and keeps following the reply, including content that grows after the last render (an image that loads, math that draws). Scrolling up lets go at once and shows a Jump to latest button; clicking it, sending, or scrolling back to the end follows again. Opening a session, coming back from Plugins or another page, or reloading puts the view where the user left that session: at the end if they were at the end (or never opened it this page load), otherwise on the same message. The first painted frame is already there, so the transcript never travels from the top. Scrolling up is only taken as the user letting go when a wheel, touch, key or pointer event came with it; a few pixels of browser rounding or scroll anchoring while content grows do not end the follow.
 
 ## Sub-features
 
@@ -8,8 +8,13 @@ After the user sends a message the transcript scrolls to the end and keeps follo
 - `follow` keeps the view at the end while a long reply streams, with math and an image that arrives after the turn ended.
 - `release` lets go on a wheel up while the reply streams, keeps the view where the user left it, and shows `jump-to-latest`.
 - `jump` is the `jump-to-latest` button: it scrolls to the end, hides, and the next reply is followed.
-- `open` lands at the end on a reload and when another session opens, whatever the previous session's scroll position was.
+- `open` puts the view where the user left that session: at the end if they were at the end or never opened it this page load, otherwise on the same message at the same offset. It does so in the first painted frame, with the transcript held back (opacity 0) until the session has loaded, and keeps it there through late growth (a lazy A2UI surface, an image, math).
+- `memory` keeps one place per session in memory (`lib/scroll-place.ts`): the end, or the first message in view (`data-anchor`) with its offset from the top edge. A message id, not a pixel count, so it survives a changed layout. A remembered message that is gone falls back to the end. A search jump is applied once per request and not again when the transcript mounts again.
 - `search` jumps still land on the matched message and let go; the next send scrolls to the end.
+
+## Open at the end
+
+`node scripts/drive.ts "$RUN" real-open-at-end` builds two sessions (a lazy A2UI surface, an opened work group, an image that arrives 1.2 s late) and samples every painted frame from the click: a `ResizeObserver` created after the app's own (its gap is what is painted), and a `requestAnimationFrame` read for the first shown frame. It checks, for session to session, Plugins and back, a reload and a 360 px reload: the first painted frame already holds the whole session, no painted frame is away from the end or on the top, and a session left scrolled up returns on the same message and offset with the Jump to latest button. Screenshots `alpha-opened-at-end.png`, `alpha-restored-scrolled-up.png`.
 
 ## How to get to it (user POV)
 
