@@ -4053,7 +4053,7 @@ The user asked on 2026-12-12 to replace npm with bun. Branch `bun`, task B1.
 
 | # | Question |
 |---|---|
-| BQ1 | Should the packaged app ship a bun binary in place of npm for the agent installs? It removes about 10 MB of npm and its `docs`/`man` stripping, and bun installs faster, but it adds a second runtime to every download, needs a per-platform fetch with a checksum (the way `node-runtime.ts` fetches node), and the installer's `--cache`, two blank npmrc files and `npm_config_*` handling would have to be redone and re-proven for bun. Not done, because it changes the product. |
+| BQ1 | Should the packaged app ship a bun binary in place of npm for the agent installs? It would swap the 14 MB npm folder in the bundle for a bun binary of 59 MB (measured on this Mac), and bun installs faster, but it adds a second runtime to every download, needs a per-platform fetch with a checksum (the way `node-runtime.ts` fetches node), and the installer's `--cache`, two blank npmrc files and `npm_config_*` handling would have to be redone and re-proven for bun. Not done, because it changes the product. |
 | BQ2 | Should the registry launch the ACP adapters with `bunx` instead of `npx` in development? Same reason: it changes what a user's machine must have. Not done. |
 | BQ3 | `bun install` blocks dependency lifecycle scripts unless the package is listed in `trustedDependencies`. One was blocked: `protobufjs` runs `node scripts/postinstall`, which only warns about its optional CLI version. Nothing in the repo needs it, so it is not trusted. |
 | BQ4 | `bun run start:watch` now spawns `bun`. The process that starts the watcher must have bun on its PATH (the installer puts it in `~/.bun/bin`, which a login shell adds, a launchd job may not). |
