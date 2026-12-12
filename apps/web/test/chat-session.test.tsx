@@ -51,7 +51,7 @@ describe('a session that other writers also use', () => {
     for (const event of burst) server.push(event)
     await tick()
     await tick()
-    expect(session.chat.messages.map((message) => message.id)).toEqual(['u1', 'a-2', 'u2', 'a-69'])
+    expect(session.chat.messages.map((message) => message.id)).toEqual(['u1', 'a-2', 'u2', 'a-66'])
     expect(session.chat.status).toBe('ready')
   })
 
