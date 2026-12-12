@@ -5,6 +5,7 @@ import { backgroundShells, isRunning } from '../conversation/derive.ts'
 import { deriveAgentWork } from '../conversation/agent-work.ts'
 import type { SubagentEntry } from '../conversation/agent-work.ts'
 import type { ConversationState } from '../conversation/reducer.ts'
+import { NO_ROW_WORK, useRowWorks } from '../conversation/row-work.ts'
 import { withReviews } from '../conversation/reviews.ts'
 import { LOAD_STEP, segmentIndexOf, windowStart } from '../conversation/window.ts'
 import { groupHolding, segmentBlocks } from '../conversation/work.ts'
@@ -81,6 +82,8 @@ function TranscriptBody({ state, agent, childOf, reviews = NO_REVIEWS, subagents
   const waiting = useMemo(() => new Set(state.permissions.map((permission) => permission.toolCallId)), [waitingKey])
   const runningShells = useMemo(() => backgroundShells(blocks).filter(isRunning).length, [blocks])
   const segments = useMemo(() => segmentBlocks(withReviews(blocks, turnEnds, reviews)), [blocks, turnEnds, reviews])
+
+  const rowWorks = useRowWorks(segments, { subagents, waiting, childOf })
 
   const mountedFrom = useRef<string | null | undefined>(undefined)
   const [earlier, setEarlier] = useState<string | null>(null)
@@ -182,11 +185,8 @@ function TranscriptBody({ state, agent, childOf, reviews = NO_REVIEWS, subagents
   const onPickModelStable = useStable(() => onPickModel?.())
   const env: RowEnv = {
     sessionId,
-    subagents,
-    waiting,
     live: state.run.state === 'running',
     idle: state.run.state === 'idle',
-    childOf,
     actions,
     replacementId,
     point,
@@ -207,7 +207,7 @@ function TranscriptBody({ state, agent, childOf, reviews = NO_REVIEWS, subagents
             <button type="button" className={styles['earlierButton']} data-testid="load-earlier" onClick={showEarlier}>Show earlier messages</button>
           </div>
         )}
-        {segments.slice(start).map((segment, offset) => <TranscriptRow key={segmentKey(segment, start + offset)} segment={segment} env={env} />)}
+        {segments.slice(start).map((segment, offset) => <TranscriptRow key={segmentKey(segment, start + offset)} segment={segment} env={env} work={(segment.kind === 'work' ? rowWorks.get(segment.group.key) : undefined) ?? NO_ROW_WORK} />)}
         {state.run.state === 'running' && state.permissions.length === 0 && (
           <WorkingRow agent={agent} since={state.run.since} shellsInBackground={runningShells} onOpenShells={onOpenShells} />
         )}

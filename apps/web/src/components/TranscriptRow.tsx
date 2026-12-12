@@ -1,11 +1,12 @@
 import { Fragment, Suspense, lazy, memo } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
 import { actionLineOf } from '../a2ui/action-line.ts'
-import type { SubagentEntry } from '../conversation/agent-work.ts'
+import type { RowWork } from '../conversation/row-work.ts'
 import { workStatus } from '../conversation/work.ts'
 import type { ProcessBlock, Segment } from '../conversation/work.ts'
 import { formatClock } from '../lib/format.ts'
 import { cx } from '../lib/cx.ts'
+import { shallowEqual } from '../lib/shallow-equal.ts'
 import { linkOf, mathOf, toolCopyText } from '../menu/targets.ts'
 import type { MessageTarget } from '../menu/builders.ts'
 import { versionGroups } from '../sessions/branches.ts'
@@ -23,7 +24,6 @@ import { ReasoningRow } from './ReasoningRow.tsx'
 import { ReviewMarker, ReviewRow } from './ReviewRow.tsx'
 import { SubagentStep } from './SubagentStep.tsx'
 import { ToolRow } from './ToolRow.tsx'
-import type { ChildLink } from './ToolRow.tsx'
 import { UserAttachments } from './UserAttachments.tsx'
 import { UserEditor } from './UserEditor.tsx'
 import { VersionSwitch } from './VersionSwitch.tsx'
@@ -34,11 +34,8 @@ const UiSurface = lazy(() => import('../a2ui/UiSurface.tsx').then((module) => ({
 
 export interface RowEnv {
   readonly sessionId: string | undefined
-  readonly subagents: readonly SubagentEntry[]
-  readonly waiting: ReadonlySet<string | null>
   readonly live: boolean
   readonly idle: boolean
-  readonly childOf: ((toolCallId: string) => ChildLink | undefined) | undefined
   readonly actions: MessageActions | null
   readonly replacementId: string | null
   readonly point: RetryPoint | null
@@ -61,22 +58,9 @@ export function segmentKey(segment: Segment, index: number): string {
   return `error-${String(index)}`
 }
 
-function shallowEqual(a: object | null | undefined, b: object | null | undefined): boolean {
-  if (a === b) return true
-  if (a == null || b == null) return false
-  const left = a as Record<string, unknown>
-  const right = b as Record<string, unknown>
-  const keys = Object.keys(left)
-  return keys.length === Object.keys(right).length && keys.every((key) => left[key] === right[key])
-}
-
 function sameStep(a: ProcessBlock, b: ProcessBlock): boolean {
   if (a.type === 'subagent' && b.type === 'subagent') return a.task === b.task && a.steps.length === b.steps.length && a.steps.every((step, i) => step === b.steps[i] || (step.type === 'subagent' && b.steps[i]?.type === 'subagent' && sameStep(step, b.steps[i])))
   return a === b
-}
-
-function toolIds(steps: readonly ProcessBlock[]): string[] {
-  return steps.flatMap((step) => (step.type === 'tool' ? [step.toolCallId] : step.type === 'subagent' ? [step.task.toolCallId] : []))
 }
 
 const ENV_USE: { readonly [K in keyof RowEnv]: 'every row' | 'work row' | 'user row' | 'reply row' | 'message row' | 'error row' } = {
@@ -84,10 +68,7 @@ const ENV_USE: { readonly [K in keyof RowEnv]: 'every row' | 'work row' | 'user 
   onMessage: 'every row',
   onOpenSubagent: 'every row',
   onOpenShells: 'every row',
-  subagents: 'work row',
-  waiting: 'work row',
   live: 'work row',
-  childOf: 'work row',
   actions: 'message row',
   replacementId: 'user row',
   idle: 'reply row',
@@ -97,20 +78,6 @@ const ENV_USE: { readonly [K in keyof RowEnv]: 'every row' | 'work row' | 'user 
 }
 const EVERY_ROW = (Object.keys(ENV_USE) as (keyof RowEnv)[]).filter((key) => ENV_USE[key] === 'every row')
 
-function sameChildren(prev: RowProps, next: RowProps, steps: readonly ProcessBlock[]): boolean {
-  if (prev.env.childOf === next.env.childOf) return true
-  return toolIds(steps).every((id) => shallowEqual(prev.env.childOf?.(id), next.env.childOf?.(id)))
-}
-
-function sameSubagents(prev: RowProps, next: RowProps, steps: readonly ProcessBlock[]): boolean {
-  if (prev.env.subagents === next.env.subagents) return true
-  return steps.every((step) => step.type !== 'subagent' || shallowEqual(prev.env.subagents.find((entry) => entry.id === step.task.toolCallId), next.env.subagents.find((entry) => entry.id === step.task.toolCallId)))
-}
-
-function sameWaiting(prev: RowProps, next: RowProps, steps: readonly ProcessBlock[]): boolean {
-  return prev.env.waiting === next.env.waiting || toolIds(steps).every((id) => prev.env.waiting.has(id) === next.env.waiting.has(id))
-}
-
 function sameRow(prev: RowProps, next: RowProps): boolean {
   const a = prev.segment
   const b = next.segment
@@ -119,7 +86,7 @@ function sameRow(prev: RowProps, next: RowProps): boolean {
   if (a.kind === 'work') {
     if (b.kind !== 'work' || a.group.key !== b.group.key || a.group.steps.length !== b.group.steps.length) return false
     if (!a.group.steps.every((step, i) => sameStep(step, b.group.steps[i] as ProcessBlock))) return false
-    return p.live === n.live && sameWaiting(prev, next, b.group.steps) && sameSubagents(prev, next, b.group.steps) && sameChildren(prev, next, b.group.steps)
+    return p.live === n.live && prev.work === next.work
   }
   if (b.kind !== 'block' || a.block !== b.block) return false
   const { block } = b
@@ -135,24 +102,25 @@ function sameRow(prev: RowProps, next: RowProps): boolean {
 
 interface RowProps {
   readonly segment: Segment
+  readonly work: RowWork
   readonly env: RowEnv
 }
 
-function Step({ step, env }: { step: ProcessBlock; env: RowEnv }): ReactNode {
-  const { onMessage, childOf, waiting, subagents, onOpenSubagent, onOpenShells } = env
+function Step({ step, env, work }: { step: ProcessBlock; env: RowEnv; work: RowWork }): ReactNode {
+  const { onMessage, onOpenSubagent, onOpenShells } = env
   if (step.type === 'tool' || step.type === 'subagent') {
     const tool = step.type === 'tool' ? step : step.task
-    const entry = step.type === 'subagent' ? subagents.find((candidate) => candidate.id === tool.toolCallId) : undefined
+    const entry = step.type === 'subagent' ? work.subagents.get(tool.toolCallId) : undefined
     return (
       <div
         data-anchor={`tool:${tool.toolCallId}`}
         onContextMenu={(event) => {
-          const child = childOf?.(tool.toolCallId)
+          const child = work.children.get(tool.toolCallId)
           onMessage(event, { kind: 'tool', text: toolCopyText(tool), ...(child === undefined ? {} : { child }) })
         }}
       >
         {entry === undefined ? (
-          <ToolRow tool={tool} child={childOf?.(tool.toolCallId)} waitingForApproval={waiting.has(tool.toolCallId)} onOpenShells={onOpenShells} />
+          <ToolRow tool={tool} child={work.children.get(tool.toolCallId)} waitingForApproval={work.waiting.has(tool.toolCallId)} onOpenShells={onOpenShells} />
         ) : (
           <SubagentStep subagent={entry} onOpen={onOpenSubagent} />
         )}
@@ -170,13 +138,13 @@ function stepKey(step: ProcessBlock, position: number): string {
   return `plan-${String(position)}`
 }
 
-function WorkSegment({ group, env }: { group: Extract<Segment, { kind: 'work' }>['group']; env: RowEnv }) {
+function WorkSegment({ group, env, work }: { group: Extract<Segment, { kind: 'work' }>['group']; env: RowEnv; work: RowWork }) {
   const [only] = group.steps
-  if (group.steps.length === 1 && only !== undefined) return <div className={styles['proc']}><Step step={only} env={env} /></div>
+  if (group.steps.length === 1 && only !== undefined) return <div className={styles['proc']}><Step step={only} env={env} work={work} /></div>
   return (
     <div className={styles['proc']}>
-      <WorkGroupRow group={group} status={workStatus(group, env.waiting, env.live)}>
-        {group.steps.map((step, i) => <Step key={stepKey(step, i)} step={step} env={env} />)}
+      <WorkGroupRow group={group} status={workStatus(group, work.waiting, env.live)}>
+        {group.steps.map((step, i) => <Step key={stepKey(step, i)} step={step} env={env} work={work} />)}
       </WorkGroupRow>
     </div>
   )
@@ -252,6 +220,6 @@ function BlockSegment({ block, env }: { block: Extract<Segment, { kind: 'block' 
   )
 }
 
-export const TranscriptRow = memo(function TranscriptRow({ segment, env }: RowProps) {
-  return segment.kind === 'work' ? <WorkSegment group={segment.group} env={env} /> : <BlockSegment block={segment.block} env={env} />
+export const TranscriptRow = memo(function TranscriptRow({ segment, env, work }: RowProps) {
+  return segment.kind === 'work' ? <WorkSegment group={segment.group} env={env} work={work} /> : <BlockSegment block={segment.block} env={env} />
 }, sameRow)
