@@ -7,12 +7,12 @@ import { HOOK_SCRIPT, PAGE_SCRIPT } from './long-session-perf-page.ts'
 
 const [runDir, outFile, rateArg, ...ids] = process.argv.slice(2)
 if (runDir === undefined || outFile === undefined || rateArg === undefined || ids.length === 0) {
-  console.error('usage: long-session-perf.ts <real-or-built-run-dir> <out.json> <cpu-throttle-rate> <session-id>...   (COUNTS=1 counts renders per keystroke, needs a dev build)')
+  console.error('usage: long-session-perf.ts <real-or-built-run-dir> <out.json> <cpu-throttle-rate> <session-id>...   (COUNTS=1 counts renders per keystroke, needs a dev build; PAGE_QUERY=?chatdev=1 opens the pages with that query)')
   process.exit(2)
 }
 const counts = process.env['COUNTS'] === '1'
 const { port } = JSON.parse(readFileSync(join(runDir, 'run.json'), 'utf8')) as { port: number }
-const base = `http://127.0.0.1:${String(port)}/`
+const base = `http://127.0.0.1:${String(port)}/${process.env['PAGE_QUERY'] ?? ''}`
 const TEXT = 'the quick brown fox jumps over'
 const browser = await launchChrome({ pidFile: join(runDir, 'chrome-perf.pid') })
 const { page } = browser

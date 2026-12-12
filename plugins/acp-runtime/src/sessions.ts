@@ -94,6 +94,7 @@ interface TurnRequest {
   readonly commsId?: string | undefined
   readonly queuedId?: string | undefined
   readonly sentAs?: string | undefined
+  readonly userId?: string | undefined
 }
 
 export class TranscriptWriteError extends Error {
@@ -476,25 +477,25 @@ export class SessionService {
     }
   }
 
-  async prompt(id: string, text: string, display = text, origin?: UserOrigin, attachments: PromptAttachments = NO_ATTACHMENTS, actionSummary?: ActionSummary): Promise<Turn> {
+  async prompt(id: string, text: string, display = text, origin?: UserOrigin, attachments: PromptAttachments = NO_ATTACHMENTS, actionSummary?: ActionSummary, userId?: string): Promise<Turn> {
     this.#assertNotRestarting()
     const { live } = this.#find(id)
     live.promptsWaiting += 1
     try {
       if (!(await this.#awaitStoppedPrompt(live))) throw new SessionError('conflict', 'the agent has not yet finished stopping the previous turn; try again in a moment')
       await this.#ensureLive(id)
-      return await this.#startTurn(id, live, { text, display, origin, attachments, actionSummary })
+      return await this.#startTurn(id, live, { text, display, origin, attachments, actionSummary, userId })
     } finally {
       live.promptsWaiting -= 1
     }
   }
 
-  async submit(id: string, text: string, attachments: PromptAttachments = NO_ATTACHMENTS, deliver: PromptDelivery = 'now', origin?: UserOrigin, actionSummary?: ActionSummary): Promise<Submission> {
+  async submit(id: string, text: string, attachments: PromptAttachments = NO_ATTACHMENTS, deliver: PromptDelivery = 'now', origin?: UserOrigin, actionSummary?: ActionSummary, clientMessageId?: string): Promise<Submission> {
     const { live, session } = this.#find(id)
-    if (deliver === 'now' && this.#canSteer(live, session)) return { kind: 'steered', delivered: this.#steer(id, live, session, text, attachments) }
+    if (deliver === 'now' && this.#canSteer(live, session)) return { kind: 'steered', delivered: this.#steer(id, live, session, text, attachments, clientMessageId) }
     const behindQueue = session.unsent.length > 0 && session.queuePaused !== true
     const busy = live.status === 'running' || live.status === 'needs-permission' || live.promptsWaiting > 0 || behindQueue
-    if (!busy) return { kind: 'started', turn: await this.prompt(id, text, text, origin, attachments, actionSummary) }
+    if (!busy) return { kind: 'started', turn: await this.prompt(id, text, text, origin, attachments, actionSummary, clientMessageId) }
     const { images, files, mentions } = this.#promptBlocks(text, session.cwd, attachments)
     const message: UnsentMessage = {
       id: randomUUID(),
@@ -517,12 +518,12 @@ export class SessionService {
     return adapter !== null && supportsSteering(adapter.capabilities) && session.agentSessionId !== undefined && prompt !== null && !prompt.stopped && this.#turnOpen(live)
   }
 
-  #steer(id: string, live: Live, session: Session, text: string, attachments: PromptAttachments): Promise<void> {
+  #steer(id: string, live: Live, session: Session, text: string, attachments: PromptAttachments, clientMessageId?: string): Promise<void> {
     const { adapter, prompt } = live
     const agentSessionId = session.agentSessionId
     if (adapter === null || prompt === null || agentSessionId === undefined) throw new SessionError('conflict', 'session has no running turn')
     const { blocks, images, files, mentions } = this.#promptBlocks(text, session.cwd, attachments)
-    const userId = randomUUID()
+    const userId = clientMessageId ?? randomUUID()
     this.#append(id, [
       ...live.mapper.interject(),
       { kind: 'user', id: userId, text, images, ...(files.length > 0 ? { files } : {}), ...(mentions.length > 0 ? { mentions } : {}) },
@@ -687,7 +688,7 @@ export class SessionService {
     return { blocks, images, files, mentions: resolved.map(({ relative }) => relative) }
   }
 
-  async #startTurn(id: string, live: Live, { text, display, origin, actionSummary, attachments, commsId, queuedId, sentAs }: TurnRequest): Promise<Turn> {
+  async #startTurn(id: string, live: Live, { text, display, origin, actionSummary, attachments, commsId, queuedId, sentAs, userId: requestedUserId }: TurnRequest): Promise<Turn> {
     const { session } = this.#find(id)
     const adapter = live.adapter
     if (adapter === null || session.agentSessionId === undefined) throw new SessionError('conflict', 'session has no live agent')
@@ -704,7 +705,7 @@ export class SessionService {
       ...(session.branch?.replayPending === true ? { branch: { ...session.branch, replayPending: false } } : {}),
       ...(queuedId === undefined ? {} : { unsent: session.unsent.filter((m) => m.id !== queuedId) }),
     })
-    const userId = randomUUID()
+    const userId = requestedUserId ?? randomUUID()
     const opening: EventDraft[] = [
       ...(sentAs === undefined ? [{ kind: 'user' as const, id: userId, text: display, images, ...(files.length > 0 ? { files } : {}), ...(mentions.length > 0 ? { mentions } : {}), ...(origin ? { origin } : {}), ...(actionSummary ? { actionSummary } : {}), ...(commsId ? { commsId } : {}) }] : []),
       { kind: 'status', status: { state: 'running' } },

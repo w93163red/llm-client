@@ -61,6 +61,7 @@ export const PromptRequest = z
     images: z.array(ImageId).max(IMAGE_LIMITS.perPrompt).default([]),
     files: z.array(PromptFile).max(FILE_LIMITS.perPrompt).default([]),
     mentions: z.array(FolderRelativePath).max(FILE_LIMITS.mentionsPerPrompt).default([]),
+    clientMessageId: z.string().min(1).max(128).optional(),
   })
   .refine((prompt) => prompt.text.trim() !== '' || prompt.images.length > 0 || prompt.files.length > 0, 'a prompt needs text, an image or a file')
 export type PromptRequest = z.infer<typeof PromptRequest>
