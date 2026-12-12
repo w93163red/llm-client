@@ -18,7 +18,6 @@ function cacheOf(owner: object): Map<string, CachedConversation> {
   return cache
 }
 
-/** Remembers the last transcripts the owner (one API client) showed, so a return resumes after their cursor instead of replaying. */
 export function rememberConversation(owner: object, sessionId: string, entry: CachedConversation): void {
   const cache = cacheOf(owner)
   cache.delete(sessionId)

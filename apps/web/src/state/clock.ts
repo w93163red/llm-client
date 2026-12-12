@@ -36,7 +36,6 @@ function subscribeTo(intervalMs: number, listener: () => void): () => void {
   }
 }
 
-/** Current time that re-renders only the component that calls it, once per interval. */
 export function useClock(intervalMs = 1000): number {
   const subscribe = useCallback((listener: () => void) => subscribeTo(intervalMs, listener), [intervalMs])
   return useSyncExternalStore(subscribe, () => tickerFor(intervalMs).now)

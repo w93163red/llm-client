@@ -30,7 +30,6 @@ try {
   if (counts) await page.send('Page.addScriptToEvaluateOnNewDocument', { source: HOOK_SCRIPT })
   for (const id of ids) {
     await page.goto('about:blank')
-    console.error("open", id)
     const opened = Date.now()
     await page.goto(`${base}#/sessions/${id}`)
     await page.waitFor('(document.querySelector(\'[data-testid="transcript"]\')?.getElementsByTagName(\'*\').length ?? 0) > 20', 120_000)
@@ -58,9 +57,7 @@ try {
     if (counts) {
       await page.eval('(() => { const h = window.__lspHook; h.names = {}; h.renders = 0; h.counting = true })()')
       await page.eval(`window.__lsp.typing(${JSON.stringify(TEXT)})`)
-      const samples = await page.eval<string[]>('window.__lspHook.samples')
-      console.error('commit samples', JSON.stringify(samples.slice(0, 12)))
-      const names = await page.eval<Record<string, number>>('(() => { const h = window.__lspHook; h.counting = false; h.samples = []; return h.names })()')
+      const names = await page.eval<Record<string, number>>('(() => { const h = window.__lspHook; h.counting = false; return h.names })()')
       const per = Object.entries(names).map(([name, n]) => [name, n / TEXT.length] as const).sort((a, b) => b[1] - a[1])
       entry['rendersPerKeystroke'] = { total: round(per.reduce((sum, [, n]) => sum + n, 0)), top: per.slice(0, 14) }
       await page.eval('(() => { const h = window.__lspHook; h.names = {}; h.renders = 0; h.counting = true })()')

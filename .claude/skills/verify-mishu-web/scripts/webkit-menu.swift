@@ -259,7 +259,6 @@ func waitFor(_ selector: String, tries: Int, _ then: @escaping () -> Void) {
   }
 }
 
-if onScreen { DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { FileHandle.standardError.write(Data("visible=\(window.isVisible) occ=\(window.occlusionState.contains(.visible)) key=\(window.isKeyWindow) screens=\(NSScreen.screens.count)\n".utf8)) } }
 loaded.onLoad = { waitFor(waitSelector, tries: 300) { DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { run(0) } } }
 web.load(URLRequest(url: url))
 app.run()

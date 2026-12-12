@@ -98,7 +98,7 @@ export const PAGE_SCRIPT = `(() => {
 })()`
 
 export const HOOK_SCRIPT = `(() => {
-  const state = { commits: 0, renders: 0, duration: 0, names: {}, counting: false, previous: 0, commitNames: [], samples: [] }
+  const state = { commits: 0, renders: 0, duration: 0, names: {}, counting: false, previous: 0 }
   window.__lspHook = state
   const walk = (fiber) => {
     const stack = [fiber]
@@ -109,7 +109,6 @@ export const HOOK_SCRIPT = `(() => {
         const name = t?.displayName ?? t?.name ?? t?.type?.name ?? t?.render?.name ?? 'anonymous'
         state.names[name] = (state.names[name] ?? 0) + 1
         state.renders += 1
-        if (state.commitNames.length < 14) state.commitNames.push(name)
       }
       if (f.sibling !== null) stack.push(f.sibling)
       if (f.child !== null) stack.push(f.child)
@@ -126,9 +125,7 @@ export const HOOK_SCRIPT = `(() => {
     onCommitFiberRoot(_id, root) {
       state.commits += 1
       state.duration += root.current.actualDuration ?? 0
-      state.commitNames = []
       if (state.counting) walk(root.current)
-      if (state.counting && state.samples.length < 40) state.samples.push(state.commitNames.join(' > '))
       state.previous = performance.now()
     },
   }

@@ -32,7 +32,6 @@ import styles from './Transcript.module.css'
 
 const UiSurface = lazy(() => import('../a2ui/UiSurface.tsx').then((module) => ({ default: module.UiSurface })))
 
-/** What a row reads besides its own segment. Every field is compared by the row's `sameRow`, or is stable. */
 export interface RowEnv {
   readonly sessionId: string | undefined
   readonly subagents: readonly SubagentEntry[]
@@ -80,6 +79,24 @@ function toolIds(steps: readonly ProcessBlock[]): string[] {
   return steps.flatMap((step) => (step.type === 'tool' ? [step.toolCallId] : step.type === 'subagent' ? [step.task.toolCallId] : []))
 }
 
+const ENV_USE: { readonly [K in keyof RowEnv]: 'every row' | 'work row' | 'user row' | 'reply row' | 'message row' | 'error row' } = {
+  sessionId: 'every row',
+  onMessage: 'every row',
+  onOpenSubagent: 'every row',
+  onOpenShells: 'every row',
+  subagents: 'work row',
+  waiting: 'work row',
+  live: 'work row',
+  childOf: 'work row',
+  actions: 'message row',
+  replacementId: 'user row',
+  idle: 'reply row',
+  point: 'reply row',
+  lastReplyId: 'reply row',
+  onPickModel: 'error row',
+}
+const EVERY_ROW = (Object.keys(ENV_USE) as (keyof RowEnv)[]).filter((key) => ENV_USE[key] === 'every row')
+
 function sameChildren(prev: RowProps, next: RowProps, steps: readonly ProcessBlock[]): boolean {
   if (prev.env.childOf === next.env.childOf) return true
   return toolIds(steps).every((id) => shallowEqual(prev.env.childOf?.(id), next.env.childOf?.(id)))
@@ -98,7 +115,7 @@ function sameRow(prev: RowProps, next: RowProps): boolean {
   const a = prev.segment
   const b = next.segment
   const [p, n] = [prev.env, next.env]
-  if (p.sessionId !== n.sessionId || p.onMessage !== n.onMessage || p.onOpenSubagent !== n.onOpenSubagent || p.onOpenShells !== n.onOpenShells) return false
+  if (EVERY_ROW.some((key) => p[key] !== n[key])) return false
   if (a.kind === 'work') {
     if (b.kind !== 'work' || a.group.key !== b.group.key || a.group.steps.length !== b.group.steps.length) return false
     if (!a.group.steps.every((step, i) => sameStep(step, b.group.steps[i] as ProcessBlock))) return false

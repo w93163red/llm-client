@@ -2,7 +2,6 @@ export const median = (values: number[]) => [...values].sort((a, b) => a - b)[Ma
 export const p95 = (values: number[]) => [...values].sort((a, b) => a - b)[Math.min(values.length - 1, Math.ceil(values.length * 0.95) - 1)] ?? NaN
 export const round = (n: number) => Math.round(n * 10) / 10
 
-
 export interface Frame { t: number; top: number; height: number; client: number; rows: number; hash: string }
 export interface Switched { frames: Frame[]; clickBlockedMs: number; commits: number; renders: number; commitMs: number; after: { dom: number; transcriptDom: number; rows: number } }
 
@@ -31,4 +30,3 @@ export function summariseSwitch(s: Switched, id: string) {
     transcriptDom: s.after.transcriptDom,
   }
 }
-

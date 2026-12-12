@@ -32,7 +32,7 @@ function run(url: string, wait: string, steps: string[]): Map<string, unknown> {
   }
   return out
 }
-const pings = (seconds: number) => Array.from({ length: seconds }, (_, i) => [`wait:1000`, `eval:ping${String(i)}=1`]).flat()
+const pings = (seconds: number) => Array.from({ length: seconds }, (_, i) => ['wait:1000', `eval:ping${String(i)}=1`]).flat()
 const start = (label: string, expression: string) => `eval:${label}=(${expression}.then((value) => { window.__out_${label} = value }, (error) => { window.__out_${label} = { error: String(error) } }), 1)`
 const read = (label: string) => `eval:r_${label}=window.__out_${label}`
 

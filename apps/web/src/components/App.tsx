@@ -339,7 +339,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
                   parentTitle={conversation.title ?? selected.title}
                   state={conversation}
                   subagentId={subagentId}
-                        jump={jump?.sessionId === selected.id ? jump : undefined}
+                  jump={jump?.sessionId === selected.id ? jump : undefined}
                   onOpenSubagent={openSubagentFromUi}
                   onOpenShells={showShells}
                   onAnswer={answer}
@@ -349,7 +349,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
                 <Conversation
                   session={selected}
                   state={conversation}
-                        childOf={childOf}
+                  childOf={childOf}
                   reviews={reviews}
                   onOpenShells={showShells}
                   onOpenSubagent={openSubagentFromUi}
@@ -377,7 +377,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
               conversation={conversation}
               agent={selected.agent}
               comms={{ sessionId: selected.id, sessions, teams: comms.teams, messages: comms.messages }}
-                artifacts={artifacts}
+              artifacts={artifacts}
               onSelectTab={showTab}
               onClose={() => { setPanelOpen(false) }}
               onOpenSubagent={openSubagentFromUi}

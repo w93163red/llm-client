@@ -17,7 +17,6 @@ export function segmentIndexOf(segments: readonly Segment[], anchor: string): nu
   })
 }
 
-/** First segment to mount: the last WINDOW_SEGMENTS, or earlier when a wanted anchor sits above them. */
 export function windowStart(segments: readonly Segment[], wanted: readonly string[]): number {
   let start = Math.max(0, segments.length - WINDOW_SEGMENTS)
   for (const anchor of wanted) {
