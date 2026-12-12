@@ -53,7 +53,7 @@ describe('the paper run page', () => {
     for (const button of screen.getAllByRole('button', { name: /^Expand / })) fireEvent.click(button)
     for (const button of screen.getAllByRole('button', { name: /^Expand / })) fireEvent.click(button)
 
-    const names = screen.getAllByTestId('paper-row').filter((row) => row.dataset['kind'] === 'session').map((row) => row.querySelector('[class*="nm"]')?.textContent)
+    const names = screen.getAllByTestId('paper-row').filter((row) => row.dataset['kind'] === 'session').map((row) => within(row).getAllByTestId('paper-row-name')[0]?.textContent)
     expect(names.length).toBeGreaterThan(20)
     expect(names.filter((name) => name?.includes(' session'))).toEqual([])
     expect(names.slice(0, 3)).toEqual(['Extractor, OpenCode', 'Verifier, OpenCode', 'Extractor, OpenCode'])

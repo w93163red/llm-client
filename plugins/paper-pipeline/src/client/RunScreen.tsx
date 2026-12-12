@@ -17,7 +17,7 @@ function StopButton({ id, onStopped }: { readonly id: string; readonly onStopped
   const { api, ui } = useHost()
   const [asking, setAsking] = useState(false)
   const [error, setError] = useState<string>()
-  if (!asking) return <ui.Button onClick={() => { setAsking(true) }}>Stop run</ui.Button>
+  if (!asking) return <ui.Button data-testid="paper-stop" onClick={() => { setAsking(true) }}>Stop run</ui.Button>
   const stop = async (): Promise<void> => {
     try {
       await stopRun(api, id)
@@ -30,7 +30,7 @@ function StopButton({ id, onStopped }: { readonly id: string; readonly onStopped
   return (
     <span className={styles['confirm']}>
       <span>Stop this run and its sessions?</span>
-      <ui.Button tone="danger" onClick={() => { void stop() }}>Stop</ui.Button>
+      <ui.Button tone="danger" data-testid="paper-stop-confirm" onClick={() => { void stop() }}>Stop</ui.Button>
       <ui.Button onClick={() => { setAsking(false) }}>Keep running</ui.Button>
       {error !== undefined && <span className={styles['error']} role="alert">{error}</span>}
     </span>

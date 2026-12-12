@@ -146,7 +146,7 @@ describe('the folder selector of the new session composer', () => {
     const popover = openPopover()
     expect(within(popover).getByText('Recent')).toBeTruthy()
     const rows = () => within(screen.getByTestId('recent-folders')).getAllByTestId('recent-folder')
-    expect(rows().map((row) => [row.querySelector('[class*="nm"]')?.textContent, row.querySelector('[class*="sub"]')?.textContent, row.getAttribute('aria-checked')])).toEqual([
+    expect(rows().map((row) => [within(row).getByTestId('recent-folder-name').textContent, within(row).getByTestId('recent-folder-path').textContent, row.getAttribute('aria-checked')])).toEqual([
       ['work/web', '/work/web', 'true'],
       ['other/web', '/other/web', 'false'],
       ['api', '/work/api', 'false'],
@@ -182,10 +182,10 @@ describe('the folder selector of the new session composer', () => {
     showNewSession()
     await screen.findByText('Claude Code')
     fireEvent.change(folderInput(), { target: { value: 'relative/dir' } })
-    expect(trigger().querySelector('[class*="problem"]')).not.toBeNull()
+    expect(trigger().querySelector('[data-testid="folder-name"][data-problem]')).not.toBeNull()
     expect(trigger().getAttribute('title')).toBe('relative/dir\nThe folder must be an absolute path, starting with /.')
     fireEvent.change(folderInput(), { target: { value: '/abs' } })
-    expect(trigger().querySelector('[class*="problem"]')).toBeNull()
+    expect(trigger().querySelector('[data-testid="folder-name"][data-problem]')).toBeNull()
   })
 })
 

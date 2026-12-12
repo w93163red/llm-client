@@ -40,7 +40,7 @@ export function Disclosure({ icon: Icon, title, summary, meta, counts, end, open
             {expandable && <ChevronDown className={styles['chev']} aria-hidden />}
           </span>
           <span className={cx(styles['title'], summary !== undefined && styles['paired'])} title={title}>{title}</span>
-          {summary !== undefined && <span className={styles['summary']}>{summary}</span>}
+          {summary !== undefined && <span className={styles['summary']} data-testid="disclosure-summary">{summary}</span>}
           {meta !== undefined && <span className={styles['meta']}>{meta}</span>}
           {counts !== undefined && (
             <span className={styles['counts']}>

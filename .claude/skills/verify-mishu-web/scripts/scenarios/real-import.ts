@@ -26,7 +26,7 @@ type Check = ScenarioContext['check']
 
 const texts = (page: Page, selector: string) => page.texts(selector).then((all) => all.map((text) => text.trim()))
 const clickIn = (page: Page, selector: string, index: number) => page.eval(`document.querySelectorAll(${JSON.stringify(selector)})[${String(index)}].click()`)
-const titlesInList = (page: Page) => page.eval<string[]>(`[...document.querySelectorAll('${ROW} [class*="title"]')].map((e) => e.textContent.trim())`)
+const titlesInList = (page: Page) => page.eval<string[]>(`[...document.querySelectorAll('${ROW} [data-testid="import-title"]')].map((e) => e.textContent.trim())`)
 const rowIds = (page: Page) => page.eval<string[]>(`[...document.querySelectorAll(${JSON.stringify(ROW)})].map((e) => e.dataset.session)`)
 const apiSessions = (page: Page) => page.eval<{ id: string; title: string; imported?: { messages: number } }[]>('(async () => (await (await fetch("/api/sessions")).json()).sessions)()')
 const fresh = async (page: Page, url: string) => {
@@ -79,10 +79,10 @@ const headerProblems = `(() => {
     for (let j = i + 1; j < kids.length; j++) {
       const a = kids[i].r
       const b = kids[j].r
-      if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) bad.push('header items overlap: ' + (kids[i].el.className || kids[i].el.tagName) + ' ' + a.left.toFixed(1) + ' to ' + a.right.toFixed(1) + ' and ' + (kids[j].el.className || kids[j].el.tagName) + ' ' + b.left.toFixed(1) + ' to ' + b.right.toFixed(1))
+      if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) bad.push('header items overlap: ' + (kids[i].el.dataset.testid || kids[i].el.tagName) + ' ' + a.left.toFixed(1) + ' to ' + a.right.toFixed(1) + ' and ' + (kids[j].el.dataset.testid || kids[j].el.tagName) + ' ' + b.left.toFixed(1) + ' to ' + b.right.toFixed(1))
     }
   }
-  const crumbs = header.querySelector('[class*="crumbs"]')
+  const crumbs = header.querySelector('[data-testid="header-crumbs"]')
   if (crumbs !== null) {
     const title = crumbs.querySelector('[data-testid="session-title"]')
     if (title !== null && title.getBoundingClientRect().right > crumbs.getBoundingClientRect().right + 0.5) bad.push('the title runs out of its crumbs instead of ending in an ellipsis')
@@ -168,7 +168,7 @@ interface Shot {
   readonly early?: string
 }
 
-const HIDE_SIDEBAR = `const hide = setInterval(() => { const button = document.querySelector('button[aria-label="Hide sidebar"]'); if (button !== null) { button.click(); clearInterval(hide) } }, 50)`
+const HIDE_SIDEBAR = `let ticks = 0; const hide = setInterval(() => { const button = document.querySelector('button[aria-label="Hide sidebar"]'); if (button !== null) button.click(); if (++ticks > 80) clearInterval(hide) }, 50)`
 
 function webkit(dir: string, helper: string, { name, width, url, wait, click, scope, mustHave, covering = [], early }: Shot, check: Check): void {
   const run = spawnSync(helper, [url, join(dir, `${name}.png`), String(width), String(HEIGHT), wait, click, scope, `${scope} *`, ...mustHave, ...covering], { encoding: 'utf8', env: { ...process.env, ...(early === undefined ? {} : { MISHU_SNAP_SCRIPT: early }) } })
@@ -221,9 +221,9 @@ export const run: Scenario = async (context) => {
       await waitList(step, 'the dialog lists the four sessions of the agent', 4)
       check('the dialog is titled "Import an earlier session"', ((await page.text(`${DIALOG} h2`)) ?? '') === 'Import an earlier session')
       check('the list is newest first', JSON.stringify(await rowIds(page)) === JSON.stringify(['imp-active', 'imp-pine', 'imp-long', 'imp-broken']), await rowIds(page))
-      check('each row shows its title, folder and relative time', await page.eval<boolean>(`[...document.querySelectorAll('${ROW}')].every((r) => r.querySelector('[class*="title"]').textContent.trim() !== '' && r.querySelector('[class*="folder"]').textContent.trim() !== '' && /ago|just now/.test(r.querySelector('[data-testid="import-when"]')?.textContent ?? ''))`))
+      check('each row shows its title, folder and relative time', await page.eval<boolean>(`[...document.querySelectorAll('${ROW}')].every((r) => r.querySelector('[data-testid="import-title"]').textContent.trim() !== '' && r.querySelector('[data-testid="import-folder"]').textContent.trim() !== '' && /ago|just now/.test(r.querySelector('[data-testid="import-when"]')?.textContent ?? ''))`))
       check('the titles are the agents own titles, or the first message when it has none', JSON.stringify(await titlesInList(page)) === JSON.stringify(['Billing: invoice totals round down', FIRST, LONG_TITLE, 'Corrupt transcript from last week']), await titlesInList(page))
-      check('the folders read as short paths of the two folders', await page.eval<boolean>(`[...document.querySelectorAll('${ROW} [class*="folder"]')].map((e) => e.textContent).join('|') === 'workspace/alpha-api|workspace/alpha-api|workspace/beta-docs|workspace/beta-docs'`))
+      check('the folders read as short paths of the two folders', await page.eval<boolean>(`[...document.querySelectorAll('${ROW} [data-testid="import-folder"]')].map((e) => e.textContent).join('|') === 'workspace/alpha-api|workspace/alpha-api|workspace/beta-docs|workspace/beta-docs'`))
       check('the times read 2 minutes, 3 hours, 1 day and 2 days ago', JSON.stringify(await texts(page, '[data-testid="import-when"]')) === JSON.stringify(['2 minutes ago', '3 hours ago', '1 day ago', '2 days ago']), await texts(page, '[data-testid="import-when"]'))
       check('the standing note names the agent', ((await page.text('[data-testid="import-standing-note"]')) ?? '') === 'If this session is still open in Fake agent, close it there first. Both would write into the same history.', await page.text('[data-testid="import-standing-note"]'))
       const store = (await page.text('[data-testid="import-store"]')) ?? ''

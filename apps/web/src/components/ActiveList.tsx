@@ -62,7 +62,7 @@ function Row({ session, group, subtitle, nested, selected, now, onSelect }: RowP
       <StateDot kind={dotKind(session)} />
       <span className={styles['l1']}>{session.title}</span>
       <span className={cx(styles['status'], status.tone === 'warn' && styles['warn'], status.tone === 'err' && styles['err'])}>{status.text}</span>
-      <span className={styles['l2']}>
+      <span className={styles['l2']} data-testid="active-row-detail">
         <AgentTile agent={session.agent} size="sm" />
         {subtitle}
       </span>
