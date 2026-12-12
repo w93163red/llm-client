@@ -4087,3 +4087,24 @@ The user asked on 2026-12-12 to replace npm with bun. Branch `bun`, task B1.
 | BP2 | https://bun.sh/docs/runtime/bunfig, section `install.linker` | `linker = "hoisted"`; the default is isolated for new workspace projects. |
 | BP3 | https://bun.sh/docs/install/workspaces and https://bun.sh/docs/cli/run, sections `--cwd`, `--filter`, `--bun` | the `--cwd` versus `--filter` choice in BN2; a script runs a `#!/usr/bin/env node` tool with node unless `--bun` is given. |
 | BP4 | https://bun.sh/docs/cli/install and `bun install --help`, `bun add --help` on 1.4.2 | `--os`, `--cpu`, `--omit`, `--ignore-scripts`, `--frozen-lockfile`, `--cwd`; the docs list `--libc`, the 1.4.2 help does not (BN9). |
+
+## AI Elements F0 workstream
+
+Slice F0 (aie-foundation) of the move to the AI SDK and AI Elements. Sources read: `.work/briefs/ai-elements/F0.md`, `plan.md` sections 0, 2 (2.2, 2.3) and 6.3, `task-common.md`, the shadcn `shadcn@4.24.1 init -t vite -b base -p b27GcrRo` probe (`.work/ai-elements/scratch/probe-base/src/index.css`).
+
+### Decisions
+
+| # | Decision |
+|---|---|
+| AF1 | Tailwind 4.3.5, `@tailwindcss/vite` 4.3.5, `tw-animate-css` 1.4.0, `shadcn` 4.24.1, `@base-ui/react` 1.9.0, `@shadcn/react` 0.3.1, `class-variance-authority` 0.7.1, `cn` 0.5.2, `cmdk` 1.1.1 and `shiki` 4.6.1 are pinned exactly in `apps/web/package.json`. `bun add tailwindcss@4` writes the range `"4"`, so the two Tailwind entries were edited to `4.3.5` in `package.json` and `bun.lock`. The AI SDK packages are not added here (D0 adds them). |
+| AF2 | `globals.css` is a third `<link>` in `index.html`, after `global.css`, never a TypeScript import (decision W7). The shadcn registry files import `cn` from the `cn` package, not from `@/lib/utils`; `lib/utils.ts` re-exports it so the `utils` alias in `components.json` resolves for a later `shadcn add`. |
+| AF3 | `--font-sans` is `var(--font-ui)` and `--font-mono` is `var(--font-mono)` in `@theme inline`, so no Inter and no `@fontsource` package. The `--font-mono` line is a self reference only inside the theme layer; `tokens.css` is unlayered and defines the real value, so it wins. |
+| AF4 | Preflight is kept (the shadcn utilities rely on `border-style: solid`, `box-sizing`, the button and svg resets). Properties it removed from unmigrated screens were restored in the module that never set them: `padding: 1px 2px` on the sidebar search input and the search palette input (the browser default that preflight's `* { padding: 0 }` removed), `list-style: revert` on Markdown lists (`revert` gives back the browser's disc, circle and decimal, nested lists included), `font` and `margin: revert` on `h5` and `h6`, the whole `hr` box restored with `revert`, `display: inline` on `.chat img`, `list-style: disc` on the plugin dependents list and the paper-pipeline decision file list. |
+| AF5 | How the preflight diff was proven: `diff.md` of the pixel matrix (`.work/verify-evidence/aie-foundation/c1b/diff/diff.md`) leaves only elapsed times, spinners and the stream position. A computed-style dump of every element in the same 20 states on `origin/main` and on the branch (66 properties, `.work/aie-foundation/styles.ts` and `stylesdiff.ts`) differed only in the two inputs above and in invisible values (`border-top-style` with width 0, `tab-size`, `text-size-adjust`, `appearance`, `svg vertical-align`). Markdown lists, `h5` and `hr` are not in the mock states, so a probe (`.work/aie-foundation/mdprobe.ts`) inserted them into a reply and compared their computed styles on both trees: identical. |
+| AF6 | Default palette: the Rhea neutral values of `shadcn init` (preset `b27GcrRo`), each written as `light-dark(<:root value>, <.dark value>)` on `:root` so the existing `color-scheme` switch drives them. Mishu's tokens keep every name and become aliases as in plan 2.2. The shadcn names are appended to `DESIGN_TOKENS` after `--ease`, in the order of `:root` (`--radius` first); `--sidebar` keeps its place and takes the Rhea value. |
+
+### Open questions
+
+| # | Question |
+|---|---|
+| AQ1 | Rhea's neutral palette has no blue. Mishu's blue (`--business`, `--link`, `--info`) stays on links, focus rings of unmigrated modules and the send button, while `--primary` and `--ink` are now near black in light and near white in dark. Keep Mishu's blue as `--primary`, or stay neutral? F0 stays neutral, the default of the preset. |
