@@ -13,5 +13,5 @@ export function SurfaceMarkdown({ markdown }: MarkdownComponentProps) {
       link.rel = 'noopener noreferrer'
     }
   }, [html])
-  return <div ref={openLinksInNewTab} className={cx(markdownStyles['md'], styles['markdown'])} dangerouslySetInnerHTML={{ __html: html }} />
+  return <div ref={openLinksInNewTab} data-slot="markdown" className={cx(markdownStyles['md'], styles['markdown'])} dangerouslySetInnerHTML={{ __html: html }} />
 }

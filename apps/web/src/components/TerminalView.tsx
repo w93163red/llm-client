@@ -4,7 +4,6 @@ import type { TerminalConnection } from '../api/terminal.ts'
 import { useApi } from '../state/api-context.tsx'
 import { describeExit } from '../terminal/exit.ts'
 import { mountTerminal } from '../terminal/xterm.ts'
-import styles from './TerminalPanel.module.css'
 
 const RECONNECT_MS = 500
 const MAX_RECONNECTS = 20
@@ -100,9 +99,9 @@ export function TerminalView({ terminal, onExit }: TerminalViewProps) {
 
   const status = exit !== null ? describeExit(exit, 'long') : link === 'lost' ? 'Connection lost, reconnecting' : link === 'closed' ? 'Terminal closed' : null
   return (
-    <div className={styles['view']} data-testid="terminal-view" data-terminal-id={id} data-link={link}>
-      <div className={styles['screen']} ref={host} />
-      {status !== null && <div className={styles['status']} data-testid="terminal-status">{status}</div>}
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="terminal-view" data-terminal-id={id} data-link={link}>
+      <div className="min-h-0 flex-1 overflow-hidden bg-background pt-1.5 pl-3 text-foreground" ref={host} />
+      {status !== null && <div className="flex-none border-t px-3 py-1 text-xs text-muted-foreground" data-testid="terminal-status">{status}</div>}
     </div>
   )
 }

@@ -4,6 +4,7 @@ The side panel's Markdown tab shows the Markdown files of the session folder, re
 
 ## Sub-features
 
+- `format` picks the Preview format with the toggle buttons `preview-format-pdf`, `preview-format-latex`, `preview-format-markdown` and `preview-format-source`, grouped as `preview-format`. `openPreview` in `scenario.ts` clicks one.
 - `list` offers the folder's Markdown files in the `markdown-file` select, newest first, without the files `.gitignore` names, and picks the newest.
 - `render` shows headings, a table, a fenced code block, inline and display math (KaTeX) and a relative image served by `/api/sessions/:id/media`. Raw HTML in the file shows as text, never as an element.
 - `live` re-reads the open file while the tab is open and updates the document in place, keeping `markdown-page`'s scroll position.
