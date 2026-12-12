@@ -23,7 +23,7 @@ async function metrics(): Promise<Record<string, number>> {
   return Object.fromEntries(list.map((m) => [m.name, m.value]))
 }
 
-const out: Record<string, unknown> = { rate: Number(rateArg), counts, sessions: {} as Record<string, unknown>, switches: [] as unknown[] }
+const out: Record<string, unknown> = { rate: Number(rateArg), counts, sessions: {}, switches: [] }
 try {
   await page.send('Performance.enable')
   await page.send('Emulation.setCPUThrottlingRate', { rate: Number(rateArg) })

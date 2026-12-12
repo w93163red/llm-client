@@ -61,8 +61,8 @@ order.forEach((id, i) => {
 const got = run(`${base}#/new`, '[data-testid="session-row"]', steps)
 for (const id of ids) {
   const tag = id.slice(0, 8)
-  const typed = got.get(`r_typing_${tag}`) as { latencies: number[] }
-  if (typed === null || typed.latencies === undefined) throw new Error(`typing in ${id} gave ${JSON.stringify(typed)} after settle ${JSON.stringify(got.get(`r_settle_${tag}`))}`)
+  const typed = got.get(`r_typing_${tag}`) as { latencies?: number[] } | null
+  if (typed?.latencies === undefined) throw new Error(`typing in ${id} gave ${JSON.stringify(typed)} after settle ${JSON.stringify(got.get(`r_settle_${tag}`))}`)
   const lat = typed.latencies.slice(1)
   const entry = { size: got.get(`r_settle_${tag}`), keystroke: { medianMs: round(median(lat)), p95Ms: round(p95(lat)), maxMs: round(Math.max(...lat)), n: lat.length }, idle5s: got.get(`r_idle_${tag}`) }
   ;(out['sessions'] as Record<string, unknown>)[id] = entry
