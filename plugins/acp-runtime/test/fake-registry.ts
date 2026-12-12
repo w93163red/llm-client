@@ -39,7 +39,6 @@ export interface FakePackage {
   readonly bin: string
 }
 
-// The packument and the tarball of one package, served from a loopback port; with a token set, any request without it answers 401.
 export async function startFakeRegistry(pkg: FakePackage, token?: string): Promise<FakeRegistry> {
   const tarball = ustar({
     'package.json': JSON.stringify({ name: pkg.name, version: pkg.version, bin: { 'agent-acp': pkg.bin } }),
@@ -73,7 +72,6 @@ export interface FakeProxy {
   close(): Promise<void>
 }
 
-// An HTTP forward proxy that sends every request to one loopback port, whatever host the client asked for.
 export async function startForwardProxy(targetPort: number): Promise<FakeProxy> {
   const requests: string[] = []
   const server = createServer((req, res) => {

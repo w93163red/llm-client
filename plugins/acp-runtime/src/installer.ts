@@ -29,8 +29,6 @@ export interface Resolved {
 const Marker = z.object({ package: z.string(), version: z.string(), bundledCli: z.boolean() })
 const PackageJson = z.object({ bin: z.union([z.string(), z.record(z.string(), z.string())]).optional() })
 
-// Cache entries of the versions that installed with npm; the folder is Mishu's own, so a successful bun install clears them.
-// bun reads BUN_INSTALL_CACHE_DIR before --cache-dir, so the private cache is set through the variable, which overrides the user's own.
 const LEFT_BY_NPM = ['npm', 'blank-user-npmrc', 'blank-global-npmrc']
 
 const TAIL = 600
@@ -156,6 +154,7 @@ export class AgentInstaller {
   #runBun(id: string, args: readonly string[], cwd: string, title: string): Promise<string> {
     const { bun, cacheDir, env, timeoutMs = DEFAULT_TIMEOUT_MS } = this.#options
     return new Promise((resolve, reject) => {
+      // bun reads BUN_INSTALL_CACHE_DIR before --cache-dir.
       const child = spawn(bun, args, { cwd, env: { ...withNpmrcProxy(env, env['HOME'] || homedir()), BUN_INSTALL_CACHE_DIR: join(cacheDir, 'bun') }, stdio: ['ignore', 'pipe', 'pipe'] })
       let tail = ''
       const onData = (chunk: Buffer): void => {

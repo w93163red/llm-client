@@ -59,7 +59,6 @@ describe('bun is the package manager', () => {
 
 const NPM_WORD = /\bnpm\b|\bnpx\b|npm-cli/
 
-// Each pattern names files where the word is data about something else, never a command the repo or the product runs.
 const NPM_AS_DATA: readonly { readonly files: RegExp; readonly why: string }[] = [
   { files: /^docs\/(?:decisions|release-log)\.md$/, why: 'the decision log and the release log record what happened' },
   { files: /\/fixtures\//, why: 'transcripts of real agent sessions' },

@@ -11,7 +11,6 @@ function libcOf(dir: string): readonly string[] {
   }
 }
 
-// Plain names are the allowed set, as npm documents for the `libc` field. A `!name` entry, the blocklist syntax npm documents for `os` and `cpu`, is read the same way.
 export function fitsGlibc(libc: readonly string[]): boolean {
   if (libc.includes('!glibc')) return false
   const allowed = libc.filter((entry) => !entry.startsWith('!'))
@@ -28,7 +27,7 @@ async function packageDirs(modules: string): Promise<string[]> {
   return dirs
 }
 
-// bun 1.4.2 has no --libc flag, and from a Mac it installs the glibc and the musl variant of an optional native package alike. The package's own `libc` field says which one it is, so the glibc build keeps only packages that list glibc or name no libc.
+// bun 1.4.2 has no --libc flag, and from a Mac it installs the glibc and the musl variant of an optional native package alike.
 export async function dropNonGlibc(modules: string): Promise<string[]> {
   const dropped: string[] = []
   for (const dir of await packageDirs(modules)) {

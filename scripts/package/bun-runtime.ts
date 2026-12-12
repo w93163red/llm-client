@@ -8,7 +8,6 @@ import { run } from './run.ts'
 export const BUN_VERSION = '1.4.2'
 
 // From https://github.com/oven-sh/bun/releases/download/bun-v1.4.2/SHASUMS256.txt
-// x64 is the baseline build: the plain one needs AVX2 and dies with SIGILL on an emulated x86 CPU (a container on Apple silicon), which would leave every agent uninstallable there.
 export const BUN_SHA256: Readonly<Record<NodeOs, Readonly<Record<Arch, string>>>> = {
   darwin: {
     arm64: '90987a3a16d7db556d886ac3d551e7b6d3edf0a1cf43acaed622e8676be1d12f',
@@ -20,6 +19,7 @@ export const BUN_SHA256: Readonly<Record<NodeOs, Readonly<Record<Arch, string>>>
   },
 }
 
+// The plain x64 build needs AVX2 and dies with SIGILL on an emulated x86 CPU.
 export function bunTarget(arch: Arch, os: NodeOs): string {
   return `bun-${os}-${arch === 'arm64' ? 'aarch64' : 'x64-baseline'}`
 }

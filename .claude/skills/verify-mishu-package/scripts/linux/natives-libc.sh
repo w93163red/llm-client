@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# The libc proof without Docker: stage the Linux resources the way `bun run package --target deb` does, then read every ELF file's dynamic section.
 set -euo pipefail
 S=$(cd "$(dirname "$0")" && pwd)
 . "$S/../lib.sh"

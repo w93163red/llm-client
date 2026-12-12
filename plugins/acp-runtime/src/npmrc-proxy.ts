@@ -24,7 +24,7 @@ function setting(env: NodeJS.ProcessEnv, file: ReadonlyMap<string, string>, key:
   return value === undefined || value === '' || value === 'false' ? undefined : value
 }
 
-// bun 1.4.2 reads the proxy only from HTTP_PROXY, HTTPS_PROXY and NO_PROXY. It ignores the proxy, https-proxy and noproxy keys of .npmrc and npm_config_proxy, which npm users set.
+// bun 1.4.2 reads the proxy only from HTTP_PROXY, HTTPS_PROXY and NO_PROXY. It ignores the proxy, https-proxy and noproxy keys of .npmrc and npm_config_proxy.
 export function withNpmrcProxy(env: NodeJS.ProcessEnv, home: string): NodeJS.ProcessEnv {
   if (PROXY_VARS.some((name) => env[name] !== undefined || env[name.toLowerCase()] !== undefined)) return env
   const file = userNpmrc(home)
