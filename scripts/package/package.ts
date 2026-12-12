@@ -2,7 +2,9 @@ import { cp, mkdir, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { bundleEntry } from './bundle.ts'
+import { fetchBun } from './bun-runtime.ts'
 import { APP_ID, controlFields, debArch, debFileName, desktopEntry, ICON_SIZES, iconPath, INSTALL_DIR, SERVICE_FILE, serverEnvExample, SYSTEMD_DIR, systemdUnit } from './deb.ts'
+import { dropNonGlibc } from './libc.ts'
 import { makeHelpersExecutable, findElf, findMachO } from './macho.ts'
 import { nativeReport, productionClosure } from './natives.ts'
 import { fetchNode } from './node-runtime.ts'
@@ -57,7 +59,7 @@ export function shellJson(): string {
     packaged: true,
     bundleId: APP_ID,
     node: 'runtime/node/bin/node',
-    npmCli: 'runtime/node/lib/node_modules/npm/bin/npm-cli.js',
+    bun: 'runtime/bun/bin/bun',
     serverEntry: 'server/main.mjs',
     webDir: 'web',
   })
@@ -88,8 +90,8 @@ export async function buildServer(stageResources: string, os: NodeOs, arch: Arch
     const node = closure.get(name)
     return node ? [`${name}@${node.version}`] : []
   })
-  // bun 1.4.2 has no --libc flag and installs both the glibc and the musl variant of a native package, so this step stays on npm.
-  run(['npm', 'install', '--prefix', stage, `--os=${os}`, `--cpu=${arch}`, ...(os === 'linux' ? ['--libc=glibc'] : []), '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund', ...pinned])
+  run(['bun', 'add', '--cwd', stage, `--os=${os}`, `--cpu=${arch}`, '--linker', 'hoisted', '--omit=dev', '--ignore-scripts', '--no-progress', ...pinned])
+  if (os === 'linux') await dropNonGlibc(join(stage, 'node_modules'))
   await cp(join(stage, 'node_modules'), join(out, 'node_modules'), { recursive: true, verbatimSymlinks: true })
 }
 
@@ -124,10 +126,9 @@ async function stageResources(resources: string, os: NodeOs, arch: Arch, cacheDi
   const runtime = join(resources, 'runtime', 'node')
   await mkdir(join(runtime, 'bin'), { recursive: true })
   await cp(join(nodeDir, 'bin', 'node'), join(runtime, 'bin', 'node'))
-  await cp(join(nodeDir, 'lib', 'node_modules', 'npm'), join(runtime, 'lib', 'node_modules', 'npm'), { recursive: true, verbatimSymlinks: true })
-  await rm(join(runtime, 'lib', 'node_modules', 'npm', 'docs'), { recursive: true, force: true })
-  await rm(join(runtime, 'lib', 'node_modules', 'npm', 'man'), { recursive: true, force: true })
   await cp(join(nodeDir, 'LICENSE'), join(runtime, 'LICENSE'))
+  await mkdir(join(resources, 'runtime', 'bun', 'bin'), { recursive: true })
+  await cp(await fetchBun(arch, cacheDir, os), join(resources, 'runtime', 'bun', 'bin', 'bun'))
   await cp(join(REPO, 'THIRD_PARTY_NOTICES.md'), join(resources, 'THIRD_PARTY_NOTICES.md'))
 
   await buildServer(resources, os, arch, cacheDir)
@@ -159,8 +160,8 @@ export async function packageMishu(arch: Arch, outDir: string, env: NodeJS.Proce
   await writeFile(join(resources, 'bin', 'mishu-server'), serverLauncher(), { mode: 0o755 })
 
   await makeHelpersExecutable(await findMachO(app))
-  const entitlements = join(dirname(fileURLToPath(import.meta.url)), 'entitlements.plist')
-  await signApp(app, { identity, entitlements })
+  const here = dirname(fileURLToPath(import.meta.url))
+  await signApp(app, { identity, entitlements: join(here, 'entitlements.plist'), bunEntitlements: join(here, 'entitlements-bun.plist') })
   run(['codesign', '--verify', '--deep', '--strict', app])
 
   const staging = join(root, 'dmg')

@@ -12,7 +12,7 @@ if (evidence === undefined) throw new Error('usage: pi-bundle.ts <evidence-dir>'
 mkdirSync(evidence, { recursive: true })
 
 const scratch = mkdtempSync(join(tmpdir(), 'mishu-pi-bundle-'))
-process.env['npm_config_cache'] = join(scratch, 'npm-cache')
+process.env['BUN_INSTALL_CACHE_DIR'] = join(scratch, 'bun-cache')
 const resources = join(scratch, 'resources')
 mkdirSync(resources)
 await buildServer(resources, process.platform === 'darwin' ? 'darwin' : 'linux', process.arch === 'arm64' ? 'arm64' : 'x64', join(scratch, 'cache'))

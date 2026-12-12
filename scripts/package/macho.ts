@@ -30,7 +30,7 @@ export const findMachO = (root: string): Promise<string[]> => findByMagic(root, 
 
 export const findElf = (root: string): Promise<string[]> => findByMagic(root, ELF_MAGICS)
 
-// node-pty issue 919: an npm tarball can ship a helper without the execute bit.
+// node-pty issue 919: a package tarball can ship a helper without the execute bit.
 export async function makeHelpersExecutable(machos: readonly string[]): Promise<string[]> {
   const fixed: string[] = []
   for (const path of machos) {

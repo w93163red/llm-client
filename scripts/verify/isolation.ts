@@ -16,7 +16,6 @@ export function isolationEnv(scratch: string): Record<string, string> {
     XDG_CACHE_HOME: join(home, '.cache'),
     XDG_STATE_HOME: join(home, '.local', 'state'),
     ZDOTDIR: home,
-    npm_config_logs_max: '0',
   }
 }
 

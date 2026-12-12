@@ -55,9 +55,9 @@ describe('POST /api/agents/:id/install', () => {
     expect((await api(server, 'POST', '/api/agents/nope/install')).status).toBe(404)
   })
 
-  it('starts the install, shows it installing, then reports npm failing as the agent error and refuses a session', async () => {
+  it('starts the install, shows it installing, then reports bun failing as the agent error and refuses a session', async () => {
     const packaged = await startServer(join(dir, 'packaged'), {
-      env: { PATH: '', MISHU_AGENTS_DIR: join(dir, 'agents'), MISHU_CACHE_DIR: join(dir, 'cache'), MISHU_NPM_CLI: join(dir, 'no-such-npm.js'), MISHU_EXTRA_PATH_DIRS: '' },
+      env: { PATH: '', MISHU_AGENTS_DIR: join(dir, 'agents'), MISHU_CACHE_DIR: join(dir, 'cache'), MISHU_BUN: join(dir, 'no-such-bun'), MISHU_EXTRA_PATH_DIRS: '' },
     })
     try {
       const started = AgentsResponse.parse((await api(packaged, 'POST', '/api/agents/claude/install')).json).agents
@@ -69,7 +69,7 @@ describe('POST /api/agents/:id/install', () => {
         if (claude?.install?.state === 'failed') failure = claude.install.error
         return failure !== ''
       }, 'the install to fail')
-      expect(failure).toContain('no-such-npm.js')
+      expect(failure).toContain('no-such-bun')
 
       const refused = await api(packaged, 'POST', '/api/sessions', { agent: 'claude', cwd: '/work' })
       expect(refused).toMatchObject({ status: 502, json: { error: { message: 'claude is not installed yet; install it from the agent list first' } } })

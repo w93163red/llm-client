@@ -64,7 +64,7 @@ func writeFakeNode(t *testing.T, path, version string) {
 
 func packagedBundle(t *testing.T, nodeVersion string) string {
 	t.Helper()
-	exe := bundleExe(t, `{"packaged":true,"bundleId":"app.mishu.shell","node":"runtime/node/bin/node","serverEntry":"server/main.mjs","webDir":"web","npmCli":"runtime/node/lib/node_modules/npm/bin/npm-cli.js"}`)
+	exe := bundleExe(t, `{"packaged":true,"bundleId":"app.mishu.shell","node":"runtime/node/bin/node","serverEntry":"server/main.mjs","webDir":"web","bun":"runtime/bun/bin/bun"}`)
 	writeFakeNode(t, filepath.Join(filepath.Dir(filepath.Dir(exe)), "Resources", "runtime", "node", "bin", "node"), nodeVersion)
 	return exe
 }
@@ -100,7 +100,7 @@ func TestPackagedBundleResolvesEverythingFromItsOwnResourcesAndKeepsDataInThePla
 		"MISHU_DATA_DIR=" + wantData,
 		"MISHU_AGENTS_DIR=" + filepath.Join(wantData, "agents"),
 		"MISHU_CACHE_DIR=" + wantCache,
-		"MISHU_NPM_CLI=" + filepath.Join(resources, "runtime", "node", "lib", "node_modules", "npm", "bin", "npm-cli.js"),
+		"MISHU_BUN=" + filepath.Join(resources, "runtime", "bun", "bin", "bun"),
 	} {
 		if !strings.Contains(env, want) {
 			t.Errorf("server env lacks %s:\n%s", want, env)

@@ -36,15 +36,15 @@ export function builtinEntries(env: NodeJS.ProcessEnv, dataDir: string): AgentRe
   const entries: AgentRegistryEntry[] = [
     {
       id: 'claude',
-      command: 'npx',
-      args: ['-y', `${CLAUDE_ADAPTER.name}@${CLAUDE_ADAPTER.version}`],
+      command: 'bunx',
+      args: [`${CLAUDE_ADAPTER.name}@${CLAUDE_ADAPTER.version}`],
       envDropPatterns: CLAUDE_ENV_DROP,
       strictMode: { via: 'session-mode', modeId: 'default' },
     },
     {
       id: 'codex',
-      command: 'npx',
-      args: ['-y', `${CODEX_ADAPTER.name}@${CODEX_ADAPTER.version}`],
+      command: 'bunx',
+      args: [`${CODEX_ADAPTER.name}@${CODEX_ADAPTER.version}`],
       envDropPatterns: [],
       strictMode: { via: 'session-mode', modeId: 'read-only' },
     },
@@ -123,10 +123,10 @@ export class AgentRegistry {
     this.#entries = builtinEntries(options.env, options.dataDir)
     this.#cachePath = join(options.dataDir, 'agent-capabilities.json')
     this.#managed = managedPackages(options.env)
-    const { MISHU_AGENTS_DIR: agentsDir, MISHU_NPM_CLI: npmCli, MISHU_CACHE_DIR: cacheDir } = options.env
-    if (agentsDir && npmCli && cacheDir) {
+    const { MISHU_AGENTS_DIR: agentsDir, MISHU_BUN: bun, MISHU_CACHE_DIR: cacheDir } = options.env
+    if (agentsDir && bun && cacheDir) {
       this.#env = withUserCliDirs(options.env, homedir())
-      this.#installer = new AgentInstaller({ agentsDir, cacheDir, npmCli, env: this.#env })
+      this.#installer = new AgentInstaller({ agentsDir, cacheDir, bun, env: this.#env })
     } else {
       this.#env = options.env
     }

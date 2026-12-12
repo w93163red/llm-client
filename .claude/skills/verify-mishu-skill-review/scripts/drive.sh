@@ -296,7 +296,7 @@ agents_list() {
   seen_file=$MISHU_VERIFY_EVID/agents-seen.jsonl
   local agent
   for agent in claude codex; do
-    out=$(cd "$REPO" && env "${pairs[@]}" npm_config_cache="$REPO/.scratch/npm-cache" node .claude/skills/verify-mishu-skill-review/scripts/skills-seen.ts "$agent" "$project" "$skill" 2>/dev/null)
+    out=$(cd "$REPO" && env "${pairs[@]}" BUN_INSTALL_CACHE_DIR="$REPO/.scratch/bun-cache" node .claude/skills/verify-mishu-skill-review/scripts/skills-seen.ts "$agent" "$project" "$skill" 2>/dev/null)
     echo "$out" >>"$seen_file"
     expect "$agent lists $skill from the folder the app linked" '.seen | length >= 1' "$out"
   done
