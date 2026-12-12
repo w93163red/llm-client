@@ -10,7 +10,7 @@ The rail's Search button and Cmd+K (Ctrl+K elsewhere) open a palette that search
 - `chinese-2` finds a two-character Chinese query, which the server answers through its LIKE fallback.
 - `chinese-3` finds a three-character Chinese query through the trigram index.
 - `jump` opens the result's session with the matched message inside the transcript viewport and the transcript not left at its bottom.
-- `keyboard` moves with ArrowUp and ArrowDown, and ignores Enter while an IME composition is open (covered by `apps/web/test/search.test.tsx`).
+- `keyboard` moves with ArrowUp and ArrowDown (the selection wraps), and ignores Enter while an IME composition is open (covered by `apps/web/test/search.test.tsx`). The palette is a `CommandDialog` (cmdk with its own filtering off), so a result is a `role="option"` with `aria-selected`; Escape and a click outside close it and focus goes back to the element that opened it (`webkit-dialogs.ts`).
 
 ## How to get to it (user POV)
 

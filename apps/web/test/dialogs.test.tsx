@@ -60,6 +60,7 @@ describe.each([false, true])('Dialog with alert=%s', (alert) => {
     await screen.findByTestId('example')
     outsideClick(alert)
     expect(onClose).toHaveBeenCalledTimes(2)
+    await waitFor(() => { expect(document.activeElement).toBe(opener) })
   })
 
   it('stays open on Escape and on a click outside while it is busy', async () => {
@@ -113,6 +114,7 @@ describe('the delete dialog', () => {
     await screen.findByTestId('delete-dialog')
     outsideClick(true)
     await waitFor(() => { expect(screen.queryByTestId('delete-dialog')).toBeNull() })
+    await waitFor(() => { expect(document.activeElement).toBe(trigger) })
     expect(deleteSession).not.toHaveBeenCalled()
     vi.unstubAllGlobals()
   })

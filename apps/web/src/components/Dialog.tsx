@@ -25,6 +25,7 @@ export interface DialogProps {
 
 export function Dialog({ title, titleId, testId, busy, onClose, children, alert = false, initialFocus }: DialogProps) {
   const frame = useRef<HTMLDivElement>(null)
+  const actions = useRef<AlertDialogPrimitive.Root.Actions>(null)
   const focus = () => initialFocus?.current ?? frame.current?.querySelector<HTMLElement>('[data-autofocus]') ?? true
   const onOpenChange = (open: boolean, details: { cancel: () => void }) => {
     if (open) return
@@ -34,9 +35,9 @@ export function Dialog({ title, titleId, testId, busy, onClose, children, alert 
 
   if (alert) {
     return (
-      <AlertDialog open onOpenChange={onOpenChange}>
+      <AlertDialog open onOpenChange={onOpenChange} actionsRef={actions}>
         <AlertDialogPortal>
-          <AlertDialogOverlay onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose() }} />
+          <AlertDialogOverlay onClick={(event) => { if (event.target === event.currentTarget) actions.current?.close() }} />
           <AlertDialogPrimitive.Popup ref={frame} className={cn(ALERT_FRAME, FRAME)} data-testid={testId} initialFocus={focus}>
             <AlertDialogTitle id={titleId} className={TITLE}>{title}</AlertDialogTitle>
             {children}
