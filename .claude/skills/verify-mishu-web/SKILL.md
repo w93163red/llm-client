@@ -253,3 +253,19 @@ Same runner as the Plugins breaks. Eleven breaks: the server stops writing the f
 ## Long-session performance
 
 `scripts/long-session-perf.ts <run-dir> <out.json> <cpu-rate> <session-id>...` measures, against a real or built run whose data dir holds long sessions (copy them in with `MISHU_VERIFY_SEED_DATA`): keystroke to paint, main-thread task per keystroke, DOM nodes, JS heap, idle work and the time from clicking a session row to a settled scroll position, first visit and revisit. `COUNTS=1` (dev build only) also counts React components rendered per keystroke and while idle. `scripts/long-session-perf-webkit.ts` runs the same page script in a WKWebView (macOS, `WEBKIT_VISIBLE=1`; the window stays occluded, so its timings are main-thread only).
+
+`PAGE_QUERY` (for example `PAGE_QUERY='?flag=1'`) puts a query string on the URL the script opens, so a branch can be measured with a dev-only switch on and off from the same build. Measure the baseline at least twice before reading a difference: the first-visit open time moves by about 15 ms at 1x and 50 ms at 4x between two runs of the same build.
+
+## Chat bridge (AI SDK `Chat` per session)
+
+`apps/web/src/chat/` turns a session's event log into AI SDK UI messages (`useSessionChat(sessionId)`). It changes no screen, so no scenario drives it yet. Its checks are unit tests that call it the way the transcript will:
+
+- `apps/web/test/chat-parity.test.ts`: the messages built from each recorded or mock log carry the content of the reducer's blocks.
+- `chat-live.test.tsx`: the same log played event by event through a `SessionChat` (and cut in the middle, as a reload would) builds the same messages as a replay.
+- `chat-stream.test.tsx`, `chat-session.test.tsx`: Chat status, send, steer, queue and permission routes, cursor resume, reset.
+- `chat-render-isolation.test.tsx`: no row renders on a keystroke or a clock tick, and only the reply that grew renders on a delta.
+- `chat-translate.test.ts`, `chat-state.test.ts`: one case per kind of event, the structural sharing of parts.
+- `apps/server/test/client-message-id.test.ts`: the prompt route keeps the id the client chose.
+
+When a slice switches the transcript to the Chat, move the matching scenarios (`streaming-chat`, `real-reload`, `real-bfcache`) onto it and list their handles here.
+
