@@ -2,9 +2,12 @@ import * as React from "react"
 
 import { loadHighlighter } from "@/lib/highlighter"
 
+function withoutTrailingNewline(value: string) {
+  return value.endsWith("\n") ? value.slice(0, -1) : value
+}
+
 export function useHighlightedCode(value: string, language: string) {
-  // A trailing newline would render as an extra empty line.
-  const code = value.endsWith("\n") ? value.slice(0, -1) : value
+  const code = withoutTrailingNewline(value)
   const [loaded, setLoaded] = React.useState<{
     language: string
     highlighter: Awaited<ReturnType<typeof loadHighlighter>>
@@ -27,8 +30,6 @@ export function useHighlightedCode(value: string, language: string) {
     }
   }, [language])
 
-  // The complete lines, highlighted. While the code streams, only the new
-  // lines are tokenized, starting from the grammar state of the last one.
   const [done, setDone] = React.useState<{
     highlighter: typeof highlighter
     text: string
@@ -62,7 +63,6 @@ export function useHighlightedCode(value: string, language: string) {
     setDone(next)
   }
 
-  // The last line is still being written, so it is tokenized on every render.
   const tail = code.slice(end)
 
   return React.useMemo(() => {

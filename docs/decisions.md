@@ -4090,7 +4090,7 @@ The user asked on 2026-12-12 to replace npm with bun. Branch `bun`, task B1.
 
 ## AI Elements F0 workstream
 
-Slice F0 (aie-foundation) of the move to the AI SDK and AI Elements. Sources read: `.work/briefs/ai-elements/F0.md`, `plan.md` sections 0, 2 (2.2, 2.3) and 6.3, `task-common.md`, the shadcn `shadcn@4.24.1 init -t vite -b base -p b27GcrRo` probe (`.work/ai-elements/scratch/probe-base/src/index.css`).
+Slice F0 (aie-foundation) of the move to the AI SDK and AI Elements.
 
 ### Decisions
 
