@@ -8,6 +8,7 @@ import { formatElapsed, secondsBetween } from '../lib/format.ts'
 import { lazyNamed } from '../lib/lazyNamed.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
 import { delegationOf } from '../sessions/comms.ts'
+import { useClock } from '../state/clock.ts'
 import { useOpenState } from '../state/disclosure.tsx'
 import { useWritingUi } from '../state/writing.tsx'
 import { describeExit } from '../terminal/exit.ts'
@@ -49,11 +50,10 @@ export interface ToolRowProps {
   tool: ToolBlock
   child?: ChildLink | undefined
   waitingForApproval: boolean
-  now: number
   onOpenShells: () => void
 }
 
-export function ToolRow({ tool, child, waitingForApproval, now, onOpenShells }: ToolRowProps) {
+export function ToolRow({ tool, child, waitingForApproval, onOpenShells }: ToolRowProps) {
   const diffs = diffsOf(tool)
   const terminal = tool.terminal
   const hasTerminal = terminal !== null && terminal.data !== ''
@@ -102,7 +102,7 @@ export function ToolRow({ tool, child, waitingForApproval, now, onOpenShells }: 
         ? {
             end: (
               <>
-                <span className={styles['bg']}>{`in background, ${formatElapsed(secondsBetween(tool.startedAt, now))}`}</span>
+                <span className={styles['bg']}><BackgroundElapsed since={tool.startedAt} /></span>
                 <IconButton icon={PanelRight} label="Show shells in Work" size="sm" onClick={onOpenShells} />
               </>
             ),
@@ -128,4 +128,9 @@ export function ToolRow({ tool, child, waitingForApproval, now, onOpenShells }: 
       {!hasTerminal && tool.output !== '' && !shortOutput && <pre className={styles['output']}>{tool.output}</pre>}
     </Disclosure>
   )
+}
+
+function BackgroundElapsed({ since }: { since: string }) {
+  const now = useClock()
+  return `in background, ${formatElapsed(secondsBetween(since, now))}`
 }

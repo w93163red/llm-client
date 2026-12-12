@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NO_ATTACHMENTS } from '../src/attachments/prompt.ts'
 import { Conversation } from '../src/components/Conversation.tsx'
 import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
@@ -40,7 +40,6 @@ function view(state: ConversationState, handlers: Partial<{ onAnswer: (id: strin
     <Conversation onOpenSubagent={() => undefined}
       session={summary('main', 'Fix flaky retry test', 'needs-permission')}
       state={state}
-      now={NOW}
       childOf={() => undefined}
       onOpenShells={() => undefined}
       onSend={handlers.onSend ?? (() => Promise.resolve())}
@@ -56,7 +55,7 @@ describe('the work strip', () => {
   it('shows above the composer while the agent has an item open, and opens the Work tab', () => {
     const onOpenWork = vi.fn()
     render(
-      <Conversation onOpenSubagent={() => undefined} session={summary('main', 'Fix', 'running')} state={planning} now={NOW} childOf={() => undefined} onOpenShells={() => undefined} onOpenWork={onOpenWork} onSend={() => Promise.resolve()} onStop={() => undefined} onAnswer={() => Promise.resolve()} />,
+      <Conversation onOpenSubagent={() => undefined} session={summary('main', 'Fix', 'running')} state={planning} childOf={() => undefined} onOpenShells={() => undefined} onOpenWork={onOpenWork} onSend={() => Promise.resolve()} onStop={() => undefined} onAnswer={() => Promise.resolve()} />,
     )
     fireEvent.click(screen.getByTestId('work-strip'))
     expect(screen.getByTestId('work-strip').textContent).toContain('Current: Read the config')
@@ -115,6 +114,9 @@ describe('approval card', () => {
 })
 
 describe('transcript', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: NOW }) })
+  afterEach(() => { vi.useRealTimers() })
+
   it('renders markdown from streamed deltas and a working row with the elapsed time and shells', () => {
     const state = stateFrom([
       { kind: 'user', id: 'u1', text: 'Fix it', images: [] },

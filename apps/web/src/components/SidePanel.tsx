@@ -1,6 +1,7 @@
 import { Wrench, X } from 'lucide-react'
 import { useMemo } from 'react'
 import type { SlotEntryView } from '@mishu/protocol'
+import { useClock } from '../state/clock.ts'
 import { deriveAgentWork } from '../conversation/agent-work.ts'
 import type { ConversationState } from '../conversation/reducer.ts'
 import { cx } from '../lib/cx.ts'
@@ -22,7 +23,6 @@ export interface SidePanelProps {
   conversation: ConversationState
   agent: PanelContext['agent']
   comms: PanelContext['comms']
-  now: number
   artifacts?: ArtifactsState
   onSelectTab: (key: string) => void
   onClose: () => void
@@ -34,8 +34,9 @@ function labelOf(entry: SlotEntryView): string {
   return typeof label === 'string' ? label : entry.id
 }
 
-export function SidePanel({ sessionId, tabs, activeTab, shellFocus = null, conversation, agent, comms, now, artifacts = NO_ARTIFACTS, onSelectTab, onClose, onOpenSubagent }: SidePanelProps) {
+export function SidePanel({ sessionId, tabs, activeTab, shellFocus = null, conversation, agent, comms, artifacts = NO_ARTIFACTS, onSelectTab, onClose, onOpenSubagent }: SidePanelProps) {
   const clients = usePluginClients()
+  const now = useClock()
   const { blocks, turnEnds } = conversation
   const work = useMemo(() => deriveAgentWork({ blocks, turnEnds }), [blocks, turnEnds])
   const context: PanelContext = { sessionId, blocks, agent, now, comms, work, artifacts, shellFocus, onOpenSubagent }

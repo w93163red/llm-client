@@ -1,5 +1,6 @@
 import { LoaderCircle } from 'lucide-react'
 import type { AgentId } from '@mishu/protocol'
+import { useClock } from '../state/clock.ts'
 import { formatElapsed, secondsBetween } from '../lib/format.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
 import styles from './WorkingRow.module.css'
@@ -7,12 +8,12 @@ import styles from './WorkingRow.module.css'
 export interface WorkingRowProps {
   agent: AgentId
   since: string
-  now: number
   shellsInBackground: number
   onOpenShells: () => void
 }
 
-export function WorkingRow({ agent, since, now, shellsInBackground, onOpenShells }: WorkingRowProps) {
+export function WorkingRow({ agent, since, shellsInBackground, onOpenShells }: WorkingRowProps) {
+  const now = useClock()
   return (
     <div className={styles['working']} data-testid="working-row">
       <LoaderCircle className={styles['mark']} aria-hidden />

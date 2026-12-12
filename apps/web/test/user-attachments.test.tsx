@@ -7,7 +7,7 @@ import { Transcript } from '../src/components/Transcript.tsx'
 import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
 import { WritingUiProvider } from '../src/state/writing.tsx'
 import type { WritingUi } from '../src/state/writing.tsx'
-import { eventStream, memoryStorage, NOW, pdf, stubObjectUrls } from './fixtures.ts'
+import { eventStream, memoryStorage, pdf, stubObjectUrls } from './fixtures.ts'
 
 vi.mock('../src/components/PdfViewerHost.tsx', () => ({
   PdfViewerHost: (props: PdfViewerHostProps) => <div data-testid="fake-viewer" data-url={props.url} data-source={props.source} />,
@@ -22,7 +22,7 @@ function transcriptOf(bodies: Record<string, unknown>[], ui: Partial<WritingUi> 
   const value: WritingUi = { pdf: null, openPdf: () => undefined, openUpload: () => undefined, markdown: null, openMarkdown: () => undefined, quote: () => undefined, quoted: null, ...ui }
   return render(
     <WritingUiProvider value={value}>
-      <Transcript onOpenSubagent={() => undefined} state={state} agent="claude" now={NOW} childOf={() => undefined} onOpenShells={() => undefined} />
+      <Transcript onOpenSubagent={() => undefined} state={state} agent="claude" childOf={() => undefined} onOpenShells={() => undefined} />
     </WritingUiProvider>,
   )
 }

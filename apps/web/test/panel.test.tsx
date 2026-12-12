@@ -8,7 +8,7 @@ import { SidePanel } from '../src/components/SidePanel.tsx'
 import { BUILTIN_PANEL_TABS } from '../src/components/slots.tsx'
 import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
 import type { ConversationState } from '../src/conversation/reducer.ts'
-import { eventStream, NOW } from './fixtures.ts'
+import { eventStream } from './fixtures.ts'
 
 function stateFrom(bodies: Record<string, unknown>[]): ConversationState {
   const next = eventStream()
@@ -34,7 +34,6 @@ function panel(activeTab: string, over: Partial<Parameters<typeof SidePanel>[0]>
       conversation={withShellsAndEdit}
       agent="claude"
       comms={{ sessionId: 'main', sessions: [], teams: [], messages: [] }}
-      now={NOW}
       onSelectTab={() => undefined}
       onClose={() => undefined}
       {...over}

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Conversation } from '../src/components/Conversation.tsx'
 import { Transcript } from '../src/components/Transcript.tsx'
 import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
-import { eventStream, NOW, summary } from './fixtures.ts'
+import { eventStream, summary } from './fixtures.ts'
 import { layoutChanged } from './resize-observer.ts'
 
 const VIEWPORT = 400
@@ -49,7 +49,7 @@ function geometry(scroller: HTMLElement, height: number): Geometry {
 
 function open(props: { sessionId?: string; sends?: number } = {}) {
   const element = (next: { sessionId?: string; sends?: number }) => (
-    <Transcript onOpenSubagent={() => undefined} state={SYNCED} agent="claude" now={0} onOpenShells={() => undefined} {...next} />
+    <Transcript onOpenSubagent={() => undefined} state={SYNCED} agent="claude" onOpenShells={() => undefined} {...next} />
   )
   const view = render(element(props))
   const geo = geometry(screen.getByTestId('transcript'), 1000)
@@ -73,7 +73,7 @@ describe('Transcript follows the end', () => {
     const next = eventStream()
     const start = conversationReducer(initialConversation, { type: 'event', event: next({ kind: 'tool.start', toolCallId: 'cmd', toolKind: 'execute', title: 'Read build log' }) })
     const state = conversationReducer(conversationReducer(start, { type: 'event', event: next({ kind: 'tool.update', toolCallId: 'cmd', status: 'in_progress', content: [], output: 'first line\nsecond line' }) }), { type: 'synced' })
-    render(<Transcript state={state} agent="codex" now={NOW} onOpenSubagent={() => undefined} onOpenShells={() => undefined} />)
+    render(<Transcript state={state} agent="codex" onOpenSubagent={() => undefined} onOpenShells={() => undefined} />)
     const geo = geometry(screen.getByTestId('transcript'), 1000)
     geo.grow(0)
     expect(atEnd(geo)).toBe(true)
@@ -199,7 +199,7 @@ describe('Transcript search jump', () => {
     const next = eventStream()
     const event = conversationReducer(initialConversation, { type: 'event', event: next({ kind: 'user', id: 'u1', text: 'find me', images: [] }) })
     const synced = conversationReducer(event, { type: 'synced' })
-    const props = { agent: 'claude', now: 0, onOpenShells: () => undefined, sessionId: 'a' } as const
+    const props = { agent: 'claude', onOpenShells: () => undefined, sessionId: 'a' } as const
     const view = render(<Transcript onOpenSubagent={() => undefined} {...props} state={synced} />)
     const geo = geometry(screen.getByTestId('transcript'), 1000)
     act(() => { layoutChanged(geo.scroller.firstElementChild ?? geo.scroller) })
@@ -219,7 +219,7 @@ describe('Conversation sends', () => {
       <Conversation onOpenSubagent={() => undefined}
         session={summary('main', 'Title', 'idle')}
         state={SYNCED}
-        now={NOW}
+       
         childOf={() => undefined}
         onOpenShells={() => undefined}
         onSend={onSend}

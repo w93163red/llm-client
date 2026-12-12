@@ -15,7 +15,6 @@ import { useRoute } from '../state/route.ts'
 import type { Route } from '../state/route.ts'
 import { useSessions } from '../state/useSessions.ts'
 import { useSourceReload } from '../state/useSourceReload.ts'
-import { useNow } from '../state/useNow.ts'
 import { useTheme } from '../state/theme.ts'
 import { useSessionEnded } from '../state/session-guard.ts'
 import { useAuth } from '../state/useAuth.ts'
@@ -67,7 +66,6 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
   const auth = useAuth(api)
   const sessionEnded = useSessionEnded()
   const { sessions, loaded, error, refresh } = useSessions(api)
-  const now = useNow(1000)
   const { route: addressed, settings, select, openSubagent, startNew, openPlugins, openPage, openChat, openSettings, closeSettings } = useRoute()
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [panelOpen, setPanelOpen] = useState(true)
@@ -308,7 +306,6 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
             error={error}
             selectedId={selected?.id ?? null}
             drafting={creating}
-            now={now}
             onNewSession={startNew}
             onSelect={openFromList}
             showChildren={typeof opensOnChip === 'string'}
@@ -342,8 +339,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
                   parentTitle={conversation.title ?? selected.title}
                   state={conversation}
                   subagentId={subagentId}
-                  now={now}
-                  jump={jump?.sessionId === selected.id ? jump : undefined}
+                        jump={jump?.sessionId === selected.id ? jump : undefined}
                   onOpenSubagent={openSubagentFromUi}
                   onOpenShells={showShells}
                   onAnswer={answer}
@@ -353,8 +349,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
                 <Conversation
                   session={selected}
                   state={conversation}
-                  now={now}
-                  childOf={childOf}
+                        childOf={childOf}
                   reviews={reviews}
                   onOpenShells={showShells}
                   onOpenSubagent={openSubagentFromUi}
@@ -382,8 +377,7 @@ export function App({ api, clients = builtinClients }: { api: Api; clients?: Cli
               conversation={conversation}
               agent={selected.agent}
               comms={{ sessionId: selected.id, sessions, teams: comms.teams, messages: comms.messages }}
-              now={now}
-              artifacts={artifacts}
+                artifacts={artifacts}
               onSelectTab={showTab}
               onClose={() => { setPanelOpen(false) }}
               onOpenSubagent={openSubagentFromUi}

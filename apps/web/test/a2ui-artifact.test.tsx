@@ -10,7 +10,7 @@ import { conversationReducer, initialConversation } from '../src/conversation/re
 import type { ConversationState } from '../src/conversation/reducer.ts'
 import { ApiProvider } from '../src/state/api-context.tsx'
 import { ArtifactsProvider, useArtifactsState } from '../src/state/artifacts.tsx'
-import { eventStream, NOW } from './fixtures.ts'
+import { eventStream } from './fixtures.ts'
 
 const CATALOG = 'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json'
 
@@ -38,7 +38,7 @@ function Harness({ state, reveal, panelTab = 'core/artifact' }: { state: Convers
   const artifacts = useArtifactsState({ sessionId: 's1', blocks: state.blocks, synced: state.synced, reveal })
   return (
     <ArtifactsProvider value={artifacts}>
-      <Transcript onOpenSubagent={() => undefined} state={state} agent="claude" now={NOW} childOf={() => undefined} onOpenShells={() => undefined} sessionId="s1" />
+      <Transcript onOpenSubagent={() => undefined} state={state} agent="claude" childOf={() => undefined} onOpenShells={() => undefined} sessionId="s1" />
       <SidePanel
         sessionId="s1"
         tabs={BUILTIN_PANEL_TABS}
@@ -46,7 +46,6 @@ function Harness({ state, reveal, panelTab = 'core/artifact' }: { state: Convers
         conversation={state}
         agent="claude"
         comms={{ sessionId: 's1', sessions: [], teams: [], messages: [] }}
-        now={NOW}
         artifacts={artifacts}
         onSelectTab={() => undefined}
         onClose={() => undefined}

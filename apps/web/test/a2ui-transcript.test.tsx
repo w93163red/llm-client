@@ -7,7 +7,7 @@ import { Transcript } from '../src/components/Transcript.tsx'
 import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
 import type { ConversationState } from '../src/conversation/reducer.ts'
 import { ApiProvider } from '../src/state/api-context.tsx'
-import { eventStream, NOW } from './fixtures.ts'
+import { eventStream } from './fixtures.ts'
 
 const CATALOG = 'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json'
 const ACTION = { name: 'order', surfaceId: 'form', sourceComponentId: 'send', context: { name: 'Ling', flavour: ['m'] } }
@@ -29,7 +29,7 @@ const surfaceEvents = [
 
 const transcript = (state: ConversationState) => (
   <ApiProvider api={createMockApi()}>
-    <Transcript onOpenSubagent={() => undefined} state={state} agent="claude" now={NOW} childOf={() => undefined} onOpenShells={() => undefined} sessionId="s1" />
+    <Transcript onOpenSubagent={() => undefined} state={state} agent="claude" childOf={() => undefined} onOpenShells={() => undefined} sessionId="s1" />
   </ApiProvider>
 )
 

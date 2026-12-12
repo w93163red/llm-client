@@ -17,7 +17,6 @@ import styles from './Conversation.module.css'
 export interface ConversationProps {
   session: SessionView
   state: ConversationState
-  now: number
   childOf: (toolCallId: string) => ChildLink | undefined
   reviews?: readonly ReviewLogEntry[] | undefined
   onOpenShells: () => void
@@ -33,7 +32,7 @@ export interface ConversationProps {
   jump?: TranscriptJump | undefined
 }
 
-export function Conversation({ session, state, now, childOf, reviews, onOpenShells, onOpenSubagent, onOpenWork, onSend, onStop, onEditQueued, onRemoveQueued, onResumeQueue, onConfig, onAnswer, jump }: ConversationProps) {
+export function Conversation({ session, state, childOf, reviews, onOpenShells, onOpenSubagent, onOpenWork, onSend, onStop, onEditQueued, onRemoveQueued, onResumeQueue, onConfig, onAnswer, jump }: ConversationProps) {
   const [sends, setSends] = useState(0)
   const send = (...message: Parameters<ConversationProps['onSend']>) => {
     setSends((count) => count + 1)
@@ -50,7 +49,6 @@ export function Conversation({ session, state, now, childOf, reviews, onOpenShel
         state={state}
         sessionId={session.id}
         agent={session.agent}
-        now={now}
         childOf={childOf}
         reviews={reviews}
         subagents={work.subagents}

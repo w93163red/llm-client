@@ -1,4 +1,4 @@
-.scroller { flex: 1; min-height: 0; }
+.scroller { flex: 1; min-height: 0; contain: layout paint; }
 .latestAnchor { position: sticky; bottom: 0; height: 0; z-index: 1; }
 .latest {
   position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); width: 32px; height: 32px; padding: 0;

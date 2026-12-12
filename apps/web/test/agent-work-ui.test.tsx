@@ -8,7 +8,7 @@ import { BUILTIN_PANEL_TABS } from '../src/components/slots.tsx'
 import { deriveAgentWork } from '../src/conversation/agent-work.ts'
 import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
 import type { ConversationState } from '../src/conversation/reducer.ts'
-import { eventStream, NOW } from './fixtures.ts'
+import { eventStream } from './fixtures.ts'
 
 function stateFrom(bodies: Record<string, unknown>[]): ConversationState {
   const next = eventStream()
@@ -38,7 +38,6 @@ function panel(conversation: ConversationState, over: Partial<Parameters<typeof 
       conversation={conversation}
       agent="claude"
       comms={{ sessionId: 'main', sessions: [], teams: [], messages: [] }}
-      now={NOW}
       onSelectTab={() => undefined}
       onClose={() => undefined}
       {...over}

@@ -109,7 +109,7 @@ const toolBlock = (rawInput: unknown): ToolBlock => ({ type: 'tool', toolCallId:
 describe('a tool row that names a file the tabs can show', () => {
   it('opens a written .md file in Preview', () => {
     const openMarkdown = vi.fn()
-    renderIn(createMockApi(), <ToolRow tool={toolBlock({ file_path: 'docs/plan.md' })} waitingForApproval={false} now={0} onOpenShells={() => undefined} />, ui({ openMarkdown }))
+    renderIn(createMockApi(), <ToolRow tool={toolBlock({ file_path: 'docs/plan.md' })} waitingForApproval={false} onOpenShells={() => undefined} />, ui({ openMarkdown }))
 
     fireEvent.click(screen.getByRole('button', { name: 'Open docs/plan.md in Preview' }))
 
@@ -118,10 +118,10 @@ describe('a tool row that names a file the tabs can show', () => {
 
   it('still opens a .pdf in Preview, and has no button for another file', () => {
     const openPdf = vi.fn()
-    const first = renderIn(createMockApi(), <ToolRow tool={toolBlock({ file_path: 'build/main.pdf' })} waitingForApproval={false} now={0} onOpenShells={() => undefined} />, ui({ openPdf }))
+    const first = renderIn(createMockApi(), <ToolRow tool={toolBlock({ file_path: 'build/main.pdf' })} waitingForApproval={false} onOpenShells={() => undefined} />, ui({ openPdf }))
     fireEvent.click(screen.getByRole('button', { name: 'Open build/main.pdf in Preview' }))
     first.unmount()
-    renderIn(createMockApi(), <ToolRow tool={toolBlock({ file_path: 'src/a.ts' })} waitingForApproval={false} now={0} onOpenShells={() => undefined} />)
+    renderIn(createMockApi(), <ToolRow tool={toolBlock({ file_path: 'src/a.ts' })} waitingForApproval={false} onOpenShells={() => undefined} />)
 
     expect(openPdf).toHaveBeenCalledWith('build/main.pdf')
     expect(screen.queryByRole('button', { name: /Open .* in the/ })).toBeNull()

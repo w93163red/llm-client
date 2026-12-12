@@ -60,7 +60,7 @@ class Layout {
 const rects = vi.spyOn(Element.prototype, 'getBoundingClientRect')
 
 function open(sessionId: string, state: ConversationState) {
-  const element = (next: ConversationState) => <Transcript onOpenSubagent={() => undefined} state={next} agent="claude" now={0} onOpenShells={() => undefined} sessionId={sessionId} />
+  const element = (next: ConversationState) => <Transcript onOpenSubagent={() => undefined} state={next} agent="claude" onOpenShells={() => undefined} sessionId={sessionId} />
   const view = render(element(state))
   const scroller = screen.getByTestId('transcript')
   return { layout: new Layout(scroller), scroller, view, show: (next: ConversationState) => { view.rerender(element(next)) } }

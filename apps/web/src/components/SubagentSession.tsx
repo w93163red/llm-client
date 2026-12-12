@@ -9,7 +9,8 @@ import { MessageActionsProvider } from '../state/message-actions.tsx'
 import { ApprovalCard } from './ApprovalCard.tsx'
 import { sessionHref } from './CommsViews.tsx'
 import { StateDot } from './StateDot.tsx'
-import { stepsText, SUBAGENT_DOT, subagentElapsed } from './subagent-format.ts'
+import { stepsText, SUBAGENT_DOT } from './subagent-format.ts'
+import { SubagentElapsed } from './SubagentElapsed.tsx'
 import { Transcript } from './Transcript.tsx'
 import type { TranscriptJump } from './Transcript.tsx'
 import conversation from './Conversation.module.css'
@@ -20,7 +21,6 @@ export interface SubagentSessionProps {
   readonly parentTitle: string
   readonly state: ConversationState
   readonly subagentId: string
-  readonly now: number
   readonly jump?: TranscriptJump | undefined
   readonly onOpenSubagent: (id: string) => void
   readonly onOpenShells: () => void
@@ -37,7 +37,7 @@ function Back({ session, parentTitle }: Pick<SubagentSessionProps, 'session' | '
   )
 }
 
-export function SubagentSession({ session, parentTitle, state, subagentId, now, jump, onOpenSubagent, onOpenShells, onAnswer, onStop }: SubagentSessionProps) {
+export function SubagentSession({ session, parentTitle, state, subagentId, jump, onOpenSubagent, onOpenShells, onAnswer, onStop }: SubagentSessionProps) {
   const { blocks, turnEnds } = state
   const work = useMemo(() => deriveAgentWork({ blocks, turnEnds }), [blocks, turnEnds])
   const view = subagentSession(state, work, subagentId)
@@ -54,7 +54,6 @@ export function SubagentSession({ session, parentTitle, state, subagentId, now, 
   const { entry } = view
   const transcript = fromCodex ? snapshot?.state : view.state
   const steps = fromCodex ? transcript?.blocks.filter((block) => block.type === 'tool').length ?? 0 : entry.steps
-  const elapsed = subagentElapsed(entry, now)
   const permission = view.state.permissions[0]
   const tool = permission?.toolCallId == null ? undefined : view.state.blocks.find((block) => block.type === 'tool' && block.toolCallId === permission.toolCallId)
   return (
@@ -70,7 +69,7 @@ export function SubagentSession({ session, parentTitle, state, subagentId, now, 
           <span data-testid="subagent-header-state">{entry.state}</span>
           {entry.background && <span className={styles['tag']}>background</span>}
           {steps > 0 && <span>{stepsText(steps)}</span>}
-          {elapsed !== '' && <span className={styles['elapsed']}>{elapsed}</span>}
+          <SubagentElapsed subagent={entry} className={styles['elapsed']} />
         </div>
       </div>
       <MessageActionsProvider value={null}>
@@ -85,7 +84,6 @@ export function SubagentSession({ session, parentTitle, state, subagentId, now, 
           state={transcript}
           sessionId={`${session.id}/subagent/${subagentId}`}
           agent={session.agent}
-          now={now}
           subagents={work.subagents}
           onOpenSubagent={onOpenSubagent}
           onOpenShells={onOpenShells}

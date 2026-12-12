@@ -303,7 +303,6 @@ describe('the Markdown panel', () => {
               conversation={initialConversation}
               agent="claude"
               comms={{ sessionId: 's1', sessions: [], teams: [], messages: [] }}
-              now={0}
               onSelectTab={() => undefined}
               onClose={() => undefined}
             />

@@ -103,7 +103,7 @@ describe('display terminal in a tool call', () => {
   })
 
   it('draws the output with its colours in a read-only terminal inside the tool card, and shows the exit code', async () => {
-    render(<ToolRow tool={toolOf(stateFrom(lsEvents))} waitingForApproval={false} now={0} onOpenShells={() => undefined} />)
+    render(<ToolRow tool={toolOf(stateFrom(lsEvents))} waitingForApproval={false} onOpenShells={() => undefined} />)
 
     expect(screen.queryByTestId('tool-terminal')).toBeNull()
     fireEvent.click(screen.getByRole('button', { expanded: false }))
@@ -119,7 +119,7 @@ describe('display terminal in a tool call', () => {
     newTargetsStartNear(false)
     render(
       <div data-testid="scroller" {...SCROLL_ROOT_PROPS}>
-        <ToolRow tool={toolOf(stateFrom(lsEvents))} waitingForApproval={false} now={0} onOpenShells={() => undefined} />
+        <ToolRow tool={toolOf(stateFrom(lsEvents))} waitingForApproval={false} onOpenShells={() => undefined} />
       </div>,
     )
     fireEvent.click(screen.getByRole('button', { expanded: false }))
@@ -147,7 +147,7 @@ describe('display terminal in a tool call', () => {
         { kind: 'tool.update', toolCallId: id, status: 'in_progress', content: [], terminal: { id, data: 'running' } },
         ...(failed && id === 'test' ? [{ kind: 'tool.update', toolCallId: id, status: 'failed', content: [], terminal: { id, exit: { code: 1, signal: null } } }] : []),
       ]))
-      return <ToolRow key={id} tool={tool} waitingForApproval={false} now={0} onOpenShells={() => undefined} />
+      return <ToolRow key={id} tool={tool} waitingForApproval={false} onOpenShells={() => undefined} />
     })
     const { rerender } = render(<>{cards(false)}</>)
     fireEvent.click(screen.getByRole('button', { name: 'build', expanded: false }))
@@ -162,7 +162,7 @@ describe('display terminal in a tool call', () => {
       { kind: 'tool.start', toolCallId: 't2', title: 'Run', toolKind: 'execute', rawInput: { command: 'echo' } },
       { kind: 'tool.end', toolCallId: 't2', ok: true, output: 'line one\nline two', fullOutputLength: 17, durationMs: 4 },
     ])
-    render(<ToolRow tool={toolOf(state)} waitingForApproval={false} now={0} onOpenShells={() => undefined} />)
+    render(<ToolRow tool={toolOf(state)} waitingForApproval={false} onOpenShells={() => undefined} />)
     fireEvent.click(screen.getByRole('button', { expanded: false }))
 
     expect(screen.queryByTestId('tool-terminal')).toBeNull()

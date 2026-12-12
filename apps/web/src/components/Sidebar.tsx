@@ -5,6 +5,7 @@ import type { SessionView } from '@mishu/protocol'
 import { cx } from '../lib/cx.ts'
 import { childrenByParent } from '../sessions/dots.ts'
 import { groupByFolder } from '../sessions/folders.ts'
+import { useClock } from '../state/clock.ts'
 import { useSurfaceMenus } from '../state/session-menus.tsx'
 import type { FolderGroup } from '../sessions/folders.ts'
 import { ActiveList } from './ActiveList.tsx'
@@ -20,7 +21,6 @@ export interface SidebarProps {
   error: string | null
   selectedId: string | null
   drafting: boolean
-  now: number
   showChildren: boolean
   onNewSession: (cwd?: string) => void
   onSelect: (id: string) => void
@@ -29,8 +29,9 @@ export interface SidebarProps {
   onDelete: (session: SessionView) => void
 }
 
-export function Sidebar({ sessions, error, selectedId, drafting, now, showChildren, onNewSession, onSelect, onOpenChildren, onCollapse, onDelete }: SidebarProps) {
+export function Sidebar({ sessions, error, selectedId, drafting, showChildren, onNewSession, onSelect, onOpenChildren, onCollapse, onDelete }: SidebarProps) {
   const { onFolder } = useSurfaceMenus()
+  const now = useClock()
   const [query, setQuery] = useState('')
   const [folderOpen, setFolderOpen] = useState<Readonly<Record<string, boolean>>>({})
   const [olderOpen, setOlderOpen] = useState<Readonly<Record<string, boolean>>>({})

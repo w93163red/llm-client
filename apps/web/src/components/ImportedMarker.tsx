@@ -1,5 +1,6 @@
 import type { ImportedBlock } from '../conversation/reducer.ts'
 import { formatAgo, secondsBetween } from '../lib/format.ts'
+import { useClock } from '../state/clock.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
 import styles from './ImportedMarker.module.css'
 
@@ -11,7 +12,8 @@ export function importedSentence(block: ImportedBlock, now: number): string {
   return block.lastActivity === undefined ? `${lead}.` : `${lead}, last active ${formatAgo(secondsBetween(block.lastActivity, now))}.`
 }
 
-export function ImportedMarker({ block, now }: { block: ImportedBlock; now: number }) {
+export function ImportedMarker({ block }: { block: ImportedBlock }) {
+  const now = useClock(60_000)
   return (
     <div className={styles['marker']} data-testid="imported-marker">
       <div className={styles['rule']}>

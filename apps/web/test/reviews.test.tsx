@@ -8,7 +8,6 @@ import { conversationReducer, initialConversation } from '../src/conversation/re
 import type { ConversationState } from '../src/conversation/reducer.ts'
 import { reviewLine, withReviews } from '../src/conversation/reviews.ts'
 import { parseHash, parseSettingsHash, settingsHash, useRoute } from '../src/state/route.ts'
-import { NOW } from './fixtures.ts'
 import { TranscriptEvent } from '@mishu/protocol'
 
 const at = (second: number) => new Date(Date.parse('2026-11-10T12:00:00.000Z') + second * 1000).toISOString()
@@ -71,7 +70,7 @@ describe('Transcript review rows', () => {
   it('shows "Skill review: patched <skill>" linking to the skill in Settings, between the turns', () => {
     render(
       <SkillsPageProvider page="skills">
-        <Transcript onOpenSubagent={() => undefined} state={TWO_TURNS} agent="claude" now={NOW} reviews={[entry({ second: 21 })]} onOpenShells={() => undefined} />
+        <Transcript onOpenSubagent={() => undefined} state={TWO_TURNS} agent="claude" reviews={[entry({ second: 21 })]} onOpenShells={() => undefined} />
       </SkillsPageProvider>,
     )
     const row = screen.getByTestId('review-row')
@@ -86,7 +85,6 @@ describe('Transcript review rows', () => {
       <Transcript onOpenSubagent={() => undefined}
         state={TWO_TURNS}
         agent="claude"
-        now={NOW}
         reviews={[
           entry({ second: 10, outcome: { kind: 'saved', skills: ['new-skill'] }, line: 'Skill review: saved new-skill' }),
           entry({ second: 15, outcome: { kind: 'nothing', skills: [] }, line: 'Skill review: nothing saved' }),
@@ -100,7 +98,7 @@ describe('Transcript review rows', () => {
   })
 
   it('names a skill without a link while no plugin offers a skills page', () => {
-    render(<Transcript onOpenSubagent={() => undefined} state={TWO_TURNS} agent="claude" now={NOW} reviews={[entry({ second: 21 })]} onOpenShells={() => undefined} />)
+    render(<Transcript onOpenSubagent={() => undefined} state={TWO_TURNS} agent="claude" reviews={[entry({ second: 21 })]} onOpenShells={() => undefined} />)
     const row = screen.getByTestId('review-row')
     expect(row.textContent).toBe('Skill review: patched vitest-fake-timers')
     expect(within(row).queryByRole('link')).toBeNull()
@@ -111,14 +109,14 @@ describe('Transcript review rows', () => {
       { second: 0, kind: 'user', id: 'u1', text: 'Skill review (automatic)', images: [], origin: 'skill-review' },
       { second: 1, kind: 'status', status: { state: 'idle', stopReason: 'end_turn' } },
     ])
-    render(<Transcript onOpenSubagent={() => undefined} state={state} agent="claude" now={NOW} onOpenShells={() => undefined} />)
+    render(<Transcript onOpenSubagent={() => undefined} state={state} agent="claude" onOpenShells={() => undefined} />)
     expect(screen.getByTestId('review-marker').textContent).toBe('Skill review (automatic)')
     expect(screen.queryByTestId('user-bubble')).toBeNull()
   })
 
   it('shows a user message that merely has the review text as a normal bubble', () => {
     const state = replay([{ second: 0, kind: 'user', id: 'u1', text: 'Skill review (automatic)', images: [] }])
-    render(<Transcript onOpenSubagent={() => undefined} state={state} agent="claude" now={NOW} onOpenShells={() => undefined} />)
+    render(<Transcript onOpenSubagent={() => undefined} state={state} agent="claude" onOpenShells={() => undefined} />)
     expect(screen.getByTestId('user-bubble').textContent).toBe('Skill review (automatic)')
     expect(screen.queryByTestId('review-marker')).toBeNull()
   })

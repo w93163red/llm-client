@@ -48,7 +48,6 @@ function open(state: ConversationState, { wrap = (children: ReactNode) => childr
       parentTitle="Fix the routes"
       state={state}
       subagentId="k1"
-      now={Date.parse(TS)}
       onOpenSubagent={() => undefined}
       onOpenShells={() => undefined}
       onAnswer={() => Promise.resolve()}
@@ -109,7 +108,7 @@ describe('the subagent session view', () => {
     expect(screen.getByTestId('subagent-header-state').textContent).toBe('running')
     expect(screen.getByTestId('working-row')).toBeTruthy()
     rerender(
-      <SubagentSession session={session} parentTitle="Fix the routes" state={stateOf(RUN.slice(0, 10))} subagentId="k1" now={Date.parse(TS)} onOpenSubagent={() => undefined} onOpenShells={() => undefined} onAnswer={() => Promise.resolve()} onStop={() => undefined} />,
+      <SubagentSession session={session} parentTitle="Fix the routes" state={stateOf(RUN.slice(0, 10))} subagentId="k1" onOpenSubagent={() => undefined} onOpenShells={() => undefined} onAnswer={() => Promise.resolve()} onStop={() => undefined} />,
     )
     expect(screen.getByTestId('subagent-header').textContent).toContain('2 steps')
   })

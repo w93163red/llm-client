@@ -11,7 +11,7 @@ import type { BranchBlock } from '../src/conversation/reducer.ts'
 import { CONTEXT_SENTENCE, FILES_LIMITS } from '../src/sessions/branches.ts'
 import { MessageActionsProvider } from '../src/state/message-actions.tsx'
 import type { MessageActions } from '../src/state/message-actions.tsx'
-import { eventStream, NOW, summary } from './fixtures.ts'
+import { eventStream, summary } from './fixtures.ts'
 
 const session = summary('s1', 'Fix the flaky test', 'idle')
 const branched = (undoSnapshot?: string) =>
@@ -156,7 +156,7 @@ describe('the transcript without message actions', () => {
       { kind: 'user', id: 'u1', text: 'hello', images: [] },
       { kind: 'branch', from: 's1', fromTitle: 'Source', beforeUserId: 'u2', context: 'fresh', filesRestored: false },
     ].reduce((current, body) => conversationReducer(current, { type: 'event', event: next(body) }), initialConversation)
-    render(<Transcript onOpenSubagent={() => undefined} state={state} agent="claude" now={NOW} onOpenShells={() => undefined} />)
+    render(<Transcript onOpenSubagent={() => undefined} state={state} agent="claude" onOpenShells={() => undefined} />)
     expect(screen.getByTestId('branch-marker').textContent).toBe('Branched from Source')
     expect(screen.queryByTestId('user-bar')).toBeNull()
   })
@@ -172,7 +172,7 @@ describe('the editor', () => {
     )
     render(
       <MessageActionsProvider value={actions({ editing: 'u1' })}>
-        <Transcript onOpenSubagent={() => undefined} state={state} agent="claude" now={NOW} onOpenShells={() => undefined} />
+        <Transcript onOpenSubagent={() => undefined} state={state} agent="claude" onOpenShells={() => undefined} />
       </MessageActionsProvider>,
     )
     expect(screen.getByTestId<HTMLTextAreaElement>('edit-input').value).toBe('read this')

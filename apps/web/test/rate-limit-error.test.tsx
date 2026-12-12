@@ -7,7 +7,7 @@ import { Conversation } from '../src/components/Conversation.tsx'
 import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
 import type { ConversationState } from '../src/conversation/reducer.ts'
 import { ApiProvider } from '../src/state/api-context.tsx'
-import { eventStream, NOW, summary } from './fixtures.ts'
+import { eventStream, summary } from './fixtures.ts'
 
 const ERROR =
   'rate limit exceeded: Request too large for gpt-6.1-sol in organization org-PLACEHOLDER on tokens per min (TPM): Limit 10000, Requested 18451.'
@@ -50,7 +50,6 @@ function view(state: ConversationState, withModel = true) {
       <Conversation onOpenSubagent={() => undefined}
         session={withModel ? session : summary('s', 'S', 'idle', { agent: 'codex' })}
         state={state}
-        now={NOW}
         childOf={() => undefined}
         onOpenShells={() => undefined}
         onSend={() => Promise.resolve()}

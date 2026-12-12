@@ -53,10 +53,13 @@ describe('how long ago', () => {
 })
 
 describe('the imported marker in the transcript', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: NOW }) })
+  afterEach(() => { vi.useRealTimers() })
+
   const block = { type: 'imported', agent: 'claude', messages: 12, lastActivity: AGO } as const
 
   it('says where the history came from, how much of it there is and when it was last active', () => {
-    render(<ImportedMarker block={block} now={NOW} />)
+    render(<ImportedMarker block={block} />)
     expect(screen.getByTestId('imported-summary').textContent).toBe('Imported from Claude Code: 12 earlier turns, last active 3 hours ago.')
     expect(screen.getByTestId('imported-summary').getAttribute('title')).toBe(new Date(AGO).toLocaleString())
     expect(screen.getByTestId('imported-files-note').textContent).toBe('Files changed before this point cannot be restored. You can still rewind the conversation to any earlier message.')
@@ -74,7 +77,7 @@ describe('the imported marker in the transcript', () => {
       { kind: 'assistant', messageId: 'm1', text: 'earlier answer' },
       { kind: 'imported', agent: 'codex', messages: 2, lastActivity: AGO },
     ].reduce((current, body) => conversationReducer(current, { type: 'event', event: next(body) }), initialConversation)
-    render(<Transcript onOpenSubagent={() => undefined} state={state} agent="codex" now={NOW} onOpenShells={() => undefined} />)
+    render(<Transcript onOpenSubagent={() => undefined} state={state} agent="codex" onOpenShells={() => undefined} />)
     const marker = screen.getByTestId('imported-marker')
     expect(marker.textContent).toContain('Imported from Codex: 2 earlier turns, last active 3 hours ago.')
     expect(screen.getByTestId('user-bubble').compareDocumentPosition(marker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
