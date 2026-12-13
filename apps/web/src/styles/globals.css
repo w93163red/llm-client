@@ -69,7 +69,6 @@
 }
 
 @layer components {
-  /* S3a aie-transcript: the HTML that renderMarkdown returns, in replies, the Markdown panel and A2UI text. */
   [data-slot="markdown"] { margin: 12px 0; overflow-wrap: anywhere; font-size: 14px; line-height: 24px; color: var(--foreground); }
   [data-slot="markdown-block"] { display: contents; }
   [data-slot="markdown"] > [data-slot="markdown-block"]:first-child > :first-child { margin-top: 0; }
