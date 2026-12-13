@@ -26,6 +26,7 @@ interface Sent {
   readonly text: string
   readonly mentions: readonly string[]
   readonly users: number
+  readonly turns: number
 }
 
 export interface Attachments {
@@ -171,7 +172,7 @@ export function useAttachments({ agent, outcome, onRejected }: AttachmentsOption
   }, [])
 
   const take = useCallback((text: string, mentions: readonly string[] = []): Sent => {
-    const sent: Sent = { items: itemsRef.current, text, mentions, users: latest.current?.users ?? 0 }
+    const sent: Sent = { items: itemsRef.current, text, mentions, users: latest.current?.users ?? 0, turns: latest.current?.turns ?? 0 }
     pending.current = sent.items.length > 0 || mentions.length > 0 ? sent : null
     setItems([])
     setNotice(null)
@@ -185,7 +186,7 @@ export function useAttachments({ agent, outcome, onRejected }: AttachmentsOption
       pending.current = null
       setItems(watched.items)
       onRejected?.(watched.text, outcome.rejection, watched.mentions)
-    } else if (outcome.idle) {
+    } else if (outcome.turns > watched.turns) {
       pending.current = null
       release(watched.items)
     }

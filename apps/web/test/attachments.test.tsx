@@ -182,6 +182,22 @@ describe('when a send does not go through', () => {
     ])
   })
 
+  it('keeps watching when the user message is shown before the turn starts, and restores once the turn is rejected', async () => {
+    const mounted = mount(apiFor([agentWith('claude', true)], { uploadAttachment: () => Promise.resolve(ref('1')) }), session)
+    await attachAndType(mounted)
+    const user = { kind: 'user', id: 'u1', text: 'describe it', images: [ref('1')] }
+    mounted.rerenderWith(promptOutcome(viewOfBodies([user], { synced: false })))
+    expect(screen.queryByTestId('attachment')).toBeNull()
+    mounted.rerenderWith(promptOutcome(viewOfBodies([
+      user,
+      { kind: 'status', status: { state: 'running' } },
+      { kind: 'error', message: 'Invalid request: The current model does not support image input', source: 'prompt' },
+      { kind: 'status', status: { state: 'idle', stopReason: 'failed' } },
+    ], { synced: false })))
+    await waitFor(() => { expect(screen.getByLabelText<HTMLTextAreaElement>('Message').value).toBe('describe it') })
+    expect(screen.getAllByTestId('attachment')).toHaveLength(1)
+  })
+
   it('does not restore anything when the turn that follows succeeds', async () => {
     const mounted = mount(apiFor([agentWith('claude', true)], { uploadAttachment: () => Promise.resolve(ref('f')) }), session)
     await attachAndType(mounted)
@@ -202,7 +218,7 @@ describe('promptOutcome', () => {
     const run = (bodies: Record<string, unknown>[]) => promptOutcome(viewOfBodies(bodies, { synced: false }))
     const user = { kind: 'user', id: 'u1', text: 'x', images: [] }
     const failed = [{ kind: 'error', message: 'nope', source: 'prompt' }, { kind: 'status', status: { state: 'idle', stopReason: 'failed' } }]
-    expect(run([user, { kind: 'status', status: { state: 'running' } }, ...failed])).toEqual({ users: 1, idle: true, rejection: 'nope' })
+    expect(run([user, { kind: 'status', status: { state: 'running' } }, ...failed])).toEqual({ users: 1, turns: 1, rejection: 'nope' })
     expect(run([user, { kind: 'assistant', messageId: 'm', text: 'partial' }, ...failed]).rejection).toBeNull()
   })
 })
