@@ -1,12 +1,10 @@
-import { Puzzle } from 'lucide-react'
 import { useState } from 'react'
 import { BUILD_DIR_NAME } from '@mishu/protocol'
 import type { LatexEngine } from '@mishu/protocol'
 import { useWritingSettings } from '../../state/writing.tsx'
-import { Row, Segmented, Switch } from './Controls.tsx'
+import { Input } from '../Fields.tsx'
+import { Block, Empty, PageHead, PluginSource, Problem, Row, Segmented, Switch } from './Controls.tsx'
 import type { SectionProps } from './sections.ts'
-import styles from './Settings.module.css'
-import own from './WritingSettings.module.css'
 
 const ENGINES: readonly { readonly value: LatexEngine; readonly label: string }[] = [
   { value: 'pdflatex', label: 'pdfLaTeX' },
@@ -23,9 +21,9 @@ function FolderName({ value, onCommit }: { value: string; onCommit: (next: strin
     setDraft(null)
   }
   return (
-    <input
+    <Input
       type="text"
-      className={own['text']}
+      className="w-[140px] font-mono"
       aria-label="Build folder"
       aria-invalid={invalid}
       title={invalid ? 'One folder name of letters, digits, dot, dash or underscore.' : undefined}
@@ -47,16 +45,11 @@ export function WritingSettings({ entry }: SectionProps) {
   const { settings, error, update } = useWritingSettings()
   return (
     <section aria-label="Writing" data-testid="writing-settings">
-      <h2 className={styles['pageTitle']}>Writing</h2>
-      <p className={styles['lead']}>Preview PDFs and LaTeX papers next to the conversation, and see math in messages.</p>
-      <div className={styles['blk']}>
-        <div className={styles['head']}>
-          <span className={styles['blkTitle']}>LaTeX and math</span>
-          <span className={styles['src']}><Puzzle aria-hidden />{entry.plugin} plugin</span>
-        </div>
-        {error !== null && <div className={styles['error']} role="alert">{error}</div>}
+      <PageHead title="Writing" lead="Preview PDFs and LaTeX papers next to the conversation, and see math in messages." />
+      <Block title="LaTeX and math" aside={<PluginSource plugin={entry.plugin} />}>
+        {error !== null && <Problem>{error}</Problem>}
         {settings === null ? (
-          <div className={styles['empty']}>The writing plugin is not running. Turn it on in Plugins.</div>
+          <Empty>The writing plugin is not running. Turn it on in Plugins.</Empty>
         ) : (
           <>
             <Row title="Default LaTeX engine" hint={<>Used when the root file has no <code>% !TEX program</code> comment and the session has no choice of its own.</>}>
@@ -76,7 +69,7 @@ export function WritingSettings({ entry }: SectionProps) {
             </Row>
           </>
         )}
-      </div>
+      </Block>
     </section>
   )
 }

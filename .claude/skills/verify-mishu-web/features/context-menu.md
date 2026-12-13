@@ -14,6 +14,7 @@ Right-clicking a session row, a sub-session, an assistant or user message or a t
 - `rename` renames in a dialog; the name stays after a reload and after the next prompt.
 - `depth` disables Ask another agent with a reason in a session two levels down.
 - `webkit` repeats the checks with real right clicks in WKWebView, including whether the native menu opened.
+- `dialogs` opens Rename, Delete and the search palette from the keyboard in WKWebView (`webkit-dialogs.ts`) and checks the role, Escape, a click outside and where focus goes back to. Its window is off screen, so the page is hidden and runs neither CSS animations nor `requestAnimationFrame` (where Base UI moves focus into a dialog): the script freezes animations for the shots, and the first focus of a dialog is checked in Chrome (`context-menu`, `delete-session`). The menu panel and its items carry the classes of shadcn's `DropdownMenuContent` and `DropdownMenuItem`; the logic is still Mishu's own, not Base UI's menu.
 
 ## How to get to it (user POV)
 
@@ -34,5 +35,6 @@ Preconditions: `context-menu` and `webkit-menu.ts` need a mock run; `real-contex
 - The page decides whether a press began on a selection at `mousedown`, because the browser may select the word under the pointer before `contextmenu` fires.
 - `stopPropagation` on a handled `contextmenu` means a window listener never sees it. The scenario listens in the capture phase and reads `defaultPrevented` a tick later.
 - A hover-opened submenu keeps focus on its parent item; only a key opens it with focus inside.
+- The rename dialog moves focus into its input after a frame, so `real-context-menu` waits for `document.activeElement` before it types.
 - The menu fill is opaque on purpose: WebKit's offscreen snapshot does not draw `backdrop-filter`.
 - Copy uses `navigator.clipboard`; the shell serves the page from 127.0.0.1, a secure context.

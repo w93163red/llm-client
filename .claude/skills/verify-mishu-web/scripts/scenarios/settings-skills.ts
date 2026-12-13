@@ -15,7 +15,7 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
 
   await page.click('[data-testid="rail-settings"]')
   await page.waitForSelector('[data-testid="settings"]')
-  check('the rail Settings button opens a dialog named Settings', (await page.eval<string>('document.querySelector("[data-testid=settings]").getAttribute("aria-label")')) === 'Settings')
+  check('the rail Settings button opens a dialog named Settings', (await page.eval<string>('(() => { const dialog = document.querySelector("[role=dialog]"); return document.getElementById(dialog.getAttribute("aria-labelledby")).textContent })()')) === 'Settings')
   const nav = await page.texts('nav[aria-label="Settings pages"] a')
   check('the nav lists General, then what plugins contribute: Skills', nav.join(',') === 'General,Skills', nav)
   await page.click('nav[aria-label="Settings pages"] a[href="#/settings/skills"]')

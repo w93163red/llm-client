@@ -8,6 +8,7 @@ The rail's Terminal button opens a panel under the conversation with a real shel
 - `terminal-io` runs what the user types and shows the output.
 - `terminal-resize` follows the window size, so `stty size` agrees with the panel and the server.
 - `terminal-reload` keeps the shell across a page reload and replays its output. The panel's open state is remembered per session in `localStorage` (`mishu.terminal.open`), so a reload reopens a panel that was open and keeps closed one that was hidden.
+- `terminal-tab` is a `role=tab` of a Tabs list in the dock header; its close button `terminal-close` is the next sibling element.
 - `terminal-close` kills a shell and the command running in it when its tab is closed, and kills the shells of a session that is deleted.
 - `tool-terminal` draws the display terminal of a tool call with its ANSI colors, no keyboard input and the exit code in the row.
 

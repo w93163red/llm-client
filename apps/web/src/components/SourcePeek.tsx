@@ -7,12 +7,16 @@ import { useHeightPane } from '../state/usePane.ts'
 import { useWritingUi } from '../state/writing.tsx'
 import { IconButton } from './IconButton.tsx'
 import { ResizeHandle } from './ResizeHandle.tsx'
+import { Button } from './ui/button.tsx'
+import { CodeBlock, CodeBlockContent, CodeBlockLine } from './ui/code-block.tsx'
 import styles from './PdfPanel.module.css'
 
 export interface SourceTarget {
   readonly path: string
   readonly line: number
 }
+
+export const REFERENCE_BAR = 'flex flex-none items-center gap-1.5 border-t bg-card px-2 py-1.5 text-xs/[18px] text-muted-foreground'
 
 export const referenceOf = ({ path, line }: SourceTarget): string => `${path}:${String(line)}`
 
@@ -45,24 +49,27 @@ export function SourcePeek({ sessionId, target, onClose }: { sessionId: string; 
   return (
     <div ref={block} className={styles['source']} data-sized={pane.height === 'auto' ? undefined : ''} style={pane.height === 'auto' ? undefined : { height: pane.height }} data-testid="source-peek">
       <ResizeHandle {...pane.handle} label="Resize source preview" />
-      <div className={styles['hit']}>
-        <code className={styles['grow']} data-testid="source-reference">{referenceOf(target)}</code>
-        <button type="button" className={styles['btn']} data-testid="quote-reference" onClick={() => { quote(`${referenceOf(target)} `) }}>Send to composer</button>
+      <div className={REFERENCE_BAR}>
+        <code className="min-w-0 flex-1 truncate font-mono text-xs/[18px] text-foreground" data-testid="source-reference">{referenceOf(target)}</code>
+        <Button variant="secondary" size="xs" className="rounded-(--r-xs) font-normal" data-testid="quote-reference" onClick={() => { quote(`${referenceOf(target)} `) }}>Send to composer</Button>
         <IconButton icon={X} label="Close source" size="sm" onClick={onClose} />
       </div>
-      {error !== null && <div className={styles['empty']} role="alert">{error}</div>}
+      {error !== null && <div className="px-5 py-6 text-[13px]/5 text-muted-foreground" role="alert">{error}</div>}
       {peek !== null && (
-        <pre ref={box} className={styles['peek']}>
-          {peek.lines.map((text, index) => {
-            const number = peek.first + index
-            return (
-              <span key={number} className={number === peek.line ? styles['mark'] : undefined} data-line={number} {...(number === peek.line ? { 'data-marked': '' } : {})}>
-                <span className={styles['num']}>{number}</span>
-                {text}
-              </span>
-            )
-          })}
-        </pre>
+        <CodeBlock size="sm" className={`${styles['peek'] ?? ''} rounded-none border-t bg-background ring-0`}>
+          <CodeBlockContent ref={box} className="relative py-1.5 text-[11px]/4">
+            {peek.lines.map((text, index) => {
+              const number = peek.first + index
+              const marked = number === peek.line
+              return (
+                <CodeBlockLine key={number} variant={marked ? 'highlighted' : 'default'} className={marked ? 'bg-(--warn-tertiary) shadow-[inset_2px_0_0_var(--warn)]' : undefined} data-line={number} {...(marked ? { 'data-marked': '' } : {})}>
+                  <span className="mr-2 inline-block w-[34px] text-right text-muted-foreground/80 select-none">{number}</span>
+                  {text}
+                </CodeBlockLine>
+              )
+            })}
+          </CodeBlockContent>
+        </CodeBlock>
       )}
     </div>
   )

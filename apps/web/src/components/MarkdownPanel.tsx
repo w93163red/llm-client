@@ -10,7 +10,12 @@ import type { MathRender } from '../math/render.ts'
 import { useApi } from '../state/api-context.tsx'
 import { useMarkdownList, useMarkdownText } from '../state/useMarkdownFiles.ts'
 import { useWritingUi } from '../state/writing.tsx'
+import { Select } from './Fields.tsx'
 import styles from './MarkdownPanel.module.css'
+import { Alert } from './ui/alert.tsx'
+
+const EMPTY = 'px-5 py-6 text-[13px]/5 text-muted-foreground'
+const BOLD = 'font-semibold text-foreground/80 [overflow-wrap:anywhere]'
 
 const scrolls = new Map<string, number>()
 
@@ -29,9 +34,9 @@ function scrollToHeading(root: HTMLElement, anchor: string): void {
 
 function FileSelect({ files, value, onChange }: { files: readonly string[]; value: string; onChange: (path: string) => void }) {
   return (
-    <select className={styles['file']} aria-label="Markdown file" data-testid="markdown-file" value={value} onChange={(event) => { onChange(event.target.value) }}>
+    <Select className="min-w-0 max-w-full flex-1 text-ellipsis" aria-label="Markdown file" data-testid="markdown-file" value={value} onChange={(event) => { onChange(event.target.value) }}>
       {files.map((path) => <option key={path} value={path}>{path}</option>)}
-    </select>
+    </Select>
   )
 }
 
@@ -96,34 +101,34 @@ export function MarkdownPanel({ sessionId }: { sessionId: string }) {
   const selectable = current === null || files.includes(current) ? files : [current, ...files]
 
   return (
-    <div className={styles['root']} data-testid="markdown-panel">
+    <div className="flex min-h-0 flex-1 flex-col bg-background" data-testid="markdown-panel">
       {chosen !== null && (
-        <div className={styles['bar']}>
+        <div className="flex flex-none items-center gap-1 border-b px-2 py-1.5">
           <FileSelect files={selectable} value={current ?? chosen} onChange={openMarkdown} />
-          {list.truncated && <span className={styles['cut']}>newest only</span>}
+          {list.truncated && <span className="flex-none text-xs whitespace-nowrap text-muted-foreground">newest only</span>}
         </div>
       )}
       <div
         ref={page}
-        className={styles['page']}
+        className="relative min-h-0 flex-1 overflow-auto bg-background outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
         tabIndex={0}
         aria-label="Markdown preview"
         data-testid="markdown-page"
         onScroll={(event) => { if (key !== null && restored.current === key) scrolls.set(key, event.currentTarget.scrollTop) }}
       >
         {chosen === null && (
-          <div className={styles['empty']} data-testid="markdown-empty">
-            {list.loaded ? <>No Markdown file in this folder yet. A <b>.md</b> file the agent writes shows here, and a <b>.md</b> path in the conversation opens here.</> : 'Looking for Markdown files'}
+          <div className={EMPTY} data-testid="markdown-empty">
+            {list.loaded ? <>No Markdown file in this folder yet. A <b className={BOLD}>.md</b> file the agent writes shows here, and a <b className={BOLD}>.md</b> path in the conversation opens here.</> : 'Looking for Markdown files'}
           </div>
         )}
         {chosen !== null && error !== null && (
-          <div className={styles['notice']} role="alert" data-testid="markdown-problem">
+          <Alert variant="destructive" className="m-2 w-auto px-2.5 py-2 text-xs/[18px] [overflow-wrap:anywhere]" data-testid="markdown-problem">
             {text === null ? `${chosen} could not be shown: ${error}` : `${chosen} could not be read just now: ${error}. Showing the last version.`}
-          </div>
+          </Alert>
         )}
-        {chosen !== null && text === null && error === null && <div className={styles['empty']}>Loading {chosen}</div>}
+        {chosen !== null && text === null && error === null && <div className={EMPTY}>Loading {chosen}</div>}
         {text !== null && (
-          <div className={styles['sheet']}>
+          <div className="mx-auto max-w-190 px-5 pt-2 pb-10">
             <div ref={doc} className={cx(styles['doc'], 'math-scope')} data-slot="markdown" data-testid="markdown-doc" onClick={activate} onKeyDown={(event) => { if (event.key === 'Enter') activate(event) }}>
               {blocks.map((source, index) => <Block key={index} source={source} math={math} context={context} />)}
             </div>

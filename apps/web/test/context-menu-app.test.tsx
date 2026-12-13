@@ -92,7 +92,7 @@ describe('right-clicking a session row', () => {
     press('Enter')
 
     const input = await screen.findByTestId<HTMLInputElement>('rename-input')
-    expect(document.activeElement).toBe(input)
+    await waitFor(() => { expect(document.activeElement).toBe(input) })
     expect(input.value).toBe('Add backoff jitter option')
     fireEvent.change(input, { target: { value: '  Jitter, final  ' } })
     fireEvent.keyDown(input, { key: 'Enter' })

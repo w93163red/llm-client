@@ -16,11 +16,13 @@ import type { CommsContext } from './CommsViews.tsx'
 import { DiffCard } from './DiffCard.tsx'
 import { ProjectFiles } from './ProjectFiles.tsx'
 import { PreviewPanel } from './PreviewPanel.tsx'
-import { StateDot } from './StateDot.tsx'
+import { lineStatus, PanelSectionHeader, StateIcon } from './PanelSection.tsx'
 import { ARTIFACT_TAB_KEY, WORK_TAB_KEY } from './slots.tsx'
 import type { ArtifactsState } from '../state/artifacts.tsx'
 import { Live } from './Live.tsx'
-import styles from './PanelViews.module.css'
+import { Badge } from './ui/badge.tsx'
+import { CodeBlock, CodeBlockContent } from './ui/code-block.tsx'
+import { TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceLine, TraceTitle } from './ui/trace.tsx'
 
 export interface PanelContext {
   sessionId: string
@@ -53,24 +55,29 @@ function ShellRow({ shell, agent }: { shell: ToolBlock; agent: AgentId }) {
   const open = toggled ?? running
   const summary = summarizeTool(shell)
   const command = summary.kind === 'none' ? shell.title : summary.text
+  const failed = shell.status === 'failed'
   return (
-    <div data-testid="shell-row">
-      <button type="button" className={styles['shRow']} title={command} aria-expanded={open} onClick={() => { setToggled(!open) }}>
-        <StateDot kind={running ? 'ongoing' : shell.status === 'failed' ? 'error' : 'done'} />
-        <span className={styles['cmd']}>{command}</span>
-        {!running && <span className={shell.status === 'failed' ? styles['tagDanger'] : styles['tagSuccess']}>{shell.status === 'failed' ? 'failed' : 'done'}</span>}
-        <Live running={running} text={(now) => shellElapsed(shell, now)} className={styles['el']} />
-      </button>
-      {open && (
-        <>
-          <div className={styles['shMeta']}>
-            <AgentTile agent={agent} size="sm" />
-            {`Started by ${AGENT_NAMES[agent]}`}
-          </div>
-          {shell.output !== '' && <pre className={styles['shOut']}>{shell.output}</pre>}
-        </>
-      )}
-    </div>
+    <TraceCollapsible open={open} onOpenChange={setToggled} data-testid="shell-row" className="rounded-xl px-2.5 py-1.5 hover:bg-muted">
+      <TraceCollapsibleTrigger title={command} className="w-full">
+        <TraceLine {...lineStatus(running ? 'running' : failed ? 'error' : undefined)} className="w-full">
+          <StateIcon state={running ? 'running' : failed ? 'failed' : 'done'} />
+          <TraceTitle className="flex-1 font-mono text-xs/[18px] text-foreground">{command}</TraceTitle>
+          {!running && <Badge variant={failed ? 'destructive' : 'secondary'} className="flex-none font-normal">{failed ? 'failed' : 'done'}</Badge>}
+          <Live running={running} text={(now) => shellElapsed(shell, now)} className="text-[11px] whitespace-nowrap text-muted-foreground tabular-nums" />
+        </TraceLine>
+      </TraceCollapsibleTrigger>
+      <TraceCollapsibleContent className="flex flex-col gap-2">
+        <span className="flex items-center gap-1.5 text-xs whitespace-nowrap">
+          <AgentTile agent={agent} size="sm" />
+          {`Started by ${AGENT_NAMES[agent]}`}
+        </span>
+        {shell.output !== '' && (
+          <CodeBlock size="sm">
+            <CodeBlockContent wrap className="max-h-64 text-[11px]/[18px]">{shell.output}</CodeBlockContent>
+          </CodeBlock>
+        )}
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
   )
 }
 
@@ -81,14 +88,8 @@ function ShellsView({ shells, agent, shellFocus }: Pick<PanelContext, 'agent' | 
     if (shellFocus !== null) section.current?.scrollIntoView({ block: 'start' })
   }, [shellFocus])
   return (
-    <section ref={section} className={styles['shells']} aria-label="Shells" data-testid="shells-view">
-      <div className={styles['sec']}>
-        <span className={styles['secIcon']}><SquareTerminal /></span>
-        <div>
-          <div className={styles['secTitle']}>Shells</div>
-          <div className={styles['secSub']}>{shells.length === 0 ? 'No background shells' : `${String(running)} running, ${String(shells.length - running)} exited`}</div>
-        </div>
-      </div>
+    <section ref={section} className="flex flex-col gap-1" aria-label="Shells" data-testid="shells-view">
+      <PanelSectionHeader icon={SquareTerminal} title="Shells" sub={shells.length === 0 ? 'No background shells' : `${String(running)} running, ${String(shells.length - running)} exited`} />
       {shells.map((shell) => (
         <ShellRow key={shell.toolCallId} shell={shell} agent={agent} />
       ))}
@@ -100,14 +101,8 @@ function ReviewView({ blocks }: PanelContext) {
   const files = changedFiles(blocks)
   const diffs = tools(blocks).flatMap(diffsOf)
   return (
-    <div className={styles['body']} data-testid="review-view">
-      <div className={styles['sec']}>
-        <span className={styles['secIcon']}><GitCompare /></span>
-        <div>
-          <div className={styles['secTitle']}>Changes in this session</div>
-          <div className={styles['secSub']}>{files.length === 0 ? 'No edits yet' : `${String(files.length)} ${files.length === 1 ? 'file' : 'files'} changed`}</div>
-        </div>
-      </div>
+    <div className="flex min-h-0 flex-1 flex-col gap-1 px-2 pt-2.5 pb-4" data-testid="review-view">
+      <PanelSectionHeader icon={GitCompare} title="Changes in this session" sub={files.length === 0 ? 'No edits yet' : `${String(files.length)} ${files.length === 1 ? 'file' : 'files'} changed`} />
       {diffs.map((diff, index) => (
         <DiffCard key={`${diff.path}-${String(index)}`} diff={diff} />
       ))}
@@ -148,7 +143,7 @@ export const PANEL_VIEWS: Readonly<Record<string, PanelView>> = {
     visible: ({ artifacts }) => artifacts.blocks.length > 0,
     count: ({ artifacts }) => (artifacts.blocks.length > 1 ? artifacts.blocks.length : null),
     View: ({ sessionId, artifacts }) => (
-      <Suspense fallback={<div className={styles['body']} data-testid="artifact-pending">Loading document</div>}>
+      <Suspense fallback={<div className="flex min-h-0 flex-1 flex-col gap-1 px-2 pt-2.5 pb-4 text-[13px] text-muted-foreground" data-testid="artifact-pending">Loading document</div>}>
         <ArtifactView sessionId={sessionId} blocks={artifacts.blocks} selected={artifacts.selected} onSelect={artifacts.select} />
       </Suspense>
     ),

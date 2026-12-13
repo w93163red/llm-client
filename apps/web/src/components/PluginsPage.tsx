@@ -4,11 +4,15 @@ import type { ReactNode, SyntheticEvent } from 'react'
 import { messageOf } from '@mishu/protocol'
 import type { PluginView, ServerInfo } from '@mishu/protocol'
 import { ApiRequestError } from '../api/client.ts'
-import { cx } from '../lib/cx.ts'
+import { cn } from '../lib/utils.ts'
 import { useApi } from '../state/api-context.tsx'
 import { usePluginsLive } from '../state/usePluginsLive.ts'
+import { Button, Input } from './Fields.tsx'
 import { Switch } from './settings/Controls.tsx'
-import styles from './PluginsPage.module.css'
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from './ui/alert-dialog.tsx'
+import { Alert } from './ui/alert.tsx'
+import { Badge } from './ui/badge.tsx'
+import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from './ui/item.tsx'
 
 const STATE_LABEL: Readonly<Record<PluginView['state'], string>> = {
   installed: 'Installed',
@@ -32,110 +36,140 @@ const MANUAL_RESTART = 'Mishu is not running inside the desktop app, so it canno
 
 const HUNG_WHY = 'An earlier start of this plugin never finished. It may still hold ports or files, and a new start runs a second copy next to it.'
 
+const STATE_TONE: Readonly<Record<PluginView['state'], string>> = {
+  installed: 'text-(--warn-label)',
+  starting: 'text-(--warn-label)',
+  active: 'text-(--success-label)',
+  stopping: 'text-(--warn-label)',
+  failed: 'text-destructive',
+  disabled: 'text-muted-foreground',
+}
+
+const DESC = 'line-clamp-none text-xs/[18px] [&_code]:rounded-(--r-xs) [&_code]:bg-muted [&_code]:px-1 [&_code]:py-px [&_code]:font-mono [&_code]:text-[11px]/none [&_code]:text-muted-foreground'
+const INLINE_ERROR = 'mt-1 rounded-(--r-md) bg-destructive/10 px-2.5 py-1.5 text-xs/[18px] text-destructive [overflow-wrap:anywhere]'
+const BANNER = 'mt-3 max-w-[760px] px-3 py-2 text-[13px]/5'
+const NOTICE = `${BANNER} flex items-center justify-between gap-3 bg-muted`
+
 function Names({ label, names }: { label: string; names: readonly string[] }) {
   if (names.length === 0) return null
   return (
-    <span className={styles['services']}>
+    <span className="inline-flex flex-wrap items-center gap-1 [&_code]:rounded-(--r-xs) [&_code]:bg-muted [&_code]:px-[5px] [&_code]:py-px [&_code]:font-mono [&_code]:text-[11px]/none [&_code]:text-muted-foreground">
       {label} {names.map((name) => <code key={name}>{name}</code>)}
     </span>
   )
 }
 
 function RestartControl({ server, disabled, onAsk }: { server: ServerInfo; disabled: boolean; onAsk: () => void }) {
-  if (server.restart === 'manual') return <span className={styles['desc']} data-testid="restart-manual">{MANUAL_RESTART}</span>
-  return <button type="button" className={styles['btn']} data-testid="restart-server" disabled={disabled} onClick={onAsk}>Restart server</button>
+  if (server.restart === 'manual') return <span className={DESC} data-testid="restart-manual">{MANUAL_RESTART}</span>
+  return <Button data-testid="restart-server" disabled={disabled} onClick={onAsk}>Restart server</Button>
 }
 
 function Row({ plugin, busy, safeMode, restart, onToggle, onRetry, onRemove }: { plugin: PluginView; busy: boolean; safeMode: boolean; restart: ReactNode; onToggle: (on: boolean) => void; onRetry: () => void; onRemove: () => void }) {
   const locked = plugin.essential || busy || safeMode || plugin.state === 'starting' || plugin.state === 'stopping' || plugin.disabledReason === 'config-unreadable'
   return (
-    <li className={styles['row']} data-testid="plugin-row" data-plugin={plugin.name} data-state={plugin.state}>
-      <div className={styles['main']}>
-        <div className={styles['line']}>
-          <span className={styles['name']}>{plugin.name}</span>
-          {plugin.essential && <span className={cx(styles['tag'], styles['core'])} data-testid="plugin-core">Core</span>}
-          <span className={styles['tag']}>{plugin.source === 'local' ? 'Local' : 'Built in'}</span>
-          {plugin.version !== undefined && <span className={styles['version']}>v{plugin.version}</span>}
-          <span className={cx(styles['state'], styles[plugin.state])} data-testid="plugin-state">{STATE_LABEL[plugin.state]}</span>
+    <Item
+      render={<li />}
+      className="flex-nowrap items-start gap-4 rounded-(--r-xl) border-0 bg-card px-4 py-3.5 text-foreground shadow-[inset_0_0_0_var(--hairline)_var(--border-l4)]"
+      data-testid="plugin-row"
+      data-plugin={plugin.name}
+      data-state={plugin.state}
+    >
+      <ItemContent className="min-w-0 flex-1 gap-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <ItemTitle className="text-sm/[22px]">{plugin.name}</ItemTitle>
+          {plugin.essential && <Badge className="bg-(--business-tertiary) text-(--business)" data-testid="plugin-core">Core</Badge>}
+          <Badge variant="secondary" className="text-muted-foreground">{plugin.source === 'local' ? 'Local' : 'Built in'}</Badge>
+          {plugin.version !== undefined && <span className="font-mono text-xs/[18px] text-muted-foreground">v{plugin.version}</span>}
+          <span className={cn('text-xs/[18px] font-medium', STATE_TONE[plugin.state])} data-testid="plugin-state">{STATE_LABEL[plugin.state]}</span>
         </div>
-        {plugin.description !== undefined && <div className={styles['desc']}>{plugin.description}</div>}
-        {plugin.path !== undefined && <div className={styles['path']} data-testid="plugin-path">{plugin.path}</div>}
-        <div className={styles['meta']}>
+        {plugin.description !== undefined && <ItemDescription className={DESC}>{plugin.description}</ItemDescription>}
+        {plugin.path !== undefined && <div className="font-mono text-xs/[18px] text-muted-foreground [overflow-wrap:anywhere]" data-testid="plugin-path">{plugin.path}</div>}
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs/[18px] text-muted-foreground">
           <Names label="Provides" names={plugin.provides} />
           <Names label="Needs" names={plugin.injects} />
-          {plugin.grants !== undefined && <span className={styles['services']}>Grants <code>{Object.keys(plugin.grants).join(', ')}</code></span>}
+          {plugin.grants !== undefined && <span className="inline-flex flex-wrap items-center gap-1 [&_code]:rounded-(--r-xs) [&_code]:bg-muted [&_code]:px-[5px] [&_code]:py-px [&_code]:font-mono [&_code]:text-[11px]/none [&_code]:text-muted-foreground">Grants <code>{Object.keys(plugin.grants).join(', ')}</code></span>}
         </div>
         {plugin.state === 'failed' && plugin.error !== undefined && (
-          <div className={styles['error']} data-testid="plugin-error">
+          <div className={cn(INLINE_ERROR, '[&_code]:font-mono [&_code]:text-[11px]/none')} data-testid="plugin-error">
             <code>{plugin.error.code}</code> {plugin.error.message}
           </div>
         )}
         {plugin.hungAttempts > 0 && (
-          <div className={styles['error']} data-testid="plugin-hung">
+          <div className={INLINE_ERROR} data-testid="plugin-hung">
             <div>{HUNG_WHY}</div>
             {restart}
           </div>
         )}
-        {plugin.state === 'disabled' && plugin.disabledReason !== undefined && <div className={styles['desc']}>{DISABLED_WHY[plugin.disabledReason]}</div>}
-        {plugin.essential && <div className={styles['desc']}>Core plugin. Mishu cannot run without it, so it cannot be turned off.</div>}
-      </div>
-      <div className={styles['actions']}>
+        {plugin.state === 'disabled' && plugin.disabledReason !== undefined && <ItemDescription className={DESC}>{DISABLED_WHY[plugin.disabledReason]}</ItemDescription>}
+        {plugin.essential && <ItemDescription className={DESC}>Core plugin. Mishu cannot run without it, so it cannot be turned off.</ItemDescription>}
+      </ItemContent>
+      <ItemActions className="flex-none">
         {plugin.state === 'failed' && (
-          <button type="button" className={styles['btn']} data-testid="plugin-retry" disabled={busy} onClick={onRetry}>Retry</button>
+          <Button data-testid="plugin-retry" disabled={busy} onClick={onRetry}>Retry</Button>
         )}
         {plugin.source === 'local' && (
-          <button type="button" className={styles['btn']} data-testid="plugin-uninstall" disabled={busy} onClick={onRemove}>Uninstall</button>
+          <Button data-testid="plugin-uninstall" disabled={busy} onClick={onRemove}>Uninstall</Button>
         )}
         <Switch checked={plugin.state !== 'disabled'} label={`${plugin.name} enabled`} disabled={locked} onChange={onToggle} />
-      </div>
-    </li>
+      </ItemActions>
+    </Item>
   )
 }
 
-function ConfirmDialog({ confirm, busy, onCancel, onConfirm }: { confirm: Confirm; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
+function ConfirmDialog({ confirm, busy, onCancel, onConfirm }: { confirm: Confirm | null; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
+  return (
+    <AlertDialog open={confirm !== null} onOpenChange={(open) => { if (!open) onCancel() }}>
+      {confirm !== null && <ConfirmContent confirm={confirm} busy={busy} onConfirm={onConfirm} />}
+    </AlertDialog>
+  )
+}
+
+function ConfirmContent({ confirm, busy, onConfirm }: { confirm: Confirm; busy: boolean; onConfirm: () => void }) {
   const { plugin, dependents, kind } = confirm
   const restarting = kind === 'enable' || kind === 'retry'
   const title = kind === 'disable' ? `Disable ${plugin.name}?` : kind === 'remove' ? `Uninstall ${plugin.name}?` : `Start ${plugin.name} again?`
   return (
-    <div className={styles['mask']}>
-      <div className={styles['dialog']} role="dialog" aria-modal="true" aria-label={title} data-testid={`confirm-${kind}`}>
-        <h2 className={styles['dialogTitle']}>{title}</h2>
-        {restarting && <p className={styles['desc']} data-testid="hung-warning">{HUNG_WHY}</p>}
-        {kind === 'remove' && <p className={styles['desc']}>Mishu forgets the folder <code>{plugin.path}</code>. The folder itself is not deleted.</p>}
-        {dependents.length > 0 && (
-          <>
-            <p className={styles['desc']}>These plugins need {plugin.name} and will stop:</p>
-            <ul className={styles['dependents']}>
-              {dependents.map((name) => <li key={name} data-testid="dependent">{name}</li>)}
-            </ul>
-            <p className={styles['desc']}>They stay failed until {plugin.name} is back.</p>
-          </>
-        )}
-        <div className={styles['dialogActions']}>
-          <button type="button" className={styles['btn']} onClick={onCancel}>Cancel</button>
-          <button type="button" className={cx(styles['btn'], styles['primary'])} data-testid="confirm-ok" disabled={busy} onClick={onConfirm}>
-            {restarting ? 'Start anyway' : kind === 'disable' ? 'Disable' : 'Uninstall'}
-            {dependents.length > 0 && ` and stop ${String(dependents.length)}`}
-          </button>
+    <AlertDialogContent data-testid={`confirm-${kind}`}>
+      <AlertDialogHeader>
+        <AlertDialogTitle>{title}</AlertDialogTitle>
+        {restarting && <AlertDialogDescription data-testid="hung-warning">{HUNG_WHY}</AlertDialogDescription>}
+        {kind === 'remove' && <AlertDialogDescription>Mishu forgets the folder <code className="font-mono text-xs">{plugin.path}</code>. The folder itself is not deleted.</AlertDialogDescription>}
+      </AlertDialogHeader>
+      {dependents.length > 0 && (
+        <div className="flex flex-col gap-2 text-sm text-muted-foreground">
+          <p className="m-0">These plugins need {plugin.name} and will stop:</p>
+          <ul className="m-0 list-disc pl-5 font-mono text-xs/5 text-foreground">
+            {dependents.map((name) => <li key={name} data-testid="dependent">{name}</li>)}
+          </ul>
+          <p className="m-0">They stay failed until {plugin.name} is back.</p>
         </div>
-      </div>
-    </div>
+      )}
+      <AlertDialogFooter>
+        <AlertDialogCancel size="sm" className="rounded-(--r-sm) px-2.5 text-xs font-medium">Cancel</AlertDialogCancel>
+        <Button tone="primary" data-testid="confirm-ok" disabled={busy} onClick={onConfirm}>
+          {restarting ? 'Start anyway' : kind === 'disable' ? 'Disable' : 'Uninstall'}
+          {dependents.length > 0 && ` and stop ${String(dependents.length)}`}
+        </Button>
+      </AlertDialogFooter>
+    </AlertDialogContent>
   )
 }
 
-function RestartDialog({ safeMode, busy, onCancel, onConfirm }: { safeMode: boolean; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
+function RestartDialog({ open, safeMode, busy, onCancel, onConfirm }: { open: boolean; safeMode: boolean; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
   return (
-    <div className={styles['mask']}>
-      <div className={styles['dialog']} role="dialog" aria-modal="true" aria-label="Restart the server?" data-testid="confirm-restart">
-        <h2 className={styles['dialogTitle']}>Restart the server?</h2>
-        <p className={styles['desc']}>Mishu stops the server and starts it again. Agent turns that are running stop, every plugin starts from scratch, and a plugin that held a port or a file lets go of it. Your sessions and saved choices stay.</p>
-        {safeMode && <p className={styles['desc']}>Mishu is in safe mode, so it restarts in safe mode.</p>}
-        <div className={styles['dialogActions']}>
-          <button type="button" className={styles['btn']} onClick={onCancel}>Cancel</button>
-          <button type="button" className={cx(styles['btn'], styles['primary'])} data-testid="confirm-ok" disabled={busy} onClick={onConfirm}>Restart server</button>
-        </div>
-      </div>
-    </div>
+    <AlertDialog open={open} onOpenChange={(next) => { if (!next) onCancel() }}>
+      <AlertDialogContent data-testid="confirm-restart">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Restart the server?</AlertDialogTitle>
+          <AlertDialogDescription>Mishu stops the server and starts it again. Agent turns that are running stop, every plugin starts from scratch, and a plugin that held a port or a file lets go of it. Your sessions and saved choices stay.</AlertDialogDescription>
+          {safeMode && <AlertDialogDescription>Mishu is in safe mode, so it restarts in safe mode.</AlertDialogDescription>}
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel size="sm" className="rounded-(--r-sm) px-2.5 text-xs font-medium">Cancel</AlertDialogCancel>
+          <Button tone="primary" data-testid="confirm-ok" disabled={busy} onClick={onConfirm}>Restart server</Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   )
 }
 
@@ -146,16 +180,16 @@ function AddForm({ onAdd, busy }: { onAdd: (path: string) => Promise<boolean>; b
     void onAdd(path.trim()).then((added) => { if (added) setPath('') })
   }
   return (
-    <form className={styles['add']} onSubmit={submit} data-testid="add-plugin">
-      <input
-        className={styles['input']}
+    <form className="mt-4 flex max-w-[760px] flex-wrap items-center gap-2" onSubmit={submit} data-testid="add-plugin">
+      <Input
+        className="min-w-60 flex-1 font-mono text-xs/5 md:text-xs/5"
         aria-label="Plugin folder path"
         placeholder="/Users/you/dev/my-plugin"
         value={path}
         onChange={(event) => { setPath(event.target.value) }}
       />
-      <button type="submit" className={cx(styles['btn'], styles['primary'])} disabled={busy || path.trim() === ''}>Add</button>
-      <p className={styles['warn']}>The plugin runs inside the Mishu server with the same access you have. Add only folders you trust. Mishu keeps the path and never copies or deletes the folder.</p>
+      <Button type="submit" tone="primary" disabled={busy || path.trim() === ''}>Add</Button>
+      <p className="m-0 basis-full text-xs/[18px] text-(--warn-label)">The plugin runs inside the Mishu server with the same access you have. Add only folders you trust. Mishu keeps the path and never copies or deletes the folder.</p>
     </form>
   )
 }
@@ -243,48 +277,48 @@ export function PluginsPage() {
   const restartControl = (server: ServerInfo) => <RestartControl server={server} disabled={busy !== null || restarting !== null} onAsk={() => { setAskRestart(true) }} />
   const list = value?.plugins ?? []
   return (
-    <div className={styles['page']} data-testid="plugins-page" data-server={value?.server.id}>
-      <div className={cx(styles['body'], 'scroll')}>
-        <div className={styles['head']}>
-          <h1 className={styles['title']}><Puzzle aria-hidden /> Plugins</h1>
-          <button type="button" className={styles['btn']} data-testid="add-plugin-toggle" aria-expanded={adding} onClick={() => { setAdding(!adding) }}>
+    <div className="relative flex min-h-0 flex-1 flex-col bg-background" data-testid="plugins-page" data-server={value?.server.id}>
+      <div className="scroll min-h-0 flex-1 overflow-auto px-8 pt-14 pb-8">
+        <div className="flex max-w-[760px] items-center justify-between gap-4">
+          <h1 className="m-0 flex items-center gap-2 text-lg/[26px] font-medium [&_svg]:size-[18px] [&_svg]:text-muted-foreground"><Puzzle aria-hidden /> Plugins</h1>
+          <Button data-testid="add-plugin-toggle" aria-expanded={adding} className="[&_svg]:size-3.5" onClick={() => { setAdding(!adding) }}>
             <Plus aria-hidden /> Add local folder
-          </button>
+          </Button>
         </div>
-        <p className={styles['lead']}>Everything Mishu can do beyond the core comes from a plugin. Turning one off stops it at once and is remembered across restarts.</p>
+        <p className="mt-1 mb-0 max-w-[560px] text-[13px]/5 text-muted-foreground">Everything Mishu can do beyond the core comes from a plugin. Turning one off stops it at once and is remembered across restarts.</p>
         {adding && <AddForm busy={busy !== null} onAdd={(path) => run('add', () => plugins.add(path)).then((added) => { if (added) setAdding(false); return added })} />}
         {value?.safeMode === true && (
-          <div className={styles['notice']} role="status" data-testid="safe-mode-banner">
+          <Alert role="status" className={NOTICE} data-testid="safe-mode-banner">
             <span>
               Safe mode. Only core plugins are running and your saved choices are unchanged.
               {value.server.startCrashes !== undefined && <span data-testid="start-crashes"> The server stopped {String(value.server.startCrashes)} times while it was starting, so the desktop app started it in safe mode.</span>}
             </span>
-            <span className={styles['noticeActions']}>
+            <span className="flex flex-none items-center gap-2">
               {restartControl(value.server)}
-              <button type="button" className={styles['btn']} data-testid="safe-mode-leave" disabled={busy !== null} onClick={() => { void run('safe-mode', () => plugins.setSafeMode(false)) }}>Restart normally</button>
+              <Button data-testid="safe-mode-leave" disabled={busy !== null} onClick={() => { void run('safe-mode', () => plugins.setSafeMode(false)) }}>Restart normally</Button>
             </span>
-          </div>
+          </Alert>
         )}
         {value?.crashLoop !== undefined && (
-          <div className={styles['notice']} role="alert" data-testid="crash-loop-banner">
+          <Alert className={NOTICE} data-testid="crash-loop-banner">
             <span>Mishu stopped without closing {String(value.crashLoop.count)} times in the last {String(value.crashLoop.windowSeconds / 60)} minutes. A plugin may be the cause.</span>
-            <button type="button" className={cx(styles['btn'], styles['primary'])} data-testid="safe-mode-enter" disabled={busy !== null} onClick={() => { void run('safe-mode', () => plugins.setSafeMode(true)) }}>Start in safe mode</button>
-          </div>
+            <Button tone="primary" data-testid="safe-mode-enter" disabled={busy !== null} onClick={() => { void run('safe-mode', () => plugins.setSafeMode(true)) }}>Start in safe mode</Button>
+          </Alert>
         )}
         {value?.configError !== undefined && (
-          <div className={styles['banner']} role="alert" data-testid="plugins-config-error">
+          <Alert variant="destructive" className={BANNER} data-testid="plugins-config-error">
             plugins.json cannot be read ({value.configError}). Only core plugins run. Fix or delete the file, then restart Mishu.
-          </div>
+          </Alert>
         )}
-        {value?.warnings.map((warning) => <div key={warning} className={styles['banner']}>{warning}</div>)}
-        {restarting !== null && <div className={styles['notice']} role="status" data-testid="restarting">Restarting the server. This page reconnects by itself.</div>}
-        {gaveUp && <div className={styles['banner']} role="alert" data-testid="restart-gave-up">The server has not come back after a minute. Look at server.log in the Mishu data folder, or quit Mishu and open it again.</div>}
-        {problem !== null && <div className={styles['banner']} role="alert" data-testid="plugins-error">{problem}</div>}
-        {streamProblem !== null && restarting === null && <div className={styles['banner']} role="alert" data-testid="plugins-stream-problem">{streamProblem}</div>}
+        {value?.warnings.map((warning) => <Alert key={warning} variant="destructive" className={BANNER}>{warning}</Alert>)}
+        {restarting !== null && <Alert role="status" className={NOTICE} data-testid="restarting">Restarting the server. This page reconnects by itself.</Alert>}
+        {gaveUp && <Alert variant="destructive" className={BANNER} data-testid="restart-gave-up">The server has not come back after a minute. Look at server.log in the Mishu data folder, or quit Mishu and open it again.</Alert>}
+        {problem !== null && <Alert variant="destructive" className={BANNER} data-testid="plugins-error">{problem}</Alert>}
+        {streamProblem !== null && restarting === null && <Alert variant="destructive" className={BANNER} data-testid="plugins-stream-problem">{streamProblem}</Alert>}
         {value === null && streamProblem === null ? (
-          <div className={styles['empty']}>Loading plugins</div>
+          <div className="py-6 text-[13px] text-muted-foreground">Loading plugins</div>
         ) : (
-          <ul className={styles['list']} aria-label="Plugins">
+          <ul className="m-0 mt-4 flex max-w-[760px] list-none flex-col gap-2 p-0" aria-label="Plugins">
             {list.map((plugin) => (
               <Row
                 key={plugin.name}
@@ -300,8 +334,8 @@ export function PluginsPage() {
           </ul>
         )}
       </div>
-      {askRestart && <RestartDialog safeMode={value?.safeMode === true} busy={busy !== null} onCancel={() => { setAskRestart(false) }} onConfirm={() => void restartServer()} />}
-      {confirm !== null && <ConfirmDialog confirm={confirm} busy={busy !== null} onCancel={() => { setConfirm(null) }} onConfirm={() => void confirmed()} />}
+      <RestartDialog open={askRestart} safeMode={value?.safeMode === true} busy={busy !== null} onCancel={() => { setAskRestart(false) }} onConfirm={() => void restartServer()} />
+      <ConfirmDialog confirm={confirm} busy={busy !== null} onCancel={() => { setConfirm(null) }} onConfirm={() => void confirmed()} />
     </div>
   )
 }
