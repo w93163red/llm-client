@@ -4,9 +4,6 @@ import type { ReactNode } from 'react'
 import { cn } from '../lib/utils.ts'
 import { AlertDialog, AlertDialogOverlay, AlertDialogPortal, AlertDialogTitle } from './ui/alert-dialog.tsx'
 import { Dialog as UiDialog, DialogContent, DialogTitle } from './ui/dialog.tsx'
-import styles from './Dialog.module.css'
-
-export { styles as dialogStyles }
 
 const FRAME = 'flex max-h-[76vh] w-full max-w-[520px] flex-col gap-2.5 overflow-y-auto rounded-xl p-5 sm:max-w-[520px]'
 const ALERT_FRAME = 'group/alert-dialog-content fixed top-1/2 left-1/2 z-50 -translate-x-1/2 -translate-y-1/2 bg-popover text-popover-foreground shadow-xl ring-1 ring-foreground/5 outline-none dark:ring-foreground/10'

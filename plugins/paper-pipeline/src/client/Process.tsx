@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, RefObject } from 'react'
+import { useHost } from '@mishu/plugin-client'
 import { LANE_W } from './geometry.ts'
 import { Legend, LaneCanvas, LaneHeads, NodePane } from './Lanes.tsx'
 import { buildLanes, LANES } from './lanes.ts'
@@ -8,8 +9,9 @@ import type { Row } from './model.ts'
 import { Tree } from './Tree.tsx'
 import type { TreeProps } from './Tree.tsx'
 import { cx } from './cx.ts'
-import styles from './lanes.module.css'
 
+const BAR = 'sticky top-0 z-4 bg-background shadow-[0_.5px_0_var(--border-l3)]'
+const TOOL = 'h-[26px] px-2.5 text-xs aria-pressed:bg-muted'
 const WIDE_PX = 800
 const ARRIVAL_MS = 1400
 const NOW_MS = 1000
@@ -96,6 +98,7 @@ function useNow(running: boolean): number {
 const withKids = (rows: readonly Row[]): Row[] => rows.flatMap((row) => (row.children.length > 0 ? [row, ...withKids(row.children)] : []))
 
 export function Process(props: ProcessProps) {
+  const { ui } = useHost()
   const { rows, opened, width } = props
   const [chosen, setChosen] = useState<boolean>()
   const lanesOn = chosen ?? (width === undefined || width >= WIDE_PX)
@@ -118,23 +121,23 @@ export function Process(props: ProcessProps) {
     document.querySelector(`[data-row-id="${CSS.escape(rowId)}"] [data-testid="paper-decision"]`)?.scrollIntoView({ block: 'center' })
   }
   return (
-    <section className={styles['process']} data-testid="paper-process" data-lanes={String(showLanes)} data-overview={String(overview)}>
-      <div className={styles['grid']} data-lanes={String(showLanes)} style={{ '--lane-w': `${String(LANE_W)}px`, '--lane-n': LANES.length } as CSSProperties}>
-        <div className={styles['barL']}>
-          <span className={styles['cap']}>Table 1 of the paper, nested. Lanes show who acted.</span>
-          <span className={styles['tools']}>
-            <button type="button" className={styles['tool']} aria-pressed={showLanes} data-testid="paper-lanes-toggle" onClick={() => { setChosen(!showLanes) }}>{showLanes ? 'Hide lanes' : 'Show lanes'}</button>
-            {showLanes && <button type="button" className={styles['tool']} disabled={focus === undefined} data-testid="paper-all-lanes" onClick={() => { setFocus(undefined) }}>All lanes</button>}
-            {showLanes && <button type="button" className={styles['tool']} aria-pressed={overview} data-testid="paper-overview" onClick={() => { setOverview(!overview) }}>Overview</button>}
-            <button type="button" className={styles['tool']} data-testid="paper-expand-all" onClick={() => { props.onSetAll(!allOpen) }}>{allOpen ? 'Close all rows' : 'Open all rows'}</button>
+    <section className="mt-5 [--tree-min:420px]" data-testid="paper-process" data-lanes={String(showLanes)} data-overview={String(overview)}>
+      <div className={cx('grid', showLanes ? 'grid-cols-[minmax(var(--tree-min),1fr)_auto]' : 'grid-cols-[minmax(0,1fr)]')} data-lanes={String(showLanes)} style={{ '--lane-w': `${String(LANE_W)}px`, '--lane-n': LANES.length } as CSSProperties}>
+        <div className={cx(BAR, 'flex min-h-[62px] flex-wrap items-center gap-x-2 gap-y-1 pr-2 text-xs/[18px] text-muted-foreground')}>
+          <span className="min-w-0 flex-[1_1_200px]">Table 1 of the paper, nested. Lanes show who acted.</span>
+          <span className="flex flex-wrap items-center gap-1.5">
+            <ui.Button className={TOOL} aria-pressed={showLanes} data-testid="paper-lanes-toggle" onClick={() => { setChosen(!showLanes) }}>{showLanes ? 'Hide lanes' : 'Show lanes'}</ui.Button>
+            {showLanes && <ui.Button className={TOOL} disabled={focus === undefined} data-testid="paper-all-lanes" onClick={() => { setFocus(undefined) }}>All lanes</ui.Button>}
+            {showLanes && <ui.Button className={TOOL} aria-pressed={overview} data-testid="paper-overview" onClick={() => { setOverview(!overview) }}>Overview</ui.Button>}
+            <ui.Button className={TOOL} data-testid="paper-expand-all" onClick={() => { props.onSetAll(!allOpen) }}>{allOpen ? 'Close all rows' : 'Open all rows'}</ui.Button>
           </span>
         </div>
         {showLanes && (
-          <div className={styles['barR']}>
+          <div className={BAR}>
             <LaneHeads heads={graph.heads} focus={focus} onFocus={(lane) => { setFocus(focus === lane ? undefined : lane) }} />
           </div>
         )}
-        <div className={styles['treeCell']} ref={treeCell}>
+        <div className="col-start-1 min-w-0" ref={treeCell}>
           <Tree
             runId={props.runId}
             dir={props.dir}
@@ -150,7 +153,7 @@ export function Process(props: ProcessProps) {
           />
         </div>
         {showLanes && (
-          <div className={cx(styles['lanesCell'])} ref={lanesCell}>
+          <div className="relative col-start-2" ref={lanesCell}>
             <LaneCanvas
               graph={graph}
               ys={geometry.ys}

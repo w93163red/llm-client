@@ -1,10 +1,13 @@
 import { ArrowUp, ChevronRight, Folder, House } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { KeyboardEvent } from 'react'
 import type { FolderListing } from '@mishu/protocol'
 import type { Api } from '../api/client.ts'
-import { cx } from '../lib/cx.ts'
-import styles from './FolderBrowser.module.css'
+import { Dialog } from './Dialog.tsx'
+import { Button } from './ui/button.tsx'
+import { DialogFooter } from './ui/dialog.tsx'
+import { Item, ItemContent, ItemMedia, ItemTitle } from './ui/item.tsx'
+import { Label } from './ui/label.tsx'
+import { Switch } from './ui/switch.tsx'
 
 export interface FolderBrowserProps {
   api: Api
@@ -21,7 +24,6 @@ export function FolderBrowser({ api, onChoose, onCancel }: FolderBrowserProps) {
   const [view, setView] = useState<View>({ state: 'loading', previous: null })
   const [showHidden, setShowHidden] = useState(false)
   const latest = useRef(0)
-  const dialog = useRef<HTMLDivElement>(null)
 
   const shown = view.state === 'ready' ? view.listing : view.previous
 
@@ -40,31 +42,12 @@ export function FolderBrowser({ api, onChoose, onCancel }: FolderBrowserProps) {
 
   useEffect(() => {
     const before = document.activeElement
-    dialog.current?.focus()
     open(undefined, false)
     return () => {
       latest.current++
       if (before instanceof HTMLElement) before.focus()
     }
   }, [])
-
-  const keepFocusInside = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Escape') {
-      onCancel()
-      return
-    }
-    if (event.key !== 'Tab' || dialog.current === null) return
-    const stops = [...dialog.current.querySelectorAll<HTMLElement>('button:not(:disabled), input')]
-    const first = stops[0]
-    const last = stops.at(-1)
-    if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog.current)) {
-      event.preventDefault()
-      last?.focus()
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault()
-      first?.focus()
-    }
-  }
 
   const toggleHidden = (hidden: boolean) => {
     setShowHidden(hidden)
@@ -74,22 +57,13 @@ export function FolderBrowser({ api, onChoose, onCancel }: FolderBrowserProps) {
   const folderPath = (name: string) => `${shown?.path === '/' ? '' : (shown?.path ?? '')}/${name}`
 
   return (
-    <div className={styles['mask']} onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel() }}>
-      <div
-        ref={dialog}
-        tabIndex={-1}
-        className={styles['dialog']}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="folder-browser-title"
-        data-testid="folder-browser"
-        onKeyDown={keepFocusInside}
-      >
-        <h2 id="folder-browser-title" className={styles['title']}>Choose a folder</h2>
-        <div className={styles['where']}>
-          <button
-            type="button"
-            className={styles['nav']}
+    <Dialog title="Choose a folder" titleId="folder-browser-title" testId="folder-browser" busy={false} onClose={onCancel}>
+      <div className="flex min-h-0 flex-col gap-2.5">
+        <div className="flex min-w-0 items-center gap-1">
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className="text-muted-foreground"
             aria-label="Up one folder"
             title="Up one folder"
             data-testid="folder-up"
@@ -97,10 +71,11 @@ export function FolderBrowser({ api, onChoose, onCancel }: FolderBrowserProps) {
             onClick={() => { if (shown?.parent != null) open(shown.parent, showHidden) }}
           >
             <ArrowUp />
-          </button>
-          <button
-            type="button"
-            className={styles['nav']}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className="text-muted-foreground"
             aria-label="Home folder"
             title="Home folder"
             data-testid="folder-home"
@@ -108,46 +83,48 @@ export function FolderBrowser({ api, onChoose, onCancel }: FolderBrowserProps) {
             onClick={() => { if (shown !== null) open(shown.home, showHidden) }}
           >
             <House />
-          </button>
-          <span className={styles['path']} title={shown?.path} data-testid="folder-path">{shown?.path ?? ''}</span>
+          </Button>
+          <span className="min-w-0 flex-1 px-1.5 font-mono text-xs/[18px] text-muted-foreground [overflow-wrap:anywhere]" title={shown?.path} data-testid="folder-path">{shown?.path ?? ''}</span>
         </div>
 
-        {view.state === 'failed' && <div className={styles['failure']} role="alert">{view.message}</div>}
+        {view.state === 'failed' && <div className="rounded-md bg-destructive/10 px-2.5 py-2 text-xs/[17px] text-destructive [overflow-wrap:anywhere]" role="alert">{view.message}</div>}
 
-        <div className={cx(styles['panel'], 'scroll')} aria-busy={view.state === 'loading'} data-testid="folder-list">
-          <ul className={styles['list']} aria-label="Folders">
+        <div className="max-h-85 min-h-40 flex-1 overflow-y-auto rounded-xl bg-muted/50 p-1" aria-busy={view.state === 'loading'} data-testid="folder-list">
+          <ul className="m-0 list-none p-0" aria-label="Folders">
             {shown?.folders.map((name) => (
               <li key={name}>
-                <button type="button" className={styles['row']} data-testid="folder-entry" onClick={() => { open(folderPath(name), showHidden) }}>
-                  <Folder />
-                  <span className={styles['name']}>{name}</span>
-                  <ChevronRight className={styles['go']} />
-                </button>
+                <Item
+                  size="xs"
+                  className="h-8 w-full flex-nowrap rounded-lg border-transparent px-2 py-0 text-left hover:bg-muted focus-visible:bg-muted"
+                  render={<button type="button" data-testid="folder-entry" onClick={() => { open(folderPath(name), showHidden) }} />}
+                >
+                  <ItemMedia variant="icon" className="text-muted-foreground"><Folder /></ItemMedia>
+                  <ItemContent className="min-w-0"><ItemTitle className="block max-w-full truncate text-[13px] font-normal">{name}</ItemTitle></ItemContent>
+                  <ChevronRight className="size-3 flex-none text-muted-foreground/70" />
+                </Item>
               </li>
             ))}
           </ul>
-          {view.state === 'ready' && view.listing.folders.length === 0 && <p className={styles['empty']}>No folders in here.</p>}
-          {view.state === 'loading' && shown === null && <p className={styles['empty']}>Loading folders</p>}
-          {shown?.truncated === true && <p className={styles['empty']}>Only the first folders are shown. Type the path in the field instead.</p>}
+          {view.state === 'ready' && view.listing.folders.length === 0 && <p className="m-0 px-2 py-2.5 text-xs/[17px] text-muted-foreground">No folders in here.</p>}
+          {view.state === 'loading' && shown === null && <p className="m-0 px-2 py-2.5 text-xs/[17px] text-muted-foreground">Loading folders</p>}
+          {shown?.truncated === true && <p className="m-0 px-2 py-2.5 text-xs/[17px] text-muted-foreground">Only the first folders are shown. Type the path in the field instead.</p>}
         </div>
 
-        <div className={styles['actions']}>
-          <label className={styles['hidden']}>
-            <input type="checkbox" data-testid="folder-hidden" checked={showHidden} onChange={(event) => { toggleHidden(event.target.checked) }} />
+        <DialogFooter className="flex-row items-center">
+          <Label className="flex-1 cursor-pointer gap-2 text-xs font-normal text-muted-foreground">
+            <Switch size="sm" nativeButton render={<button type="button" />} checked={showHidden} data-testid="folder-hidden" onCheckedChange={toggleHidden} />
             Show hidden folders
-          </label>
-          <button type="button" className={styles['cancel']} data-testid="folder-cancel" onClick={onCancel}>Cancel</button>
-          <button
-            type="button"
-            className={styles['choose']}
+          </Label>
+          <Button variant="outline" data-testid="folder-cancel" onClick={onCancel}>Cancel</Button>
+          <Button
             data-testid="folder-choose"
             disabled={shown === null || view.state === 'loading'}
             onClick={() => { if (shown !== null) onChoose(shown.path) }}
           >
             Choose this folder
-          </button>
-        </div>
+          </Button>
+        </DialogFooter>
       </div>
-    </div>
+    </Dialog>
   )
 }
