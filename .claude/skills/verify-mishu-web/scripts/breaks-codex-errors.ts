@@ -15,7 +15,7 @@ const MAPPER = 'plugins/acp-runtime/src/mapper.ts'
 const REDUCER = 'apps/web/src/conversation/reducer.ts'
 const POPOVER = 'apps/web/src/components/SettingsPopover.tsx'
 const TRANSCRIPT = 'apps/web/src/components/TranscriptRow.tsx'
-const CHAT_BLOCKS = 'apps/web/src/conversation/chat-blocks.ts'
+const ITEMS = 'apps/web/src/conversation/items.ts'
 const FAILURE_TEST = 'plugins/acp-runtime/test/failure.test.ts'
 const MAPPER_TEST = 'plugins/acp-runtime/test/mapper.test.ts'
 const RUNTIME_TEST = 'plugins/acp-runtime/test/codex.test.ts'
@@ -60,7 +60,7 @@ const BREAKS: readonly Break[] = [
   },
   {
     name: 'the error is appended after the message (page scenario)',
-    file: CHAT_BLOCKS,
+    file: ITEMS,
     from: 'if (context.replaced.has(id)) return NONE',
     to: '',
     guard: { scenario: 'codex-rate-limit' },
@@ -68,7 +68,7 @@ const BREAKS: readonly Break[] = [
   {
     name: 'the notices are not drawn',
     file: TRANSCRIPT,
-    from: '{block.notices?.map((notice) => (',
+    from: '{item.notices?.map((notice) => (',
     to: '{[].map((notice: string) => (',
     guard: { test: WEB_TEST, name: 'its own notice' },
   },

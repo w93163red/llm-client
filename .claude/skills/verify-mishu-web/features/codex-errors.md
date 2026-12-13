@@ -19,7 +19,7 @@ Preconditions: a real run with the fake Codex profile, `MISHU_DEV_FAKE_CODEX=1 M
 
 - **Run.** `node scripts/drive.ts "$RUN" codex-rate-limit`.
 - **Proof.** `codex-rate-limit/rate-limit-light.png`, `model-picker-open.png`, `rate-limit-dark.png`, and the checks in `result.json`.
-- **Break by hand.** `RUN_REAL=$RUN node scripts/breaks-codex-errors.ts` applies eight breaks (the page scenario guards the one in `conversation/chat-blocks.ts`, the Chat's drawing of the replaced reply) and expects `8 of 8 breaks caught`.
+- **Break by hand.** `RUN_REAL=$RUN node scripts/breaks-codex-errors.ts` applies eight breaks (the page scenario guards the one in `conversation/items.ts`, the Chat's drawing of the replaced reply) and expects `8 of 8 breaks caught`.
 
 ## Gotchas
 
