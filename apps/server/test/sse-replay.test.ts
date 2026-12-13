@@ -49,12 +49,12 @@ class FakeSource {
   }
 }
 
-async function serve(source: FakeSource, backlogLimitBytes?: number): Promise<string> {
+async function serve(source: FakeSource, extra: { backlogLimitBytes?: number; compactAboveEvents?: number } = {}): Promise<string> {
   const server = createServer((req, res) => {
     serveEvents(req, res, new URL(req.url ?? '/', 'http://localhost'), source, {
       epoch,
       heartbeatMs: 60_000,
-      ...(backlogLimitBytes === undefined ? {} : { backlogLimitBytes }),
+      ...extra,
     })
   })
   servers.push(server)
@@ -63,6 +63,7 @@ async function serve(source: FakeSource, backlogLimitBytes?: number): Promise<st
 }
 
 interface Read {
+  readonly bodies: Map<number, TranscriptEvent>
   readonly seqs: number[]
   readonly names: string[]
   readonly headers: Headers
@@ -73,9 +74,9 @@ async function read(url: string, until: (read: Read) => boolean, headers: Record
   const timer = setTimeout(() => { controller.abort() }, 20_000)
   const response = await fetch(url, { headers, signal: controller.signal })
   if (response.body === null) throw new Error('no body')
-  const reader = response.body.getReader()
+  const reader: ReadableStreamDefaultReader<Uint8Array> = response.body.getReader()
   const decoder = new TextDecoder()
-  const out: Read = { seqs: [], names: [], headers: response.headers }
+  const out: Read = { bodies: new Map(), seqs: [], names: [], headers: response.headers }
   let buffer = ''
   try {
     while (!until(out)) {
@@ -87,7 +88,10 @@ async function read(url: string, until: (read: Read) => boolean, headers: Record
         const frame = buffer.slice(0, cut)
         buffer = buffer.slice(cut + 2)
         const id = /^id: \S+\.(\d+)$/m.exec(frame)
-        if (id?.[1] !== undefined) out.seqs.push(Number(id[1]))
+        if (id?.[1] !== undefined) {
+          out.seqs.push(Number(id[1]))
+          out.bodies.set(Number(id[1]), JSON.parse(/^data: (.*)$/m.exec(frame)?.[1] ?? 'null') as TranscriptEvent)
+        }
         const name = /^event: (\S+)$/m.exec(frame)
         if (name?.[1] !== undefined) out.names.push(`${name[1]}@${String(out.seqs.length)}`)
         if (name?.[1] === 'synced') onSynced()
@@ -144,8 +148,8 @@ describe('SSE live events', () => {
     const source = new FakeSource(eventsOf(8, 1024 * 1024))
     const url = await serve(source)
     const response = await fetch(url, { headers: IDENTITY })
-    const reader = response.body?.getReader()
-    if (reader === undefined) throw new Error('no body')
+    if (response.body === null) throw new Error('no body')
+    const reader: ReadableStreamDefaultReader<Uint8Array> = response.body.getReader()
     source.push([bigEvent(9, 10), bigEvent(10, 10)])
     source.push([bigEvent(11, 10)])
     const decoder = new TextDecoder()
@@ -169,7 +173,7 @@ describe('SSE live events', () => {
 
   it('drops a live client that stops reading once its backlog passes the limit', async () => {
     const source = new FakeSource(eventsOf(2, 100))
-    const url = await serve(source, 256 * 1024)
+    const url = await serve(source, { backlogLimitBytes: 256 * 1024 })
     const req = request(url, { headers: IDENTITY })
     const opened = new Promise<void>((resolve) => {
       req.once('response', (res) => {
@@ -188,7 +192,7 @@ describe('SSE live events', () => {
 
   it('drops a client whose queue of live events during the replay passes the limit', async () => {
     const source = new FakeSource(eventsOf(40, 1024 * 1024))
-    const url = await serve(source, 4 * 1024 * 1024)
+    const url = await serve(source, { backlogLimitBytes: 4 * 1024 * 1024 })
     const req = request(url, { headers: IDENTITY })
     const opened = new Promise<void>((resolve) => {
       req.once('response', (res) => {
@@ -213,6 +217,47 @@ describe('SSE live events', () => {
     await reader?.cancel()
     await waitFor(() => Promise.resolve(source.detached > 0), 'detach after the client left')
     expect(source.detached).toBe(1)
+  })
+})
+
+const at = (seq: number) => ({ seq, ts: '2026-01-01T00:00:00.000Z' })
+const update = (seq: number, data: string): TranscriptEvent => ({ ...at(seq), kind: 'tool.update', toolCallId: 't', status: 'in_progress', content: [], terminal: { id: 't', data } })
+const delta = (seq: number, text: string): TranscriptEvent => ({ ...at(seq), kind: 'assistant.delta', messageId: 'm', text })
+const usage = (seq: number): TranscriptEvent => ({ ...at(seq), kind: 'usage', used: seq, size: 100 })
+const run = (): TranscriptEvent[] => [
+  { ...at(1), kind: 'tool.start', toolCallId: 't', title: 'Run', toolKind: 'execute' },
+  update(2, 'a'),
+  update(3, 'b'),
+  update(4, 'c'),
+  usage(5),
+  delta(6, 'x'),
+  delta(7, 'y'),
+  delta(8, 'z'),
+  usage(9),
+  { ...at(10), kind: 'tool.end', toolCallId: 't', ok: true, output: '', fullOutputLength: 0, durationMs: 1 },
+]
+
+describe('SSE replay of a long history', () => {
+  it('folds superseded events when the replay is longer than the threshold, and keeps the cursor exact', async () => {
+    const url = await serve(new FakeSource(run()), { compactAboveEvents: 5 })
+    const got = await read(url, synced, IDENTITY)
+    expect(got.seqs).toEqual([1, 4, 6, 8, 9, 10])
+    expect(got.bodies.get(4)).toMatchObject({ kind: 'tool.update', terminal: { data: 'abc' } })
+    expect(got.bodies.get(8)).toMatchObject({ kind: 'assistant.delta', text: 'yz' })
+    expect(got.names).toEqual(['synced@6'])
+  })
+
+  it('sends every event as it is when the replay is no longer than the threshold', async () => {
+    const url = await serve(new FakeSource(run()), { compactAboveEvents: 10 })
+    const got = await read(url, synced, IDENTITY)
+    expect(got.seqs).toEqual(range(1, 10))
+  })
+
+  it('folds only what comes after the cursor, and starts with the first event after it', async () => {
+    const url = await serve(new FakeSource(run()), { compactAboveEvents: 5 })
+    const got = await read(url, synced, { ...IDENTITY, 'last-event-id': `${epoch}.2` })
+    expect(got.seqs).toEqual([3, 4, 6, 8, 9, 10])
+    expect(got.bodies.get(4)).toMatchObject({ terminal: { data: 'c' } })
   })
 })
 

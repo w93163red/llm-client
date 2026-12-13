@@ -1,10 +1,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createGzip } from 'node:zlib'
 import type { Gzip } from 'node:zlib'
-import { formatCursor, resolveCursor } from '@mishu/protocol'
+import { compactReplay, formatCursor, resolveCursor } from '@mishu/protocol'
 import type { Epoch, ResetFrame, SyncedFrame, TranscriptEvent } from '@mishu/protocol'
 
 export const BACKLOG_LIMIT_BYTES = 16 * 1024 * 1024
+
+export const COMPACT_ABOVE_EVENTS = 2000
 
 const REPLAY_CHUNK_CHARS = 256 * 1024
 const GZIP_LEVEL = 3
@@ -22,6 +24,7 @@ export interface SseOptions {
   readonly epoch: Epoch
   readonly heartbeatMs: number
   readonly backlogLimitBytes?: number
+  readonly compactAboveEvents?: number
 }
 
 function eventFrame(epoch: Epoch, event: TranscriptEvent): string {
@@ -152,6 +155,7 @@ export function openEventStream(res: ServerResponse, heartbeatMs: number, option
 export function serveEvents(req: IncomingMessage, res: ServerResponse, url: URL, source: EventSource, options: SseOptions): () => void {
   const { epoch, heartbeatMs } = options
   const limit = options.backlogLimitBytes ?? BACKLOG_LIMIT_BYTES
+  const compactAbove = options.compactAboveEvents ?? COMPACT_ABOVE_EVENTS
   const { send, replay, end } = openEventStream(res, heartbeatMs, { gzip: acceptsGzip(req.headers['accept-encoding']), backlogLimitBytes: limit })
 
   const held: string[] = []
@@ -179,7 +183,8 @@ export function serveEvents(req: IncomingMessage, res: ServerResponse, url: URL,
 
   function* history(): Generator<string> {
     if (reset) yield namedFrame('reset', reset)
-    for (const event of snapshot) if (event.seq > afterSeq) yield eventFrame(epoch, event)
+    const tail = snapshot.filter((candidate) => candidate.seq > afterSeq)
+    for (const event of tail.length > compactAbove ? compactReplay(tail) : tail) yield eventFrame(epoch, event)
     yield namedFrame('synced', { cursor: formatCursor({ epoch, seq: lastSeq }) })
   }
   replay(history())
