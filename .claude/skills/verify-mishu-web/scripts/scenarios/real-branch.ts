@@ -99,7 +99,7 @@ export const run: Scenario = async (context) => {
   await page.waitForSelector('[data-testid="rewind-context"]')
   await page.waitFor('!(document.querySelector("[data-testid=rewind-context]")?.textContent ?? "").startsWith("Checking")', 10000)
   check('the dialog says how the agent memory is rebuilt', ((await page.text('[data-testid="rewind-context"]')) ?? '').length > 10)
-  await page.waitFor('document.querySelector("[data-testid=rewind-restore]")?.disabled === false', 10000)
+  await page.waitFor('document.querySelector("[data-testid=rewind-restore]")?.hasAttribute("data-disabled") === false', 10000)
   await page.eval('document.querySelector("[data-testid=rewind-restore]").click()')
   await page.waitForSelector('[data-testid="rewind-limits"]')
   check('the rewind dialog states what cannot be restored', ((await page.text('[data-testid="rewind-limits"]')) ?? '').includes('does not undo files outside the folder'))

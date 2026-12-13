@@ -105,6 +105,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   await shot('message-menu-light')
   await page.click(ITEM('quote'))
   await gate(step, 'Quote puts the message in the composer as a block quote', `document.querySelector('textarea[aria-label="Message"]').value.startsWith('> ')`)
+  await sleep(500)
   await page.rightClick('[data-testid="assistant-text"]')
   await page.waitForSelector(ITEM('ask'))
   await page.click(ITEM('ask'))

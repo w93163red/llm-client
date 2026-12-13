@@ -134,8 +134,26 @@ export class Page {
     return this.waitFor(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); return el === null || getComputedStyle(el).visibility !== 'hidden' })()`, 5000)
   }
 
+  async waitStill(selector: string): Promise<void> {
+    await this.eval(`new Promise((resolve) => {
+      const el = document.querySelector(${JSON.stringify(selector)})
+      let last = ''
+      let still = 0
+      const give = setTimeout(resolve, 1500)
+      const tick = () => {
+        const r = el?.getBoundingClientRect()
+        const now = r === undefined ? '' : [r.x, r.y, r.width, r.height].join()
+        still = now === last ? still + 1 : 0
+        last = now
+        if (still >= 3) { clearTimeout(give); resolve(undefined) } else requestAnimationFrame(tick)
+      }
+      tick()
+    })`)
+  }
+
   async click(selector: string): Promise<void> {
     await this.waitNotHidden(selector)
+    await this.waitStill(selector)
     const box = await this.eval<Box | null>(`(() => {
       const el = document.querySelector(${JSON.stringify(selector)})
       if (!el) return null

@@ -1,4 +1,4 @@
-import { Check, Cpu, Gauge, ShieldCheck, SlidersHorizontal, Zap } from 'lucide-react'
+import { Cpu, Gauge, ShieldCheck, SlidersHorizontal, Zap } from 'lucide-react'
 import { useState } from 'react'
 import type { ComponentType } from 'react'
 import { selectSections, selectValues, valueLabel } from '@mishu/protocol'
@@ -7,7 +7,7 @@ import { settingsSummary } from '../sessions/settingsSummary.ts'
 import { SettingsPopover } from './SettingsPopover.tsx'
 import type { SettingsNav } from './SettingsPopover.tsx'
 import { SettingsBack, SettingsRow, SettingsSwitchRow } from './SettingsRows.tsx'
-import styles from './ConfigSettings.module.css'
+import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from './ui/command.tsx'
 
 const ICONS: Record<string, ComponentType> = {
   mode: ShieldCheck,
@@ -40,46 +40,40 @@ export function ValueList({ option, onPick, back }: { option: SelectOption; onPi
   return (
     <>
       <SettingsBack name={option.name} onBack={back} />
-      {searchable && (
-        <input
-          className={styles['search']}
-          aria-label={`Search ${option.name}`}
-          placeholder="Search"
-          data-autofocus
-          data-nav
-          value={query}
-          onChange={(event) => { setQuery(event.target.value) }}
-        />
-      )}
-      <div role="listbox" aria-label={option.name} className={styles['list']} data-testid={`config-menu-${option.id}`}>
-        {sectionsOf(option, query).map((section) => (
-          <div key={section.heading ?? ''} role="group" aria-label={section.heading ?? undefined}>
-            {section.heading !== null && <div className={styles['groupLabel']}>{section.heading}</div>}
-            {section.values.map((value) => (
-              <button
-                key={value.value}
-                type="button"
-                role="option"
-                aria-selected={value.value === option.currentValue}
-                className={styles['item']}
-                data-nav
-                data-autofocus={value.value === option.currentValue && !searchable ? '' : undefined}
-                data-testid={`config-value-${value.value}`}
-                onClick={() => {
-                  back()
-                  if (value.value !== option.currentValue) onPick(value.value)
-                }}
-              >
-                <span className={styles['who']}>
-                  <span className={styles['nm']}>{value.name}</span>
-                  {value.description !== undefined && <span className={styles['sub']}>{value.description}</span>}
-                </span>
-                {value.value === option.currentValue && <Check className={styles['check']} />}
-              </button>
-            ))}
-          </div>
-        ))}
-      </div>
+      <Command
+        shouldFilter={false}
+        label={`Search ${option.name}`}
+        defaultValue={option.currentValue}
+        loop
+        className="h-auto rounded-xl bg-transparent p-0"
+        {...(searchable ? {} : { 'data-autofocus': '' })}
+      >
+        {searchable && <CommandInput placeholder="Search" data-autofocus="" value={query} onValueChange={setQuery} />}
+        <CommandList label={option.name} className="max-h-none" data-testid={`config-menu-${option.id}`}>
+          {sectionsOf(option, query).map((section) => (
+            <CommandGroup key={section.heading ?? ''} {...(section.heading === null ? {} : { heading: section.heading })} className="p-0 pt-1">
+              {section.values.map((value) => (
+                <CommandItem
+                  key={value.value}
+                  value={value.value}
+                  data-checked={value.value === option.currentValue}
+                  data-testid={`config-value-${value.value}`}
+                  className="min-h-8 gap-2.5 rounded-xl px-2.5 py-1.5 text-[13px]"
+                  onSelect={() => {
+                    back()
+                    if (value.value !== option.currentValue) onPick(value.value)
+                  }}
+                >
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate font-medium">{value.name}</span>
+                    {value.description !== undefined && <span className="text-xs text-muted-foreground">{value.description}</span>}
+                  </span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          ))}
+        </CommandList>
+      </Command>
     </>
   )
 }
@@ -110,7 +104,7 @@ export function ConfigSettings({ options, onChange, onFailure }: ConfigSettingsP
   const model = options.find((option) => option.category === 'model' && option.type === 'select')
   return (
     <SettingsPopover
-      trigger={<><SlidersHorizontal /><span className={styles['summary']}>{summary}</span></>}
+      trigger={<><SlidersHorizontal className="size-3.5 flex-none" /><span className="max-w-60 truncate">{summary}</span></>}
       triggerTestId="config-settings"
       triggerLabel={`Settings: ${summary}`}
       triggerTitle={options.map((option) => `${option.name}: ${valueLabel(option)}`).join('\n')}

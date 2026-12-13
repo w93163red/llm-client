@@ -3,10 +3,12 @@ import { useRef, useState } from 'react'
 import type { ClipboardEvent, DragEvent, HTMLAttributes, ReactNode } from 'react'
 import { acceptedType, ACCEPT } from '../attachments/types.ts'
 import type { Attachments } from '../attachments/useAttachments.ts'
-import { cx } from '../lib/cx.ts'
 import { formatBytes } from '../lib/format.ts'
-import { ImageViewer, Thumb } from './ImageStrip.tsx'
-import styles from './Attachments.module.css'
+import { cn } from '../lib/utils.ts'
+import { ImageViewer } from './ImageStrip.tsx'
+import { Attachment, AttachmentAction, AttachmentActions, AttachmentContent, AttachmentDescription, AttachmentMedia, AttachmentTitle } from './ui/attachment.tsx'
+import { InputGroupButton } from './ui/input-group.tsx'
+import { Spinner } from './ui/spinner.tsx'
 
 const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files')
 
@@ -32,7 +34,7 @@ export function AttachDropZone({ attachments, children, className, ...rest }: Dr
   return (
     <div
       {...rest}
-      className={cx(className, over && styles['over'])}
+      className={cn(className, over && 'outline-2 -outline-offset-4 outline-dashed outline-ring')}
       onPaste={onPaste}
       onDragEnter={(event) => { if (hasFiles(event)) setOver(true) }}
       onDragOver={(event) => { if (hasFiles(event)) event.preventDefault() }}
@@ -41,8 +43,8 @@ export function AttachDropZone({ attachments, children, className, ...rest }: Dr
     >
       {children}
       {over && (
-        <div className={styles['overlay']} data-testid="drop-overlay">
-          <ImagePlus />
+        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center gap-2 rounded-3xl bg-background/80 px-4 text-center text-sm text-foreground" data-testid="drop-overlay">
+          <ImagePlus className="size-[18px] flex-none" />
           {attachments.support.ok ? 'Drop images or a PDF to attach them' : `Drop a PDF to attach it. ${attachments.support.reason}`}
         </div>
       )}
@@ -55,10 +57,11 @@ export function AttachButton({ attachments, className }: { attachments: Attachme
   const { support, available } = attachments
   const title = support.ok ? 'Attach images or a PDF' : available ? `Attach a PDF. ${support.reason}` : support.reason
   return (
-    <span className={styles['wrap']} title={title}>
-      <button
-        type="button"
-        className={className}
+    <span className="inline-flex" title={title}>
+      <InputGroupButton
+        variant="outline"
+        size="icon-sm"
+        className={cn('rounded-full', className)}
         aria-label="Attach"
         data-testid="attach-button"
         {...(support.ok ? {} : { 'data-reason': support.reason })}
@@ -66,7 +69,7 @@ export function AttachButton({ attachments, className }: { attachments: Attachme
         onClick={() => { input.current?.click() }}
       >
         <Plus />
-      </button>
+      </InputGroupButton>
       <input
         ref={input}
         type="file"
@@ -83,13 +86,7 @@ export function AttachButton({ attachments, className }: { attachments: Attachme
   )
 }
 
-function RemoveButton({ name, onRemove }: { name: string; onRemove: () => void }) {
-  return (
-    <button type="button" className={styles['remove']} aria-label={`Remove ${name}`} data-testid="attachment-remove" onClick={onRemove}>
-      <X />
-    </button>
-  )
-}
+const UI_STATE = { ready: 'done', uploading: 'uploading', failed: 'error' } as const
 
 export function AttachmentTray({ attachments }: { attachments: Attachments }) {
   const [open, setOpen] = useState<string | null>(null)
@@ -97,28 +94,35 @@ export function AttachmentTray({ attachments }: { attachments: Attachments }) {
   return (
     <>
       {attachments.items.length > 0 && (
-        <div className={styles['tray']} data-testid="attachment-tray">
+        <div className="flex flex-wrap gap-2 px-3 pt-3" data-testid="attachment-tray">
           {attachments.items.map((item) => (
-            <div key={item.key} className={cx(styles['item'], item.state === 'failed' && styles['failed'])} data-testid="attachment" data-kind={item.kind} data-state={item.state}>
-              {item.kind === 'image' ? (
-                <Thumb url={item.previewUrl} label={item.name} onOpen={() => { setOpen(item.key) }}>
-                  {item.state === 'uploading' && <span className={styles['busy']} role="status" aria-label="Uploading" />}
-                  <RemoveButton name={item.name} onRemove={() => { attachments.remove(item.key) }} />
-                </Thumb>
-              ) : (
-                <span className={styles['file']} title={item.name}>
-                  <FileText />
-                  <span className={styles['fileName']} data-testid="attachment-name">{item.name}</span>
-                  <span className={styles['fileSize']}>{formatBytes(item.size)}</span>
-                  {item.state === 'uploading' && <span className={styles['spin']} role="status" aria-label="Uploading" />}
-                  <RemoveButton name={item.name} onRemove={() => { attachments.remove(item.key) }} />
-                </span>
-              )}
+            <div key={item.key} className="contents" data-testid="attachment" data-kind={item.kind} data-state={item.state}>
+              <Attachment size="sm" state={UI_STATE[item.state]} className="max-w-60 min-w-0">
+                <AttachmentMedia variant={item.kind === 'image' ? 'image' : 'icon'} className={cn(item.state === 'failed' && 'opacity-60')}>
+                  {item.kind === 'image' ? (
+                    <button type="button" className="size-full cursor-zoom-in outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Open ${item.name}`} title={item.name} data-testid="image-thumb" onClick={() => { setOpen(item.key) }}>
+                      <img src={item.previewUrl} alt={item.name} className="size-full object-cover" />
+                    </button>
+                  ) : (
+                    <FileText />
+                  )}
+                </AttachmentMedia>
+                <AttachmentContent>
+                  <AttachmentTitle title={item.name} data-testid="attachment-name">{item.name}</AttachmentTitle>
+                  {item.kind === 'pdf' && <AttachmentDescription>{formatBytes(item.size)}</AttachmentDescription>}
+                </AttachmentContent>
+                <AttachmentActions>
+                  {item.state === 'uploading' && <Spinner className="size-3.5 text-muted-foreground" aria-label="Uploading" />}
+                  <AttachmentAction aria-label={`Remove ${item.name}`} data-testid="attachment-remove" onClick={() => { attachments.remove(item.key) }}>
+                    <X />
+                  </AttachmentAction>
+                </AttachmentActions>
+              </Attachment>
             </div>
           ))}
         </div>
       )}
-      {attachments.notice !== null && <div className={styles['notice']} role="alert" data-testid="attachment-notice">{attachments.notice}</div>}
+      {attachments.notice !== null && <div className="px-4 pt-2 text-xs text-destructive" role="alert" data-testid="attachment-notice">{attachments.notice}</div>}
       {viewing?.kind === 'image' && <ImageViewer url={viewing.previewUrl} label={viewing.name} onClose={() => { setOpen(null) }} />}
     </>
   )
