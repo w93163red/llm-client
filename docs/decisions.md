@@ -4674,7 +4674,7 @@ The branch is inside main's range or better on all twelve measures: first open i
 
 | # | Check | Result |
 |---|---|---|
-| UV13 | `bun run typecheck`, `bun run lint`, `bun run --cwd apps/web build`, `bun run test` | pass (3530 tests; `package.test.ts` and `no-leaked-children` time out under load as TF4 says) |
+| UV13 | `bun run typecheck`, `bun run lint`, `bun run --cwd apps/web build`, `bun run test` | pass (3522 tests, 2 skipped) |
 | UV14 | Mock: `streaming-chat failed-turn approval-card shell-layout`; built: `real-welcome real-pong real-reload real-bfcache real-resume-on-return`; real: `real-work-group`, `real-subagent-session`, `real-agent-work`, `real-shells`, `real-edit`, `attachments`, `real-send-queue` (`MISHU_DEV_FAKE_MODES=1`), `real-stop`, `real-keep-collapsed`, `stop-during-permission` | all pass except the ones in UF2, which fail the same way on main |
 | UV15 | State matrix, 66 shots (light and dark, 1440x900, 720x900, 390x844) of main and this branch, `before/states`, `after/states`, `diff/` | at most 0.10 percent changed pixels, all spinner and shimmer phases |
 | UV16 | Breaks by hand, each red then restored: the drain, the empty-queue rule, the reset handler, the watched prompt, the keys, the late-call rule, the golden turn-end count, the registry keeping one Chat per session, pagehide and pageshow. `breaks-streams.ts` runs the stream ones. | red |
