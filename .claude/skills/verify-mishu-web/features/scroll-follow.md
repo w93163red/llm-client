@@ -10,6 +10,8 @@ After the user sends a message the transcript scrolls to the end and keeps follo
 - `jump` is the `jump-to-latest` button: it scrolls to the end, hides, and the next reply is followed.
 - `open` puts the view where the user left that session: at the end if they were at the end or never opened it this page load, otherwise on the same message at the same offset. It does so in the first painted frame, with the transcript held back (opacity 0) until the session has loaded, and keeps it there through late growth (a lazy A2UI surface, an image, math).
 - `memory` keeps one place per session in memory (`lib/scroll-place.ts`): the end, or the first message in view (`data-anchor`) with its offset from the top edge. A message id, not a pixel count, so it survives a changed layout. A remembered message that is gone falls back to the end. A search jump is applied once per request and not again when the transcript mounts again.
+- `frames` counts, with the same late `ResizeObserver`, every layout change of the stream and how many of them were painted with the view off the end: none. A follow that waits for the next animation frame fails it (Message Scroller's did: 24 of 29, worst 424 px; see the AI Elements S9 section of `docs/decisions.md`).
+- `semantics` names the scroll element a `region` labelled Messages and its column a `log` (`aria-relevant="additions"`, `aria-busy` while a turn runs), as Message Scroller's accessibility section does.
 - `search` jumps still land on the matched message and let go; the next send scrolls to the end.
 
 ## Open at the end
