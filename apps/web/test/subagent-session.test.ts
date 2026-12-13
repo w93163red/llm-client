@@ -27,7 +27,7 @@ const end = (toolCallId: string, ok = true) => ({ kind: 'tool.end', toolCallId, 
 const say = (messageId: string, text: string) => ({ kind: 'assistant', messageId, text })
 
 function view(state: ConversationView, id: string) {
-  const session = subagentSession(state, deriveAgentWork({ blocks: state.items, turnEnds: state.turnEnds }), id)
+  const session = subagentSession(state, deriveAgentWork({ items: state.items, turnEnds: state.turnEnds }), id)
   if (session === null) throw new Error('no session')
   return session
 }
@@ -115,7 +115,7 @@ describe('subagentSession', () => {
 
   it('links a recorded Codex spawn to its child thread and rejects unknown ids', () => {
     const codex = replay({ kind: 'tool.start', toolCallId: 'a1', title: 'Start subagent a', toolKind: 'other', rawInput: { agentThreadId: 'th1', activityKind: 'started' } })
-    expect(subagentSession(codex, deriveAgentWork({ blocks: codex.items, turnEnds: codex.turnEnds }), 'a1')?.entry.source).toBe('codex')
-    expect(subagentSession(codex, deriveAgentWork({ blocks: codex.items, turnEnds: codex.turnEnds }), 'none')).toBeNull()
+    expect(subagentSession(codex, deriveAgentWork({ items: codex.items, turnEnds: codex.turnEnds }), 'a1')?.entry.source).toBe('codex')
+    expect(subagentSession(codex, deriveAgentWork({ items: codex.items, turnEnds: codex.turnEnds }), 'none')).toBeNull()
   })
 })

@@ -44,7 +44,7 @@ function Back({ session, parentTitle }: Pick<SubagentSessionProps, 'session' | '
 export function SubagentSession({ session, parentTitle, subagentId, jump, onOpenSubagent, onOpenShells, onAnswer, onStop }: SubagentSessionProps) {
   const parent = useChatConversation(session.id)
   const { items, turnEnds } = parent
-  const work = useMemo(() => deriveAgentWork({ blocks: items, turnEnds }), [items, turnEnds])
+  const work = useMemo(() => deriveAgentWork({ items, turnEnds }), [items, turnEnds])
   const view = subagentSession(parent, work, subagentId)
   const fromCodex = view?.entry.source === 'codex'
   const { snapshot, retry } = useCodexSubagent(session.id, fromCodex ? subagentId : null, view?.entry.state === 'running')

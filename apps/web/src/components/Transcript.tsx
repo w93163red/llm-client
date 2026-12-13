@@ -77,7 +77,7 @@ function TranscriptBody({ state, agent, childOf, reviews = NO_REVIEWS, subagents
   useStoreVersion()
 
   const { items, turnEnds } = state
-  const subagents = useMemo(() => given ?? deriveAgentWork({ blocks: items, turnEnds }).subagents, [given, items, turnEnds])
+  const subagents = useMemo(() => given ?? deriveAgentWork({ items, turnEnds }).subagents, [given, items, turnEnds])
   const waitingKey = state.permissions.map((permission) => permission.toolCallId).join('|')
   const waiting = useMemo(() => new Set(state.permissions.map((permission) => permission.toolCallId)), [waitingKey])
   const runningShells = useMemo(() => backgroundShells(items).filter(isRunning).length, [items])

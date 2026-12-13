@@ -35,7 +35,7 @@ function labelOf(entry: SlotEntryView): string {
 export function SidePanel({ sessionId, tabs, activeTab, shellFocus = null, conversation, agent, comms, artifacts = NO_ARTIFACTS, onSelectTab, onClose, onOpenSubagent }: SidePanelProps) {
   const clients = usePluginClients()
   const { items, turnEnds } = conversation
-  const work = useMemo(() => deriveAgentWork({ blocks: items, turnEnds }), [items, turnEnds])
+  const work = useMemo(() => deriveAgentWork({ items, turnEnds }), [items, turnEnds])
   const context: PanelContext = { sessionId, items, agent, comms, work, artifacts, shellFocus, onOpenSubagent }
   const shown = tabs.filter((entry) => PANEL_VIEWS[slotKey(entry)]?.visible?.(context) ?? (entry.payload['visibleFor'] !== 'team' || inATeam(context)))
   const activeTabKey = activeTab === 'core/shells' ? WORK_TAB_KEY : activeTab

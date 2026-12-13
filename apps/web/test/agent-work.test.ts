@@ -6,7 +6,7 @@ const at = (second: number) => `2026-11-10T12:00:${String(second).padStart(2, '0
 
 function derive(bodies: Record<string, unknown>[]) {
   const { items, turnEnds } = viewOfBodies(bodies)
-  return deriveAgentWork({ blocks: items, turnEnds })
+  return deriveAgentWork({ items, turnEnds })
 }
 
 const plan = (statuses: string[], second = 1, extra: Record<string, unknown> = {}) => ({

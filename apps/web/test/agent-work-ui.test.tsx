@@ -12,7 +12,7 @@ import { viewOfBodies } from './conversation-view.ts'
 const stateFrom = (bodies: Record<string, unknown>[]): ConversationView => viewOfBodies(bodies)
 const workOf = (bodies: Record<string, unknown>[]) => {
   const { items, turnEnds } = stateFrom(bodies)
-  return deriveAgentWork({ blocks: items, turnEnds })
+  return deriveAgentWork({ items, turnEnds })
 }
 
 const task = (id: string, input: Record<string, unknown>) => ({ kind: 'tool.start', toolCallId: id, title: 'Task', toolKind: 'think', rawInput: input })
@@ -150,7 +150,7 @@ describe('the Work tab', () => {
 
 describe('the work strip', () => {
   it('names the current task and only counts the tasks left', () => {
-    render(<AgentWorkStrip work={deriveAgentWork({ blocks: busy.items, turnEnds: busy.turnEnds })} onOpen={() => undefined} />)
+    render(<AgentWorkStrip work={deriveAgentWork({ items: busy.items, turnEnds: busy.turnEnds })} onOpen={() => undefined} />)
     expect(screen.getByTestId('work-strip').textContent).toBe('Current: Item 12 left')
   })
 
@@ -167,7 +167,7 @@ describe('the work strip', () => {
     expect(container.textContent).toBe('')
     unmount()
     const onOpen = vi.fn()
-    render(<AgentWorkStrip work={deriveAgentWork({ blocks: busy.items, turnEnds: busy.turnEnds })} onOpen={onOpen} />)
+    render(<AgentWorkStrip work={deriveAgentWork({ items: busy.items, turnEnds: busy.turnEnds })} onOpen={onOpen} />)
     fireEvent.click(screen.getByTestId('work-strip'))
     expect(onOpen).toHaveBeenCalledOnce()
   })

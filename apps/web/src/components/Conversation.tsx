@@ -39,7 +39,7 @@ export function Conversation({ session, childOf, reviews, onOpenShells, onOpenSu
   }
   const state = useChatConversation(session.id)
   const { items, turnEnds } = state
-  const work = useMemo(() => deriveAgentWork({ blocks: items, turnEnds }), [items, turnEnds])
+  const work = useMemo(() => deriveAgentWork({ items, turnEnds }), [items, turnEnds])
   const permission = state.permissions[0]
   const tool = permission?.toolCallId == null ? undefined : items.find((item) => item.type === 'tool' && item.toolCallId === permission.toolCallId)
   const canPickModel = onConfig !== undefined && session.configOptions?.some((option) => option.category === 'model') === true
