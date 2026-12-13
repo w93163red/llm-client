@@ -22,13 +22,13 @@ const BREAKS: readonly Break[] = [
   { name: 'one confirm swallows every Enter', file: KEYS, from: '    this.clear()\n    return confirms', to: '    return confirms' },
   { name: 'another key keeps the confirm alive', file: KEYS, from: "    tracker.clear()\n    return 'leave'", to: "    return 'leave'" },
   { name: 'blur keeps an open composition', file: KEYS, from: '    this.#composing = false\n    this.clear()', to: '    this.clear()' },
-  { name: 'a menu that prevented the key is overridden', file: KEYS, from: "if (facts.defaultPrevented) return 'leave'", to: '' },
+  { name: 'a menu that prevented the key is overridden', file: KEYS, from: "tracker: CompositionTracker): KeyAction {\n  if (facts.defaultPrevented) return 'leave'\n", to: 'tracker: CompositionTracker): KeyAction {\n' },
   { name: 'Shift+Enter sends', file: KEYS, from: "  if (facts.shiftKey) return 'leave'\n", to: '' },
-  { name: 'Alt+Enter sends', file: KEYS, from: "  if (facts.altKey) return 'leave'\n", to: '' },
+  { name: 'Alt+Enter does not queue', file: KEYS, from: "  if (facts.altKey) return 'queue'\n", to: '' },
   { name: 'plain Enter sends in ⌘Enter mode', file: KEYS, from: "if (mode === 'modifier') return", to: "if (mode === 'never') return" },
   { name: 'Ctrl+Enter does not send in ⌘Enter mode', file: KEYS, from: 'facts.metaKey || facts.ctrlKey ? ', to: 'facts.metaKey ? ' },
   { name: 'a key that reports Unidentified is not Enter', file: KEYS, from: " || (facts.key === 'Unidentified' && facts.keyCode === 13)", to: '' },
-  { name: 'the swallowed Enter still makes a new line', file: HOOK, from: '        event.preventDefault()\n', to: '' },
+  { name: 'the swallowed Enter still makes a new line', file: HOOK, from: "        event.preventDefault()\n        if (action === 'send')", to: "        if (action === 'send')" },
   { name: 'the composer ignores compositionend', file: HOOK, from: 'tracker.end(event.nativeEvent.timeStamp)', to: 'undefined' },
   { name: 'the composer ignores compositionstart', file: HOOK, from: 'onCompositionStart: () => { tracker.start() }', to: 'onCompositionStart: () => undefined' },
   { name: 'the composer keeps a composition across a blur', file: HOOK, from: 'onBlur: () => { tracker.reset() }', to: 'onBlur: () => undefined' },
@@ -38,8 +38,8 @@ const BREAKS: readonly Break[] = [
   { name: 'a garbage stored value is accepted', file: STORE, from: "return value === 'enter' || value === 'modifier'", to: "return typeof value === 'string'" },
   { name: 'a Mac names the key Ctrl+Enter', file: STORE, from: "return mac ? '⌘Enter' : 'Ctrl+Enter'", to: "return 'Ctrl+Enter'" },
   { name: 'the placeholder does not name the key', file: STORE, from: "return mode === 'enter' ? base :", to: 'return true ? base :' },
-  { name: 'the button title does not name the key', file: 'apps/web/src/components/Composer.tsx', from: '`Send (${sendKeyLabel(keys.mode)})`', to: "'Send'" },
-  { name: 'the new-session composer has its own Enter', file: 'apps/web/src/components/NewSession.tsx', from: '            {...keys.props}\n', to: "            onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send() } }}\n" },
+  { name: 'the button title does not name the key', file: 'apps/web/src/components/Composer.tsx', from: '`Send (${sendKeyLabel(input.mode)})`', to: "'Send'" },
+  { name: 'the composer field does not use the shared key hook', file: 'apps/web/src/composer/useComposerInput.ts', from: 'onKeyDown: keys.props.onKeyDown,', to: 'onKeyDown: () => undefined,' },
 ]
 
 const root = resolve(import.meta.dirname, '../../../..')

@@ -7,7 +7,7 @@ The bar under the message box has one settings control instead of a chip per opt
 - `summary` is the label of `config-settings`: the model and the effort found by category, joined with `, `. An agent with neither shows `Settings`; an agent with no options shows no control.
 - `popover` is `config-popover` (session) or `session-popover` (new session), opening above or below the control. A press outside closes it.
 - `rows` are one per option in the agent's order. A select row opens its values and a boolean row is a switch. A pick goes back to the rows.
-- `keyboard` opens with Enter or Space, focuses the first row (or the search box of a list of five or more values), moves with ArrowDown and ArrowUp, goes back with Escape, closes with a second Escape and returns focus to the control.
+- `keyboard` opens with Enter or Space, focuses the first row (or the search box of a list of five or more values, a cmdk combobox that keeps focus and moves the highlighted value with ArrowDown and ArrowUp), moves between rows with ArrowDown and ArrowUp, goes back with Escape, closes with a second Escape and returns focus to the control.
 - `new-session` shows no agent chip and no ask-first chip. `agent-picker` is a row, and `strict-toggle` a switch row that appears for an agent with a session-mode strict mode. `model-picker` sits between them once the agent has run a session here, see [new-session](./new-session.md).
 
 ## How to get to it (user POV)
@@ -24,6 +24,6 @@ Preconditions: a real run with the fake Codex profile: `MISHU_DEV_FAKE_CODEX=1 M
 
 ## Gotchas
 
-- Rows and values exist only while the popover is open. Use `openConfigSettings`, `chooseConfig`, `configValues`, `pickAgentInSettings` and `closeSettings` from `scripts/scenario.ts`.
+- The popover is a portal outside `composer`. Rows and values exist only while it is open. Use `openConfigSettings`, `chooseConfig`, `configValues`, `pickAgentInSettings` and `closeSettings` from `scripts/scenario.ts`.
 - `Page.pressChord` sends the key without text, so it cannot activate a focused button. Use `Page.pressEnter` for Enter.
 - The new-session screen defaults to the agent of the last session. Run `real-welcome` on a fresh launch, or before `composer-settings`, which leaves a Codex session behind.
