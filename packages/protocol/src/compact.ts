@@ -12,7 +12,7 @@ function sameEnvelope(a: TranscriptEvent, b: TranscriptEvent): boolean {
 
 function continues(earlier: TranscriptEvent, later: TranscriptEvent): boolean {
   if (!sameEnvelope(earlier, later)) return false
-  if (earlier.kind === 'tool.update') return later.kind === 'tool.update' && earlier.toolCallId === later.toolCallId
+  if (earlier.kind === 'tool.update') return later.kind === 'tool.update' && earlier.toolCallId === later.toolCallId && later.rawInput !== null
   return isDelta(earlier) && isDelta(later) && earlier.kind === later.kind && earlier.messageId === later.messageId && earlier.parentToolCallId === later.parentToolCallId
 }
 

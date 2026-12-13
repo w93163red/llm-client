@@ -30,6 +30,12 @@ const draft: fc.Arbitrary<EventDraft> = fc.oneof(
 
 const log = fc.array(draft, { maxLength: 40 }).map((drafts): TranscriptEvent[] => drafts.map((one, index) => ({ ...one, seq: index + 1, ts: `2026-01-01T00:00:${String(index % 60).padStart(2, '0')}.000Z` })))
 
+const nullInputAfterAnInput: TranscriptEvent[] = [
+  { seq: 1, ts: '2026-01-01T00:00:00.000Z', kind: 'tool.start', toolCallId: 't3', title: '', toolKind: 'execute' },
+  { seq: 2, ts: '2026-01-01T00:00:01.000Z', kind: 'tool.update', toolCallId: 't3', status: 'pending', content: [], rawInput: { command: '' } },
+  { seq: 3, ts: '2026-01-01T00:00:02.000Z', kind: 'tool.update', toolCallId: 't3', status: 'pending', content: [], rawInput: null },
+]
+
 describe('what the client makes of a replay the server compacted', () => {
   const logs: [string, () => TranscriptEvent[]][] = [['recorded subagent session', () => recordedLog('subagent-session')], ...MOCK_SESSIONS.map((id): [string, () => TranscriptEvent[]] => [`mock ${id}`, () => mockLog(id)])]
   it.each(logs)('%s: the view is the same', (_name, load) => {
@@ -58,7 +64,7 @@ describe('what the client makes of a replay the server compacted', () => {
   it('any generated log: the view is the same', () => {
     fc.assert(fc.property(log, (events) => {
       expect(view(compactReplay(events))).toEqual(view(events))
-    }), { numRuns: 400 })
+    }), { numRuns: 400, examples: [[nullInputAfterAnInput]] })
   })
 
   it('any generated log cut anywhere: the events before the cut as they were sent, then the rest compacted, give the same view', () => {

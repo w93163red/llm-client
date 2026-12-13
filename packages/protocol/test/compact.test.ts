@@ -62,8 +62,11 @@ describe('compactReplay', () => {
     })
   })
 
-  it('lets a later null rawInput replace an earlier one, and keeps the earlier one when the later has none', () => {
-    expect(compactReplay([start(1), update(2, { rawInput: { a: 1 } }), update(3, { rawInput: null })])[1]).toMatchObject({ rawInput: null })
+  it('keeps an update with a null rawInput apart, because the translator shows no change from an unset input to null once an input in between is folded away', () => {
+    expect(seqs(compactReplay([start(1), update(2, { rawInput: { a: 1 } }), update(3, { rawInput: null })]))).toEqual([1, 2, 3])
+  })
+
+  it('keeps the earlier rawInput when the later update has none', () => {
     expect(compactReplay([start(1), update(2, { rawInput: { a: 1 } }), update(3)])[1]).toMatchObject({ rawInput: { a: 1 } })
   })
 

@@ -4742,3 +4742,57 @@ Built runs of the three long sessions (`.work/long-session-perf/seed`: fec2, aea
 | SV10 | Kept branch: `bun run typecheck`, `bun run lint`, `bun run --cwd apps/web build`, `bun run test` (3523 passed, `package.test.ts` Pi bundle timed out under load, as AF14) | pass |
 | SV11 | Kept branch, real run: `real-scroll-follow real-search real-work-group` 84 PASS twice, including the new frame count (0 of the stream's layout changes off the end); built run: `real-resume-on-return` as SF5, `webkit-resume.ts` 7 PASS; mock: `streaming-chat` | pass |
 | SV12 | State matrix before and after, 4 states, light and dark, 1440x900, 720x900, 390x844 (`.work/verify-evidence/aie-scroller/{before,after,diff}`): at most 424 changed pixels per shot, all spinner phases and clock text | reviewed |
+
+## Load big session workstream
+
+The session "Vercel agent UI 全面替换" (b8400049, 21.4 MB, 22,988 events) never opened in the web UI, and the user wants it open in about one second. A second session (4060bb30, 16.7 MB) was at the edge of the same failure.
+
+### Cause
+
+`serveEvents` wrote the whole snapshot synchronously with `res.write`, and `send` destroyed the response once `res.writableLength` passed `BACKLOG_LIMIT_BYTES` (16 MiB). A 21 MB snapshot always passed it, so the server answered 200 and closed before `synced`, and the page reopened the stream every 3 s with an empty transcript. Client replay was never the problem (JSON.parse 20 ms, zod 6 to 16 ms, `replay()` about 50 ms in bun at 1x).
+
+### Decisions
+
+| # | Decision | Why |
+|---|---|---|
+| LD1 | The snapshot is written in chunks of 256K characters, each awaiting `drain` when `write` returns false, with a `setImmediate` between chunks. Live events that arrive during the replay are held, as frames, and sent after `synced` in seq order. The 16 MiB limit now guards only the live backlog and the held queue. | The limit exists to drop a client that stops reading. A client that reads a big replay is not that. Node's own stream contract (`write` returning false, then `drain`) is the prior art. better-sse (read from its `Session.ts`) never checks the `write` result and flushes after each push, so it does not solve this. |
+| LD2 | The event stream is gzipped (level 3) when the request has `Accept-Encoding: gzip` (with `q` above 0). A zlib flush runs once per burst of writes, in a microtask, so a live frame and a heartbeat still arrive at once. Headers keep `no-cache, no-transform` and `x-accel-buffering: no`, and add `Content-Encoding: gzip` and `Vary: Accept-Encoding`. The global `/api/events` stream is not compressed. | The log gzips from 21.4 MB to 4.0 MB at level 6 (4.4 MB at level 3, 63 ms). Brotli would be smaller (2.6 MB at quality 4), but Chrome and Safari send `br` only over HTTPS and the user's LAN is HTTP, so it was left out. The `compression` middleware skips a response with `no-transform`; here the origin compresses and the header stays for proxies. |
+| LD3 | `compactReplay` (`packages/protocol/src/compact.ts`) runs on a replay of more than 2000 events (`COMPACT_ABOVE_EVENTS`). It drops every `usage` and `commands` event but the last, folds a run of `tool.update` events of one tool into one event at the last seq (terminal data concatenated, exit, subagent facts, rawInput, content and output merged as the translator applies them), and folds a run of deltas of one message into its first delta plus one event at the last seq. An update whose tool the replay has not started, and the first delta of a run, are never folded into, because they may open a message whose id comes from their seq. An update with a null rawInput is not folded, because folding away the input before it loses the translator's emission (found by the property test: the view differed in `undefined` against `null`). | At 4x CPU it took first open of b8400049 from 1534 to 1210 ms and of 4060bb30 from 1225 to 688 ms (22,988 to 10,874 events, 14,945 to 5,218). The fold keeps the cursor exact: each kept event has its own seq, the last event of the replay keeps its seq, and `synced` is unchanged. |
+| LD4 | A history of 2000 events or fewer is sent exactly as before. | Seq numbers of a compacted replay can skip. The documented contract (and the verify scripts and formal models) says a history has no gap. Keeping that for ordinary sessions, and breaking it only where it pays, keeps the blast radius to the sessions that were slow. A resume after a cursor compacts only the events after it. |
+| LD5 | The parity of the client's view is a test: `apps/web/test/compact-parity.test.ts` replays raw and compacted logs (the recorded subagent log, the five mock sessions, a generated 200-tool session, 400 generated logs, and 400 generated logs cut at a random point with the head raw and the tail compacted) and compares `viewOfEvents`. I also compared the view of all 15 real logs of `~/.mishu` (up to 21 MB): identical. | The user's condition for compaction. |
+
+### Findings
+
+| # | Finding |
+|---|---|
+| LF1 | The compaction property test failed once in about 25 runs. The counterexample (start with no input, update with an input, update with `rawInput: null`) showed LD3's null rule. It is fixed, kept as a fixed example in the test, and 40 runs of 400 cases each passed after it. |
+| LF2 | The floor at 4x CPU for b8400049 is about 1.2 s, not 1 s. A profile at 4x (non-minified build) of the compacted replay, main thread busy about 900 ms: native EventSource decode of 18.6 MB (`(program)`) 262 ms, the layout that `scrollTop = scrollHeight` forces 137 ms (one layout of 2823 objects, 95 ms by trace), `JSON.parse` 60 ms, zod about 30 ms, `without` in the builder 37 ms, GC 28 ms, the translator and React the rest. The 18.6 MB do not shrink: terminal data 7.4 MB, `tool.start` inputs 5.4 MB and `tool.end` outputs 3.9 MB are all read by the client. A smaller number needs a different design (the tail of the conversation first, with the earlier part streamed later), which changes the cursor protocol and was not done. |
+| LF3 | A network of 100 Mbps with 5 ms adds 0.15 s at 1x (3.9 MB after gzip against 21 MB raw, which would take 1.7 s alone). |
+| LF4 | Safari's engine decodes the gzip stream: `long-session-perf-webkit.ts` (WKWebView) opened b8400049 with 29 rows at the end. Its timings are not comparable (the window is occluded). |
+
+### Performance
+
+Built runs, headless Chrome, first open from a click on the session row to a settled transcript (`first-open-perf.ts`, a fresh page at `#/new` each time), median of three, ms. Main (a12403e) never loads: after 8 s the transcript element is empty (0 rows) at every setting. "gzip only" is the single run taken before compaction.
+
+| Session, setting | main | backpressure + gzip only | after (with compaction) |
+|---|---|---|---|
+| b8400049 1x | never loads | 402 | 321 |
+| b8400049 4x | never loads | 1534 | 1224 |
+| b8400049 1x, 100 Mbps, 5 ms | never loads | 528 | 471 |
+| b8400049 4x, 100 Mbps, 5 ms | never loads | 1565 | 1237 |
+| 4060bb30 1x | never loads | 326 | 190 |
+| 4060bb30 4x | never loads | 1225 | 700 |
+| 4060bb30 1x, 100 Mbps, 5 ms | never loads | 447 | 266 |
+| 4060bb30 4x, 100 Mbps, 5 ms | never loads | 1239 | 692 |
+| Bytes received, b8400049 | 0.1 MB | 4.4 MB | 3.9 MB |
+
+The target of 1 s is met at 1x for both sessions, and at 4x for 4060bb30. At 4x for b8400049 it is not met: 1.22 s, with the floor in LF2. Screenshots: `.work/load-big-session/shots-before/` and `shots-after/` (`b8400049-1440x900.png`, `b8400049-390x844.png`).
+
+### Verification
+
+| # | Check | Result |
+|---|---|---|
+| LV1 | `apps/server/test/sse-replay.test.ts` (19 tests, each proven RED by a hand break: unpaced replay, live events not held, no live limit, no held limit, no gzip flush, no gzip, detach not tied to close, resume sends everything, compaction never, always and before the cut), `packages/protocol/test/compact.test.ts` (13, 17 breaks), `apps/web/test/compact-parity.test.ts` (10) | pass |
+| LV2 | Scenario `real-big-session` (a generated 20 MB log, `make-big-session.ts`): fails on main after 15 s with an empty transcript, passes 6 of 6 on the branch (237 ms) | pass |
+| LV3 | `real-reload real-bfcache real-scroll-follow streaming-chat`, `verify-mishu-server` SSE resume (history, cut mid-turn, header wins, malformed and out-of-range reset, stale epoch after a restart, heartbeat) | pass |
+| LV4 | `bun run lint`, `bun run typecheck`, `bun run test`: 3563 passed, 1 failed. The failure is `test/package.test.ts` Pi bundle (5 s timeout under load, passes alone; as in the S9 section) | pass except as noted |
