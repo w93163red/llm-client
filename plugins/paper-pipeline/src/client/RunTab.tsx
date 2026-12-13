@@ -5,7 +5,7 @@ import type { ViewProps } from '@mishu/plugin-client'
 import { fetchRuns, fetchTrajectory, runHref, usePolling } from './api.ts'
 import { agentName, capitalize, groupNumber, OUTCOME_WORDS, roleLabel, stageTitle } from './labels.ts'
 import { parseKey, runOfSession, summaryOf } from './model.ts'
-import styles from './tab.module.css'
+import { LINK } from './look.ts'
 
 const TAB_MS = 3000
 
@@ -24,8 +24,8 @@ export function RunTab({ sessionId }: ViewProps) {
   const runId = found?.run.source === undefined ? found?.run.id : undefined
   const trajectory = usePolling(() => (runId === undefined ? Promise.resolve(undefined) : fetchTrajectory(api, runId)), () => TAB_MS, `trajectory:${runId ?? ''}`)
 
-  if (runs.data === undefined) return <div className={styles['empty']}>{runs.error ?? 'Loading'}</div>
-  if (found === undefined) return <div className={styles['empty']} data-testid="paper-tab-none">This session is not part of a paper run.</div>
+  if (runs.data === undefined) return <div className="p-4 text-[13px] text-muted-foreground">{runs.error ?? 'Loading'}</div>
+  if (found === undefined) return <div className="p-4 text-[13px] text-muted-foreground" data-testid="paper-tab-none">This session is not part of a paper run.</div>
   const { run, entry } = found
   const key = entry === undefined ? undefined : parseKey(entry.key)
   const status = trajectory.data?.trajectory.passes
@@ -46,21 +46,21 @@ export function RunTab({ sessionId }: ViewProps) {
     if (verdict !== undefined) rows.push(['Result', verdict])
   }
   return (
-    <div className={styles['tab']} data-testid="paper-tab" data-run={run.id}>
-      <p className={styles['run']}>
-        <span>Paper run</span>
-        <a href={runHref(run.id)}>{run.title}</a>
+    <div className="flex flex-col gap-3 p-4 text-[13px]/5 text-foreground" data-testid="paper-tab" data-run={run.id}>
+      <p className="m-0 flex flex-col gap-0.5">
+        <span className="text-xs text-muted-foreground">Paper run</span>
+        <a className={`${LINK} font-medium`} href={runHref(run.id)}>{run.title}</a>
       </p>
-      <dl className={styles['facts']}>
+      <dl className="m-0 flex flex-col rounded-xl bg-card px-3 shadow-sm ring-1 ring-foreground/5 dark:ring-foreground/10">
         {rows.map(([name, value]) => (
-          <div key={name}>
-            <dt>{name}</dt>
-            <dd>{value}</dd>
+          <div key={name} className="grid grid-cols-[72px_minmax(0,1fr)] gap-2 border-b py-2 last:border-b-0">
+            <dt className="text-muted-foreground">{name}</dt>
+            <dd className="m-0 tabular-nums [overflow-wrap:anywhere]">{value}</dd>
           </div>
         ))}
       </dl>
-      {status?.session.note !== undefined && <p className={styles['note']}>{status.session.note}</p>}
-      {entry !== undefined && <a className={styles['back']} href={sessionHref(run.session)}>Open the run chat</a>}
+      {status?.session.note !== undefined && <p className="m-0 text-muted-foreground [overflow-wrap:anywhere]">{status.session.note}</p>}
+      {entry !== undefined && <a className={`${LINK} self-start font-medium`} href={sessionHref(run.session)}>Open the run chat</a>}
     </div>
   )
 }

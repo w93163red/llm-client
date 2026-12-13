@@ -4,7 +4,7 @@ The paper-pipeline plugin ships its own screens in `plugins/paper-pipeline/src/c
 
 ## Sub-features
 
-- `new-run` is the form behind the plus button, and the page itself when no run exists: upload a PDF, or an arXiv id or link. A local path is refused with a hint. Upload goes to `POST /api/paper/uploads` as `application/pdf`.
+- `new-run` is the form behind the New run button, and the page itself when no run exists: upload a PDF, or an arXiv id or link. A local path is refused with a hint. Upload goes to `POST /api/paper/uploads` as `application/pdf`.
 - `run-tree` draws one nested tree of Table 1: groups 3.1 to 3.6, their stages, rounds, tasks and role sessions. Every stage is listed, reached or not. The path to the running node is accent, finished work is ink, what is next is hollow. A back edge is a child of the critic that sent it. Several passes are listed one under the other.
 - `session-links` name each stage or round as "role, agent judged by role, agent", each a link to its ACP session through `sessionHref`; the working one is accent with a spinner. A session row is named the same way, `<role>, <agent>`, and is itself the link.
 - `active-entry` keeps the sidebar's Active list at one entry for the run: the run row reads `Agent, N sessions, folder`, the working role session sits under it, and the finished ones fold into `N finished, not opened yet`.
@@ -18,7 +18,7 @@ The paper-pipeline plugin ships its own screens in `plugins/paper-pipeline/src/c
 
 ## How to get to it (user POV)
 
-- Click Paper runs in the rail (after the separator). Plus starts a new run. A run's address is `#/page/paper-pipeline/runs/<run id>`.
+- Click Paper runs in the rail (after the separator). The New run button (`aria-label="New run"`) starts a new run. A run's address is `#/page/paper-pipeline/runs/<run id>`.
 - Click a stage's chevron to open it; click a session link to open that session. Open the Run tab on a role session.
 - Settings, Paper pipeline.
 

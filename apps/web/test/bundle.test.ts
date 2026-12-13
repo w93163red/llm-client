@@ -46,4 +46,19 @@ describe('the production bundle', () => {
       rmSync(outDir, { recursive: true, force: true })
     }
   }, 60_000)
+
+  it('generates the Tailwind classes that a plugin client writes in a .tsx and in a .ts file', async () => {
+    await build({ root, logLevel: 'silent', build: { outDir, emptyOutDir: true } })
+    try {
+      const assets = join(outDir, 'assets')
+      const css = readdirSync(assets)
+        .filter((name) => name.endsWith('.css'))
+        .map((name) => readFileSync(join(assets, name), 'utf8'))
+        .join('\n')
+      expect(css).toContain('max-h-\\[200px\\]')
+      expect(css).toContain('decoration-muted-foreground\\/50')
+    } finally {
+      rmSync(outDir, { recursive: true, force: true })
+    }
+  }, 60_000)
 })
