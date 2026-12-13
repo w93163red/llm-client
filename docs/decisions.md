@@ -4425,6 +4425,7 @@ Task S5 `aie-new-session`, branch `aie-new-session`, 2026-12-12. The new-session
 | # | Change |
 |---|---|
 | NV1 | `folder-picker` (mock) asserts Tab and Shift+Tab stay in the browser (NS5). |
+| NV3 | `breaks-folders.ts` had one break that was already MISSING on origin/main: "the listing ignores the loopback guard" matched `loopbackRejection(req)` in `folders.ts`, which 0bedf37 moved to `mayList`. Repointing it at `mayList` or at the route wiring in `server.ts` stays GREEN: the global Host and Origin gate (`hostAndOriginProblem`) refuses the foreign hosts of `folders.test.ts` before the route runs, so the route check is an equivalent mutant there. The break is removed. 34 of 34 remain caught. |
 | NV2 | `breaks-folders.ts`: the two breaks on removed code ("Escape does not close the browser" matched `event.key === 'Escape'`, "Tab leaves the dialog" matched `first?.focus()`) now break `onClose={onCancel}` (Escape and the mask), and the dialog title; a new break removes the focus restore. The unit test guards each. |
 
 ### Findings that main also has

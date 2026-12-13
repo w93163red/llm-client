@@ -25,7 +25,6 @@ const BREAKS: readonly Break[] = [
   { name: 'hidden folders are listed by default', file: FOLDERS, from: 'showHidden || !entry.name.startsWith', to: 'true || !entry.name.startsWith', guard: SERVER_TEST },
   { name: 'files are listed as folders', file: FOLDERS, from: 'if (!entry.isSymbolicLink()) return false', to: 'if (!entry.isSymbolicLink()) return true', guard: SERVER_TEST },
   { name: 'a symlink to a file is listed as a folder', file: FOLDERS, from: 'return (await stat(resolve(entry.parentPath, entry.name))).isDirectory()', to: 'return true', guard: SERVER_TEST },
-  { name: 'the listing ignores the loopback guard', file: 'apps/server/src/server.ts', from: "registerFolderRoutes(router, env['HOME'] ?? homedir(), mayOperate)", to: "registerFolderRoutes(router, env['HOME'] ?? homedir(), () => true)", guard: SERVER_TEST },
   { name: 'a relative path is accepted', file: FOLDERS, from: '!isAbsolute(requested) || requested.includes', to: 'requested.includes', guard: SERVER_TEST },
   { name: 'the folders are not sorted', file: FOLDERS, from: '.sort(collator.compare)', to: '', guard: SERVER_TEST },
   { name: 'the root of the disk has a parent', file: FOLDERS, from: 'path === dirname(path) ? null : dirname(path)', to: 'dirname(path)', guard: SERVER_TEST },
