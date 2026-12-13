@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FILE_LIMITS, IMAGE_LIMITS } from '@mishu/protocol'
 import type { AgentId, AttachmentMime, PromptFile, StoredAttachment } from '@mishu/protocol'
 import { formatBytes } from '../lib/format.ts'
@@ -94,14 +94,15 @@ export function useAttachments({ agent, outcome, onRejected }: AttachmentsOption
     return () => { current = false }
   }, [api, agent])
 
-  const name = agent === null ? '' : AGENT_NAMES[agent]
-  const support: Support =
-    api === null ? { ok: false, reason: 'Image attachments are not available here' }
-    : agent === null ? { ok: false, reason: 'Choose an agent to attach images' }
-    : reported === null ? { ok: false, reason: `Checking whether ${name} accepts images` }
-    : reported === true ? { ok: true }
-    : reported === false ? { ok: false, reason: `${name} does not accept image attachments` }
-    : { ok: false, reason: `${name} has not said whether it accepts images` }
+  const support = useMemo<Support>(() => {
+    const name = agent === null ? '' : AGENT_NAMES[agent]
+    return api === null ? { ok: false, reason: 'Image attachments are not available here' }
+      : agent === null ? { ok: false, reason: 'Choose an agent to attach images' }
+      : reported === null ? { ok: false, reason: `Checking whether ${name} accepts images` }
+      : reported === true ? { ok: true }
+      : reported === false ? { ok: false, reason: `${name} does not accept image attachments` }
+      : { ok: false, reason: `${name} has not said whether it accepts images` }
+  }, [api, agent, reported])
 
   const settle = useCallback((key: string, next: (item: TrayItem) => TrayItem) => {
     if (mounted.current) setItems((all) => all.map((item) => (item.key === key ? next(item) : item)))

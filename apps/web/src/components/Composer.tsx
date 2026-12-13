@@ -1,10 +1,11 @@
 import { ArrowUp, Square } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { messageOf } from '@mishu/protocol'
-import type { AgentCommand, ConfigChoice, PromptDelivery, SessionView } from '@mishu/protocol'
+import type { AgentCommand, AgentId, ConfigChoice, ConfigOption, PromptDelivery, SessionView } from '@mishu/protocol'
 import type { PromptOutcome } from '../attachments/outcome.ts'
 import type { PromptAttachments } from '../attachments/prompt.ts'
 import { useAttachments } from '../attachments/useAttachments.ts'
+import type { Attachments } from '../attachments/useAttachments.ts'
 import { mentionsStillIn, withoutMention } from '../composer/completion.ts'
 import { runningCopy } from '../composer/delivery.ts'
 import { placeholderFor, sendKeyLabel } from '../composer/sendKey.ts'
@@ -20,7 +21,8 @@ import { ComposerField } from './ComposerField.tsx'
 import { ConfigSettings } from './ConfigSettings.tsx'
 import { Context } from './ai/context.tsx'
 import { Badge } from './ui/badge.tsx'
-import { InputGroup, InputGroupAddon, InputGroupButton } from './ui/input-group.tsx'
+import { ComposerFrame } from './ComposerFrame.tsx'
+import { InputGroupAddon, InputGroupButton } from './ui/input-group.tsx'
 
 export interface ComposerProps {
   session: SessionView
@@ -37,6 +39,39 @@ export interface ComposerProps {
 }
 
 const NO_COMMANDS: readonly AgentCommand[] = []
+
+const NO_OPTIONS: readonly ConfigOption[] = []
+
+interface ComposerToolsProps {
+  attachments: Attachments
+  agent: AgentId
+  hint: string | null
+  meter: { used: number; size: number } | null
+  options: readonly ConfigOption[]
+  onConfig: ((configId: string, value: ConfigChoice) => Promise<void>) | undefined
+  onFailure: (message: string | null) => void
+}
+
+const ComposerTools = memo(
+  function ComposerTools({ attachments, agent, hint, meter, options, onConfig, onFailure }: ComposerToolsProps) {
+    return (
+      <>
+        <AttachButton attachments={attachments} className={undefined} />
+        <Badge variant="outline" className="h-7 min-w-0 gap-1.5 px-2 max-[520px]:shrink text-[13px] text-muted-foreground [&>svg]:size-4!" title="Agent" data-testid="composer-agent">
+          <AgentTile agent={agent} />
+          <span className="truncate">{AGENT_NAMES[agent]}</span>
+        </Badge>
+        {hint !== null && <span className="min-w-0 shrink-[8] truncate px-1 text-xs font-normal text-muted-foreground/70 max-[520px]:hidden" data-testid="composer-delivery">{hint}</span>}
+        <span className="flex-1" />
+        {meter !== null && <Context used={meter.used} size={meter.size} />}
+        <ConfigSettings options={options} onChange={onConfig} onFailure={onFailure} />
+      </>
+    )
+  },
+  (before, after) =>
+    before.agent === after.agent && before.hint === after.hint && before.meter === after.meter && before.options === after.options && before.onConfig === after.onConfig && before.onFailure === after.onFailure &&
+    before.attachments.available === after.attachments.available && before.attachments.support === after.attachments.support && before.attachments.add === after.attachments.add,
+)
 
 export function Composer({ session, usage, commands = NO_COMMANDS, running, onSend, onStop, onEditQueued, onRemoveQueued, onResumeQueue, onConfig, outcome }: ComposerProps) {
   const [text, setText] = useState(() => peekDraft(session.id) ?? '')
@@ -100,21 +135,13 @@ export function Composer({ session, usage, commands = NO_COMMANDS, running, onSe
   return (
     <AttachDropZone attachments={attachments} className="@container/composer relative z-1 flex flex-col gap-2" data-testid="composer">
       {onEditQueued !== undefined && onRemoveQueued !== undefined && onResumeQueue !== undefined && <QueuedMessages messages={session.unsent} onEdit={onEditQueued} onRemove={onRemoveQueued} paused={session.queuePaused === true} onResume={onResumeQueue} />}
-      <InputGroup className="h-auto flex-col items-stretch rounded-3xl border-border bg-card shadow-sm">
+      <ComposerFrame>
         <AttachmentTray attachments={attachments} />
         <MentionStrip paths={liveMentions} onRemove={(path) => { setText(withoutMention(text, path)); setMentioned((current) => current.filter((entry) => entry !== path)) }} />
         <ComposerField input={input} placeholder={running ? copy.placeholder : placeholderFor('Ask anything…', input.mode)} rows={1} />
         {failure !== null && <div className="px-4 text-xs text-destructive" role="alert">{failure}</div>}
         <InputGroupAddon align="block-end" className="min-w-0 gap-1 px-2 pb-2">
-          <AttachButton attachments={attachments} className={undefined} />
-          <Badge variant="outline" className="h-7 min-w-0 gap-1.5 px-2 max-[520px]:shrink text-[13px] text-muted-foreground [&>svg]:size-4!" title="Agent" data-testid="composer-agent">
-            <AgentTile agent={session.agent} />
-            <span className="truncate">{AGENT_NAMES[session.agent]}</span>
-          </Badge>
-          {running && <span className="min-w-0 shrink-[8] truncate px-1 text-xs font-normal text-muted-foreground/70 max-[520px]:hidden" data-testid="composer-delivery">{copy.hint}</span>}
-          <span className="flex-1" />
-          {meter !== null && <Context used={meter.used} size={meter.size} />}
-          <ConfigSettings options={session.configOptions ?? []} onChange={onConfig} onFailure={setFailure} />
+          <ComposerTools attachments={attachments} agent={session.agent} hint={running ? copy.hint : null} meter={meter} options={session.configOptions ?? NO_OPTIONS} onConfig={onConfig} onFailure={setFailure} />
           <InputGroupButton
             variant="default"
             size="icon-sm"
@@ -130,7 +157,7 @@ export function Composer({ session, usage, commands = NO_COMMANDS, running, onSe
             {stopping ? <Square className="fill-current" /> : <ArrowUp />}
           </InputGroupButton>
         </InputGroupAddon>
-      </InputGroup>
+      </ComposerFrame>
     </AttachDropZone>
   )
 }

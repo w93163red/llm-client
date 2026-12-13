@@ -22,7 +22,8 @@ import { SettingsBack, SettingsRow, SettingsSwitchRow } from './SettingsRows.tsx
 import { Badge } from './ui/badge.tsx'
 import { Button } from './ui/button.tsx'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from './ui/empty.tsx'
-import { InputGroup, InputGroupAddon, InputGroupButton } from './ui/input-group.tsx'
+import { ComposerFrame } from './ComposerFrame.tsx'
+import { InputGroupAddon, InputGroupButton } from './ui/input-group.tsx'
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from './ui/item.tsx'
 
 export interface NewSessionProps {
@@ -192,7 +193,7 @@ export function NewSession({ initialCwd, api, sessions, onCreated, onOpenSession
           Import an earlier session
         </Button>
         <AttachDropZone attachments={attachments} className="@container/composer relative z-1 flex flex-col gap-2" data-testid="new-composer">
-          <InputGroup className="h-auto flex-col items-stretch rounded-3xl border-border bg-card shadow-sm">
+          <ComposerFrame>
             <AttachmentTray attachments={attachments} />
             <MentionStrip paths={mentionsStillIn(text, mentioned)} onRemove={(path) => { setText(withoutMention(text, path)); setMentioned((current) => current.filter((entry) => entry !== path)) }} />
             <ComposerField input={input} placeholder={placeholderFor('Ask anything…', input.mode)} rows={1} />
@@ -334,7 +335,7 @@ export function NewSession({ initialCwd, api, sessions, onCreated, onOpenSession
                 <ArrowUp />
               </InputGroupButton>
             </InputGroupAddon>
-          </InputGroup>
+          </ComposerFrame>
         </AttachDropZone>
       </div>
       {importing && <ImportSessionsDialog api={api} initialAgent={chosen?.id} onOpen={(id) => { setImporting(false); onOpenSession(id) }} onClose={() => { setImporting(false) }} />}
