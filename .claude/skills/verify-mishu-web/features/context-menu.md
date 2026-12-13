@@ -14,7 +14,7 @@ Right-clicking a session row, a sub-session, an assistant or user message or a t
 - `rename` renames in a dialog; the name stays after a reload and after the next prompt.
 - `depth` disables Ask another agent with a reason in a session two levels down.
 - `webkit` repeats the checks with real right clicks in WKWebView, including whether the native menu opened.
-- `dialogs` opens Rename, Delete and the search palette from the keyboard in WKWebView (`webkit-dialogs.ts`) and checks the role, Escape, a click outside and where focus goes back to. The menu panel and its items carry the classes of shadcn's `DropdownMenuContent` and `DropdownMenuItem`; the logic is still Mishu's own, not Base UI's menu.
+- `dialogs` opens Rename, Delete and the search palette from the keyboard in WKWebView (`webkit-dialogs.ts`) and checks the role, Escape, a click outside and where focus goes back to. Its window is off screen, so the page is hidden and runs neither CSS animations nor `requestAnimationFrame` (where Base UI moves focus into a dialog): the script freezes animations for the shots, and the first focus of a dialog is checked in Chrome (`context-menu`, `delete-session`). The menu panel and its items carry the classes of shadcn's `DropdownMenuContent` and `DropdownMenuItem`; the logic is still Mishu's own, not Base UI's menu.
 
 ## How to get to it (user POV)
 

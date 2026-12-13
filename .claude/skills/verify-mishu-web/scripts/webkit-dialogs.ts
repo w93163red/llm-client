@@ -10,8 +10,7 @@ const DELETE = '[data-testid="delete-dialog"]'
 const PALETTE = '[data-testid="search-palette"]'
 const OVERLAY = '[data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"]'
 const OUTSIDE = `${OVERLAY}@-600,-300`
-// This WKWebView reports document.visibilityState "hidden", so it never advances a CSS animation (an entering dialog would stay at opacity 0 in the shots) and never runs requestAnimationFrame, which is where Base UI moves focus into a dialog. The first focus of a dialog is therefore checked in Chrome (context-menu, delete-session); here the harness checks the role, Escape, the click outside and where focus goes back to.
-const STILL = '*, *::before, *::after { animation: none !important; transition: none !important; }'
+const FREEZE_ANIMATIONS = '*, *::before, *::after { animation: none !important; transition: none !important; }'
 const active = "document.activeElement?.getAttribute('data-testid')"
 const gone = (selector: string) => `(document.querySelector('${selector}') === null)`
 
@@ -45,7 +44,7 @@ for (const theme of ['light', 'dark']) {
   const shot = (name: string) => `shot:${join(dir, `${name}-${theme}.png`)}`
   const steps = [
     'eval:dpr=window.devicePixelRatio',
-    `eval:still=(document.head.appendChild(Object.assign(document.createElement('style'), { textContent: ${JSON.stringify(STILL)} })), true)`,
+    `eval:still=(document.head.appendChild(Object.assign(document.createElement('style'), { textContent: ${JSON.stringify(FREEZE_ANIMATIONS)} })), true)`,
     `eval:row=(document.querySelector('${ROW} button').focus(), document.activeElement === document.querySelector('${ROW} button'))`,
     'key:shift-f10',
     'key:down',
