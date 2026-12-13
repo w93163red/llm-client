@@ -5,7 +5,12 @@ import { changeCount, filesChange } from '../sessions/branches.ts'
 import { useMessageActions } from '../state/message-actions.tsx'
 import { useBranchPreview } from '../state/useBranchPreview.ts'
 import { FileChangeList } from './FileChanges.tsx'
-import styles from './UserEditor.module.css'
+import { Bubble, BubbleContent } from './ui/bubble.tsx'
+import { Button } from './ui/button.tsx'
+import { InputGroup, InputGroupTextarea } from './ui/input-group.tsx'
+
+const NOTE = 'text-xs leading-[18px] text-muted-foreground wrap-anywhere'
+const LINK = 'h-auto p-0 text-xs text-(--link)'
 
 const failureText = (error: unknown): string => (error instanceof Error && error.message !== '' ? error.message : 'The edit could not be sent.')
 
@@ -14,19 +19,19 @@ function FilesNote({ block, restore }: { block: UserBlock; restore: boolean }) {
   const [listed, setListed] = useState(false)
   const state = useBranchPreview(actions?.preview ?? (() => Promise.reject(new Error('The files could not be checked.'))), block.id, restore)
   if (!restore) return null
-  if (state.status === 'failed') return <div className={styles['note']} data-testid="edit-files-note">{state.message}</div>
-  if (state.status !== 'ready') return <div className={styles['note']} data-testid="edit-files-note">Checking the files</div>
+  if (state.status === 'failed') return <div className={NOTE} data-testid="edit-files-note">{state.message}</div>
+  if (state.status !== 'ready') return <div className={NOTE} data-testid="edit-files-note">Checking the files</div>
   const { files } = state.preview
-  if (files.state === 'unavailable') return <div className={styles['note']} data-testid="edit-files-note">{files.why}</div>
-  if (files.state === 'unchanged') return <div className={styles['note']} data-testid="edit-files-note">No files change</div>
+  if (files.state === 'unavailable') return <div className={NOTE} data-testid="edit-files-note">{files.why}</div>
+  if (files.state === 'unchanged') return <div className={NOTE} data-testid="edit-files-note">No files change</div>
   return (
     <>
-      <div className={styles['note']} data-testid="edit-files-note">
+      <div className={NOTE} data-testid="edit-files-note">
         {filesChange(changeCount(files.changes))}
         {' '}
-        <button type="button" className={styles['link']} data-testid="edit-files-toggle" aria-expanded={listed} onClick={() => { setListed(!listed) }}>
+        <Button variant="link" size="xs" className={LINK} data-testid="edit-files-toggle" aria-expanded={listed} onClick={() => { setListed(!listed) }}>
           {listed ? 'Hide files' : 'Show files'}
-        </button>
+        </Button>
       </div>
       {listed && <FileChangeList changes={files.changes} />}
     </>
@@ -85,33 +90,37 @@ export function UserEditor({ block }: { block: UserBlock }) {
   }
 
   return (
-    <div className={styles['editor']} data-testid="user-editor">
-      <textarea
-        ref={field}
-        className={styles['field']}
-        aria-label="Edit message"
-        data-testid="edit-input"
-        rows={1}
-        value={text}
-        disabled={busy}
-        onChange={(event) => { setText(event.target.value) }}
-        onKeyDown={onKeyDown}
-      />
-      {attached && <div className={styles['note']} data-testid="edit-attachments-note">The attachments stay with the message.</div>}
-      {block.snapshot === true && (
-        <div className={styles['files']}>
-          <label htmlFor={checkboxId} className={styles['check']}>
-            <input id={checkboxId} type="checkbox" data-testid="edit-restore" checked={restore} disabled={busy} onChange={(event) => { setRestore(event.target.checked) }} />
-            Also restore the files to before this message
-          </label>
-          <FilesNote block={block} restore={restore} />
+    <Bubble variant="muted" align="end" className="w-full max-w-[560px]">
+      <BubbleContent className="flex w-full flex-col gap-2 p-1.5" data-testid="user-editor">
+        <InputGroup className="rounded-2xl bg-transparent">
+          <InputGroupTextarea
+            ref={field}
+            className="max-h-80 min-h-6 text-sm leading-[22px]"
+            aria-label="Edit message"
+            data-testid="edit-input"
+            rows={1}
+            value={text}
+            disabled={busy}
+            onChange={(event) => { setText(event.target.value) }}
+            onKeyDown={onKeyDown}
+          />
+        </InputGroup>
+        {attached && <div className={NOTE} data-testid="edit-attachments-note">The attachments stay with the message.</div>}
+        {block.snapshot === true && (
+          <div className="flex flex-col gap-1">
+            <label htmlFor={checkboxId} className="flex cursor-pointer items-start gap-2 text-xs leading-[18px] text-muted-foreground">
+              <input id={checkboxId} className="mt-0.5 flex-none" type="checkbox" data-testid="edit-restore" checked={restore} disabled={busy} onChange={(event) => { setRestore(event.target.checked) }} />
+              Also restore the files to before this message
+            </label>
+            <FilesNote block={block} restore={restore} />
+          </div>
+        )}
+        {failure !== null && <div className="rounded-lg bg-destructive/10 px-2 py-1.5 text-xs leading-[17px] text-destructive wrap-anywhere" role="alert" data-testid="edit-error">{failure}</div>}
+        <div className="flex justify-end gap-2 px-1 pb-0.5">
+          <Button variant="secondary" size="sm" data-testid="edit-cancel" disabled={busy} onClick={actions.cancelEdit}>Cancel</Button>
+          <Button size="sm" data-testid="edit-send" disabled={!canSend} onClick={() => { void send() }}>{busy ? 'Sending' : 'Send'}</Button>
         </div>
-      )}
-      {failure !== null && <div className={styles['failure']} role="alert" data-testid="edit-error">{failure}</div>}
-      <div className={styles['actions']}>
-        <button type="button" className={styles['cancel']} data-testid="edit-cancel" disabled={busy} onClick={actions.cancelEdit}>Cancel</button>
-        <button type="button" className={styles['send']} data-testid="edit-send" disabled={!canSend} onClick={() => { void send() }}>{busy ? 'Sending' : 'Send'}</button>
-      </div>
-    </div>
+      </BubbleContent>
+    </Bubble>
   )
 }

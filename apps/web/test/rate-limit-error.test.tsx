@@ -2,20 +2,13 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { ConfigOption } from '@mishu/protocol'
 import type { SessionView } from '@mishu/protocol'
-import { createMockApi } from '../src/api/mock.ts'
 import { Conversation } from '../src/components/Conversation.tsx'
-import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
-import type { ConversationState } from '../src/conversation/reducer.ts'
 import { ApiProvider } from '../src/state/api-context.tsx'
-import { eventStream, summary } from './fixtures.ts'
+import { summary } from './fixtures.ts'
+import { chatApi, replayed } from './conversation-harness.tsx'
 
 const ERROR =
   'rate limit exceeded: Request too large for gpt-6.1-sol in organization org-PLACEHOLDER on tokens per min (TPM): Limit 10000, Requested 18451.'
-
-function stateFrom(bodies: Record<string, unknown>[]): ConversationState {
-  const next = eventStream()
-  return bodies.reduce<ConversationState>((state, body) => conversationReducer(state, { type: 'event', event: next(body) }), initialConversation)
-}
 
 const tpmTurn = [
   { kind: 'user', id: 'u1', text: 'test', images: [] },
@@ -44,12 +37,12 @@ const session: SessionView = {
   ],
 }
 
-function view(state: ConversationState, withModel = true) {
-  return render(
-    <ApiProvider api={createMockApi()}>
+async function view(bodies: Record<string, unknown>[], withModel = true) {
+  const { server, api } = chatApi()
+  const result = render(
+    <ApiProvider api={api}>
       <Conversation onOpenSubagent={() => undefined}
         session={withModel ? session : summary('s', 'S', 'idle', { agent: 'codex' })}
-        state={state}
         childOf={() => undefined}
         onOpenShells={() => undefined}
         onSend={() => Promise.resolve()}
@@ -59,11 +52,13 @@ function view(state: ConversationState, withModel = true) {
       />
     </ApiProvider>,
   )
+  await replayed(server, bodies)
+  return result
 }
 
 describe('a Codex tokens-per-minute failure', () => {
-  it('shows the error once, with the transport warning as its own notice', () => {
-    view(stateFrom(tpmTurn))
+  it('shows the error once, with the transport warning as its own notice', async () => {
+    await view(tpmTurn)
 
     expect(screen.getAllByTestId('error-row')).toHaveLength(1)
     expect(screen.getByTestId('error-row').textContent).toContain(ERROR)
@@ -72,8 +67,8 @@ describe('a Codex tokens-per-minute failure', () => {
     expect(screen.getByTestId('transcript').textContent.split('Requested 18451').length).toBe(2)
   })
 
-  it('opens the model picker from the error', () => {
-    view(stateFrom(tpmTurn))
+  it('opens the model picker from the error', async () => {
+    await view(tpmTurn)
     expect(screen.queryByTestId('config-menu-model')).toBeNull()
 
     fireEvent.click(screen.getByTestId('error-pick-model'))
@@ -81,8 +76,8 @@ describe('a Codex tokens-per-minute failure', () => {
     expect(screen.getByTestId('config-menu-model')).toBeTruthy()
   })
 
-  it('offers no model button when the session has no model option', () => {
-    view(stateFrom(tpmTurn), false)
+  it('offers no model button when the session has no model option', async () => {
+    await view(tpmTurn, false)
 
     expect(screen.queryByTestId('error-pick-model')).toBeNull()
     expect(screen.getAllByTestId('error-row')).toHaveLength(1)

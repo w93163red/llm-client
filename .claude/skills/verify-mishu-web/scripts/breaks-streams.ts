@@ -18,6 +18,9 @@ const MOCK_TEST = 'apps/web/test/mock.test.ts'
 const KEEP_ALIVE_TEST = 'apps/server/test/keep-alive.test.ts'
 const APP_EVENTS_TEST = 'apps/web/test/app-events.test.tsx'
 const CONVERSATION_TEST = 'apps/web/test/useConversation.test.tsx'
+const SESSION_CHAT = 'apps/web/src/chat/session-chat.ts'
+const CHAT_TEST = 'apps/web/test/chat-session.test.tsx'
+const CHAT_VISIBILITY_TEST = 'apps/web/test/chat-visibility.test.tsx'
 
 const BREAKS: readonly StreamBreak[] = [
   { name: 'the keep-alive timeout is back at Node default', file: SERVER, from: 'const KEEP_ALIVE_TIMEOUT_MS = 65_000', to: 'const KEEP_ALIVE_TIMEOUT_MS = 5_000', guard: KEEP_ALIVE_TEST },
@@ -30,8 +33,11 @@ const BREAKS: readonly StreamBreak[] = [
   { name: 'the session stream ignores visibility', file: CONVERSATION, from: 'const stopWatchingVisibility = releaseWhileHidden(closeStreamForBackForwardCache, reopenStream)', to: 'const stopWatchingVisibility = () => undefined', guard: CONVERSATION_TEST },
   { name: 'the session stream reopens with a reset', file: CONVERSATION, from: "      if (close !== null) return\n      close = open()", to: "      if (close !== null) return\n      dispatch({ type: 'reset' })\n      close = open()", guard: CONVERSATION_TEST },
   { name: 'the reopen passes no cursor', file: CONVERSATION, from: '        cursor,\n      )', to: '        undefined,\n      )', guard: CONVERSATION_TEST },
-  { name: 'the cursor is never recorded', file: CONVERSATION, from: 'onCursor: (next) => { cursor = next },', to: 'onCursor: () => undefined,', guard: CONVERSATION_TEST },
+  { name: 'the cursor is never recorded', file: CONVERSATION, from: '            cursor = next\n', to: '', guard: CONVERSATION_TEST },
   { name: 'a reset keeps the old cursor', file: CONVERSATION, from: '            cursor = undefined\n', to: '', guard: CONVERSATION_TEST },
+  { name: 'the Chat stream ignores visibility', file: SESSION_CHAT, from: 'const stopWatching = releaseWhileHidden(hide, () => { this.#connect() })', to: 'const stopWatching = () => undefined', guard: CHAT_VISIBILITY_TEST },
+  { name: 'the Chat reopens with no cursor', file: SESSION_CHAT, from: "seen >= 0 && this.#epoch !== '' ? `${this.#epoch}.${String(seen)}` : undefined,", to: 'undefined,', guard: CHAT_TEST },
+  { name: 'the Chat never records the cursor', file: SESSION_CHAT, from: "onCursor: (cursor) => { this.#epoch = cursor.slice(0, cursor.lastIndexOf('.')) },", to: 'onCursor: () => undefined,', guard: CHAT_TEST },
   { name: 'the client drops the cursor from the URL', file: CLIENT, from: "after === undefined ? sessionPath(id, 'events') : `${sessionPath(id, 'events')}?after=${encodeURIComponent(after)}`", to: "sessionPath(id, 'events')", guard: CLIENT_TEST },
   { name: 'the client never reports an event id as the cursor', file: CLIENT, from: "if (message.lastEventId !== '') handlers.onCursor(message.lastEventId)", to: '', guard: CLIENT_TEST },
   { name: 'the mock replays everything after a cursor', file: MOCK, from: 'if (event.seq > seen) deliver(handlers, event)', to: 'deliver(handlers, event)', guard: MOCK_TEST },

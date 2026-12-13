@@ -356,7 +356,6 @@ function AppShell({ api, clients }: { api: Api; clients: ClientLoaders }) {
               ) : (
                 <Conversation
                   session={selected}
-                  state={conversation}
                   childOf={childOf}
                   reviews={reviews}
                   onOpenShells={showShells}

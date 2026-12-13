@@ -2,31 +2,33 @@ import { BookOpen } from 'lucide-react'
 import type { ReviewLogEntry } from '../api/skill-review.ts'
 import { reviewLine } from '../conversation/reviews.ts'
 import { SkillLink } from '../state/skills-page.tsx'
-import styles from './ReviewRow.module.css'
+import { TraceIcon, TraceLine } from './ui/trace.tsx'
+
+const SKILL = 'font-mono text-[11.5px] text-(--link) no-underline hover:underline'
 
 export function ReviewRow({ entry }: { entry: ReviewLogEntry }) {
   const { prefix, skills } = reviewLine(entry)
   return (
-    <div className={styles['row']} data-testid="review-row" data-outcome={entry.outcome.kind}>
-      <BookOpen aria-hidden />
-      <span>
+    <TraceLine className="my-3 w-full text-xs text-muted-foreground/80" data-testid="review-row" data-outcome={entry.outcome.kind}>
+      <TraceIcon><BookOpen /></TraceIcon>
+      <span className="min-w-0">
         {prefix}
         {skills.map((skill, index) => (
           <span key={skill}>
             {index > 0 && ', '}
-            <SkillLink skill={skill} className={styles['skill']} />
+            <SkillLink skill={skill} className={SKILL} />
           </span>
         ))}
       </span>
-    </div>
+    </TraceLine>
   )
 }
 
 export function ReviewMarker({ text }: { text: string }) {
   return (
-    <div className={styles['row']} data-testid="review-marker">
-      <BookOpen aria-hidden />
-      <span>{text}</span>
-    </div>
+    <TraceLine className="my-3 w-full text-xs text-muted-foreground/80" data-testid="review-marker">
+      <TraceIcon><BookOpen /></TraceIcon>
+      <span className="min-w-0">{text}</span>
+    </TraceLine>
   )
 }
