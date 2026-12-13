@@ -63,7 +63,9 @@ export async function settingsClose(context: ScenarioContext, mocked: boolean): 
   const { page, shot, check } = context
   await open(context, mocked, 'light', '#/settings/general')
   await gate(context, 'Settings opens from its link', 'document.querySelector(\'[data-testid="settings"]\') !== null')
-  const pages = mocked ? ['general', 'skills'] : ['general', 'skills', 'writing']
+  const pages = mocked
+    ? ['general', 'skills']
+    : ['general', ...(await page.eval<string[]>(`fetch('/api/slots/settings.section').then((r) => r.json()).then(({ entries }) => entries.sort((a, b) => a.order - b.order).map((entry) => entry.payload.page.id))`))]
   const nav = 'nav[aria-label="Settings pages"] a'
   await gate(context, `the nav lists ${pages.join(', ')}`, `document.querySelectorAll('${nav}').length === ${String(pages.length)}`)
   const hashes = await page.eval<string[]>(`[...document.querySelectorAll('${nav}')].map((a) => a.getAttribute("href"))`)

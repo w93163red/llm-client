@@ -105,7 +105,16 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   await shot('message-menu-light')
   await page.click(ITEM('quote'))
   await gate(step, 'Quote puts the message in the composer as a block quote', `document.querySelector('textarea[aria-label="Message"]').value.startsWith('> ')`)
-  await sleep(500)
+  await page.rightClick('[data-testid="assistant-text"]')
+  await page.waitForSelector(ITEM('ask'))
+  await page.eval(`new Promise((resolve) => {
+    const transcript = document.querySelector('[data-testid="transcript"]')
+    transcript.addEventListener('scroll', resolve, { once: true })
+    transcript.scrollTop = transcript.scrollTop > 0 ? 0 : 1
+  })`)
+  check('a scroll the user did not cause leaves the menu open', (await page.count(MENU)) === 1)
+  await page.wheel('[data-testid="composer"]', 120)
+  await gate(step, 'a turn of the wheel outside the menu closes it', `document.querySelector('${MENU}') === null`)
   await page.rightClick('[data-testid="assistant-text"]')
   await page.waitForSelector(ITEM('ask'))
   await page.click(ITEM('ask'))

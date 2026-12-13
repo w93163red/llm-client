@@ -275,7 +275,7 @@ describe('keyboard use', () => {
 })
 
 describe('pointer use', () => {
-  it('runs an item on click, and closes on a press outside, on resize and on scroll', () => {
+  it('runs an item on click, and closes on a press outside, on resize and on a wheel turn outside', () => {
     setup()
     rightClick(screen.getByTestId('surface'))
     fireEvent.click(itemNamed('Copy session ID'))
@@ -291,8 +291,18 @@ describe('pointer use', () => {
     expect(screen.queryByRole('menu')).toBeNull()
 
     rightClick(screen.getByTestId('surface'))
-    fireEvent.scroll(document.body)
+    fireEvent.wheel(screen.getByTestId('other'))
     expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('stays open when the page scrolls without the user, and when the wheel turns over the menu', () => {
+    setup()
+    rightClick(screen.getByTestId('surface'))
+    fireEvent.scroll(screen.getByTestId('other'))
+    fireEvent.scroll(document.body)
+    expect(screen.getByRole('menu')).toBeTruthy()
+    fireEvent.wheel(itemNamed('Open'))
+    expect(screen.getByRole('menu')).toBeTruthy()
   })
 
   it('does not close on a press inside the menu, and shows no browser menu over the menu itself', () => {

@@ -107,7 +107,7 @@ export function Composer({ session, usage, commands = NO_COMMANDS, running, onSe
         {failure !== null && <div className="px-4 text-xs text-destructive" role="alert">{failure}</div>}
         <InputGroupAddon align="block-end" className="min-w-0 gap-1 px-2 pb-2">
           <AttachButton attachments={attachments} className={undefined} />
-          <Badge variant="outline" className="h-7 min-w-0 gap-1.5 px-2 max-[520px]:shrink text-[13px] text-muted-foreground" title="Agent" data-testid="composer-agent">
+          <Badge variant="outline" className="h-7 min-w-0 gap-1.5 px-2 max-[520px]:shrink text-[13px] text-muted-foreground [&>svg]:size-4!" title="Agent" data-testid="composer-agent">
             <AgentTile agent={session.agent} />
             <span className="truncate">{AGENT_NAMES[session.agent]}</span>
           </Badge>

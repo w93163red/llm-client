@@ -50,6 +50,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
     await page.waitForSelector('[data-testid="agent-picker"]')
     await page.click('[data-testid="agent-picker"]')
     await page.waitForSelector('[data-testid^="agent-option-"]')
+    await page.waitStill('[data-testid="agent-option-pi"]')
     const options = await marks('[data-testid^="agent-option-"]')
     wellFormedHere(`${theme} agent menu`, options, 16)
     check(`${theme} agent menu: one mark per listed agent`, options.length === (await page.count('[data-testid^="agent-option-"]')), options.length)
