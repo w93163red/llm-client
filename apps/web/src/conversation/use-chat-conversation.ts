@@ -21,7 +21,6 @@ function listOf({ messages, run, turnEnds }: SessionSnapshot): ItemList {
   return list
 }
 
-/** The shell, the transcript and a subagent session read one snapshot, so they share one set of items. */
 function viewOf(snapshot: SessionSnapshot): ConversationView {
   const held = views.get(snapshot)
   if (held !== undefined) return held

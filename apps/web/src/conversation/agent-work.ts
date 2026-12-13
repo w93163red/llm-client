@@ -138,7 +138,7 @@ function subagentEntry(blocks: readonly WorkEntry[], turnEnds: readonly ItemTurn
   const background = field(tool.rawInput, 'run_in_background') === true || facts?.background === true
   const end = turnEndOf(turnEnds, index)
   const last = turnEnds.at(-1)
-  const late = end !== undefined && end.outcome !== 'cancelled' && end === last && end.late.includes(tool.toolCallId)
+  const late = end !== undefined && end.outcome !== 'cancelled' && end === last && end.lateToolCalls.includes(tool.toolCallId)
   const report = text(handback?.rawInput, 'message') ?? facts?.report ?? null
   const base = {
     id: tool.toolCallId,

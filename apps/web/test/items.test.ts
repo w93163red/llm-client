@@ -5,13 +5,13 @@ import { itemsOfMessages } from '../src/conversation/items.ts'
 import { segmentItems } from '../src/conversation/work.ts'
 import { MOCK_SESSIONS, mockLog, recordedLog } from './chat-sources.ts'
 import { viewOfBodies } from './conversation-view.ts'
-import golden from './fixtures/reducer-golden.json' with { type: 'json' }
+import golden from './fixtures/replay-golden.json' with { type: 'json' }
 
 function fromLog(events: ReturnType<typeof recordedLog>) {
   const replayed = replay(events, { attachmentUrl: (id) => `/a/${id}` })
   const messages: MishuMessage[] = replayed.running === null ? replayed.messages : [...replayed.messages, replayed.running]
   const { meta } = replayed.translator
-  return { messages, meta, adapted: itemsOfMessages(messages, meta.run, meta.turnEnds) }
+  return { messages, meta, drawn: itemsOfMessages(messages, meta.run, meta.turnEnds) }
 }
 
 const cases = [
@@ -21,11 +21,11 @@ const cases = [
 
 describe('the items the transcript draws from the Chat messages', () => {
   for (const { name, events } of cases) {
-    it(`${name}: the segments and turn ends the reducer drew before it was retired`, () => {
-      const { adapted } = fromLog(events)
+    it(`${name}: the segments and turn ends match the recorded ones`, () => {
+      const { drawn } = fromLog(events)
       const expected = (golden as Record<string, { segments: string[]; turnEnds: unknown[] }>)[name]
-      expect(adapted.turnEnds.map(({ at, items, outcome }) => ({ at, items, outcome }))).toEqual(expected?.turnEnds)
-      expect(segmentItems(adapted.items).map((segment) => segment.kind)).toEqual(expected?.segments)
+      expect(drawn.turnEnds.map(({ at, items, outcome }) => ({ at, items, outcome }))).toEqual(expected?.turnEnds)
+      expect(segmentItems(drawn.items).map((segment) => segment.kind)).toEqual(expected?.segments)
     })
   }
 

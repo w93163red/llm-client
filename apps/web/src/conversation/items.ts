@@ -62,7 +62,7 @@ export interface ItemTurnEnd {
   readonly at: string
   readonly items: number
   readonly outcome: MessageTurnEnd['outcome']
-  readonly late: readonly string[]
+  readonly lateToolCalls: readonly string[]
 }
 
 interface Entry {
@@ -225,7 +225,7 @@ export function itemsOfMessages(messages: readonly MishuMessage[], run: RunState
   for (const items of perMessage) before.push((before.at(-1) ?? 0) + items.length)
   return {
     items: perMessage.flat(),
-    turnEnds: turnEnds.map((end) => ({ at: end.at, items: before[Math.min(end.messages, perMessage.length)] ?? 0, outcome: end.outcome, late: end.late })),
+    turnEnds: turnEnds.map((end) => ({ at: end.at, items: before[Math.min(end.messages, perMessage.length)] ?? 0, outcome: end.outcome, lateToolCalls: end.lateToolCalls })),
   }
 }
 

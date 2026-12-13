@@ -22,7 +22,6 @@ interface Draft {
 
 const never = () => undefined
 
-/** What a screen reads: the Chat and the translator's state, always from the same moment. */
 export interface SessionSnapshot extends SessionMeta {
   readonly messages: MishuMessage[]
   readonly status: ChatStatus
@@ -92,12 +91,12 @@ export class SessionChat {
     return { ...this.#translator.meta, synced: this.#synced, syncs: this.#syncs, messages, status, error }
   }
 
-  /**
-   * One snapshot per drained burst of events: the Chat takes a turn's chunks through a stream, so the translator's
-   * state is ahead of it until the queue is empty and `#drain` has seen the last chunk land.
-   */
+  get #chatBehindTranslator(): boolean {
+    return this.#tasks > 0
+  }
+
   #publish(): void {
-    if (this.#tasks > 0) return
+    if (this.#chatBehindTranslator) return
     const next = this.#translator.meta
     const { messages, status, error } = this.chat.store
     const held = this.#current

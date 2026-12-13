@@ -129,8 +129,7 @@ export interface TurnEnd {
   readonly at: string
   readonly messages: number
   readonly outcome: TurnOutcome
-  /** Tool calls that got new steps from a subagent after this turn ended. */
-  readonly late: readonly string[]
+  readonly lateToolCalls: readonly string[]
 }
 
 export interface SessionMeta {

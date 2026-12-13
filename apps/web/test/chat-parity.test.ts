@@ -5,7 +5,7 @@ import type { Replayed } from '../src/chat/replay.ts'
 import type { MishuMessage } from '../src/chat/types.ts'
 import { canonOfMessages } from './chat-canon.ts'
 import { MOCK_SESSIONS, mockLog, recordedLog } from './chat-sources.ts'
-import golden from './fixtures/reducer-golden.json' with { type: 'json' }
+import golden from './fixtures/replay-golden.json' with { type: 'json' }
 
 const withRunningTurn = (replayed: Replayed): MishuMessage[] => (replayed.running === null ? replayed.messages : [...replayed.messages, replayed.running])
 
@@ -18,7 +18,7 @@ const cases = [
 
 describe('what the translator makes of the recorded and mock sessions', () => {
   for (const { name, events } of cases) {
-    it(`${name}: replay carries the content the reducer produced before it was retired`, () => {
+    it(`${name}: replay carries the recorded content`, () => {
       const replayed = replay(events, { attachmentUrl: (id) => `/a/${id}` })
       expect(events.length).toBeGreaterThan(3)
       const canon = canonOfMessages(withRunningTurn(replayed))

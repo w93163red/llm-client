@@ -632,8 +632,8 @@ export class EventTranslator {
   #noteLateChild(event: TranscriptEvent): void {
     const parent = 'parentToolCallId' in event ? event.parentToolCallId : undefined
     const last = this.#meta.turnEnds.at(-1)
-    if (parent === undefined || last === undefined || last.late.includes(parent) || !this.#tools.has(parent)) return
-    this.#meta = { ...this.#meta, turnEnds: [...this.#meta.turnEnds.slice(0, -1), { ...last, late: [...last.late, parent] }] }
+    if (parent === undefined || last === undefined || last.lateToolCalls.includes(parent) || !this.#tools.has(parent)) return
+    this.#meta = { ...this.#meta, turnEnds: [...this.#meta.turnEnds.slice(0, -1), { ...last, lateToolCalls: [...last.lateToolCalls, parent] }] }
   }
 
   #status(event: TranscriptEventOf<'status'>): void {
@@ -651,7 +651,7 @@ export class EventTranslator {
     }
     if (open === null && this.running) this.#out.push({ kind: 'end' })
     this.#closeOpen({ outcome: status.stopReason, endedAt: event.ts })
-    const end: TurnEnd = { at: event.ts, messages: this.#messages, outcome: status.stopReason, late: [] }
+    const end: TurnEnd = { at: event.ts, messages: this.#messages, outcome: status.stopReason, lateToolCalls: [] }
     this.#meta = { ...this.#meta, run: { state: 'idle', stopReason: status.stopReason }, turnEnds: [...this.#meta.turnEnds, end] }
   }
 }

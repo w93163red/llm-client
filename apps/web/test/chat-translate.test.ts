@@ -207,7 +207,7 @@ describe('subagents', () => {
       { kind: 'tool.start', toolCallId: 'late', title: 'Read', toolKind: 'read', rawInput: {}, parentToolCallId: 'task' },
       { kind: 'tool.start', toolCallId: 'later', title: 'Read', toolKind: 'read', rawInput: {}, parentToolCallId: 'task' },
     ])
-    expect(translator.meta.turnEnds.map((end) => end.late)).toEqual([['task']])
+    expect(translator.meta.turnEnds.map((end) => end.lateToolCalls)).toEqual([['task']])
   })
 
   it('leaves a call at the top level when its parent is not a known call', () => {
