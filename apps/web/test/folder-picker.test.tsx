@@ -247,16 +247,13 @@ describe('the in-page folder browser', () => {
     tree['/Users/demo'] = listing('/Users/demo', ['code'])
   })
 
-  it('keeps Tab and Shift+Tab inside the dialog', async () => {
+  it('is a modal dialog named Choose a folder, with focus guards at both ends that keep Tab inside (the real Tab key is in the folder-picker scenario)', async () => {
     show()
     await waitFor(() => { expect(names()).toEqual(['code']) })
-    const dialog = screen.getByTestId('folder-browser')
-    const choose = screen.getByTestId('folder-choose')
-    choose.focus()
-    fireEvent.keyDown(choose, { key: 'Tab' })
-    expect(document.activeElement).toBe(screen.getByTestId('folder-up'))
-    fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true })
-    expect(document.activeElement).toBe(choose)
+    const dialog = screen.getByRole('dialog', { name: 'Choose a folder' })
+    expect(dialog).toBe(screen.getByTestId('folder-browser'))
+    expect(document.querySelectorAll('[data-base-ui-focus-guard]')).toHaveLength(2)
+    expect(document.body.style.overflow).toBe('hidden')
   })
 
   it('chooses the folder it is showing', async () => {

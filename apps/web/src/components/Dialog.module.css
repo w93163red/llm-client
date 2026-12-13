@@ -1,7 +1,0 @@
-.sub { margin: 0; font-size: 12px; line-height: 17px; color: var(--label-secondary); overflow-wrap: anywhere; }
-.input, .select { width: 100%; padding: 7px 10px; border-radius: var(--r-md); background: var(--field-fill); color: var(--label-primary); font: inherit; font-size: 13px; line-height: 19px; }
-.input:focus-visible, .select:focus-visible { outline: 2px solid var(--focus-halo); }
-.failure { padding: 8px 10px; border-radius: var(--r-md); font-size: 12px; line-height: 17px; color: var(--error); background: var(--error-tertiary); }
-.actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
-.cancel { height: 32px; padding: 0 14px; border-radius: var(--r-md); font-size: 13px; font-weight: 500; background: var(--bg-module); color: var(--label-primary); }
-.cancel:disabled { opacity: .55; cursor: not-allowed; }

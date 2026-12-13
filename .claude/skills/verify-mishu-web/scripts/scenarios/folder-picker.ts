@@ -33,6 +33,12 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
     await gate(step, `${theme}: hidden folders are hidden by default`, `${ENTRIES}.join() === "code,Desktop,Documents,Downloads"`)
     await shot(`${theme}-browser`)
 
+    await page.eval('document.querySelector("[data-testid=folder-choose]").focus()')
+    await page.pressChord('Tab', 'Tab', 9, 0)
+    await gate(step, `${theme}: Tab from the last control stays inside the browser`, `document.querySelector(${JSON.stringify(BROWSER)}).contains(document.activeElement)`)
+    await page.pressChord('Tab', 'Tab', 9, 8)
+    await gate(step, `${theme}: and Shift+Tab from the first control too`, `document.querySelector(${JSON.stringify(BROWSER)}).contains(document.activeElement)`)
+
     await page.click('[data-testid="folder-hidden"]')
     await gate(step, `${theme}: Show hidden folders adds the dot folders`, `${ENTRIES}.join() === ".cache,.config,code,Desktop,Documents,Downloads"`)
     await page.click('[data-testid="folder-hidden"]')

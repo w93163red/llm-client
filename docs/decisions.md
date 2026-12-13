@@ -4526,3 +4526,41 @@ Slice S8 (aie-plugin-views) of the move to the AI SDK and AI Elements: the paper
 | # | Question |
 |---|---|
 | AQ3 | For Z: `ClientUi` has no Sheet, Card, Field, Textarea or collapsible trace. Adding `Textarea`, `Card` and `Sheet` to `ClientUi` would let the plugin drop `look.ts` and make the node pane a Sheet when narrow, at the price of a change to `packages/plugin-client`, which this slice may not make. |
+
+## AI Elements S5 workstream
+
+Task S5 `aie-new-session`, branch `aie-new-session`, 2026-12-12. The new-session screen, the folder picker, the folder browser and the import dialog on the F0 primitives. Read: `.work/briefs/ai-elements/S5.md` and plan 4.1, the S2, S4 and S7 sections above, `components/ui/{item,empty,input-group,dialog,field,switch}.tsx`, `Composer.tsx`, `SettingsPopover.tsx`, `SettingsRows.tsx`, `Dialog.tsx`.
+
+### Decisions
+
+| # | Decision |
+|---|---|
+| NS1 | `NewSession.tsx` is the composition S4 built for `Composer.tsx`: `AttachDropZone` (`new-composer`) around an `InputGroup` holding the tray, the mention strip, `ComposerField`, the failure lines and one `InputGroupAddon align="block-end"` bar (attach, `FolderPicker`, `SettingsPopover`, a round `InputGroupButton` `start-button`). The bar order the test reads (`attach-button`, `folder-trigger`, `session-settings`, `start-button`) is unchanged. The page is a flex column that grows: an `Empty` ("Start a session", one line of help) fills the space above the composer, and `import-entry` is a ghost `Button` above it. `Conversation.module.css` is no longer read here (S3a owns it). |
+| NS2 | The agent list inside `SettingsPopover` is `Item` rows (a `button` with `role="menuitemradio"`, `aria-checked`, `aria-disabled`, `data-nav`, `agent-option-<id>`), an `AgentTile` as `ItemMedia`, the name as `ItemTitle` with a `Badge` for "Not installed" and the detail as `ItemDescription` (`role="alert"` and destructive text when the install failed). I kept the rows as menu items, not a `ToggleGroup`: a toggle group is one `role="group"` of pressed buttons, and the unit tests and scenarios read `aria-checked` and the arrow-key walk of `SettingsPopover`. `SettingsPopover`, `SettingsRows` and `ValueList` are untouched. The context-window value is a plain number with thousands separators (`1,000,000`), no unit, as AGENTS.md asks (`new-session.test.tsx`). |
+| NS3 | `FolderPicker` keeps `SettingsPopover` as the shell (S4 shares it and keeps its props). The path field is an `InputGroup` with a folder addon and `InputGroupInput` (`folder-path-input`, label "Folder path"), the recent folders are `Item` buttons (`recent-folder`, `recent-folder-name`, `recent-folder-path`, `role="menuitemradio"`, `aria-checked`) and Browse is an `Item` button (`folder-browse`). The trigger keeps `aria-label` "Folder: <path>" and the title. |
+| NS4 | `FolderBrowser` is `Dialog` (S2's, props unchanged) with icon `Button`s for up and home, the path in mono, an `Item` list (`folder-entry`, `ul` named "Folders", `folder-list` with `aria-busy`) and a `DialogFooter` with the hidden switch (`folder-hidden`, a `Switch` as a native `button`, the convention of `SettingsSwitchRow`), `folder-cancel` and `folder-choose`. The browse flow stays shell first with the in-page fallback (F1-4): `FolderPicker.browse` is not changed. Its own Escape handler, mask click handler and Tab wrap are gone: Base UI's `Dialog` does all three (S2 AD1, AD2). The old focus restore stays (`before.focus()` on unmount): the browser mounts after the async native chooser, and without it Base UI left the focus on `body` in jsdom. |
+| NS5 | The Tab test of `folder-picker.test.tsx` fired a synthetic Tab keydown at the dialog, which tested the removed handler. jsdom cannot move focus through Base UI's guards, so the unit test now checks what it can (a modal `dialog` named "Choose a folder", two `data-base-ui-focus-guard` spans, body scroll locked) and the `folder-picker` mock scenario presses the real Tab and Shift+Tab (`pressChord`) with the last or first control focused and asserts the focus stays inside the dialog, in light and dark. |
+| NS6 | `ImportSessionsDialog` is `Dialog` with `Item` rows (`import-row` stays the `li`; title, folder, time, count, `Badge` "Active recently" and "In Mishu", the note, an `ItemActions` `Button` `import-button` or `import-open`), `FieldError` for `import-error` and `dialog-error` (as S2's `SessionDialogs`), the agent chips as outline `Button`s (`role="radio"`, `aria-checked`) and the folder filter as `Fields.Select`, a native `select` (S2 AD4, AF8: the scenarios set it with the native setter and a `change`). **Search is `InputGroup` plus `InputGroupInput type="search"`, not cmdk `Command`.** The brief names `Command`, but the rows are not options: a `CommandInput` is a `combobox` that points `aria-controls` at a cmdk list, and putting rows with their own Import buttons inside a cmdk listbox is invalid ARIA (a button inside an option). The input keeps `import-search`, the label "Search sessions", `type="search"` and `data-autofocus`. |
+| NS7 | `Composer.module.css`, `Dialog.module.css` and the four module files of this slice are deleted. `Dialog.tsx` loses the `dialogStyles` export, which only `ImportSessionsDialog` read (S2 AD1 kept it for this slice). |
+
+### Driver, scenario and break changes
+
+| # | Change |
+|---|---|
+| NV1 | `folder-picker` (mock) asserts Tab and Shift+Tab stay in the browser (NS5). |
+| NV3 | `breaks-folders.ts` had one break that was already MISSING on origin/main: "the listing ignores the loopback guard" matched `loopbackRejection(req)` in `folders.ts`, which 0bedf37 moved to `mayList`. Repointing it at `mayList` or at the route wiring in `server.ts` stays GREEN: the global Host and Origin gate (`hostAndOriginProblem`) refuses the foreign hosts of `folders.test.ts` before the route runs, so the route check is an equivalent mutant there. The break is removed. 34 of 34 remain caught. |
+| NV2 | `breaks-folders.ts`: the two breaks on removed code ("Escape does not close the browser" matched `event.key === 'Escape'`, "Tab leaves the dialog" matched `first?.focus()`) now break `onClose={onCancel}` (Escape and the mask), and the dialog title; a new break removes the focus restore. The unit test guards each. |
+
+### Findings that main also has
+
+| # | Finding |
+|---|---|
+| NF1 | `welcome-attach` fails on origin/main 45ece83 and here when it runs first on a fresh real run: the fake agent only reports `promptCapabilities.image` after a session of it has started, so the paste lands while support reads "has not said whether it accepts images". It passes after any fake-agent session in the same run (`real-send-queue welcome-attach`: 18 of 18). Not changed. |
+| NF2 | `real-send-queue` timed out waiting for the echo of `queue-...` in the first run on this branch; it is S3a and S4 territory, not this slice. |
+
+### Prior art
+
+| # | Source | What was borrowed |
+|---|---|---|
+| NP1 | `apps/web/src/components/Composer.tsx` and S4's CP1 (https://ui.shadcn.com/docs/ai-elements/base/prompt-input.md as fetched by S4) | The Prompt Input composition: `InputGroup`, `InputGroupAddon align="block-end"`, a round send `InputGroupButton`. |
+| NP2 | `apps/web/src/components/ui/item.tsx`, `empty.tsx` (registry source in the repo) | `Item` with `render` for a button row (`ItemMedia`, `ItemContent`, `ItemTitle`, `ItemDescription`, `ItemActions`), and `Empty` with `EmptyMedia variant="icon"` for the welcome. |
