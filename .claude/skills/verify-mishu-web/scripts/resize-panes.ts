@@ -265,6 +265,7 @@ export function envs(rig: Rig): Readonly<Record<'sidebar' | 'panel' | 'active' |
       open: async () => {
         if ((await page.count('[data-testid="settings"]')) === 0) await page.goto(rig.url('#/settings/general'))
         await page.waitForSelector('[data-testid="settings"]')
+        await page.waitFor('document.querySelector(\'[data-testid="settings"]\').closest(\'[role="dialog"]\').getAnimations().length === 0')
       },
       leave: async () => { await page.goto(rig.home); await page.waitForSelector('[data-testid="active-list"]') },
     },

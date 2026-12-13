@@ -229,12 +229,12 @@ export function ContextMenu({ entries, anchor, source, label, onClose, onChoose 
     }
     const lost = () => { controls.closeAll({ restoreFocus: false }) }
     document.addEventListener('pointerdown', away, true)
-    document.addEventListener('scroll', away, true)
+    document.addEventListener('wheel', away, { capture: true, passive: true })
     window.addEventListener('resize', lost)
     window.addEventListener('blur', lost)
     return () => {
       document.removeEventListener('pointerdown', away, true)
-      document.removeEventListener('scroll', away, true)
+      document.removeEventListener('wheel', away, true)
       window.removeEventListener('resize', lost)
       window.removeEventListener('blur', lost)
     }
