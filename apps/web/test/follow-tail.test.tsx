@@ -4,7 +4,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Conversation } from '../src/components/Conversation.tsx'
 import { Transcript } from '../src/components/Transcript.tsx'
 import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
+import { ApiProvider } from '../src/state/api-context.tsx'
 import { eventStream, summary } from './fixtures.ts'
+import { chatApi, replayed } from './conversation-harness.tsx'
 import { layoutChanged } from './resize-observer.ts'
 
 const VIEWPORT = 400
@@ -213,20 +215,22 @@ describe('Transcript search jump', () => {
 })
 
 describe('Conversation sends', () => {
-  it('scrolls to the end when the composer sends a message', () => {
+  it('scrolls to the end when the composer sends a message', async () => {
     const onSend = vi.fn<ComponentProps<typeof Conversation>['onSend']>(() => Promise.resolve())
+    const { server, api } = chatApi()
     render(
-      <Conversation onOpenSubagent={() => undefined}
-        session={summary('main', 'Title', 'idle')}
-        state={SYNCED}
-       
-        childOf={() => undefined}
-        onOpenShells={() => undefined}
-        onSend={onSend}
-        onStop={() => undefined}
-        onAnswer={() => Promise.resolve()}
-      />,
+      <ApiProvider api={api}>
+        <Conversation onOpenSubagent={() => undefined}
+          session={summary('main', 'Title', 'idle')}
+          childOf={() => undefined}
+          onOpenShells={() => undefined}
+          onSend={onSend}
+          onStop={() => undefined}
+          onAnswer={() => Promise.resolve()}
+        />
+      </ApiProvider>,
     )
+    await replayed(server, [])
     const geo = geometry(screen.getByTestId('transcript'), 1000)
     act(() => { layoutChanged(geo.scroller.firstElementChild ?? geo.scroller) })
     geo.dragTo(100)

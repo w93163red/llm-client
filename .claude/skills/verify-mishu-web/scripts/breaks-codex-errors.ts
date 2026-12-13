@@ -14,7 +14,8 @@ const FAILURE = 'plugins/acp-runtime/src/failure.ts'
 const MAPPER = 'plugins/acp-runtime/src/mapper.ts'
 const REDUCER = 'apps/web/src/conversation/reducer.ts'
 const POPOVER = 'apps/web/src/components/SettingsPopover.tsx'
-const TRANSCRIPT = 'apps/web/src/components/Transcript.tsx'
+const TRANSCRIPT = 'apps/web/src/components/TranscriptRow.tsx'
+const CHAT_BLOCKS = 'apps/web/src/conversation/chat-blocks.ts'
 const FAILURE_TEST = 'plugins/acp-runtime/test/failure.test.ts'
 const MAPPER_TEST = 'plugins/acp-runtime/test/mapper.test.ts'
 const RUNTIME_TEST = 'plugins/acp-runtime/test/codex.test.ts'
@@ -59,9 +60,9 @@ const BREAKS: readonly Break[] = [
   },
   {
     name: 'the error is appended after the message (page scenario)',
-    file: REDUCER,
-    from: 'blocks: index < 0 ? [...blocks, failure] : replaceAt(blocks, index, failure)',
-    to: 'blocks: [...blocks, failure]',
+    file: CHAT_BLOCKS,
+    from: 'if (context.replaced.has(id)) return NONE',
+    to: '',
     guard: { scenario: 'codex-rate-limit' },
   },
   {

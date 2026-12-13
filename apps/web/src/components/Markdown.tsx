@@ -3,7 +3,6 @@ import type { KeyboardEvent, MouseEvent } from 'react'
 import { ImageId } from '@mishu/protocol'
 import { ATTACHMENTS_PATH } from '../api/attachment-url.ts'
 import { renderMarkdown, splitBlocks } from '../conversation/markdown.ts'
-import { cx } from '../lib/cx.ts'
 import { linkOf, mathOf } from '../menu/targets.ts'
 import { useMathRender } from '../math/useMath.ts'
 import type { RetryPoint } from '../sessions/branches.ts'
@@ -11,7 +10,6 @@ import { useSurfaceMenus } from '../state/session-menus.tsx'
 import type { MathRender } from '../math/render.ts'
 import { useWritingUi } from '../state/writing.tsx'
 import { ImageViewer } from './ImageStrip.tsx'
-import styles from './Markdown.module.css'
 
 export const PDF_PATH_ATTRIBUTE = 'data-pdf'
 export const MARKDOWN_PATH_ATTRIBUTE = 'data-md'
@@ -60,7 +58,7 @@ interface Preview {
 
 const Block = memo(function Block({ source, streaming, math }: { source: string; streaming: boolean; math: MathRender | null }) {
   const html = useMemo(() => enhanceMedia(renderMarkdown(source, streaming, math)), [source, streaming, math])
-  return <div className={styles['block']} dangerouslySetInnerHTML={{ __html: html }} />
+  return <div data-slot="markdown-block" dangerouslySetInnerHTML={{ __html: html }} />
 })
 
 export function Markdown({ text, streaming, anchor, retry }: { text: string; streaming: boolean; anchor?: string; retry?: RetryPoint | null }) {
@@ -100,7 +98,9 @@ export function Markdown({ text, streaming, anchor, retry }: { text: string; str
   }
   return (
     <div
-      className={cx(styles['md'], styles['chat'], 'math-scope')}
+      className="math-scope"
+      data-slot="markdown"
+      data-variant="chat"
       data-testid="assistant-text"
       data-anchor={anchor}
       onClick={open}

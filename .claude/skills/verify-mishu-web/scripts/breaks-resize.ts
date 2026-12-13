@@ -26,7 +26,7 @@ interface ResizeBreak extends Break {
 
 const BREAKS: readonly ResizeBreak[] = [
   { name: 'the server stops writing layout.json', file: STORE, from: '      await rename(temporary, this.path)\n', to: '', guard: 'server', resizeOnly: 'sidebar' },
-  { name: 'the provider ignores the saved sizes', file: PROVIDER, from: '        setSizes(loaded)\n', to: '        setSizes({})\n', guard: 'real-resize-panes', resizeOnly: 'sidebar' },
+  { name: 'the provider ignores the saved sizes', file: PROVIDER, from: '        setSizes(loaded.sizes)\n', to: '        setSizes({})\n', guard: 'real-resize-panes', resizeOnly: 'sidebar' },
   { name: 'a double click does not reset', file: HANDLE, from: 'onDoubleClick={() => { latest.current.onReset() }}', to: 'onDoubleClick={() => undefined}', guard: 'resize-panes', resizeOnly: 'sidebar' },
   { name: 'a reset keeps the saved size', file: PANE, from: '    setLive(null)\n    save(id, null)\n', to: '    setLive(null)\n', guard: 'resize-panes', resizeOnly: 'sidebar' },
   { name: 'the handle loses role=separator', file: HANDLE, from: 'role="separator"', to: 'role="presentation"', guard: 'resize-panes', resizeOnly: 'sidebar' },

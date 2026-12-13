@@ -4,13 +4,11 @@ import type { Page } from '../cdp.ts'
 import { writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-const SEARCH = 'aside[aria-label=Sessions] label:has(input[aria-label="Search sessions"])'
+const SEARCH = 'aside[aria-label=Sessions] [data-slot="input-group"]:has(input[aria-label="Search sessions"])'
 const INPUT = 'input[aria-label="Search sessions"]'
 
 const style = (selector: string, property: string) =>
   `getComputedStyle(document.querySelector(${JSON.stringify(selector)})).getPropertyValue(${JSON.stringify(property)})`
-
-const FOCUS_RING = { light: 'rgb(65, 118, 230)', dark: 'rgb(122, 170, 255)' } as const
 
 async function sidebarShot(page: Page, dir: string, label: string): Promise<void> {
   const box = await page.eval<{ x: number; y: number; width: number; height: number }>(
@@ -37,8 +35,9 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
 
     await page.click(INPUT)
     await page.waitFor(`document.activeElement === document.querySelector(${JSON.stringify(INPUT)})`)
+    await page.waitFor(`${style(SEARCH, 'box-shadow')}.includes('3px')`)
     const focused = await page.eval<string>(style(SEARCH, 'box-shadow'))
-    check(`${theme}: focus draws a ring in the accent colour`, focused.includes(FOCUS_RING[theme]) && !focused.includes('inset'), focused)
+    check(`${theme}: focus draws a 3px ring, not an inset one`, focused !== 'none' && focused.includes('3px') && !focused.includes('inset'), focused)
     await sidebarShot(page, dir, `${theme}-sidebar-focus`)
     await shot(`${theme}-focus`)
   }

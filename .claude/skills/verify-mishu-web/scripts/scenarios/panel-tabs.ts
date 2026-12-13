@@ -21,8 +21,8 @@ export const run: Scenario = async ({ page, base, shot, check }) => {
   await shot('shells')
 
   await page.eval(`document.querySelector(${JSON.stringify(WORK)}).focus()`)
-  await page.pressChord('Tab', 'Tab', 9, 0)
-  check('keyboard Tab moves focus from Work to Review', await page.eval<boolean>(`document.activeElement.matches(${JSON.stringify(REVIEW)})`))
+  await page.pressChord('ArrowRight', 'ArrowRight', 39, 0)
+  check('keyboard ArrowRight moves focus from Work to Review', await page.eval<boolean>(`document.activeElement.matches(${JSON.stringify(REVIEW)})`))
   await page.pressEnter()
   await page.waitForSelector(`${REVIEW}[aria-selected="true"]`)
   check('keyboard Enter selects the Review icon and opens its view', await page.count('[data-testid="review-view"]') === 1)

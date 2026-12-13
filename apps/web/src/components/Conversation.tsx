@@ -4,7 +4,7 @@ import type { ReviewLogEntry } from '../api/skill-review.ts'
 import { promptOutcome } from '../attachments/outcome.ts'
 import { requestModelPicker } from '../lib/model-picker.ts'
 import { deriveAgentWork } from '../conversation/agent-work.ts'
-import type { ConversationState } from '../conversation/reducer.ts'
+import { useChatConversation } from '../conversation/use-chat-conversation.ts'
 import { AgentWorkStrip } from './AgentWorkStrip.tsx'
 import { ApprovalCard } from './ApprovalCard.tsx'
 import { Composer } from './Composer.tsx'
@@ -16,7 +16,6 @@ import styles from './Conversation.module.css'
 
 export interface ConversationProps {
   session: SessionView
-  state: ConversationState
   childOf: (toolCallId: string) => ChildLink | undefined
   reviews?: readonly ReviewLogEntry[] | undefined
   onOpenShells: () => void
@@ -32,12 +31,13 @@ export interface ConversationProps {
   jump?: TranscriptJump | undefined
 }
 
-export function Conversation({ session, state, childOf, reviews, onOpenShells, onOpenSubagent, onOpenWork, onSend, onStop, onEditQueued, onRemoveQueued, onResumeQueue, onConfig, onAnswer, jump }: ConversationProps) {
+export function Conversation({ session, childOf, reviews, onOpenShells, onOpenSubagent, onOpenWork, onSend, onStop, onEditQueued, onRemoveQueued, onResumeQueue, onConfig, onAnswer, jump }: ConversationProps) {
   const [sends, setSends] = useState(0)
   const send = (...message: Parameters<ConversationProps['onSend']>) => {
     setSends((count) => count + 1)
     return onSend(...message)
   }
+  const state = useChatConversation(session.id)
   const { blocks, turnEnds } = state
   const work = useMemo(() => deriveAgentWork({ blocks, turnEnds }), [blocks, turnEnds])
   const permission = state.permissions[0]

@@ -51,7 +51,7 @@ describe('the bar under a message', () => {
     expect(screen.getAllByTestId('reply-bar')).toHaveLength(1)
     const bar = screen.getByTestId('reply-bar')
     expect(within(bar).getByTestId('msg-retry').getAttribute('aria-label')).toBe('Retry')
-    expect(within(bar).getByTestId('msg-copy').getAttribute('title')).toBe('Copy message')
+    expect(within(bar).getByTestId('msg-copy').getAttribute('aria-label')).toBe('Copy message')
     expect(bar.closest('[data-bar-host]')?.textContent).toContain('documented it in')
   })
 

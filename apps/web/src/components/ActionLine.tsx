@@ -1,13 +1,13 @@
 import { MousePointerClick } from 'lucide-react'
 import type { ActionLine as ActionLineText } from '@mishu/protocol'
-import styles from './ActionLine.module.css'
+import { TraceIcon, TraceLine } from './ui/trace.tsx'
 
 export function ActionLine({ line, anchor }: { line: ActionLineText; anchor: string }) {
   return (
-    <div className={styles['row']} data-testid="a2ui-action-line" data-anchor={anchor}>
-      <MousePointerClick aria-hidden />
-      <span className={styles['headline']}>{line.headline}</span>
-      {line.detail !== '' && <span className={styles['detail']} title={line.detail}>{line.detail}</span>}
-    </div>
+    <TraceLine className="my-3 w-full items-baseline text-xs text-muted-foreground/80" data-testid="a2ui-action-line" data-anchor={anchor}>
+      <TraceIcon className="self-center"><MousePointerClick /></TraceIcon>
+      <span className="max-w-full flex-none text-muted-foreground wrap-anywhere">{line.headline}</span>
+      {line.detail !== '' && <span className="min-w-0 truncate" title={line.detail}>{line.detail}</span>}
+    </TraceLine>
   )
 }

@@ -40,6 +40,7 @@ const setVisibility = (state: 'hidden' | 'visible') => `(() => {
 })()`
 
 const SESSION_STREAMS = 'window.__streams.filter((s) => s.url.includes("/api/sessions/"))'
+const READERS = 2
 const OPEN_SESSION_STREAMS = `${SESSION_STREAMS}.filter((s) => s.readyState !== 2)`
 const COUNT = (testid: string) => `document.querySelectorAll('[data-testid="${testid}"]').length`
 const PANEL = '[data-testid="terminal-view"] .xterm-rows'
@@ -59,7 +60,7 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
       await page.eval(setVisibility('hidden'))
       await gate(step, `${label}: after the grace period the session stream is closed`, `${OPEN_SESSION_STREAMS}.length === 0`, GRACE_WAIT_MS)
     }
-    const waitForOneOpenStream = (label: string) => gate(step, `${label}: one session stream is open again`, `${OPEN_SESSION_STREAMS}.length === 1`, 15000)
+    const waitForOneOpenStream = (label: string) => gate(step, `${label}: one session stream per reader is open again`, `${OPEN_SESSION_STREAMS}.length === ${String(READERS)}`, 15000)
 
     const session = await startFakeSession({ page, base, run: info, message: 'hello resume' })
     await page.click('[data-testid="rail-terminal"]')
@@ -109,7 +110,7 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
       users: ${COUNT('user-bubble')}, assistants: ${COUNT('assistant-text')}, tools: ${COUNT('tool-row')}, top: ${TRANSCRIPT_TOP},
       echoes: [...document.querySelectorAll('[data-testid="assistant-text"]')].filter((e) => e.textContent === 'echo: while hidden').length,
     })`)
-    check('the new stream asks for events after a cursor', resumed.urls.length === 1 && /\?after=[0-9a-f]{8}\.[0-9]+$/.test(resumed.urls[0] ?? ''), resumed.urls)
+    check('the new streams ask for events after a cursor', resumed.urls.length === READERS && resumed.urls.every((url) => /\?after=[0-9a-f]{8}\.[0-9]+$/.test(url)), resumed.urls)
     check('the server sent no reset', resumed.resets === 0, resumed.resets)
     check('the first user row is the same DOM node as before, not rebuilt', resumed.rowKept)
     check('the tool terminal is the same DOM node', resumed.terminalKept)
@@ -135,7 +136,7 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
     await server.stop()
     await server.start()
     await page.eval(setVisibility('visible'))
-    await gate(step, 'after the restart the server resets the stream, because the cursor belongs to the old epoch', 'window.__resets === 1', 15000)
+    await gate(step, 'after the restart the server resets each stream, because the cursor belongs to the old epoch', `window.__resets === ${String(READERS)}`, 15000)
     await waitForOneOpenStream('restart')
     await gate(step, 'the replay rebuilds the transcript', `${COUNT('user-bubble')} === ${String(rowsBeforeRestart.users)} && ${COUNT('assistant-text')} === ${String(rowsBeforeRestart.assistants)} && ${COUNT('tool-row')} === ${String(rowsBeforeRestart.tools)}`, 15000)
     await page.click(CLOSED_TERMINAL)
@@ -150,7 +151,7 @@ export const run: Scenario = async ({ page, run: info, shot, check }) => {
     })`)
     check('the stream asked for events after the old cursor', restarted.urls.some((url) => /\?after=[0-9a-f]{8}\.[0-9]+$/.test(url)), restarted.urls)
     check('the state was replaced, not duplicated: same row counts as before the restart', restarted.users === rowsBeforeRestart.users && restarted.assistants === rowsBeforeRestart.assistants && restarted.tools === rowsBeforeRestart.tools, { before: rowsBeforeRestart, after: restarted })
-    check('exactly one reset', restarted.resets === 1, restarted.resets)
+    check('exactly one reset per stream', restarted.resets === READERS, restarted.resets)
     check('the old rows were thrown away by the reset', !restarted.rowKept)
     await shot('after-restart')
   })
