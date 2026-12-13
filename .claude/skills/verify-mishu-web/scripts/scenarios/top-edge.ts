@@ -8,7 +8,7 @@ const header = 'main > header'
 const railButton = 'nav[aria-label=App] button'
 const sidebar = 'aside[aria-label=Sessions]'
 const brand = `${sidebar} > div:nth-child(2)`
-const search = `${sidebar} label`
+const search = `${sidebar} [data-slot="input-group"]`
 const hide = 'button[aria-label="Hide sidebar"]'
 const show = 'button[aria-label="Show sidebar"]'
 

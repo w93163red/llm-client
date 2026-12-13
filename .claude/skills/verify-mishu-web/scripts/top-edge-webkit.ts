@@ -20,7 +20,7 @@ const SHELL_BRIDGE = "Object.defineProperty(window, 'webkit', { value: { message
 const HIDE = 'button[aria-label="Hide sidebar"]'
 const RAIL_BUTTON = 'nav[aria-label=App] button'
 const BRAND = 'aside[aria-label=Sessions] > div:nth-child(2)'
-const SEARCH = 'aside[aria-label=Sessions] label'
+const SEARCH = 'aside[aria-label=Sessions] [data-slot="input-group"]'
 const SHOW = 'button[aria-label="Show sidebar"]'
 
 const [runDir] = process.argv.slice(2)
@@ -68,7 +68,7 @@ for (const shell of [false, true]) {
       check(`${label}: the rail's first button is ${shell ? '60' : '8'}px from the top`, top(snapshot, RAIL_BUTTON) === (shell ? 60 : 8), top(snapshot, RAIL_BUTTON))
       if (!collapsed) {
         check(`${label}: the brand row starts ${shell ? '52' : '0'}px down`, top(snapshot, BRAND) === (shell ? 52 : 0), top(snapshot, BRAND))
-        check(`${label}: the search field sits ${shell ? '94' : '58'}px down`, top(snapshot, SEARCH) === (shell ? 94 : 58), top(snapshot, SEARCH))
+        check(`${label}: the search field sits ${shell ? '132' : '96'}px down`, top(snapshot, SEARCH) === (shell ? 132 : 96), top(snapshot, SEARCH))
       }
     }
   }

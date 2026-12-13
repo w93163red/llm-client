@@ -4,7 +4,7 @@ Each session row in the sidebar and the session header have a trash control. It 
 
 ## Sub-features
 
-- `disabled` shows the control disabled with `data-reason="Stop the session before deleting it"` (also the hover text) for a running session, in the header and the row. A press opens no dialog.
+- `disabled` shows the control disabled with `data-reason="Stop the session before deleting it"` (also the tooltip text, on a wrapper that takes the keyboard focus while disabled) for a running session, in the header and the row. A press opens no dialog.
 - `confirm` opens an alert dialog (`role="alertdialog"`) titled `Delete "<title>"?` with focus on Cancel; Cancel, Escape and a click outside close it, give focus back to the delete control and delete nothing.
 - `refused` shows the server's 409 text in the dialog when the session started running after the dialog opened, and the session stays in the list and on disk.
 - `moves` opens another session after the open one is deleted; `welcome` opens `#/new` after the last one.

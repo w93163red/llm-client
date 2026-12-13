@@ -35,7 +35,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   await startSessionFromWelcome({ page, message: 'slow', folder: info.workspace, agent: 'fake' })
   const busy = await sessionIdOf(page)
   await gate(step, 'a running session shows its delete control disabled, with the reason', `document.querySelector(${JSON.stringify(headerDelete)})?.disabled === true && document.querySelector(${JSON.stringify(headerDelete)}).dataset.reason === ${JSON.stringify(DELETE_REASON)}`)
-  check('the row control is disabled for the same reason', await page.eval<boolean>(`(() => { const b = document.querySelector(${JSON.stringify(`${row(busy)} [data-testid="delete-session"]`)}); return b?.disabled === true && b.parentElement.title === ${JSON.stringify(DELETE_REASON)} })()`))
+  check('the row control is disabled for the same reason', await page.eval<boolean>(`(() => { const b = document.querySelector(${JSON.stringify(`${row(busy)} [data-testid="delete-session"]`)}); return b?.disabled === true && b.dataset.reason === ${JSON.stringify(DELETE_REASON)} && b.parentElement.tabIndex === 0 })()`))
   await shot('running-disabled')
   await page.eval(`document.querySelector(${JSON.stringify(headerDelete)}).click()`)
   check('pressing a disabled control opens no dialog', (await page.count('[data-testid="delete-dialog"]')) === 0)

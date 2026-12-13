@@ -68,7 +68,7 @@ describe('right-clicking a session row', () => {
     const text = await screen.findByTestId<HTMLTextAreaElement>('copy-failed-text')
     expect(within(screen.getByTestId('copy-failed-dialog')).getByRole('heading').textContent).toBe('Copy failed')
     expect(text.value).toBe('s-jitter')
-    expect(document.activeElement).toBe(text)
+    await waitFor(() => { expect(document.activeElement).toBe(text) })
     fireEvent.click(screen.getByTestId('dialog-confirm'))
     expect(screen.queryByTestId('copy-failed-dialog')).toBeNull()
   })

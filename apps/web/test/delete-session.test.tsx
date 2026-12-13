@@ -29,9 +29,16 @@ describe('deleting a session', () => {
       const button = deleteIn(rowOf(id))
       expect(button.disabled).toBe(true)
       expect(button.getAttribute('data-reason')).toBe('Stop the session before deleting it')
-      expect(button.parentElement?.title).toBe('Stop the session before deleting it')
     }
     expect(deleteIn(rowOf('s-jitter')).disabled).toBe(false)
+  })
+
+  it('says the reason in a tooltip when a disabled control takes the keyboard focus', async () => {
+    render(<App api={createMockApi()} />)
+    await screen.findAllByTestId('session-row')
+    const wrap = deleteIn(rowOf('s-fix-flaky')).parentElement as HTMLElement
+    act(() => { wrap.focus() })
+    expect((await screen.findByText('Stop the session before deleting it', { selector: '[data-slot="tooltip-content"]' }, { timeout: 3000 })).textContent).toBe('Stop the session before deleting it')
   })
 
   it('asks first, naming the session, and deletes nothing when cancelled', async () => {

@@ -22,7 +22,7 @@ The right panel shows icon tabs fed by the `panel.tab` slot: Work, Review and Fi
 Preconditions: fresh page load.
 
 - **Run.** `node scripts/drive.ts "$RUN" panel-tabs`.
-- **Tabs.** The `[role=tab]` buttons inside `[data-testid="side-panel"]` show icons and numeric badges. Their accessible names are `Work, 3`, `Review, 1`, `Files`, `Tasks, 3`, `Messages, 1` for `Fix flaky retry test`, and `Work`, `Review, 1`, `Files` for `Add request tracing hooks`. Tab moves focus between buttons and Enter selects the focused tab. At 360 px the scenario checks that all five buttons can be clicked.
+- **Tabs.** The `[role=tab]` buttons inside `[data-testid="side-panel"]` show icons and numeric badges. Their accessible names are `Work, 3`, `Review, 1`, `Files`, `Tasks, 3`, `Messages, 1` for `Fix flaky retry test`, and `Work`, `Review, 1`, `Files` for `Add request tracing hooks`. The strip is a Base UI `Tabs`: only the selected tab is in the Tab order, ArrowRight and ArrowLeft move focus between tabs and Enter selects the focused one. At 360 px the scenario checks that all five buttons can be clicked.
 - **Switch.** Click `[data-testid="panel-tab-review"]`, then `[data-testid="panel-tab-files"]`. `review-view` and `files-view` appear.
 - **Chip.** Click `[data-testid="child-chip"]`. `[data-testid="tasks-view"]` lists three `[data-testid="task-row"]` links, and no `panel-tab-subagent` exists. Click `[data-testid="panel-tab-messages"]` for one queued and one delivered `[data-testid="message-row"]`.
 - **Close.** Click `button[aria-label="Close side panel"]`. `[data-testid="side-panel"]` is gone. Click `button[aria-label="Show side panel"]` and it returns.

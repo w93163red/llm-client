@@ -33,7 +33,6 @@ import { builtinClients } from '../plugins/clients.ts'
 import type { ClientLoaders } from '../plugins/clients.ts'
 import { PluginClientsProvider } from '../plugins/PluginClients.tsx'
 import { PluginView } from '../plugins/PluginView.tsx'
-import pluginViewStyles from '../plugins/PluginView.module.css'
 import { MenuProvider } from '../menu/MenuProvider.tsx'
 import { SessionMenusProvider } from '../state/session-menus.tsx'
 import { useSessionMenus } from '../state/useSessionMenus.ts'
@@ -58,7 +57,6 @@ import type { TranscriptJump } from './Transcript.tsx'
 import { TerminalPanel } from './TerminalPanel.tsx'
 import { ARTIFACT_TAB_KEY, BUILTIN_PANEL_TABS, FALLBACK_PREVIEW_TAB, PREVIEW_TAB_KEY, slotKey, WORK_TAB_KEY } from './slots.tsx'
 import type { ChildLink } from './ToolRow.tsx'
-import styles from './App.module.css'
 
 const NO_ENTRIES: readonly SlotEntryView[] = []
 
@@ -321,8 +319,8 @@ function AppShell({ api, clients }: { api: Api; clients: ClientLoaders }) {
             onDismissOverlay={dismissSidebarOverlay}
             onDelete={deletion.request}
           />
-          <main className={styles['main']}>
-            {pluginsOpen ? <PluginsPage /> : pagePending ? <div className={styles['blank']}>Loading</div> : page !== null ? <div className={pluginViewStyles['page']} data-testid="plugin-page" data-plugin={page.plugin} data-page={page.id}><PluginView plugin={page.plugin} view={page.id} /></div> : <>
+          <main className="relative col-start-3 flex min-w-0 flex-col bg-background">
+            {pluginsOpen ? <PluginsPage /> : pagePending ? <div className="grid flex-1 place-items-center text-sm text-muted-foreground">Loading</div> : page !== null ? <div className="flex min-h-0 flex-1 flex-col overflow-auto bg-background" data-testid="plugin-page" data-plugin={page.plugin} data-page={page.id}><PluginView plugin={page.plugin} view={page.id} /></div> : <>
             <MainHeader
               session={selected}
               parent={selected === null ? null : parentOf(selected, sessions)}
@@ -339,7 +337,7 @@ function AppShell({ api, clients }: { api: Api; clients: ClientLoaders }) {
             {creating ? (
               <NewSession key={draftCwd} initialCwd={draftCwd} api={api} sessions={sessions} onCreated={(session) => void started(session)} onOpenSession={openImported} />
             ) : selected === null ? (
-              <div className={styles['blank']}>{loaded ? 'Session not found' : 'Loading sessions'}</div>
+              <div className="grid flex-1 place-items-center text-sm text-muted-foreground">{loaded ? 'Session not found' : 'Loading sessions'}</div>
             ) : (
               subagentId !== undefined ? (
                 <SubagentSession

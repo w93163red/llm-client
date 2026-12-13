@@ -1,8 +1,9 @@
 import { Trash2 } from 'lucide-react'
 import type { SessionView } from '@mishu/protocol'
-import { cx } from '../lib/cx.ts'
+import { cn } from '../lib/utils.ts'
 import { deleteBlocker } from '../sessions/remove.ts'
-import styles from './DeleteSessionButton.module.css'
+import { Button } from './ui/button.tsx'
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip.tsx'
 
 export interface DeleteSessionButtonProps {
   session: SessionView
@@ -14,18 +15,22 @@ export function DeleteSessionButton({ session, onDelete, className }: DeleteSess
   const blocker = deleteBlocker(session)
   const label = `Delete ${session.title}`
   return (
-    <span className={cx(styles['wrap'], className)} title={blocker ?? label}>
-      <button
-        type="button"
-        className={styles['btn']}
-        aria-label={label}
-        data-testid="delete-session"
-        {...(blocker === null ? {} : { 'data-reason': blocker })}
-        disabled={blocker !== null}
-        onClick={() => { onDelete(session) }}
-      >
-        <Trash2 />
-      </button>
-    </span>
+    <Tooltip>
+      <TooltipTrigger render={<span className={cn('inline-flex flex-none', className)} tabIndex={blocker === null ? undefined : 0} />}>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="rounded-(--r-sm) text-muted-foreground hover:text-destructive [&_svg:not([class*=size-])]:size-3.5"
+          aria-label={label}
+          data-testid="delete-session"
+          {...(blocker === null ? {} : { 'data-reason': blocker })}
+          disabled={blocker !== null}
+          onClick={() => { onDelete(session) }}
+        >
+          <Trash2 />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent className="pointer-events-none">{blocker ?? label}</TooltipContent>
+    </Tooltip>
   )
 }
