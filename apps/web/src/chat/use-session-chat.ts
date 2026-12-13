@@ -1,11 +1,10 @@
-import { useChat } from '@ai-sdk/react'
 import type { ChatStatus } from 'ai'
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import type { AgentCommand, PermissionOptionKind, PromptDelivery, UnsentMessage } from '@mishu/protocol'
 import type { PromptAttachments } from '../attachments/prompt.ts'
 import { useMaybeApi } from '../state/api-context.tsx'
 import { chatRegistry } from './registry.ts'
-import type { ChatApi } from './session-chat.ts'
+import type { ChatApi, SessionChat, SessionSnapshot } from './session-chat.ts'
 import { MishuChat } from './state.ts'
 import type { MishuMessage, PendingPermission, RunState, SessionMeta, TurnEnd } from './types.ts'
 
@@ -42,7 +41,7 @@ export interface SessionChatView {
 
 const NO_QUEUE: SessionQueueSource = { unsent: [] }
 
-export function useSessionChat(sessionId: string | null, source: SessionQueueSource = NO_QUEUE, override?: ChatApi): SessionChatView {
+export function useSessionEntry(sessionId: string | null, override?: ChatApi): SessionChat | null {
   const inContext = useMaybeApi()
   const api = override ?? inContext
   if (api === null) throw new Error('useSessionChat needs an ApiProvider above it, or an api argument')
@@ -53,10 +52,18 @@ export function useSessionChat(sessionId: string | null, source: SessionQueueSou
     const retained = registry.retain(sessionId)
     return () => { registry.release(retained) }
   }, [registry, sessionId])
+  return entry
+}
+
+export function useSessionSnapshot(entry: SessionChat | null): SessionSnapshot {
+  return useSyncExternalStore(entry?.subscribe ?? subscribeNothing, entry?.getSnapshot ?? emptySnapshot)
+}
+
+export function useSessionChat(sessionId: string | null, source: SessionQueueSource = NO_QUEUE, override?: ChatApi): SessionChatView {
+  const entry = useSessionEntry(sessionId, override)
   const idle = useMemo(() => new MishuChat({ id: 'no-session' }), [])
   const chat = entry?.chat ?? idle
-  const { messages, status, error } = useChat<MishuMessage>({ chat })
-  const meta = useSyncExternalStore(entry?.subscribeMeta ?? subscribeNothing, entry?.getMeta ?? emptyMeta)
+  const snapshot = useSessionSnapshot(entry)
   const send = useCallback((text: string, attachments?: PromptAttachments, deliver?: PromptDelivery) => (entry === null ? Promise.resolve() : entry.send(text, attachments, deliver)), [entry])
   const stop = useCallback(() => (entry === null ? Promise.resolve() : entry.stop()), [entry])
   const answerPermission = useCallback((requestId: string, kind: PermissionOptionKind) => (entry === null ? Promise.resolve() : entry.answerPermission(requestId, kind)), [entry])
@@ -67,9 +74,9 @@ export function useSessionChat(sessionId: string | null, source: SessionQueueSou
     remove: (messageId: string) => (entry === null ? Promise.resolve() : entry.removeQueued(messageId)),
     resume: () => (entry === null ? Promise.resolve() : entry.resumeQueue()),
   }), [entry, source.unsent, source.queuePaused])
-  return { chat, messages, status, error, ...meta, queue, send, stop, answerPermission }
+  return { chat, ...snapshot, queue, send, stop, answerPermission }
 }
 
 const subscribeNothing = () => () => undefined
-const EMPTY_META: SessionMeta = { run: { state: 'idle', stopReason: null }, permissions: [], title: null, usage: null, commands: [], turnEnds: [], lastSeq: -1, synced: false, syncs: 0 }
-const emptyMeta = () => EMPTY_META
+const EMPTY: SessionSnapshot = { run: { state: 'idle', stopReason: null }, permissions: [], title: null, usage: null, commands: [], turnEnds: [], lastSeq: -1, synced: false, syncs: 0, messages: [], status: 'ready', error: undefined }
+const emptySnapshot = () => EMPTY

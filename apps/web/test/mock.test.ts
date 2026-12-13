@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest'
 import type { EventStreamHandlers } from '../src/api/client.ts'
 import { createMockApi } from '../src/api/mock.ts'
 import type { MockClock } from '../src/api/mock.ts'
-import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
-import type { ConversationState } from '../src/conversation/reducer.ts'
+import type { ConversationView } from '../src/conversation/items.ts'
+import { viewOf } from './conversation-view.ts'
 
 function manualClock(start: number) {
   let now = start
@@ -33,22 +33,19 @@ function manualClock(start: number) {
 function watch(api: ReturnType<typeof createMockApi>, id: string, after?: string) {
   let cursor: string | undefined
   let resets = 0
-  let state: ConversationState = initialConversation
+  let synced = false
   const events: TranscriptEvent[] = []
   const handlers: EventStreamHandlers = {
     onEvent: (event) => {
       events.push(event)
-      state = conversationReducer(state, { type: 'event', event })
     },
     onReset: () => { resets++ },
-    onSynced: () => {
-      state = conversationReducer(state, { type: 'synced' })
-    },
+    onSynced: () => { synced = true },
     onCursor: (next) => { cursor = next },
     onProblem: () => undefined,
   }
   const close = api.openEvents(id, handlers, after)
-  return { state: () => state, events, close, cursor: () => cursor, resets: () => resets }
+  return { state: (): ConversationView => viewOf(events, { synced }), events, close, cursor: () => cursor, resets: () => resets }
 }
 
 const START = Date.parse('2026-11-10T12:00:00.000Z')
@@ -115,7 +112,7 @@ describe('mock backend', () => {
     advance(10_000)
     expect(view.state().permissions).toEqual([])
     expect(view.state().run).toEqual({ state: 'idle', stopReason: 'end_turn' })
-    const reply = view.state().blocks.findLast((block) => block.type === 'assistant')
+    const reply = view.state().items.findLast((item) => item.type === 'assistant')
     expect(reply).toMatchObject({ streaming: false, text: expect.stringContaining('Applied the edit') as unknown })
     expect((await api.listSessions()).find((s) => s.id === 's-tracing')?.status).toBe('idle')
   })
@@ -129,9 +126,9 @@ describe('mock backend', () => {
     await api.prompt(created.id, 'say hi')
     expect(view.state().run.state).toBe('running')
     advance(10_000)
-    const blocks = view.state().blocks
-    expect(blocks.map((block) => block.type)).toEqual(['user', 'tool', 'assistant'])
-    expect(blocks[2]).toMatchObject({
+    const items = view.state().items
+    expect(items.map((item) => item.type)).toEqual(['user', 'tool', 'assistant'])
+    expect(items[2]).toMatchObject({
       streaming: false,
       text: 'You asked: "say hi". This is a scripted reply from the mock backend, streamed word by word.',
     })
@@ -147,7 +144,7 @@ describe('mock backend', () => {
     await api.prompt(created.id, 'please fail')
     advance(10_000)
     expect(view.state().run).toEqual({ state: 'idle', stopReason: 'failed' })
-    expect(view.state().blocks.map((block) => block.type)).toEqual(['user', 'error'])
+    expect(view.state().items.map((item) => item.type)).toEqual(['user', 'error'])
     expect((await api.listSessions()).find((s) => s.id === created.id)?.status).toBe('failed')
   })
 

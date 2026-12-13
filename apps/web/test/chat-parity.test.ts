@@ -1,47 +1,28 @@
+import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { replay } from '../src/chat/replay.ts'
 import type { Replayed } from '../src/chat/replay.ts'
 import type { MishuMessage } from '../src/chat/types.ts'
-import type { TranscriptEvent } from '@mishu/protocol'
-import { canonOfBlocks, canonOfMessages, reduce } from './chat-canon.ts'
-import type { Canon } from './chat-canon.ts'
+import { canonOfMessages } from './chat-canon.ts'
 import { MOCK_SESSIONS, mockLog, recordedLog } from './chat-sources.ts'
+import golden from './fixtures/reducer-golden.json' with { type: 'json' }
 
 const withRunningTurn = (replayed: Replayed): MishuMessage[] => (replayed.running === null ? replayed.messages : [...replayed.messages, replayed.running])
 
-function streamedTextOfShortFinals(events: readonly TranscriptEvent[]): Map<string, string> {
-  const streamed = new Map<string, string>()
-  const longer = new Map<string, string>()
-  for (const event of events) {
-    if (event.kind === 'assistant.delta') streamed.set(event.messageId, (streamed.get(event.messageId) ?? '') + event.text)
-    if (event.kind === 'assistant') {
-      const text = streamed.get(event.messageId)
-      if (text !== undefined && text.length > event.text.length && text.startsWith(event.text)) longer.set(event.messageId, text)
-    }
-  }
-  return longer
-}
-
-const keepStreamed = (canon: Canon[], longer: ReadonlyMap<string, string>): Canon[] =>
-  canon.map((item) => {
-    if (item.kind === 'assistant') return { ...item, text: longer.get(item.messageId) ?? item.text }
-    return item.kind === 'tool' ? { ...item, children: keepStreamed(item.children, longer) } : item
-  })
+const digest = (value: unknown) => createHash('sha1').update(JSON.stringify(value)).digest('hex').slice(0, 12)
 
 const cases = [
-  { name: 'recorded subagent session', events: recordedLog('subagent-session'), shortFinals: ['msg_011ChVvy4NoQZtVbVgva3wAH'] },
-  ...MOCK_SESSIONS.map((id) => ({ name: `mock ${id}`, events: mockLog(id), shortFinals: [] as string[] })),
-]
+  { name: 'recorded subagent session', events: recordedLog('subagent-session') },
+  ...MOCK_SESSIONS.map((id) => ({ name: `mock ${id}`, events: mockLog(id) })),
+] as const
 
-describe('translator against the reducer', () => {
-  for (const { name, events, shortFinals } of cases) {
-    it(`${name}: replay carries the content of the reducer's blocks`, () => {
-      const state = reduce(events)
+describe('what the translator makes of the recorded and mock sessions', () => {
+  for (const { name, events } of cases) {
+    it(`${name}: replay carries the content the reducer produced before it was retired`, () => {
       const replayed = replay(events, { attachmentUrl: (id) => `/a/${id}` })
       expect(events.length).toBeGreaterThan(3)
-      const longer = streamedTextOfShortFinals(events)
-      expect([...longer.keys()]).toEqual(shortFinals)
-      expect(canonOfMessages(withRunningTurn(replayed))).toEqual(keepStreamed(canonOfBlocks(state.blocks), longer))
+      const canon = canonOfMessages(withRunningTurn(replayed))
+      expect(canon.map((entry) => ({ kind: entry.kind, digest: digest(entry) }))).toEqual((golden as Record<string, { canon: unknown[] }>)[name]?.canon)
     })
   }
 })

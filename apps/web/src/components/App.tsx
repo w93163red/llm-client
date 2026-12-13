@@ -20,7 +20,7 @@ import { useTheme } from '../state/theme.ts'
 import { useSessionEnded } from '../state/session-guard.ts'
 import { useAuth } from '../state/useAuth.ts'
 import { useComms } from '../state/useComms.ts'
-import { useConversation } from '../state/useConversation.ts'
+import { useChatConversation } from '../conversation/use-chat-conversation.ts'
 import { liveStatusOf } from '../sessions/branches.ts'
 import { useBranching } from '../state/useBranching.ts'
 import { useDeleteSession } from '../state/useDeleteSession.ts'
@@ -62,9 +62,11 @@ const NO_ENTRIES: readonly SlotEntryView[] = []
 
 export function App({ api, clients = builtinClients }: { api: Api; clients?: ClientLoaders }) {
   return (
-    <LayoutProvider api={api}>
-      <AppShell api={api} clients={clients} />
-    </LayoutProvider>
+    <ApiProvider api={api}>
+      <LayoutProvider api={api}>
+        <AppShell api={api} clients={clients} />
+      </LayoutProvider>
+    </ApiProvider>
   )
 }
 
@@ -104,8 +106,8 @@ function AppShell({ api, clients }: { api: Api; clients: ClientLoaders }) {
       ? (sessions.find((session) => session.id === route.id) ?? null)
       : defaultSession(sessions)
 
-  const conversation = useConversation(api, selected?.id ?? null)
-  const conversationBlocks = conversation.blocks
+  const conversation = useChatConversation(selected?.id ?? null)
+  const conversationItems = conversation.items
   const subagentId = route.kind === 'session' ? route.subagent : undefined
   const reviews = useReviewLog(api, selected?.id ?? null)
 
@@ -157,11 +159,11 @@ function AppShell({ api, clients }: { api: Api; clients: ClientLoaders }) {
   const handledJump = useRef(0)
   useEffect(() => {
     if (jump === null || subagentId !== undefined || jump.sessionId !== selectedId || !conversation.synced || handledJump.current === jump.nonce) return
-    const owner = subagentOwner(conversationBlocks, jump.anchor)
+    const owner = subagentOwner(conversationItems, jump.anchor)
     if (owner === null) return
     handledJump.current = jump.nonce
     openSubagent(jump.sessionId, owner)
-  }, [jump, subagentId, selectedId, conversation.synced, conversationBlocks, openSubagent])
+  }, [jump, subagentId, selectedId, conversation.synced, conversationItems, openSubagent])
 
   const openSubagentFromUi = useCallback((toolCallId: string) => {
     if (selectedId === null) return
@@ -181,7 +183,7 @@ function AppShell({ api, clients }: { api: Api; clients: ClientLoaders }) {
   }, [selectedId, setPanelOpen])
 
   const revealArtifact = useCallback(() => { showTab(ARTIFACT_TAB_KEY) }, [showTab])
-  const artifacts = useArtifactsState({ sessionId: selectedId, blocks: conversationBlocks, synced: conversation.synced, syncs: conversation.syncs, reveal: revealArtifact })
+  const artifacts = useArtifactsState({ sessionId: selectedId, items: conversationItems, synced: conversation.synced, syncs: conversation.syncs, reveal: revealArtifact })
 
   const quote = useCallback((text: string) => { setQuoted((previous) => ({ text, nonce: (previous?.nonce ?? 0) + 1 })) }, [])
 
@@ -243,8 +245,8 @@ function AppShell({ api, clients }: { api: Api; clients: ClientLoaders }) {
   const sessionsKey = sessions.map((session) => `${session.id}:${session.status}:${session.runningSince ?? ''}`).join('|')
   const comms = useComms(api, selectedId, `${sessionsKey}#${String(conversation.lastSeq)}#${String(commsNonce)}`)
   const links = useMemo(
-    () => (selectedId === null ? new Map<string, string>() : childLinks(conversation.blocks, selectedId, comms.teams)),
-    [conversation.blocks, selectedId, comms.teams],
+    () => (selectedId === null ? new Map<string, string>() : childLinks(conversationItems, selectedId, comms.teams)),
+    [conversationItems, selectedId, comms.teams],
   )
   const childOf = useCallback((toolCallId: string): ChildLink | undefined => {
     const child = sessions.find((session) => session.id === links.get(toolCallId))
@@ -295,7 +297,6 @@ function AppShell({ api, clients }: { api: Api; clients: ClientLoaders }) {
   }, [api, refresh, selectedId])
 
   return (
-    <ApiProvider api={api}>
       <MenuProvider>
       <SessionMenusProvider value={talk.menus}>
       <MessageActionsProvider value={messageActions}>
@@ -403,6 +404,5 @@ function AppShell({ api, clients }: { api: Api; clients: ClientLoaders }) {
       </MessageActionsProvider>
       </SessionMenusProvider>
       </MenuProvider>
-    </ApiProvider>
   )
 }

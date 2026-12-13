@@ -1,5 +1,5 @@
 import { generateId } from 'ai'
-import type { FileUIPart } from 'ai'
+import type { ChatStatus, FileUIPart } from 'ai'
 import type { PermissionOptionKind, PromptDelivery, TranscriptEvent } from '@mishu/protocol'
 import type { Api } from '../api/client.ts'
 import { releaseWhileHidden } from '../api/tab-visibility.ts'
@@ -12,7 +12,7 @@ import { MishuChat } from './state.ts'
 import { EventTranslator } from './translate.ts'
 import type { Emission, EventMeta } from './translate.ts'
 import { MishuChatTransport, TurnChannel } from './transport.ts'
-import type { MishuChunk, MishuMessage, SessionMeta } from './types.ts'
+import type { MishuChunk, MishuMessage, MishuPart, SessionMeta } from './types.ts'
 
 interface Draft {
   readonly text: string
@@ -21,6 +21,13 @@ interface Draft {
 }
 
 const never = () => undefined
+
+/** What a screen reads: the Chat and the translator's state, always from the same moment. */
+export interface SessionSnapshot extends SessionMeta {
+  readonly messages: MishuMessage[]
+  readonly status: ChatStatus
+  readonly error: Error | undefined
+}
 
 export type ChatApi = Pick<Api, 'openEvents' | 'attachmentUrl' | 'prompt' | 'cancel' | 'answerPermission' | 'editQueued' | 'removeQueued' | 'resumeQueue'>
 
@@ -31,9 +38,14 @@ export class SessionChat {
   #translator: EventTranslator
   #synced = false
   #syncs = 0
-  #meta: SessionMeta
+  #current: SessionSnapshot
   #translatorMeta: EventMeta
   readonly #listeners = new Set<() => void>()
+  readonly #barriers = new Map<string, () => void>()
+  readonly #unsubscribe: (() => void)[]
+  #tasks = 0
+  #barrierCount = 0
+  #unread = false
   #channel: TurnChannel | null = null
   #consumer: Promise<void> | null = null
   #ambient: MessageBuilder | null = null
@@ -52,32 +64,46 @@ export class SessionChat {
     this.sessionId = sessionId
     this.#translator = new EventTranslator({ attachmentUrl: (id) => api.attachmentUrl(id) })
     this.#translatorMeta = this.#translator.meta
-    this.#meta = { ...this.#translator.meta, synced: false, syncs: 0 }
     const transport = new MishuChatTransport({
       expectTurn: () => this.#expectTurn(),
       abandonTurn: (channel) => { this.#abandonTurn(channel) },
       unclaimedTurn: () => (this.#channel !== null && !this.#channel.claimed ? this.#channel : null),
       post: (message) => this.#post(message),
     })
-    this.chat = new MishuChat({ id: sessionId, transport })
+    this.chat = new MishuChat({ id: sessionId, transport, onData: (part) => { this.#reached(part) } })
+    const publish = () => { this.#publish() }
+    this.#unsubscribe = [this.chat.store.onMessages(publish), this.chat.store.onStatus(publish), this.chat.store.onError(publish)]
+    this.#current = this.#read()
   }
 
   get retained(): number {
     return this.#retained
   }
 
-  getMeta = (): SessionMeta => this.#meta
+  getSnapshot = (): SessionSnapshot => this.#current
 
-  subscribeMeta = (listener: () => void): (() => void) => {
+  subscribe = (listener: () => void): (() => void) => {
     this.#listeners.add(listener)
     return () => { this.#listeners.delete(listener) }
   }
 
+  #read(): SessionSnapshot {
+    const { messages, status, error } = this.chat.store
+    return { ...this.#translator.meta, synced: this.#synced, syncs: this.#syncs, messages, status, error }
+  }
+
+  /**
+   * One snapshot per drained burst of events: the Chat takes a turn's chunks through a stream, so the translator's
+   * state is ahead of it until the queue is empty and `#drain` has seen the last chunk land.
+   */
   #publish(): void {
+    if (this.#tasks > 0) return
     const next = this.#translator.meta
-    if (next === this.#translatorMeta && this.#meta.synced === this.#synced && this.#meta.syncs === this.#syncs) return
+    const { messages, status, error } = this.chat.store
+    const held = this.#current
+    if (next === this.#translatorMeta && held.synced === this.#synced && held.syncs === this.#syncs && held.messages === messages && held.status === status && held.error === error) return
     this.#translatorMeta = next
-    this.#meta = { ...next, synced: this.#synced, syncs: this.#syncs }
+    this.#current = this.#read()
     this.#listeners.forEach((listener) => { listener() })
   }
 
@@ -114,6 +140,8 @@ export class SessionChat {
     this.#close?.()
     this.#close = null
     this.#channel?.close()
+    this.#unsubscribe.forEach((stop) => { stop() })
+    this.#listeners.clear()
     void this.chat.dispose()
   }
 
@@ -129,7 +157,12 @@ export class SessionChat {
           else this.#enqueue(() => this.#live(event))
         },
         onCursor: (cursor) => { this.#epoch = cursor.slice(0, cursor.lastIndexOf('.')) },
-        onReset: () => { this.#enqueue(() => { this.#reset() }) },
+        onReset: () => {
+          this.#held = []
+          this.#replaying = true
+          this.#epoch = ''
+          this.#enqueue(() => { this.#reset() })
+        },
         onSynced: () => {
           const held = this.#held.splice(0)
           this.#replaying = false
@@ -137,7 +170,6 @@ export class SessionChat {
             await this.#integrate(held)
             this.#synced = true
             this.#syncs += 1
-            this.#publish()
           })
         },
         onProblem: (message) => { this.#enqueue(() => this.#apply(this.#translator.problem(message))) },
@@ -154,9 +186,36 @@ export class SessionChat {
   }
 
   #enqueue(task: () => unknown): void {
-    this.#work = this.#work.then(task).catch((error: unknown) => {
+    this.#tasks += 1
+    this.#work = this.#work.then(async () => {
+      await task()
+      await this.#drain()
+    }).catch((error: unknown) => {
       console.error('the session chat failed to apply an event', error)
+    }).finally(() => {
+      this.#tasks -= 1
+      this.#publish()
     })
+  }
+
+  async #drain(): Promise<void> {
+    const channel = this.#channel
+    if (channel === null || !this.#unread || !(channel.claimed || channel.requested)) return
+    this.#unread = false
+    if (channel.closed) {
+      await this.#consumer
+      return
+    }
+    this.#barrierCount += 1
+    const id = `barrier-${String(this.#barrierCount)}`
+    const reached = new Promise<void>((resolve) => { this.#barriers.set(id, resolve) })
+    channel.push({ type: 'data-barrier', data: { id }, transient: true })
+    await Promise.race([reached, this.#consumer])
+    this.#barriers.delete(id)
+  }
+
+  #reached(part: MishuPart): void {
+    if (part.type === 'data-barrier') this.#barriers.get(part.data.id)?.()
   }
 
   #reset(): void {
@@ -165,13 +224,10 @@ export class SessionChat {
     this.#consumer = null
     this.#ambient = null
     this.#pending = null
-    this.#held = []
-    this.#replaying = true
-    this.#epoch = ''
     this.#synced = false
+    this.#unread = false
     this.#translator = new EventTranslator({ attachmentUrl: (id) => this.#api.attachmentUrl(id) })
     this.chat.store.messages = []
-    this.#publish()
   }
 
   async #integrate(events: readonly TranscriptEvent[]): Promise<void> {
@@ -190,14 +246,13 @@ export class SessionChat {
     if (replayed.inflight !== null) {
       const channel = new TurnChannel(replayed.inflight)
       this.#channel = channel
+      this.#unread = true
       this.#attach(channel)
     }
-    this.#publish()
   }
 
   async #live(event: TranscriptEvent): Promise<void> {
     await this.#apply(this.#translator.push(event))
-    this.#publish()
   }
 
   async #apply(emissions: readonly Emission[]): Promise<void> {
@@ -239,6 +294,7 @@ export class SessionChat {
       this.#channel = channel
     }
     channel.push(chunk)
+    this.#unread = true
     if (!channel.claimed && !channel.requested) this.#attach(channel)
   }
 

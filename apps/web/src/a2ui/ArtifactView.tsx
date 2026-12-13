@@ -1,11 +1,11 @@
 import { artifactTitle } from './artifact-title.ts'
 import { SurfaceBody } from './SurfaceBody.tsx'
-import type { UiBlock } from '../conversation/reducer.ts'
+import type { UiItem } from '../conversation/items.ts'
 import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs.tsx'
 
 export interface ArtifactViewProps {
   readonly sessionId: string
-  readonly blocks: readonly UiBlock[]
+  readonly blocks: readonly UiItem[]
   readonly selected: string | null
   readonly onSelect: (surfaceId: string) => void
 }

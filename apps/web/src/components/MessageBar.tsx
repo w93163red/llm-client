@@ -1,7 +1,7 @@
 import { Check, Copy, Pencil, RotateCcw, Undo2 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import type { UserBlock } from '../conversation/reducer.ts'
+import type { UserItem } from '../conversation/items.ts'
 import type { RetryPoint } from '../sessions/branches.ts'
 import { useMessageActions } from '../state/message-actions.tsx'
 import type { MessageActions } from '../state/message-actions.tsx'
@@ -62,7 +62,7 @@ function CopyButton({ text, actions }: { text: string; actions: MessageActions }
   )
 }
 
-export function UserBar({ block }: { block: UserBlock }) {
+export function UserBar({ block }: { block: UserItem }) {
   const actions = useMessageActions()
   if (actions === null) return null
   return (

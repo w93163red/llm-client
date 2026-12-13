@@ -6,7 +6,7 @@ import { messageOf } from '@mishu/protocol'
 import type { ActionSummary } from '@mishu/protocol'
 import { useMaybeApi } from '../state/api-context.tsx'
 import { Alert } from '../components/ui/alert.tsx'
-import type { UiBlock } from '../conversation/reducer.ts'
+import type { UiItem } from '../conversation/items.ts'
 import { cn } from '../lib/utils.ts'
 import { SurfaceMarkdown } from './SurfaceMarkdown.tsx'
 import { useSurfaceFeed } from './useSurfaceFeed.ts'
@@ -21,7 +21,7 @@ type Delivery =
 const STATUS = 'text-xs/[18px] text-muted-foreground'
 const NOT_CONNECTED = 'This chat is not connected to a session, so the action was not sent.'
 
-export function SurfaceBody({ block, sessionId, kind, toolbar }: { block: UiBlock; sessionId: string | undefined; kind: 'a2ui' | 'artifact'; toolbar?: ReactNode }) {
+export function SurfaceBody({ block, sessionId, kind, toolbar }: { block: UiItem; sessionId: string | undefined; kind: 'a2ui' | 'artifact'; toolbar?: ReactNode }) {
   const api = useMaybeApi()
   const [delivery, setDelivery] = useState<Delivery>({ kind: 'idle' })
 

@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import type { BranchBlock } from '../conversation/reducer.ts'
+import type { BranchItem } from '../conversation/items.ts'
 import { CONTEXT_MARKER } from '../sessions/branches.ts'
 import { useMessageActions } from '../state/message-actions.tsx'
 import { Button } from './ui/button.tsx'
 import { Marker, MarkerContent } from './ui/marker.tsx'
 
-export function BranchMarker({ block }: { block: BranchBlock }) {
+export function BranchMarker({ block }: { block: BranchItem }) {
   const actions = useMessageActions()
   const [undone, setUndone] = useState(false)
   const [busy, setBusy] = useState(false)

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { SessionId } from '@mishu/protocol'
 import type { LiveStatus, TeamNode } from '@mishu/protocol'
-import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
+import type { Item } from '../src/conversation/items.ts'
+import { viewOfBodies } from './conversation-view.ts'
 import { childLinks, delegationOf, taskElapsedSeconds, taskSummary, teamOf, tasksOf, waitingCount } from '../src/sessions/comms.ts'
-import { eventStream, NOW } from './fixtures.ts'
+import { NOW } from './fixtures.ts'
 
 const iso = (agoSeconds: number) => new Date(NOW - agoSeconds * 1000).toISOString()
 
@@ -66,20 +67,19 @@ describe('team helpers', () => {
 })
 
 describe('childLinks', () => {
-  const next = eventStream()
-  const call = (id: string, title: string, rawInput: unknown) => conversationReducer(initialConversation, { type: 'event', event: next({ kind: 'tool.start', toolCallId: id, title, toolKind: 'other', rawInput }) }).blocks[0]
+  const call = (id: string, title: string, rawInput: unknown): readonly Item[] => viewOfBodies([{ kind: 'tool.start', toolCallId: id, title, toolKind: 'other', rawInput }]).items
 
   it('matches each handoff or assign row to the child with the same mode and prompt, one row per child', () => {
-    const blocks = [
+    const items = [
       call('t0', 'mcp handoff', { agent: 'codex', prompt: 'Find timers' }),
       call('t1', 'mcp assign', { agent: 'codex', prompt: 'Find timers' }),
       call('t2', 'mcp assign', { agent: 'codex', prompt: 'Find timers' }),
       call('t3', 'mcp handoff', { agent: 'codex', prompt: 'Review the patch' }),
       call('t4', 'mcp handoff', { agent: 'codex', prompt: 'Review the patch' }),
       call('t5', 'Read', { file_path: 'a.ts' }),
-    ].flatMap((block) => (block === undefined ? [] : [block]))
+    ].flat()
 
-    expect([...childLinks(blocks, 'lead', [lead])]).toEqual([
+    expect([...childLinks(items, 'lead', [lead])]).toEqual([
       ['t1', 'timers'],
       ['t2', 'timers-again'],
       ['t3', 'review'],

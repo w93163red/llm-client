@@ -4,7 +4,7 @@ import { TranscriptEvent } from '@mishu/protocol'
 import type { EventDraft } from '@mishu/protocol'
 import { UpdateMapper } from '../../../../plugins/acp-runtime/src/mapper.ts'
 import { deriveAgentWork } from '../../src/conversation/agent-work.ts'
-import { conversationReducer, initialConversation } from '../../src/conversation/reducer.ts'
+import { viewOf } from '../conversation-view.ts'
 import { BASE } from './server-log.ts'
 
 type SessionUpdate = Parameters<UpdateMapper['map']>[0]
@@ -77,7 +77,8 @@ function build(script: readonly TurnScript[]) {
     if (turn.outcome === 'fail') append(mapper.failTurn('boom', 'agent'))
     else append(mapper.finishTurn(turn.outcome))
   })
-  return { state: events.reduce((state, event) => conversationReducer(state, { type: 'event', event }), initialConversation), last: script.at(-1)?.outcome }
+  const { items, turnEnds } = viewOf(events)
+  return { state: { blocks: items, turnEnds }, last: script.at(-1)?.outcome }
 }
 
 describe('the agent work views over the real mapper and reducer', () => {

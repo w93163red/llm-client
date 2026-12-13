@@ -60,7 +60,7 @@ export function segmentKey(segment: Segment, index: number): string {
   if (item.type === 'branch') return `branch-${item.beforeUserId}`
   if (item.type === 'user') return item.id
   if (item.type === 'ui') return `ui-${item.surfaceId}-${String(item.since)}`
-  if (item.type === 'assistant') return item.messageId
+  if (item.type === 'assistant') return item.key
   return `error-${String(index)}`
 }
 

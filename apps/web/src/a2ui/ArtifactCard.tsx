@@ -1,11 +1,11 @@
 import { FileText } from 'lucide-react'
 import { useMemo } from 'react'
-import type { UiBlock } from '../conversation/reducer.ts'
+import type { UiItem } from '../conversation/items.ts'
 import { Button } from '../components/ui/button.tsx'
 import { Card } from '../components/ui/card.tsx'
 import { artifactTitle } from './artifact-title.ts'
 
-export function ArtifactCard({ block, selected, onOpen }: { block: UiBlock; selected: boolean; onOpen: () => void }) {
+export function ArtifactCard({ block, selected, onOpen }: { block: UiItem; selected: boolean; onOpen: () => void }) {
   const title = useMemo(() => artifactTitle(block.messages), [block.messages])
   return (
     <Card size="sm" className="my-4 min-w-0 max-w-120 flex-row items-center gap-3 rounded-(--r-md) px-3 py-2.5 data-[selected=true]:ring-foreground/30" data-testid="artifact-card" data-surface-id={block.surfaceId} data-selected={selected}>

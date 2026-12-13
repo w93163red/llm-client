@@ -56,3 +56,26 @@ describe('the session stream of a Chat while the tab is hidden', () => {
     expect(session.chat.messages.map((message) => message.id)).toEqual(['u1'])
   })
 })
+
+describe('the session stream of a Chat and the back/forward cache', () => {
+  it('closes on pagehide and reopens after the last cursor on a persisted pageshow, keeping the messages', async () => {
+    const { server, session } = open()
+    server.cursor('epoch1.0')
+    const replayed = server.replay(logOf([{ kind: 'user', id: 'u1', text: 'hi', images: [] }]))
+    await vi.advanceTimersByTimeAsync(1)
+    await replayed
+    act(() => { window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })) })
+    expect(server.closes()).toBe(1)
+    act(() => { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false })) })
+    expect(server.opened).toEqual([undefined])
+    act(() => { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })) })
+    expect(server.opened).toEqual([undefined, 'epoch1.0'])
+    expect(session.chat.messages.map((message) => message.id)).toEqual(['u1'])
+  })
+
+  it('opens no second stream beside a live one when the page shows again', () => {
+    const { server } = open()
+    act(() => { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })) })
+    expect(server.opened).toEqual([undefined])
+  })
+})

@@ -2,7 +2,7 @@ import { Wrench, X } from 'lucide-react'
 import { useMemo } from 'react'
 import type { SlotEntryView } from '@mishu/protocol'
 import { deriveAgentWork } from '../conversation/agent-work.ts'
-import type { ConversationState } from '../conversation/reducer.ts'
+import type { ConversationView } from '../conversation/items.ts'
 import { NO_ARTIFACTS } from '../state/artifacts.tsx'
 import type { ArtifactsState } from '../state/artifacts.tsx'
 import { IconButton } from './IconButton.tsx'
@@ -18,7 +18,7 @@ export interface SidePanelProps {
   tabs: readonly SlotEntryView[]
   activeTab: string
   shellFocus?: PanelContext['shellFocus']
-  conversation: ConversationState
+  conversation: ConversationView
   agent: PanelContext['agent']
   comms: PanelContext['comms']
   artifacts?: ArtifactsState
@@ -34,9 +34,9 @@ function labelOf(entry: SlotEntryView): string {
 
 export function SidePanel({ sessionId, tabs, activeTab, shellFocus = null, conversation, agent, comms, artifacts = NO_ARTIFACTS, onSelectTab, onClose, onOpenSubagent }: SidePanelProps) {
   const clients = usePluginClients()
-  const { blocks, turnEnds } = conversation
-  const work = useMemo(() => deriveAgentWork({ blocks, turnEnds }), [blocks, turnEnds])
-  const context: PanelContext = { sessionId, blocks, agent, comms, work, artifacts, shellFocus, onOpenSubagent }
+  const { items, turnEnds } = conversation
+  const work = useMemo(() => deriveAgentWork({ blocks: items, turnEnds }), [items, turnEnds])
+  const context: PanelContext = { sessionId, items, agent, comms, work, artifacts, shellFocus, onOpenSubagent }
   const shown = tabs.filter((entry) => PANEL_VIEWS[slotKey(entry)]?.visible?.(context) ?? (entry.payload['visibleFor'] !== 'team' || inATeam(context)))
   const activeTabKey = activeTab === 'core/shells' ? WORK_TAB_KEY : activeTab
   const activeEntry = shown.find((entry) => slotKey(entry) === activeTabKey) ?? shown[0]

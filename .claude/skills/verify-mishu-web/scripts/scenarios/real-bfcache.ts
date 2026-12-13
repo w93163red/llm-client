@@ -21,7 +21,8 @@ const SESSION_STREAMS = 'window.__streams.filter((s) => s.url.includes("/api/ses
 const APP_STREAMS = 'window.__streams.filter((s) => s.url.endsWith("/api/events"))'
 const open = (list: string) => `${list}.filter((s) => s.readyState !== 2).length`
 const OPEN_STREAMS = open(SESSION_STREAMS)
-const READERS = 2
+const READERS = 1
+const OPEN_EVENT_SOURCES = 'window.__streams.filter((s) => s.readyState !== 2).length'
 const PONG = 'document.querySelector("[data-testid=assistant-text]")?.textContent === "pong"'
 
 export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
@@ -30,7 +31,7 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   await page.goto(`${base}?theme=light#/new`)
   await startSessionFromWelcome({ page, message: 'pong', folder: info.workspace, agent: 'fake' })
   await page.waitFor(PONG, 15000)
-  check('an open session holds two event streams, the transcript\'s Chat and the reducer the shell still reads, and the page one app stream next to them', (await page.eval<number>(OPEN_STREAMS)) === READERS && (await page.eval<number>(open(APP_STREAMS))) === 1)
+  check('an open session holds one event stream, read by the shell, the transcript and the side panel together, and the page one app stream next to it, two EventSource connections in all', (await page.eval<number>(OPEN_STREAMS)) === READERS && (await page.eval<number>(open(APP_STREAMS))) === 1 && (await page.eval<number>(OPEN_EVENT_SOURCES)) === 2)
   await page.eval('window.__sameDocument = true')
 
   await page.goto(`${base}api/agents`)

@@ -199,6 +199,17 @@ describe('subagents', () => {
     expect(child?.parts).toEqual([{ type: 'text', text: 'late news', state: 'streaming', providerMetadata: { mishu: { id: 'cm' } } }])
   })
 
+  it('records on the last turn end which calls got subagent steps after it, and not the ones that got them before', () => {
+    const { translator } = play([
+      { kind: 'user', id: 'u1', text: 'go', images: [] }, running,
+      { ...task, rawInput: { subagent_type: 'Explore' } }, { kind: 'tool.start', toolCallId: 'early', title: 'Read', toolKind: 'read', rawInput: {}, parentToolCallId: 'task' },
+      { kind: 'tool.start', toolCallId: 'other', title: 'Task', toolKind: 'think', rawInput: { subagent_type: 'Explore' } }, idle,
+      { kind: 'tool.start', toolCallId: 'late', title: 'Read', toolKind: 'read', rawInput: {}, parentToolCallId: 'task' },
+      { kind: 'tool.start', toolCallId: 'later', title: 'Read', toolKind: 'read', rawInput: {}, parentToolCallId: 'task' },
+    ])
+    expect(translator.meta.turnEnds.map((end) => end.late)).toEqual([['task']])
+  })
+
   it('leaves a call at the top level when its parent is not a known call', () => {
     const [, reply] = play([{ kind: 'user', id: 'u1', text: 'go', images: [] }, running, { kind: 'tool.start', toolCallId: 'x', title: 'Read', toolKind: 'read', rawInput: {}, parentToolCallId: 'unknown' }, idle]).messages
     expect(toolsOf(reply).map((part) => part.toolCallId)).toEqual(['x'])

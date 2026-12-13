@@ -20,6 +20,7 @@ export interface UserItem {
 export interface AssistantItem {
   readonly parent?: string
   readonly type: 'assistant'
+  readonly key: string
   readonly messageId: string
   readonly text: string
   readonly streaming: boolean
@@ -59,8 +60,9 @@ export type Item = UserItem | AssistantItem | ReasoningItem | ToolItem | PlanIte
 
 export interface ItemTurnEnd {
   readonly at: string
-  readonly blocks: number
+  readonly items: number
   readonly outcome: MessageTurnEnd['outcome']
+  readonly late: readonly string[]
 }
 
 interface Entry {
@@ -110,11 +112,26 @@ interface Context {
   readonly replaced: ReadonlySet<string>
   readonly terminals: ReadonlyMap<string, TerminalData>
   readonly snapshots: ReadonlyMap<string, boolean>
+  readonly replyOrdinals: ReadonlyMap<MishuPart, number>
   readonly live: boolean
+}
+
+function replyOrdinals(parts: readonly MishuPart[]): Map<MishuPart, number> {
+  const seen = new Map<string, number>()
+  const ordinals = new Map<MishuPart, number>()
+  for (const part of parts) {
+    if (part.type !== 'text') continue
+    const id = mishuOf(part).id ?? ''
+    const ordinal = seen.get(id) ?? 0
+    seen.set(id, ordinal + 1)
+    ordinals.set(part, ordinal)
+  }
+  return ordinals
 }
 
 function contextOf(parts: readonly MishuPart[], live: boolean): Context {
   return {
+    replyOrdinals: replyOrdinals(parts),
     parts,
     live,
     replaced: new Set(parts.flatMap((part) => (part.type === 'data-error' && part.data.replaces !== undefined ? [part.data.replaces] : []))),
@@ -128,7 +145,8 @@ function itemsOfPart(part: MishuPart, context: Context, parent: string | undefin
     case 'text': {
       const id = mishuOf(part).id ?? ''
       if (context.replaced.has(id)) return NONE
-      return memoized(partCache, part, [parent, part.text, part.state], () => [{ type: 'assistant', messageId: id, text: part.text, streaming: part.state === 'streaming', ...parentOf(parent) }])
+      const ordinal = context.replyOrdinals.get(part) ?? 0
+      return memoized(partCache, part, [parent, part.text, part.state, ordinal], () => [{ type: 'assistant', key: ordinal === 0 ? id : `${id}:${String(ordinal)}`, messageId: id, text: part.text, streaming: part.state === 'streaming', ...parentOf(parent) }])
     }
     case 'reasoning':
       return memoized(partCache, part, [parent, part.text, part.state, context.live], () => [{ type: 'reasoning', messageId: part.id ?? '', text: part.text, streaming: context.live || part.state === 'streaming', part, ...parentOf(parent) }])
@@ -207,7 +225,7 @@ export function itemsOfMessages(messages: readonly MishuMessage[], run: RunState
   for (const items of perMessage) before.push((before.at(-1) ?? 0) + items.length)
   return {
     items: perMessage.flat(),
-    turnEnds: turnEnds.map((end) => ({ at: end.at, blocks: before[Math.min(end.messages, perMessage.length)] ?? 0, outcome: end.outcome })),
+    turnEnds: turnEnds.map((end) => ({ at: end.at, items: before[Math.min(end.messages, perMessage.length)] ?? 0, outcome: end.outcome, late: end.late })),
   }
 }
 

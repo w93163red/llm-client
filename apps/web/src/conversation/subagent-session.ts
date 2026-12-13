@@ -69,7 +69,7 @@ export function subagentSession(state: ConversationView, work: AgentWork, id: st
   const fallback = !entry.background && (task.status === 'completed' || task.status === 'failed') && task.output !== '' ? textOf(task.output) : null
   const report = entry.report ?? fallback
   const opening: Item[] = prompt === undefined ? [] : [{ type: 'user', id: `prompt:${id}`, text: prompt, at: task.startedAt }]
-  const closing: Item[] = report === null ? [] : [{ type: 'assistant', messageId: `report:${id}`, text: report, streaming: false }]
+  const closing: Item[] = report === null ? [] : [{ type: 'assistant', key: `report:${id}`, messageId: `report:${id}`, text: report, streaming: false }]
   return {
     entry,
     state: {

@@ -88,8 +88,8 @@ Sync commit: `5fc20bb` (rewind-and-edit: `SessionStore.seed`, `SessionService.br
 | `sessions.ts`: `#failTurn` (with the stopped prompt), `#adapterLost`, `#explainFailure` | `DeliverGone` (resolves every pending request, then failed; a stopped prompt whose agent dies leaves the status idle, which `#adapterLost` turns into closed, and the prompt ends) |
 | `plugins/acp-runtime/src/adapter.ts`: `lostReason`, the `requestPermission` handler | PermissionLifecycle `DeliverGone`, `DeliverPerm` |
 | `plugins/acp-runtime/src/status.ts`: `LIVE_TRANSITIONS`, `nextStatus` | PermissionLifecycle `status` |
-| `apps/web/src/conversation/reducer.ts`: `reset` | ServerEvents `Receive` |
-| `apps/web/src/state/useConversation.ts` and `openEvents` in `apps/web/src/api/client.ts`: a tab that returns, or a persisted `pageshow`, reopens the stream with `?after=<last id>` and keeps its state | ServerEvents `Cut` then `Connect` with `lastId` kept (not `Reload`); the client side is checked by `verify-mishu-formal-web` `stream.prop.tsx` |
+| `apps/web/src/chat/session-chat.ts`: the `onReset` handler | ServerEvents `Receive` |
+| `apps/web/src/chat/session-chat.ts` and `openEvents` in `apps/web/src/api/client.ts`: a tab that returns, or a persisted `pageshow`, reopens the stream with `?after=<last id>` and keeps its state | ServerEvents `Cut` then `Connect` with `lastId` kept (not `Reload`); the client side is checked by `verify-mishu-formal-web` `stream.prop.tsx` |
 | `apps/server/src/auth/gate.ts`: `judge`, `publicRoute`, `clientAddress`, `safeTarget` | `gate.prop` |
 | `apps/server/src/auth/index.ts`: `AuthGate.handle`, `apps/server/src/server.ts`: the request and upgrade handlers that call it | `gate.prop` (`RealServerAgreesWithTheOracle`) |
 

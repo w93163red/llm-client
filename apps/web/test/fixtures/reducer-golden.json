@@ -1,0 +1,274 @@
+{
+ "recorded subagent session": {
+  "canon": [
+   {
+    "kind": "user",
+    "digest": "67a3b02f73f6"
+   },
+   {
+    "kind": "tool",
+    "digest": "e161483a0a51"
+   },
+   {
+    "kind": "tool",
+    "digest": "e4ed7b2a9e66"
+   },
+   {
+    "kind": "tool",
+    "digest": "0ce541c079b4"
+   },
+   {
+    "kind": "tool",
+    "digest": "231f0691499b"
+   },
+   {
+    "kind": "tool",
+    "digest": "441ca115eac5"
+   },
+   {
+    "kind": "tool",
+    "digest": "8858b4ddc0f6"
+   },
+   {
+    "kind": "tool",
+    "digest": "157f695dcaee"
+   },
+   {
+    "kind": "reasoning",
+    "digest": "68e7c538c4f5"
+   },
+   {
+    "kind": "tool",
+    "digest": "1320aa14c907"
+   },
+   {
+    "kind": "tool",
+    "digest": "9128a07b9817"
+   },
+   {
+    "kind": "tool",
+    "digest": "498df3fa7901"
+   },
+   {
+    "kind": "assistant",
+    "digest": "bc2545a2fc54"
+   },
+   {
+    "kind": "tool",
+    "digest": "375f6d9bb89b"
+   },
+   {
+    "kind": "assistant",
+    "digest": "cb9eeab0ba16"
+   },
+   {
+    "kind": "assistant",
+    "digest": "0b467cdd6395"
+   },
+   {
+    "kind": "tool",
+    "digest": "5b3b9b56058b"
+   },
+   {
+    "kind": "tool",
+    "digest": "bfe0fbc60a58"
+   },
+   {
+    "kind": "tool",
+    "digest": "1f5076c4ade0"
+   },
+   {
+    "kind": "tool",
+    "digest": "2fdf31d6ef06"
+   }
+  ],
+  "segments": [
+   "item",
+   "work",
+   "item",
+   "work",
+   "item",
+   "item",
+   "work"
+  ],
+  "turnEnds": []
+ },
+ "mock s-fix-flaky": {
+  "canon": [
+   {
+    "kind": "user",
+    "digest": "2a870c9bba61"
+   },
+   {
+    "kind": "assistant",
+    "digest": "9d6cbda25a16"
+   },
+   {
+    "kind": "user",
+    "digest": "3077eace1f76"
+   },
+   {
+    "kind": "reasoning",
+    "digest": "c94bec880269"
+   },
+   {
+    "kind": "tool",
+    "digest": "169e72c3bc1e"
+   },
+   {
+    "kind": "tool",
+    "digest": "cb89ddfb611d"
+   },
+   {
+    "kind": "tool",
+    "digest": "9618994806b1"
+   },
+   {
+    "kind": "tool",
+    "digest": "e97fdc2bbcc4"
+   },
+   {
+    "kind": "tool",
+    "digest": "3abfafcfea60"
+   },
+   {
+    "kind": "tool",
+    "digest": "6dd995a8acb6"
+   },
+   {
+    "kind": "tool",
+    "digest": "f21a826ac4eb"
+   },
+   {
+    "kind": "tool",
+    "digest": "a4821fc4f75f"
+   },
+   {
+    "kind": "assistant",
+    "digest": "8470219b09d2"
+   },
+   {
+    "kind": "assistant",
+    "digest": "4b8215051f36"
+   }
+  ],
+  "segments": [
+   "item",
+   "item",
+   "item",
+   "work",
+   "work",
+   "work",
+   "work",
+   "item",
+   "item"
+  ],
+  "turnEnds": [
+   {
+    "at": "2026-11-10T11:50:00.800Z",
+    "items": 2,
+    "outcome": "end_turn"
+   }
+  ]
+ },
+ "mock s-tracing": {
+  "canon": [
+   {
+    "kind": "user",
+    "digest": "2a4926ee9fcf"
+   },
+   {
+    "kind": "assistant",
+    "digest": "f5aeddfcb5ce"
+   },
+   {
+    "kind": "tool",
+    "digest": "affd223ccc65"
+   }
+  ],
+  "segments": [
+   "item",
+   "item",
+   "work"
+  ],
+  "turnEnds": []
+ },
+ "mock s-review": {
+  "canon": [
+   {
+    "kind": "user",
+    "digest": "d5e911c3e5f3"
+   },
+   {
+    "kind": "tool",
+    "digest": "c7107232aff1"
+   },
+   {
+    "kind": "assistant",
+    "digest": "deec19a0c3b8"
+   }
+  ],
+  "segments": [
+   "item",
+   "work",
+   "item"
+  ],
+  "turnEnds": []
+ },
+ "mock s-timers": {
+  "canon": [
+   {
+    "kind": "user",
+    "digest": "1fdfc53c2957"
+   },
+   {
+    "kind": "tool",
+    "digest": "f7d6f0758154"
+   },
+   {
+    "kind": "assistant",
+    "digest": "e9f209453912"
+   }
+  ],
+  "segments": [
+   "item",
+   "work",
+   "item"
+  ],
+  "turnEnds": [
+   {
+    "at": "2026-11-10T11:51:04.600Z",
+    "items": 3,
+    "outcome": "end_turn"
+   }
+  ]
+ },
+ "mock s-ci": {
+  "canon": [
+   {
+    "kind": "user",
+    "digest": "933670f0d63e"
+   },
+   {
+    "kind": "tool",
+    "digest": "3561ec6abacf"
+   },
+   {
+    "kind": "error",
+    "digest": "faa995862a03"
+   }
+  ],
+  "segments": [
+   "item",
+   "work",
+   "item"
+  ],
+  "turnEnds": [
+   {
+    "at": "2026-11-10T11:40:02.000Z",
+    "items": 3,
+    "outcome": "end_turn"
+   }
+  ]
+ }
+}

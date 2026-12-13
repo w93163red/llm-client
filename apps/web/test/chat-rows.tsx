@@ -100,7 +100,7 @@ function segmentsOf(messages: readonly MishuMessage[]): Segment[] {
     kind: 'item',
     item: message.role === 'user'
       ? { type: 'user', id: message.id, text: textOf(message), at: message.metadata?.at ?? '' }
-      : { type: 'assistant', messageId: message.id, text: textOf(message), streaming: false },
+      : { type: 'assistant', key: message.id, messageId: message.id, text: textOf(message), streaming: false },
   }))
 }
 

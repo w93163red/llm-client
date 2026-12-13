@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { rewriteDocument } from '../src/conversation/document.ts'
 import { markdownPathOf } from '../src/conversation/derive.ts'
-import type { ToolBlock } from '../src/conversation/reducer.ts'
+import type { ToolLike } from '../src/conversation/derive.ts'
 import { renderMarkdown } from '../src/conversation/markdown.ts'
 import { dirOf, headingSlugs, resolveInside, slugOf } from '../src/lib/docPath.ts'
 
@@ -117,7 +117,7 @@ describe('rewriting the HTML of a document', () => {
   })
 })
 
-const tool = (rawInput: unknown): ToolBlock => ({ type: 'tool', toolCallId: 't', title: 'x', toolKind: 'edit', status: 'completed', rawInput, content: [], output: '', terminal: null, durationMs: null, startedAt: '2026-11-13T00:00:00.000Z' })
+const tool = (rawInput: unknown): ToolLike => ({ title: 'x', toolKind: 'edit', status: 'completed', rawInput, content: [], output: '' })
 
 describe('finding a Markdown file in a tool row', () => {
   it('takes the path of a write, an edit and a read of a .md or .markdown file', () => {

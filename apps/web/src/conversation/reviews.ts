@@ -10,7 +10,7 @@ export type TimelineItem = Item | ReviewItem
 
 export function withReviews(items: readonly Item[], turnEnds: readonly ItemTurnEnd[], entries: readonly ReviewLogEntry[]): TimelineItem[] {
   const sorted = [...entries].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
-  const itemsBeforeEndOf = (entry: ReviewLogEntry): number => turnEnds.findLast((end) => Date.parse(end.at) <= Date.parse(entry.at))?.blocks ?? items.length
+  const itemsBeforeEndOf = (entry: ReviewLogEntry): number => turnEnds.findLast((end) => Date.parse(end.at) <= Date.parse(entry.at))?.items ?? items.length
   const timeline: TimelineItem[] = []
   items.forEach((item, index) => {
     for (const entry of sorted) if (itemsBeforeEndOf(entry) === index) timeline.push({ type: 'review', entry })

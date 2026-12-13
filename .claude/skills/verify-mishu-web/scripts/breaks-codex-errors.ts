@@ -12,15 +12,14 @@ interface Break extends BaseBreak {
 const root = resolve(import.meta.dirname, '../../../..')
 const FAILURE = 'plugins/acp-runtime/src/failure.ts'
 const MAPPER = 'plugins/acp-runtime/src/mapper.ts'
-const REDUCER = 'apps/web/src/conversation/reducer.ts'
+const ITEMS = 'apps/web/src/conversation/items.ts'
 const POPOVER = 'apps/web/src/components/SettingsPopover.tsx'
 const TRANSCRIPT = 'apps/web/src/components/TranscriptRow.tsx'
-const ITEMS = 'apps/web/src/conversation/items.ts'
 const FAILURE_TEST = 'plugins/acp-runtime/test/failure.test.ts'
 const MAPPER_TEST = 'plugins/acp-runtime/test/mapper.test.ts'
 const RUNTIME_TEST = 'plugins/acp-runtime/test/codex.test.ts'
 const WEB_TEST = 'apps/web/test/rate-limit-error.test.tsx'
-const REDUCER_TEST = 'apps/web/test/reducer.test.ts'
+const ITEMS_TEST = 'apps/web/test/items.test.ts'
 
 const BREAKS: readonly Break[] = [
   {
@@ -52,14 +51,14 @@ const BREAKS: readonly Break[] = [
     guard: { test: MAPPER_TEST, name: 'two idless chunks' },
   },
   {
-    name: 'the error is appended after the message instead of replacing it',
-    file: REDUCER,
-    from: 'blocks: index < 0 ? [...blocks, failure] : replaceAt(blocks, index, failure)',
-    to: 'blocks: [...blocks, failure]',
-    guard: { test: REDUCER_TEST, name: 'takes the place of the message' },
+    name: 'the error is drawn after the message instead of replacing it',
+    file: ITEMS,
+    from: 'if (context.replaced.has(id)) return NONE',
+    to: '',
+    guard: { test: ITEMS_TEST, name: 'takes the place of the message' },
   },
   {
-    name: 'the error is appended after the message (page scenario)',
+    name: 'the error is drawn after the message (page scenario)',
     file: ITEMS,
     from: 'if (context.replaced.has(id)) return NONE',
     to: '',

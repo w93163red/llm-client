@@ -2,8 +2,8 @@ import fc from 'fast-check'
 import { TranscriptEvent } from '@mishu/protocol'
 import type { EventDraft } from '@mishu/protocol'
 import { knownHistory, UpdateMapper } from '../../../../plugins/acp-runtime/src/mapper.ts'
-import { conversationReducer, initialConversation } from '../../src/conversation/reducer.ts'
-import type { ConversationState } from '../../src/conversation/reducer.ts'
+import type { ConversationView } from '../../src/conversation/items.ts'
+import { viewOf } from '../conversation-view.ts'
 
 export type SessionUpdate = Parameters<UpdateMapper['map']>[0]
 type ToolStatus = 'pending' | 'in_progress' | 'completed' | 'failed'
@@ -151,8 +151,8 @@ export function serverLog(script: Script): ServerLog {
   return { events, turnEnds }
 }
 
-export function fold(events: readonly TranscriptEvent[]): ConversationState {
-  return events.reduce<ConversationState>((state, event) => conversationReducer(state, { type: 'event', event }), initialConversation)
+export function fold(events: readonly TranscriptEvent[]): ConversationView {
+  return viewOf(events)
 }
 
 function describeEvent(event: TranscriptEvent): string {

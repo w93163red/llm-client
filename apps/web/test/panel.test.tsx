@@ -6,23 +6,17 @@ import { createMockApi } from '../src/api/mock.ts'
 import { ApiProvider } from '../src/state/api-context.tsx'
 import { SidePanel } from '../src/components/SidePanel.tsx'
 import { BUILTIN_PANEL_TABS } from '../src/components/slots.tsx'
-import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
-import type { ConversationState } from '../src/conversation/reducer.ts'
-import { eventStream } from './fixtures.ts'
+import { EMPTY_VIEW, viewOfBodies } from './conversation-view.ts'
 
-function stateFrom(bodies: Record<string, unknown>[]): ConversationState {
-  const next = eventStream()
-  return bodies.reduce<ConversationState>((state, body) => conversationReducer(state, { type: 'event', event: next(body) }), initialConversation)
-}
-
-const withShellsAndEdit = stateFrom([
+const shellsAndEdit: Record<string, unknown>[] = [
   { kind: 'tool.start', toolCallId: 's1', title: 'Run', toolKind: 'execute', rawInput: { command: 'pnpm vitest run --repeat 200', run_in_background: true } },
   { kind: 'tool.update', toolCallId: 's1', status: 'in_progress', content: [], output: ' … run 63 of 200' },
   { kind: 'tool.start', toolCallId: 's2', title: 'Run', toolKind: 'execute', rawInput: { command: 'pnpm tsc --noEmit', run_in_background: true } },
   { kind: 'tool.end', toolCallId: 's2', ok: true, output: '', fullOutputLength: 0, durationMs: 6000 },
   { kind: 'tool.start', toolCallId: 'e1', title: 'Edit', toolKind: 'edit', rawInput: { file_path: 'src/retry.ts' } },
   { kind: 'tool.update', toolCallId: 'e1', status: 'completed', content: [{ type: 'diff', path: 'src/retry.ts', oldText: 'a\nb', newText: 'a\nc\nd' }] },
-])
+]
+const withShellsAndEdit = viewOfBodies(shellsAndEdit)
 
 function panel(activeTab: string, over: Partial<Parameters<typeof SidePanel>[0]> = {}) {
   return render(
@@ -52,11 +46,11 @@ describe('side panel', () => {
   })
 
   it('lists background shells alongside tasks and subagents, with the running shell open', () => {
-    const next = eventStream(withShellsAndEdit.lastSeq + 1)
-    const withWork = [
+    const withWork = viewOfBodies([
+      ...shellsAndEdit,
       { kind: 'plan', entries: [{ content: 'Review the shell output', priority: 'medium', status: 'pending' }] },
       { kind: 'tool.start', toolCallId: 'scan', title: 'Task', toolKind: 'think', rawInput: { subagent_type: 'Explore', description: 'Check logs' } },
-    ].reduce((state, body) => conversationReducer(state, { type: 'event', event: next(body) }), withShellsAndEdit)
+    ])
     panel('core/agents', { conversation: withWork })
     const work = within(screen.getByTestId('agent-work-view'))
     expect(work.getByText('Review the shell output')).toBeTruthy()
@@ -71,7 +65,7 @@ describe('side panel', () => {
   })
 
   it('lists project entries without a tool event and loads directories when expanded', async () => {
-    panel('core/files', { conversation: initialConversation })
+    panel('core/files', { conversation: EMPTY_VIEW })
     expect(await screen.findByRole('button', { name: 'README.md' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'retry.ts' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'packages' }))

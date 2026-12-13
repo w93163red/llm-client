@@ -6,8 +6,7 @@ import { artifactTitle, UNTITLED_ARTIFACT } from '../src/a2ui/artifact-title.ts'
 import { SidePanel } from '../src/components/SidePanel.tsx'
 import { BUILTIN_PANEL_TABS } from '../src/components/slots.tsx'
 import { Transcript } from '../src/components/Transcript.tsx'
-import type { ConversationView, UiItem } from '../src/conversation/items.ts'
-import { initialConversation } from '../src/conversation/reducer.ts'
+import type { ConversationView } from '../src/conversation/items.ts'
 import { ApiProvider } from '../src/state/api-context.tsx'
 import { ArtifactsProvider, useArtifactsState } from '../src/state/artifacts.tsx'
 import { EMPTY_VIEW, viewOfBodies } from './conversation-view.ts'
@@ -32,7 +31,7 @@ const stateOf = (bodies: Record<string, unknown>[]): ConversationView => viewOfB
 const synced = (bodies: Record<string, unknown>[]): ConversationView => viewOfBodies(bodies)
 
 function Harness({ state, reveal, panelTab = 'core/artifact' }: { state: ConversationView; reveal: () => void; panelTab?: string }) {
-  const artifacts = useArtifactsState({ sessionId: 's1', blocks: state.items.filter((item): item is UiItem => item.type === 'ui'), synced: state.synced, syncs: state.syncs, reveal })
+  const artifacts = useArtifactsState({ sessionId: 's1', items: state.items, synced: state.synced, syncs: state.syncs, reveal })
   return (
     <ArtifactsProvider value={artifacts}>
       <Transcript onOpenSubagent={() => undefined} state={state} agent="claude" childOf={() => undefined} onOpenShells={() => undefined} sessionId="s1" />
@@ -40,7 +39,7 @@ function Harness({ state, reveal, panelTab = 'core/artifact' }: { state: Convers
         sessionId="s1"
         tabs={BUILTIN_PANEL_TABS}
         activeTab={panelTab}
-        conversation={initialConversation}
+        conversation={EMPTY_VIEW}
         agent="claude"
         comms={{ sessionId: 's1', sessions: [], teams: [], messages: [] }}
         artifacts={artifacts}

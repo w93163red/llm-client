@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
-import type { UserBlock } from '../conversation/reducer.ts'
+import type { UserItem } from '../conversation/items.ts'
 import { changeCount, filesChange } from '../sessions/branches.ts'
 import { useMessageActions } from '../state/message-actions.tsx'
 import { useBranchPreview } from '../state/useBranchPreview.ts'
@@ -14,7 +14,7 @@ const LINK = 'h-auto p-0 text-xs text-(--link)'
 
 const failureText = (error: unknown): string => (error instanceof Error && error.message !== '' ? error.message : 'The edit could not be sent.')
 
-function FilesNote({ block, restore }: { block: UserBlock; restore: boolean }) {
+function FilesNote({ block, restore }: { block: UserItem; restore: boolean }) {
   const actions = useMessageActions()
   const [listed, setListed] = useState(false)
   const state = useBranchPreview(actions?.preview ?? (() => Promise.reject(new Error('The files could not be checked.'))), block.id, restore)
@@ -38,7 +38,7 @@ function FilesNote({ block, restore }: { block: UserBlock; restore: boolean }) {
   )
 }
 
-export function UserEditor({ block }: { block: UserBlock }) {
+export function UserEditor({ block }: { block: UserItem }) {
   const actions = useMessageActions()
   const [text, setText] = useState(block.text)
   const [restore, setRestore] = useState(false)

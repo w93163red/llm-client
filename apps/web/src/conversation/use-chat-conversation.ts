@@ -1,24 +1,36 @@
-import { useDeferredValue, useMemo } from 'react'
-import { useSessionChat } from '../chat/use-session-chat.ts'
+import { useSessionEntry, useSessionSnapshot } from '../chat/use-session-chat.ts'
+import type { SessionSnapshot } from '../chat/session-chat.ts'
+import type { MishuMessage, RunState, TurnEnd } from '../chat/types.ts'
 import { itemsOfMessages } from './items.ts'
-import type { ConversationView } from './items.ts'
+import type { ConversationView, ItemList } from './items.ts'
 
-function useWholeEventValue<T>(sessionId: string, value: T): T {
-  const latest = useMemo(() => ({ sessionId, value }), [sessionId, value])
-  const deferred = useDeferredValue(latest)
-  return deferred.sessionId === sessionId ? deferred.value : value
+interface Drawn {
+  readonly run: RunState
+  readonly turnEnds: readonly TurnEnd[]
+  readonly list: ItemList
 }
 
-export function useChatConversation(sessionId: string): ConversationView {
-  const { messages, turnEnds, lastSeq, run, permissions, title, usage, commands, synced, syncs } = useSessionChat(sessionId)
-  const live = useMemo(
-    () => ({ messages, turnEnds, lastSeq, run, permissions, title, usage, commands, synced, syncs }),
-    [messages, turnEnds, lastSeq, run, permissions, title, usage, commands, synced, syncs],
-  )
-  const whole = useWholeEventValue(sessionId, live)
-  const drawn = useMemo(() => itemsOfMessages(whole.messages, whole.run, whole.turnEnds), [whole.messages, whole.run, whole.turnEnds])
-  return useMemo(
-    () => ({ ...drawn, lastSeq: whole.lastSeq, run: whole.run, permissions: whole.permissions, title: whole.title, usage: whole.usage, commands: whole.commands, synced: whole.synced, syncs: whole.syncs }),
-    [drawn, whole],
-  )
+const lists = new WeakMap<readonly MishuMessage[], Drawn>()
+const views = new WeakMap<SessionSnapshot, ConversationView>()
+
+function listOf({ messages, run, turnEnds }: SessionSnapshot): ItemList {
+  const held = lists.get(messages)
+  if (held?.run === run && held.turnEnds === turnEnds) return held.list
+  const list = itemsOfMessages(messages, run, turnEnds)
+  lists.set(messages, { run, turnEnds, list })
+  return list
+}
+
+/** The shell, the transcript and a subagent session read one snapshot, so they share one set of items. */
+function viewOf(snapshot: SessionSnapshot): ConversationView {
+  const held = views.get(snapshot)
+  if (held !== undefined) return held
+  const { lastSeq, run, permissions, title, usage, commands, synced, syncs } = snapshot
+  const view: ConversationView = { ...listOf(snapshot), lastSeq, run, permissions, title, usage, commands, synced, syncs }
+  views.set(snapshot, view)
+  return view
+}
+
+export function useChatConversation(sessionId: string | null): ConversationView {
+  return viewOf(useSessionSnapshot(useSessionEntry(sessionId)))
 }

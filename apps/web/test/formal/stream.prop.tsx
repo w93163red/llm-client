@@ -4,8 +4,11 @@ import fc from 'fast-check'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Epoch, TranscriptEvent, formatCursor, resolveCursor } from '@mishu/protocol'
 import { createHttpApi } from '../../src/api/client.ts'
-import type { ConversationState } from '../../src/conversation/reducer.ts'
-import { useConversation } from '../../src/state/useConversation.ts'
+import type { ReactNode } from 'react'
+import { useChatConversation } from '../../src/conversation/use-chat-conversation.ts'
+import type { ConversationView } from '../../src/conversation/items.ts'
+import { ApiProvider } from '../../src/state/api-context.tsx'
+import { tick } from '../chat-harness.ts'
 import { BASE, fold } from './server-log.ts'
 
 const RUNS = 1000
@@ -30,7 +33,7 @@ type Command =
 const pick = <T,>(...values: T[]) => fc.constantFrom(...values)
 
 const body: fc.Arbitrary<Record<string, unknown>> = fc.oneof(
-  fc.record({ kind: pick('user'), id: pick('u1', 'u2'), text: pick('hi', 'go on'), images: fc.constant([]) }),
+  fc.record({ kind: pick('user'), id: fc.uuid(), text: pick('hi', 'go on'), images: fc.constant([]) }),
   fc.record({ kind: pick('assistant.delta', 'reasoning.delta'), messageId: pick('m1', 'm2'), text: pick('a', 'b') }),
   fc.record({ kind: pick('assistant'), messageId: pick('m1', 'm2'), text: pick('ab', 'final') }),
   fc.record({ kind: pick('tool.start'), toolCallId: pick('t1', 't2'), title: pick('Read'), toolKind: pick('read', 'execute') }),
@@ -171,12 +174,12 @@ function createWorld() {
   }
 }
 
-function view(state: ConversationState) {
-  const { blocks, turnEnds, run, permissions, title, usage } = state
-  return { blocks, turnEnds, run, permissions, title, usage }
+function view(state: ConversationView) {
+  const { items, turnEnds, run, permissions, title, usage } = state
+  return JSON.parse(JSON.stringify({ items, turnEnds, run, permissions, title, usage })) as unknown
 }
 
-function check(world: ReturnType<typeof createWorld>, state: ConversationState, current: SessionId | null, hidden: boolean, trail: readonly Command[]) {
+function check(world: ReturnType<typeof createWorld>, state: ConversationView, current: SessionId | null, hidden: boolean, trail: readonly Command[]) {
   const story = `commands so far:\n${trail.map((c) => `  ${JSON.stringify(c)}`).join('\n')}`
   const open = world.open()
   if (hidden || current === null) expect(open.map((s) => s.url), `no stream may stay open; ${story}`).toEqual([])
@@ -198,19 +201,20 @@ afterEach(() => {
 })
 
 describe('event stream lifecycle', () => {
-  it('keeps at most one stream per view and shows each event once, in order, across reconnects, server restarts, bfcache and session switches', () => {
-    fc.assert(
-      fc.property(fc.boolean(), fc.array(command, { maxLength: 30 }), (strict, commands) => {
+  it('keeps at most one stream per view and shows each event once, in order, across reconnects, server restarts, bfcache and session switches', async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.boolean(), fc.array(command, { maxLength: 30 }), async (strict, commands) => {
         const world = createWorld()
         vi.stubGlobal('EventSource', world.FakeEventSource)
         const api = createHttpApi()
         const page: { session: SessionId | null; hidden: boolean } = { session: 's1', hidden: false }
-        const hook = renderHook(({ id }: { id: SessionId | null }) => useConversation(api, id), { initialProps: { id: page.session }, reactStrictMode: strict })
+        const wrapper = ({ children }: { children: ReactNode }) => <ApiProvider api={api}>{children}</ApiProvider>
+        const hook = renderHook(({ id }: { id: SessionId | null }) => useChatConversation(id), { wrapper, initialProps: { id: page.session }, reactStrictMode: strict })
         const trail: Command[] = []
-        const run = (c: Command) => {
+        const run = async (c: Command) => {
           trail.push(c)
           const before = hook.result.current
-          act(() => {
+          await act(async () => {
             switch (c.type) {
               case 'append':
                 world.append(c.session, c.bodies)
@@ -240,13 +244,14 @@ describe('event stream lifecycle', () => {
                 hook.rerender({ id: page.session })
                 break
             }
+            await tick()
           })
-          if (c.type === 'show' && page.session !== null) expect(hook.result.current, `returning to the page keeps what was shown until the server says otherwise; ${trail.map((t) => JSON.stringify(t)).join('\n')}`).toBe(before)
+          if (c.type === 'show' && page.session !== null) expect(view(hook.result.current), `returning to the page keeps what was shown until the server says otherwise; ${trail.map((t) => JSON.stringify(t)).join('\n')}`).toEqual(view(before))
           check(world, hook.result.current, page.session, page.hidden, trail)
         }
-        for (const c of commands) run(c)
-        run({ type: 'show' })
-        run({ type: 'deliver', frames: 10_000 })
+        for (const c of commands) await run(c)
+        await run({ type: 'show' })
+        await run({ type: 'deliver', frames: 10_000 })
         const current = page.session
         if (current !== null) {
           expect(hook.result.current.lastSeq, 'caught up with the server').toBe(world.logs[current].at(-1)?.seq ?? -1)

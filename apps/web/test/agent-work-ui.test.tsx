@@ -6,13 +6,13 @@ import { AgentWorkStrip } from '../src/components/AgentWorkStrip.tsx'
 import { SidePanel } from '../src/components/SidePanel.tsx'
 import { BUILTIN_PANEL_TABS } from '../src/components/slots.tsx'
 import { deriveAgentWork } from '../src/conversation/agent-work.ts'
-import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
-import type { ConversationState } from '../src/conversation/reducer.ts'
-import { eventStream } from './fixtures.ts'
+import type { ConversationView } from '../src/conversation/items.ts'
+import { viewOfBodies } from './conversation-view.ts'
 
-function stateFrom(bodies: Record<string, unknown>[]): ConversationState {
-  const next = eventStream()
-  return bodies.reduce<ConversationState>((state, body) => conversationReducer(state, { type: 'event', event: next(body) }), initialConversation)
+const stateFrom = (bodies: Record<string, unknown>[]): ConversationView => viewOfBodies(bodies)
+const workOf = (bodies: Record<string, unknown>[]) => {
+  const { items, turnEnds } = stateFrom(bodies)
+  return deriveAgentWork({ blocks: items, turnEnds })
 }
 
 const task = (id: string, input: Record<string, unknown>) => ({ kind: 'tool.start', toolCallId: id, title: 'Task', toolKind: 'think', rawInput: input })
@@ -28,7 +28,7 @@ const busy = stateFrom([
   { kind: 'tool.start', toolCallId: 'c1', title: 'Read a.ts', toolKind: 'read', rawInput: {}, parentToolCallId: 'k2' },
 ])
 
-function panel(conversation: ConversationState, over: Partial<Parameters<typeof SidePanel>[0]> = {}) {
+function panel(conversation: ConversationView, over: Partial<Parameters<typeof SidePanel>[0]> = {}) {
   return render(
     <SidePanel
       onOpenSubagent={() => undefined}
@@ -150,24 +150,24 @@ describe('the Work tab', () => {
 
 describe('the work strip', () => {
   it('names the current task and only counts the tasks left', () => {
-    render(<AgentWorkStrip work={deriveAgentWork(busy)} onOpen={() => undefined} />)
+    render(<AgentWorkStrip work={deriveAgentWork({ blocks: busy.items, turnEnds: busy.turnEnds })} onOpen={() => undefined} />)
     expect(screen.getByTestId('work-strip').textContent).toBe('Current: Item 12 left')
   })
 
   it('reads Plan with pending items and stays hidden for subagents alone', () => {
-    const { unmount } = render(<AgentWorkStrip work={deriveAgentWork(stateFrom([plan(['pending', 'pending'])]))} onOpen={() => undefined} />)
+    const { unmount } = render(<AgentWorkStrip work={workOf([plan(['pending', 'pending'])])} onOpen={() => undefined} />)
     expect(screen.getByTestId('work-strip').textContent).toBe('Plan2 left')
     unmount()
-    render(<AgentWorkStrip work={deriveAgentWork(stateFrom([task('k1', { subagent_type: 'Explore', description: 'x' })]))} onOpen={() => undefined} />)
+    render(<AgentWorkStrip work={workOf([task('k1', { subagent_type: 'Explore', description: 'x' })])} onOpen={() => undefined} />)
     expect(screen.queryByTestId('work-strip')).toBeNull()
   })
 
   it('is gone when everything is done, and opens the tab when clicked', () => {
-    const { container, unmount } = render(<AgentWorkStrip work={deriveAgentWork(stateFrom([plan(['completed'])]))} onOpen={() => undefined} />)
+    const { container, unmount } = render(<AgentWorkStrip work={workOf([plan(['completed'])])} onOpen={() => undefined} />)
     expect(container.textContent).toBe('')
     unmount()
     const onOpen = vi.fn()
-    render(<AgentWorkStrip work={deriveAgentWork(busy)} onOpen={onOpen} />)
+    render(<AgentWorkStrip work={deriveAgentWork({ blocks: busy.items, turnEnds: busy.turnEnds })} onOpen={onOpen} />)
     fireEvent.click(screen.getByTestId('work-strip'))
     expect(onOpen).toHaveBeenCalledOnce()
   })

@@ -6,7 +6,7 @@ import type { Api } from '../src/api/client.ts'
 import type { PdfViewerHostProps } from '../src/components/PdfViewerHost.tsx'
 import { PdfPanel } from '../src/components/PdfPanel.tsx'
 import { pdfPathOf } from '../src/conversation/derive.ts'
-import type { ToolBlock } from '../src/conversation/reducer.ts'
+import type { ToolLike } from '../src/conversation/derive.ts'
 import { ApiProvider } from '../src/state/api-context.tsx'
 import { WritingSettingsProvider, WritingUiProvider } from '../src/state/writing.tsx'
 import type { WritingUi } from '../src/state/writing.tsx'
@@ -159,7 +159,7 @@ describe('the PDF panel', () => {
   })
 })
 
-const tool = (rawInput: unknown, output = ''): ToolBlock => ({ type: 'tool', toolCallId: 't', title: 'x', toolKind: 'execute', status: 'completed', rawInput, content: [], output, terminal: null, durationMs: null, startedAt: '2026-11-13T00:00:00.000Z' })
+const tool = (rawInput: unknown, output = ''): ToolLike => ({ title: 'x', toolKind: 'execute', status: 'completed', rawInput, content: [], output })
 
 describe('finding a PDF in a tool row', () => {
   it('takes the path of a read of a .pdf, a PDF named in a command, and the file LaTeX says it wrote', () => {

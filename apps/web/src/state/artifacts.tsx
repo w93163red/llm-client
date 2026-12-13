@@ -1,11 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { Block, UiBlock } from '../conversation/reducer.ts'
+import type { Item, UiItem } from '../conversation/items.ts'
 
 export interface ArtifactsState {
-  readonly blocks: readonly UiBlock[]
+  readonly blocks: readonly UiItem[]
   readonly selected: string | null
-  readonly inPanel: (block: UiBlock) => boolean
+  readonly inPanel: (block: UiItem) => boolean
   readonly open: (surfaceId: string) => void
   readonly select: (surfaceId: string) => void
   readonly canMove: boolean
@@ -36,21 +36,21 @@ type Watch = { sessionId: string | null; syncs: number | null; seen: ReadonlySet
 
 export interface ArtifactsInput {
   readonly sessionId: string | null
-  readonly blocks: readonly Block[]
+  readonly items: readonly Item[]
   readonly synced: boolean
   readonly syncs: number
   readonly reveal: () => void
 }
 
-export function useArtifactsState({ sessionId, blocks, synced, syncs, reveal }: ArtifactsInput): ArtifactsState {
+export function useArtifactsState({ sessionId, items, synced, syncs, reveal }: ArtifactsInput): ArtifactsState {
   const [moved, setMoved] = useState<Readonly<Record<string, readonly string[]>>>({})
   const [chosen, setChosen] = useState<Readonly<Record<string, string>>>({})
   const watch = useRef<Watch>({ sessionId: null, syncs: null, seen: new Set() })
   const movedHere = sessionId === null ? NONE : (moved[sessionId] ?? NONE)
 
   const panelBlocks = useMemo(
-    () => blocks.filter((block): block is UiBlock => block.type === 'ui' && !block.deleted && (block.placement === 'panel' || movedHere.includes(block.surfaceId))),
-    [blocks, movedHere],
+    () => items.filter((block): block is UiItem => block.type === 'ui' && !block.deleted && (block.placement === 'panel' || movedHere.includes(block.surfaceId))),
+    [items, movedHere],
   )
   const wanted = sessionId === null ? undefined : chosen[sessionId]
   const selected = panelBlocks.find((block) => block.surfaceId === wanted)?.surfaceId ?? panelBlocks.at(-1)?.surfaceId ?? null
@@ -88,7 +88,7 @@ export function useArtifactsState({ sessionId, blocks, synced, syncs, reveal }: 
     reveal()
   }, [sessionId, choose, reveal])
 
-  const inPanel = useCallback((block: UiBlock) => block.placement === 'panel' || movedHere.includes(block.surfaceId), [movedHere])
+  const inPanel = useCallback((block: UiItem) => block.placement === 'panel' || movedHere.includes(block.surfaceId), [movedHere])
 
   return useMemo(() => ({ blocks: panelBlocks, selected, inPanel, open, select: choose, canMove: sessionId !== null }), [panelBlocks, selected, inPanel, open, choose, sessionId])
 }

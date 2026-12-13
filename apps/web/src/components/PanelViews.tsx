@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import type { AgentId, TeamNode } from '@mishu/protocol'
 import type { AgentWork } from '../conversation/agent-work.ts'
 import { backgroundShells, changedFiles, diffsOf, isRunning, summarizeTool, tools } from '../conversation/derive.ts'
-import type { Block, ToolBlock } from '../conversation/reducer.ts'
+import type { Item, ToolItem } from '../conversation/items.ts'
 import { formatElapsed, secondsBetween } from '../lib/format.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
 import { delegatedBy, membersOf, tasksOf, teamOf, waitingCount } from '../sessions/comms.ts'
@@ -26,7 +26,7 @@ import { TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, Tra
 
 export interface PanelContext {
   sessionId: string
-  blocks: readonly Block[]
+  items: readonly Item[]
   agent: AgentId
   comms: CommsContext
   work: AgentWork
@@ -44,12 +44,12 @@ export interface PanelView {
   View: (props: PanelContext) => ReactNode
 }
 
-function shellElapsed(shell: ToolBlock, now: number): string {
+function shellElapsed(shell: ToolItem, now: number): string {
   if (isRunning(shell)) return formatElapsed(secondsBetween(shell.startedAt, now))
   return formatElapsed(Math.round((shell.durationMs ?? 0) / 1000))
 }
 
-function ShellRow({ shell, agent }: { shell: ToolBlock; agent: AgentId }) {
+function ShellRow({ shell, agent }: { shell: ToolItem; agent: AgentId }) {
   const running = isRunning(shell)
   const [toggled, setToggled] = useState<boolean | null>(null)
   const open = toggled ?? running
@@ -81,7 +81,7 @@ function ShellRow({ shell, agent }: { shell: ToolBlock; agent: AgentId }) {
   )
 }
 
-function ShellsView({ shells, agent, shellFocus }: Pick<PanelContext, 'agent' | 'shellFocus'> & { shells: readonly ToolBlock[] }) {
+function ShellsView({ shells, agent, shellFocus }: Pick<PanelContext, 'agent' | 'shellFocus'> & { shells: readonly ToolItem[] }) {
   const section = useRef<HTMLElement>(null)
   const running = shells.filter(isRunning).length
   useEffect(() => {
@@ -97,9 +97,9 @@ function ShellsView({ shells, agent, shellFocus }: Pick<PanelContext, 'agent' | 
   )
 }
 
-function ReviewView({ blocks }: PanelContext) {
-  const files = changedFiles(blocks)
-  const diffs = tools(blocks).flatMap(diffsOf)
+function ReviewView({ items }: PanelContext) {
+  const files = changedFiles(items)
+  const diffs = tools(items).flatMap(diffsOf)
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-1 px-2 pt-2.5 pb-4" data-testid="review-view">
       <PanelSectionHeader icon={GitCompare} title="Changes in this session" sub={files.length === 0 ? 'No edits yet' : `${String(files.length)} ${files.length === 1 ? 'file' : 'files'} changed`} />
@@ -120,7 +120,7 @@ export const inATeam = (context: PanelContext) => teamSize(context) > 1
 const delegatedOf = ({ comms }: PanelContext): TeamNode[] => delegatedBy(comms.teams, comms.sessionId)
 
 function WorkView(context: PanelContext) {
-  const shells = backgroundShells(context.blocks)
+  const shells = backgroundShells(context.items)
   const delegated = delegatedOf(context)
   const { work, onOpenSubagent } = context
   const hasAgentWork = work.tasks !== null || work.subagents.length > 0 || delegated.length > 0
@@ -134,10 +134,10 @@ function WorkView(context: PanelContext) {
 export const PANEL_VIEWS: Readonly<Record<string, PanelView>> = {
   [WORK_TAB_KEY]: {
     icon: Workflow,
-    count: (context) => workCount(context.work, delegatedOf(context)) + backgroundShells(context.blocks).length,
+    count: (context) => workCount(context.work, delegatedOf(context)) + backgroundShells(context.items).length,
     View: WorkView,
   },
-  'core/review': { icon: GitCompare, count: ({ blocks }) => changedFiles(blocks).length, View: ReviewView },
+  'core/review': { icon: GitCompare, count: ({ items }) => changedFiles(items).length, View: ReviewView },
   [ARTIFACT_TAB_KEY]: {
     icon: FileText,
     visible: ({ artifacts }) => artifacts.blocks.length > 0,

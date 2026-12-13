@@ -33,7 +33,7 @@ describe('events that arrive live build what a reload builds', () => {
       await server.replay([])
       await server.play(events)
       expect(canonOfMessages(session.chat.messages)).toEqual(canonOfMessages(whole(events)))
-      expect(session.getMeta().lastSeq).toBe(events.at(-1)?.seq)
+      expect(session.getSnapshot().lastSeq).toBe(events.at(-1)?.seq)
     })
 
     it(`${name}: a reload in the middle of the log, then the rest live`, async () => {

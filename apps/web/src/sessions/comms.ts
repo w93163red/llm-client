@@ -1,5 +1,5 @@
 import type { CommsMessage, DelegationKind, SessionView, TeamNode } from '@mishu/protocol'
-import type { Block, ToolBlock } from '../conversation/reducer.ts'
+import type { Item, ToolItem } from '../conversation/items.ts'
 import { formatElapsed, secondsBetween } from '../lib/format.ts'
 
 const TOOL_NAME = /(?:^|[^a-z0-9])(handoff|assign)(?:\s*\(mcp\))?$/i
@@ -10,7 +10,7 @@ function hasTaskArguments(input: unknown): input is { agent: string; prompt: str
   return typeof fields['agent'] === 'string' && typeof fields['prompt'] === 'string'
 }
 
-export function delegationOf(tool: Pick<ToolBlock, 'title' | 'rawInput'>): { via: DelegationKind; prompt: string } | null {
+export function delegationOf(tool: Pick<ToolItem, 'title' | 'rawInput'>): { via: DelegationKind; prompt: string } | null {
   const named = TOOL_NAME.exec(tool.title.trim())?.[1]?.toLowerCase()
   if ((named !== 'handoff' && named !== 'assign') || !hasTaskArguments(tool.rawInput)) return null
   return { via: named, prompt: tool.rawInput.prompt }
@@ -42,20 +42,20 @@ export function callerOf(team: TeamNode, id: string): TeamNode | undefined {
   return membersOf(team).find((node) => node.children.some((child) => child.id === id))
 }
 
-export function childLinks(blocks: readonly Block[], parentId: string, teams: readonly TeamNode[]): ReadonlyMap<string, string> {
+export function childLinks(items: readonly Item[], parentId: string, teams: readonly TeamNode[]): ReadonlyMap<string, string> {
   const team = teamOf(teams, parentId)
   const parent = team === null ? undefined : findNode(team, parentId)
   const unclaimed = [...(parent?.children ?? [])]
   const links = new Map<string, string>()
-  for (const block of blocks) {
-    if (block.type !== 'tool') continue
-    const call = delegationOf(block)
+  for (const item of items) {
+    if (item.type !== 'tool') continue
+    const call = delegationOf(item)
     if (call === null) continue
     const index = unclaimed.findIndex((child) => child.via === call.via && child.prompt === call.prompt)
     const child = unclaimed[index]
     if (child === undefined) continue
     unclaimed.splice(index, 1)
-    links.set(block.toolCallId, child.id)
+    links.set(item.toolCallId, child.id)
   }
   return links
 }

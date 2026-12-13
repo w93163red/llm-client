@@ -5,8 +5,8 @@ import { createMockApi } from '../src/api/mock.ts'
 import type { Api } from '../src/api/client.ts'
 import { MarkdownPanel } from '../src/components/MarkdownPanel.tsx'
 import { SidePanel } from '../src/components/SidePanel.tsx'
-import { initialConversation } from '../src/conversation/reducer.ts'
 import { ApiProvider } from '../src/state/api-context.tsx'
+import { EMPTY_VIEW } from './conversation-view.ts'
 import { WritingSettingsProvider, WritingUiProvider } from '../src/state/writing.tsx'
 import type { WritingUi } from '../src/state/writing.tsx'
 
@@ -300,7 +300,7 @@ describe('the Markdown panel', () => {
               sessionId="s1"
               tabs={[{ plugin: 'writing', id: 'preview', order: 4, payload: { label: 'Preview' } }]}
               activeTab="writing/preview"
-              conversation={initialConversation}
+              conversation={EMPTY_VIEW}
               agent="claude"
               comms={{ sessionId: 's1', sessions: [], teams: [], messages: [] }}
               onSelectTab={() => undefined}

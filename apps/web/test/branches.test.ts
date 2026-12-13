@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { SessionView } from '@mishu/protocol'
-import type { Block } from '../src/conversation/reducer.ts'
+import type { Item } from '../src/conversation/items.ts'
 import { messageEntries } from '../src/menu/builders.ts'
 import type { MenuDeps } from '../src/menu/builders.ts'
 import type { MenuItem } from '../src/menu/entries.ts'
@@ -8,9 +8,9 @@ import { branchBlockedReason, changeCount, filesChange, firstUserAfterBranch, li
 import { peekDraft, setDraft, takeDraft } from '../src/state/draft.ts'
 import { summary } from './fixtures.ts'
 
-const user = (id: string, extra: Partial<Extract<Block, { type: 'user' }>> = {}): Block => ({ type: 'user', id, text: id, at: '2026-11-10T11:58:48.000Z', ...extra })
-const reply = (messageId: string): Block => ({ type: 'assistant', messageId, text: messageId, streaming: false })
-const marker = (beforeUserId: string): Block => ({ type: 'branch', from: 'src', fromTitle: 'Source', beforeUserId, context: 'forked', filesRestored: false })
+const user = (id: string, extra: Partial<Extract<Item, { type: 'user' }>> = {}): Item => ({ type: 'user', id, text: id, at: '2026-11-10T11:58:48.000Z', ...extra })
+const reply = (messageId: string): Item => ({ type: 'assistant', key: messageId, messageId, text: messageId, streaming: false })
+const marker = (beforeUserId: string): Item => ({ type: 'branch', from: 'src', fromTitle: 'Source', beforeUserId, context: 'forked', filesRestored: false })
 
 describe('branchBlockedReason', () => {
   it('names the reason a session cannot be branched', () => {

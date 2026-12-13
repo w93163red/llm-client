@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { replay } from '../src/chat/replay.ts'
 import type { MishuMessage } from '../src/chat/types.ts'
 import { itemsOfMessages } from '../src/conversation/items.ts'
-import type { Item } from '../src/conversation/items.ts'
 import { segmentItems } from '../src/conversation/work.ts'
-import { canonOfBlocks, reduce } from './chat-canon.ts'
 import { MOCK_SESSIONS, mockLog, recordedLog } from './chat-sources.ts'
+import { viewOfBodies } from './conversation-view.ts'
+import golden from './fixtures/reducer-golden.json' with { type: 'json' }
 
 function fromLog(events: ReturnType<typeof recordedLog>) {
   const replayed = replay(events, { attachmentUrl: (id) => `/a/${id}` })
@@ -21,16 +21,11 @@ const cases = [
 
 describe('the items the transcript draws from the Chat messages', () => {
   for (const { name, events } of cases) {
-    it(`${name}: the same segments and turn ends as the reducer`, () => {
-      const reduced = reduce(events)
+    it(`${name}: the segments and turn ends the reducer drew before it was retired`, () => {
       const { adapted } = fromLog(events)
-      expect(adapted.turnEnds).toEqual(reduced.turnEnds)
-      const chatSegments = segmentItems(adapted.items)
-      const reducerSegments = segmentItems(reduced.blocks as unknown as readonly Item[])
-      expect(chatSegments.length).toBe(reducerSegments.length)
-      expect(chatSegments.map((segment) => segment.kind)).toEqual(reducerSegments.map((segment) => segment.kind))
-      const kinds = (blocks: typeof reduced.blocks) => canonOfBlocks(blocks).map((canon) => canon.kind)
-      expect(kinds(adapted.items as unknown as typeof reduced.blocks)).toEqual(kinds(reduced.blocks))
+      const expected = (golden as Record<string, { segments: string[]; turnEnds: unknown[] }>)[name]
+      expect(adapted.turnEnds.map(({ at, items, outcome }) => ({ at, items, outcome }))).toEqual(expected?.turnEnds)
+      expect(segmentItems(adapted.items).map((segment) => segment.kind)).toEqual(expected?.segments)
     })
   }
 
@@ -66,5 +61,25 @@ describe('the items the transcript draws from the Chat messages', () => {
     const streaming = (run: Parameters<typeof itemsOfMessages>[1]) => itemsOfMessages(messages, run, []).items.flatMap((item) => (item.type === 'reasoning' ? [item.streaming] : []))
     expect(streaming({ state: 'running', since: '2026-11-10T11:58:48.000Z' })).toEqual([true, true])
     expect(streaming({ state: 'idle', stopReason: 'end_turn' })).toEqual([false, false])
+  })
+})
+
+describe('an error that is the text of an assistant message', () => {
+  const failure = { kind: 'error', message: 'Request too large', source: 'agent', messageId: 'm1', notices: ['Falling back.'], retry: { action: 'pick-model' } }
+
+  it('takes the place of the message instead of repeating it', () => {
+    const { items } = viewOfBodies([
+      { kind: 'status', status: { state: 'running' } },
+      { kind: 'assistant.delta', messageId: 'm1', text: 'Request too large' },
+      { kind: 'assistant', messageId: 'm1', text: 'Request too large\n\n' },
+      failure,
+      { kind: 'status', status: { state: 'idle', stopReason: 'end_turn' } },
+    ])
+    expect(items).toEqual([{ type: 'error', message: 'Request too large', notices: ['Falling back.'], pickModel: true }])
+  })
+
+  it('is appended when the message it names is not in the transcript', () => {
+    const { items } = viewOfBodies([{ kind: 'assistant', messageId: 'other', text: 'kept' }, failure])
+    expect(items.map((item) => item.type)).toEqual(['assistant', 'error'])
   })
 })

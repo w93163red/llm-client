@@ -1,14 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { currentTask, deriveAgentWork, openTasks, runningSubagents } from '../src/conversation/agent-work.ts'
-import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
-import { eventStream } from './fixtures.ts'
+import { viewOfBodies } from './conversation-view.ts'
 
 const at = (second: number) => `2026-11-10T12:00:${String(second).padStart(2, '0')}.000Z`
 
 function derive(bodies: Record<string, unknown>[]) {
-  const next = eventStream()
-  const state = bodies.reduce((current, body) => conversationReducer(current, { type: 'event', event: next(body) }), initialConversation)
-  return deriveAgentWork(state)
+  const { items, turnEnds } = viewOfBodies(bodies)
+  return deriveAgentWork({ blocks: items, turnEnds })
 }
 
 const plan = (statuses: string[], second = 1, extra: Record<string, unknown> = {}) => ({

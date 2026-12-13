@@ -89,6 +89,7 @@ export type MishuDataParts = {
   title: { readonly text: string }
   usage: { readonly used: number; readonly size: number }
   commands: { readonly commands: readonly AgentCommand[] }
+  barrier: { readonly id: string }
 }
 
 export type MishuMessage = UIMessage<MishuMetadata, MishuDataParts>
@@ -128,6 +129,8 @@ export interface TurnEnd {
   readonly at: string
   readonly messages: number
   readonly outcome: TurnOutcome
+  /** Tool calls that got new steps from a subagent after this turn ended. */
+  readonly late: readonly string[]
 }
 
 export interface SessionMeta {

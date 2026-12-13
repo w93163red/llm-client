@@ -37,7 +37,7 @@ describe('a session that other writers also use', () => {
     expect(session.chat.messages[0]?.id).toBe('theirs')
     await server.play(logOf([{ kind: 'assistant', messageId: 'm1', text: 'on it' }, idle], 10))
     expect(session.chat.status).toBe('ready')
-    expect(session.getMeta().run).toEqual({ state: 'idle', stopReason: 'end_turn' })
+    expect(session.getSnapshot().run).toEqual({ state: 'idle', stopReason: 'end_turn' })
   })
 
   it('keeps the order when a finished turn and the next user message arrive in the same tick', async () => {
@@ -59,9 +59,29 @@ describe('a session that other writers also use', () => {
     const server = fakeServer()
     const session = open(server)
     const seen: number[] = []
-    session.subscribeMeta(() => { if (session.getMeta().synced) seen.push(session.chat.messages.length) })
+    session.subscribe(() => { if (session.getSnapshot().synced) seen.push(session.chat.messages.length) })
     await server.replay(logOf([{ kind: 'user', id: 'u1', text: 'go', images: [] }, running, { kind: 'assistant.delta', messageId: 'm1', text: 'half' }]))
     expect(seen).toEqual([2])
+  })
+
+  it('publishes the user message, the run state and the error that ended a turn as one snapshot', async () => {
+    const server = fakeServer()
+    const session = open(server)
+    await server.replay([])
+    const seen: [string, string[]][] = []
+    session.subscribe(() => {
+      const { run, messages } = session.getSnapshot()
+      seen.push([run.state, messages.flatMap((message) => message.parts.map((part) => part.type))])
+    })
+    for (const event of logOf([
+      { kind: 'user', id: 'u1', text: 'please fail', images: [] }, running,
+      { kind: 'error', message: 'Invalid request', source: 'prompt' }, { kind: 'status', status: { state: 'idle', stopReason: 'failed' } },
+    ], 0)) server.push(event)
+    await tick()
+    await tick()
+    expect(seen.at(-1)).toEqual(['idle', ['text', 'data-error']])
+    expect(seen.filter(([state, parts]) => state === 'idle' && !parts.includes('data-error'))).toEqual([])
+    expect(seen.filter(([, parts]) => parts.length > 0 && !parts.includes('data-error'))).toEqual([])
   })
 
   it('applies a late update to a message of an earlier turn without waiting for a turn to end', async () => {
@@ -74,7 +94,7 @@ describe('a session that other writers also use', () => {
     await server.play(logOf([{ kind: 'assistant.delta', messageId: 'cm', text: 'late', parentToolCallId: 'task' }], 50))
     const [, first] = session.chat.messages
     expect(JSON.stringify(first)).toContain('late')
-    expect(session.getMeta().run.state).toBe('running')
+    expect(session.getSnapshot().run.state).toBe('running')
   })
 })
 
@@ -156,19 +176,35 @@ describe('the event stream', () => {
     expect(server.opened).toEqual([undefined, 'epoch1.3'])
     await server.replay(logOf([{ kind: 'user', id: 'u2', text: 'two', images: [] }], 4))
     expect(session.chat.messages.map((message) => message.id)).toEqual(['u1', 'a-2', 'u2'])
-    expect(session.getMeta()).toMatchObject({ synced: true, syncs: 2, lastSeq: 4 })
+    expect(session.getSnapshot()).toMatchObject({ synced: true, syncs: 2, lastSeq: 4 })
   })
 
   it('starts over when the server no longer knows the cursor', async () => {
     const server = fakeServer()
     const session = open(server)
+    server.cursor('epoch1.0')
     await server.replay(logOf([{ kind: 'user', id: 'u1', text: 'one', images: [] }]))
     server.reset()
     await tick()
     expect(session.chat.messages).toEqual([])
-    expect(session.getMeta()).toMatchObject({ synced: false, lastSeq: -1 })
+    expect(session.getSnapshot()).toMatchObject({ synced: false, lastSeq: -1 })
     await server.replay(logOf([{ kind: 'user', id: 'u9', text: 'again', images: [] }]))
     expect(session.chat.messages.map((message) => message.id)).toEqual(['u9'])
+    session.release()
+    session.retain()
+    expect(server.opened.at(-1)).toBeUndefined()
+  })
+
+  it('keeps the events the server sends in the same tick as the reset that precedes them', async () => {
+    const server = fakeServer()
+    const session = open(server)
+    server.push(logOf([{ kind: 'user', id: 'u1', text: 'one', images: [] }])[0] as never)
+    server.reset()
+    for (const event of logOf([{ kind: 'user', id: 'u9', text: 'again', images: [] }])) server.push(event)
+    await tick()
+    await server.replay([])
+    expect(session.chat.messages.map((message) => message.id)).toEqual(['u9'])
+    expect(session.getSnapshot()).toMatchObject({ synced: true, lastSeq: 0 })
   })
 
   it('shows a problem as a message of its own', async () => {

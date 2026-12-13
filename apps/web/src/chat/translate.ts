@@ -197,6 +197,7 @@ export class EventTranslator {
     if (event.seq <= this.#meta.lastSeq) return []
     this.#out = []
     this.#apply(event)
+    this.#noteLateChild(event)
     this.#flushChildren()
     this.#meta = { ...this.#meta, lastSeq: event.seq }
     return this.#out
@@ -628,6 +629,13 @@ export class EventTranslator {
     this.#top(this.#dataChunk('permission', event.requestId, { requestId: event.requestId, title: pending.title, options: pending.options, outcome: kind }))
   }
 
+  #noteLateChild(event: TranscriptEvent): void {
+    const parent = 'parentToolCallId' in event ? event.parentToolCallId : undefined
+    const last = this.#meta.turnEnds.at(-1)
+    if (parent === undefined || last === undefined || last.late.includes(parent) || !this.#tools.has(parent)) return
+    this.#meta = { ...this.#meta, turnEnds: [...this.#meta.turnEnds.slice(0, -1), { ...last, late: [...last.late, parent] }] }
+  }
+
   #status(event: TranscriptEventOf<'status'>): void {
     const { status } = event
     if (status.state === 'running') {
@@ -643,7 +651,7 @@ export class EventTranslator {
     }
     if (open === null && this.running) this.#out.push({ kind: 'end' })
     this.#closeOpen({ outcome: status.stopReason, endedAt: event.ts })
-    const end: TurnEnd = { at: event.ts, messages: this.#messages, outcome: status.stopReason }
+    const end: TurnEnd = { at: event.ts, messages: this.#messages, outcome: status.stopReason, late: [] }
     this.#meta = { ...this.#meta, run: { state: 'idle', stopReason: status.stopReason }, turnEnds: [...this.#meta.turnEnds, end] }
   }
 }

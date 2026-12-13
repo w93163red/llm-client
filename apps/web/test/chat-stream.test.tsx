@@ -75,6 +75,6 @@ describe('a turn streamed through the Chat', () => {
     expect(reply.parts[2]).toMatchObject({ text: 'Hello world', state: 'done' })
     expect(reply.metadata).toEqual({ outcome: 'end_turn', endedAt: '2026-11-10T11:58:48.000Z' })
     expect(textOf(reply)).toBe('Hello world')
-    expect(session.getMeta().run).toEqual({ state: 'idle', stopReason: 'end_turn' })
+    expect(session.getSnapshot().run).toEqual({ state: 'idle', stopReason: 'end_turn' })
   })
 })

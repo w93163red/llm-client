@@ -1,11 +1,11 @@
 import { PanelRight } from 'lucide-react'
-import type { UiBlock } from '../conversation/reducer.ts'
+import type { UiItem } from '../conversation/items.ts'
 import { useArtifacts } from '../state/artifacts.tsx'
 import { Button } from '../components/ui/button.tsx'
 import { ArtifactCard } from './ArtifactCard.tsx'
 import { SurfaceBody } from './SurfaceBody.tsx'
 
-export function UiSurface({ block, sessionId }: { block: UiBlock; sessionId: string | undefined }) {
+export function UiSurface({ block, sessionId }: { block: UiItem; sessionId: string | undefined }) {
   const artifacts = useArtifacts()
   if (block.deleted) return null
   if (artifacts.inPanel(block)) return <ArtifactCard block={block} selected={artifacts.selected === block.surfaceId} onOpen={() => { artifacts.open(block.surfaceId) }} />

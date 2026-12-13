@@ -79,7 +79,7 @@ const text = (input: unknown, key: string): string | undefined => {
 }
 
 function turnEndOf(turnEnds: readonly ItemTurnEnd[], index: number): ItemTurnEnd | undefined {
-  return turnEnds[turnEnds.filter((end) => end.blocks <= index).length]
+  return turnEnds[turnEnds.filter((end) => end.items <= index).length]
 }
 
 function taskStatus(value: unknown): TaskStatus {
@@ -115,7 +115,7 @@ function tasksOf({ blocks, turnEnds }: WorkState): readonly TaskEntry[] | null {
   const tool = blocks[index]
   if (tool?.type !== 'tool') return null
   const items = todowriteItems(tool)
-  return items.length === 0 ? null : entriesOf(items, turnEnds.slice(turnEnds.filter((end) => end.blocks <= index).length))
+  return items.length === 0 ? null : entriesOf(items, turnEnds.slice(turnEnds.filter((end) => end.items <= index).length))
 }
 
 const isoPlus = (iso: string, ms: number): string => new Date(Date.parse(iso) + ms).toISOString()
@@ -132,14 +132,13 @@ function closing(end: ItemTurnEnd | undefined, failed: boolean): Closing {
 }
 
 function subagentEntry(blocks: readonly WorkEntry[], turnEnds: readonly ItemTurnEnd[], tool: WorkTool, index: number): SubagentEntry {
-  const children = blocks.flatMap((block, at) => ('parent' in block && block.parent === tool.toolCallId ? [{ block, at }] : []))
-  const childTools = children.flatMap(({ block }) => (block.type === 'tool' ? [block] : []))
+  const childTools = blocks.flatMap((block) => ('parent' in block && block.parent === tool.toolCallId && block.type === 'tool' ? [block] : []))
   const handback = childTools.find((child) => child.title === HANDBACK)
   const facts = tool.subagent
   const background = field(tool.rawInput, 'run_in_background') === true || facts?.background === true
   const end = turnEndOf(turnEnds, index)
   const last = turnEnds.at(-1)
-  const late = end !== undefined && end.outcome !== 'cancelled' && end === last && children.some(({ at }) => at >= end.blocks)
+  const late = end !== undefined && end.outcome !== 'cancelled' && end === last && end.late.includes(tool.toolCallId)
   const report = text(handback?.rawInput, 'message') ?? facts?.report ?? null
   const base = {
     id: tool.toolCallId,
@@ -187,7 +186,7 @@ function codexEntries(blocks: readonly WorkEntry[], turnEnds: readonly ItemTurnE
       if (kind === 'started') threads.set(thread, { spawn: block, startedAt: block.startedAt, turnEnd: turnEndOf(turnEnds, index) })
       return
     }
-    if (kind === 'interacted' && (run.finish !== undefined || (run.turnEnd !== undefined && index >= run.turnEnd.blocks))) {
+    if (kind === 'interacted' && (run.finish !== undefined || (run.turnEnd !== undefined && index >= run.turnEnd.items))) {
       threads.set(thread, { spawn: run.spawn, startedAt: block.startedAt, turnEnd: turnEndOf(turnEnds, index) })
     } else if (run.finish === undefined && (kind === 'completed' || kind === 'interrupted')) {
       threads.set(thread, { ...run, finish: { state: kind === 'completed' ? 'done' : 'stopped', endedAt: block.startedAt } })

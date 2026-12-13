@@ -5,7 +5,7 @@ import type { A2uiAction, ActionSummary, UiMessage } from '@mishu/protocol'
 import { createMockApi } from '../src/api/mock.ts'
 import type { Api } from '../src/api/client.ts'
 import { UiSurface } from '../src/a2ui/UiSurface.tsx'
-import type { UiBlock } from '../src/conversation/reducer.ts'
+import type { UiItem } from '../src/conversation/items.ts'
 import { ApiProvider } from '../src/state/api-context.tsx'
 
 const CATALOG = 'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json'
@@ -41,17 +41,17 @@ const components: UiMessage = {
   },
 }
 
-const block = (messages: UiMessage[], deleted = false): UiBlock => ({ type: 'ui', since: 1, surfaceId: 'form', messages, placement: 'inline', deleted })
+const block = (messages: UiMessage[], deleted = false): UiItem => ({ type: 'ui', since: 1, surfaceId: 'form', messages, placement: 'inline', deleted })
 
-function view(ui: UiBlock, a2uiAction: Api['a2uiAction'] = () => Promise.resolve({ ok: true })) {
+function view(ui: UiItem, a2uiAction: Api['a2uiAction'] = () => Promise.resolve({ ok: true })) {
   const api = { ...createMockApi(), a2uiAction }
-  const ui$ = (current: UiBlock) => (
+  const ui$ = (current: UiItem) => (
     <ApiProvider api={api}>
       <UiSurface block={current} sessionId="s1" />
     </ApiProvider>
   )
   const result = render(ui$(ui))
-  return { ...result, update: (next: UiBlock) => { result.rerender(ui$(next)) } }
+  return { ...result, update: (next: UiItem) => { result.rerender(ui$(next)) } }
 }
 
 describe('an A2UI surface in the transcript', () => {
