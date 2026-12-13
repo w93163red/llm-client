@@ -1,4 +1,4 @@
-import { ArrowUp } from 'lucide-react'
+import { ArrowUp, Square } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { messageOf } from '@mishu/protocol'
 import type { AgentCommand, ConfigChoice, PromptDelivery, SessionView } from '@mishu/protocol'
@@ -18,29 +18,9 @@ import { AttachButton, AttachDropZone, AttachmentTray } from './Attachments.tsx'
 import { MentionStrip } from './Chips.tsx'
 import { ComposerField } from './ComposerField.tsx'
 import { ConfigSettings } from './ConfigSettings.tsx'
-import styles from './Composer.module.css'
-
-const RING = 2 * Math.PI * 5.25
-
-function compactTokens(n: number): string {
-  return n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k` : String(n)
-}
-
-export function ContextMeter({ used, size }: { used: number; size: number }) {
-  const fraction = size === 0 ? 0 : Math.min(1, used / size)
-  return (
-    <span className={styles['ctx']} title={`${compactTokens(used)} / ${compactTokens(size)}`} aria-label="Context window used" data-testid="context-meter">
-      <svg viewBox="0 0 14 14" aria-hidden="true">
-        <circle cx="7" cy="7" r="5.25" fill="none" stroke="currentColor" strokeOpacity=".25" strokeWidth="1.5" />
-        <circle
-          cx="7" cy="7" r="5.25" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"
-          strokeDasharray={`${(fraction * RING).toFixed(2)} ${RING.toFixed(2)}`} transform="rotate(-90 7 7)"
-        />
-      </svg>
-      {`Context ${String(Math.round(fraction * 100))}%`}
-    </span>
-  )
-}
+import { Context } from './ai/context.tsx'
+import { Badge } from './ui/badge.tsx'
+import { InputGroup, InputGroupAddon, InputGroupButton } from './ui/input-group.tsx'
 
 export interface ComposerProps {
   session: SessionView
@@ -118,36 +98,39 @@ export function Composer({ session, usage, commands = NO_COMMANDS, running, onSe
   }, [session.id, focusEnd])
 
   return (
-    <AttachDropZone attachments={attachments} className={styles['composer']} data-testid="composer">
+    <AttachDropZone attachments={attachments} className="@container/composer relative z-1 flex flex-col gap-2" data-testid="composer">
       {onEditQueued !== undefined && onRemoveQueued !== undefined && onResumeQueue !== undefined && <QueuedMessages messages={session.unsent} onEdit={onEditQueued} onRemove={onRemoveQueued} paused={session.queuePaused === true} onResume={onResumeQueue} />}
-      <AttachmentTray attachments={attachments} />
-      <MentionStrip paths={liveMentions} onRemove={(path) => { setText(withoutMention(text, path)); setMentioned((current) => current.filter((entry) => entry !== path)) }} />
-      <ComposerField input={input} placeholder={running ? copy.placeholder : placeholderFor('Ask anything…', input.mode)} rows={1} />
-      {failure !== null && <div className={styles['failure']} role="alert">{failure}</div>}
-      <div className={styles['bar']}>
-        <AttachButton attachments={attachments} className={styles['plus']} />
-        <span className={styles['chip']} title="Agent" data-testid="composer-agent">
-          <AgentTile agent={session.agent} />
-          {AGENT_NAMES[session.agent]}
-        </span>
-        {running && <span className={styles['delivery']} data-testid="composer-delivery">{copy.hint}</span>}
-        <span className={styles['spacer']} />
-        {meter !== null && <ContextMeter used={meter.used} size={meter.size} />}
-        <ConfigSettings options={session.configOptions ?? []} onChange={onConfig} onFailure={setFailure} />
-        <button
-          type="button"
-          className={styles['send']}
-          aria-label={stopping ? 'Stop' : 'Send'}
-          title={stopping ? 'Stop' : running ? copy.title : `Send (${sendKeyLabel(input.mode)})`}
-          data-testid={stopping ? 'stop-button' : 'send-button'}
-          data-send-key={input.mode}
-          {...(running && !stopping ? { 'data-delivery': steerable ? 'now' : 'queue' } : {})}
-          disabled={!stopping && !canSend}
-          onClick={stopping ? onStop : () => void send()}
-        >
-          {stopping ? <span className={styles['stop']} /> : <ArrowUp />}
-        </button>
-      </div>
+      <InputGroup className="h-auto flex-col items-stretch rounded-3xl border-border bg-card shadow-sm">
+        <AttachmentTray attachments={attachments} />
+        <MentionStrip paths={liveMentions} onRemove={(path) => { setText(withoutMention(text, path)); setMentioned((current) => current.filter((entry) => entry !== path)) }} />
+        <ComposerField input={input} placeholder={running ? copy.placeholder : placeholderFor('Ask anything…', input.mode)} rows={1} />
+        {failure !== null && <div className="px-4 text-xs text-destructive" role="alert">{failure}</div>}
+        <InputGroupAddon align="block-end" className="min-w-0 gap-1 px-2 pb-2">
+          <AttachButton attachments={attachments} className={undefined} />
+          <Badge variant="outline" className="h-7 min-w-0 gap-1.5 px-2 max-[520px]:shrink text-[13px] text-muted-foreground" title="Agent" data-testid="composer-agent">
+            <AgentTile agent={session.agent} />
+            <span className="truncate">{AGENT_NAMES[session.agent]}</span>
+          </Badge>
+          {running && <span className="min-w-0 shrink-[8] truncate px-1 text-xs font-normal text-muted-foreground/70 max-[520px]:hidden" data-testid="composer-delivery">{copy.hint}</span>}
+          <span className="flex-1" />
+          {meter !== null && <Context used={meter.used} size={meter.size} />}
+          <ConfigSettings options={session.configOptions ?? []} onChange={onConfig} onFailure={setFailure} />
+          <InputGroupButton
+            variant="default"
+            size="icon-sm"
+            className="ml-1 rounded-full"
+            aria-label={stopping ? 'Stop' : 'Send'}
+            title={stopping ? 'Stop' : running ? copy.title : `Send (${sendKeyLabel(input.mode)})`}
+            data-testid={stopping ? 'stop-button' : 'send-button'}
+            data-send-key={input.mode}
+            {...(running && !stopping ? { 'data-delivery': steerable ? 'now' : 'queue' } : {})}
+            disabled={!stopping && !canSend}
+            onClick={stopping ? onStop : () => void send()}
+          >
+            {stopping ? <Square className="fill-current" /> : <ArrowUp />}
+          </InputGroupButton>
+        </InputGroupAddon>
+      </InputGroup>
     </AttachDropZone>
   )
 }

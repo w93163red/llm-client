@@ -4359,6 +4359,51 @@ Slice S2 (aie-dialogs) of the move to the AI SDK and AI Elements: dialogs, the s
 | AD10 | Failures that origin/main has too: `webkit-menu.ts` stops at its message step ("context-menu is null" after the right click on `assistant-text`, same on 4abda52); `real-subagent-session` ("panel-tab-agents" missing after the reload, the known failure). `delete-session` also failed before the edit in AD9 on origin/main bd17da5. The whole suite timed out five node-side files once under load (`package.test.ts`, `paper-pipeline/driver`, four `skill-review` files) and passed alone. |
 | AD11 | `breaks-context-menu.ts`: 45 of 45 breaks caught. New hand breaks of the tests of this slice: removing the busy cancel, the overlay close, `data-autofocus`, `alert`, `loop` or `shouldFilter={false}`, and `disabled` on the files radio, each turns a test red; removing the explicit initial focus of Cancel did not, because the default focus lands on Cancel, so the prop was deleted instead. |
 
+## AI Elements S4 workstream
+
+Task S4 `aie-composer`, branch `aie-composer`, 2026-12-12. The composer of an open session rebuilt from AI Elements patterns on the F0 primitives. Every send path, key and guard is unchanged: `Composer.tsx` still receives `onSend`, `onStop` and the queue routes as props, so D0's `useSessionChat` (`send`, `stop`, `queue`) plugs in without a change here (S3a wires it in `Conversation.tsx`).
+
+### Decisions
+
+| # | Decision |
+|---|---|
+| CD1 | **Prompt Input is a composition, not a file.** The pattern page has no component of its own: it is `InputGroup`, an `InputGroupTextarea`, an `InputGroupAddon align="block-end"` with an attach `InputGroupButton`, the model controls and a send `InputGroupButton`. `Composer.tsx` is that composition. The tray and the mention strip sit above the textarea inside the group, the queue above the group inside the `composer` drop zone. Send and Stop are one round button (`send-button` or `stop-button`, labels "Send" and "Stop"), the Stop glyph is a filled `Square`. |
+| CD2 | **Context** is `components/ai/context.tsx`: a `HoverCard` whose trigger is the old meter (`context-meter`, text "Context 14%", a button now) and whose card holds the used and window tokens and a `Progress` (`context-detail`). The native `title` is gone because the card says the same. In a composer narrower than 640 px (a container query on `composer`) the word "Context" is visually hidden and the percent stays, so the bar fits at 820 px with the side panel closed (`real-send-queue` asks the hint for 60 px). |
+| CD3 | **Model Selector stays on a `Popover`, not a `DropdownMenu`.** The brief names both `DropdownMenu` and the CS3 keyboard (a `dialog` with pages, `settings-back`, Escape goes back, then closes). A menu cannot hold a page stack, a search `Command` and switches, and `SettingsPopover` is shared with S5 (new-session, folder picker) which keep its props. So: `SettingsPopover` is `Popover` plus the old state machine; the rows are `Item` (a `button` for a select row, a `label` around a `Switch` rendered as a native `button` for a boolean row, so `config-row-<id>` keeps `.disabled`, `data-category`, `role=switch`); the value page is a `Command` (cmdk, `shouldFilter={false}`, `loop`) with a `CommandInput` from five values (decision AC3), groups as `CommandGroup`. The current value is the highlighted one when the page opens. |
+| CD4 | **Base UI popover vs the old keyboard.** Base UI's `onOpenChange` is honoured only for `trigger-press`. Escape, outside press and focus-out are ignored because the old rules are kept: a press outside (`pointerdown` listener, the popup is in a portal so it tests both the popup and the trigger), Escape in the capture phase of `document` (Base UI stops the event for its own handler, so a bubbling listener never saw it, found by `composer-slash` timing out on `closeSettings`), and no close on focus loss (picking an agent removes the focused button, which Base UI reads as focus-out). Focus is placed by a callback ref on mount and an effect on page changes, with `initialFocus` and `finalFocus` off. |
+| CD5 | **Completion menu is a cmdk `Command`.** `shouldFilter={false}`, `value` controlled from `menu.active`, `onValueChange` is `menu.hover` (cmdk reports `pointermove`, not `mousemove`), `onSelect` is `menu.pick`. The textarea keeps focus and the keys of `composer/keys.ts`. cmdk forces its own `id` on the list and the options, so `ComposerField` copies them: `CompletionMenu` reads the listbox id and the id of the highlighted option (found by `data-value`) after each render and `ComposerField` sets `aria-controls` and `aria-activedescendant` from them. The hook's `menu.id` is no longer read. |
+| CD6 | **Attachments.** Each tray item is an `Attachment` (size sm) inside a `contents` wrapper that keeps `data-testid="attachment"`, `data-kind` and the old `data-state` values (ready, uploading, failed), because the `Attachment` component's own `data-state` uses other names. Images show a thumbnail button (`image-thumb`) in `AttachmentMedia`; a PDF shows its name and size. Remove is an `AttachmentAction` (`attachment-remove`), uploading shows a `Spinner` named "Uploading". The viewer is S3a's `ImageViewer`, unchanged. `Chip` is a `Badge` with a remove `Button`; `UserAttachments` keeps its props. |
+| CD7 | **Queue** is a `Trace` with a `TraceCollapsible` (open by default) whose trigger line is the heading and whose rows are `Item`s with ghost icon `Button`s; Resume queue and Send draft are a `Button` next to the trigger, not inside it (no button in a button). The data is `SessionView.unsent` as before, the routes are D0's `queue.edit`, `remove` and `resume`. **AgentWorkStrip** is a `TraceLine` with a `Badge`. |
+| CD8 | **Shared files touched.** `Composer.module.css` keeps only the classes `NewSession.tsx` (S5) still reads: `composer`, `failure`, `bar`, `plus`, `spacer`, `send`. `AttachButton` takes `className` and `AttachDropZone` takes `className` as before; `ComposerField` now carries its padding as classes instead of the `--editor-padding` variables that only `.composer` set. `apps/web/test/setup.ts` defines `Element.prototype.scrollIntoView` (jsdom has none and cmdk calls it). |
+| CD9 | **Bar at 360 px.** On main the settings control and the Send button are pushed out of the 360 px composer (`composer-pdf` and `composer-at` 360 shots before show "+", the agent chip, a clipped hint and the meter only). The agent chip and the settings control now shrink, the hint is hidden under 520 px and the meter loses its word, so Send is visible at 360 px. |
+
+### Driver and scenario changes
+
+| # | Change |
+|---|---|
+| CV1 | `Page.click` waits until the element's box has not moved for three frames (`waitStill`, `cdp.ts`). Base UI positions a popup after it mounts and animates it for 100 ms; a click computed in that window landed on the neighbour row (`attach-gating` picked Codex for Claude). |
+| CV2 | `openSettings` (`scenario.ts`) treats a popover with `data-closed` as closed, so `setFolder` then `browseFolder` opens the menu again instead of clicking into a popup that is leaving (`folder-picker`, mock). |
+| CV3 | `breaks-send-key.ts` had five breaks whose text no longer exists on main (26 of 31 on main bd17da5, five MISSING). They now point at the current code: the `decideKey` guard, Alt+Enter queues, the `preventDefault` of a swallowed Enter in the hook, the title in `Composer.tsx` and the shared key hook in `useComposerInput.ts` (the new-session composer shares it). 31 of 31. |
+| CV4 | Tests changed because the markup is cmdk: `completion-menu.test.tsx` moves the highlight with `pointermove`; `config-settings.test.tsx` finds the search box as a `combobox`, reads group names through `aria-labelledby` and checks `aria-selected` plus `aria-activedescendant` instead of real focus on a value. New: `context-meter.test.tsx` (three break-by-hand reds). |
+
+### Findings that main also has
+
+| # | Finding |
+|---|---|
+| CF1 | `real-stop` "the tool row the turn opened is not spinning ([])" fails the same way on bd17da5. |
+| CF2 | `composer-settings` "ArrowDown moves focus to the next row" and "Enter on the switch" fail on bd17da5 with the same values: Codex has a `context-window-picker` row between the model row and `strict-toggle`, which the scenario does not expect. Not touched. |
+| CF3 | `ime-webkit.ts` failed four checks once in the first run after launch on this branch and passed in the four runs after, and on bd17da5 in one run. Treated as a cold-start flake. |
+
+### Prior art
+
+| # | Source | What was borrowed |
+|---|---|---|
+| CP1 | https://ui.shadcn.com/docs/ai-elements/base/prompt-input.md, read from `.work/ai-elements/scratch/docs/docs_ai-elements_base_prompt-input.md` | The composition: `InputGroup` with `InputGroupAddon align="block-start"` for attachments, `InputGroupTextarea`, `align="block-end"` for attach, model buttons and a round send `InputGroupButton`. |
+| CP2 | https://ui.shadcn.com/docs/ai-elements/base/context.md (fetched into the same folder) | `HoverCard` with `HoverCardTrigger delay={10} closeDelay={100}` and a `Progress` with `aria-label="Context used"`. |
+| CP3 | https://ui.shadcn.com/docs/ai-elements/base/queue.md (same folder) | `Trace` with a `TraceCollapsible` per section and `TraceLine` rows; Mishu's queue is messages, not todos, so the rows are `Item`s. |
+| CP4 | https://ui.shadcn.com/docs/ai-elements/base/model-selector.md (same folder) | A trigger button in the input addon that names the value and opens a list of the options. The menu form is not used (CD3). |
+| CP5 | `node_modules/cmdk/dist/index.mjs` 1.1.1 | `Command` selection model: a controlled `value`, `onValueChange` on pointer move, Enter dispatches `cmdk-item-select`, and `id`, `role`, `aria-selected` are set after the props (CD5). |
+
 ## AI Elements S3a workstream
 
 Task S3a `aie-transcript`, branch `aie-transcript`, 2026-12-12. The conversation column reads only the AI SDK `Chat` of D0 and is drawn with the Message, Bubble, Marker, Trace and Attachment patterns. Read first: the D0 section above (handoff API, AD12 on reasoning ends, AD10 on the plan id), plan sections 3, 4.1, 5 and 6.4, https://ui.shadcn.com/docs/ai-elements/base/message.md and chat.md (copied to `.work/ai-elements/scratch/`), and `node_modules/@ai-sdk/react/src/use-chat.ts` lines 215 to 300.

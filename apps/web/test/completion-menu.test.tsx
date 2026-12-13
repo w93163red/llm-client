@@ -172,7 +172,7 @@ describe('the slash menu', () => {
     const { box } = mount()
     type(box, '/')
     const options = screen.getAllByTestId('completion-option')
-    fireEvent.mouseMove(options[2] as HTMLElement)
+    fireEvent.pointerMove(options[2] as HTMLElement)
     expect(activeIndex()).toBe(2)
     expect(fireEvent.mouseDown(options[2] as HTMLElement)).toBe(false)
     fireEvent.click(options[2] as HTMLElement)
