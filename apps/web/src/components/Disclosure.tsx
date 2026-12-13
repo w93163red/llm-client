@@ -2,7 +2,7 @@ import { LoaderCircle } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cx } from '../lib/cx.ts'
-import { TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from './ui/trace.tsx'
+import { TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, traceIcon, TraceLine, TraceTitle } from './ui/trace.tsx'
 
 export interface DisclosureProps {
   icon: LucideIcon
@@ -27,7 +27,7 @@ export function Disclosure({ icon: Icon, title, summary, meta, counts, end, open
   const lineStatus = running ? 'running' : tone === 'error' ? 'error' : undefined
   const line = (
     <TraceLine {...(lineStatus === undefined ? {} : { status: lineStatus })} className={cx(LINE, tone === 'stopped' && 'text-(--warn-label)')}>
-      <TraceIcon>{running ? <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden /> : <Icon aria-hidden />}</TraceIcon>
+      {running ? <LoaderCircle data-slot="trace-icon" className={traceIcon('animate-spin motion-reduce:animate-none')} aria-hidden /> : <Icon data-slot="trace-icon" className={traceIcon()} aria-hidden />}
       <TraceTitle title={title} className={cx(summary !== undefined && 'flex-none')}>{title}</TraceTitle>
       {summary !== undefined && (
         <span className={cx('min-w-0 truncate text-muted-foreground/80', tone === 'error' && 'text-destructive', tone === 'stopped' && 'text-(--warn-label)')} data-testid="disclosure-summary">{summary}</span>

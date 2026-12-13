@@ -5,7 +5,7 @@ import { SubagentElapsed } from './SubagentElapsed.tsx'
 import { StateDot } from './StateDot.tsx'
 import { stepsText, SUBAGENT_DOT } from './subagent-format.ts'
 import { Badge } from './ui/badge.tsx'
-import { TraceDescription, TraceIcon, TraceLine, TraceTitle } from './ui/trace.tsx'
+import { TraceDescription, traceIcon, TraceLine, TraceTitle } from './ui/trace.tsx'
 
 export interface SubagentStepProps {
   readonly subagent: SubagentEntry
@@ -25,7 +25,7 @@ export function SubagentStep({ subagent, onOpen }: SubagentStepProps) {
       onClick={() => { onOpen(subagent.id) }}
     >
       <TraceLine {...(subagent.state === 'running' ? { status: 'running' as const } : {})} className="min-w-0 flex-1 basis-32">
-        <TraceIcon><Workflow aria-hidden /></TraceIcon>
+        <Workflow data-slot="trace-icon" className={traceIcon()} aria-hidden />
         <Badge variant="secondary" className="max-w-full min-w-0 flex-none justify-start truncate text-[11px]">{subagent.label}</Badge>
         {subagent.description !== '' && <TraceTitle>{subagent.description}</TraceTitle>}
       </TraceLine>

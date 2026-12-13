@@ -1,7 +1,7 @@
 import { Ban, CircleAlert, CircleCheck, CirclePause, LoaderCircle } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { cn } from '../lib/utils.ts'
-import { TraceIcon } from './ui/trace.tsx'
+import { traceIcon } from './ui/trace.tsx'
 
 export function PanelSectionHeader({ icon: Icon, title, sub, className }: { icon?: LucideIcon; title: string; sub: string; className?: string }) {
   return (
@@ -32,8 +32,6 @@ const STATE_ICON: Record<WorkState, { readonly icon: LucideIcon; readonly label:
 export function StateIcon({ state }: { state: WorkState }) {
   const { icon: Icon, label, className } = STATE_ICON[state]
   return (
-    <TraceIcon role="img" aria-label={label} aria-hidden={false}>
-      <Icon className={className} />
-    </TraceIcon>
+    <Icon data-slot="trace-icon" role="img" aria-label={label} aria-hidden={false} className={traceIcon(className)} />
   )
 }

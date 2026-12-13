@@ -7,7 +7,7 @@ import type { UnsentMessage } from '@mishu/protocol'
 import { Button } from './ui/button.tsx'
 import { Item } from './ui/item.tsx'
 import { Textarea } from './ui/textarea.tsx'
-import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from './ui/trace.tsx'
+import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, traceIcon, TraceLine, TraceTitle } from './ui/trace.tsx'
 
 export interface QueuedMessagesProps {
   messages: readonly UnsentMessage[]
@@ -64,7 +64,7 @@ export function QueuedMessages({ messages, onEdit, onRemove, paused, onResume }:
         <div className="flex items-center gap-2">
           <TraceCollapsibleTrigger className="min-w-0 flex-1 text-xs">
             <TraceLine className="text-xs">
-              <TraceIcon><ListEnd /></TraceIcon>
+              <ListEnd data-slot="trace-icon" className={traceIcon()} />
               <TraceTitle>{heading}</TraceTitle>
             </TraceLine>
           </TraceCollapsibleTrigger>

@@ -3,7 +3,7 @@ import type { AgentId } from '@mishu/protocol'
 import { useClock } from '../state/clock.ts'
 import { formatElapsed, secondsBetween } from '../lib/format.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
-import { TraceIcon, TraceLine, TraceTitle } from './ui/trace.tsx'
+import { traceIcon, TraceLine, TraceTitle } from './ui/trace.tsx'
 
 export interface WorkingRowProps {
   agent: AgentId
@@ -16,7 +16,7 @@ export function WorkingRow({ agent, since, shellsInBackground, onOpenShells }: W
   const now = useClock()
   return (
     <TraceLine status="running" className="mt-1 h-7 w-full text-xs" data-testid="working-row">
-      <TraceIcon><LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden /></TraceIcon>
+      <LoaderCircle data-slot="trace-icon" className={traceIcon('animate-spin motion-reduce:animate-none')} aria-hidden />
       <TraceTitle>{`${AGENT_NAMES[agent]} is working, ${formatElapsed(secondsBetween(since, now))}`}</TraceTitle>
       {shellsInBackground > 0 && (
         <button type="button" className="flex-none text-xs text-muted-foreground/70 hover:text-muted-foreground hover:underline hover:underline-offset-2" title="Show shells in Work" onClick={onOpenShells}>
