@@ -3,7 +3,6 @@ import { resolve } from 'node:path'
 import { runBreaks } from '../../../../scripts/verify/breaks.ts'
 import type { Break } from '../../../../scripts/verify/breaks.ts'
 
-const CSS = 'apps/web/src/components/settings/Settings.module.css'
 const DIALOG = 'apps/web/src/components/settings/SettingsDialog.tsx'
 const root = resolve(import.meta.dirname, '../../../..')
 const run = process.env['RUN_BUILT']
@@ -12,22 +11,22 @@ if (run === undefined) {
   process.exit(2)
 }
 
-const FLOATING = '.bar { position: absolute; top: 12px; right: 14px; z-index: 1; }'
-const BAR = '.bar { flex: none; display: flex; justify-content: flex-end; padding: 12px 14px 0; }'
-const IN_BAR = `<div className={styles['bar']}>
-            <IconButton icon={X} label="Close" onClick={onClose} />
-          </div>
-          <div className={cx(styles['body'], 'scroll')} data-testid="settings-page">`
-const IN_BODY = `<div className={styles['bar']} />
-          <div className={cx(styles['body'], 'scroll')} data-testid="settings-page">
-            <IconButton icon={X} label="Close" onClick={onClose} />`
+const BAR = '<div className="flex flex-none justify-end px-3.5 pt-3">'
+const FLOATING = '<div className="absolute top-3 right-3.5 z-10 flex justify-end">'
+const IN_BAR = `<div className="flex flex-none justify-end px-3.5 pt-3">
+          <IconButton icon={X} label="Close" onClick={onClose} />
+        </div>
+        <div className="scroll min-h-0 flex-1 py-4 pr-7 pb-7 pl-6" data-testid="settings-page">`
+const IN_BODY = `<div className="flex flex-none justify-end px-3.5 pt-3" />
+        <div className="scroll min-h-0 flex-1 py-4 pr-7 pb-7 pl-6" data-testid="settings-page">
+          <IconButton icon={X} label="Close" onClick={onClose} />`
 
 interface SettingsBreak extends Break {
   readonly guards: readonly string[]
 }
 
 const BREAKS: readonly SettingsBreak[] = [
-  { name: 'the Close button floats over the scrolling page again', file: CSS, from: BAR, to: FLOATING, guards: ['settings-close', 'real-settings-close', 'settings-close-webkit.ts'] },
+  { name: 'the Close button floats over the scrolling page again', file: DIALOG, from: BAR, to: FLOATING, guards: ['settings-close', 'real-settings-close', 'settings-close-webkit.ts'] },
   { name: 'the Close button moves into the scrolling page', file: DIALOG, from: IN_BAR, to: IN_BODY, guards: ['apps/web/test/settings.test.tsx'] },
 ]
 
