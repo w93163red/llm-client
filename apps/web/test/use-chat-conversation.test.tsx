@@ -54,7 +54,7 @@ describe('the conversation drawn from the Chat while a turn ends', () => {
     await replayed(server, [{ kind: 'user', id: 'u1', text: 'from the first session', images: [] }])
     expect(states.at(-1)?.blocks).toHaveLength(1)
     states.length = 0
-    await act(async () => { view.rerender(<ApiProvider api={api}><Probe id="second" /></ApiProvider>) })
+    act(() => { view.rerender(<ApiProvider api={api}><Probe id="second" /></ApiProvider>) })
     expect(states.length).toBeGreaterThan(0)
     expect(states.flatMap((state) => state.blocks)).toEqual([])
   })
