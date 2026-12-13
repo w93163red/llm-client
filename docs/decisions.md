@@ -4440,6 +4440,7 @@ Task S3a `aie-transcript`, branch `aie-transcript`, 2026-12-12. The conversation
 |---|---|
 | TF1 | `real-send-queue`, `real-stop`, `real-a2ui`, `real-agent-work` and `real-resume-on-return` (its step `tool-row button:has([title="Run ls"])`) fail the same way on a clean `origin/main` bd17da5 in the same run order, with the same messages. They are not caused by this slice. `real-resume-on-return` passes every stream check up to that step with `READERS = 2`. |
 | TF2 | `breaks-streams.ts` had a stale break text ("the cursor is never recorded", DF1); it now breaks `cursor = next` and the script reports 19 of 19 with three new breaks on `chat/session-chat.ts` (guards: `chat-visibility.test.tsx`, `chat-session.test.tsx`). `breaks-codex-errors.ts` reports 8 of 8: its page-scenario break moved from the reducer to `conversation/chat-blocks.ts`, and the notice break to `TranscriptRow.tsx`. |
+| TF4 | `test/no-leaked-children.test.ts` fails on a clean `origin/main` 45ece83 as well (the fixture's own test passes or times out depending on load); under load `restart-drain`, `pi.test`, the paper `driver.test` and `package.test` also time out in a full run and pass alone. |
 | TF3 | `chat-visibility.test.tsx` prints a `TimeoutNaNWarning` (a listener of `@ai-sdk/react` or jsdom calls `setTimeout` with a NaN); the tests pass. |
 
 ### Verification
