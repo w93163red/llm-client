@@ -134,8 +134,8 @@ export class Page {
     return this.waitFor(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); return el === null || getComputedStyle(el).visibility !== 'hidden' })()`, 5000)
   }
 
-  waitStill(selector: string): Promise<void> {
-    return this.eval<void>(`new Promise((resolve) => {
+  async waitStill(selector: string): Promise<void> {
+    await this.eval(`new Promise((resolve) => {
       const el = document.querySelector(${JSON.stringify(selector)})
       let last = ''
       let still = 0
