@@ -82,7 +82,7 @@ export async function closeSettings(page: Page): Promise<void> {
 }
 
 async function openSettings(page: Page, trigger: string, popover: string): Promise<void> {
-  if ((await page.count(popover)) > 0) return
+  if ((await page.count(`${popover}:not([data-closed])`)) > 0) return
   await page.click(`[data-testid="${trigger}"]`)
   await page.waitForSelector(popover)
 }
