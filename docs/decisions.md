@@ -4382,3 +4382,31 @@ Task S3a `aie-transcript`, branch `aie-transcript`, 2026-12-12. The conversation
 |---|---|---|
 | AP5 | https://ui.shadcn.com/docs/ai-elements/base/message.md and chat.md, read again | The Message structure (`Message align`, `MessageContent`, `Bubble variant="muted"`, `MessageFooter` with ghost icon buttons in `Tooltip` and `aria-label`) and the Chat layout (thread above, composer below, a jump button in `MessageScrollerButton`'s look). Not borrowed: Streamdown for replies (plan section 5, it fails Mishu's math tests) and the animated `MessageScrollerItem` (S9 decides the scroller). |
 | AP6 | `@ai-sdk/react` 4.0.201 `use-chat.ts` lines 215 to 300, read again | `useChat({ chat })` keeps the snapshot in `useState` and resubscribes after a swap of the chat; that is why a chat swap never commits the old messages, and why messages and the translator meta reach React in separate renders (AT4). |
+
+### Open questions for the user
+
+| # | Question |
+|---|---|
+| TQ1 | The first open of a long session is slower than main while the shell still reads the reducer (see TV2). It returns to main's time when S1, S3b and S6 stop calling `useConversation`. Accept the transitional cost, or hold S3a until they have? S3a lands as it is. |
+
+### Findings
+
+| # | Finding |
+|---|---|
+| TF1 | `real-send-queue`, `real-stop`, `real-a2ui`, `real-agent-work` and `real-resume-on-return` (its step `tool-row button:has([title="Run ls"])`) fail the same way on a clean `origin/main` bd17da5 in the same run order, with the same messages. They are not caused by this slice. `real-resume-on-return` passes every stream check up to that step with `READERS = 2`. |
+| TF2 | `breaks-streams.ts` had a stale break text ("the cursor is never recorded", DF1); it now breaks `cursor = next` and the script reports 19 of 19 with three new breaks on `chat/session-chat.ts` (guards: `chat-visibility.test.tsx`, `chat-session.test.tsx`). `breaks-codex-errors.ts` reports 8 of 8: its page-scenario break moved from the reducer to `conversation/chat-blocks.ts`, and the notice break to `TranscriptRow.tsx`. |
+| TF3 | `chat-visibility.test.tsx` prints a `TimeoutNaNWarning` (a listener of `@ai-sdk/react` or jsdom calls `setTimeout` with a NaN); the tests pass. |
+
+### Verification
+
+Long-session harness (`scripts/long-session-perf.ts`), built run, the three sessions of `.work/long-session-perf/seed`, CPU throttle 4x and 1x. Main is a clean worktree of bd17da5, this branch is before the merge of 82fd874. Raw files: `.work/verify-evidence/aie-transcript/perf/` (`main1`, `main2`, `branch1`, `branch2`, `single`). The machine was shared with five other slices, so the noise is larger than D0's: main against main differs by up to 50 ms at 4x.
+
+| # | Check | Result |
+|---|---|---|
+| TV1 | Keystroke to paint, median ms (sessions fec2, aea2, 4060). 4x: main 4.7, 3.7, 12.6 and 3.9, 3.2, 12.8; branch 4.3, 3.5, 12.7 and 3.9, 3.1, 12.8. 1x: main 1.3, 1.1, 11.5 and 3.1, 2.6, 11.5; branch 1.4, 1.1, 12.0 and 3.4, 2.7, 11.3. Task per keystroke 4x: main 5.8, 4.7, 7.2 and 4.7, 4.0, 6.0; branch 5.1, 4.1, 8.3 and 4.7, 3.9, 6.7. Idle 5 s task 4x: main 22.7, 20.2, 100.8 and 20.2, 17.9, 87.1; branch 20.2, 16.9, 119.4 and 21.3, 15.0, 105.2. | the same within the noise |
+| TV2 | Session open, click to settled scroll position, ms, first visit. 1x: main 146, 151, 133 and 145, 162, 145; branch 191, 251, 233 and 190, 266, 232. 4x: main 463, 539, 491 and 415, 477, 383; branch 683, 848, 710 and 626, 799, 662. Revisit 1x: main 38, 25, 26 and 38, 35, 42; branch 61, 50, 42 and 61, 40, 38. | **slower**: +45 to +100 ms at 1x, +200 to +300 ms at 4x on a first visit (main-thread task +160 to +320 ms at 4x), +10 to +20 ms on a revisit |
+| TV3 | Where the cost sits. A run with the shell's own `useConversation` switched off (`single`, `useConversation(api, null)` in `App`, a measurement only) opens at 139, 160, 146 ms at 1x against main's 145, 162, 145: the second event stream and its replay, kept until the shell leaves the reducer, are the cost. Not the cause, each measured once: removing `useDeferredValue` (no change), removing the `Tooltip` of the hover bar (no change). In node, replaying the biggest session into messages takes 8 to 15 ms and drawing its 1751 blocks 1 to 2 ms (`.scratch/bench.ts`), the reducer 17 ms. | transitional |
+| TV4 | DOM nodes after settling: main 2071, 1574, 1191; branch 2113, 1624, 1233 (one wrapper `Message` and `MessageContent` per reply). JS heap MB: main 14.4, 10.1, 15.1; branch 22.7, 15.2, 26.2 (messages, blocks and the reducer state are all held until the shell leaves the reducer). | +2 to +4 percent nodes, +5 to +11 MB |
+| TV5 | Unit tests: `bun run test` 3545 passed, one `package.test.ts` timeout under load that passes alone (AF14); `bun run typecheck`, `bun run lint`, `bun run --cwd apps/web build` and `test/banned-characters.test.ts` pass after the merge. New or moved tests were broken by hand once: `use-chat-conversation.test.tsx` (deferral and session check), `chat-blocks.test.ts` (reasoning flag, the cache, the turn end counts). | pass |
+| TV6 | Scenarios on the merged tree, mock: `streaming-chat failed-turn approval-card` 22 PASS. Real: `real-welcome real-pong real-edit real-reload real-scroll-follow attachments` 81 PASS after the merge; before it also `real-skill-review real-import` (194 PASS in one run), `real-branch` (33 PASS, `MISHU_FAKE_FORK=1`), `real-codex` (fake target) and `real-bfcache` (built, 7 PASS). | pass |
+| TV7 | State matrix, before and after, 5 states, light and dark, 1440x900, 720x900 and 390x844: `.work/verify-evidence/aie-transcript/{before,after}/states`, diff in `.../diff`. The transcript is the same size and place; changes are the bubble corners, the 2 to 4 px of footer space under a user turn, inline code and the code block look, and (after the merge) the side panel of S6 on the narrow shots. | reviewed |
