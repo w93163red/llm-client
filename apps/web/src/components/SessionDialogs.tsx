@@ -5,8 +5,16 @@ import type { Api } from '../api/client.ts'
 import { MESSAGES_TAB, TASKS_TAB } from '../state/useSessionMenus.ts'
 import type { SessionMenusState } from '../state/useSessionMenus.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
-import { Dialog, dialogStyles as styles } from './Dialog.tsx'
+import { Dialog } from './Dialog.tsx'
+import { Select } from './Fields.tsx'
 import { ImportSessionsDialog } from './ImportSessionsDialog.tsx'
+import { DialogDescription, DialogFooter } from './ui/dialog.tsx'
+import { Button } from './ui/button.tsx'
+import { Field, FieldError, FieldLabel } from './ui/field.tsx'
+import { Input } from './ui/input.tsx'
+import { Textarea } from './ui/textarea.tsx'
+
+const TEXT_AREA = 'min-h-[140px] resize-y rounded-md text-[13px]/5 md:text-[13px]/5'
 
 const failureText = (error: unknown, fallback: string): string => (error instanceof Error && error.message !== '' ? error.message : fallback)
 
@@ -29,13 +37,13 @@ interface FormProps {
 function Actions({ busy, failure, confirm, canSubmit, onCancel, onSubmit }: FormProps) {
   return (
     <>
-      {failure !== null && <div className={styles['failure']} role="alert" data-testid="dialog-error">{failure}</div>}
-      <div className={styles['actions']}>
-        <button type="button" className={styles['cancel']} data-testid="dialog-cancel" disabled={busy} onClick={onCancel}>Cancel</button>
-        <button type="button" className={styles['confirm']} data-testid="dialog-confirm" disabled={busy || !canSubmit} onClick={onSubmit}>
+      {failure !== null && <FieldError data-testid="dialog-error" className="rounded-md bg-destructive/10 px-2.5 py-2 text-xs/[17px]">{failure}</FieldError>}
+      <DialogFooter className="mt-1.5">
+        <Button variant="outline" data-testid="dialog-cancel" disabled={busy} onClick={onCancel}>Cancel</Button>
+        <Button data-testid="dialog-confirm" disabled={busy || !canSubmit} onClick={onSubmit}>
           {busy ? 'Working' : confirm}
-        </button>
-      </div>
+        </Button>
+      </DialogFooter>
     </>
   )
 }
@@ -74,10 +82,11 @@ export function RenameDialog({ api, session, onDone, onCancel }: RenameDialogPro
   const canSubmit = trimmed !== '' && trimmed !== session.title
   return (
     <Dialog title="Rename session" titleId={`${id}-title`} testId="rename-dialog" busy={busy} onClose={onCancel}>
-      <label className={styles['field']}>
-        Name
-        <input
-          className={styles['input']}
+      <Field>
+        <FieldLabel htmlFor={`${id}-name`} className="text-xs font-medium text-muted-foreground">Name</FieldLabel>
+        <Input
+          id={`${id}-name`}
+          className="rounded-md text-[13px]/5 md:text-[13px]/5"
           data-autofocus
           data-testid="rename-input"
           value={title}
@@ -91,7 +100,7 @@ export function RenameDialog({ api, session, onDone, onCancel }: RenameDialogPro
             }
           }}
         />
-      </label>
+      </Field>
       <Actions busy={busy} failure={failure} confirm="Rename" canSubmit={canSubmit} onCancel={onCancel} onSubmit={submit} />
     </Dialog>
   )
@@ -136,19 +145,20 @@ export function AskAgentDialog({ api, from, prompt: initial, onDone, onCancel }:
   const canSubmit = agent !== '' && prompt.trim() !== ''
   return (
     <Dialog title="Ask another agent" titleId={`${id}-title`} testId="ask-dialog" busy={busy} onClose={onCancel}>
-      <p className={styles['sub']}>{`Starts a sub-session of "${from.title}". Its final answer comes back to that session as a message.`}</p>
-      <label className={styles['field']}>
-        Agent
-        <select className={styles['select']} data-testid="ask-agent" value={agent} disabled={agents === null || agents.length === 0} onChange={(event) => { setAgent(event.target.value as AgentId) }}>
+      <DialogDescription className="text-xs/[17px] [overflow-wrap:anywhere]">{`Starts a sub-session of "${from.title}". Its final answer comes back to that session as a message.`}</DialogDescription>
+      <Field>
+        <FieldLabel htmlFor={`${id}-agent`} className="text-xs font-medium text-muted-foreground">Agent</FieldLabel>
+        <Select id={`${id}-agent`} className="w-full" data-testid="ask-agent" value={agent} disabled={agents === null || agents.length === 0} onChange={(event) => { setAgent(event.target.value as AgentId) }}>
           {(agents ?? []).map((candidate) => (
             <option key={candidate.id} value={candidate.id}>{AGENT_NAMES[candidate.id]}</option>
           ))}
-        </select>
-      </label>
-      <label className={styles['field']}>
-        Prompt
-        <textarea
-          className={styles['area']}
+        </Select>
+      </Field>
+      <Field>
+        <FieldLabel htmlFor={`${id}-prompt`} className="text-xs font-medium text-muted-foreground">Prompt</FieldLabel>
+        <Textarea
+          id={`${id}-prompt`}
+          className={TEXT_AREA}
           data-autofocus
           data-testid="ask-prompt"
           value={prompt}
@@ -156,7 +166,7 @@ export function AskAgentDialog({ api, from, prompt: initial, onDone, onCancel }:
           onFocus={(event) => { event.target.setSelectionRange(event.target.value.length, event.target.value.length) }}
           onKeyDown={(event) => { if (canSubmit && !busy) sendsOnModifiedEnter(event, submit) }}
         />
-      </label>
+      </Field>
       <Actions busy={busy} failure={failure ?? loadError} confirm="Start" canSubmit={canSubmit} onCancel={onCancel} onSubmit={submit} />
     </Dialog>
   )
@@ -182,19 +192,20 @@ export function SendMessageDialog({ api, from, to, text: initial, onDone, onCanc
   const canSubmit = target !== '' && text.trim() !== ''
   return (
     <Dialog title="Send message" titleId={`${id}-title`} testId="message-dialog" busy={busy} onClose={onCancel}>
-      <p className={styles['sub']}>{`Sent from "${from.title}". It is delivered as a prompt when the receiver is idle.`}</p>
-      <label className={styles['field']}>
-        To
-        <select className={styles['select']} data-testid="message-to" value={target} onChange={(event) => { setTarget(event.target.value) }}>
+      <DialogDescription className="text-xs/[17px] [overflow-wrap:anywhere]">{`Sent from "${from.title}". It is delivered as a prompt when the receiver is idle.`}</DialogDescription>
+      <Field>
+        <FieldLabel htmlFor={`${id}-to`} className="text-xs font-medium text-muted-foreground">To</FieldLabel>
+        <Select id={`${id}-to`} className="w-full" data-testid="message-to" value={target} onChange={(event) => { setTarget(event.target.value) }}>
           {to.map((candidate) => (
             <option key={candidate.id} value={candidate.id}>{`${candidate.title} (${AGENT_NAMES[candidate.agent]})`}</option>
           ))}
-        </select>
-      </label>
-      <label className={styles['field']}>
-        Message
-        <textarea
-          className={styles['area']}
+        </Select>
+      </Field>
+      <Field>
+        <FieldLabel htmlFor={`${id}-message`} className="text-xs font-medium text-muted-foreground">Message</FieldLabel>
+        <Textarea
+          id={`${id}-message`}
+          className={TEXT_AREA}
           data-autofocus
           data-testid="message-text"
           value={text}
@@ -202,7 +213,7 @@ export function SendMessageDialog({ api, from, to, text: initial, onDone, onCanc
           onFocus={(event) => { event.target.setSelectionRange(event.target.value.length, event.target.value.length) }}
           onKeyDown={(event) => { if (canSubmit && !busy) sendsOnModifiedEnter(event, submit) }}
         />
-      </label>
+      </Field>
       <Actions busy={busy} failure={failure} confirm="Send" canSubmit={canSubmit} onCancel={onCancel} onSubmit={submit} />
     </Dialog>
   )
@@ -212,11 +223,11 @@ export function CopyFailedDialog({ text, onClose }: { text: string; onClose: () 
   const id = useId()
   return (
     <Dialog title="Copy failed" titleId={`${id}-title`} testId="copy-failed-dialog" busy={false} onClose={onClose}>
-      <p className={styles['sub']}>The browser did not let Mishu write to the clipboard. The text is selected below, so you can copy it yourself.</p>
-      <textarea className={styles['area']} data-autofocus data-testid="copy-failed-text" readOnly value={text} onFocus={(event) => { event.target.select() }} />
-      <div className={styles['actions']}>
-        <button type="button" className={styles['confirm']} data-testid="dialog-confirm" onClick={onClose}>Close</button>
-      </div>
+      <DialogDescription className="text-xs/[17px] [overflow-wrap:anywhere]">The browser did not let Mishu write to the clipboard. The text is selected below, so you can copy it yourself.</DialogDescription>
+      <Textarea className={TEXT_AREA} aria-label="Text to copy" data-autofocus data-testid="copy-failed-text" readOnly value={text} onFocus={(event) => { event.target.select() }} />
+      <DialogFooter className="mt-1.5">
+        <Button data-testid="dialog-confirm" onClick={onClose}>Close</Button>
+      </DialogFooter>
     </Dialog>
   )
 }

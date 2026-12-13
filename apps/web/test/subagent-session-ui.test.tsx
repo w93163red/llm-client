@@ -14,6 +14,7 @@ import { summary } from './fixtures.ts'
 
 const TS = '2026-11-10T11:58:48.000Z'
 const scrolled: Element[] = []
+const jumped = (): Element[] => scrolled.filter((element) => element.closest('[data-slot="command"]') === null)
 
 const task = { kind: 'tool.start', toolCallId: 'k1', title: 'Task', toolKind: 'think', rawInput: { subagent_type: 'Explore', description: 'Find the routes', prompt: 'Find every route in the app.' } }
 const inside = (body: Record<string, unknown>) => ({ ...body, parentToolCallId: 'k1' })
@@ -213,11 +214,12 @@ describe('the subagent session in the app', () => {
 
     act(() => { fireEvent.keyDown(window, { key: 'k', metaKey: true }) })
     fireEvent.change(screen.getByTestId('search-input'), { target: { value: 'routes' } })
-    await screen.findByTestId('search-result')
+    const result = await screen.findByTestId('search-result')
+    await waitFor(() => { expect(result.getAttribute('aria-selected')).toBe('true') })
     fireEvent.keyDown(screen.getByTestId('search-input'), { key: 'Enter' })
 
     await waitFor(() => { expect(window.location.hash).toBe('#/sessions/s-tracing/subagent/k1') })
-    await waitFor(() => { expect(scrolled.at(-1)?.getAttribute('data-anchor')).toBe('tool:c1') })
+    await waitFor(() => { expect(jumped().at(-1)?.getAttribute('data-anchor')).toBe('tool:c1') })
 
     fireEvent.click(screen.getByTestId('subagent-back'))
     await waitFor(() => { expect(window.location.hash).toBe('#/sessions/s-tracing') })
@@ -235,15 +237,16 @@ describe('the subagent session in the app', () => {
     await screen.findByTestId('subagent-step')
     act(() => { fireEvent.keyDown(window, { key: 'k', metaKey: true }) })
     fireEvent.change(screen.getByTestId('search-input'), { target: { value: 'routes' } })
-    await screen.findByTestId('search-result')
+    const result = await screen.findByTestId('search-result')
+    await waitFor(() => { expect(result.getAttribute('aria-selected')).toBe('true') })
     fireEvent.keyDown(screen.getByTestId('search-input'), { key: 'Enter' })
-    await waitFor(() => { expect(scrolled.at(-1)?.getAttribute('data-anchor')).toBe('tool:c1') })
+    await waitFor(() => { expect(window.location.hash).toBe('#/sessions/s-tracing/subagent/k1') })
     fireEvent.click(screen.getByTestId('subagent-back'))
     const row = await screen.findByTestId('subagent-step')
-    const before = scrolled.length
+    const before = jumped().length
     fireEvent.click(row)
     await screen.findByTestId('subagent-header')
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
-    expect(scrolled.slice(before).filter((element) => element.getAttribute('data-anchor') === 'tool:c1')).toEqual([])
+    expect(jumped().slice(before).filter((element) => element.getAttribute('data-anchor') === 'tool:c1')).toEqual([])
   })
 })

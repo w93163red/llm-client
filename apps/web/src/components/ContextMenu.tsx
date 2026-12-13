@@ -6,10 +6,13 @@ import { isDisabled } from '../menu/entries.ts'
 import type { MenuEntry, MenuItem } from '../menu/entries.ts'
 import { placeMenu, placeSubmenu } from '../menu/place.ts'
 import type { Box, Placement, Point } from '../menu/place.ts'
-import { cx } from '../lib/cx.ts'
-import styles from './ContextMenu.module.css'
+import { cn } from '../lib/utils.ts'
 
 const TYPEAHEAD_RESET_MS = 600
+
+const PANEL = 'fixed z-90 flex max-h-[calc(100vh-16px)] max-w-[min(320px,calc(100vw-16px))] min-w-[200px] flex-col gap-px overflow-y-auto rounded-2xl bg-popover p-1 text-[13px]/[18px] text-popover-foreground shadow-lg ring-(length:--hairline) ring-foreground/5 outline-none dark:ring-foreground/10'
+const ITEM = 'relative flex min-h-7 w-full cursor-default items-center gap-2 rounded-xl px-2 py-1.5 text-left outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-[open=true]:bg-accent data-[open=true]:text-accent-foreground aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*=size-])]:size-4'
+const DANGER = 'text-destructive focus:bg-destructive/10 focus:text-destructive data-[open=true]:bg-destructive/10 data-[open=true]:text-destructive dark:focus:bg-destructive/20 dark:data-[open=true]:bg-destructive/20 [&_svg]:text-destructive'
 
 export interface MenuClose {
   readonly restoreFocus: boolean
@@ -51,7 +54,6 @@ function MenuPanel({ entries, label, depth, place, focusFirst, controls, onLeave
   const typed = useRef({ text: '', at: 0 })
   const [placement, setPlacement] = useState<Placement | null>(null)
   const [opened, setOpened] = useState<{ index: number; byKey: boolean } | null>(null)
-  const [active, setActive] = useState<number | null>(null)
   const indexes = itemIndexes(entries)
 
   const placeNow = useRef(place)
@@ -150,7 +152,7 @@ function MenuPanel({ entries, label, depth, place, focusFirst, controls, onLeave
     <>
       <div
         ref={root}
-        className={cx(styles['panel'], placement === null && styles['measuring'])}
+        className={cn(PANEL, placement === null && 'invisible top-0 left-0')}
         style={style}
         role="menu"
         aria-label={label}
@@ -162,7 +164,7 @@ function MenuPanel({ entries, label, depth, place, focusFirst, controls, onLeave
         onKeyDown={onKeyDown}
       >
         {entries.map((entry, index) => {
-          if (entry.kind === 'separator') return <div key={`sep-${String(index)}`} className={styles['separator']} role="separator" />
+          if (entry.kind === 'separator') return <div key={`sep-${String(index)}`} className="-mx-1 my-1 h-px bg-border/50" role="separator" />
           const Icon = entry.icon
           const disabled = isDisabled(entry)
           return (
@@ -175,16 +177,13 @@ function MenuPanel({ entries, label, depth, place, focusFirst, controls, onLeave
               type="button"
               role="menuitem"
               tabIndex={-1}
-              className={cx(styles['item'], entry.danger === true && styles['danger'])}
+              className={cn(ITEM, entry.danger === true && DANGER)}
               title={entry.disabledReason}
               aria-disabled={disabled ? 'true' : undefined}
               aria-haspopup={entry.submenu === undefined ? undefined : 'menu'}
               aria-expanded={entry.submenu === undefined ? undefined : opened?.index === index}
               data-testid={`menu-item-${entry.id}`}
               data-open={opened?.index === index ? 'true' : undefined}
-              data-active={active === index ? 'true' : undefined}
-              onFocus={() => { setActive(index) }}
-              onBlur={() => { setActive((current) => (current === index ? null : current)) }}
               onPointerEnter={() => {
                 focusIndex(index)
                 if (entry.submenu !== undefined && !disabled) setOpened({ index, byKey: false })
@@ -193,8 +192,8 @@ function MenuPanel({ entries, label, depth, place, focusFirst, controls, onLeave
               onClick={() => { activate(index, false) }}
             >
               {Icon !== undefined && <Icon aria-hidden="true" />}
-              <span className={styles['label']}>{entry.label}</span>
-              {entry.submenu !== undefined && <ChevronRight className={styles['chevron']} aria-hidden="true" />}
+              <span className="min-w-0 flex-1 truncate">{entry.label}</span>
+              {entry.submenu !== undefined && <ChevronRight className="ml-auto" aria-hidden="true" />}
             </button>
           )
         })}

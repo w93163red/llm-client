@@ -38,7 +38,7 @@ describe('the rewind dialog', () => {
 
   it('explains each group of files and gives the limits note verbatim', async () => {
     dialog({ context: 'forked', files: { state: 'restorable', changes } })
-    await waitFor(() => { expect(screen.getByTestId<HTMLInputElement>('rewind-restore').disabled).toBe(false) })
+    await waitFor(() => { expect(screen.getByTestId('rewind-restore').hasAttribute('data-disabled')).toBe(false) })
     fireEvent.click(screen.getByTestId('rewind-restore'))
     expect(screen.getByTestId('rewind-count').textContent).toBe('8 files will change')
     expect(screen.getByTestId('file-changes-added').textContent).toBe('Will be deleted (1)new.md')
@@ -54,15 +54,15 @@ describe('the rewind dialog', () => {
   it('disables the files choice and shows why when the preview is unavailable', async () => {
     const { onSubmit } = dialog({ context: 'forked', files: { state: 'unavailable', why: 'The folder is not a git repository and is too large to snapshot.' } })
     await waitFor(() => { expect(screen.getByTestId('rewind-restore-reason').textContent).toBe('The folder is not a git repository and is too large to snapshot.') })
-    expect(screen.getByTestId<HTMLInputElement>('rewind-restore').disabled).toBe(true)
-    expect(screen.getByTestId<HTMLInputElement>('rewind-keep').checked).toBe(true)
+    expect(screen.getByTestId('rewind-restore').hasAttribute('data-disabled')).toBe(true)
+    expect(screen.getByTestId('rewind-keep').getAttribute('aria-checked')).toBe('true')
     fireEvent.click(screen.getByTestId('dialog-confirm'))
     await waitFor(() => { expect(onSubmit).toHaveBeenCalledExactlyOnceWith('keep') })
   })
 
   it('says nothing changes when the files are unchanged', async () => {
     dialog({ context: 'forked', files: { state: 'unchanged' } })
-    await waitFor(() => { expect(screen.getByTestId<HTMLInputElement>('rewind-restore').disabled).toBe(false) })
+    await waitFor(() => { expect(screen.getByTestId('rewind-restore').hasAttribute('data-disabled')).toBe(false) })
     fireEvent.click(screen.getByTestId('rewind-restore'))
     expect(screen.getByTestId('rewind-no-files').textContent).toBe('No files change.')
   })
@@ -78,7 +78,7 @@ describe('the rewind dialog', () => {
     const load = () => Promise.reject(new Error('preview failed'))
     render(<RewindDialog mode="rewind" session={session} userId="u1" snapshot load={load} onSubmit={() => Promise.resolve()} onCancel={() => undefined} />)
     await waitFor(() => { expect(screen.getByTestId('rewind-context').textContent).toBe('preview failed') })
-    expect(screen.getByTestId<HTMLInputElement>('rewind-restore').disabled).toBe(true)
+    expect(screen.getByTestId('rewind-restore').hasAttribute('data-disabled')).toBe(true)
   })
 })
 
