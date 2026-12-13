@@ -3,14 +3,13 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Conversation } from '../src/components/Conversation.tsx'
 import { Transcript } from '../src/components/Transcript.tsx'
-import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
 import { ApiProvider } from '../src/state/api-context.tsx'
-import { eventStream, summary } from './fixtures.ts'
+import { summary } from './fixtures.ts'
 import { chatApi, replayed } from './conversation-harness.tsx'
+import { EMPTY_VIEW, viewOfBodies } from './conversation-view.ts'
 import { layoutChanged } from './resize-observer.ts'
 
 const VIEWPORT = 400
-const SYNCED = conversationReducer(initialConversation, { type: 'synced' })
 
 interface Geometry {
   readonly scroller: HTMLElement
@@ -51,7 +50,7 @@ function geometry(scroller: HTMLElement, height: number): Geometry {
 
 function open(props: { sessionId?: string; sends?: number } = {}) {
   const element = (next: { sessionId?: string; sends?: number }) => (
-    <Transcript onOpenSubagent={() => undefined} state={SYNCED} agent="claude" onOpenShells={() => undefined} {...next} />
+    <Transcript onOpenSubagent={() => undefined} state={EMPTY_VIEW} agent="claude" onOpenShells={() => undefined} {...next} />
   )
   const view = render(element(props))
   const geo = geometry(screen.getByTestId('transcript'), 1000)
@@ -72,9 +71,10 @@ describe('Transcript follows the end', () => {
   })
 
   it('keeps the reading position when a lone command is expanded while following', () => {
-    const next = eventStream()
-    const start = conversationReducer(initialConversation, { type: 'event', event: next({ kind: 'tool.start', toolCallId: 'cmd', toolKind: 'execute', title: 'Read build log' }) })
-    const state = conversationReducer(conversationReducer(start, { type: 'event', event: next({ kind: 'tool.update', toolCallId: 'cmd', status: 'in_progress', content: [], output: 'first line\nsecond line' }) }), { type: 'synced' })
+    const state = viewOfBodies([
+      { kind: 'tool.start', toolCallId: 'cmd', toolKind: 'execute', title: 'Read build log' },
+      { kind: 'tool.update', toolCallId: 'cmd', status: 'in_progress', content: [], output: 'first line\nsecond line' },
+    ])
     render(<Transcript state={state} agent="codex" onOpenSubagent={() => undefined} onOpenShells={() => undefined} />)
     const geo = geometry(screen.getByTestId('transcript'), 1000)
     geo.grow(0)
@@ -198,9 +198,7 @@ describe('Transcript search jump', () => {
   })
 
   it('lets go of the end, so the view stays on the matched message while the reply grows', () => {
-    const next = eventStream()
-    const event = conversationReducer(initialConversation, { type: 'event', event: next({ kind: 'user', id: 'u1', text: 'find me', images: [] }) })
-    const synced = conversationReducer(event, { type: 'synced' })
+    const synced = viewOfBodies([{ kind: 'user', id: 'u1', text: 'find me', images: [] }])
     const props = { agent: 'claude', onOpenShells: () => undefined, sessionId: 'a' } as const
     const view = render(<Transcript onOpenSubagent={() => undefined} {...props} state={synced} />)
     const geo = geometry(screen.getByTestId('transcript'), 1000)

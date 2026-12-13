@@ -8,10 +8,10 @@ import { Rail } from '../src/components/Rail.tsx'
 import { TerminalPanel } from '../src/components/TerminalPanel.tsx'
 import { SCROLL_ROOT_PROPS } from '../src/lib/useNearViewport.ts'
 import { ToolRow } from '../src/components/ToolRow.tsx'
-import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
-import type { ConversationState, ToolBlock } from '../src/conversation/reducer.ts'
+import type { ConversationView, ToolItem } from '../src/conversation/items.ts'
 import { ApiProvider } from '../src/state/api-context.tsx'
-import { eventStream, railProps } from './fixtures.ts'
+import { viewOfBodies } from './conversation-view.ts'
+import { railProps } from './fixtures.ts'
 import { newTargetsStartNear, observerOptionsFor, scrolledTo } from './intersection-observer.ts'
 
 const fake = vi.hoisted(() => {
@@ -79,10 +79,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function stateFrom(bodies: Record<string, unknown>[]): ConversationState {
-  const next = eventStream()
-  return bodies.reduce<ConversationState>((state, body) => conversationReducer(state, { type: 'event', event: next(body) }), initialConversation)
-}
+const stateFrom = (bodies: Record<string, unknown>[]): ConversationView => viewOfBodies(bodies)
 
 const lsEvents = [
   { kind: 'tool.start', toolCallId: 't1', title: 'Run ls', toolKind: 'execute', rawInput: { command: 'ls --color' } },
@@ -91,8 +88,8 @@ const lsEvents = [
   { kind: 'tool.update', toolCallId: 't1', status: 'completed', content: [], terminal: { id: 't1', exit: { code: 0, signal: null } } },
 ]
 
-function toolOf(state: ConversationState): ToolBlock {
-  const tool = state.blocks.find((b): b is ToolBlock => b.type === 'tool')
+function toolOf(state: ConversationView): ToolItem {
+  const tool = state.items.find((b): b is ToolItem => b.type === 'tool')
   if (!tool) throw new Error('no tool block')
   return tool
 }
@@ -110,7 +107,7 @@ describe('display terminal in a tool call', () => {
     expect(await screen.findByTestId('tool-terminal')).toBeTruthy()
     await waitFor(() => { expect(fake.screens).toHaveLength(1) })
     const [screenOfCard] = fake.screens
-    expect(textOf(screenOfCard?.writes ?? [])).toContain('\u001b[32mgreen\u001b[0m MARK\r\nsecond line\r\n')
+    await waitFor(() => { expect(textOf(screenOfCard?.writes ?? [])).toContain('\u001b[32mgreen\u001b[0m MARK\r\nsecond line\r\n') })
     expect(screenOfCard?.options).toMatchObject({ disableStdin: true })
     expect(screen.getByText('exit 0')).toBeTruthy()
   })

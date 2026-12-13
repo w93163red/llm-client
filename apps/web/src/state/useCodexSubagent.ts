@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { SubagentEventsResponse } from '@mishu/protocol'
-import { conversationReducer, initialConversation } from '../conversation/reducer.ts'
-import type { ConversationState } from '../conversation/reducer.ts'
+import type { ConversationView } from '../conversation/items.ts'
+import { viewOfEvents } from '../conversation/event-view.ts'
 import { useMaybeApi } from './api-context.tsx'
 
 interface Snapshot {
   path: string
-  state: ConversationState | null
+  state: ConversationView | null
   error: string | null
 }
 
@@ -24,8 +24,7 @@ export function useCodexSubagent(sessionId: string, toolCallId: string | null, r
       try {
         const { events } = SubagentEventsResponse.parse(await api.request(path, 'GET'))
         if (!current) return
-        const state = events.reduce((result, event) => conversationReducer(result, { type: 'event', event }), initialConversation)
-        setSnapshot({ path, state: { ...state, synced: true }, error: null })
+        setSnapshot({ path, state: viewOfEvents(events, { attachmentUrl: (id) => api.attachmentUrl(id) }), error: null })
       } catch (error) {
         if (!current) return
         const message = error instanceof Error ? error.message : 'Could not load the Codex thread.'

@@ -1,15 +1,15 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MARK_CLOSE, MARK_OPEN, TranscriptEvent } from '@mishu/protocol'
+import { MARK_CLOSE, MARK_OPEN } from '@mishu/protocol'
 import type { SearchResponse } from '@mishu/protocol'
 import type { Api } from '../src/api/client.ts'
 import { createMockApi } from '../src/api/mock.ts'
 import { App } from '../src/components/App.tsx'
-import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
-import type { ConversationState } from '../src/conversation/reducer.ts'
+import type { ConversationView } from '../src/conversation/items.ts'
 import { Transcript } from '../src/components/Transcript.tsx'
 import { SEARCH_DEBOUNCE_MS } from '../src/state/useSearch.ts'
 import { Rail } from '../src/components/Rail.tsx'
+import { UNSYNCED_VIEW, viewOfBodies } from './conversation-view.ts'
 import { railProps } from './fixtures.ts'
 import { SearchPalette } from '../src/components/SearchPalette.tsx'
 
@@ -158,10 +158,7 @@ describe('SearchPalette', () => {
   })
 })
 
-function conversationOf(...bodies: Record<string, unknown>[]): ConversationState {
-  const synced = bodies.reduce<ConversationState>((state, body, seq) => conversationReducer(state, { type: 'event', event: TranscriptEvent.parse({ seq, ts: TS, ...body }) }), initialConversation)
-  return conversationReducer(synced, { type: 'synced' })
-}
+const conversationOf = (...bodies: Record<string, unknown>[]): ConversationView => viewOfBodies(bodies, { ts: TS })
 
 describe('Transcript jump', () => {
   const user = (id: string) => ({ kind: 'user', id, text: `message ${id}`, images: [] })
@@ -172,7 +169,7 @@ describe('Transcript jump', () => {
   it('scrolls to the anchored event once the new session has loaded', () => {
     const { rerender } = render(<Transcript onOpenSubagent={() => undefined} {...props} state={first} sessionId="a" />)
 
-    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={initialConversation} sessionId="b" jump={{ anchor: 'user:b2', nonce: 1 }} />)
+    rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={UNSYNCED_VIEW} sessionId="b" jump={{ anchor: 'user:b2', nonce: 1 }} />)
     expect(scrolled).toEqual([])
 
     rerender(<Transcript onOpenSubagent={() => undefined} {...props} state={second} sessionId="b" jump={{ anchor: 'user:b2', nonce: 1 }} />)

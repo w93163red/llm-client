@@ -1,11 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { TranscriptEvent } from '@mishu/protocol'
 import { createMockApi } from '../src/api/mock.ts'
 import { Markdown } from '../src/components/Markdown.tsx'
 import { MathText } from '../src/components/MathText.tsx'
 import { Transcript } from '../src/components/Transcript.tsx'
-import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
 import { renderMarkdown } from '../src/conversation/markdown.ts'
 import { findMath, MAY_HAVE_MATH } from '../src/math/find.ts'
 import { useMathFences } from '../src/math/fences.ts'
@@ -13,6 +11,7 @@ import { loadMath } from '../src/math/katex.ts'
 import type { MathRender } from '../src/math/render.ts'
 import { ApiProvider } from '../src/state/api-context.tsx'
 import { WritingSettingsProvider, WritingUiProvider } from '../src/state/writing.tsx'
+import { viewOfBodies } from './conversation-view.ts'
 
 const CODEX_BODY = '\\[\n\\int_{-\\infty}^{+\\infty} e^{-ax^2}\\cos(bx)\\,dx\n= \\sqrt{\\frac{\\pi}{a}}\\,e^{-\\frac{b^2}{4a}},\n\\qquad a>0,\\quad b\\in\\mathbb{R}.\n\\]'
 const CODEX_MESSAGE = `\`\`\`latex\n${CODEX_BODY}\n\`\`\``
@@ -262,8 +261,7 @@ describe('a drawn math fence on the page', () => {
 
 describe('a math fence in a transcript', () => {
   it('draws the Codex answer and lets the formula and the source be toggled with no extra setup', async () => {
-    const synced = conversationReducer(initialConversation, { type: 'event', event: TranscriptEvent.parse({ seq: 0, ts: '2026-11-14T10:00:00.000Z', kind: 'assistant', messageId: 'a1', text: CODEX_MESSAGE }) })
-    const state = conversationReducer(synced, { type: 'synced' })
+    const state = viewOfBodies([{ kind: 'assistant', messageId: 'a1', text: CODEX_MESSAGE }], { ts: '2026-11-14T10:00:00.000Z' })
     const api = createMockApi()
     render(
       <ApiProvider api={api}>

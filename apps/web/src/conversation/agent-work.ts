@@ -1,5 +1,6 @@
+import type { SubagentFacts, ToolKind, ToolStatus } from '@mishu/protocol'
+import type { Item, ItemTurnEnd } from './items.ts'
 import { isSubagentTool, subagentLabel } from './work.ts'
-import type { Block, ConversationState, PlanBlock, ToolBlock, TurnEnd } from './reducer.ts'
 
 export type TaskStatus = 'pending' | 'in_progress' | 'completed' | 'stopped'
 
@@ -31,7 +32,37 @@ export interface AgentWork {
   readonly subagents: readonly SubagentEntry[]
 }
 
-type WorkState = Pick<ConversationState, 'blocks' | 'turnEnds'>
+export interface WorkTool {
+  readonly type: 'tool'
+  readonly parent?: string
+  readonly toolCallId: string
+  readonly title: string
+  readonly toolKind: ToolKind
+  readonly rawInput: unknown
+  readonly startedAt: string
+  readonly status: ToolStatus
+  readonly durationMs: number | null
+  readonly subagent?: SubagentFacts | undefined
+}
+
+export interface WorkPlan {
+  readonly type: 'plan'
+  readonly parent?: string
+  readonly turn: number
+  readonly entries: readonly { readonly content: string; readonly status: string }[]
+}
+
+export interface WorkOther {
+  readonly type: Exclude<Item['type'], 'tool' | 'plan'>
+  readonly parent?: string
+}
+
+export type WorkEntry = WorkTool | WorkPlan | WorkOther
+
+export interface WorkState {
+  readonly blocks: readonly WorkEntry[]
+  readonly turnEnds: readonly ItemTurnEnd[]
+}
 
 const NONE: AgentWork = { tasks: null, subagents: [] }
 
@@ -47,7 +78,7 @@ const text = (input: unknown, key: string): string | undefined => {
   return typeof value === 'string' && value !== '' ? value : undefined
 }
 
-function turnEndOf(turnEnds: readonly TurnEnd[], index: number): TurnEnd | undefined {
+function turnEndOf(turnEnds: readonly ItemTurnEnd[], index: number): ItemTurnEnd | undefined {
   return turnEnds[turnEnds.filter((end) => end.blocks <= index).length]
 }
 
@@ -56,7 +87,7 @@ function taskStatus(value: unknown): TaskStatus {
   return value === 'cancelled' ? 'stopped' : 'pending'
 }
 
-function entriesOf(source: readonly { content: string; status: unknown }[], endsSince: readonly TurnEnd[]): TaskEntry[] {
+function entriesOf(source: readonly { content: string; status: unknown }[], endsSince: readonly ItemTurnEnd[]): TaskEntry[] {
   const stopped = endsSince.some((end) => end.outcome === 'cancelled')
   return source.map(({ content, status }, index) => {
     const state = taskStatus(status)
@@ -64,7 +95,7 @@ function entriesOf(source: readonly { content: string; status: unknown }[], ends
   })
 }
 
-function todowriteItems(tool: ToolBlock): { content: string; status: unknown }[] {
+function todowriteItems(tool: WorkTool): { content: string; status: unknown }[] {
   const todos = field(tool.rawInput, 'todos')
   if (!Array.isArray(todos)) return []
   return todos.flatMap((todo: unknown) => {
@@ -73,8 +104,8 @@ function todowriteItems(tool: ToolBlock): { content: string; status: unknown }[]
   })
 }
 
-function mainPlan(blocks: readonly Block[]): PlanBlock | undefined {
-  return blocks.findLast((block): block is PlanBlock => block.type === 'plan' && block.parent === undefined)
+function mainPlan(blocks: readonly WorkEntry[]): WorkPlan | undefined {
+  return blocks.findLast((block): block is WorkPlan => block.type === 'plan' && block.parent === undefined)
 }
 
 function tasksOf({ blocks, turnEnds }: WorkState): readonly TaskEntry[] | null {
@@ -94,13 +125,13 @@ interface Closing {
   readonly endedAt: string | null
 }
 
-function closing(end: TurnEnd | undefined, failed: boolean): Closing {
+function closing(end: ItemTurnEnd | undefined, failed: boolean): Closing {
   if (end === undefined) return { state: 'running', endedAt: null }
   if (end.outcome === 'cancelled') return { state: 'stopped', endedAt: end.at }
   return { state: failed || end.outcome === 'failed' ? 'failed' : 'done', endedAt: end.at }
 }
 
-function subagentEntry(blocks: readonly Block[], turnEnds: readonly TurnEnd[], tool: ToolBlock, index: number): SubagentEntry {
+function subagentEntry(blocks: readonly WorkEntry[], turnEnds: readonly ItemTurnEnd[], tool: WorkTool, index: number): SubagentEntry {
   const children = blocks.flatMap((block, at) => ('parent' in block && block.parent === tool.toolCallId ? [{ block, at }] : []))
   const childTools = children.flatMap(({ block }) => (block.type === 'tool' ? [block] : []))
   const handback = childTools.find((child) => child.title === HANDBACK)
@@ -138,13 +169,13 @@ function subagentEntry(blocks: readonly Block[], turnEnds: readonly TurnEnd[], t
 }
 
 interface CodexRun {
-  readonly spawn: ToolBlock
+  readonly spawn: WorkTool
   readonly startedAt: string
-  readonly turnEnd: TurnEnd | undefined
+  readonly turnEnd: ItemTurnEnd | undefined
   readonly finish?: Closing
 }
 
-function codexEntries(blocks: readonly Block[], turnEnds: readonly TurnEnd[]): SubagentEntry[] {
+function codexEntries(blocks: readonly WorkEntry[], turnEnds: readonly ItemTurnEnd[]): SubagentEntry[] {
   const threads = new Map<string, CodexRun>()
   blocks.forEach((block, index) => {
     if (block.type !== 'tool') return

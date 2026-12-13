@@ -1,18 +1,13 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { Transcript } from '../src/components/Transcript.tsx'
-import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
-import type { ConversationState } from '../src/conversation/reducer.ts'
+import type { ConversationView } from '../src/conversation/items.ts'
 import { setOpen, peekOpen } from '../src/state/disclosure.tsx'
-import { eventStream } from './fixtures.ts'
+import { viewOfBodies } from './conversation-view.ts'
 
 const PATH = 'src/a.ts'
 
-function replay(...bodies: Record<string, unknown>[]): ConversationState {
-  const next = eventStream()
-  const state = bodies.reduce<ConversationState>((acc, body) => conversationReducer(acc, { type: 'event', event: next(body) }), initialConversation)
-  return conversationReducer(state, { type: 'synced' })
-}
+const replay = (...bodies: Record<string, unknown>[]): ConversationView => viewOfBodies(bodies)
 
 const edit = [
   { kind: 'user', id: 'u1', text: 'fix it', images: [] },
@@ -40,7 +35,7 @@ const work = [
 
 const props = { agent: 'claude', now: 0, onOpenShells: () => undefined, onOpenSubagent: () => undefined } as const
 
-function show(state: ConversationState, sessionId: string) {
+function show(state: ConversationView, sessionId: string) {
   return <Transcript {...props} state={state} sessionId={sessionId} key={sessionId} />
 }
 

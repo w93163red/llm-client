@@ -1,20 +1,22 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { isRunning, tools } from '../../src/conversation/derive.ts'
-import { conversationReducer, initialConversation } from '../../src/conversation/reducer.ts'
-import type { ConversationState } from '../../src/conversation/reducer.ts'
+import type { ConversationView } from '../../src/conversation/items.ts'
 import { withReviews } from '../../src/conversation/reviews.ts'
-import { segmentBlocks } from '../../src/conversation/work.ts'
+import { segmentItems } from '../../src/conversation/work.ts'
 import type { Leaf, WorkStep } from '../../src/conversation/work.ts'
 import type { ReviewLogEntry } from '../../src/api/skill-review.ts'
 import { TranscriptEvent } from '@mishu/protocol'
 import type { EventDraft } from '@mishu/protocol'
 import { framedTurns } from '../../../../plugins/acp-runtime/src/import.ts'
 import { knownHistory, UpdateMapper } from '../../../../plugins/acp-runtime/src/mapper.ts'
-import { BASE, delivered, fold, narrate, scriptArbitrary, serverLog, updateOf } from './server-log.ts'
+import { viewOf } from '../conversation-view.ts'
+import { BASE, delivered, narrate, scriptArbitrary, serverLog, updateOf } from './server-log.ts'
 import type { Script, Shape } from './server-log.ts'
 
 const RUNS = 400
+
+const fold = (events: readonly TranscriptEvent[]): ConversationView => viewOf(events)
 
 function* leaves(steps: readonly WorkStep[]): Generator<Leaf> {
   for (const step of steps) {
@@ -35,8 +37,10 @@ function said(script: Script, kind: 'message' | 'thought'): string[] {
   return [...texts.values()].sort()
 }
 
-function shown(state: ConversationState, type: 'assistant' | 'reasoning'): string[] {
-  return state.blocks.flatMap((block) => (block.type === type ? [block.text] : [])).sort()
+function shown(state: ConversationView, type: 'assistant' | 'reasoning'): string[] {
+  const joined = new Map<string, string>()
+  for (const item of state.items) if (item.type === type) joined.set(item.messageId, (joined.get(item.messageId) ?? '') + item.text)
+  return [...joined.values()].sort()
 }
 
 const shapes: readonly { readonly name: string; readonly shape: Shape }[] = [
@@ -54,20 +58,18 @@ describe.each(shapes)('transcript integrity: $name', ({ shape }) => {
       fc.property(scriptArbitrary(shape), (script) => {
         const { events } = serverLog(script)
         const sayings = { assistant: said(script, 'message'), reasoning: said(script, 'thought') }
-        let state = initialConversation
-        for (const event of events) {
-          state = conversationReducer(state, { type: 'event', event })
-          const garbled = state.blocks.flatMap((b) =>
-            (b.type === 'assistant' || b.type === 'reasoning') && !sayings[b.type].some((text) => text.startsWith(b.text)) ? [`${b.messageId} ${JSON.stringify(b.text)}`] : [],
-          )
+        for (const [index, event] of events.entries()) {
+          const view = fold(events.slice(0, index + 1))
+          const garbled = (['assistant', 'reasoning'] as const).flatMap((type) => shown(view, type).filter((text) => !sayings[type].some((said) => said.startsWith(text))))
           expect(garbled, `after #${String(event.seq)} a block shows text the agent never said in that order; server log:\n${narrate(events)}`).toEqual([])
         }
+        const state = fold(events)
         const story = `server log:\n${narrate(events)}`
         expect(shown(state, 'assistant'), story).toEqual(said(script, 'message'))
         expect(shown(state, 'reasoning'), story).toEqual(said(script, 'thought'))
-        expect(state.blocks.flatMap((b) => (b.type === 'user' ? [b.text] : [])), story).toEqual(script.turns.map((turn) => turn.prompt))
+        expect(state.items.flatMap((b) => (b.type === 'user' ? [b.text] : [])), story).toEqual(script.turns.map((turn) => turn.prompt))
         const called = new Set(script.turns.flatMap((turn) => delivered(turn).flatMap((step) => (step.type === 'tool' ? [step.toolCallId] : []))))
-        expect(tools(state.blocks).map((tool) => tool.toolCallId).sort(), story).toEqual([...called].sort())
+        expect(tools(state.items).map((tool) => tool.toolCallId).sort(), story).toEqual([...called].sort())
       }),
       { numRuns: RUNS },
     )
@@ -83,7 +85,7 @@ describe('turn end', () => {
         const { events, turnEnds } = serverLog(script)
         for (const end of turnEnds) {
           const state = fold(events.slice(0, end))
-          const running = tools(state.blocks).filter(isRunning).map((tool) => `${tool.toolCallId} ${tool.status}`)
+          const running = tools(state.items).filter(isRunning).map((tool) => `${tool.toolCallId} ${tool.status}`)
           expect(running, `after #${String(end)}, server log:\n${narrate(events.slice(0, end))}`).toEqual([])
         }
       }),
@@ -98,7 +100,7 @@ describe('turn end', () => {
         for (const [turn, end] of turnEnds.entries()) {
           const outcome = script.turns[turn]?.outcome
           const state = fold(events.slice(0, end))
-          const streaming = state.blocks.flatMap((b) => ((b.type === 'assistant' || b.type === 'reasoning') && b.streaming ? [b.messageId] : []))
+          const streaming = state.items.flatMap((b) => ((b.type === 'assistant' || b.type === 'reasoning') && b.streaming ? [b.messageId] : []))
           const story = `after #${String(end)}, server log:\n${narrate(events.slice(0, end))}`
           expect(state.run, story).toEqual({ state: 'idle', stopReason: outcome === 'fail' ? 'failed' : outcome })
           expect(streaming, story).toEqual([])
@@ -115,14 +117,14 @@ describe('stop while the agent is still streaming', () => {
       fc.property(scriptArbitrary(everyShape), (script) => {
         const { events, turnEnds } = serverLog(script)
         const state = fold(events)
-        const shownText = state.blocks.flatMap((b) => (b.type === 'assistant' || b.type === 'reasoning' ? [b.text] : []))
-        const shownTools = new Set(tools(state.blocks).map((tool) => tool.toolCallId))
+        const shownText = state.items.flatMap((b) => (b.type === 'assistant' || b.type === 'reasoning' ? [b.text] : []))
+        const shownTools = new Set(tools(state.items).map((tool) => tool.toolCallId))
         for (const [t, turn] of script.turns.entries()) {
           const late = turn.steps.slice(turn.stopAfter)
           if (late.length === 0) continue
           const end = turnEnds[t] ?? 0
           const atClose = fold(events.slice(0, end))
-          const streaming = atClose.blocks.flatMap((b) => ((b.type === 'assistant' || b.type === 'reasoning') && b.streaming ? [b.messageId] : []))
+          const streaming = atClose.items.flatMap((b) => ((b.type === 'assistant' || b.type === 'reasoning') && b.streaming ? [b.messageId] : []))
           const story = `stopped turn ${String(t)} after ${String(turn.stopAfter)} of ${String(turn.steps.length)} updates, server log:\n${narrate(events)}`
           expect(atClose.run, story).toEqual({ state: 'idle', stopReason: 'cancelled' })
           expect(streaming, story).toEqual([])
@@ -161,8 +163,8 @@ describe('review timeline', () => {
     fc.assert(
       fc.property(scriptArbitrary(everyShape), fc.array(reviewEntry, { maxLength: 4 }), (script, entries) => {
         const state = fold(serverLog(script).events)
-        const timeline = withReviews(state.blocks, state.turnEnds, entries)
-        expect(timeline.filter((item) => item.type !== 'review')).toEqual(state.blocks)
+        const timeline = withReviews(state.items, state.turnEnds, entries)
+        expect(timeline.filter((item) => item.type !== 'review')).toEqual(state.items)
         expect(timeline.flatMap((item) => (item.type === 'review' ? [item.entry] : [])).sort((a, b) => a.at.localeCompare(b.at))).toEqual(
           [...entries].sort((a, b) => a.at.localeCompare(b.at)),
         )
@@ -177,9 +179,9 @@ describe('work grouping', () => {
     fc.assert(
       fc.property(scriptArbitrary(everyShape), (script) => {
         const state = fold(serverLog(script).events)
-        const segments = segmentBlocks(withReviews(state.blocks, state.turnEnds, []))
-        const flat: unknown[] = segments.flatMap((segment): unknown[] => (segment.kind === 'block' ? [segment.block] : [...leaves(segment.group.steps)]))
-        expect(flat).toEqual(state.blocks)
+        const segments = segmentItems(withReviews(state.items, state.turnEnds, []))
+        const flat: unknown[] = segments.flatMap((segment): unknown[] => (segment.kind === 'item' ? [segment.item] : [...leaves(segment.group.steps)]))
+        expect(flat).toEqual(state.items)
         for (const segment of segments) if (segment.kind === 'work') expect(segment.group.steps.length).toBeGreaterThan(0)
       }),
       { numRuns: RUNS },
@@ -205,14 +207,14 @@ describe('a branched session', () => {
         const events = [...carried, marker, ...later].map((event, index) => ({ ...event, seq: index + 1 }))
         const state = fold(events)
         const story = `branched log:\n${narrate(events)}`
-        const branches = state.blocks.flatMap((block, index) => (block.type === 'branch' ? [index] : []))
+        const branches = state.items.flatMap((block, index) => (block.type === 'branch' ? [index] : []))
         expect(branches, story).toHaveLength(1)
-        const before = state.blocks.slice(0, branches[0])
+        const before = state.items.slice(0, branches[0])
         expect(before.flatMap((b) => (b.type === 'user' ? [b.text] : [])), story).toEqual(script.turns.map((turn) => turn.prompt))
-        expect(state.blocks.slice((branches[0] ?? 0) + 1).flatMap((b) => (b.type === 'user' ? [b.text] : [])), story).toEqual(fresh)
-        const snapshots = state.blocks.flatMap((b) => (b.type === 'user' && b.snapshot === true ? [b.id] : []))
+        expect(state.items.slice((branches[0] ?? 0) + 1).flatMap((b) => (b.type === 'user' ? [b.text] : [])), story).toEqual(fresh)
+        const snapshots = state.items.flatMap((b) => (b.type === 'user' && b.snapshot === true ? [b.id] : []))
         expect(snapshots, story).toEqual(fresh.map((_, index) => `fresh-u-${String(index)}`))
-        expect(firstUser === undefined || state.blocks.some((b) => b.type === 'user' && b.id === firstUser.id && b.snapshot !== true), story).toBe(true)
+        expect(firstUser === undefined || state.items.some((b) => b.type === 'user' && b.id === firstUser.id && b.snapshot !== true), story).toBe(true)
       }),
       { numRuns: RUNS },
     )
@@ -244,11 +246,11 @@ describe('an imported session', () => {
         const events = drafts.map((draft, index) => TranscriptEvent.parse({ ...draft, seq: index + 1, ts: new Date(BASE + index * 1000).toISOString() }))
         const state = fold(events)
         const story = `imported log:\n${narrate(events)}`
-        expect(state.blocks.flatMap((b) => (b.type === 'user' ? [b.text] : [])), story).toEqual(script.turns.map((turn) => turn.prompt))
+        expect(state.items.flatMap((b) => (b.type === 'user' ? [b.text] : [])), story).toEqual(script.turns.map((turn) => turn.prompt))
         expect(state.run, story).toEqual({ state: 'idle', stopReason: 'end_turn' })
         expect(state.turnEnds, story).toHaveLength(script.turns.length)
-        expect(state.blocks.at(-1)?.type, story).toBe('imported')
-        expect(tools(state.blocks).every((tool) => tool.status === 'completed' || tool.status === 'failed'), story).toBe(true)
+        expect(state.items.at(-1)?.type, story).toBe('imported')
+        expect(tools(state.items).every((tool) => tool.status === 'completed' || tool.status === 'failed'), story).toBe(true)
         expect(shown(state, 'assistant'), story).toEqual(said(script, 'message'))
         expect(replayOf(script, knownHistory(events)), story).toEqual([])
       }),

@@ -2,23 +2,19 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { TranscriptEvent } from '@mishu/protocol'
 import { createMockApi } from '../src/api/mock.ts'
 import { Markdown } from '../src/components/Markdown.tsx'
 import { MathText } from '../src/components/MathText.tsx'
 import { Transcript } from '../src/components/Transcript.tsx'
-import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
-import type { ConversationState } from '../src/conversation/reducer.ts'
+import type { ConversationView } from '../src/conversation/items.ts'
 import { loadMath } from '../src/math/katex.ts'
 import { ApiProvider } from '../src/state/api-context.tsx'
 import { WritingSettingsProvider, WritingUiProvider } from '../src/state/writing.tsx'
+import { viewOfBodies } from './conversation-view.ts'
 
 const TS = '2026-11-14T10:00:00.000Z'
 
-function conversationOf(...bodies: Record<string, unknown>[]): ConversationState {
-  const synced = bodies.reduce<ConversationState>((state, body, seq) => conversationReducer(state, { type: 'event', event: TranscriptEvent.parse({ seq, ts: TS, ...body }) }), initialConversation)
-  return conversationReducer(synced, { type: 'synced' })
-}
+const conversationOf = (...bodies: Record<string, unknown>[]): ConversationView => viewOfBodies(bodies, { ts: TS })
 
 function shown(node: React.ReactNode) {
   return render(

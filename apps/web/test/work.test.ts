@@ -1,15 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { TranscriptEvent } from '@mishu/protocol'
-import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
-import type { ConversationState } from '../src/conversation/reducer.ts'
-import { currentStep, groupHolding, segmentBlocks, subagentLabel, workStatus, workSummary } from '../src/conversation/work.ts'
+import type { ConversationView } from '../src/conversation/items.ts'
+import { currentStep, groupHolding, segmentItems, subagentLabel, workStatus, workSummary } from '../src/conversation/work.ts'
 import type { Segment, WorkGroup } from '../src/conversation/work.ts'
+import { viewOfBodies } from './conversation-view.ts'
 
 const TS = '2026-11-20T10:00:00.000Z'
 
-function replay(...bodies: Record<string, unknown>[]): ConversationState {
-  return bodies.reduce<ConversationState>((state, body, seq) => conversationReducer(state, { type: 'event', event: TranscriptEvent.parse({ seq, ts: TS, ...body }) }), initialConversation)
-}
+const replay = (...bodies: Record<string, unknown>[]): ConversationView => viewOfBodies(bodies, { ts: TS })
 
 const user = (id: string) => ({ kind: 'user', id, text: `ask ${id}`, images: [] })
 const say = (messageId: string, text: string) => ({ kind: 'assistant', messageId, text })
@@ -20,18 +17,18 @@ const end = (toolCallId: string, ok = true) => ({ kind: 'tool.end', toolCallId, 
 function shape(segments: readonly Segment[]): string[] {
   return segments.map((segment) => {
     if (segment.kind === 'work') return `work[${segment.group.steps.map((step) => (step.type === 'subagent' ? step.task.toolCallId : step.type === 'tool' ? step.toolCallId : step.type === 'reasoning' ? `r:${step.messageId}` : 'plan')).join(' ')}]`
-    return segment.block.type === 'assistant' ? `say:${segment.block.messageId}` : segment.block.type === 'user' ? `user:${segment.block.id}` : segment.block.type
+    return segment.item.type === 'assistant' ? `say:${segment.item.messageId}` : segment.item.type === 'user' ? `user:${segment.item.id}` : segment.item.type
   })
 }
 
-const segmentsOf = (...bodies: Record<string, unknown>[]) => segmentBlocks(replay(...bodies).blocks)
+const segmentsOf = (...bodies: Record<string, unknown>[]) => segmentItems(replay(...bodies).items)
 const groupOf = (...bodies: Record<string, unknown>[]): WorkGroup => {
   const found = segmentsOf(...bodies).find((segment) => segment.kind === 'work')
   if (found?.kind !== 'work') throw new Error('no group')
   return found.group
 }
 
-describe('segmentBlocks', () => {
+describe('segmentItems', () => {
   it('puts the thinking and tool calls after a user message into one group', () => {
     expect(shape(segmentsOf(user('u1'), think('r1'), tool('t1', 'read'), end('t1'), tool('t2', 'execute'), end('t2'), say('a1', 'Done.')))).toEqual(['user:u1', 'work[r:r1 t1 t2]', 'say:a1'])
   })
@@ -239,7 +236,7 @@ describe('subagent rows as the agents send them', () => {
   })
 
   it('is live while a thought streams, with no tool running', () => {
-    expect(workStatus(groupOf(think('r1'), tool('t1', 'read'), end('t1')), new Set(), true).live).toBe(true)
+    expect(workStatus(groupOf({ kind: 'status', status: { state: 'running' } }, think('r1'), tool('t1', 'read'), end('t1')), new Set(), true).live).toBe(true)
   })
 
   it('counts a failed or running Task row itself, though it has no steps', () => {

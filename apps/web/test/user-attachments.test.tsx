@@ -4,10 +4,10 @@ import { createMockApi } from '../src/api/mock.ts'
 import { App } from '../src/components/App.tsx'
 import type { PdfViewerHostProps } from '../src/components/PdfViewerHost.tsx'
 import { Transcript } from '../src/components/Transcript.tsx'
-import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
 import { WritingUiProvider } from '../src/state/writing.tsx'
 import type { WritingUi } from '../src/state/writing.tsx'
-import { eventStream, memoryStorage, pdf, stubObjectUrls } from './fixtures.ts'
+import { viewOfBodies } from './conversation-view.ts'
+import { memoryStorage, pdf, stubObjectUrls } from './fixtures.ts'
 
 vi.mock('../src/components/PdfViewerHost.tsx', () => ({
   PdfViewerHost: (props: PdfViewerHostProps) => <div data-testid="fake-viewer" data-url={props.url} data-source={props.source} />,
@@ -17,8 +17,7 @@ const ID = 'c'.repeat(64)
 const FILE = { id: ID, mimeType: 'application/pdf', bytes: 1200, name: 'paper.pdf' }
 
 function transcriptOf(bodies: Record<string, unknown>[], ui: Partial<WritingUi> = {}) {
-  const next = eventStream()
-  const state = bodies.reduce((all, body) => conversationReducer(all, { type: 'event', event: next(body) }), initialConversation)
+  const state = viewOfBodies(bodies, { synced: false })
   const value: WritingUi = { pdf: null, openPdf: () => undefined, openUpload: () => undefined, markdown: null, openMarkdown: () => undefined, quote: () => undefined, quoted: null, ...ui }
   return render(
     <WritingUiProvider value={value}>

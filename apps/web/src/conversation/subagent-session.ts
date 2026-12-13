@@ -1,9 +1,16 @@
 import type { AgentWork, SubagentEntry } from './agent-work.ts'
-import type { Block, ConversationState } from './reducer.ts'
+import type { ConversationView, Item } from './items.ts'
 
 export interface SubagentSession {
   readonly entry: SubagentEntry
-  readonly state: ConversationState
+  readonly state: ConversationView
+}
+
+interface Owned {
+  readonly type: string
+  readonly parent?: string
+  readonly toolCallId?: string
+  readonly messageId?: string
 }
 
 const HANDBACK = 'SubagentHandback'
@@ -27,46 +34,46 @@ function textOf(output: string): string {
   return output
 }
 
-export function subagentOwner(blocks: readonly Block[], anchor: string): string | null {
+export function subagentOwner(entries: readonly Owned[], anchor: string): string | null {
   const [kind, ...rest] = anchor.split(':')
   const id = rest.join(':')
-  const block = blocks.find((candidate) => (kind === 'tool' && candidate.type === 'tool' && candidate.toolCallId === id) || (kind === 'assistant' && candidate.type === 'assistant' && candidate.messageId === id))
-  const parent = block !== undefined && 'parent' in block ? block.parent : undefined
-  return parent !== undefined && blocks.some((candidate) => candidate.type === 'tool' && candidate.toolCallId === parent) ? parent : null
+  const found = entries.find((candidate) => (kind === 'tool' && candidate.type === 'tool' && candidate.toolCallId === id) || (kind === 'assistant' && candidate.type === 'assistant' && candidate.messageId === id))
+  const parent = found?.parent
+  return parent !== undefined && entries.some((candidate) => candidate.type === 'tool' && candidate.toolCallId === parent) ? parent : null
 }
 
-function descendants(blocks: readonly Block[], id: string): { inside: Block[]; tools: Set<string> } {
+function descendants(items: readonly Item[], id: string): { inside: Item[]; tools: Set<string> } {
   const tools = new Set([id])
-  const inside = new Set<Block>()
+  const inside = new Set<Item>()
   for (let grew = true; grew;) {
     grew = false
-    for (const block of blocks) {
-      const parent = 'parent' in block ? block.parent : undefined
-      if (inside.has(block) || parent === undefined || !tools.has(parent)) continue
-      inside.add(block)
+    for (const item of items) {
+      const parent = 'parent' in item ? item.parent : undefined
+      if (inside.has(item) || parent === undefined || !tools.has(parent)) continue
+      inside.add(item)
       grew = true
-      if (block.type === 'tool') tools.add(block.toolCallId)
+      if (item.type === 'tool') tools.add(item.toolCallId)
     }
   }
-  return { inside: blocks.filter((block) => inside.has(block)), tools }
+  return { inside: items.filter((item) => inside.has(item)), tools }
 }
 
-export function subagentSession(state: ConversationState, work: AgentWork, id: string): SubagentSession | null {
-  const { blocks } = state
+export function subagentSession(state: ConversationView, work: AgentWork, id: string): SubagentSession | null {
+  const { items } = state
   const entry = work.subagents.find((candidate) => candidate.id === id)
-  const task = blocks.find((block) => block.type === 'tool' && block.toolCallId === id)
+  const task = items.find((item) => item.type === 'tool' && item.toolCallId === id)
   if (entry === undefined || task?.type !== 'tool') return null
-  const { inside, tools } = descendants(blocks, id)
-  const own = inside.filter((block) => !(block.type === 'tool' && block.title === HANDBACK && block.parent === id))
+  const { inside, tools } = descendants(items, id)
+  const own = inside.filter((item) => !(item.type === 'tool' && item.title === HANDBACK && item.parent === id))
   const prompt = promptOf(task.rawInput) ?? (entry.description === '' ? undefined : entry.description)
   const fallback = !entry.background && (task.status === 'completed' || task.status === 'failed') && task.output !== '' ? textOf(task.output) : null
   const report = entry.report ?? fallback
-  const opening: Block[] = prompt === undefined ? [] : [{ type: 'user', id: `prompt:${id}`, text: prompt, at: task.startedAt }]
-  const closing: Block[] = report === null ? [] : [{ type: 'assistant', messageId: `report:${id}`, text: report, streaming: false }]
+  const opening: Item[] = prompt === undefined ? [] : [{ type: 'user', id: `prompt:${id}`, text: prompt, at: task.startedAt }]
+  const closing: Item[] = report === null ? [] : [{ type: 'assistant', messageId: `report:${id}`, text: report, streaming: false }]
   return {
     entry,
     state: {
-      blocks: [...opening, ...own, ...closing],
+      items: [...opening, ...own, ...closing],
       turnEnds: [],
       lastSeq: state.lastSeq,
       run: entry.state === 'running' ? { state: 'running', since: entry.startedAt } : { state: 'idle', stopReason: null },

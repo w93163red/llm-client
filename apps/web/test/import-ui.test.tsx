@@ -9,9 +9,9 @@ import { ImportedMarker, IMPORTED_FILES_NOTE, importedSentence } from '../src/co
 import { NewSession } from '../src/components/NewSession.tsx'
 import { RewindDialog } from '../src/components/RewindDialog.tsx'
 import { Transcript } from '../src/components/Transcript.tsx'
-import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
 import { formatAgo } from '../src/lib/format.ts'
-import { memoryStorage, eventStream, NOW, summary } from './fixtures.ts'
+import { viewOfBodies } from './conversation-view.ts'
+import { memoryStorage, NOW, summary } from './fixtures.ts'
 
 beforeEach(() => {
   vi.stubGlobal('localStorage', memoryStorage())
@@ -28,19 +28,18 @@ const AGO = new Date(NOW - 3 * 60 * 60 * 1000).toISOString()
 
 describe('the imported event in the conversation state', () => {
   it('becomes an imported block after the replayed messages, with the agent, the count and the last activity', () => {
-    const next = eventStream()
-    const state = [
+    const state = viewOfBodies([
       { kind: 'user', id: 'u1', text: 'earlier question', images: [] },
       { kind: 'assistant', messageId: 'm1', text: 'earlier answer' },
       { kind: 'imported', agent: 'codex', messages: 2, lastActivity: AGO },
-    ].reduce((current, body) => conversationReducer(current, { type: 'event', event: next(body) }), initialConversation)
-    expect(state.blocks.map((block) => block.type)).toEqual(['user', 'assistant', 'imported'])
-    expect(state.blocks[2]).toEqual({ type: 'imported', agent: 'codex', messages: 2, lastActivity: AGO })
+    ])
+    expect(state.items.map((item) => item.type)).toEqual(['user', 'assistant', 'imported'])
+    expect(state.items[2]).toEqual({ type: 'imported', agent: 'codex', messages: 2, lastActivity: AGO })
   })
 
   it('leaves the last activity out when the event has none', () => {
-    const state = conversationReducer(initialConversation, { type: 'event', event: eventStream()({ kind: 'imported', agent: 'pi', messages: 0 }) })
-    expect(state.blocks).toEqual([{ type: 'imported', agent: 'pi', messages: 0 }])
+    const state = viewOfBodies([{ kind: 'imported', agent: 'pi', messages: 0 }])
+    expect(state.items).toEqual([{ type: 'imported', agent: 'pi', messages: 0 }])
   })
 })
 
@@ -71,12 +70,11 @@ describe('the imported marker in the transcript', () => {
   })
 
   it('is drawn by the transcript where the event sits', () => {
-    const next = eventStream()
-    const state = [
+    const state = viewOfBodies([
       { kind: 'user', id: 'u1', text: 'earlier question', images: [] },
       { kind: 'assistant', messageId: 'm1', text: 'earlier answer' },
       { kind: 'imported', agent: 'codex', messages: 2, lastActivity: AGO },
-    ].reduce((current, body) => conversationReducer(current, { type: 'event', event: next(body) }), initialConversation)
+    ])
     render(<Transcript onOpenSubagent={() => undefined} state={state} agent="codex" onOpenShells={() => undefined} />)
     const marker = screen.getByTestId('imported-marker')
     expect(marker.textContent).toContain('Imported from Codex: 2 earlier turns, last active 3 hours ago.')
@@ -316,10 +314,10 @@ describe('an imported session in the mock app', () => {
 
 describe('the clock of a replayed message', () => {
   const at = '2026-11-28T10:00:00.000Z'
-  const user = (replayed: boolean) => ({ kind: 'user' as const, seq: 1, ts: at, id: 'u1', text: 'hello', images: [], ...(replayed ? { replayed: true as const } : {}) })
+  const user = (replayed: boolean) => viewOfBodies([{ kind: 'user', id: 'u1', text: 'hello', images: [], ...(replayed ? { replayed: true } : {}) }], { ts: at })
 
   it('marks a replayed user message so the transcript can leave its time out, and keeps the time of any other', () => {
-    expect(conversationReducer(initialConversation, { type: 'event', event: user(true) }).blocks[0]).toMatchObject({ type: 'user', replayed: true, at })
-    expect(conversationReducer(initialConversation, { type: 'event', event: user(false) }).blocks[0]).not.toHaveProperty('replayed')
+    expect(user(true).items[0]).toMatchObject({ type: 'user', replayed: true, at })
+    expect(user(false).items[0]).not.toHaveProperty('replayed')
   })
 })

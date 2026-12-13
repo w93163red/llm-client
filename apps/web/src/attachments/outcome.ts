@@ -1,4 +1,4 @@
-import type { ConversationState } from '../conversation/reducer.ts'
+import type { ConversationView } from '../conversation/items.ts'
 
 export interface PromptOutcome {
   readonly users: number
@@ -6,11 +6,11 @@ export interface PromptOutcome {
   readonly rejection: string | null
 }
 
-export function promptOutcome({ blocks, run }: Pick<ConversationState, 'blocks' | 'run'>): PromptOutcome {
-  const last = blocks.at(-1)
-  const rejected = last?.type === 'error' && last.endedTurn === true && blocks.at(-2)?.type === 'user'
+export function promptOutcome({ items, run }: Pick<ConversationView, 'items' | 'run'>): PromptOutcome {
+  const last = items.at(-1)
+  const rejected = last?.type === 'error' && last.endedTurn === true && items.at(-2)?.type === 'user'
   return {
-    users: blocks.filter((block) => block.type === 'user').length,
+    users: items.filter((item) => item.type === 'user').length,
     idle: run.state === 'idle',
     rejection: rejected ? last.message : null,
   }

@@ -1,12 +1,10 @@
 import { ListChecks } from 'lucide-react'
-import type { PlanBlock } from '../conversation/reducer.ts'
-import { cx } from '../lib/cx.ts'
+import type { PlanItem } from '../conversation/items.ts'
 import { useOpenState } from '../state/disclosure.tsx'
 import { Disclosure } from './Disclosure.tsx'
 import { MathText } from './MathText.tsx'
-import styles from './ToolRow.module.css'
 
-export function PlanRow({ plan }: { plan: PlanBlock }) {
+export function PlanRow({ plan }: { plan: PlanItem }) {
   const [open, setOpen] = useOpenState(`plan:${String(plan.turn)}`, false)
   const done = plan.entries.filter((entry) => entry.status === 'completed').length
   return (
@@ -19,9 +17,9 @@ export function PlanRow({ plan }: { plan: PlanBlock }) {
       onToggle={() => { setOpen(!open) }}
       expandable
     >
-      <ul className={cx(styles['plan'], 'math-scope')}>
+      <ul className="math-scope m-0 list-none p-0 text-[13px] leading-[22px] text-muted-foreground">
         {plan.entries.map((entry) => (
-          <li key={entry.content} data-status={entry.status}>
+          <li key={entry.content} data-status={entry.status} className="data-[status=completed]:text-muted-foreground/70 data-[status=in_progress]:text-foreground">
             {entry.status === 'completed' ? '✓' : entry.status === 'in_progress' ? '•' : '○'} <MathText text={entry.content} inline />
           </li>
         ))}

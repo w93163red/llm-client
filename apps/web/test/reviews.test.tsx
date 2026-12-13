@@ -4,16 +4,15 @@ import { describe, expect, it } from 'vitest'
 import type { ReviewLogEntry } from '../src/api/skill-review.ts'
 import { Transcript } from '../src/components/Transcript.tsx'
 import { SkillsPageProvider } from '../src/state/skills-page.tsx'
-import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
-import type { ConversationState } from '../src/conversation/reducer.ts'
+import type { ConversationView } from '../src/conversation/items.ts'
 import { reviewLine, withReviews } from '../src/conversation/reviews.ts'
 import { parseHash, parseSettingsHash, settingsHash, useRoute } from '../src/state/route.ts'
-import { TranscriptEvent } from '@mishu/protocol'
+import { viewOfBodies } from './conversation-view.ts'
 
 const at = (second: number) => new Date(Date.parse('2026-11-10T12:00:00.000Z') + second * 1000).toISOString()
 
-function replay(bodies: readonly (Record<string, unknown> & { second: number })[]): ConversationState {
-  return bodies.reduce<ConversationState>((state, { second, ...body }, seq) => conversationReducer(state, { type: 'event', event: TranscriptEvent.parse({ seq, ts: at(second), ...body }) }), initialConversation)
+function replay(bodies: readonly (Record<string, unknown> & { second: number })[]): ConversationView {
+  return viewOfBodies(bodies.map((body) => Object.fromEntries(Object.entries(body).filter(([key]) => key !== 'second'))), { ts: (index) => at(bodies[index]?.second ?? 0), synced: false })
 }
 
 const TWO_TURNS = replay([
@@ -45,17 +44,17 @@ function entry(over: Partial<ReviewLogEntry> & { second: number }): ReviewLogEnt
 
 describe('withReviews', () => {
   it('puts a review that ended during the next turn after the turn that ended before it', () => {
-    const timeline = withReviews(TWO_TURNS.blocks, TWO_TURNS.turnEnds, [entry({ second: 21 })])
+    const timeline = withReviews(TWO_TURNS.items, TWO_TURNS.turnEnds, [entry({ second: 21 })])
     expect(timeline.map((block) => (block.type === 'review' ? 'review' : block.type))).toEqual(['user', 'assistant', 'review', 'user', 'assistant'])
   })
 
   it('puts every review after the last finished turn while the next turn runs, sorted by time', () => {
-    const timeline = withReviews(TWO_TURNS.blocks, TWO_TURNS.turnEnds, [entry({ second: 40 }), entry({ second: 10 })])
+    const timeline = withReviews(TWO_TURNS.items, TWO_TURNS.turnEnds, [entry({ second: 40 }), entry({ second: 10 })])
     expect(timeline.map((block) => (block.type === 'review' ? `review@${block.entry.id}` : block.type))).toEqual(['user', 'assistant', 'review@r-10', 'review@r-40', 'user', 'assistant'])
   })
 
   it('appends a review that has no finished turn before it', () => {
-    expect(withReviews(TWO_TURNS.blocks, TWO_TURNS.turnEnds, [entry({ second: -5 })]).map((block) => block.type)).toEqual(['user', 'assistant', 'user', 'assistant', 'review'])
+    expect(withReviews(TWO_TURNS.items, TWO_TURNS.turnEnds, [entry({ second: -5 })]).map((block) => block.type)).toEqual(['user', 'assistant', 'user', 'assistant', 'review'])
   })
 })
 

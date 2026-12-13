@@ -1,8 +1,8 @@
-import { ChevronDown, LoaderCircle } from 'lucide-react'
+import { LoaderCircle } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cx } from '../lib/cx.ts'
-import styles from './Disclosure.module.css'
+import { TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from './ui/trace.tsx'
 
 export interface DisclosureProps {
   icon: LucideIcon
@@ -20,37 +20,46 @@ export interface DisclosureProps {
   children?: ReactNode
 }
 
+const LINE = 'text-[13px] leading-6'
+
 export function Disclosure({ icon: Icon, title, summary, meta, counts, end, open, onToggle, tone, expandable, testId, status, children }: DisclosureProps) {
   const running = tone === 'running'
-  const Header = expandable ? 'button' : 'div'
-  const StatusIcon = running ? LoaderCircle : Icon
-  return (
-    <div className={styles['wrap']} data-testid={testId} data-status={status}>
-      <div className={cx(styles['row'], open && styles['open'], tone === 'stopped' && styles['stopped'], tone === 'error' && styles['error'])}>
-        <Header
-          type={expandable ? 'button' : undefined}
-          className={styles['main']}
-          aria-description={running ? 'Running' : undefined}
-          data-disclosure-toggle={expandable ? '' : undefined}
-          aria-expanded={expandable ? open : undefined}
-          onClick={expandable ? onToggle : undefined}
-        >
-          <span className={styles['lead']}>
-            <StatusIcon className={cx(styles['icon'], running && styles['runningIcon'])} aria-hidden />
-            {expandable && <ChevronDown className={styles['chev']} aria-hidden />}
-          </span>
-          <span className={cx(styles['title'], summary !== undefined && styles['paired'])} title={title}>{title}</span>
-          {summary !== undefined && <span className={styles['summary']} data-testid="disclosure-summary">{summary}</span>}
-          {meta !== undefined && <span className={styles['meta']}>{meta}</span>}
-          {counts !== undefined && (
-            <span className={styles['counts']}>
-              <span className={styles['add']}>{`+${String(counts.added)}`}</span> <span className={styles['del']}>{`−${String(counts.removed)}`}</span>
-            </span>
-          )}
-        </Header>
-        {end !== undefined && <span className={styles['end']}>{end}</span>}
+  const lineStatus = running ? 'running' : tone === 'error' ? 'error' : undefined
+  const line = (
+    <TraceLine {...(lineStatus === undefined ? {} : { status: lineStatus })} className={cx(LINE, tone === 'stopped' && 'text-(--warn-label)')}>
+      <TraceIcon>{running ? <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden /> : <Icon aria-hidden />}</TraceIcon>
+      <TraceTitle title={title} className={cx(summary !== undefined && 'flex-none')}>{title}</TraceTitle>
+      {summary !== undefined && (
+        <span className={cx('min-w-0 truncate text-muted-foreground/80', tone === 'error' && 'text-destructive', tone === 'stopped' && 'text-(--warn-label)')} data-testid="disclosure-summary">{summary}</span>
+      )}
+      {meta !== undefined && <span className="flex-none font-mono text-[11px] text-muted-foreground/70 tabular-nums">{meta}</span>}
+      {counts !== undefined && (
+        <span className="flex-none font-mono text-[11px] tabular-nums">
+          <span className="text-(--diff-add-text)">{`+${String(counts.added)}`}</span> <span className="text-(--diff-del-text)">{`−${String(counts.removed)}`}</span>
+        </span>
+      )}
+    </TraceLine>
+  )
+  const trailing = end !== undefined && <span className="ml-auto flex flex-none items-center gap-0.5 pl-2">{end}</span>
+  if (!expandable) {
+    return (
+      <div className="min-w-0" data-testid={testId} data-status={status}>
+        <div className="flex min-h-6 min-w-0 items-center">
+          {line}
+          {trailing}
+        </div>
       </div>
-      {open && children !== undefined && <div className={styles['body']}>{children}</div>}
-    </div>
+    )
+  }
+  return (
+    <TraceCollapsible open={open} onOpenChange={() => { onToggle() }} data-testid={testId} data-status={status}>
+      <div className="flex min-h-6 min-w-0 items-center">
+        <TraceCollapsibleTrigger className="min-w-0" aria-description={running ? 'Running' : undefined} data-disclosure-toggle="">
+          {line}
+        </TraceCollapsibleTrigger>
+        {trailing}
+      </div>
+      {children !== undefined && <TraceCollapsibleContent className="flex flex-col gap-2">{children}</TraceCollapsibleContent>}
+    </TraceCollapsible>
   )
 }

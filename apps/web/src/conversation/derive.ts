@@ -1,5 +1,13 @@
-import type { ToolContent } from '@mishu/protocol'
-import type { Block, ToolBlock } from './reducer.ts'
+import type { ToolContent, ToolKind, ToolStatus } from '@mishu/protocol'
+
+export interface ToolLike {
+  readonly toolKind: ToolKind
+  readonly title: string
+  readonly status: ToolStatus
+  readonly rawInput: unknown
+  readonly content: readonly ToolContent[]
+  readonly output: string
+}
 
 export interface DiffLine {
   readonly kind: 'add' | 'del'
@@ -38,7 +46,7 @@ export function diffOf(content: DiffContent): FileDiff {
   return { path: content.path, lines, added: endAfter - start, removed: endBefore - start }
 }
 
-export function diffsOf(tool: ToolBlock): FileDiff[] {
+export function diffsOf(tool: Pick<ToolLike, 'content'>): FileDiff[] {
   return tool.content.filter((item): item is DiffContent => item.type === 'diff').map(diffOf)
 }
 
@@ -57,7 +65,7 @@ export type ToolSummary =
   | { readonly kind: 'text'; readonly text: string }
   | { readonly kind: 'none' }
 
-export function summarizeTool(tool: ToolBlock): ToolSummary {
+export function summarizeTool(tool: ToolLike): ToolSummary {
   const path = stringField(tool.rawInput, ['file_path', 'path', 'filePath'])
   if (path !== null) return { kind: 'path', text: path }
   const diff = tool.content.find((item) => item.type === 'diff')
@@ -71,7 +79,7 @@ export function summarizeTool(tool: ToolBlock): ToolSummary {
 const PDF_TOKEN = /(?:^|[\s"'=(])((?:\.{0,2}\/)?[\w@%+~./-]+\.pdf)(?=$|[\s"')])/i
 const LATEX_OUTPUT = /Output written on (\S+\.pdf)/
 
-export function pdfPathOf(tool: ToolBlock): string | null {
+export function pdfPathOf(tool: ToolLike): string | null {
   const summary = summarizeTool(tool)
   if (summary.kind === 'path') return /\.pdf$/i.test(summary.text) ? summary.text : null
   const written = LATEX_OUTPUT.exec(tool.output)?.[1]
@@ -81,17 +89,17 @@ export function pdfPathOf(tool: ToolBlock): string | null {
 
 const MARKDOWN_TOKEN = /(?:^|[\s"'=(])((?:\.{0,2}\/)?[\w@%+~./-]+\.(?:md|markdown))(?=$|[\s"')])/i
 
-export function markdownPathOf(tool: ToolBlock): string | null {
+export function markdownPathOf(tool: ToolLike): string | null {
   const summary = summarizeTool(tool)
   if (summary.kind === 'path') return /\.(?:md|markdown)$/i.test(summary.text) ? summary.text : null
   return summary.kind === 'command' ? (MARKDOWN_TOKEN.exec(summary.text)?.[1] ?? null) : null
 }
 
-export function isRunning(tool: ToolBlock): boolean {
+export function isRunning(tool: Pick<ToolLike, 'status'>): boolean {
   return tool.status === 'pending' || tool.status === 'in_progress'
 }
 
-export function isBackgroundShell(tool: ToolBlock): boolean {
+export function isBackgroundShell(tool: Pick<ToolLike, 'toolKind' | 'rawInput'>): boolean {
   return (
     tool.toolKind === 'execute' &&
     typeof tool.rawInput === 'object' &&
@@ -100,11 +108,13 @@ export function isBackgroundShell(tool: ToolBlock): boolean {
   )
 }
 
-export function tools(blocks: readonly Block[]): ToolBlock[] {
-  return blocks.filter((block): block is ToolBlock => block.type === 'tool')
+export type Tools<B extends { readonly type: string }> = B & { readonly type: 'tool' } & ToolLike
+
+export function tools<B extends { readonly type: string }>(blocks: readonly B[]): Tools<B>[] {
+  return blocks.filter((block): block is Tools<B> => block.type === 'tool')
 }
 
-export function backgroundShells(blocks: readonly Block[]): ToolBlock[] {
+export function backgroundShells<B extends { readonly type: string }>(blocks: readonly B[]): Tools<B>[] {
   return tools(blocks).filter(isBackgroundShell)
 }
 
@@ -114,7 +124,7 @@ export interface ChangedFile {
   readonly removed: number
 }
 
-export function changedFiles(blocks: readonly Block[]): ChangedFile[] {
+export function changedFiles(blocks: readonly { readonly type: string }[]): ChangedFile[] {
   const byPath = new Map<string, ChangedFile>()
   for (const tool of tools(blocks)) {
     for (const diff of diffsOf(tool)) {
@@ -129,7 +139,7 @@ export function changedFiles(blocks: readonly Block[]): ChangedFile[] {
   return [...byPath.values()]
 }
 
-export function touchedPaths(blocks: readonly Block[]): string[] {
+export function touchedPaths(blocks: readonly { readonly type: string }[]): string[] {
   const paths = new Set<string>()
   for (const tool of tools(blocks)) {
     const summary = summarizeTool(tool)

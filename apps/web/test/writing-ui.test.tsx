@@ -9,11 +9,12 @@ import { LatexPanel } from '../src/components/LatexPanel.tsx'
 import { Markdown } from '../src/components/Markdown.tsx'
 import { MathText } from '../src/components/MathText.tsx'
 import { ToolRow } from '../src/components/ToolRow.tsx'
-import type { ToolBlock } from '../src/conversation/reducer.ts'
+import type { ToolItem } from '../src/conversation/items.ts'
 import { SettingsDialog } from '../src/components/settings/SettingsDialog.tsx'
 import { ApiProvider } from '../src/state/api-context.tsx'
 import { WritingSettingsProvider, WritingUiProvider } from '../src/state/writing.tsx'
 import type { WritingUi } from '../src/state/writing.tsx'
+import { viewOfBodies } from './conversation-view.ts'
 import { summary } from './fixtures.ts'
 
 const ui = (over: Partial<WritingUi> = {}): WritingUi => ({ pdf: null, openPdf: () => undefined, openUpload: () => undefined, markdown: null, openMarkdown: () => undefined, quote: () => undefined, quoted: null, ...over })
@@ -104,7 +105,15 @@ describe('Markdown paths in the transcript', () => {
   })
 })
 
-const toolBlock = (rawInput: unknown): ToolBlock => ({ type: 'tool', toolCallId: 't', title: 'Write', toolKind: 'edit', status: 'completed', rawInput, content: [], output: '', terminal: null, durationMs: null, startedAt: '2026-11-13T00:00:00.000Z' })
+function toolBlock(rawInput: unknown): ToolItem {
+  const view = viewOfBodies([
+    { kind: 'tool.start', toolCallId: 't', title: 'Write', toolKind: 'edit', rawInput },
+    { kind: 'tool.end', toolCallId: 't', ok: true, output: '', fullOutputLength: 0, durationMs: 5 },
+  ])
+  const tool = view.items.find((item): item is ToolItem => item.type === 'tool')
+  if (tool === undefined) throw new Error('no tool item')
+  return tool
+}
 
 describe('a tool row that names a file the tabs can show', () => {
   it('opens a written .md file in Preview', () => {

@@ -8,9 +8,9 @@ import { promptOutcome } from '../src/attachments/outcome.ts'
 import { Composer } from '../src/components/Composer.tsx'
 import type { ComposerProps } from '../src/components/Composer.tsx'
 import { NewSession } from '../src/components/NewSession.tsx'
-import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
 import { ApiProvider } from '../src/state/api-context.tsx'
-import { eventStream, paste, pdf, png, ref, storedPdf, stubObjectUrls, summary, typeFolder } from './fixtures.ts'
+import { viewOfBodies } from './conversation-view.ts'
+import { paste, pdf, png, ref, storedPdf, stubObjectUrls, summary, typeFolder } from './fixtures.ts'
 
 vi.mock('../src/attachments/normalize.ts', async (importOriginal) => (await import('./fixtures.ts')).withPassThroughNormalize(await importOriginal<typeof import('../src/attachments/normalize.ts')>()))
 
@@ -153,13 +153,12 @@ describe('attaching a PDF', () => {
     await waitFor(() => { expect(mounted.onSend).toHaveBeenCalledOnce() })
     expect(screen.queryByTestId('attachment')).toBeNull()
 
-    const next = eventStream()
-    const state = [
+    const state = viewOfBodies([
       { kind: 'user', id: 'u1', text: 'read it', images: [] },
       { kind: 'status', status: { state: 'running' } },
       { kind: 'error', message: 'cannot open the file', source: 'prompt' },
       { kind: 'status', status: { state: 'idle', stopReason: 'failed' } },
-    ].reduce((all, body) => conversationReducer(all, { type: 'event', event: next(body) }), initialConversation)
+    ], { synced: false })
     mounted.rerenderWith(promptOutcome(state))
 
     await waitFor(() => { expect(screen.getByTestId('attachment').getAttribute('data-kind')).toBe('pdf') })

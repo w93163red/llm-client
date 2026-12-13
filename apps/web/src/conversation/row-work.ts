@@ -2,7 +2,7 @@ import { useMemo, useRef } from 'react'
 import { shallowEqual } from '../lib/shallow-equal.ts'
 import type { ChildLink } from '../components/ToolRow.tsx'
 import type { SubagentEntry } from './agent-work.ts'
-import type { ProcessBlock, Segment } from './work.ts'
+import type { ProcessStep, Segment } from './work.ts'
 
 export interface RowWork {
   readonly subagents: ReadonlyMap<string, SubagentEntry>
@@ -28,11 +28,11 @@ function sameWork(a: RowWork, b: RowWork): boolean {
   return sameEntries(a.subagents, b.subagents) && sameEntries(a.children, b.children) && a.waiting.size === b.waiting.size && [...a.waiting].every((id) => b.waiting.has(id))
 }
 
-function toolIds(steps: readonly ProcessBlock[]): string[] {
+function toolIds(steps: readonly ProcessStep[]): string[] {
   return steps.flatMap((step) => (step.type === 'tool' ? [step.toolCallId] : step.type === 'subagent' ? [step.task.toolCallId] : []))
 }
 
-function workOf(steps: readonly ProcessBlock[], sources: RowWorkSources, entries: ReadonlyMap<string, SubagentEntry>): RowWork {
+function workOf(steps: readonly ProcessStep[], sources: RowWorkSources, entries: ReadonlyMap<string, SubagentEntry>): RowWork {
   const subagents = new Map<string, SubagentEntry>()
   const waiting = new Set<string | null>()
   const children = new Map<string, ChildLink>()

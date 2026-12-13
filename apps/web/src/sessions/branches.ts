@@ -1,5 +1,5 @@
-import type { BranchContext, FileChanges, SessionView } from '@mishu/protocol'
-import type { Block, ConversationState } from '../conversation/reducer.ts'
+import type { BranchContext, FileChanges, SessionView, UserOrigin } from '@mishu/protocol'
+import type { ConversationView, Item } from '../conversation/items.ts'
 
 export const STOP_FIRST = 'Stop the turn first'
 export const SUB_SESSION = 'This is a sub-session another agent started; branch its parent session instead'
@@ -35,7 +35,16 @@ export interface RetryPoint {
   readonly messageId: string
 }
 
-export function retryPoint(blocks: readonly Block[]): RetryPoint | null {
+interface UserEntry {
+  readonly type: 'user'
+  readonly id: string
+  readonly origin?: UserOrigin | undefined
+  readonly snapshot?: boolean | undefined
+}
+
+type TurnEntry = UserEntry | { readonly type: 'assistant'; readonly messageId: string } | { readonly type: Exclude<Item['type'], 'user' | 'assistant'> }
+
+export function retryPoint(blocks: readonly TurnEntry[]): RetryPoint | null {
   const user = blocks.findLastIndex((block) => block.type === 'user')
   const turn = blocks[user]
   if (turn?.type !== 'user' || turn.origin !== undefined) return null
@@ -43,7 +52,7 @@ export function retryPoint(blocks: readonly Block[]): RetryPoint | null {
   return reply?.type === 'assistant' ? { userId: turn.id, snapshot: turn.snapshot === true, messageId: reply.messageId } : null
 }
 
-export function firstUserAfterBranch(blocks: readonly Block[]): string | null {
+export function firstUserAfterBranch(blocks: readonly TurnEntry[]): string | null {
   const marker = blocks.findIndex((block) => block.type === 'branch')
   if (marker < 0) return null
   const next = blocks.find((block, index) => index > marker && block.type === 'user' && block.origin === undefined)
@@ -75,7 +84,7 @@ export function changeCount(changes: FileChanges): number {
 
 export const filesChange = (count: number): string => `${String(count)} ${count === 1 ? 'file changes' : 'files change'}`
 
-export function liveStatusOf(session: SessionView | null, conversation: Pick<ConversationState, 'synced' | 'run' | 'permissions'>): SessionView | null {
+export function liveStatusOf(session: SessionView | null, conversation: Pick<ConversationView, 'synced' | 'run' | 'permissions'>): SessionView | null {
   if (session === null || !conversation.synced) return session
   const status: SessionView['status'] = conversation.run.state === 'running' ? (conversation.permissions.length > 0 ? 'needs-permission' : 'running') : RUNNING.has(session.status) ? 'idle' : session.status
   return status === session.status ? session : { ...session, status }

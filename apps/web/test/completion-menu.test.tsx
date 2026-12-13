@@ -11,9 +11,9 @@ import type { ComposerProps } from '../src/components/Composer.tsx'
 import { NewSession } from '../src/components/NewSession.tsx'
 import { forgetSendKey } from '../src/composer/sendKey.ts'
 import { FILE_DEBOUNCE_MS } from '../src/composer/useFileSuggestions.ts'
-import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
 import { ApiProvider } from '../src/state/api-context.tsx'
-import { eventStream, memoryStorage, summary, typeFolder } from './fixtures.ts'
+import { viewOfBodies } from './conversation-view.ts'
+import { memoryStorage, summary, typeFolder } from './fixtures.ts'
 
 const COMMANDS: readonly AgentCommand[] = [
   { name: 'compact', description: 'Summarize the conversation' },
@@ -375,13 +375,12 @@ describe('the at menu', () => {
     fireEvent.click(screen.getByTestId('send-button'))
     expect(screen.queryByTestId('mention-strip')).toBeNull()
 
-    const next = eventStream()
-    const state = [
+    const state = viewOfBodies([
       { kind: 'user', id: 'u1', text: 'read @src/pool.ts', images: [], mentions: ['src/pool.ts'] },
       { kind: 'status', status: { state: 'running' } },
       { kind: 'error', message: 'cannot read that file', source: 'prompt' },
       { kind: 'status', status: { state: 'idle', stopReason: 'failed' } },
-    ].reduce((all, body) => conversationReducer(all, { type: 'event', event: next(body) }), initialConversation)
+    ], { synced: false })
     mounted.rerenderWith(promptOutcome(state))
 
     await settle(0)

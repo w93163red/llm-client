@@ -9,10 +9,10 @@ export function segmentIndexOf(segments: readonly Segment[], anchor: string): nu
   const holder = groupHolding(segments, anchor)
   if (holder !== null) return segments.findIndex((segment) => segment.kind === 'work' && segment.group.key === holder)
   return segments.findIndex((segment) => {
-    if (segment.kind !== 'block') return false
-    const { block } = segment
-    if (block.type === 'user') return anchor === `user:${block.id}`
-    if (block.type === 'assistant') return anchor === `assistant:${block.messageId}`
+    if (segment.kind !== 'item') return false
+    const { item } = segment
+    if (item.type === 'user') return anchor === `user:${item.id}`
+    if (item.type === 'assistant') return anchor === `assistant:${item.messageId}`
     return false
   })
 }

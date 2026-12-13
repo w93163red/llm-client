@@ -1,22 +1,22 @@
 import type { ReviewLogEntry } from '../api/skill-review.ts'
-import type { Block, TurnEnd } from './reducer.ts'
+import type { Item, ItemTurnEnd } from './items.ts'
 
-export interface ReviewBlock {
+export interface ReviewItem {
   readonly type: 'review'
   readonly entry: ReviewLogEntry
 }
 
-export type TimelineBlock = Block | ReviewBlock
+export type TimelineItem = Item | ReviewItem
 
-export function withReviews(blocks: readonly Block[], turnEnds: readonly TurnEnd[], entries: readonly ReviewLogEntry[]): TimelineBlock[] {
+export function withReviews(items: readonly Item[], turnEnds: readonly ItemTurnEnd[], entries: readonly ReviewLogEntry[]): TimelineItem[] {
   const sorted = [...entries].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
-  const blocksBeforeEndOf = (entry: ReviewLogEntry): number => turnEnds.findLast((end) => Date.parse(end.at) <= Date.parse(entry.at))?.blocks ?? blocks.length
-  const timeline: TimelineBlock[] = []
-  blocks.forEach((block, index) => {
-    for (const entry of sorted) if (blocksBeforeEndOf(entry) === index) timeline.push({ type: 'review', entry })
-    timeline.push(block)
+  const itemsBeforeEndOf = (entry: ReviewLogEntry): number => turnEnds.findLast((end) => Date.parse(end.at) <= Date.parse(entry.at))?.blocks ?? items.length
+  const timeline: TimelineItem[] = []
+  items.forEach((item, index) => {
+    for (const entry of sorted) if (itemsBeforeEndOf(entry) === index) timeline.push({ type: 'review', entry })
+    timeline.push(item)
   })
-  for (const entry of sorted) if (blocksBeforeEndOf(entry) >= blocks.length) timeline.push({ type: 'review', entry })
+  for (const entry of sorted) if (itemsBeforeEndOf(entry) >= items.length) timeline.push({ type: 'review', entry })
   return timeline
 }
 

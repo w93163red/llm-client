@@ -4,11 +4,11 @@ import type { AgentId } from '@mishu/protocol'
 import { backgroundShells, isRunning } from '../conversation/derive.ts'
 import { deriveAgentWork } from '../conversation/agent-work.ts'
 import type { SubagentEntry } from '../conversation/agent-work.ts'
-import type { ConversationState } from '../conversation/reducer.ts'
+import type { ConversationView } from '../conversation/items.ts'
 import { NO_ROW_WORK, useRowWorks } from '../conversation/row-work.ts'
 import { withReviews } from '../conversation/reviews.ts'
 import { LOAD_STEP, segmentIndexOf, windowStart } from '../conversation/window.ts'
-import { groupHolding, segmentBlocks } from '../conversation/work.ts'
+import { groupHolding, segmentItems } from '../conversation/work.ts'
 import type { Segment } from '../conversation/work.ts'
 import type { ReviewLogEntry } from '../api/skill-review.ts'
 import { cx } from '../lib/cx.ts'
@@ -31,8 +31,10 @@ import type { RowEnv } from './TranscriptRow.tsx'
 import { Button } from './ui/button.tsx'
 
 
+export type TranscriptState = Pick<ConversationView, 'items' | 'turnEnds' | 'run' | 'permissions' | 'synced'>
+
 export interface TranscriptProps {
-  state: ConversationState
+  state: TranscriptState
   agent: AgentId
   childOf?: ((toolCallId: string) => ChildLink | undefined) | undefined
   reviews?: readonly ReviewLogEntry[] | undefined
@@ -74,12 +76,12 @@ function TranscriptBody({ state, agent, childOf, reviews = NO_REVIEWS, subagents
   const seenSends = useRef(sends)
   useStoreVersion()
 
-  const { blocks, turnEnds } = state
-  const subagents = useMemo(() => given ?? deriveAgentWork({ blocks, turnEnds }).subagents, [given, blocks, turnEnds])
+  const { items, turnEnds } = state
+  const subagents = useMemo(() => given ?? deriveAgentWork({ blocks: items, turnEnds }).subagents, [given, items, turnEnds])
   const waitingKey = state.permissions.map((permission) => permission.toolCallId).join('|')
   const waiting = useMemo(() => new Set(state.permissions.map((permission) => permission.toolCallId)), [waitingKey])
-  const runningShells = useMemo(() => backgroundShells(blocks).filter(isRunning).length, [blocks])
-  const segments = useMemo(() => segmentBlocks(withReviews(blocks, turnEnds, reviews)), [blocks, turnEnds, reviews])
+  const runningShells = useMemo(() => backgroundShells(items).filter(isRunning).length, [items])
+  const segments = useMemo(() => segmentItems(withReviews(items, turnEnds, reviews)), [items, turnEnds, reviews])
 
   const rowWorks = useRowWorks(segments, { subagents, waiting, childOf })
 
@@ -174,11 +176,11 @@ function TranscriptBody({ state, agent, childOf, reviews = NO_REVIEWS, subagents
     }, { once: true })
   })
 
-  const replacementId = firstUserAfterBranch(state.blocks)
-  const point = retryPoint(state.blocks)
-  const lastReply = state.blocks.findLastIndex((candidate) => candidate.type === 'assistant')
-  const lastReplyBlock = lastReply > state.blocks.findLastIndex((candidate) => candidate.type === 'user') ? state.blocks[lastReply] : undefined
-  const lastReplyId = lastReplyBlock?.type === 'assistant' ? lastReplyBlock.messageId : undefined
+  const replacementId = firstUserAfterBranch(items)
+  const point = retryPoint(items)
+  const lastReply = items.findLastIndex((candidate) => candidate.type === 'assistant')
+  const lastReplyItem = lastReply > items.findLastIndex((candidate) => candidate.type === 'user') ? items[lastReply] : undefined
+  const lastReplyId = lastReplyItem?.type === 'assistant' ? lastReplyItem.messageId : undefined
   const onMessageStable = useStable(onMessage)
   const onOpenSubagentStable = useStable(onOpenSubagent)
   const onOpenShellsStable = useStable(onOpenShells)

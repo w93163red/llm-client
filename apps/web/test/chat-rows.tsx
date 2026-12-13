@@ -97,8 +97,8 @@ export function ChatTranscript({ sessionId, api, childOf = () => undefined }: { 
 
 function segmentsOf(messages: readonly MishuMessage[]): Segment[] {
   return messages.map((message): Segment => ({
-    kind: 'block',
-    block: message.role === 'user'
+    kind: 'item',
+    item: message.role === 'user'
       ? { type: 'user', id: message.id, text: textOf(message), at: message.metadata?.at ?? '' }
       : { type: 'assistant', messageId: message.id, text: textOf(message), streaming: false },
   }))
@@ -129,8 +129,8 @@ export function ChatWindow({ sessionId, api, jump }: { sessionId: string; api: C
     <div>
       {start > 0 && <div ref={sentinel}><button type="button" data-testid="load-earlier" onClick={showEarlier}>Show earlier messages</button></div>}
       {segments.slice(start).map((segment) => {
-        const block = segment.kind === 'block' ? segment.block : null
-        const anchor = block?.type === 'user' ? `user:${block.id}` : block?.type === 'assistant' ? `assistant:${block.messageId}` : ''
+        const item = segment.kind === 'item' ? segment.item : null
+        const anchor = item?.type === 'user' ? `user:${item.id}` : item?.type === 'assistant' ? `assistant:${item.messageId}` : ''
         return <div key={anchor} data-anchor={anchor} />
       })}
     </div>

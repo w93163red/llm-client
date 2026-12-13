@@ -1,7 +1,7 @@
 import { summarizeTool } from '../conversation/derive.ts'
-import type { ToolBlock } from '../conversation/reducer.ts'
+import type { ToolLike } from '../conversation/derive.ts'
 
-export function toolCopyText(tool: ToolBlock): string {
+export function toolCopyText(tool: ToolLike): string {
   const summary = summarizeTool(tool)
   const lead = tool.title === '' ? tool.toolKind : tool.title
   const detail = summary.kind === 'none' ? '' : summary.kind === 'command' ? `$ ${summary.text}` : summary.text

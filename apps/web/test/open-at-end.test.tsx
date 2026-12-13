@@ -1,19 +1,15 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Transcript } from '../src/components/Transcript.tsx'
-import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
-import type { ConversationState } from '../src/conversation/reducer.ts'
-import { eventStream } from './fixtures.ts'
+import type { ConversationView } from '../src/conversation/items.ts'
+import { viewOfBodies } from './conversation-view.ts'
 import { layoutChanged } from './resize-observer.ts'
 
 const VIEWPORT = 400
 const ROW = 200
 
-function conversation(count: number, synced = true): ConversationState {
-  const next = eventStream()
-  let state = initialConversation
-  for (let i = 0; i < count; i++) state = conversationReducer(state, { type: 'event', event: next({ kind: 'user', id: `u${String(i)}`, text: `message ${String(i)}`, images: [] }) })
-  return synced ? conversationReducer(state, { type: 'synced' }) : state
+function conversation(count: number, synced = true): ConversationView {
+  return viewOfBodies(Array.from({ length: count }, (_, i) => ({ kind: 'user', id: `u${String(i)}`, text: `message ${String(i)}`, images: [] })), { synced })
 }
 
 const tops = new WeakMap<Element, number>()
@@ -59,11 +55,11 @@ class Layout {
 
 const rects = vi.spyOn(Element.prototype, 'getBoundingClientRect')
 
-function open(sessionId: string, state: ConversationState) {
-  const element = (next: ConversationState) => <Transcript onOpenSubagent={() => undefined} state={next} agent="claude" onOpenShells={() => undefined} sessionId={sessionId} />
+function open(sessionId: string, state: ConversationView) {
+  const element = (next: ConversationView) => <Transcript onOpenSubagent={() => undefined} state={next} agent="claude" onOpenShells={() => undefined} sessionId={sessionId} />
   const view = render(element(state))
   const scroller = screen.getByTestId('transcript')
-  return { layout: new Layout(scroller), scroller, view, show: (next: ConversationState) => { view.rerender(element(next)) } }
+  return { layout: new Layout(scroller), scroller, view, show: (next: ConversationView) => { view.rerender(element(next)) } }
 }
 
 const shown = () => screen.getByTestId('transcript').style.opacity !== '0'

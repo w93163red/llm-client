@@ -6,12 +6,12 @@ import { createMockApi } from '../src/api/mock.ts'
 import { BranchMarker } from '../src/components/BranchMarker.tsx'
 import { RewindDialog } from '../src/components/RewindDialog.tsx'
 import { Transcript } from '../src/components/Transcript.tsx'
-import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
-import type { BranchBlock } from '../src/conversation/reducer.ts'
+import type { BranchItem } from '../src/conversation/items.ts'
 import { CONTEXT_SENTENCE, FILES_LIMITS } from '../src/sessions/branches.ts'
 import { MessageActionsProvider } from '../src/state/message-actions.tsx'
 import type { MessageActions } from '../src/state/message-actions.tsx'
-import { eventStream, summary } from './fixtures.ts'
+import { viewOfBodies } from './conversation-view.ts'
+import { summary } from './fixtures.ts'
 
 const session = summary('s1', 'Fix the flaky test', 'idle')
 const branched = (undoSnapshot?: string) =>
@@ -101,7 +101,7 @@ function actions(over: Partial<MessageActions> = {}): MessageActions {
   }
 }
 
-const block = (over: Partial<BranchBlock> = {}): BranchBlock => ({ type: 'branch', from: 's1', fromTitle: 'Fix the flaky test', beforeUserId: 'u2', context: 'forked', filesRestored: false, ...over })
+const block = (over: Partial<BranchItem> = {}): BranchItem => ({ type: 'branch', from: 's1', fromTitle: 'Fix the flaky test', beforeUserId: 'u2', context: 'forked', filesRestored: false, ...over })
 
 describe('the branch marker', () => {
   it('shows a link to the source with its current title and the context line', () => {
@@ -151,11 +151,10 @@ describe('the branch marker', () => {
 
 describe('the transcript without message actions', () => {
   it('still draws the marker row and no bar', () => {
-    const next = eventStream()
-    const state = [
+    const state = viewOfBodies([
       { kind: 'user', id: 'u1', text: 'hello', images: [] },
       { kind: 'branch', from: 's1', fromTitle: 'Source', beforeUserId: 'u2', context: 'fresh', filesRestored: false },
-    ].reduce((current, body) => conversationReducer(current, { type: 'event', event: next(body) }), initialConversation)
+    ], { synced: false })
     render(<Transcript onOpenSubagent={() => undefined} state={state} agent="claude" onOpenShells={() => undefined} />)
     expect(screen.getByTestId('branch-marker').textContent).toBe('Branched from Source')
     expect(screen.queryByTestId('user-bar')).toBeNull()
@@ -164,12 +163,8 @@ describe('the transcript without message actions', () => {
 
 describe('the editor', () => {
   it('keeps showing the original attachments while the text is edited', () => {
-    const next = eventStream()
     const id = 'c'.repeat(64)
-    const state = [{ kind: 'user', id: 'u1', text: 'read this', images: [], files: [{ id, mimeType: 'application/pdf', bytes: 8, name: 'paper.pdf' }] }].reduce(
-      (current, body) => conversationReducer(current, { type: 'event', event: next(body) }),
-      initialConversation,
-    )
+    const state = viewOfBodies([{ kind: 'user', id: 'u1', text: 'read this', images: [], files: [{ id, mimeType: 'application/pdf', bytes: 8, name: 'paper.pdf' }] }], { synced: false })
     render(
       <MessageActionsProvider value={actions({ editing: 'u1' })}>
         <Transcript onOpenSubagent={() => undefined} state={state} agent="claude" onOpenShells={() => undefined} />

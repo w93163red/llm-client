@@ -1,9 +1,8 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { TranscriptEvent } from '@mishu/protocol'
 import { Transcript } from '../src/components/Transcript.tsx'
-import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
-import type { ConversationState } from '../src/conversation/reducer.ts'
+import type { ConversationView } from '../src/conversation/items.ts'
+import { viewOfBodies } from './conversation-view.ts'
 
 const TS = '2026-11-20T10:00:00.000Z'
 const scrolled: Element[] = []
@@ -17,10 +16,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this) }
 })
 
-function replay(...bodies: Record<string, unknown>[]): ConversationState {
-  const state = bodies.reduce<ConversationState>((acc, body, seq) => conversationReducer(acc, { type: 'event', event: TranscriptEvent.parse({ seq, ts: TS, ...body }) }), initialConversation)
-  return conversationReducer(state, { type: 'synced' })
-}
+const replay = (...bodies: Record<string, unknown>[]): ConversationView => viewOfBodies(bodies, { ts: TS })
 
 const user = { kind: 'user', id: 'u1', text: 'fix it', images: [] }
 const running = { kind: 'status', status: { state: 'running' } }

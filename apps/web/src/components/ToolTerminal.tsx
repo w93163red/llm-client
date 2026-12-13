@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNearViewport } from '../lib/useNearViewport.ts'
 import { mountTerminal } from '../terminal/xterm.ts'
 import type { MountedTerminal } from '../terminal/xterm.ts'
-import styles from './ToolTerminal.module.css'
+import { CodeBlock } from './ui/code-block.tsx'
 
 const MIN_ROWS = 2
 const MAX_ROWS = 18
@@ -50,5 +50,9 @@ export function ToolTerminal({ data }: { data: string }) {
     written.current = data
   }, [data, view])
 
-  return <div ref={host} className={styles['screen']} style={{ height: `${String(rowsFor(data) * ROW_PX + 12)}px` }} data-testid="tool-terminal" />
+  return (
+    <CodeBlock size="sm" className="pt-1.5 pl-3">
+      <div ref={host} style={{ height: `${String(rowsFor(data) * ROW_PX + 12)}px` }} data-testid="tool-terminal" />
+    </CodeBlock>
+  )
 }

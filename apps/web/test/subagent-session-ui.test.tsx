@@ -8,8 +8,8 @@ import { createMockApi } from '../src/api/mock.ts'
 import { MessageActionsProvider } from '../src/state/message-actions.tsx'
 import { App } from '../src/components/App.tsx'
 import { SubagentSession } from '../src/components/SubagentSession.tsx'
-import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
-import type { ConversationState } from '../src/conversation/reducer.ts'
+import { ApiProvider } from '../src/state/api-context.tsx'
+import { chatApi, played, replayed } from './conversation-harness.tsx'
 import { summary } from './fixtures.ts'
 
 const TS = '2026-11-10T11:58:48.000Z'
@@ -35,27 +35,26 @@ const RUN = [
   { kind: 'status', status: { state: 'idle', stopReason: 'end_turn' } },
 ]
 
-function stateOf(bodies: Record<string, unknown>[], synced = true): ConversationState {
-  const state = bodies.reduce<ConversationState>((current, body, seq) => conversationReducer(current, { type: 'event', event: TranscriptEvent.parse({ seq, ts: TS, ...body }) }), initialConversation)
-  return synced ? conversationReducer(state, { type: 'synced' }) : state
-}
-
 const session = summary('s1', 'Fix the routes', 'idle')
 
-function open(state: ConversationState, { wrap = (children: ReactNode) => children, ...over }: Partial<Parameters<typeof SubagentSession>[0]> & { wrap?: (children: ReactNode) => ReactNode } = {}) {
-  return render(
-    wrap(<SubagentSession
-      session={session}
-      parentTitle="Fix the routes"
-      state={state}
-      subagentId="k1"
-      onOpenSubagent={() => undefined}
-      onOpenShells={() => undefined}
-      onAnswer={() => Promise.resolve()}
-      onStop={() => undefined}
-      {...over}
-    />),
+async function open(bodies: Record<string, unknown>[], { wrap = (children: ReactNode) => children, synced = true, ...over }: Partial<Parameters<typeof SubagentSession>[0]> & { wrap?: (children: ReactNode) => ReactNode; synced?: boolean } = {}) {
+  const { server, api } = chatApi()
+  const view = render(
+    <ApiProvider api={api}>
+      {wrap(<SubagentSession
+        session={session}
+        parentTitle="Fix the routes"
+        subagentId="k1"
+        onOpenSubagent={() => undefined}
+        onOpenShells={() => undefined}
+        onAnswer={() => Promise.resolve()}
+        onStop={() => undefined}
+        {...over}
+      />)}
+    </ApiProvider>,
   )
+  if (synced) await replayed(server, bodies)
+  return { view, server }
 }
 
 beforeEach(() => {
@@ -67,8 +66,8 @@ beforeEach(() => {
 })
 
 describe('the subagent session view', () => {
-  it('names the subagent in a header with its type, description and state, and links back to the parent session', () => {
-    open(stateOf(RUN))
+  it('names the subagent in a header with its type, description and state, and links back to the parent session', async () => {
+    await open(RUN)
     const header = screen.getByTestId('subagent-header')
     expect(within(header).getByTestId('subagent-label').textContent).toBe('Explore')
     expect(within(header).getByTestId('subagent-description').textContent).toBe('Find the routes')
@@ -78,8 +77,8 @@ describe('the subagent session view', () => {
     expect(back.textContent).toBe('Fix the routes')
   })
 
-  it('opens with the prompt, then its steps grouped as in a session, then its report', () => {
-    open(stateOf(RUN))
+  it('opens with the prompt, then its steps grouped as in a session, then its report', async () => {
+    await open(RUN)
     expect(screen.getByTestId('user-bubble').textContent).toBe('Find every route in the app.')
     const group = screen.getByTestId('work-group')
     expect(within(group).getByRole('button', { expanded: false })).toBeTruthy()
@@ -90,45 +89,43 @@ describe('the subagent session view', () => {
     expect(screen.queryByText('Read a.ts')).toBeNull()
   })
 
-  it('offers no edit, rewind or retry on its prompt and report, even inside a session that has them', () => {
+  it('offers no edit, rewind or retry on its prompt and report, even inside a session that has them', async () => {
     const actions = { session, sessions: [session], blocked: undefined, editing: null, copy: () => undefined, startEdit: () => undefined, cancelEdit: () => undefined, submitEdit: () => Promise.resolve(), rewind: () => undefined, retry: () => undefined, open: () => undefined, preview: () => Promise.resolve({ context: 'forked' as const, files: { state: 'unchanged' as const } }), undoFiles: () => Promise.resolve() }
-    open(stateOf(RUN), { wrap: (children) => <MessageActionsProvider value={actions}>{children}</MessageActionsProvider> })
+    await open(RUN, { wrap: (children) => <MessageActionsProvider value={actions}>{children}</MessageActionsProvider> })
     expect(screen.queryByTestId('user-bar')).toBeNull()
     expect(screen.queryByTestId('reply-bar')).toBeNull()
     expect(screen.queryByTestId('msg-edit')).toBeNull()
   })
 
-  it('has no composer, and says the run belongs to the parent session', () => {
-    open(stateOf(RUN))
+  it('has no composer, and says the run belongs to the parent session', async () => {
+    await open(RUN)
     expect(screen.queryByTestId('composer')).toBeNull()
     expect(screen.getByTestId('subagent-note')).toBeTruthy()
   })
 
-  it('follows the subagent live: running while it works, with a step arriving after the first render', () => {
-    const { rerender } = open(stateOf(RUN.slice(0, 7)))
+  it('follows the subagent live: running while it works, with a step arriving after the first render', async () => {
+    const { server } = await open(RUN.slice(0, 7))
     expect(screen.getByTestId('subagent-header-state').textContent).toBe('running')
     expect(screen.getByTestId('working-row')).toBeTruthy()
-    rerender(
-      <SubagentSession session={session} parentTitle="Fix the routes" state={stateOf(RUN.slice(0, 10))} subagentId="k1" onOpenSubagent={() => undefined} onOpenShells={() => undefined} onAnswer={() => Promise.resolve()} onStop={() => undefined} />,
-    )
+    await played(server, RUN.slice(7, 10), 7)
     expect(screen.getByTestId('subagent-header').textContent).toContain('2 steps')
   })
 
-  it('shows the approval card for a step of the subagent that waits', () => {
+  it('shows the approval card for a step of the subagent that waits', async () => {
     const request = { kind: 'permission.request', requestId: 'p1', title: 'Run rm', toolCallId: 'c3', options: [{ optionId: 'o', name: 'Allow', kind: 'allow_once' }] }
-    open(stateOf([...RUN.slice(0, 7), inside(tool('c3', 'Run rm', 'execute')), request]))
+    await open([...RUN.slice(0, 7), inside(tool('c3', 'Run rm', 'execute')), request])
     expect(screen.getByTestId('approval-card')).toBeTruthy()
     expect(screen.queryByTestId('subagent-note')).toBeNull()
   })
 
-  it('says so, with the way back, when the subagent is not in the session', () => {
-    open(stateOf(RUN), { subagentId: 'gone' })
+  it('says so, with the way back, when the subagent is not in the session', async () => {
+    await open(RUN, { subagentId: 'gone' })
     expect(screen.getByTestId('subagent-missing').textContent).toContain('not in the session')
     expect(screen.getByTestId('subagent-back')).toBeTruthy()
   })
 
-  it('says it is loading before the session has synced', () => {
-    open(stateOf([], false), { subagentId: 'k1' })
+  it('says it is loading before the session has synced', async () => {
+    await open([], { subagentId: 'k1', synced: false })
     expect(screen.getByTestId('subagent-missing').textContent).toContain('Loading')
   })
 })

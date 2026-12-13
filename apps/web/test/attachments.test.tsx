@@ -9,9 +9,9 @@ import type { ComposerProps } from '../src/components/Composer.tsx'
 import { Markdown } from '../src/components/Markdown.tsx'
 import { Transcript } from '../src/components/Transcript.tsx'
 import { ApiProvider } from '../src/state/api-context.tsx'
-import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
 import { promptOutcome } from '../src/attachments/outcome.ts'
-import { eventStream, paste, png, ref, stubObjectUrls, summary } from './fixtures.ts'
+import { viewOfBodies } from './conversation-view.ts'
+import { paste, png, ref, stubObjectUrls, summary } from './fixtures.ts'
 
 vi.mock('../src/attachments/normalize.ts', async (importOriginal) => (await import('./fixtures.ts')).withPassThroughNormalize(await importOriginal<typeof import('../src/attachments/normalize.ts')>()))
 
@@ -167,13 +167,12 @@ describe('when a send does not go through', () => {
     expect(screen.queryByTestId('attachment')).toBeNull()
     expect(screen.getByLabelText<HTMLTextAreaElement>('Message').value).toBe('')
 
-    const next = eventStream()
-    const state = [
+    const state = viewOfBodies([
       { kind: 'user', id: 'u1', text: 'describe it', images: [ref('e')] },
       { kind: 'status', status: { state: 'running' } },
       { kind: 'error', message: 'Invalid request: The current model does not support image input', source: 'prompt' },
       { kind: 'status', status: { state: 'idle', stopReason: 'failed' } },
-    ].reduce((all, body) => conversationReducer(all, { type: 'event', event: next(body) }), initialConversation)
+    ], { synced: false })
     mounted.rerenderWith(promptOutcome(state))
 
     await waitFor(() => { expect(screen.getByLabelText<HTMLTextAreaElement>('Message').value).toBe('describe it') })
@@ -186,13 +185,12 @@ describe('when a send does not go through', () => {
   it('does not restore anything when the turn that follows succeeds', async () => {
     const mounted = mount(apiFor([agentWith('claude', true)], { uploadAttachment: () => Promise.resolve(ref('f')) }), session)
     await attachAndType(mounted)
-    const next = eventStream()
-    const state = [
+    const state = viewOfBodies([
       { kind: 'user', id: 'u1', text: 'describe it', images: [ref('f')] },
       { kind: 'status', status: { state: 'running' } },
       { kind: 'assistant', messageId: 'a', text: 'a cat' },
       { kind: 'status', status: { state: 'idle', stopReason: 'end_turn' } },
-    ].reduce((all, body) => conversationReducer(all, { type: 'event', event: next(body) }), initialConversation)
+    ], { synced: false })
     mounted.rerenderWith(promptOutcome(state))
     expect(screen.queryByTestId('attachment')).toBeNull()
     expect(screen.getByLabelText<HTMLTextAreaElement>('Message').value).toBe('')
@@ -201,8 +199,7 @@ describe('when a send does not go through', () => {
 
 describe('promptOutcome', () => {
   it('reports a rejection only when the failed turn produced nothing after the user message', () => {
-    const next = eventStream()
-    const run = (bodies: Record<string, unknown>[]) => promptOutcome(bodies.reduce((all, body) => conversationReducer(all, { type: 'event', event: next(body) }), initialConversation))
+    const run = (bodies: Record<string, unknown>[]) => promptOutcome(viewOfBodies(bodies, { synced: false }))
     const user = { kind: 'user', id: 'u1', text: 'x', images: [] }
     const failed = [{ kind: 'error', message: 'nope', source: 'prompt' }, { kind: 'status', status: { state: 'idle', stopReason: 'failed' } }]
     expect(run([user, { kind: 'status', status: { state: 'running' } }, ...failed])).toEqual({ users: 1, idle: true, rejection: 'nope' })
@@ -212,8 +209,7 @@ describe('promptOutcome', () => {
 
 describe('thumbnails in the transcript', () => {
   it('shows a sent image with its text and opens it full size on click, closing on Escape', () => {
-    const next = eventStream()
-    const state = conversationReducer(initialConversation, { type: 'event', event: next({ kind: 'user', id: 'u1', text: 'look', images: [ref('9')] }) })
+    const state = viewOfBodies([{ kind: 'user', id: 'u1', text: 'look', images: [ref('9')] }], { synced: false })
     render(
       <ApiProvider api={apiFor([], { attachmentUrl: (id) => `/img/${id}` })}>
         <Transcript onOpenSubagent={() => undefined} state={state} agent="claude" childOf={() => undefined} onOpenShells={() => undefined} />
@@ -229,8 +225,7 @@ describe('thumbnails in the transcript', () => {
   })
 
   it('shows an image sent without text as a thumbnail and no empty bubble', () => {
-    const next = eventStream()
-    const state = conversationReducer(initialConversation, { type: 'event', event: next({ kind: 'user', id: 'u1', text: '', images: [ref('8')] }) })
+    const state = viewOfBodies([{ kind: 'user', id: 'u1', text: '', images: [ref('8')] }], { synced: false })
     render(<Transcript onOpenSubagent={() => undefined} state={state} agent="claude" childOf={() => undefined} onOpenShells={() => undefined} />)
     expect(screen.queryByTestId('user-bubble')).toBeNull()
     expect(screen.getByTestId('image-thumb').querySelector('img')?.getAttribute('src')).toBe(`/api/attachments/${ref('8').id}`)

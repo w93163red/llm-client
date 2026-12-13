@@ -3,7 +3,7 @@ import type { MouseEvent, ReactNode } from 'react'
 import { actionLineOf } from '../a2ui/action-line.ts'
 import type { RowWork } from '../conversation/row-work.ts'
 import { workStatus } from '../conversation/work.ts'
-import type { ProcessBlock, Segment } from '../conversation/work.ts'
+import type { ProcessStep, Segment } from '../conversation/work.ts'
 import { formatClock } from '../lib/format.ts'
 import { shallowEqual } from '../lib/shallow-equal.ts'
 import { linkOf, mathOf, toolCopyText } from '../menu/targets.ts'
@@ -54,17 +54,17 @@ export interface RowEnv {
 
 export function segmentKey(segment: Segment, index: number): string {
   if (segment.kind === 'work') return segment.group.key
-  const { block } = segment
-  if (block.type === 'review') return block.entry.id
-  if (block.type === 'imported') return `imported-${String(index)}`
-  if (block.type === 'branch') return `branch-${block.beforeUserId}`
-  if (block.type === 'user') return block.id
-  if (block.type === 'ui') return `ui-${block.surfaceId}-${String(block.since)}`
-  if (block.type === 'assistant') return block.messageId
+  const { item } = segment
+  if (item.type === 'review') return item.entry.id
+  if (item.type === 'imported') return `imported-${String(index)}`
+  if (item.type === 'branch') return `branch-${item.beforeUserId}`
+  if (item.type === 'user') return item.id
+  if (item.type === 'ui') return `ui-${item.surfaceId}-${String(item.since)}`
+  if (item.type === 'assistant') return item.messageId
   return `error-${String(index)}`
 }
 
-function sameStep(a: ProcessBlock, b: ProcessBlock): boolean {
+function sameStep(a: ProcessStep, b: ProcessStep): boolean {
   if (a.type === 'subagent' && b.type === 'subagent') return a.task === b.task && a.steps.length === b.steps.length && a.steps.every((step, i) => step === b.steps[i] || (step.type === 'subagent' && b.steps[i]?.type === 'subagent' && sameStep(step, b.steps[i])))
   return a === b
 }
@@ -91,18 +91,18 @@ function sameRow(prev: RowProps, next: RowProps): boolean {
   if (EVERY_ROW.some((key) => p[key] !== n[key])) return false
   if (a.kind === 'work') {
     if (b.kind !== 'work' || a.group.key !== b.group.key || a.group.steps.length !== b.group.steps.length) return false
-    if (!a.group.steps.every((step, i) => sameStep(step, b.group.steps[i] as ProcessBlock))) return false
+    if (!a.group.steps.every((step, i) => sameStep(step, b.group.steps[i] as ProcessStep))) return false
     return p.live === n.live && prev.work === next.work
   }
-  if (b.kind !== 'block' || a.block !== b.block) return false
-  const { block } = b
-  if (block.type === 'user') return p.actions === n.actions && p.replacementId === n.replacementId
-  if (block.type === 'assistant') {
-    const last = block.messageId === n.lastReplyId
-    if (!last && block.messageId !== p.lastReplyId) return true
-    return last === (block.messageId === p.lastReplyId) && p.actions === n.actions && p.idle === n.idle && shallowEqual(p.point, n.point)
+  if (b.kind !== 'item' || a.item !== b.item) return false
+  const { item } = b
+  if (item.type === 'user') return p.actions === n.actions && p.replacementId === n.replacementId
+  if (item.type === 'assistant') {
+    const last = item.messageId === n.lastReplyId
+    if (!last && item.messageId !== p.lastReplyId) return true
+    return last === (item.messageId === p.lastReplyId) && p.actions === n.actions && p.idle === n.idle && shallowEqual(p.point, n.point)
   }
-  if (block.type === 'error') return p.onPickModel === n.onPickModel
+  if (item.type === 'error') return p.onPickModel === n.onPickModel
   return true
 }
 
@@ -112,7 +112,7 @@ interface RowProps {
   readonly env: RowEnv
 }
 
-function Step({ step, env, work }: { step: ProcessBlock; env: RowEnv; work: RowWork }): ReactNode {
+function Step({ step, env, work }: { step: ProcessStep; env: RowEnv; work: RowWork }): ReactNode {
   const { onMessage, onOpenSubagent, onOpenShells } = env
   if (step.type === 'tool' || step.type === 'subagent') {
     const tool = step.type === 'tool' ? step : step.task
@@ -133,11 +133,11 @@ function Step({ step, env, work }: { step: ProcessBlock; env: RowEnv; work: RowW
       </div>
     )
   }
-  if (step.type === 'reasoning') return <ReasoningRow id={step.messageId} text={step.text} streaming={step.streaming} />
+  if (step.type === 'reasoning') return <ReasoningRow reasoning={step} />
   return <PlanRow plan={step} />
 }
 
-function stepKey(step: ProcessBlock, position: number): string {
+function stepKey(step: ProcessStep, position: number): string {
   if (step.type === 'subagent') return step.task.toolCallId
   if (step.type === 'tool') return step.toolCallId
   if (step.type === 'reasoning') return step.messageId
@@ -156,80 +156,80 @@ function WorkSegment({ group, env, work }: { group: Extract<Segment, { kind: 'wo
   )
 }
 
-function BlockSegment({ block, env }: { block: Extract<Segment, { kind: 'block' }>['block']; env: RowEnv }) {
+function ItemSegment({ item, env }: { item: Extract<Segment, { kind: 'item' }>['item']; env: RowEnv }) {
   const { actions, sessionId, onMessage, onPickModel } = env
-  if (block.type === 'review') return <ReviewRow entry={block.entry} />
-  if (block.type === 'imported') return <ImportedMarker block={block} />
-  if (block.type === 'branch') return <BranchMarker block={block} />
-  if (block.type === 'user' && block.origin === 'skill-review') return <ReviewMarker text={block.text} />
-  const action = block.type === 'user' && block.origin === 'a2ui' ? actionLineOf(block.text, block.actionSummary) : undefined
-  if (block.type === 'user' && action !== undefined) return <ActionLine line={action} anchor={`user:${block.id}`} />
-  if (block.type === 'user') {
-    const editing = actions?.editing === block.id
-    const versions = actions === null ? [] : versionGroups(actions.sessions, actions.session, block.id, block.id === env.replacementId)
+  if (item.type === 'review') return <ReviewRow entry={item.entry} />
+  if (item.type === 'imported') return <ImportedMarker block={item} />
+  if (item.type === 'branch') return <BranchMarker block={item} />
+  if (item.type === 'user' && item.origin === 'skill-review') return <ReviewMarker text={item.text} />
+  const action = item.type === 'user' && item.origin === 'a2ui' ? actionLineOf(item.text, item.actionSummary) : undefined
+  if (item.type === 'user' && action !== undefined) return <ActionLine line={action} anchor={`user:${item.id}`} />
+  if (item.type === 'user') {
+    const editing = actions?.editing === item.id
+    const versions = actions === null ? [] : versionGroups(actions.sessions, actions.session, item.id, item.id === env.replacementId)
     return (
       <Message
         align="end"
         className="mt-7 first:mt-0"
-        data-anchor={`user:${block.id}`}
+        data-anchor={`user:${item.id}`}
         data-bar-host=""
-        onContextMenu={(event) => { onMessage(event, { kind: 'user', text: block.text, math: mathOf(event.target), link: linkOf(event.target), ...(actions === null ? {} : { user: { id: block.id, snapshot: block.snapshot === true } }) }) }}
+        onContextMenu={(event) => { onMessage(event, { kind: 'user', text: item.text, math: mathOf(event.target), link: linkOf(event.target), ...(actions === null ? {} : { user: { id: item.id, snapshot: item.snapshot === true } }) }) }}
       >
         <MessageContent className="gap-1">
-          {block.images !== undefined && <ImageStrip images={block.images} />}
-          {editing && <UserEditor block={block} />}
-          {!editing && (block.text !== '' || (block.images === undefined && block.files === undefined)) && (
+          {item.images !== undefined && <ImageStrip images={item.images} />}
+          {editing && <UserEditor block={item} />}
+          {!editing && (item.text !== '' || (item.images === undefined && item.files === undefined)) && (
             <Bubble variant="muted" align="end">
-              <BubbleContent className="math-scope whitespace-pre-wrap" data-testid="user-bubble"><MathText text={block.text} /></BubbleContent>
+              <BubbleContent className="math-scope whitespace-pre-wrap" data-testid="user-bubble"><MathText text={item.text} /></BubbleContent>
             </Bubble>
           )}
-          {(block.files !== undefined || block.mentions !== undefined) && <UserAttachments files={block.files ?? []} mentions={block.mentions ?? []} />}
+          {(item.files !== undefined || item.mentions !== undefined) && <UserAttachments files={item.files ?? []} mentions={item.mentions ?? []} />}
           <MessageFooter className={FOOTER}>
             {versions.map((group) => <VersionSwitch key={group.siblings.map((sibling) => sibling.id).join(',')} group={group} onOpen={actions?.open ?? (() => undefined)} />)}
-            {!editing && <UserBar block={block} />}
-            {block.replayed !== true && <span data-testid="user-time">{formatClock(block.at)}</span>}
+            {!editing && <UserBar block={item} />}
+            {item.replayed !== true && <span data-testid="user-time">{formatClock(item.at)}</span>}
           </MessageFooter>
         </MessageContent>
       </Message>
     )
   }
-  if (block.type === 'ui') {
+  if (item.type === 'ui') {
     return (
       <Suspense fallback={<div className="my-4 text-xs leading-[18px] text-muted-foreground" data-testid="a2ui-pending">Loading interface</div>}>
-        <UiSurface block={block} sessionId={sessionId} />
+        <UiSurface block={item} sessionId={sessionId} />
       </Suspense>
     )
   }
-  if (block.type === 'assistant') {
-    const last = block.messageId === env.lastReplyId
+  if (item.type === 'assistant') {
+    const last = item.messageId === env.lastReplyId
     if (!last || actions === null) {
       return (
         <Message>
-          <MessageContent className="gap-0"><Markdown text={block.text} streaming={block.streaming} anchor={`assistant:${block.messageId}`} /></MessageContent>
+          <MessageContent className="gap-0"><Markdown text={item.text} streaming={item.streaming} anchor={`assistant:${item.messageId}`} /></MessageContent>
         </Message>
       )
     }
     return (
       <Message data-bar-host="">
         <MessageContent className="gap-0">
-          <Markdown text={block.text} streaming={block.streaming} anchor={`assistant:${block.messageId}`} retry={env.point} />
-          <MessageFooter className="mt-0.5 min-h-6 px-0">{env.point !== null && env.idle && <ReplyBar text={block.text} point={env.point} />}</MessageFooter>
+          <Markdown text={item.text} streaming={item.streaming} anchor={`assistant:${item.messageId}`} retry={env.point} />
+          <MessageFooter className="mt-0.5 min-h-6 px-0">{env.point !== null && env.idle && <ReplyBar text={item.text} point={env.point} />}</MessageFooter>
         </MessageContent>
       </Message>
     )
   }
   return (
     <Fragment>
-      {block.notices?.map((notice) => (
+      {item.notices?.map((notice) => (
         <Marker key={notice} className="mt-2 px-3.5 text-xs text-muted-foreground/80" data-testid="notice-row"><MarkerContent>{notice}</MarkerContent></Marker>
       ))}
       <Item size="sm" className="my-3 border-transparent bg-destructive/10 text-destructive" role="alert" data-testid="error-row">
         <ItemContent className="gap-0 text-[13px] leading-5">
           <div>
-            {block.endedTurn === true && <strong className="font-semibold">Turn failed. </strong>}
-            {block.message}
+            {item.endedTurn === true && <strong className="font-semibold">Turn failed. </strong>}
+            {item.message}
           </div>
-          {block.pickModel === true && (
+          {item.pickModel === true && (
             <div className="mt-2 flex items-center justify-between gap-3 text-xs leading-[18px]">
               <span>This request is over your per-minute token limit for the model.</span>
               {onPickModel !== undefined && (
@@ -246,5 +246,5 @@ function BlockSegment({ block, env }: { block: Extract<Segment, { kind: 'block' 
 }
 
 export const TranscriptRow = memo(function TranscriptRow({ segment, env, work }: RowProps) {
-  return segment.kind === 'work' ? <WorkSegment group={segment.group} env={env} work={work} /> : <BlockSegment block={segment.block} env={env} />
+  return segment.kind === 'work' ? <WorkSegment group={segment.group} env={env} work={work} /> : <ItemSegment item={segment.item} env={env} />
 }, sameRow)

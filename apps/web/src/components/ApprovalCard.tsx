@@ -1,14 +1,16 @@
 import { ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 import type { AgentId, PermissionOptionKind } from '@mishu/protocol'
+import type { PendingPermission } from '../chat/types.ts'
 import { diffsOf, summarizeTool } from '../conversation/derive.ts'
-import type { PendingPermission, ToolBlock } from '../conversation/reducer.ts'
-import { cx } from '../lib/cx.ts'
+import type { ToolItem } from '../conversation/items.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
 import { AgentTile } from './AgentTile.tsx'
 import { DiffLines } from './DiffCard.tsx'
 import { StateDot } from './StateDot.tsx'
-import styles from './ApprovalCard.module.css'
+import { Button } from './ui/button.tsx'
+import { CodeBlock, CodeBlockContent } from './ui/code-block.tsx'
+import { Item, ItemActions, ItemContent, ItemFooter, ItemHeader, ItemTitle } from './ui/item.tsx'
 
 const LABELS: Record<PermissionOptionKind, string> = {
   reject_once: 'Reject',
@@ -22,7 +24,7 @@ const PREVIEW_LINES = 8
 
 export interface ApprovalCardProps {
   permission: PendingPermission
-  tool: ToolBlock | undefined
+  tool: ToolItem | undefined
   agent: AgentId
   modeLabel: string | undefined
   onAnswer: (kind: PermissionOptionKind) => Promise<void>
@@ -34,9 +36,14 @@ function Heading({ title, path }: { title: string; path: string | null }) {
   return (
     <>
       {title.slice(0, -path.length)}
-      <span className={styles['path']}>{path}</span>
+      <span className="font-mono text-[13.5px]">{path}</span>
     </>
   )
+}
+
+function optionsOf(permission: PendingPermission, tool: ToolItem | undefined): PendingPermission['options'] {
+  const approval = tool?.approval
+  return approval?.requestId === permission.requestId ? (approval.descriptor?.options ?? permission.options) : permission.options
 }
 
 export function ApprovalCard({ permission, tool, agent, modeLabel, onAnswer, onStop }: ApprovalCardProps) {
@@ -44,7 +51,8 @@ export function ApprovalCard({ permission, tool, agent, modeLabel, onAnswer, onS
   const [failure, setFailure] = useState<string | null>(null)
   const diff = tool === undefined ? undefined : diffsOf(tool)[0]
   const summary = tool === undefined ? null : summarizeTool(tool)
-  const options = KIND_ORDER.flatMap((kind) => permission.options.filter((option) => option.kind === kind))
+  const choices = optionsOf(permission, tool)
+  const options = KIND_ORDER.flatMap((kind) => choices.filter((option) => option.kind === kind))
 
   const answer = async (kind: PermissionOptionKind) => {
     setBusy(true)
@@ -58,56 +66,64 @@ export function ApprovalCard({ permission, tool, agent, modeLabel, onAnswer, onS
   }
 
   return (
-    <div className={styles['approval']} role="alertdialog" aria-label="Permission request" data-testid="approval-card" data-request-id={permission.requestId}>
-      <div className={styles['strip']}>
+    <Item variant="outline" size="sm" role="alertdialog" aria-label="Permission request" className="relative z-[1] flex-col items-stretch gap-3 overflow-hidden rounded-2xl border-(--warn-secondary) bg-popover p-0 shadow-lg" data-testid="approval-card" data-request-id={permission.requestId}>
+      <ItemHeader className="justify-start gap-2 bg-(--warn-tertiary) px-4 py-2.5 text-[13px] leading-[18px] font-medium text-(--warn-label)">
         <StateDot kind="warn" />
         Waiting for approval
-        <span className={styles['who']}>
+        <span className="ml-auto flex items-center gap-1.5 font-normal text-muted-foreground">
           <AgentTile agent={agent} />
           {AGENT_NAMES[agent]}
         </span>
-      </div>
-      <div className={styles['body']}>
-        <div className={styles['head']}>
-          <Heading title={permission.title} path={summary?.kind === 'path' ? summary.text : null} />
-        </div>
+      </ItemHeader>
+      <ItemContent className="gap-0 px-4">
+        <ItemTitle className="line-clamp-none w-full text-[15px] leading-6 wrap-anywhere">
+          <span>
+            <Heading title={permission.title} path={summary?.kind === 'path' ? summary.text : null} />
+          </span>
+        </ItemTitle>
         {diff !== undefined && (
           <>
-            <div className={styles['sub']}>
-              <span className={styles['add']}>{`+${String(diff.added)}`}</span> <span className={styles['del']}>{`−${String(diff.removed)}`}</span>
+            <div className="mt-0.5 font-mono text-[13px] leading-5 text-muted-foreground">
+              <span className="text-(--diff-add-text)">{`+${String(diff.added)}`}</span> <span className="text-(--diff-del-text)">{`−${String(diff.removed)}`}</span>
             </div>
-            <div className={styles['diff']}>
-              <DiffLines diff={diff} limit={PREVIEW_LINES} />
-            </div>
+            <CodeBlock size="sm" className="mt-2.5">
+              <CodeBlockContent className="py-1.5">
+                <DiffLines diff={diff} limit={PREVIEW_LINES} />
+              </CodeBlockContent>
+            </CodeBlock>
           </>
         )}
-      </div>
-      {failure !== null && <div className={styles['failure']} role="alert">{failure}</div>}
-      <div className={styles['foot']}>
-        <span className={styles['note']}>
+      </ItemContent>
+      {failure !== null && <div className="px-4 text-xs text-destructive" role="alert">{failure}</div>}
+      <ItemFooter className="gap-2 px-4 pt-0 pb-3.5">
+        <span className="mr-auto flex items-center gap-1.5 text-xs text-muted-foreground">
           {modeLabel !== undefined && (
             <>
-              <ShieldCheck />
+              <ShieldCheck className="size-3.5" aria-hidden />
               {`${modeLabel} is on`}
             </>
           )}
         </span>
-        <button type="button" className={cx(styles['btn'], styles['outline'])} data-testid="approval-stop" onClick={onStop}>
-          Stop
-        </button>
-        {options.map((option) => (
-          <button
-            key={option.optionId}
-            type="button"
-            disabled={busy}
-            className={cx(styles['btn'], option.kind === 'allow_always' ? styles['primary'] : styles['outline'], option.kind.startsWith('reject') && styles['danger'])}
-            data-testid={`permission-${option.kind}`}
-            onClick={() => void answer(option.kind)}
-          >
-            {LABELS[option.kind]}
-          </button>
-        ))}
-      </div>
-    </div>
+        <ItemActions className="flex-wrap justify-end">
+          <Button variant="outline" size="lg" data-testid="approval-stop" onClick={onStop}>
+            Stop
+          </Button>
+          {options.map((option) => (
+            <Button
+              key={option.optionId}
+              type="button"
+              size="lg"
+              variant={option.kind === 'allow_always' ? 'default' : 'outline'}
+              disabled={busy}
+              className={option.kind.startsWith('reject') ? 'hover:bg-destructive/10 hover:text-destructive' : undefined}
+              data-testid={`permission-${option.kind}`}
+              onClick={() => void answer(option.kind)}
+            >
+              {LABELS[option.kind]}
+            </Button>
+          ))}
+        </ItemActions>
+      </ItemFooter>
+    </Item>
   )
 }

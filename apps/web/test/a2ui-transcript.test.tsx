@@ -4,19 +4,15 @@ import { UnsentMessage, formatActionMessage } from '@mishu/protocol'
 import { createMockApi } from '../src/api/mock.ts'
 import { QueuedMessages } from '../src/components/QueuedMessages.tsx'
 import { Transcript } from '../src/components/Transcript.tsx'
-import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
-import type { ConversationState } from '../src/conversation/reducer.ts'
+import type { ConversationView } from '../src/conversation/items.ts'
 import { ApiProvider } from '../src/state/api-context.tsx'
-import { eventStream } from './fixtures.ts'
+import { viewOfBodies } from './conversation-view.ts'
 
 const CATALOG = 'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json'
 const ACTION = { name: 'order', surfaceId: 'form', sourceComponentId: 'send', context: { name: 'Ling', flavour: ['m'] } }
 const SUMMARY = { label: 'Order now', fields: [{ label: 'Your name', value: 'Ling' }, { label: 'Flavour', value: 'Mint' }] }
 
-function stateOf(bodies: Record<string, unknown>[], from: ConversationState = initialConversation, start = 0): ConversationState {
-  const next = eventStream(start)
-  return bodies.reduce((all, body) => conversationReducer(all, { type: 'event', event: next(body) }), from)
-}
+const stateOf = (bodies: Record<string, unknown>[]): ConversationView => viewOfBodies(bodies, { synced: false })
 
 const surfaceEvents = [
   { kind: 'ui', surfaceId: 'form', messages: [{ version: '1.0', createSurface: { surfaceId: 'form', catalogId: CATALOG } }] },
@@ -27,7 +23,7 @@ const surfaceEvents = [
   },
 ]
 
-const transcript = (state: ConversationState) => (
+const transcript = (state: ConversationView) => (
   <ApiProvider api={createMockApi()}>
     <Transcript onOpenSubagent={() => undefined} state={state} agent="claude" childOf={() => undefined} onOpenShells={() => undefined} sessionId="s1" />
   </ApiProvider>
@@ -78,7 +74,7 @@ describe('the message the user sends by acting on a surface', () => {
 
 describe('a surface in the transcript', () => {
   it('loads on demand between the messages around it and stays the same element while it grows', async () => {
-    const before = stateOf([{ kind: 'assistant', messageId: 'a', text: 'Choose' }, surfaceEvents[0] as Record<string, unknown>, surfaceEvents[1] as Record<string, unknown>])
+    const before = stateOf([{ kind: 'assistant', messageId: 'a', text: 'Choose' }, ...surfaceEvents])
     const { rerender } = render(transcript(before))
 
     expect(screen.getByTestId('a2ui-pending')).toBeTruthy()
@@ -87,9 +83,11 @@ describe('a surface in the transcript', () => {
     expect(screen.getByTestId('assistant-text').compareDocumentPosition(screen.getByTestId('a2ui-block')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
     const after = stateOf([
+      { kind: 'assistant', messageId: 'a', text: 'Choose' },
+      ...surfaceEvents,
       { kind: 'ui', surfaceId: 'form', messages: [{ version: '1.0', updateComponents: { surfaceId: 'form', components: [{ id: 'root', component: 'Text', text: 'Pick again' }] } }] },
       { kind: 'assistant', messageId: 'b', text: 'Thanks' },
-    ], before, 3)
+    ])
     rerender(transcript(after))
 
     await waitFor(() => { expect(surface.textContent).toContain('Pick again') })
@@ -102,7 +100,7 @@ describe('a surface in the transcript', () => {
     const { rerender } = render(transcript(live))
     await screen.findByTestId('a2ui-surface')
 
-    rerender(transcript(stateOf([{ kind: 'ui', surfaceId: 'form', messages: [{ version: '1.0', deleteSurface: { surfaceId: 'form' } }] }], live, 2)))
+    rerender(transcript(stateOf([...surfaceEvents, { kind: 'ui', surfaceId: 'form', messages: [{ version: '1.0', deleteSurface: { surfaceId: 'form' } }] }])))
 
     await waitFor(() => { expect(screen.queryByTestId('a2ui-block')).toBeNull() })
   })

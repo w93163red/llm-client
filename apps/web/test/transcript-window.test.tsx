@@ -2,25 +2,20 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Conversation } from '../src/components/Conversation.tsx'
 import { Transcript } from '../src/components/Transcript.tsx'
-import { conversationReducer, initialConversation } from '../src/conversation/reducer.ts'
-import type { ConversationState } from '../src/conversation/reducer.ts'
-import { segmentBlocks } from '../src/conversation/work.ts'
+import type { ConversationView } from '../src/conversation/items.ts'
+import { segmentItems } from '../src/conversation/work.ts'
 import { LOAD_STEP, segmentIndexOf, WINDOW_SEGMENTS, windowStart } from '../src/conversation/window.ts'
 import { rememberPlace } from '../src/lib/scroll-place.ts'
 import { ApiProvider } from '../src/state/api-context.tsx'
-import { eventStream, summary } from './fixtures.ts'
+import { viewOfBodies } from './conversation-view.ts'
+import { summary } from './fixtures.ts'
 import { chatApi, replayed } from './conversation-harness.tsx'
 import { newTargetsStartNear, scrolledTo } from './intersection-observer.ts'
 
 const COUNT = 150
 
-function session(): ConversationState {
-  const next = eventStream()
-  let state = initialConversation
-  for (let i = 0; i < COUNT; i++) {
-    state = conversationReducer(state, { type: 'event', event: next({ kind: 'user', id: `u${String(i)}`, text: `message ${String(i)}`, images: [] }) })
-  }
-  return conversationReducer(state, { type: 'synced' })
+function session(): ConversationView {
+  return viewOfBodies(Array.from({ length: COUNT }, (_, i) => ({ kind: 'user', id: `u${String(i)}`, text: `message ${String(i)}`, images: [] })))
 }
 
 const props = { agent: 'claude', onOpenShells: () => undefined, onOpenSubagent: () => undefined } as const
@@ -38,7 +33,7 @@ afterEach(() => {
 
 describe('the transcript window', () => {
   const state = session()
-  const segments = segmentBlocks(state.blocks)
+  const segments = segmentItems(state.items)
 
   it('starts at the last WINDOW_SEGMENTS segments, and earlier when a wanted anchor sits above them', () => {
     expect(windowStart(segments, [])).toBe(COUNT - WINDOW_SEGMENTS)
@@ -64,7 +59,7 @@ describe('the transcript window', () => {
   })
 
   it('has no load control when the whole session fits the window', () => {
-    const short = conversationReducer(conversationReducer(initialConversation, { type: 'event', event: eventStream()({ kind: 'user', id: 'only', text: 'hi', images: [] }) }), { type: 'synced' })
+    const short = viewOfBodies([{ kind: 'user', id: 'only', text: 'hi', images: [] }])
     render(<Transcript {...props} state={short} sessionId="window-b" />)
     expect(screen.queryByTestId('load-earlier')).toBeNull()
   })

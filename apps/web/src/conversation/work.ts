@@ -1,90 +1,93 @@
 import { delegationOf } from '../sessions/comms.ts'
 import { isBackgroundShell, isRunning, summarizeTool } from './derive.ts'
-import type { AssistantBlock, PlanBlock, ReasoningBlock, ToolBlock } from './reducer.ts'
-import type { TimelineBlock } from './reviews.ts'
+import type { ToolLike } from './derive.ts'
+import type { AssistantItem, PlanItem, ReasoningItem, ToolItem } from './items.ts'
+import type { TimelineItem } from './reviews.ts'
 
 export interface SubagentStep {
   readonly type: 'subagent'
-  readonly task: ToolBlock
+  readonly task: ToolItem
   readonly steps: readonly WorkStep[]
 }
 
-export type ProcessBlock = ReasoningBlock | ToolBlock | PlanBlock | SubagentStep
-export type WorkStep = ProcessBlock | AssistantBlock
+export type ProcessStep = ReasoningItem | ToolItem | PlanItem | SubagentStep
+export type WorkStep = ProcessStep | AssistantItem
 export type Leaf = Exclude<WorkStep, SubagentStep>
-type Item = TimelineBlock | SubagentStep
+type Nested = TimelineItem | SubagentStep
 
 export interface WorkGroup {
   readonly key: string
-  readonly steps: readonly ProcessBlock[]
+  readonly steps: readonly ProcessStep[]
 }
 
 export type Segment =
-  | { readonly kind: 'block'; readonly block: Exclude<Item, ProcessBlock> }
+  | { readonly kind: 'item'; readonly item: Exclude<Nested, ProcessStep> }
   | { readonly kind: 'work'; readonly group: WorkGroup }
 
-function inputField(tool: ToolBlock, key: string): string | undefined {
+function inputField(tool: Pick<ToolLike, 'rawInput'>, key: string): string | undefined {
   const input = tool.rawInput
   if (typeof input !== 'object' || input === null) return undefined
   const value = (input as Record<string, unknown>)[key]
   return typeof value === 'string' && value !== '' ? value : undefined
 }
 
-export function isSubagentTool(tool: ToolBlock): boolean {
+type ToolFields = Pick<ToolLike, 'rawInput' | 'toolKind' | 'title'>
+
+export function isSubagentTool(tool: ToolFields): boolean {
   if (inputField(tool, 'activityKind') === 'started' && inputField(tool, 'agentThreadId') !== undefined) return true
   return inputField(tool, 'subagent_type') !== undefined || (tool.toolKind === 'think' && (tool.title === 'Task' || tool.title === 'Agent' || tool.title === 'subagent'))
 }
 
-export function subagentLabel(tool: ToolBlock): string {
+export function subagentLabel(tool: Pick<ToolLike, 'rawInput'>): string {
   return inputField(tool, 'subagent_type') ?? inputField(tool, 'agent') ?? 'Subagent'
 }
 
-function isProcess(item: Item): item is ProcessBlock {
+function isProcess(item: Nested): item is ProcessStep {
   return item.type === 'tool' || item.type === 'reasoning' || item.type === 'plan' || item.type === 'subagent'
 }
 
-function isStep(block: TimelineBlock): block is ProcessBlock & TimelineBlock | AssistantBlock {
-  return block.type === 'tool' || block.type === 'reasoning' || block.type === 'plan' || block.type === 'assistant'
+function isStep(item: TimelineItem): item is Extract<TimelineItem, { type: 'tool' | 'reasoning' | 'plan' | 'assistant' }> {
+  return item.type === 'tool' || item.type === 'reasoning' || item.type === 'plan' || item.type === 'assistant'
 }
 
-export function nestSubagents(blocks: readonly TimelineBlock[]): Item[] {
-  const tools = new Set(blocks.flatMap((block) => (block.type === 'tool' ? [block.toolCallId] : [])))
-  const kids = new Map<string, TimelineBlock[]>()
-  const top: TimelineBlock[] = []
-  for (const block of blocks) {
-    const parent = 'parent' in block ? block.parent : undefined
-    const own = block.type === 'tool' ? block.toolCallId : undefined
-    if (parent === undefined || parent === own || !tools.has(parent)) top.push(block)
-    else kids.set(parent, [...(kids.get(parent) ?? []), block])
+export function nestSubagents(timeline: readonly TimelineItem[]): Nested[] {
+  const tools = new Set(timeline.flatMap((item) => (item.type === 'tool' ? [item.toolCallId] : [])))
+  const kids = new Map<string, TimelineItem[]>()
+  const top: TimelineItem[] = []
+  for (const item of timeline) {
+    const parent = 'parent' in item ? item.parent : undefined
+    const own = item.type === 'tool' ? item.toolCallId : undefined
+    if (parent === undefined || parent === own || !tools.has(parent)) top.push(item)
+    else kids.set(parent, [...(kids.get(parent) ?? []), item])
   }
-  const build = (block: TimelineBlock): Item => {
-    if (block.type !== 'tool' || !(kids.has(block.toolCallId) || isSubagentTool(block))) return block
-    const steps = (kids.get(block.toolCallId) ?? []).filter(isStep).map((child) => build(child) as WorkStep)
-    return { type: 'subagent', task: block, steps }
+  const build = (item: TimelineItem): Nested => {
+    if (item.type !== 'tool' || !(kids.has(item.toolCallId) || isSubagentTool(item))) return item
+    const steps = (kids.get(item.toolCallId) ?? []).filter(isStep).map((child) => build(child) as WorkStep)
+    return { type: 'subagent', task: item, steps }
   }
   return top.map(build)
 }
 
-function isOwnRow(item: ProcessBlock): boolean {
+function isOwnRow(item: ProcessStep): boolean {
   return item.type === 'subagent' || (item.type === 'tool' && delegationOf(item) !== null)
 }
 
-function keyOf(step: ProcessBlock, position: number): string {
+function keyOf(step: ProcessStep, position: number): string {
   if (step.type === 'subagent') return `tool:${step.task.toolCallId}`
   if (step.type === 'tool') return `tool:${step.toolCallId}`
   if (step.type === 'reasoning') return `reasoning:${step.messageId}`
   return `plan:${String(position)}`
 }
 
-export function segmentBlocks(blocks: readonly TimelineBlock[]): Segment[] {
+export function segmentItems(timeline: readonly TimelineItem[]): Segment[] {
   const segments: Segment[] = []
-  let steps: ProcessBlock[] = []
+  let steps: ProcessStep[] = []
   let key = ''
   const closeGroup = () => {
     if (steps.length > 0) segments.push({ kind: 'work', group: { key, steps } })
     steps = []
   }
-  nestSubagents(blocks).forEach((item, position) => {
+  nestSubagents(timeline).forEach((item, position) => {
     if (isProcess(item) && isOwnRow(item)) {
       closeGroup()
       segments.push({ kind: 'work', group: { key: keyOf(item, position), steps: [item] } })
@@ -96,7 +99,7 @@ export function segmentBlocks(blocks: readonly TimelineBlock[]): Segment[] {
       return
     }
     closeGroup()
-    segments.push({ kind: 'block', block: item })
+    segments.push({ kind: 'item', item })
   })
   closeGroup()
   return segments
@@ -110,7 +113,7 @@ export interface WorkStatus {
 
 export function workStatus(group: WorkGroup, waiting: ReadonlySet<string | null>, runActive: boolean): WorkStatus {
   const all = group.steps.map((step) => step.type === 'subagent' ? step.task : step)
-  const tools = all.filter((step): step is ToolBlock => step.type === 'tool')
+  const tools = all.filter((step): step is ToolItem => step.type === 'tool')
   const streaming = all.some((step) => step.type === 'reasoning' && step.streaming)
   const running = tools.some((tool) => isRunning(tool) && !isBackgroundShell(tool))
   return {
@@ -127,7 +130,7 @@ interface Count {
 
 const plural = (n: number, one: string, many: string) => `${String(n)} ${n === 1 ? one : many}`
 
-function toolCount(tool: ToolBlock): { id: string; make: Count['noun'] } | null {
+function toolCount(tool: ToolItem): { id: string; make: Count['noun'] } | null {
   const activity = inputField(tool, 'activityKind')
   if (activity !== undefined) return activity === 'started' ? { id: 'subagent', make: (n) => `ran ${plural(n, 'subagent', 'subagents')}` } : null
   if (tool.title === 'SubagentHandback') return null
@@ -166,7 +169,7 @@ export function workSummary(group: WorkGroup): string {
   return line === '' ? 'Worked' : `${line.charAt(0).toUpperCase()}${line.slice(1)}`
 }
 
-function toolLine(tool: ToolBlock): string {
+function toolLine(tool: ToolItem): string {
   const summary = summarizeTool(tool)
   const title = tool.title === '' ? tool.toolKind : tool.title
   return summary.kind === 'none' || title.includes(summary.text) ? title : `${title} ${summary.text}`
@@ -180,7 +183,7 @@ export function currentStep(group: WorkGroup): string {
   return toolLine(last.type === 'subagent' ? last.task : last)
 }
 
-function holds(steps: readonly ProcessBlock[], anchor: string): boolean {
+function holds(steps: readonly ProcessStep[], anchor: string): boolean {
   for (const step of steps) {
     if (
       (step.type === 'tool' && anchor === `tool:${step.toolCallId}`) ||

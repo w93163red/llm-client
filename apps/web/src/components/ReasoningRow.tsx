@@ -1,10 +1,9 @@
 import { Brain } from 'lucide-react'
-import { cx } from '../lib/cx.ts'
+import type { ReasoningItem } from '../conversation/items.ts'
 import { useOpenState } from '../state/disclosure.tsx'
 import { findMath } from '../math/find.ts'
 import { Disclosure } from './Disclosure.tsx'
 import { MathText } from './MathText.tsx'
-import styles from './ToolRow.module.css'
 
 const SUMMARY_CHARS = 140
 
@@ -14,8 +13,9 @@ function summarize(flat: string): string {
   return `${flat.slice(0, cut)}…`
 }
 
-export function ReasoningRow({ id, text, streaming }: { id: string; text: string; streaming: boolean }) {
-  const [open, setOpen] = useOpenState(`reasoning:${id}`, false)
+export function ReasoningRow({ reasoning }: { reasoning: ReasoningItem }) {
+  const { messageId, text, streaming } = reasoning
+  const [open, setOpen] = useOpenState(`reasoning:${messageId}`, false)
   const flat = text.replace(/\s+/g, ' ').trim()
   return (
     <Disclosure
@@ -28,7 +28,7 @@ export function ReasoningRow({ id, text, streaming }: { id: string; text: string
       tone={streaming ? 'running' : undefined}
       expandable={flat.length > SUMMARY_CHARS}
     >
-      <pre className={cx(styles['output'], 'math-scope')}><MathText text={text} streaming={streaming} /></pre>
+      <pre className="math-scope m-0 max-h-60 overflow-auto font-sans text-[13px] leading-5 whitespace-pre-wrap text-muted-foreground"><MathText text={text} streaming={streaming} /></pre>
     </Disclosure>
   )
 }

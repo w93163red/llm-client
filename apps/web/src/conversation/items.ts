@@ -1,30 +1,91 @@
+import type { ActionSummary, AgentCommand, FileAttachment, ImageAttachment, UserOrigin } from '@mishu/protocol'
 import { toolFacts } from '../chat/parts.ts'
-import type { MishuMessage, MishuMetadata, MishuPart, PendingPermission, RunState, TerminalData, TurnEnd as ChatTurnEnd } from '../chat/types.ts'
-import type { Block, ConversationState, TurnEnd } from './reducer.ts'
+import type { ToolFacts } from '../chat/parts.ts'
+import type { BranchData, ErrorData, ImportedData, MishuMessage, MishuMetadata, MishuPart, PendingPermission, PlanData, RunState, TerminalData, ToolPart, TurnEnd as MessageTurnEnd, UiData } from '../chat/types.ts'
 
-const mishuOf = (part: { providerMetadata?: unknown }): MishuMetadata & { readonly id?: string } => ((part.providerMetadata as { mishu?: MishuMetadata & { id?: string } } | undefined)?.mishu ?? {})
+export interface UserItem {
+  readonly type: 'user'
+  readonly id: string
+  readonly text: string
+  readonly at: string
+  readonly origin?: UserOrigin
+  readonly actionSummary?: ActionSummary
+  readonly images?: readonly ImageAttachment[]
+  readonly files?: readonly FileAttachment[]
+  readonly mentions?: readonly string[]
+  readonly snapshot?: boolean
+  readonly replayed?: true
+}
+
+export interface AssistantItem {
+  readonly parent?: string
+  readonly type: 'assistant'
+  readonly messageId: string
+  readonly text: string
+  readonly streaming: boolean
+}
+
+type ReasoningPart = Extract<MishuPart, { type: 'reasoning' }>
+type PlanPart = Extract<MishuPart, { type: 'data-plan' }>
+
+export interface ReasoningItem {
+  readonly parent?: string
+  readonly type: 'reasoning'
+  readonly messageId: string
+  readonly text: string
+  readonly streaming: boolean
+  readonly part: ReasoningPart
+}
+
+export interface ToolItem extends ToolFacts {
+  readonly parent?: string
+  readonly type: 'tool'
+  readonly part: ToolPart
+  readonly terminal: TerminalData | null
+}
+
+export interface PlanItem extends PlanData {
+  readonly parent?: string
+  readonly type: 'plan'
+  readonly part: PlanPart
+}
+
+export type ErrorItem = Omit<ErrorData, 'replaces'> & { readonly type: 'error' }
+export type BranchItem = BranchData & { readonly type: 'branch' }
+export type ImportedItem = ImportedData & { readonly type: 'imported' }
+export type UiItem = UiData & { readonly type: 'ui' }
+
+export type Item = UserItem | AssistantItem | ReasoningItem | ToolItem | PlanItem | ErrorItem | BranchItem | ImportedItem | UiItem
+
+export interface ItemTurnEnd {
+  readonly at: string
+  readonly blocks: number
+  readonly outcome: MessageTurnEnd['outcome']
+}
 
 interface Entry {
   readonly deps: readonly unknown[]
-  readonly blocks: readonly Block[]
+  readonly items: readonly Item[]
 }
 
-const NONE: readonly Block[] = []
+const NONE: readonly Item[] = []
+
+const mishuOf = (part: { providerMetadata?: unknown }): MishuMetadata & { readonly id?: string } => ((part.providerMetadata as { mishu?: MishuMetadata & { id?: string } } | undefined)?.mishu ?? {})
 
 const sameDeps = (a: readonly unknown[], b: readonly unknown[]): boolean => a.length === b.length && a.every((value, i) => value === b[i])
 
-function memoized(cache: WeakMap<object, Entry>, key: object, deps: readonly unknown[], build: () => readonly Block[]): readonly Block[] {
+function memoized(cache: WeakMap<object, Entry>, key: object, deps: readonly unknown[], build: () => readonly Item[]): readonly Item[] {
   const held = cache.get(key)
-  if (held !== undefined && sameDeps(held.deps, deps)) return held.blocks
-  const blocks = build()
-  cache.set(key, { deps, blocks })
-  return blocks
+  if (held !== undefined && sameDeps(held.deps, deps)) return held.items
+  const items = build()
+  cache.set(key, { deps, items })
+  return items
 }
 
 const partCache = new WeakMap<object, Entry>()
 const messageCache = new WeakMap<object, Entry>()
 
-function userBlock(id: string, text: string, meta: MishuMetadata): Block {
+function userItem(id: string, text: string, meta: MishuMetadata): UserItem {
   return {
     type: 'user',
     id,
@@ -62,7 +123,7 @@ function contextOf(parts: readonly MishuPart[], live: boolean): Context {
   }
 }
 
-function blocksOfPart(part: MishuPart, context: Context, parent: string | undefined): readonly Block[] {
+function itemsOfPart(part: MishuPart, context: Context, parent: string | undefined): readonly Item[] {
   switch (part.type) {
     case 'text': {
       const id = mishuOf(part).id ?? ''
@@ -70,31 +131,17 @@ function blocksOfPart(part: MishuPart, context: Context, parent: string | undefi
       return memoized(partCache, part, [parent, part.text, part.state], () => [{ type: 'assistant', messageId: id, text: part.text, streaming: part.state === 'streaming', ...parentOf(parent) }])
     }
     case 'reasoning':
-      return memoized(partCache, part, [parent, part.text, part.state, context.live], () => [{ type: 'reasoning', messageId: part.id ?? '', text: part.text, streaming: context.live || part.state === 'streaming', ...parentOf(parent) }])
+      return memoized(partCache, part, [parent, part.text, part.state, context.live], () => [{ type: 'reasoning', messageId: part.id ?? '', text: part.text, streaming: context.live || part.state === 'streaming', part, ...parentOf(parent) }])
     case 'dynamic-tool': {
       const terminal = context.terminals.get(part.toolCallId)
       return memoized(partCache, part, [parent, terminal, context.live], () => {
         const facts = toolFacts(part)
-        const tool: Block = {
-          type: 'tool',
-          toolCallId: facts.toolCallId,
-          title: facts.title,
-          toolKind: facts.toolKind,
-          status: facts.status,
-          rawInput: facts.rawInput,
-          content: facts.content,
-          output: facts.output,
-          terminal: terminal === undefined ? null : { data: terminal.data, exit: terminal.exit },
-          durationMs: facts.durationMs,
-          startedAt: facts.startedAt,
-          ...(facts.subagent === undefined ? {} : { subagent: facts.subagent }),
-          ...parentOf(parent),
-        }
-        return facts.child === undefined ? [tool] : [tool, ...childBlocks(facts.child, facts.toolCallId, context.live)]
+        const tool: ToolItem = { ...facts, type: 'tool', part, terminal: terminal ?? null, ...parentOf(parent) }
+        return facts.child === undefined ? [tool] : [tool, ...childItems(facts.child, facts.toolCallId, context.live)]
       })
     }
     case 'data-plan':
-      return memoized(partCache, part, [parent], () => [{ type: 'plan', turn: part.data.turn, entries: part.data.entries, ...parentOf(parent) }])
+      return memoized(partCache, part, [parent], () => [{ type: 'plan', turn: part.data.turn, entries: part.data.entries, part, ...parentOf(parent) }])
     case 'data-error':
       return parent !== undefined ? NONE : memoized(partCache, part, [], () => [{
         type: 'error',
@@ -126,53 +173,51 @@ function blocksOfPart(part: MishuPart, context: Context, parent: string | undefi
       const first = part.parts[0]
       const meta = first === undefined ? {} : mishuOf(first)
       const snapshot = context.snapshots.get(part.id)
-      return memoized(partCache, part, [snapshot], () => [userBlock(part.id, textOf(part.parts), snapshot === undefined ? meta : { ...meta, snapshot })])
+      return memoized(partCache, part, [snapshot], () => [userItem(part.id, textOf(part.parts), snapshot === undefined ? meta : { ...meta, snapshot })])
     }
     default:
       return NONE
   }
 }
 
-function childBlocks(message: MishuMessage, parent: string, live: boolean): readonly Block[] {
+function childItems(message: MishuMessage, parent: string, live: boolean): readonly Item[] {
   return memoized(messageCache, message, [parent, live], () => {
     const context = contextOf(message.parts, live)
-    return message.parts.flatMap((part) => blocksOfPart(part, context, parent))
+    return message.parts.flatMap((part) => itemsOfPart(part, context, parent))
   })
 }
 
-function blocksOfMessage(message: MishuMessage, live: boolean): readonly Block[] {
+function itemsOfMessage(message: MishuMessage, live: boolean): readonly Item[] {
   return memoized(messageCache, message, [undefined, live], () => {
-    if (message.role === 'user') return [userBlock(message.id, textOf(message.parts), message.metadata ?? {})]
+    if (message.role === 'user') return [userItem(message.id, textOf(message.parts), message.metadata ?? {})]
     const context = contextOf(message.parts, live)
-    return message.parts.flatMap((part) => blocksOfPart(part, context, undefined))
+    return message.parts.flatMap((part) => itemsOfPart(part, context, undefined))
   })
 }
 
-export interface ChatBlocks {
-  readonly blocks: readonly Block[]
-  readonly turnEnds: readonly TurnEnd[]
+export interface ItemList {
+  readonly items: readonly Item[]
+  readonly turnEnds: readonly ItemTurnEnd[]
 }
 
-export function blocksOfMessages(messages: readonly MishuMessage[], run: RunState, turnEnds: readonly ChatTurnEnd[]): ChatBlocks {
+export function itemsOfMessages(messages: readonly MishuMessage[], run: RunState, turnEnds: readonly MessageTurnEnd[]): ItemList {
   const liveAt = run.state === 'running' ? messages.length - 1 : -1
-  const perMessage = messages.map((message, index) => blocksOfMessage(message, index === liveAt && message.role === 'assistant'))
+  const perMessage = messages.map((message, index) => itemsOfMessage(message, index === liveAt && message.role === 'assistant'))
   const before = [0]
-  for (const blocks of perMessage) before.push((before.at(-1) ?? 0) + blocks.length)
+  for (const items of perMessage) before.push((before.at(-1) ?? 0) + items.length)
   return {
-    blocks: perMessage.flat(),
+    items: perMessage.flat(),
     turnEnds: turnEnds.map((end) => ({ at: end.at, blocks: before[Math.min(end.messages, perMessage.length)] ?? 0, outcome: end.outcome })),
   }
 }
 
-export interface ChatConversation {
-  readonly messages: readonly MishuMessage[]
-  readonly turnEnds: readonly ChatTurnEnd[]
+export interface ConversationView extends ItemList {
   readonly lastSeq: number
   readonly run: RunState
   readonly permissions: readonly PendingPermission[]
   readonly title: string | null
-  readonly usage: ConversationState['usage']
-  readonly commands: ConversationState['commands']
+  readonly usage: { readonly used: number; readonly size: number } | null
+  readonly commands: readonly AgentCommand[]
   readonly synced: boolean
   readonly syncs: number
 }
