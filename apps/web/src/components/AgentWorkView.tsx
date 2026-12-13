@@ -1,4 +1,4 @@
-import { Ban, Circle, CircleCheck, ListChecks, LoaderCircle, Network, Workflow } from 'lucide-react'
+import { Circle, CircleCheck, ListChecks, LoaderCircle, Network, Workflow, Ban } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { TeamNode } from '@mishu/protocol'
@@ -6,16 +6,25 @@ import { openTasks, runningSubagents } from '../conversation/agent-work.ts'
 import type { AgentWork, SubagentEntry, SubagentState, TaskStatus } from '../conversation/agent-work.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
 import { isLiveTask, taskElapsedText, taskState } from '../sessions/comms.ts'
+import { cn } from '../lib/utils.ts'
 import { MathText } from './MathText.tsx'
-import { sessionHref, TASK_DOT, TASK_LABEL } from './CommsViews.tsx'
-import { StateDot } from './StateDot.tsx'
-import { stepsText, SUBAGENT_DOT } from './subagent-format.ts'
+import { sessionHref, TASK_LABEL } from './CommsViews.tsx'
+import { lineStatus, PanelSectionHeader, StateIcon } from './PanelSection.tsx'
+import { stepsText } from './subagent-format.ts'
 import { SubagentElapsed } from './SubagentElapsed.tsx'
 import { Live } from './Live.tsx'
-import styles from './AgentWorkView.module.css'
+import { Badge } from './ui/badge.tsx'
+import { Trace, TraceDescription, TraceIcon, TraceLine, TraceTitle } from './ui/trace.tsx'
 
-const TASK_ICON: Record<TaskStatus, LucideIcon> = { pending: Circle, in_progress: LoaderCircle, completed: CircleCheck, stopped: Ban }
+const TASK_ICON: Record<TaskStatus, { readonly icon: LucideIcon; readonly className: string }> = {
+  pending: { icon: Circle, className: '' },
+  in_progress: { icon: LoaderCircle, className: 'animate-spin text-(--business) motion-reduce:animate-none' },
+  completed: { icon: CircleCheck, className: 'text-(--success)' },
+  stopped: { icon: Ban, className: 'text-(--warn)' },
+}
 const TASK_TEXT: Record<TaskStatus, string> = { pending: 'Pending', in_progress: 'In progress', completed: 'Done', stopped: 'Stopped' }
+const ROW = 'flex w-full min-w-0 flex-col gap-1 rounded-xl px-2.5 py-2 text-left text-foreground no-underline outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/30'
+const WRAP = 'overflow-visible! text-clip! whitespace-normal! [overflow-wrap:anywhere]'
 
 export interface AgentWorkViewProps {
   readonly work: AgentWork
@@ -37,16 +46,10 @@ function subagentsSummary(subagents: readonly SubagentEntry[]): string {
   return parts.filter(([n]) => n > 0).map(([n, label]) => `${String(n)} ${label}`).join(', ')
 }
 
-function Section({ icon: Icon, title, sub, children }: { icon: LucideIcon; title: string; sub: string; children: ReactNode }) {
+function Section({ icon, title, sub, children }: { icon: LucideIcon; title: string; sub: string; children: ReactNode }) {
   return (
-    <section className={styles['group']}>
-      <div className={styles['sec']}>
-        <span className={styles['secIcon']}><Icon /></span>
-        <div>
-          <div className={styles['secTitle']}>{title}</div>
-          <div className={styles['secSub']}>{sub}</div>
-        </div>
-      </div>
+    <section className="flex flex-col gap-0.5">
+      <PanelSectionHeader icon={icon} title={title} sub={sub} />
       {children}
     </section>
   )
@@ -55,21 +58,21 @@ function Section({ icon: Icon, title, sub, children }: { icon: LucideIcon; title
 function SubagentRow({ subagent, onOpenSubagent }: { subagent: SubagentEntry; onOpenSubagent: AgentWorkViewProps['onOpenSubagent'] }) {
   const meta = [subagent.steps > 0 ? stepsText(subagent.steps) : '', subagent.tokens === null ? '' : `${String(Math.round(subagent.tokens / 100) / 10)}k tokens`].filter((part) => part !== '').join(', ')
   return (
-    <button type="button" className={styles['row']} data-testid="subagent-row" data-subagent-id={subagent.id} data-state={subagent.state} data-background={subagent.background} title="Open the subagent session" onClick={() => { onOpenSubagent(subagent.id) }}>
-      <span className={styles['t1']}>
-        <StateDot kind={SUBAGENT_DOT[subagent.state]} />
-        <span className={styles['label']}>{subagent.label}</span>
-        <span className={styles['title']}>{subagent.description}</span>
-        <span className={styles['state']} data-testid="subagent-state">{subagent.state}</span>
-        <SubagentElapsed subagent={subagent} className={styles['el']} />
-      </span>
+    <button type="button" className={cn(ROW, 'cursor-pointer')} data-testid="subagent-row" data-subagent-id={subagent.id} data-state={subagent.state} data-background={subagent.background} title="Open the subagent session" onClick={() => { onOpenSubagent(subagent.id) }}>
+      <TraceLine className="w-full" {...lineStatus(subagent.state === 'running' ? 'running' : subagent.state === 'failed' ? 'error' : undefined)}>
+        <StateIcon state={subagent.state} />
+        <Badge variant="secondary" className="max-w-24 flex-none truncate font-normal">{subagent.label}</Badge>
+        <TraceTitle className="flex-1 text-foreground">{subagent.description}</TraceTitle>
+        <TraceDescription className="text-xs" data-testid="subagent-state">{subagent.state}</TraceDescription>
+        <SubagentElapsed subagent={subagent} className="text-xs whitespace-nowrap text-muted-foreground tabular-nums" />
+      </TraceLine>
       {(subagent.background || meta !== '') && (
-        <span className={styles['t2']}>
-          {subagent.background && <span className={styles['tag']}>background</span>}
-          <span className={styles['grow']}>{meta}</span>
+        <span className="flex min-w-0 items-center gap-2 pl-6 text-xs/[18px] text-muted-foreground">
+          {subagent.background && <Badge variant="outline" className="flex-none font-normal">background</Badge>}
+          <span className="min-w-0 flex-1 truncate">{meta}</span>
         </span>
       )}
-      {subagent.report !== null && <span className={styles['report']}>{subagent.report}</span>}
+      {subagent.report !== null && <span className="ml-2 line-clamp-2 border-l pl-4 text-xs/[17px] [overflow-wrap:anywhere] text-muted-foreground">{subagent.report}</span>}
     </button>
   )
 }
@@ -77,38 +80,44 @@ function SubagentRow({ subagent, onOpenSubagent }: { subagent: SubagentEntry; on
 function DelegatedRow({ node }: { node: TeamNode }) {
   const state = taskState(node.status)
   return (
-    <a className={styles['row']} href={sessionHref(node.id)} data-testid="delegated-row" data-state={state} data-session-id={node.id}>
-      <span className={styles['t1']}>
-        <StateDot kind={TASK_DOT[state]} />
-        <span className={styles['title']}>{node.title}</span>
-        {node.via !== undefined && <span className={styles['tag']}>{node.via}</span>}
-      </span>
-      <span className={styles['t2']}>
-        <span className={styles['grow']}>{AGENT_NAMES[node.agent]}</span>
-        <span className={styles['state']}>{TASK_LABEL[state]}</span>
-        <Live running={isLiveTask(node)} text={(now) => taskElapsedText(node, now)} className={styles['el']} />
+    <a className={ROW} href={sessionHref(node.id)} data-testid="delegated-row" data-state={state} data-session-id={node.id}>
+      <TraceLine className="w-full">
+        <StateIcon state={state} />
+        <TraceTitle className="flex-1 text-foreground">{node.title}</TraceTitle>
+        {node.via !== undefined && <Badge variant="secondary" className="flex-none font-normal">{node.via}</Badge>}
+      </TraceLine>
+      <span className="flex min-w-0 items-center gap-2 pl-6 text-xs/[18px] text-muted-foreground">
+        <span className="min-w-0 flex-1 truncate">{AGENT_NAMES[node.agent]}</span>
+        <span className="whitespace-nowrap">{TASK_LABEL[state]}</span>
+        <Live running={isLiveTask(node)} text={(now) => taskElapsedText(node, now)} className="whitespace-nowrap tabular-nums" />
       </span>
     </a>
+  )
+}
+
+function TaskItem({ task }: { task: NonNullable<AgentWork['tasks']>[number] }) {
+  const { icon: Icon, className } = TASK_ICON[task.status]
+  return (
+    <div role="listitem" className="w-full! rounded-lg px-2.5 py-1 hover:bg-muted" data-testid="task-item" data-status={task.status}>
+      <TraceLine className="items-start" {...lineStatus(task.status === 'in_progress' ? 'running' : task.status === 'pending' ? 'pending' : undefined)}>
+        <TraceIcon className="mt-0.5" role="img" aria-label={TASK_TEXT[task.status]} aria-hidden={false}><Icon className={className} /></TraceIcon>
+        <TraceTitle className={cn(WRAP, 'text-[13px]/5', task.status === 'completed' && 'text-muted-foreground', task.status === 'stopped' && 'text-muted-foreground line-through', task.status !== 'completed' && task.status !== 'stopped' && 'text-foreground')}>
+          <MathText text={task.content} inline />
+        </TraceTitle>
+      </TraceLine>
+    </div>
   )
 }
 
 export function AgentWorkView({ work, delegated, onOpenSubagent, children }: AgentWorkViewProps) {
   const subagents = work.subagents.toSorted((a, b) => Number(b.state === 'running') - Number(a.state === 'running'))
   return (
-    <div className={styles['body']} data-testid="agent-work-view">
+    <div className="flex min-h-0 flex-1 flex-col gap-2 px-2 pt-2.5 pb-4" data-testid="agent-work-view">
       {work.tasks !== null && (
         <Section icon={ListChecks} title="Task list" sub={tasksSummary(work)}>
-          <ol className={styles['tasks']} data-testid="task-list">
-            {work.tasks.map((task) => {
-              const Icon = TASK_ICON[task.status]
-              return (
-                <li key={task.index} className={styles['task']} data-testid="task-item" data-status={task.status}>
-                  <span className={styles['taskIcon']} role="img" aria-label={TASK_TEXT[task.status]}><Icon /></span>
-                  <span className={styles['taskText']}><MathText text={task.content} inline /></span>
-                </li>
-              )
-            })}
-          </ol>
+          <Trace role="list" className="gap-0.5" data-testid="task-list">
+            {work.tasks.map((task) => <TaskItem key={task.index} task={task} />)}
+          </Trace>
         </Section>
       )}
       {subagents.length > 0 && (

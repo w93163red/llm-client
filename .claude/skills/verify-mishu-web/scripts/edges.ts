@@ -32,6 +32,8 @@ const CASES: readonly Case[] = [
   { name: 'settings-sources', hash: '#/settings/skills', wait: '[data-testid="skill-sources"]', click: 'scroll:input[aria-label="Sync every N hours"]', boxes: 'input[aria-label="Sync every N hours"]' },
 ]
 
+const FREEZE_ANIMATIONS = "document.addEventListener('DOMContentLoaded', () => { const style = document.createElement('style'); style.textContent = '*, *::before, *::after { animation: none !important; transition: none !important }'; document.head.append(style) })"
+
 const MIN_DIFFERENCE = 12
 const INSET_DEVICE_PIXELS = 4
 const SAMPLE_AT = 0.2
@@ -84,7 +86,7 @@ for (const theme of ['light', 'dark']) {
   for (const c of CASES) {
     const image = join(dir, `${c.name}-${theme}.png`)
     const url = `http://127.0.0.1:${String(port)}/?mock=1&theme=${theme}${c.hash}`
-    const run = spawnSync(helper, [url, image, '1440', '900', c.wait, c.click, c.boxes], { encoding: 'utf8' })
+    const run = spawnSync(helper, [url, image, '1440', '900', c.wait, c.click, c.boxes], { encoding: 'utf8', env: { ...process.env, MISHU_SNAP_SCRIPT: FREEZE_ANIMATIONS } })
     if (run.status !== 0) {
       check(`${c.name} ${theme}: WebKit took the screenshot`, false, run.stderr)
       continue

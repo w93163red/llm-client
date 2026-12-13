@@ -5,8 +5,9 @@ import type { ActionPayload } from '@a2ui/web_core'
 import { messageOf } from '@mishu/protocol'
 import type { ActionSummary } from '@mishu/protocol'
 import { useMaybeApi } from '../state/api-context.tsx'
+import { Alert } from '../components/ui/alert.tsx'
 import type { UiBlock } from '../conversation/reducer.ts'
-import { cx } from '../lib/cx.ts'
+import { cn } from '../lib/utils.ts'
 import { SurfaceMarkdown } from './SurfaceMarkdown.tsx'
 import { useSurfaceFeed } from './useSurfaceFeed.ts'
 import styles from './UiSurface.module.css'
@@ -17,6 +18,7 @@ type Delivery =
   | { readonly kind: 'sent' }
   | { readonly kind: 'failed'; readonly message: string }
 
+const STATUS = 'text-xs/[18px] text-muted-foreground'
 const NOT_CONNECTED = 'This chat is not connected to a session, so the action was not sent.'
 
 export function SurfaceBody({ block, sessionId, kind, toolbar }: { block: UiBlock; sessionId: string | undefined; kind: 'a2ui' | 'artifact'; toolbar?: ReactNode }) {
@@ -41,9 +43,9 @@ export function SurfaceBody({ block, sessionId, kind, toolbar }: { block: UiBloc
   if (block.deleted) return null
 
   return (
-    <div className={cx(styles['block'], kind === 'artifact' && styles['inPanel'])} data-testid={`${kind}-block`} data-surface-id={block.surfaceId}>
+    <div className={cn('my-4 flex min-w-0 flex-col gap-1.5', kind === 'artifact' && styles['inPanel'])} data-testid={`${kind}-block`} data-surface-id={block.surfaceId}>
       {toolbar}
-      {problem !== null && <div className={styles['problem']} role="alert" data-testid="a2ui-problem">This interface could not be shown completely: {problem}</div>}
+      {problem !== null && <Alert variant="destructive" className="w-auto bg-(--error-tertiary) px-3 py-2 text-[13px]/5 [overflow-wrap:anywhere]" data-testid="a2ui-problem">This interface could not be shown completely: {problem}</Alert>}
       {surface !== undefined && (
         <div className={styles['surface']} data-testid={`${kind}-surface`}>
           <MarkdownComponentContext value={SurfaceMarkdown}>
@@ -51,9 +53,9 @@ export function SurfaceBody({ block, sessionId, kind, toolbar }: { block: UiBloc
           </MarkdownComponentContext>
         </div>
       )}
-      {delivery.kind === 'sending' && <div className={styles['status']} role="status" data-testid="a2ui-status">Sending to the agent</div>}
-      {delivery.kind === 'sent' && <div className={styles['status']} role="status" data-testid="a2ui-status">Sent to the agent</div>}
-      {delivery.kind === 'failed' && <div className={styles['failed']} role="alert" data-testid="a2ui-status">{delivery.message}</div>}
+      {delivery.kind === 'sending' && <div className={STATUS} role="status" data-testid="a2ui-status">Sending to the agent</div>}
+      {delivery.kind === 'sent' && <div className={STATUS} role="status" data-testid="a2ui-status">Sent to the agent</div>}
+      {delivery.kind === 'failed' && <div className="text-xs/[18px] text-destructive" role="alert" data-testid="a2ui-status">{delivery.message}</div>}
     </div>
   )
 }

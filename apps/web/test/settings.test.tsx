@@ -49,6 +49,20 @@ function open(api: Api, route: { page: string | null; skill: string | null } = {
 }
 
 describe('settings pages', () => {
+  it('asks to close on Escape and on the Close button, and names the dialog Settings', async () => {
+    const onClose = vi.fn<() => void>()
+    render(
+      <ApiProvider api={createMockApi()}>
+        <SettingsDialog entries={[SKILL_REVIEW]} route={{ page: 'general', skill: null }} onClose={onClose} />
+      </ApiProvider>,
+    )
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    fireEvent.keyDown(screen.getByTestId('settings'), { key: 'Escape' })
+    await waitFor(() => { expect(onClose).toHaveBeenCalledTimes(2) })
+  })
+
   it('puts Close in a bar above the scrolling page, never inside it or over it', () => {
     open(createMockApi())
     const dialog = screen.getByTestId('settings')
@@ -303,7 +317,7 @@ describe('Skills page', () => {
     open({ ...api, skillReview: { ...api.skillReview, updateSettings: () => Promise.reject(new Error('threshold must be at most 10000')) } })
     fireEvent.click(await screen.findByRole('switch', { name: 'Skip non-interactive sessions' }))
     expect((await screen.findByRole('alert')).textContent).toBe('threshold must be at most 10000')
-    await waitFor(() => { expect(screen.getByRole<HTMLInputElement>('switch', { name: 'Skip non-interactive sessions' }).checked).toBe(true) })
+    await waitFor(() => { expect(screen.getByRole('switch', { name: 'Skip non-interactive sessions' }).getAttribute('aria-checked')).toBe('true') })
   })
 })
 
@@ -314,11 +328,11 @@ describe('Skills page, adopted skills and copies', () => {
     const paper = within(rows.find((row) => row.getAttribute('data-skill') === 'paper-writing') as HTMLElement)
     expect(paper.getByTestId('skill-adopted').textContent).toContain('Adopted from /Users/demo/.zcode/skills/paper-writing')
     expect(paper.getByTestId('skill-registry').textContent).toBe('Set in your registry')
-    expect(paper.getByRole<HTMLInputElement>('switch', { name: 'Auto-update paper-writing' }).disabled).toBe(true)
-    expect(paper.getByRole<HTMLInputElement>('switch', { name: 'Auto-update paper-writing' }).checked).toBe(true)
+    expect(paper.getByRole<HTMLButtonElement>('switch', { name: 'Auto-update paper-writing' }).disabled).toBe(true)
+    expect(paper.getByRole('switch', { name: 'Auto-update paper-writing' }).getAttribute('aria-checked')).toBe('true')
     const own = within(rows.find((row) => row.getAttribute('data-skill') === 'release-checklist') as HTMLElement)
     expect(own.queryByTestId('skill-adopted')).toBeNull()
-    expect(own.getByRole<HTMLInputElement>('switch', { name: 'Auto-update release-checklist' }).disabled).toBe(false)
+    expect(own.getByRole<HTMLButtonElement>('switch', { name: 'Auto-update release-checklist' }).disabled).toBe(false)
   })
 
   it('adopts a folder by path and shows it in the table with the path it came from', async () => {

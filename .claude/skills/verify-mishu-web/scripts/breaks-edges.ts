@@ -4,7 +4,7 @@ import { runBreaks } from '../../../../scripts/verify/breaks.ts'
 import type { Break } from '../../../../scripts/verify/breaks.ts'
 
 const TOKENS = 'apps/web/src/styles/tokens.css'
-const PLUGINS = 'apps/web/src/components/PluginsPage.module.css'
+const PLUGINS = 'apps/web/src/components/PluginsPage.tsx'
 const root = resolve(import.meta.dirname, '../../../..')
 const runMock = process.env['RUN_MOCK']
 if (runMock === undefined) {
@@ -14,7 +14,7 @@ if (runMock === undefined) {
 
 const BREAKS: readonly Break[] = [
   { name: 'a one pixel hairline is never used below 2x', file: TOKENS, from: '@media (max-resolution: 1.5dppx)', to: '@media (max-resolution: 0.5dppx)' },
-  { name: 'the plugin card ring goes back to half a pixel', file: PLUGINS, from: 'box-shadow: inset 0 0 0 var(--hairline) var(--border-l4);\n}\n.main', to: 'box-shadow: inset 0 0 0 .5px var(--border-l4);\n}\n.main' },
+  { name: 'the plugin card ring goes back to half a pixel', file: PLUGINS, from: 'shadow-[inset_0_0_0_var(--hairline)_var(--border-l4)]', to: 'shadow-[inset_0_0_0_.5px_var(--border-l4)]' },
 ]
 
 process.exitCode = await runBreaks({
