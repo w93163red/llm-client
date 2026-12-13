@@ -2,7 +2,8 @@ import { useState } from 'react'
 import type { BranchBlock } from '../conversation/reducer.ts'
 import { CONTEXT_MARKER } from '../sessions/branches.ts'
 import { useMessageActions } from '../state/message-actions.tsx'
-import styles from './BranchMarker.module.css'
+import { Button } from './ui/button.tsx'
+import { Marker, MarkerContent } from './ui/marker.tsx'
 
 export function BranchMarker({ block }: { block: BranchBlock }) {
   const actions = useMessageActions()
@@ -28,9 +29,9 @@ export function BranchMarker({ block }: { block: BranchBlock }) {
   }
 
   return (
-    <div className={styles['marker']} data-testid="branch-marker">
-      <div className={styles['rule']}>
-        <span>
+    <div className="mt-6 mb-1 flex flex-col items-center gap-0.5 text-center text-xs text-muted-foreground" data-testid="branch-marker">
+      <Marker variant="separator" className="text-xs">
+        <MarkerContent className="max-w-[70%] wrap-anywhere">
           {'Branched from '}
           {source === undefined || actions === null ? (
             <>
@@ -40,7 +41,7 @@ export function BranchMarker({ block }: { block: BranchBlock }) {
           ) : (
             <a
               href={`#/sessions/${encodeURIComponent(source.id)}`}
-              className={styles['link']}
+              className="text-(--link) no-underline hover:underline"
               data-testid="branch-source-link"
               onClick={(event) => {
                 event.preventDefault()
@@ -50,24 +51,24 @@ export function BranchMarker({ block }: { block: BranchBlock }) {
               <bdi>{source.title}</bdi>
             </a>
           )}
-        </span>
-      </div>
-      {context !== null && <div className={styles['line']} data-testid="branch-context">{context}</div>}
+        </MarkerContent>
+      </Marker>
+      {context !== null && <div className="max-w-full wrap-anywhere" data-testid="branch-context">{context}</div>}
       {block.filesRestored && (
-        <div className={styles['line']} data-testid="branch-files">
+        <div className="max-w-full wrap-anywhere" data-testid="branch-files">
           {undone ? 'Files are back as they were' : 'Files were restored to before this message'}
           {canUndo && (
             <>
               {' '}
-              <button type="button" className={styles['undo']} data-testid="branch-undo-files" disabled={busy} onClick={() => { void undo() }}>
+              <Button variant="link" size="xs" className="h-auto p-0 text-xs text-(--link)" data-testid="branch-undo-files" disabled={busy} onClick={() => { void undo() }}>
                 Undo file restore
-              </button>
+              </Button>
             </>
           )}
         </div>
       )}
-      {failure !== null && <div className={styles['failure']} role="alert" data-testid="branch-undo-error">{failure}</div>}
-      {block.notice !== undefined && <div className={styles['line']} data-testid="branch-notice">{block.notice}</div>}
+      {failure !== null && <div className="text-destructive" role="alert" data-testid="branch-undo-error">{failure}</div>}
+      {block.notice !== undefined && <div className="max-w-full wrap-anywhere" data-testid="branch-notice">{block.notice}</div>}
     </div>
   )
 }

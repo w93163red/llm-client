@@ -28,9 +28,7 @@ import { workKey } from './WorkGroupRow.tsx'
 import { WorkingRow } from './WorkingRow.tsx'
 import { TranscriptRow, segmentKey } from './TranscriptRow.tsx'
 import type { RowEnv } from './TranscriptRow.tsx'
-import styles from './Transcript.module.css'
-
-const JUMPED = styles['jumped'] ?? ''
+import { Button } from './ui/button.tsx'
 
 
 export interface TranscriptProps {
@@ -170,10 +168,8 @@ function TranscriptBody({ state, agent, childOf, reviews = NO_REVIEWS, subagents
     if (sessionId !== undefined) consumeJump(sessionId, jump.nonce)
     release()
     target.scrollIntoView({ block: 'center' })
-    target.classList.add(JUMPED)
     target.dataset['jumped'] = ''
     target.addEventListener('animationend', () => {
-      target.classList.remove(JUMPED)
       delete target.dataset['jumped']
     }, { once: true })
   })
@@ -202,13 +198,13 @@ function TranscriptBody({ state, agent, childOf, reviews = NO_REVIEWS, subagents
   }
 
   return (
-    <div ref={scroller} className={cx(styles['scroller'], 'scroll')} style={revealed ? undefined : { opacity: 0 }} data-testid="transcript" {...SCROLL_ROOT_PROPS}>
-      <div ref={column} className={styles['col']} onClickCapture={(event) => {
+    <div ref={scroller} className={cx('min-h-0 flex-1 [contain:layout_paint]', 'scroll')} style={revealed ? undefined : { opacity: 0 }} data-testid="transcript" {...SCROLL_ROOT_PROPS}>
+      <div ref={column} data-slot="transcript" className="mx-auto flex w-[min(680px,calc(100%-44px))] flex-col pt-5 pb-7" onClickCapture={(event) => {
         if (event.target instanceof Element && event.target.closest('[data-disclosure-toggle][aria-expanded="false"]')) release()
       }}>
         {start > 0 && (
-          <div ref={sentinel} className={styles['earlier']}>
-            <button type="button" className={styles['earlierButton']} data-testid="load-earlier" onClick={showEarlier}>Show earlier messages</button>
+          <div ref={sentinel} className="flex justify-center pt-1 pb-5">
+            <Button variant="outline" size="xs" className="text-muted-foreground" data-testid="load-earlier" onClick={showEarlier}>Show earlier messages</Button>
           </div>
         )}
         {segments.slice(start).map((segment, offset) => <TranscriptRow key={segmentKey(segment, start + offset)} segment={segment} env={env} work={(segment.kind === 'work' ? rowWorks.get(segment.group.key) : undefined) ?? NO_ROW_WORK} />)}
@@ -217,10 +213,10 @@ function TranscriptBody({ state, agent, childOf, reviews = NO_REVIEWS, subagents
         )}
       </div>
       {!following && (
-        <div className={styles['latestAnchor']}>
-          <button type="button" className={styles['latest']} aria-label="Jump to latest" title="Jump to latest" data-testid="jump-to-latest" onClick={follow}>
-            <ArrowDown size={16} aria-hidden="true" />
-          </button>
+        <div className="sticky bottom-0 z-[1] h-0">
+          <Button variant="secondary" size="icon-sm" className="absolute bottom-10 left-1/2 -translate-x-1/2 border-border bg-background text-foreground shadow-sm hover:bg-muted" aria-label="Jump to latest" data-testid="jump-to-latest" onClick={follow}>
+            <ArrowDown aria-hidden="true" />
+          </Button>
         </div>
       )}
     </div>

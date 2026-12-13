@@ -2,6 +2,8 @@
 
 The conversation shows the user's messages as bubbles, the assistant's reply as markdown that streams in, one disclosure row per tool call, and a working row while the agent runs. The composer sends a message with Enter.
 
+The transcript is drawn from the AI SDK `Chat` of the session (see SKILL.md, Chat bridge): a user message is `Message align="end"` with a muted `Bubble`, a reply is `Message` with the Markdown of the reply, and the footer actions are ghost icon buttons in `MessageFooter`.
+
 ## Sub-features
 
 - `markdown-stream` renders streamed deltas as markdown with inline code and code blocks.
