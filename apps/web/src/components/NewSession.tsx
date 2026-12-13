@@ -1,4 +1,4 @@
-import { ArrowUp, Bot, Check, ChevronDown, Cpu, Download, Gauge, ShieldCheck } from 'lucide-react'
+import { ArrowUp, Bot, Check, ChevronDown, Cpu, Download, Gauge, MessageSquarePlus, ShieldCheck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { CODEX_CONTEXT_WINDOWS, valueLabel } from '@mishu/protocol'
 import type { AgentCommand, AgentId, AgentInfo, SelectOption, SessionView } from '@mishu/protocol'
@@ -7,7 +7,7 @@ import { useAttachments } from '../attachments/useAttachments.ts'
 import { mentionsStillIn, withoutMention } from '../composer/completion.ts'
 import { placeholderFor, sendKeyLabel } from '../composer/sendKey.ts'
 import { useComposerInput } from '../composer/useComposerInput.ts'
-import { cx } from '../lib/cx.ts'
+import { cn } from '../lib/utils.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
 import { agentDetail, canInstall, cwdProblem, installTag, isInstalling, newSessionDefaults, recentFolders } from '../sessions/newSession.ts'
 import { AgentTile } from './AgentTile.tsx'
@@ -19,9 +19,11 @@ import { FolderPicker } from './FolderPicker.tsx'
 import { ImportSessionsDialog } from './ImportSessionsDialog.tsx'
 import { SettingsPopover } from './SettingsPopover.tsx'
 import { SettingsBack, SettingsRow, SettingsSwitchRow } from './SettingsRows.tsx'
-import composerStyles from './Composer.module.css'
-import layoutStyles from './Conversation.module.css'
-import styles from './NewSession.module.css'
+import { Badge } from './ui/badge.tsx'
+import { Button } from './ui/button.tsx'
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from './ui/empty.tsx'
+import { InputGroup, InputGroupAddon, InputGroupButton } from './ui/input-group.tsx'
+import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from './ui/item.tsx'
 
 export interface NewSessionProps {
   initialCwd?: string | undefined
@@ -46,6 +48,8 @@ const CONTEXT_WINDOW = {
 } satisfies SelectOption
 
 const NO_COMMANDS: readonly AgentCommand[] = []
+const FAILURE = 'px-4 text-xs text-destructive'
+const AGENT_ROW = 'min-h-8 w-full flex-nowrap items-start gap-2.5 rounded-xl border-transparent px-2.5 py-2 text-left text-[13px] hover:bg-muted focus-visible:bg-muted aria-disabled:cursor-not-allowed'
 
 export function NewSession({ initialCwd, api, sessions, onCreated, onOpenSession }: NewSessionProps) {
   const [agents, setAgents] = useState<readonly AgentInfo[] | null>(null)
@@ -174,139 +178,163 @@ export function NewSession({ initialCwd, api, sessions, onCreated, onOpenSession
   })
 
   return (
-    <section aria-label="New session" className={cx(layoutStyles['foot'], styles['stage'])} data-testid="new-session">
-      <div className={layoutStyles['inner']}>
-        <button type="button" className={styles['import']} data-testid="import-entry" disabled={chosen === undefined || busy || created.current !== null} onClick={() => { setImporting(true) }}>
+    <section aria-label="New session" className="relative flex min-h-0 flex-1 flex-col items-center bg-background px-1.5 pb-3.5" data-testid="new-session">
+      <Empty className="min-h-0 border-0 p-6">
+        <EmptyHeader>
+          <EmptyMedia variant="icon"><MessageSquarePlus /></EmptyMedia>
+          <EmptyTitle>Start a session</EmptyTitle>
+          <EmptyDescription>Pick the folder and the agent below, then describe the task.</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+      <div className="relative w-[min(712px,100%)]">
+        <Button variant="ghost" size="xs" className="mb-1 h-7 rounded-lg px-2 text-[13px] font-normal text-muted-foreground hover:text-foreground" data-testid="import-entry" disabled={chosen === undefined || busy || created.current !== null} onClick={() => { setImporting(true) }}>
           <Download aria-hidden="true" />
           Import an earlier session
-        </button>
-        <AttachDropZone attachments={attachments} className={composerStyles['composer']} data-testid="new-composer">
-          <AttachmentTray attachments={attachments} />
-          <MentionStrip paths={mentionsStillIn(text, mentioned)} onRemove={(path) => { setText(withoutMention(text, path)); setMentioned((current) => current.filter((entry) => entry !== path)) }} />
-          <ComposerField input={input} placeholder={placeholderFor('Ask anything…', input.mode)} rows={1} />
-          {(failure ?? loadError) !== null && <div className={composerStyles['failure']} role="alert">{failure ?? loadError}</div>}
-          {strandedReason !== null && <div className={composerStyles['failure']} role="alert">{`${strandedReason}. Remove the images to send.`}</div>}
-          {folderProblem !== null && cwd !== '' && <div className={composerStyles['failure']}>{folderProblem}</div>}
-          <div className={composerStyles['bar']}>
-            <AttachButton attachments={attachments} className={composerStyles['plus']} />
-            <FolderPicker api={api} cwd={cwd} recents={recents} disabled={created.current !== null} onChange={setTypedCwd} />
-            <SettingsPopover
-              trigger={
-                <>
-                  {chosen !== undefined && <AgentTile agent={chosen.id} />}
-                  <span className={styles['summary']}>{chosen === undefined ? 'No agent available' : [AGENT_NAMES[chosen.id], ...(modelOption === null ? [] : [valueLabel(modelOption)]), ...(askFirst && strictModeId !== null ? ['Ask first'] : [])].join(', ')}</span>
-                  <ChevronDown className={styles['chev']} />
-                </>
-              }
-              triggerTestId="session-settings"
-              triggerLabel="Session settings"
-              popoverTestId="session-popover"
-              placement="composer"
-              disabled={created.current !== null}
-              {...(modelOption === null ? {} : { modelPage: MODEL_PAGE })}
-            >
-              {(nav) =>
-                nav.page === 'agent' && agents !== null ? (
+        </Button>
+        <AttachDropZone attachments={attachments} className="@container/composer relative z-1 flex flex-col gap-2" data-testid="new-composer">
+          <InputGroup className="h-auto flex-col items-stretch rounded-3xl border-border bg-card shadow-sm">
+            <AttachmentTray attachments={attachments} />
+            <MentionStrip paths={mentionsStillIn(text, mentioned)} onRemove={(path) => { setText(withoutMention(text, path)); setMentioned((current) => current.filter((entry) => entry !== path)) }} />
+            <ComposerField input={input} placeholder={placeholderFor('Ask anything…', input.mode)} rows={1} />
+            {(failure ?? loadError) !== null && <div className={FAILURE} role="alert">{failure ?? loadError}</div>}
+            {strandedReason !== null && <div className={FAILURE} role="alert">{`${strandedReason}. Remove the images to send.`}</div>}
+            {folderProblem !== null && cwd !== '' && <div className={FAILURE}>{folderProblem}</div>}
+            <InputGroupAddon align="block-end" className="min-w-0 gap-1 px-2 pb-2">
+              <AttachButton attachments={attachments} className={undefined} />
+              <FolderPicker api={api} cwd={cwd} recents={recents} disabled={created.current !== null} onChange={setTypedCwd} />
+              <SettingsPopover
+                trigger={
                   <>
-                    <SettingsBack name="Agent" onBack={nav.back} />
-                    {installError !== null && <div className={composerStyles['failure']} role="alert">{installError}</div>}
-                    <div role="menu" aria-label="Agent" className={styles['agents']}>
-                      {agents.map((entry) => {
-                        const failed = entry.install?.state === 'failed'
-                        const selectable = entry.installed || canInstall(entry)
-                        return (
-                          <button
-                            key={entry.id}
-                            type="button"
-                            role="menuitemradio"
-                            aria-checked={entry.id === agent}
-                            aria-disabled={!selectable}
-                            className={cx(styles['item'], !selectable && styles['missing'])}
-                            data-nav
-                            data-autofocus={entry.id === agent ? '' : undefined}
-                            data-testid={`agent-option-${entry.id}`}
-                            onClick={() => {
-                              if (!entry.installed) {
-                                if (canInstall(entry)) install(entry.id)
-                                return
+                    {chosen !== undefined && <AgentTile agent={chosen.id} />}
+                    <span className="max-w-60 truncate">{chosen === undefined ? 'No agent available' : [AGENT_NAMES[chosen.id], ...(modelOption === null ? [] : [valueLabel(modelOption)]), ...(askFirst && strictModeId !== null ? ['Ask first'] : [])].join(', ')}</span>
+                    <ChevronDown className="size-3 flex-none text-muted-foreground/70" />
+                  </>
+                }
+                triggerTestId="session-settings"
+                triggerLabel="Session settings"
+                popoverTestId="session-popover"
+                placement="composer"
+                disabled={created.current !== null}
+                {...(modelOption === null ? {} : { modelPage: MODEL_PAGE })}
+              >
+                {(nav) =>
+                  nav.page === 'agent' && agents !== null ? (
+                    <>
+                      <SettingsBack name="Agent" onBack={nav.back} />
+                      {installError !== null && <div className="px-2.5 pb-1 text-xs text-destructive" role="alert">{installError}</div>}
+                      <div role="menu" aria-label="Agent" className="flex flex-col gap-0.5">
+                        {agents.map((entry) => {
+                          const failed = entry.install?.state === 'failed'
+                          const selectable = entry.installed || canInstall(entry)
+                          return (
+                            <Item
+                              key={entry.id}
+                              size="xs"
+                              className={AGENT_ROW}
+                              render={
+                                <button
+                                  type="button"
+                                  role="menuitemradio"
+                                  aria-checked={entry.id === agent}
+                                  aria-disabled={!selectable}
+                                  data-nav=""
+                                  data-autofocus={entry.id === agent ? '' : undefined}
+                                  data-testid={`agent-option-${entry.id}`}
+                                  onClick={() => {
+                                    if (!entry.installed) {
+                                      if (canInstall(entry)) install(entry.id)
+                                      return
+                                    }
+                                    chooseAgent(entry.id)
+                                    nav.back()
+                                  }}
+                                />
                               }
-                              chooseAgent(entry.id)
-                              nav.back()
-                            }}
-                          >
-                            <AgentTile agent={entry.id} />
-                            <span className={styles['who']}>
-                              <span className={styles['nm']}>
-                                {AGENT_NAMES[entry.id]}
-                                {!entry.installed && <span className={styles['tag']}>{installTag(entry)}</span>}
-                              </span>
-                              <span className={cx(styles['sub'], failed && styles['error'])} role={failed ? 'alert' : undefined}>{agentDetail(entry)}</span>
-                            </span>
-                            {entry.id === agent && <Check className={styles['check']} />}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </>
-                ) : nav.page === MODEL_PAGE && modelOption !== null ? (
-                  <ValueList option={modelOption} back={nav.back} onPick={(value) => { if (agent !== null) setPickedModel({ agent, value }) }} />
-                ) : nav.page === CONTEXT_WINDOW.id && agent === 'codex' ? (
-                  <ValueList option={windowOption} back={nav.back} onPick={(value) => { setContextWindow(CODEX_CONTEXT_WINDOWS.find((size) => String(size) === value)) }} />
-                ) : (
-                  <>
-                    <SettingsRow
-                      rowKey="agent"
-                      testId="agent-picker"
-                      icon={chosen === undefined ? <Bot /> : <AgentTile agent={chosen.id} />}
-                      name="Agent"
-                      value={chosen === undefined ? 'No agent available' : AGENT_NAMES[chosen.id]}
-                      valueTestId="agent-current"
-                      disabled={agents === null}
-                      onOpen={() => { nav.go('agent') }}
-                    />
-                    {modelOption !== null && (
+                            >
+                              <ItemMedia className={cn('mt-0.5', !selectable && 'opacity-55')}><AgentTile agent={entry.id} /></ItemMedia>
+                              <ItemContent className="min-w-0">
+                                <ItemTitle className={cn('text-[13px]/5', !selectable && 'opacity-55')}>
+                                  {AGENT_NAMES[entry.id]}
+                                  {!entry.installed && <Badge variant="outline" className="font-medium text-muted-foreground">{installTag(entry)}</Badge>}
+                                </ItemTitle>
+                                <ItemDescription className={cn('line-clamp-none text-xs/[17px] [overflow-wrap:anywhere] whitespace-pre-line', failed && 'text-destructive')} role={failed ? 'alert' : undefined}>{agentDetail(entry)}</ItemDescription>
+                              </ItemContent>
+                              {entry.id === agent && <Check className="size-3.5 flex-none self-center text-foreground" />}
+                            </Item>
+                          )
+                        })}
+                      </div>
+                    </>
+                  ) : nav.page === MODEL_PAGE && modelOption !== null ? (
+                    <ValueList option={modelOption} back={nav.back} onPick={(value) => { if (agent !== null) setPickedModel({ agent, value }) }} />
+                  ) : nav.page === CONTEXT_WINDOW.id && agent === 'codex' ? (
+                    <ValueList option={windowOption} back={nav.back} onPick={(value) => { setContextWindow(CODEX_CONTEXT_WINDOWS.find((size) => String(size) === value)) }} />
+                  ) : (
+                    <>
                       <SettingsRow
-                        rowKey="model"
-                        testId="model-picker"
-                        icon={<Cpu />}
-                        name="Model"
-                        value={valueLabel(modelOption)}
-                        valueTestId="model-current"
-                        title={modelOption.description}
-                        onOpen={() => { nav.go(MODEL_PAGE) }}
+                        rowKey="agent"
+                        testId="agent-picker"
+                        icon={chosen === undefined ? <Bot /> : <AgentTile agent={chosen.id} />}
+                        name="Agent"
+                        value={chosen === undefined ? 'No agent available' : AGENT_NAMES[chosen.id]}
+                        valueTestId="agent-current"
+                        disabled={agents === null}
+                        onOpen={() => { nav.go('agent') }}
                       />
-                    )}
-                    {agent === 'codex' && (
-                      <SettingsRow
-                        rowKey={CONTEXT_WINDOW.id}
-                        testId="context-window-picker"
-                        icon={<Gauge />}
-                        name={CONTEXT_WINDOW.name}
-                        value={valueLabel(windowOption)}
-                        valueTestId="context-window-current"
-                        onOpen={() => { nav.go(CONTEXT_WINDOW.id) }}
-                      />
-                    )}
-                    {strictModeId !== null && (
-                      <SettingsSwitchRow
-                        rowKey="strict"
-                        testId="strict-toggle"
-                        icon={<ShieldCheck />}
-                        name="Ask before edits"
-                        title="Ask before the agent edits files or runs commands"
-                        checked={askFirst}
-                        onToggle={() => { setAskFirst(!askFirst) }}
-                      />
-                    )}
-                  </>
-                )
-              }
-            </SettingsPopover>
-            <span className={composerStyles['spacer']} />
-            <button type="button" className={composerStyles['send']} aria-label="Send" title={`Send (${sendKeyLabel(input.mode)})`} data-testid="start-button" data-send-key={input.mode} disabled={!canSend} onClick={() => void send()}>
-              <ArrowUp />
-            </button>
-          </div>
+                      {modelOption !== null && (
+                        <SettingsRow
+                          rowKey="model"
+                          testId="model-picker"
+                          icon={<Cpu />}
+                          name="Model"
+                          value={valueLabel(modelOption)}
+                          valueTestId="model-current"
+                          title={modelOption.description}
+                          onOpen={() => { nav.go(MODEL_PAGE) }}
+                        />
+                      )}
+                      {agent === 'codex' && (
+                        <SettingsRow
+                          rowKey={CONTEXT_WINDOW.id}
+                          testId="context-window-picker"
+                          icon={<Gauge />}
+                          name={CONTEXT_WINDOW.name}
+                          value={valueLabel(windowOption)}
+                          valueTestId="context-window-current"
+                          onOpen={() => { nav.go(CONTEXT_WINDOW.id) }}
+                        />
+                      )}
+                      {strictModeId !== null && (
+                        <SettingsSwitchRow
+                          rowKey="strict"
+                          testId="strict-toggle"
+                          icon={<ShieldCheck />}
+                          name="Ask before edits"
+                          title="Ask before the agent edits files or runs commands"
+                          checked={askFirst}
+                          onToggle={() => { setAskFirst(!askFirst) }}
+                        />
+                      )}
+                    </>
+                  )
+                }
+              </SettingsPopover>
+              <span className="flex-1" />
+              <InputGroupButton
+                variant="default"
+                size="icon-sm"
+                className="ml-1 rounded-full"
+                aria-label="Send"
+                title={`Send (${sendKeyLabel(input.mode)})`}
+                data-testid="start-button"
+                data-send-key={input.mode}
+                disabled={!canSend}
+                onClick={() => void send()}
+              >
+                <ArrowUp />
+              </InputGroupButton>
+            </InputGroupAddon>
+          </InputGroup>
         </AttachDropZone>
       </div>
       {importing && <ImportSessionsDialog api={api} initialAgent={chosen?.id} onOpen={(id) => { setImporting(false); onOpenSession(id) }} onClose={() => { setImporting(false) }} />}

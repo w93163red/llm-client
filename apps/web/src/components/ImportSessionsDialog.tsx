@@ -1,18 +1,27 @@
+import { Search } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { IMPORT_LIST_LIMIT } from '@mishu/protocol'
 import type { AgentId, AgentInfo, ImportableSession } from '@mishu/protocol'
 import type { Api } from '../api/client.ts'
-import { cx } from '../lib/cx.ts'
+import { cn } from '../lib/utils.ts'
 import { formatAgo, secondsBetween } from '../lib/format.ts'
 import { AGENT_NAMES } from '../sessions/agents.ts'
 import { distinctFolders, filterImportable, importTitle, messageCount, shortFolder, UNTITLED } from '../sessions/importing.ts'
 import { useImportable } from '../state/useImportable.ts'
 import { useNow } from '../state/useNow.ts'
 import { AgentTile } from './AgentTile.tsx'
-import { Dialog, dialogStyles as styles } from './Dialog.tsx'
-import local from './ImportSessionsDialog.module.css'
+import { Dialog } from './Dialog.tsx'
+import { Select } from './Fields.tsx'
+import { Badge } from './ui/badge.tsx'
+import { Button } from './ui/button.tsx'
+import { DialogFooter } from './ui/dialog.tsx'
+import { FieldError } from './ui/field.tsx'
+import { InputGroup, InputGroupAddon, InputGroupInput } from './ui/input-group.tsx'
+import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from './ui/item.tsx'
 
 const MINUTE_MS = 60 * 1000
+const NOTE = 'm-0 text-xs/[17px] text-muted-foreground [overflow-wrap:anywhere]'
+const FAILURE = 'rounded-md bg-destructive/10 px-2.5 py-2 text-xs/[17px]'
 
 export interface ImportSessionsDialogProps {
   readonly api: Api
@@ -40,31 +49,35 @@ function Row({ session, agent, home, now, importing, onImport, onOpen }: RowProp
   const busy = importing === session.agentSessionId
   const locked = importing !== null
   return (
-    <li className={local['row']} data-testid="import-row" data-session={session.agentSessionId}>
-      <div className={local['text']}>
-        <div className={local['title']} data-testid="import-title">{title}</div>
-        <div className={local['meta']}>
-          <span className={local['folder']} title={session.cwd} data-testid="import-folder">{shortFolder(session.cwd, home)}</span>
-          {session.updatedAt !== null && (
-            <span title={new Date(session.updatedAt).toLocaleString()} data-testid="import-when">{formatAgo(secondsBetween(session.updatedAt, now))}</span>
+    <li data-testid="import-row" data-session={session.agentSessionId}>
+      <Item size="xs" variant="muted" className="gap-x-2.5 gap-y-1.5 rounded-xl px-2.5 py-2">
+        <ItemContent className="min-w-45 gap-0.5">
+          <ItemTitle className="line-clamp-none text-[13px]/[19px] [overflow-wrap:anywhere]" data-testid="import-title">{title}</ItemTitle>
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs/[17px] text-muted-foreground">
+            <span className="[overflow-wrap:anywhere]" title={session.cwd} data-testid="import-folder">{shortFolder(session.cwd, home)}</span>
+            {session.updatedAt !== null && (
+              <span title={new Date(session.updatedAt).toLocaleString()} data-testid="import-when">{formatAgo(secondsBetween(session.updatedAt, now))}</span>
+            )}
+            {session.messages !== undefined && <span>{messageCount(session.messages)}</span>}
+            {session.recentlyActive && <Badge variant="secondary" className="bg-(--warn-tertiary) text-(--warn-label)" data-testid="import-active-tag">Active recently</Badge>}
+            {session.imported !== null && <Badge variant="outline" className="text-muted-foreground">In Mishu</Badge>}
+          </div>
+          {session.recentlyActive && session.imported === null && (
+            <ItemDescription className="line-clamp-none text-xs/[17px] text-(--warn-label) [overflow-wrap:anywhere]" data-testid="import-active-note">{`Active in the last 10 minutes. It may still be open in ${name}.`}</ItemDescription>
           )}
-          {session.messages !== undefined && <span>{messageCount(session.messages)}</span>}
-          {session.recentlyActive && <span className={cx(local['tag'], local['warnTag'])} data-testid="import-active-tag">Active recently</span>}
-          {session.imported !== null && <span className={local['tag']}>In Mishu</span>}
-        </div>
-        {session.recentlyActive && session.imported === null && (
-          <div className={local['warn']} data-testid="import-active-note">{`Active in the last 10 minutes. It may still be open in ${name}.`}</div>
-        )}
-      </div>
-      {session.imported === null ? (
-        <button type="button" className={local['action']} data-testid="import-button" aria-label={`Import ${title}`} disabled={locked} onClick={() => { onImport(session) }}>
-          {busy ? 'Importing' : 'Import'}
-        </button>
-      ) : (
-        <button type="button" className={local['action']} data-testid="import-open" aria-label={`Open ${title} in Mishu`} disabled={locked} onClick={() => { if (session.imported !== null) onOpen(session.imported) }}>
-          Open
-        </button>
-      )}
+        </ItemContent>
+        <ItemActions>
+          {session.imported === null ? (
+            <Button variant="outline" size="sm" data-testid="import-button" aria-label={`Import ${title}`} disabled={locked} onClick={() => { onImport(session) }}>
+              {busy ? 'Importing' : 'Import'}
+            </Button>
+          ) : (
+            <Button variant="outline" size="sm" data-testid="import-open" aria-label={`Open ${title} in Mishu`} disabled={locked} onClick={() => { if (session.imported !== null) onOpen(session.imported) }}>
+              Open
+            </Button>
+          )}
+        </ItemActions>
+      </Item>
     </li>
   )
 }
@@ -130,42 +143,46 @@ export function ImportSessionsDialog({ api, initialAgent, cwd, onOpen, onClose }
 
   return (
     <Dialog title="Import an earlier session" titleId={`${id}-title`} testId="import-dialog" busy={importing !== null} onClose={onClose}>
-      {agentsFailure !== null && <div className={styles['failure']} role="alert" data-testid="import-error">{agentsFailure}</div>}
-      {agents !== null && agent === null && <p className={styles['sub']} data-testid="import-empty">No agent is installed, so there is nothing to import from.</p>}
+      {agentsFailure !== null && <FieldError className={FAILURE} data-testid="import-error">{agentsFailure}</FieldError>}
+      {agents !== null && agent === null && <p className={NOTE} data-testid="import-empty">No agent is installed, so there is nothing to import from.</p>}
       {agent !== null && (
         <>
-          <p className={styles['sub']} data-testid="import-standing-note">{`If this session is still open in ${name}, close it there first. Both would write into the same history.`}</p>
-          <div className={local['agents']} role="radiogroup" aria-label="Agent">
+          <p className={NOTE} data-testid="import-standing-note">{`If this session is still open in ${name}, close it there first. Both would write into the same history.`}</p>
+          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Agent">
             {installed.map((candidate) => (
-              <button
+              <Button
                 key={candidate.id}
-                type="button"
+                variant="outline"
+                size="sm"
                 role="radio"
                 aria-checked={candidate.id === agent}
-                className={local['agent']}
+                className="rounded-full px-2.5 text-xs text-muted-foreground aria-checked:bg-muted aria-checked:text-foreground"
                 data-testid={`import-agent-${candidate.id}`}
                 disabled={importing !== null}
                 onClick={() => { choose(candidate.id) }}
               >
                 <AgentTile agent={candidate.id} />
                 {AGENT_NAMES[candidate.id]}
-              </button>
+              </Button>
             ))}
           </div>
-          <div className={local['filters']}>
-            <input
-              type="search"
-              className={cx(styles['input'], local['search'])}
-              aria-label="Search sessions"
-              placeholder="Search by title, folder or id"
-              data-autofocus
-              data-testid="import-search"
-              spellCheck={false}
-              value={query}
-              onChange={(event) => { setQuery(event.target.value) }}
-            />
-            <select
-              className={cx(styles['select'], local['folderSelect'])}
+          <div className="flex flex-wrap gap-1.5">
+            <InputGroup className="h-8 min-w-40 flex-[1_1_160px] rounded-xl">
+              <InputGroupAddon><Search /></InputGroupAddon>
+              <InputGroupInput
+                type="search"
+                className="text-[13px]/5 md:text-[13px]/5"
+                aria-label="Search sessions"
+                placeholder="Search by title, folder or id"
+                data-autofocus
+                data-testid="import-search"
+                spellCheck={false}
+                value={query}
+                onChange={(event) => { setQuery(event.target.value) }}
+              />
+            </InputGroup>
+            <Select
+              className="min-w-35 flex-[1_1_140px] text-ellipsis"
               aria-label="Folder"
               data-testid="import-folder"
               value={folder}
@@ -176,32 +193,32 @@ export function ImportSessionsDialog({ api, initialAgent, cwd, onOpen, onClose }
             >
               <option value="">All folders</option>
               {folders.map((path) => <option key={path} value={path} title={path}>{shortFolder(path, home)}</option>)}
-            </select>
+            </Select>
           </div>
-          {list?.store !== undefined && <p className={local['caption']} data-testid="import-store">{`Read from ${list.store}`}</p>}
-          {state.status === 'loading' && <p className={styles['sub']} role="status" data-testid="import-loading">{`Loading the sessions of ${name}`}</p>}
+          {list?.store !== undefined && <p className={cn(NOTE, 'text-[11px]/4')} data-testid="import-store">{`Read from ${list.store}`}</p>}
+          {state.status === 'loading' && <p className={NOTE} role="status" data-testid="import-loading">{`Loading the sessions of ${name}`}</p>}
           {state.status === 'failed' && (
-            <div className={local['problem']}>
-              <div className={styles['failure']} role="alert" data-testid="import-error">{state.message}</div>
-              <button type="button" className={styles['cancel']} data-testid="import-retry" onClick={retry}>Retry</button>
+            <div className="flex flex-col items-start gap-2">
+              <FieldError className={cn(FAILURE, 'self-stretch')} data-testid="import-error">{state.message}</FieldError>
+              <Button variant="outline" data-testid="import-retry" onClick={retry}>Retry</Button>
             </div>
           )}
-          {list !== null && list.sessions.length === 0 && <p className={styles['sub']} data-testid="import-empty">{`${name} has no earlier sessions to import.`}</p>}
-          {list !== null && list.sessions.length > 0 && shown.length === 0 && <p className={styles['sub']} data-testid="import-empty">No session matches.</p>}
+          {list !== null && list.sessions.length === 0 && <p className={NOTE} data-testid="import-empty">{`${name} has no earlier sessions to import.`}</p>}
+          {list !== null && list.sessions.length > 0 && shown.length === 0 && <p className={NOTE} data-testid="import-empty">No session matches.</p>}
           {shown.length > 0 && (
-            <ul className={cx(local['list'], 'scroll')} aria-label={`Sessions of ${name}`} data-testid="import-list">
+            <ul className="m-0 flex max-h-[40vh] list-none flex-col gap-0.5 overflow-y-auto p-0" aria-label={`Sessions of ${name}`} data-testid="import-list">
               {shown.map((session) => (
                 <Row key={session.agentSessionId} session={session} agent={agent} home={home} now={now} importing={importing} onImport={(chosen) => { void run(chosen) }} onOpen={onOpen} />
               ))}
             </ul>
           )}
-          {list?.truncated === true && <p className={styles['sub']} data-testid="import-truncated">{`Showing the ${String(IMPORT_LIST_LIMIT)} most recent sessions. Search or filter to find older ones.`}</p>}
+          {list?.truncated === true && <p className={NOTE} data-testid="import-truncated">{`Showing the ${String(IMPORT_LIST_LIMIT)} most recent sessions. Search or filter to find older ones.`}</p>}
         </>
       )}
-      {failure !== null && <div className={styles['failure']} role="alert" data-testid="dialog-error">{failure}</div>}
-      <div className={styles['actions']}>
-        <button type="button" className={styles['cancel']} data-testid="dialog-cancel" disabled={importing !== null} onClick={onClose}>Close</button>
-      </div>
+      {failure !== null && <FieldError className={FAILURE} data-testid="dialog-error">{failure}</FieldError>}
+      <DialogFooter className="mt-1.5">
+        <Button variant="outline" data-testid="dialog-cancel" disabled={importing !== null} onClick={onClose}>Close</Button>
+      </DialogFooter>
     </Dialog>
   )
 }
