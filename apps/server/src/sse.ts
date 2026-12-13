@@ -1,8 +1,13 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { createGzip } from 'node:zlib'
+import type { Gzip } from 'node:zlib'
 import { formatCursor, resolveCursor } from '@mishu/protocol'
 import type { Epoch, ResetFrame, SyncedFrame, TranscriptEvent } from '@mishu/protocol'
 
 export const BACKLOG_LIMIT_BYTES = 16 * 1024 * 1024
+
+const REPLAY_CHUNK_CHARS = 256 * 1024
+const GZIP_LEVEL = 3
 
 export interface EventAttachment {
   readonly snapshot: readonly TranscriptEvent[]
@@ -16,6 +21,7 @@ export interface EventSource {
 export interface SseOptions {
   readonly epoch: Epoch
   readonly heartbeatMs: number
+  readonly backlogLimitBytes?: number
 }
 
 function eventFrame(epoch: Epoch, event: TranscriptEvent): string {
@@ -36,41 +42,108 @@ function startOf(req: IncomingMessage, url: URL, epoch: Epoch, lastSeq: number):
   return { afterSeq: resolved.afterSeq, reset: null }
 }
 
+export function acceptsGzip(header: string | undefined): boolean {
+  if (header === undefined) return false
+  return header.split(',').some((part) => {
+    const [name = '', ...params] = part.split(';').map((piece) => piece.trim().toLowerCase())
+    if (name !== 'gzip' && name !== 'x-gzip') return false
+    const q = params.find((param) => param.startsWith('q='))
+    return q === undefined || Number(q.slice(2)) > 0
+  })
+}
+
 interface EventStream {
   readonly send: (frame: string) => void
+  readonly replay: (frames: Iterable<string>) => Promise<boolean>
   readonly end: (detach: () => void) => () => void
 }
 
-export function openEventStream(res: ServerResponse, heartbeatMs: number): EventStream {
+interface StreamOptions {
+  readonly gzip?: boolean
+  readonly backlogLimitBytes?: number
+}
+
+export function openEventStream(res: ServerResponse, heartbeatMs: number, options: StreamOptions = {}): EventStream {
+  const limit = options.backlogLimitBytes ?? BACKLOG_LIMIT_BYTES
+  const gzip: Gzip | null = options.gzip === true ? createGzip({ level: GZIP_LEVEL }) : null
   res.writeHead(200, {
     'content-type': 'text/event-stream; charset=utf-8',
     'cache-control': 'no-cache, no-transform',
     connection: 'keep-alive',
     'x-accel-buffering': 'no',
+    ...(gzip === null ? {} : { 'content-encoding': 'gzip', vary: 'Accept-Encoding' }),
   })
   res.flushHeaders()
+  gzip?.on('error', () => { res.destroy() })
+  gzip?.pipe(res)
+  const sink = gzip ?? res
+  let flushQueued = false
 
+  const closed = () => res.destroyed || res.writableEnded
+  const backlog = () => res.writableLength + (gzip === null ? 0 : gzip.writableLength + gzip.readableLength)
+  const write = (data: string): boolean => {
+    const accepted = sink.write(data)
+    if (gzip !== null && !flushQueued) {
+      flushQueued = true
+      queueMicrotask(() => {
+        flushQueued = false
+        if (!gzip.destroyed && !gzip.writableEnded) gzip.flush()
+      })
+    }
+    return accepted
+  }
   const send = (frame: string) => {
-    if (res.writableLength > BACKLOG_LIMIT_BYTES) {
+    if (closed()) return
+    if (backlog() > limit) {
       res.destroy()
       return
     }
-    res.write(frame)
+    write(frame)
+  }
+  const drained = () =>
+    new Promise<boolean>((resolve) => {
+      const settle = (open: boolean) => {
+        sink.off('drain', onDrain)
+        res.off('close', onClose)
+        resolve(open)
+      }
+      const onDrain = () => { settle(true) }
+      const onClose = () => { settle(false) }
+      sink.once('drain', onDrain)
+      res.once('close', onClose)
+    })
+  const replay = async (frames: Iterable<string>): Promise<boolean> => {
+    let chunk = ''
+    for (const frame of frames) {
+      chunk += frame
+      if (chunk.length < REPLAY_CHUNK_CHARS) continue
+      if (closed()) return false
+      if (!write(chunk) && !(await drained())) return false
+      chunk = ''
+      await new Promise<void>((resolve) => { setImmediate(resolve) })
+    }
+    if (closed()) return false
+    if (chunk !== '') write(chunk)
+    return true
   }
   const heartbeat = setInterval(() => {
     send(': heartbeat\n\n')
   }, heartbeatMs)
   return {
     send,
+    replay,
     end(detach) {
       const stop = () => {
         clearInterval(heartbeat)
         detach()
       }
-      res.once('close', stop)
+      res.once('close', () => {
+        stop()
+        gzip?.destroy()
+      })
       return () => {
         stop()
-        res.end()
+        sink.end()
       }
     },
   }
@@ -78,16 +151,42 @@ export function openEventStream(res: ServerResponse, heartbeatMs: number): Event
 
 export function serveEvents(req: IncomingMessage, res: ServerResponse, url: URL, source: EventSource, options: SseOptions): () => void {
   const { epoch, heartbeatMs } = options
-  const { send, end } = openEventStream(res, heartbeatMs)
+  const limit = options.backlogLimitBytes ?? BACKLOG_LIMIT_BYTES
+  const { send, replay, end } = openEventStream(res, heartbeatMs, { gzip: acceptsGzip(req.headers['accept-encoding']), backlogLimitBytes: limit })
 
+  const held: string[] = []
+  let heldChars = 0
+  let replaying = true
   const attachment = source.attach((events) => {
-    for (const event of events) send(eventFrame(epoch, event))
+    for (const event of events) {
+      const frame = eventFrame(epoch, event)
+      if (!replaying) {
+        send(frame)
+        continue
+      }
+      heldChars += frame.length
+      if (heldChars > limit) {
+        res.destroy()
+        return
+      }
+      held.push(frame)
+    }
   })
+  const close = end(() => { attachment.detach() })
   const { snapshot } = attachment
   const lastSeq = snapshot.at(-1)?.seq ?? 0
   const { afterSeq, reset } = startOf(req, url, epoch, lastSeq)
-  if (reset) send(namedFrame('reset', reset))
-  for (const event of snapshot) if (event.seq > afterSeq) send(eventFrame(epoch, event))
-  send(namedFrame('synced', { cursor: formatCursor({ epoch, seq: lastSeq }) }))
-  return end(() => { attachment.detach() })
+
+  function* history(): Generator<string> {
+    if (reset) yield namedFrame('reset', reset)
+    for (const event of snapshot) if (event.seq > afterSeq) yield eventFrame(epoch, event)
+    yield namedFrame('synced', { cursor: formatCursor({ epoch, seq: lastSeq }) })
+  }
+  replay(history())
+    .then((open) => {
+      replaying = false
+      if (open) for (const frame of held.splice(0)) send(frame)
+    })
+    .catch(() => { res.destroy() })
+  return close
 }
