@@ -21,8 +21,6 @@ import conversation from './Conversation.module.css'
 export interface SubagentSessionProps {
   readonly session: SessionView
   readonly parentTitle: string
-  // App still passes the reducer state until U1 removes it; the session reads its own Chat.
-  readonly state?: unknown
   readonly subagentId: string
   readonly jump?: TranscriptJump | undefined
   readonly onOpenSubagent: (id: string) => void

@@ -343,7 +343,6 @@ function AppShell({ api, clients }: { api: Api; clients: ClientLoaders }) {
                 <SubagentSession
                   session={selected}
                   parentTitle={conversation.title ?? selected.title}
-                  state={conversation}
                   subagentId={subagentId}
                   jump={jump?.sessionId === selected.id ? jump : undefined}
                   onOpenSubagent={openSubagentFromUi}
