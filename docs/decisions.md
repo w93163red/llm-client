@@ -4619,3 +4619,62 @@ Mock and real runs of the web skill, `.work/verify-evidence/aie-work-rows/`. Sta
 | WV3 | Idle 5 s main-thread task at 1x, ms: main 23, 19, 481 and 26, 25, 547; branch 18, 24, 612 and 25, 23, 603. DOM nodes: main 2540, 1631, 1317; branch 2575, 1658, 1353. JS heap MB: main 25.0, 16.5, 27.9; branch 25.1, 16.5, 28.0. | DOM +1.4 to +2.8 percent (the collapsible wrappers); 4060 idle about +10 to +25 percent, which holds a running turn (spinners), within the run to run spread of main (481 to 547) plus one step |
 | WV4 | Unit: `bun run test` (all but known load timeouts of `package.test.ts` and `no-leaked-children`), `bun run typecheck`, `bun run lint`, `bun run --cwd apps/web build`, `test/banned-characters.test.ts`. Mock: `approval-card streaming-chat failed-turn` 22 PASS. Real: `real-work-group` (all PASS), `real-agent-work real-shells stop-during-permission real-pong` 51 PASS, `real-keep-collapsed` 7 PASS, `real-subagent-session` and `real-stop` as WF1. | pass, WF1 |
 | WV5 | State matrix: the transcript keeps its size and place. Changes are the work rows (Trace line height and icon, nested steps inside a rule, a chevron after the title instead of in place of the icon), code blocks for output and diffs (`CodeBlock` look, line numbers, diff tokens), and the approval card as an `Item` with Allow once and Stop buttons of the same order. | reviewed |
+
+## AI Elements U1 workstream
+
+Task U1 `aie-retire-reducer`, branch `aie-retire-reducer`, 2026-12-12, cut from main 15c96da. The shell, the side panel, the subagent session and the Active list read the AI SDK `Chat` of the session; `useConversation`, the reducer and the conversation cache are gone. Read first: the D0, S3a and S3b sections above, `.work/briefs/ai-elements/U1.md`.
+
+### Decisions
+
+| # | Decision |
+|---|---|
+| UD1 | **One stream and one snapshot per open session.** `App` calls `useChatConversation(selected?.id ?? null)` (it takes `null` now) and passes the view to `SidePanel`, the artifacts, the comms links and `liveStatusOf`. `Conversation` and `SubagentSession` call the same hook; the hook caches the `ConversationView` per snapshot (and the item list per messages array), so the three readers share one set of items and a change of the title alone does not make a new item list. `ApiProvider` moved from the end of `AppShell` to `App`, above `AppShell`, so the shell can call the hook. The session `SessionChat` is retained once per reader and opens one `EventSource`; `real-bfcache` and `real-resume-on-return` have `READERS = 1`, and `real-bfcache` also counts all open EventSources (two: the session and the app stream). `one-session-stream.test.tsx` renders three readers and sees one `openEvents`. |
+| UD2 | **The Chat and its meta change in one render, at the source.** `SessionChat.getSnapshot()` returns `{ ...meta, messages, status, error }`; `useSessionChat` and `useChatConversation` read it with one `useSyncExternalStore`, and `useWholeEventValue` (the `useDeferredValue` workaround of AT4) is deleted. The snapshot is published only when the queue of incoming events is empty, and a queued task ends by waiting until the Chat has taken every chunk the task pushed (`#drain`): it pushes a transient `data-barrier` chunk through the turn's stream and resumes when `onData` sees it, or when the stream's consumer ends. Without the wait the translator's run state is ahead of the Chat (a turn is read through a `ReadableStream`), without the queue rule each event of a burst renders alone. `use-chat-conversation.test.tsx` (kept) and a new `chat-session.test.tsx` case (the user message, the run state and the error of a failed turn as one snapshot) guard it. |
+| UD3 | **The composer's watched prompt ends with its turn.** The `attachments` scenario ("an agent that rejects the image gives a composer error") failed with UD2: `useAttachments` released the tray at the first snapshot in which the user message was there and the run was idle, which is true for one render before `running` arrives. AT4's deferral had hidden that race by timing. `PromptOutcome` carries `turns` (the number of turn ends) instead of `idle`; the tray is released when a turn has ended since the send, restored when a rejection is the last item. Test: `attachments.test.tsx` "keeps watching when the user message is shown before the turn starts". |
+| UD4 | **A reset takes effect at once.** `SessionChat.onReset` cleared `#held`, `#replaying` and `#epoch` inside the queued reset task, so events the server sent after the reset and before the task ran were dropped, and the stream came up with `lastSeq -1`. They are cleared in the handler now. Found by the property test `formal/stream.prop.tsx`, ported to `useChatConversation` (1000 runs, six passes). Test: `chat-session.test.tsx` "keeps the events the server sends in the same tick as the reset". The property's generator now gives each user message its own id: a repeated id replaces the message in the live path and adds one in a replay, which the server never writes. |
+| UD5 | **Keys are unique per item.** `AssistantItem` has a `key`: the agent message id for the first text part of a message with that id, `<id>:<n>` for the next ones (a tool or a thought between two chunks of one message made two items with one id). `segmentKey` uses it. Test: `segment-keys.test.tsx`. |
+| UD6 | **A late subagent step is recorded by the translator.** `deriveAgentWork` decided that a background subagent is still running from the position of its steps after the turn end. Since S3b a step sits right after its tool in the item list, so on items the rule never fired (it fired only on the reducer's arrival order; the strip in `Conversation` was wrong on main, the side panel was right). `TurnEnd.lateToolCalls` lists the tool calls that got a subagent step after the turn ended; `agent-work.ts` reads it. The item count of a turn end is `ItemTurnEnd.items` (was `blocks`). Tests: `agent-work.test.ts` (existing case, red without it), `chat-translate.test.ts`. |
+| UD7 | **The reducer's guards are literal now.** `reducer.test.ts`, `useConversation.test.tsx` and the oracle half of `chat-canon.ts` are deleted. `chat-parity.test.ts` and `items.test.ts` compare with `fixtures/replay-golden.json` (digests of the canon of each recorded or mock log, the segment kinds and the turn ends, written from the reducer before it went and equal to what the translator makes); the bfcache cases of `useConversation.test.tsx` are in `chat-visibility.test.tsx`; the error that replaces its message is in `items.test.ts`. `UiSurface`, `ArtifactCard`, `SurfaceBody`, `BranchMarker`, `ImportedMarker`, `UserBar`, `UserEditor`, `PanelViews`, `artifacts` and `comms` are typed on items. `breaks-streams.ts` aims at `session-chat.ts` (20 breaks), `fold-sse.ts` folds through the translator. |
+| UD8 | **Left for S9.** `Transcript.tsx` still passes `deriveAgentWork({ blocks: items, turnEnds })`: `WorkState.blocks` is the one reducer-era name that stays, because renaming it touches `Transcript.tsx`. |
+
+### Findings
+
+| # | Finding |
+|---|---|
+| UF1 | The idle cost of S3b is CSS, not JS. A CPU profile of 5 s idle in the 4060 session (a running turn) at 1x is 4590 ms idle, 474 ms "program", about 10 ms of script. `document.getAnimations()` lists 5 `tw-shimmer` spans (the `shimmer` utility of shadcn on `TraceTitle`), 5 spinners and the caret. Style by style, idle task per 5 s at 1x: all animations 506 ms (main 582 ms), shimmer off 66 ms (main 79 ms), spinners and caret off 474 ms, all off 45 ms. `shimmer` animates `background-position` on `background-clip: text`, which repaints on the main thread every frame; bd17da5 has no shimmer (43 ms). It is the same on main and on this branch, so it is not from the reducer. Open: a stepped timing function or one shimmer for a work group would cut it, and would change the motion, so it is not done here (UQ1). |
+| UF2 | `real-subagent-session` (after its reload the side panel stays closed, `panel-tab-agents` missing) and `real-stop` ("the tool row the turn opened is not spinning") fail the same way on a clean main 15c96da (WF1). `real-resume-on-return` passes 18 checks and fails on its last step, `click: no element for [data-testid="tool-row"] button[aria-expanded="false"]:has([title="Run ls"])`, on main too (TF1). `real-agent-work`, `real-shells` and `real-edit` pass each in a run of their own (they fail after `real-work-group` in one run, as WF1 says). |
+| UF3 | `chat-visibility.test.tsx` prints `TimeoutNaNWarning` as before (TF3). |
+
+### Open questions for the user
+
+| # | Question |
+|---|---|
+| UQ1 | The running-turn rows spend about 9 percent of the main thread (1x) on the shimmer and its repaints, on main and here. Keep the motion, or step it (for example 12 frames a second) or shimmer only the group title? |
+
+### Verification
+
+Long-session harness (`scripts/long-session-perf.ts`), built runs, the three sessions of `.work/long-session-perf/seed` (fec2, aea2, 4060 with a running turn), three runs each of main 15c96da, bd17da5 (the last main before the Chat, for scale) and this branch (`final1` to `final3`, after Comment Sicko). Machine not shared with other slices. Median of three, then the range. Raw files and tables: `.work/verify-evidence/aie-retire-reducer/perf/` (`table.md` has the first branch battery, `table-final.md` the final one).
+
+| # | Check (fec2, aea2, 4060) | main 15c96da | this branch | bd17da5 |
+|---|---|---|---|---|
+| UV1 | Keystroke to paint, 1x, ms | 4.6, 4.3, 11.9 | 4.9, 4.3, 11.5 | 3.2, 2.8, 11.7 |
+| UV2 | Keystroke to paint, 4x, ms | 6.1, 5.1, 12.8 | 6.1, 5.2, 12.9 | 3.8, 3.2, 12.8 |
+| UV3 | Task per keystroke, 1x, ms | 5.6, 5.3, 19.9 | 5.5, 5.0, 20.8 | 3.7, 3.2, 5.1 |
+| UV4 | Task per keystroke, 4x, ms | 8.2, 6.5, 21.9 | 8.0, 6.8, 22.0 | 4.7, 4.0, 6.3 |
+| UV5 | First open, 1x, ms | 202, 265, 220 | 146, 179, 157 | 155, 160, 144 |
+| UV6 | First open, 4x, ms | 671, 816, 734 | 452, 543, 461 | 415, 492, 382 |
+| UV7 | Revisit, 1x, ms | 63, 52, 50 | 64, 40, 49 | 50, 39, 39 |
+| UV8 | Revisit, 4x, ms | 203, 151, 146 | 198, 135, 140 | 163, 114, 101 |
+| UV9 | Idle 5 s task, 1x, ms | 23, 21, 587 | 20, 24, 553 | 17, 19, 72 |
+| UV10 | Idle 5 s task, 4x, ms | 23, 25, 561 | 25, 23, 559 | 20, 18, 80 |
+| UV11 | DOM nodes | 2575, 1658, 1353 | 2575, 1658, 1353 | 2071, 1574, 1191 |
+| UV12 | JS heap, MB | 25.1, 16.7, 28.0 | 19.6, 13.8, 20.1 | 14.6, 10.4, 15.4 |
+
+The branch is inside main's range or better on all twelve measures: first open is 30 percent shorter (the second reducer and its replay are gone), the heap is 5.5 to 8 MB smaller, DOM and idle are equal. Against bd17da5 the remaining gap (keystroke +1 to +2 ms, DOM +3 to +24 percent, heap +4 to +5 MB, 4060 idle) is the cost of Tailwind, shadcn and the Trace rows of S1 to S3b, not of this slice; UF1 explains the idle part.
+
+| # | Check | Result |
+|---|---|---|
+| UV13 | `bun run typecheck`, `bun run lint`, `bun run --cwd apps/web build`, `bun run test` | pass (3530 tests; `package.test.ts` and `no-leaked-children` time out under load as TF4 says) |
+| UV14 | Mock: `streaming-chat failed-turn approval-card shell-layout`; built: `real-welcome real-pong real-reload real-bfcache real-resume-on-return`; real: `real-work-group`, `real-subagent-session`, `real-agent-work`, `real-shells`, `real-edit`, `attachments`, `real-send-queue` (`MISHU_DEV_FAKE_MODES=1`), `real-stop`, `real-keep-collapsed`, `stop-during-permission` | all pass except the ones in UF2, which fail the same way on main |
+| UV15 | State matrix, 66 shots (light and dark, 1440x900, 720x900, 390x844) of main and this branch, `before/states`, `after/states`, `diff/` | at most 0.10 percent changed pixels, all spinner and shimmer phases |
+| UV16 | Breaks by hand, each red then restored: the drain, the empty-queue rule, the reset handler, the watched prompt, the keys, the late-call rule, the golden turn-end count, the registry keeping one Chat per session, pagehide and pageshow. `breaks-streams.ts` runs the stream ones. | red |
