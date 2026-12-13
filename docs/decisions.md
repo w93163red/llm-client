@@ -4333,3 +4333,36 @@ Slice S7 (aie-settings) of the move to the AI SDK and AI Elements: the Settings 
 | # | Question |
 |---|---|
 | AQ2 | The shadcn dialog overlay blurs the app behind it (`backdrop-blur-sm`, 30 percent black) where the old mask only dimmed. Kept as shadcn ships it. Say if Settings should go back to a plain dim. |
+
+## AI Elements S8 workstream
+
+Slice S8 (aie-plugin-views) of the move to the AI SDK and AI Elements: the paper-pipeline client views. Read: `.work/briefs/ai-elements/S8.md`, plan sections 4.4 and 6.3, rows AF1 to AF14 and AS1 to AS10 above, `packages/plugin-client/src/index.ts` (`ClientUi`), `apps/web/src/components/Fields.tsx` and `plugins/host.ts` (what a host part does with `className`), the shadcn files `card.tsx`, `item.tsx`, `field.tsx`, `trace.tsx`, `attachment.tsx` in `apps/web/src/components/ui`, and `settings/Controls.tsx` (the page vocabulary of AS4, which the plugin's Settings page copies by class).
+
+### Decisions
+
+| # | Decision |
+|---|---|
+| AP1 | A plugin may not import `apps/web/src/components/ui`, and `ClientUi` has only `Button`, `IconButton`, `Input`, `Select`, `Disclosure`, `AgentTile`, `StateDot`, `Markdown` and `Pane`. So Card, Item, Field, Attachment and the segmented control are not components in the plugin: `src/client/look.ts` holds their class strings (`CARD`, `CARD_FLAT`, `POPUP`, `LINK`, `FIELD`, `SEGMENT`, `TEXTAREA`, `ERROR`, `SPIN`), written from the shadcn sources, and every view uses the shadcn tokens (`bg-card`, `text-muted-foreground`, `ring-foreground/5`). The host's `Button`, `IconButton`, `Input`, `Select`, `Pane` and `AgentTile` are used wherever the plugin had a button or a field. `packages/plugin-client` is unchanged. |
+| AP2 | Plan 2.1 said `globals.css` `@source`s `plugins/*/src/client`. It generated nothing: a bare directory with a `*` in it matches no file, so a Tailwind class written in a plugin view had no rule. The line is now `@source "../../../../plugins/*/src/client/**/*.{ts,tsx}"` (the `.ts` is for `look.ts`; a `.tsx`-only glob dropped every class of that file, seen as links with no underline and cards with no ring). `bundle.test.ts` has a third case that builds the app and asserts a class that only a plugin `.tsx` writes (`max-h-[200px]`) and one that only `look.ts` writes (`decoration-muted-foreground/50`) are in the CSS. Both globs of the break (`**/*.tsx`, the bare directory) turn it red. The F0 section above does not say this was never exercised; this is the first slice with a plugin class. |
+| AP3 | `RunsPage`: the list rows are anchors with the Item look, the New run control is a host `Button` with the Plus icon and the text "New run" (`aria-label="New run"`, which `real-paper-*` click), and the pane keeps the nav as the `Pane`'s direct child. `ui.Pane` sets `width: var(--pane-w)` in an unlayered CSS Module, which beats every Tailwind utility, so the stacked layout under 760 px uses `w-auto!`. `resize-sites.test.tsx` reads `pane.className` for `/list/`; the class `paper-list` is on the pane for that, so the test is unchanged. |
+| AP4 | `RunScreen`: the status sentence is a Card (still the `p` with `paper-status` and `data-tone`), the outputs and the Checks are Cards. The Checks keep `table`, `tr` and `td` because `real-paper-pipeline` reads the cells, and each first cell has a Task-style mark (a check, or a dash for a gap). Plan and Task as components were not used: the six check rows are a fixed table with two columns, not a list of steps with a state. "Go to the decision" is a host `Button`. |
+| AP5 | `Decision` is a Card with the title, the text, the fields, and a footer row of host `Button`s above a rule (Confirmation layout). It stays inline in the tree (not an `AlertDialog`) because the scenario and the unit tests find `paper-decision` inside the row, and because a decision stays on the page until it is answered. The first button in a decision is still the primary one (`button:first-of-type` is what the scenario clicks) and each label still wraps one `span` (`label > span`). |
+| AP6 | `NewRun`: the two start choices are `role=radiogroup` of `role=radio` buttons with `aria-checked` (AS3), styled as the segmented control; labels, `ui.Input` with `w-full`, a Textarea class. The reference upload is a label that looks like an Attachment (dashed when empty, the file name and size once chosen) around a `sr-only` `input type=file data-testid="paper-file"`, so the scenario's `setInputFiles` and the unit test's `change` event still work. |
+| AP7 | `Tree` keeps its elements and testids; the colour of a row is chosen in TypeScript from `row.state` and `row.kind` (a table per property) instead of the descendant selectors of the old module (`.s-done > .r .dot`), because a `group-data-*` variant matches every ancestor and the rows nest. A `hidden` and an `inline-flex` on one element are both utilities of the same layer and the later one wins, so `Chips` picks one of the two. |
+| AP8 | `lanes.module.css` keeps only what is SVG paint and animation: rails, edges, leaders, nodes, marks, the `turn`, `draw` and `land` keyframes and the node focus ring. The lane heads, the bars, the tool buttons (now host `Button`s with `aria-pressed`), the legend and the node pane moved to Tailwind. `Glyph.tsx` and the geometry are unchanged; every `real-paper-lanes` alignment check (each node within 1 px of its row, no overlap, rails whole) passes. |
+| AP9 | The `Process` look is not `TraceCollapsible` (that would be a host component the plugin does not have), and the node pane is not a `Sheet` when narrow (a modal needs a host part). It stays a sticky popup card at the bottom of the run view. Open item for Z, see AQ3. |
+| AP10 | `RunTab` and `SettingsPage`: the tab facts are a Card of `dl` rows (the unit test reads `div` rows of `dt` and `dd`, kept), the Settings page copies the vocabulary of AS4 (page head, block header with a rule, Card panels of rows with a bottom rule), with the host `Select`. |
+| AP11 | Removed: `page`, `tab`, `newrun`, `screen`, `decision`, `settings` and `tree` `.module.css`. Skill: `features/paper-pipeline.md` says "New run button" for the plus, and `SKILL.md` has a line on the plugin `@source`. No selector, testid or role changed. |
+
+### Findings
+
+| # | Finding |
+|---|---|
+| AP12 | `real-paper-pipeline` and `real-paper-lanes` passed on `origin/main` 82fd874 before this slice (all checks) and pass on the branch. The mock matrix state `plugins` (the Plugins page, not this slice) differs by 0 to 64 pixels, which is the relative time. |
+| AP13 | Dark shots taken right after a theme flip show the host `Button` mid-transition (grey fill): the host `Button` is `transition-all`, the old plugin buttons had no transition. The plugin's own links and segments have none. |
+
+### Open questions
+
+| # | Question |
+|---|---|
+| AQ3 | For Z: `ClientUi` has no Sheet, Card, Field, Textarea or collapsible trace. Adding `Textarea`, `Card` and `Sheet` to `ClientUi` would let the plugin drop `look.ts` and make the node pane a Sheet when narrow, at the price of a change to `packages/plugin-client`, which this slice may not make. |
