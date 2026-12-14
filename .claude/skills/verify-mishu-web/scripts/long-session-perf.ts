@@ -41,7 +41,7 @@ try {
     const heap = (await metrics())['JSHeapUsedSize'] ?? NaN
     await page.waitForSelector('[data-testid="composer"] textarea', 20_000)
     const typingBefore = await metrics()
-    const typed = await page.eval<{ latencies: number[]; commitsPerKey: number[] }>(`window.__lsp.typing(${JSON.stringify(TEXT)})`)
+    const typed = await page.eval<{ latencies: number[]; commitsPerKey: number[]; syncs: number[] }>(`window.__lsp.typing(${JSON.stringify(TEXT)})`)
     const typingAfter = await metrics()
     const perKey = (name: string) => round((((typingAfter[name] ?? 0) - (typingBefore[name] ?? 0)) * 1000) / TEXT.length)
     const lat = typed.latencies.slice(1)
@@ -51,7 +51,7 @@ try {
     const delta = (name: string) => round(((after[name] ?? 0) - (before[name] ?? 0)) * 1000)
     const entry: Record<string, unknown> = {
       loadMs, size, heapMB: round(heap / 1048576),
-      keystroke: { medianMs: round(median(lat)), p95Ms: round(p95(lat)), maxMs: round(Math.max(...lat)), n: lat.length, perKeyScriptMs: perKey('ScriptDuration'), perKeyLayoutMs: perKey('LayoutDuration'), perKeyRecalcMs: perKey('RecalcStyleDuration'), perKeyTaskMs: perKey('TaskDuration'), commitsPerKeyMedian: median(typed.commitsPerKey) },
+      keystroke: { syncPerKeyMs: round(typed.syncs.reduce((sum, ms) => sum + ms, 0) / typed.syncs.length), medianMs: round(median(lat)), p95Ms: round(p95(lat)), maxMs: round(Math.max(...lat)), n: lat.length, perKeyScriptMs: perKey('ScriptDuration'), perKeyLayoutMs: perKey('LayoutDuration'), perKeyRecalcMs: perKey('RecalcStyleDuration'), perKeyTaskMs: perKey('TaskDuration'), commitsPerKeyMedian: median(typed.commitsPerKey) },
       idle5s: { ...idle, scriptMs: delta('ScriptDuration'), taskMs: delta('TaskDuration'), layouts: (after['LayoutCount'] ?? 0) - (before['LayoutCount'] ?? 0), recalcs: (after['RecalcStyleCount'] ?? 0) - (before['RecalcStyleCount'] ?? 0) },
     }
     if (counts) {

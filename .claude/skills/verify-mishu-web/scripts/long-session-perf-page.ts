@@ -45,10 +45,13 @@ export const PAGE_SCRIPT = `(() => {
     area.focus()
     const latencies = []
     const commitsPerKey = []
+    const syncs = []
     for (const ch of text) {
       const before = hook?.commits ?? 0
       const t0 = performance.now()
       document.execCommand('insertText', false, ch)
+      void document.body.offsetHeight
+      syncs.push(performance.now() - t0)
       const t1 = await paint()
       latencies.push(t1 - t0)
       commitsPerKey.push((hook?.commits ?? 0) - before)
@@ -57,7 +60,7 @@ export const PAGE_SCRIPT = `(() => {
     area.select()
     document.execCommand('delete')
     await sleep(300)
-    return { latencies, commitsPerKey }
+    return { latencies, commitsPerKey, syncs }
   }
   const idle = async (ms) => {
     const target = transcript()
