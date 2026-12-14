@@ -11,6 +11,14 @@ export function formatElapsed(seconds: number): string {
   return `${String(Math.floor(seconds / MINUTE))}m ${String(seconds % MINUTE)}s`
 }
 
+export function msUntilCompactChanges(fromIso: string, nowMs: number): number {
+  const elapsedMs = Math.max(0, nowMs - Date.parse(fromIso))
+  const seconds = Math.floor(elapsedMs / 1000)
+  const unit = seconds < MINUTE ? 1 : seconds < HOUR ? MINUTE : seconds < DAY ? HOUR : DAY
+  const next = seconds < 5 ? 5 : (Math.floor(seconds / unit) + 1) * unit
+  return Math.max(1, next * 1000 - elapsedMs)
+}
+
 export function formatCompact(seconds: number): string {
   if (seconds < MINUTE) return seconds < 5 ? 'now' : `${String(seconds)}s`
   if (seconds < HOUR) return `${String(Math.floor(seconds / MINUTE))}m`

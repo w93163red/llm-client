@@ -18,7 +18,7 @@ vi.mock('../src/components/DeleteSessionButton.tsx', async (importOriginal) => {
 
 beforeEach(() => {
   rows.rendered = 0
-  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NOW })
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'], now: NOW })
 })
 
 afterEach(() => {
@@ -35,7 +35,7 @@ describe('the sidebar while the clock ticks', () => {
     const ages = () => screen.getAllByTestId('session-row').map((row) => row.querySelector('span.tabular-nums')?.textContent)
     expect(ages()).toEqual(['7s', '59m'])
     const before = rows.rendered
-    act(() => { vi.advanceTimersByTime(3000) })
+    for (let second = 0; second < 3; second++) act(() => { vi.advanceTimersByTime(1000) })
     expect(ages()).toEqual(['10s', '59m'])
     expect(rows.rendered - before).toBe(0)
   })
