@@ -100,7 +100,7 @@ function TaskItem({ task }: { task: NonNullable<AgentWork['tasks']>[number] }) {
   return (
     <div role="listitem" className="w-full! rounded-lg px-2.5 py-1 hover:bg-muted" data-testid="task-item" data-status={task.status}>
       <TraceLine className="items-start" {...lineStatus(task.status === 'in_progress' ? 'running' : task.status === 'pending' ? 'pending' : undefined)}>
-        <Icon data-slot="trace-icon" role="img" aria-label={TASK_TEXT[task.status]} aria-hidden={false} className={traceIcon(cn('mt-0.5', className))} />
+        <Icon role="img" aria-label={TASK_TEXT[task.status]} aria-hidden={false} {...traceIcon(cn('mt-0.5', className))} />
         <TraceTitle className={cn(WRAP, 'text-[13px]/5', task.status === 'completed' && 'text-muted-foreground', task.status === 'stopped' && 'text-muted-foreground line-through', task.status !== 'completed' && task.status !== 'stopped' && 'text-foreground')}>
           <MathText text={task.content} inline />
         </TraceTitle>

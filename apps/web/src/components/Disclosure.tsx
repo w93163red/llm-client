@@ -27,7 +27,7 @@ export function Disclosure({ icon: Icon, title, summary, meta, counts, end, open
   const lineStatus = running ? 'running' : tone === 'error' ? 'error' : undefined
   const line = (
     <TraceLine {...(lineStatus === undefined ? {} : { status: lineStatus })} className={cx(LINE, tone === 'stopped' && 'text-(--warn-label)')}>
-      {running ? <LoaderCircle data-slot="trace-icon" className={traceIcon('animate-spin motion-reduce:animate-none')} aria-hidden /> : <Icon data-slot="trace-icon" className={traceIcon()} aria-hidden />}
+      {running ? <LoaderCircle {...traceIcon('animate-spin motion-reduce:animate-none')} aria-hidden /> : <Icon {...traceIcon()} aria-hidden />}
       <TraceTitle title={title} className={cx(summary !== undefined && 'flex-none')}>{title}</TraceTitle>
       {summary !== undefined && (
         <span className={cx('min-w-0 truncate text-muted-foreground/80', tone === 'error' && 'text-destructive', tone === 'stopped' && 'text-(--warn-label)')} data-testid="disclosure-summary">{summary}</span>

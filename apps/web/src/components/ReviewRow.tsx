@@ -10,7 +10,7 @@ export function ReviewRow({ entry }: { entry: ReviewLogEntry }) {
   const { prefix, skills } = reviewLine(entry)
   return (
     <TraceLine className="my-3 w-full text-xs text-muted-foreground/80" data-testid="review-row" data-outcome={entry.outcome.kind}>
-      <BookOpen data-slot="trace-icon" className={traceIcon()} />
+      <BookOpen {...traceIcon()} />
       <span className="min-w-0">
         {prefix}
         {skills.map((skill, index) => (
@@ -27,7 +27,7 @@ export function ReviewRow({ entry }: { entry: ReviewLogEntry }) {
 export function ReviewMarker({ text }: { text: string }) {
   return (
     <TraceLine className="my-3 w-full text-xs text-muted-foreground/80" data-testid="review-marker">
-      <BookOpen data-slot="trace-icon" className={traceIcon()} />
+      <BookOpen {...traceIcon()} />
       <span className="min-w-0">{text}</span>
     </TraceLine>
   )

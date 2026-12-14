@@ -17,7 +17,7 @@ export function AgentWorkStrip({ work, onOpen }: AgentWorkStripProps) {
     <Trace className="mb-1">
       <button type="button" className="min-w-0 max-w-full" data-testid="work-strip" title="Show in the Work tab" onClick={onOpen}>
         <TraceLine className="w-full text-xs">
-          <ListChecks data-slot="trace-icon" className={traceIcon()} />
+          <ListChecks {...traceIcon()} />
           <TraceTitle>{current === null ? 'Plan' : `Current: ${current.content}`}</TraceTitle>
           <TraceDescription>
             <Badge variant="secondary" className="h-5 text-[11px]">{`${String(left)} left`}</Badge>

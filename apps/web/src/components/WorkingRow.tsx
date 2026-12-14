@@ -16,7 +16,7 @@ export function WorkingRow({ agent, since, shellsInBackground, onOpenShells }: W
   const now = useClock()
   return (
     <TraceLine status="running" className="mt-1 h-7 w-full text-xs" data-testid="working-row">
-      <LoaderCircle data-slot="trace-icon" className={traceIcon('animate-spin motion-reduce:animate-none')} aria-hidden />
+      <LoaderCircle {...traceIcon('animate-spin motion-reduce:animate-none')} aria-hidden />
       <TraceTitle>{`${AGENT_NAMES[agent]} is working, ${formatElapsed(secondsBetween(since, now))}`}</TraceTitle>
       {shellsInBackground > 0 && (
         <button type="button" className="flex-none text-xs text-muted-foreground/70 hover:text-muted-foreground hover:underline hover:underline-offset-2" title="Show shells in Work" onClick={onOpenShells}>

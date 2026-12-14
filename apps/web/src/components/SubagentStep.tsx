@@ -25,7 +25,7 @@ export function SubagentStep({ subagent, onOpen }: SubagentStepProps) {
       onClick={() => { onOpen(subagent.id) }}
     >
       <TraceLine {...(subagent.state === 'running' ? { status: 'running' as const } : {})} className="min-w-0 flex-1 basis-32">
-        <Workflow data-slot="trace-icon" className={traceIcon()} aria-hidden />
+        <Workflow {...traceIcon()} aria-hidden />
         <Badge variant="secondary" className="max-w-full min-w-0 flex-none justify-start truncate text-[11px]">{subagent.label}</Badge>
         {subagent.description !== '' && <TraceTitle>{subagent.description}</TraceTitle>}
       </TraceLine>

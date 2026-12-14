@@ -1,7 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { Button } from '@/components/ui/button'
-import { Trace, TraceDescription, TraceIcon, TraceLine, TraceTitle } from '@/components/ui/trace'
+import { Workflow } from 'lucide-react'
+import { Trace, TraceDescription, traceIcon, TraceLine, TraceTitle } from '@/components/ui/trace'
 
 describe('components/ui through the @ alias', () => {
   it('renders a Button with its slot, its variant classes and a working click', () => {
@@ -23,7 +24,7 @@ describe('components/ui through the @ alias', () => {
     render(
       <Trace>
         <TraceLine status="running">
-          <TraceIcon />
+          <Workflow {...traceIcon()} />
           <TraceTitle>Run tests</TraceTitle>
           <TraceDescription>3 of 12 files</TraceDescription>
         </TraceLine>

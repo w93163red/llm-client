@@ -32,6 +32,6 @@ const STATE_ICON: Record<WorkState, { readonly icon: LucideIcon; readonly label:
 export function StateIcon({ state }: { state: WorkState }) {
   const { icon: Icon, label, className } = STATE_ICON[state]
   return (
-    <Icon data-slot="trace-icon" role="img" aria-label={label} aria-hidden={false} className={traceIcon(className)} />
+    <Icon role="img" aria-label={label} aria-hidden={false} {...traceIcon(className)} />
   )
 }
