@@ -5,7 +5,7 @@ import type { AgentCommand, AgentId, ConfigChoice, ConfigOption, PromptDelivery,
 import type { PromptOutcome } from '../attachments/outcome.ts'
 import type { PromptAttachments } from '../attachments/prompt.ts'
 import { useAttachments } from '../attachments/useAttachments.ts'
-import type { Attachments } from '../attachments/useAttachments.ts'
+import type { Picker } from '../attachments/useAttachments.ts'
 import { mentionsStillIn, withoutMention } from '../composer/completion.ts'
 import { runningCopy } from '../composer/delivery.ts'
 import { placeholderFor, sendKeyLabel } from '../composer/sendKey.ts'
@@ -43,7 +43,7 @@ const NO_COMMANDS: readonly AgentCommand[] = []
 const NO_OPTIONS: readonly ConfigOption[] = []
 
 interface ComposerToolsProps {
-  attachments: Attachments
+  picker: Picker
   agent: AgentId
   hint: string | null
   meter: { used: number; size: number } | null
@@ -52,26 +52,21 @@ interface ComposerToolsProps {
   onFailure: (message: string | null) => void
 }
 
-const ComposerTools = memo(
-  function ComposerTools({ attachments, agent, hint, meter, options, onConfig, onFailure }: ComposerToolsProps) {
-    return (
-      <>
-        <AttachButton attachments={attachments} className={undefined} />
-        <Badge variant="outline" className="h-7 min-w-0 gap-1.5 px-2 max-[520px]:shrink text-[13px] text-muted-foreground [&>svg]:size-4!" title="Agent" data-testid="composer-agent">
-          <AgentTile agent={agent} />
-          <span className="truncate">{AGENT_NAMES[agent]}</span>
-        </Badge>
-        {hint !== null && <span className="min-w-0 shrink-[8] truncate px-1 text-xs font-normal text-muted-foreground/70 max-[520px]:hidden" data-testid="composer-delivery">{hint}</span>}
-        <span className="flex-1" />
-        {meter !== null && <Context used={meter.used} size={meter.size} />}
-        <ConfigSettings options={options} onChange={onConfig} onFailure={onFailure} />
-      </>
-    )
-  },
-  (before, after) =>
-    before.agent === after.agent && before.hint === after.hint && before.meter === after.meter && before.options === after.options && before.onConfig === after.onConfig && before.onFailure === after.onFailure &&
-    before.attachments.available === after.attachments.available && before.attachments.support === after.attachments.support && before.attachments.add === after.attachments.add,
-)
+const ComposerTools = memo(function ComposerTools({ picker, agent, hint, meter, options, onConfig, onFailure }: ComposerToolsProps) {
+  return (
+    <>
+      <AttachButton picker={picker} className={undefined} />
+      <Badge variant="outline" className="h-7 min-w-0 gap-1.5 px-2 max-[520px]:shrink text-[13px] text-muted-foreground [&>svg]:size-4!" title="Agent" data-testid="composer-agent">
+        <AgentTile agent={agent} />
+        <span className="truncate">{AGENT_NAMES[agent]}</span>
+      </Badge>
+      {hint !== null && <span className="min-w-0 shrink-[8] truncate px-1 text-xs font-normal text-muted-foreground/70 max-[520px]:hidden" data-testid="composer-delivery">{hint}</span>}
+      <span className="flex-1" />
+      {meter !== null && <Context used={meter.used} size={meter.size} />}
+      <ConfigSettings options={options} onChange={onConfig} onFailure={onFailure} />
+    </>
+  )
+})
 
 export function Composer({ session, usage, commands = NO_COMMANDS, running, onSend, onStop, onEditQueued, onRemoveQueued, onResumeQueue, onConfig, outcome }: ComposerProps) {
   const [text, setText] = useState(() => peekDraft(session.id) ?? '')
@@ -141,7 +136,7 @@ export function Composer({ session, usage, commands = NO_COMMANDS, running, onSe
         <ComposerField input={input} placeholder={running ? copy.placeholder : placeholderFor('Ask anything…', input.mode)} rows={1} />
         {failure !== null && <div className="px-4 text-xs text-destructive" role="alert">{failure}</div>}
         <InputGroupAddon align="block-end" className="min-w-0 gap-1 px-2 pb-2">
-          <ComposerTools attachments={attachments} agent={session.agent} hint={running ? copy.hint : null} meter={meter} options={session.configOptions ?? NO_OPTIONS} onConfig={onConfig} onFailure={setFailure} />
+          <ComposerTools picker={attachments.picker} agent={session.agent} hint={running ? copy.hint : null} meter={meter} options={session.configOptions ?? NO_OPTIONS} onConfig={onConfig} onFailure={setFailure} />
           <InputGroupButton
             variant="default"
             size="icon-sm"

@@ -29,7 +29,14 @@ interface Sent {
   readonly turns: number
 }
 
+export interface Picker {
+  readonly available: boolean
+  readonly support: Support
+  add(files: readonly File[]): void
+}
+
 export interface Attachments {
+  readonly picker: Picker
   readonly items: readonly TrayItem[]
   readonly available: boolean
   readonly support: Support
@@ -195,5 +202,7 @@ export function useAttachments({ agent, outcome, onRejected }: AttachmentsOption
 
   const images = items.flatMap((item) => (item.kind === 'image' && item.state === 'ready' ? [item.attachment.id] : []))
   const files = items.flatMap((item) => (item.kind === 'pdf' && item.state === 'ready' ? [{ id: item.attachment.id, name: item.name.slice(0, FILE_LIMITS.nameLength) }] : []))
-  return { items, available: api !== null && agent !== null, support, notice, images, files, settled: items.every((item) => item.state === 'ready'), add, remove, take, restore }
+  const available = api !== null && agent !== null
+  const picker = useMemo<Picker>(() => ({ available, support, add }), [available, support, add])
+  return { picker, items, available, support, notice, images, files, settled: items.every((item) => item.state === 'ready'), add, remove, take, restore }
 }

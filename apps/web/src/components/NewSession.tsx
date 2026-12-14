@@ -201,7 +201,7 @@ export function NewSession({ initialCwd, api, sessions, onCreated, onOpenSession
             {strandedReason !== null && <div className={FAILURE} role="alert">{`${strandedReason}. Remove the images to send.`}</div>}
             {folderProblem !== null && cwd !== '' && <div className={FAILURE}>{folderProblem}</div>}
             <InputGroupAddon align="block-end" className="min-w-0 gap-1 px-2 pb-2">
-              <AttachButton attachments={attachments} className={undefined} />
+              <AttachButton picker={attachments.picker} className={undefined} />
               <FolderPicker api={api} cwd={cwd} recents={recents} disabled={created.current !== null} onChange={setTypedCwd} />
               <SettingsPopover
                 trigger={

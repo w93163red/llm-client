@@ -2,7 +2,7 @@ import { FileText, ImagePlus, Plus, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { ClipboardEvent, DragEvent, HTMLAttributes, ReactNode } from 'react'
 import { acceptedType, ACCEPT } from '../attachments/types.ts'
-import type { Attachments } from '../attachments/useAttachments.ts'
+import type { Attachments, Picker } from '../attachments/useAttachments.ts'
 import { formatBytes } from '../lib/format.ts'
 import { cn } from '../lib/utils.ts'
 import { ImageViewer } from './ImageStrip.tsx'
@@ -52,9 +52,9 @@ export function AttachDropZone({ attachments, children, className, ...rest }: Dr
   )
 }
 
-export function AttachButton({ attachments, className }: { attachments: Attachments; className: string | undefined }) {
+export function AttachButton({ picker, className }: { picker: Picker; className: string | undefined }) {
   const input = useRef<HTMLInputElement>(null)
-  const { support, available } = attachments
+  const { support, available } = picker
   const title = support.ok ? 'Attach images or a PDF' : available ? `Attach a PDF. ${support.reason}` : support.reason
   return (
     <span className="inline-flex" title={title}>
@@ -78,7 +78,7 @@ export function AttachButton({ attachments, className }: { attachments: Attachme
         accept={ACCEPT}
         data-testid="attach-input"
         onChange={(event) => {
-          attachments.add([...(event.target.files ?? [])])
+          picker.add([...(event.target.files ?? [])])
           event.target.value = ''
         }}
       />
