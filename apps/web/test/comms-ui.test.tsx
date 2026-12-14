@@ -5,7 +5,7 @@ import { App } from '../src/components/App.tsx'
 import { MainHeader } from '../src/components/MainHeader.tsx'
 import { SessionRow } from '../src/components/SessionRow.tsx'
 import { useComms } from '../src/state/useComms.ts'
-import { memoryStorage, NOW, summary } from './fixtures.ts'
+import { memoryStorage, summary } from './fixtures.ts'
 
 beforeEach(() => {
   vi.stubGlobal('localStorage', memoryStorage())

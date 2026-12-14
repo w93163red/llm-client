@@ -7,7 +7,7 @@ import { SessionRow } from '../src/components/SessionRow.tsx'
 import { activeSessions } from '../src/sessions/active.ts'
 import { dotKind } from '../src/sessions/dots.ts'
 import { App } from '../src/components/App.tsx'
-import { memoryStorage, NOW, summary } from './fixtures.ts'
+import { memoryStorage, summary } from './fixtures.ts'
 
 describe('a session a plugin marks as waiting for the user', () => {
   it('is in the needs-you group of the Active list whether it is idle, closed or running, ahead of running work', () => {
