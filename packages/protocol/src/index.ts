@@ -1,3 +1,4 @@
+export { compactReplay } from './compact.ts'
 export {
   AgentInfo,
   AgentInstall,

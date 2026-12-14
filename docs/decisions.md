@@ -4679,6 +4679,124 @@ The branch is inside main's range or better on all twelve measures: first open i
 | UV15 | State matrix, 66 shots (light and dark, 1440x900, 720x900, 390x844) of main and this branch, `before/states`, `after/states`, `diff/` | at most 0.10 percent changed pixels, all spinner and shimmer phases |
 | UV16 | Breaks by hand, each red then restored: the drain, the empty-queue rule, the reset handler, the watched prompt, the keys, the late-call rule, the golden turn-end count, the registry keeping one Chat per session, pagehide and pageshow. `breaks-streams.ts` runs the stream ones. | red |
 
+## AI Elements S9 workstream
+
+Task S9 `aie-scroller`, branch `aie-scroller`, 2026-12-12, cut from main 7baa90d. Question: does Message Scroller (`@shadcn/react` 0.3.1, styled by `components/ui/message-scroller.tsx`) replace Mishu's scroll engine (`lib/useFollowTail.ts`, `lib/scroll-place.ts`, the segment window in `conversation/window.ts`, the jump button)? Read first: `.work/briefs/ai-elements/S9.md`, plan sections 1 and 6.4, the S3a, S3b and U1 sections above, the Message Scroller page (copied to `.work/ai-elements/scratch/docs/docs_components_base_message-scroller.md`: "Following the Live Edge", "Opening Saved Threads", "Loading Earlier Messages", "Jumping to Messages", "Performance", "Virtualization", "Accessibility"), and the whole of `node_modules/@shadcn/react/dist/message-scroller/index.js` (18 KB, minified, read after prettier). Prior art is the library itself; nothing else was searched, because the slice asks whether this one component fits.
+
+### Decisions
+
+| # | Decision |
+|---|---|
+| SD1 | **Mishu keeps its own engine.** Message Scroller was built behind the same `Transcript` props (`.work/verify-evidence/aie-scroller/prototype.patch`, branch `aie-scroller-proto`) and run against the contracts. It holds most of them, and fails one that cannot be mended through its API: it follows the end one animation frame late (SF1). `useFollowTail.ts`, `scroll-place.ts` and `window.ts` stay as they are. No partial engine is landed. |
+| SD2 | **Restyle only.** The scroll element is a `region` named Messages and the column a `log` with `aria-relevant="additions"` and `aria-busy` while a turn runs, which is the Message Scroller accessibility section; the scroller has `overscroll-contain` as its viewport does. The jump button already has the Message Scroller button look (AT6). `transcript-semantics.test.tsx` guards the roles (red once with `aria-busy` removed). |
+| SD3 | **`WorkState.blocks` is `items`** (UD8): `deriveAgentWork({ items, turnEnds })` at its five callers and in the tests; the helpers inside `agent-work.ts` use `items` and `entry`. |
+| SD4 | **`real-scroll-follow` counts painted frames.** Its `ResizeObserver`, created after the app's own, now also counts the layout changes of the stream and how many were painted with the view off the end (main: 0). The existing "worst gap" check stays. |
+
+### Contracts, Message Scroller prototype against main
+
+Prototype: `Provider autoScroll defaultScrollPosition="end"`, one `Item` per segment (`messageId` = segment key), the window kept (the earlier-messages sentinel outside `Content`, so `preserveScrollOnPrepend` sees the first item change), remembered place restored with `scrollToMessage` then `scrollToPlace`, a send is `scrollToEnd`, a search jump is `scrollToMessage` plus `scrollIntoView`, a disclosure toggle calls `scrollToMessage(row, { align: 'nearest' })` to let go, the jump button is `MessageScrollerButton` shown while `useMessageScrollerScrollable().end`. Chrome, dev server, fake agent.
+
+| # | Contract | Prototype |
+|---|---|---|
+| SC1 | Open at the end or at the left place: `real-scroll-follow` (reload at the bottom, way back restores the top, session left at the end), `webkit-resume.ts` | holds (7 of 7 WebKit, the Chrome checks pass). The restore must run in a microtask after the commit: `Content`'s first population calls `scrollToEnd` itself when `autoScroll` is on, whatever `defaultScrollPosition` says |
+| SC2 | Send from the top and from 300 px up lands at the end; wheel up lets go; Jump to latest; search jump (`real-search`, the jump from another session) | holds, after the restore of SC1 and the jump ran in one order (the first try let the restore overwrite the jump: `real-scroll-follow` failed its search step) |
+| SC3 | A streamed reply with math and a late image keeps following | **fails**: the view ends at the end, but 24 of 29 layout changes of the stream were painted with the view off the end, worst 424 px (the 512 px image). Main: 0 of 29 |
+| SC4 | Work group expand and collapse from the bottom (`real-work-group`) | holds, but only because the toggle calls `scrollToMessage`, the one call that makes the scroller let go (SF3) |
+| SC5 | Only the last segments mount, earlier ones load by themselves; anchors above the window mount; no row renders on scroll | the window works in the browser; the unit files cannot run on it: `follow-tail`, `open-at-end`, `transcript-window` and `work-group` fail 24 of 55 cases unchanged, because they mock `scrollTop`, `scrollHeight` and the `ResizeObserver` of Mishu's engine (a port would rewrite them, not carry their assertions) |
+| SC6 | Long-session numbers no worse | **slower** (table below): revisit +35 ms at 4x, 4060 idle +150 ms per 5 s at 4x, DOM +2 to +3 percent |
+
+### Findings
+
+| # | Finding |
+|---|---|
+| SF1 | **The follow is one frame late, and the API cannot make it synchronous.** `Viewport` and `Content` observe their size and call the follow from `requestAnimationFrame`. A layout change in frame N is painted at the old position, and the fix lands in frame N+1. With 512 px of image that is a visible hop, and each streamed chunk drifts a frame. Mishu follows inside its own `ResizeObserver` callback, before paint. The probe: a second `ResizeObserver` of ours that calls `scrollToEnd()` while `data-scrollable` (documented) lacks `end` removes the lag (SC3 passes) but breaks letting go: the attribute is updated a frame after a wheel up, so the next chunk pulled the view back (`real-scroll-follow`: no jump button, the view moved 112 px). Making it right needs our own wheel, touch, key and scrollbar intent tracking, which is `useFollowTail` again on top of the library. |
+| SF2 | Any wheel event on the viewport lets go, whatever its direction and target. Mishu does not let go for a wheel down, a wheel over a block that scrolls inside, or a wheel up over a view that does not scroll (three cases of `follow-tail.test.tsx`). Inertia after reaching the bottom would stop the follow. Mendable with `scrollToEnd()` in our own `onWheel`, at the price of duplicating Mishu's intent rules. |
+| SF3 | There is no release call. `scrollToMessage` ends in a mode that only a wheel, touch or key event leaves, so, as the source reads (not run), a scrollbar drag to the bottom after a search jump does not resume the follow. A scroll up of 0.5 px or more while content lies below lets go with no intent check (Mishu requires an input event within 500 ms, `follow-tail.test.tsx` case "browser moves the view up a few pixels"). |
+| SF4 | `Item` wraps every segment (+1 element each), `content-visibility: auto`, which implies `contain: paint`, was turned off in the prototype without testing it (Mishu's rows have a focus ring outside their box), and `first:mt-0` of the user row, which assumed the column's first child, needed a stylesheet rule. A new user item with `scrollAnchor` moves the view whether or not the reader is at the end, so an agent-to-agent message would pull a reader away; the prototype did not mark anchors, so the doc's turn anchoring was not tried. |
+| SF5 | `real-resume-on-return` fails on its last step (`tool-row ... [title="Run ls"]`) on the prototype and on main alike (TF1, UF2). `real-subagent-session` was not run: no file of the slice touches it. |
+
+### Open questions for the user
+
+| # | Question |
+|---|---|
+| SQ1 | Message Scroller's turn anchoring (a sent message goes near the top, the reply grows under it) is a different feel from Mishu's follow to the end and leaves blank space under a short reply. It needs a visual decision before any move; it is not part of this slice. |
+
+### Verification
+
+Built runs of the three long sessions (`.work/long-session-perf/seed`: fec2, aea2, 4060 with a running turn), three runs each, interleaved main, branch, main, branch, main, branch (`.work/verify-evidence/aie-scroller/perf/`, `battery.sh`, `summarize.py`). Main is a clean worktree of 7baa90d, branch is the prototype. P1 ran its own measures on the same machine. Medians of three, then the range.
+
+| # | Check (fec2, aea2, 4060) | main | prototype |
+|---|---|---|---|
+| SV1 | Keystroke to paint 1x, ms | 4.7, 4.2, 11.9 | 4.8, 4.0, 11.8 |
+| SV2 | Keystroke to paint 4x, ms | 6.1, 5.3, 12.9 | 6.5, 5.4, 12.7 |
+| SV3 | Task per keystroke 4x, ms | 8.0, 7.0, 23.8 | 8.4, 7.4, 28.8 (24 to 46) |
+| SV4 | First open 1x, ms | 158, 174, 168 | 155, 170, 162 |
+| SV5 | First open 4x, ms | 460, 542, 490 | 480, 567, 479 |
+| SV6 | Revisit 4x, ms | 194, 137, 145 (190 to 194, 132 to 137, 141 to 156) | 228, 172, 155 (222 to 265, 158 to 211, 148 to 159) |
+| SV7 | Idle 5 s task 4x, ms | 26, 23, 581 | 25, 28, 731 (680 to 1254) |
+| SV8 | DOM nodes | 2575, 1658, 1353 | 2617, 1700, 1396 |
+| SV9 | JS heap, MB | 19.6, 13.9, 20.1 | 19.8, 14.0, 20.3 |
+
+| # | Check | Result |
+|---|---|---|
+| SV10 | Kept branch: `bun run typecheck`, `bun run lint`, `bun run --cwd apps/web build`, `bun run test` (3523 passed, `package.test.ts` Pi bundle timed out under load, as AF14) | pass |
+| SV11 | Kept branch, real run: `real-scroll-follow real-search real-work-group` 84 PASS twice, including the new frame count (0 of the stream's layout changes off the end); built run: `real-resume-on-return` as SF5, `webkit-resume.ts` 7 PASS; mock: `streaming-chat` | pass |
+| SV12 | State matrix before and after, 4 states, light and dark, 1440x900, 720x900, 390x844 (`.work/verify-evidence/aie-scroller/{before,after,diff}`): at most 424 changed pixels per shot, all spinner phases and clock text | reviewed |
+
+## Load big session workstream
+
+The session "Vercel agent UI 全面替换" (b8400049, 21.4 MB, 22,988 events) never opened in the web UI, and the user wants it open in about one second. A second session (4060bb30, 16.7 MB) was at the edge of the same failure.
+
+### Cause
+
+`serveEvents` wrote the whole snapshot synchronously with `res.write`, and `send` destroyed the response once `res.writableLength` passed `BACKLOG_LIMIT_BYTES` (16 MiB). A 21 MB snapshot always passed it, so the server answered 200 and closed before `synced`, and the page reopened the stream every 3 s with an empty transcript. Client replay was never the problem (JSON.parse 20 ms, zod 6 to 16 ms, `replay()` about 50 ms in bun at 1x).
+
+### Decisions
+
+| # | Decision | Why |
+|---|---|---|
+| LD1 | The snapshot is written in chunks of 256K characters, each awaiting `drain` when `write` returns false, with a `setImmediate` between chunks. Live events that arrive during the replay are held, as frames, and sent after `synced` in seq order. The 16 MiB limit now guards only the live backlog and the held queue. | The limit exists to drop a client that stops reading. A client that reads a big replay is not that. Node's own stream contract (`write` returning false, then `drain`) is the prior art. better-sse (read from its `Session.ts`) never checks the `write` result and flushes after each push, so it does not solve this. |
+| LD2 | The event stream is gzipped (level 3) when the request has `Accept-Encoding: gzip` (with `q` above 0). A zlib flush runs once per burst of writes, in a microtask, so a live frame and a heartbeat still arrive at once. Headers keep `no-cache, no-transform` and `x-accel-buffering: no`, and add `Content-Encoding: gzip` and `Vary: Accept-Encoding`. The global `/api/events` stream is not compressed. | The log gzips from 21.4 MB to 4.0 MB at level 6 (4.4 MB at level 3, 63 ms). Brotli would be smaller (2.6 MB at quality 4), but Chrome and Safari send `br` only over HTTPS and the user's LAN is HTTP, so it was left out. The `compression` middleware skips a response with `no-transform`; here the origin compresses and the header stays for proxies. |
+| LD3 | `compactReplay` (`packages/protocol/src/compact.ts`) runs on a replay of more than 2000 events (`COMPACT_ABOVE_EVENTS`). It drops every `usage` and `commands` event but the last, folds a run of `tool.update` events of one tool into one event at the last seq (terminal data concatenated, exit, subagent facts, rawInput, content and output merged as the translator applies them), and folds a run of deltas of one message into its first delta plus one event at the last seq. An update whose tool the replay has not started, and the first delta of a run, are never folded into, because they may open a message whose id comes from their seq. An update with a null rawInput is not folded, because folding away the input before it loses the translator's emission (found by the property test: the view differed in `undefined` against `null`). | At 4x CPU it took first open of b8400049 from 1534 to 1210 ms and of 4060bb30 from 1225 to 688 ms (22,988 to 10,874 events, 14,945 to 5,218). The fold keeps the cursor exact: each kept event has its own seq, the last event of the replay keeps its seq, and `synced` is unchanged. |
+| LD4 | A history of 2000 events or fewer is sent exactly as before. | Seq numbers of a compacted replay can skip. The documented contract (and the verify scripts and formal models) says a history has no gap. Keeping that for ordinary sessions, and breaking it only where it pays, keeps the blast radius to the sessions that were slow. A resume after a cursor compacts only the events after it. |
+| LD5 | The parity of the client's view is a test: `apps/web/test/compact-parity.test.ts` replays raw and compacted logs (the recorded subagent log, the five mock sessions, a generated 200-tool session, 400 generated logs, and 400 generated logs cut at a random point with the head raw and the tail compacted) and compares `viewOfEvents`. I also compared the view of all 13 real logs of `~/.mishu` with more than a few events (up to 21 MB): identical. | The user's condition for compaction. |
+
+### Findings
+
+| # | Finding |
+|---|---|
+| LF1 | The compaction property test failed once in about 25 runs. The counterexample (start with no input, update with an input, update with `rawInput: null`) showed LD3's null rule. It is fixed, kept as a fixed example in the test, and 40 runs of 400 cases each passed after it. |
+| LF2 | The floor at 4x CPU for b8400049 is about 1.2 s, not 1 s. A profile at 4x (non-minified build) of the compacted replay, main thread busy about 900 ms: native EventSource decode of 18.6 MB (`(program)`) 262 ms, the layout that `scrollTop = scrollHeight` forces 137 ms (one layout of 2823 objects, 95 ms by trace), `JSON.parse` 60 ms, zod about 30 ms, `without` in the builder 37 ms, GC 28 ms, the translator and React the rest. The 18.6 MB do not shrink: terminal data 7.4 MB, `tool.start` inputs 5.4 MB and `tool.end` outputs 3.9 MB are all read by the client. A smaller number needs a different design (the tail of the conversation first, with the earlier part streamed later), which changes the cursor protocol and was not done. |
+| LF3 | A network of 100 Mbps with 5 ms adds 0.15 s at 1x (3.9 MB after gzip against 21 MB raw, which would take 1.7 s alone). |
+| LF4 | Safari's engine decodes the gzip stream: `long-session-perf-webkit.ts` (WKWebView) opened b8400049 with 29 rows at the end. Its timings are not comparable (the window is occluded). |
+
+### Performance
+
+Built runs, headless Chrome, first open from a click on the session row to a settled transcript (`first-open-perf.ts`, a fresh page at `#/new` each time), median of three, ms. Main (a12403e) never loads: after 8 s the transcript element is empty (0 rows) at every setting. "gzip only" is the single run taken before compaction.
+
+| Session, setting | main | backpressure + gzip only | after (with compaction) |
+|---|---|---|---|
+| b8400049 1x | never loads | 402 | 321 |
+| b8400049 4x | never loads | 1534 | 1224 |
+| b8400049 1x, 100 Mbps, 5 ms | never loads | 528 | 471 |
+| b8400049 4x, 100 Mbps, 5 ms | never loads | 1565 | 1237 |
+| 4060bb30 1x | never loads | 326 | 190 |
+| 4060bb30 4x | never loads | 1225 | 700 |
+| 4060bb30 1x, 100 Mbps, 5 ms | never loads | 447 | 266 |
+| 4060bb30 4x, 100 Mbps, 5 ms | never loads | 1239 | 692 |
+| Bytes received, b8400049 | 0.1 MB | 4.4 MB | 3.9 MB |
+
+The target of 1 s is met at 1x for both sessions, and at 4x for 4060bb30. At 4x for b8400049 it is not met: 1.22 s, with the floor in LF2. Screenshots: `.work/load-big-session/shots-before/` and `shots-after/` (`b8400049-1440x900.png`, `b8400049-390x844.png`).
+
+### Verification
+
+| # | Check | Result |
+|---|---|---|
+| LV1 | `apps/server/test/sse-replay.test.ts` (19 tests, each proven RED by a hand break: unpaced replay, live events not held, no live limit, no held limit, no gzip flush, no gzip, detach not tied to close, resume sends everything, compaction never, always and before the cut), `packages/protocol/test/compact.test.ts` (13, 17 breaks, incl. the null input), `apps/web/test/compact-parity.test.ts` (9) | pass |
+| LV2 | Scenario `real-big-session` (a generated 20 MB log, `make-big-session.ts`): fails on main after 15 s with an empty transcript, passes 6 of 6 on the branch (237 ms) | pass |
+| LV3 | `real-reload real-bfcache real-scroll-follow streaming-chat`, `verify-mishu-server` SSE resume (history, cut mid-turn, header wins, malformed and out-of-range reset, stale epoch after a restart, heartbeat) | pass |
+| LV4 | `bun run lint`, `bun run typecheck`, `bun run test`: 3563 passed, 1 failed. The failure is `test/package.test.ts` Pi bundle (5 s timeout under load, passes alone; as in the S9 section) | pass except as noted |
+
 ## AI Elements P1 workstream
 
 Task P1 `aie-perf`, branch `aie-perf`, 2026-12-12, cut from main 7baa90d. It brings the running-turn cost and the per-row cost back toward the level of bd17da5, the last main before the AI SDK `Chat`. Read first: the U1 section above (UF1, UQ1, UV1 to UV12) and `.work/briefs/ai-elements/P1.md`.

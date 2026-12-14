@@ -82,7 +82,13 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
 
   await page.eval(`window.__worst = 0; (() => {
     const e = document.querySelector(${JSON.stringify(TRANSCRIPT)})
-    window.__watch = new ResizeObserver(() => { window.__worst = Math.max(window.__worst, e.scrollHeight - e.scrollTop - e.clientHeight) })
+    window.__frames = { total: 0, off: 0 }
+    window.__watch = new ResizeObserver(() => {
+      const gap = e.scrollHeight - e.scrollTop - e.clientHeight
+      window.__frames.total++
+      if (gap > ${String(AT_BOTTOM_PX)}) window.__frames.off++
+      window.__worst = Math.max(window.__worst, gap)
+    })
     window.__watch.observe(e.firstElementChild)
   })()`)
   const body = [PARAGRAPH, PARAGRAPH, '$$\\int_0^1 x^2\\,dx = \\tfrac{1}{3}$$', PARAGRAPH, PARAGRAPH, PARAGRAPH, `![slow](/slow-image.png?n=${tag})`].join('\n\n')
@@ -99,6 +105,8 @@ export const run: Scenario = async ({ page, base, run: info, shot, check }) => {
   check('the 512 px image made the transcript taller and the view followed it', (await gap(page)) <= AT_BOTTOM_PX, await gap(page))
   const worst = await page.eval<number>('window.__watch.disconnect(), window.__worst')
   check('after every layout change of the stream the view was at the end', worst <= AT_BOTTOM_PX, worst)
+  const frames = await page.eval<{ total: number; off: number }>('window.__frames')
+  check('and no frame of the stream was painted with the view off the end', frames.off === 0, frames)
   await shot('streamed-reply-with-image')
 
   await sendInComposer(page, `stream-chunks 30 100 message\n${[PARAGRAPH, PARAGRAPH, PARAGRAPH, PARAGRAPH].join('\n\n')}`)

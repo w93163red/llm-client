@@ -10,6 +10,7 @@ A client that loses its connection comes back with the last cursor it saw and ge
 - `sse-reset-stale` sends `reset` (`stale-epoch`) and the full history after a restart.
 - `sse-reset-range` sends `reset` for a malformed cursor (`malformed`) and a cursor past the last event (`out-of-range`).
 - `sse-heartbeat` sends a `: heartbeat` comment about every 15 s.
+- `sse-long-replay` sends a history of more than 2000 events (`COMPACT_ABOVE_EVENTS`) with the events a later event supersedes folded away (a run of tool updates of one tool, a run of deltas of one message, every `usage` and `commands` event but the last). Its seq numbers can skip, and each frame's id and `synced` stay exact, so a resume after any id gets the rest. A history of 2000 events or fewer is sent as it is, with no gap. `apps/server/test/sse-replay.test.ts` and `packages/protocol/test/compact.test.ts` prove it, and `apps/web/test/compact-parity.test.ts` proves the client shows the same transcript. The history is also written in chunks with backpressure and gzip when the browser sends `Accept-Encoding: gzip`.
 
 ## How to get to it (user POV)
 

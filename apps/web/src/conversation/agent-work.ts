@@ -60,7 +60,7 @@ export interface WorkOther {
 export type WorkEntry = WorkTool | WorkPlan | WorkOther
 
 export interface WorkState {
-  readonly blocks: readonly WorkEntry[]
+  readonly items: readonly WorkEntry[]
   readonly turnEnds: readonly ItemTurnEnd[]
 }
 
@@ -104,18 +104,18 @@ function todowriteItems(tool: WorkTool): { content: string; status: unknown }[] 
   })
 }
 
-function mainPlan(blocks: readonly WorkEntry[]): WorkPlan | undefined {
-  return blocks.findLast((block): block is WorkPlan => block.type === 'plan' && block.parent === undefined)
+function mainPlan(items: readonly WorkEntry[]): WorkPlan | undefined {
+  return items.findLast((entry): entry is WorkPlan => entry.type === 'plan' && entry.parent === undefined)
 }
 
-function tasksOf({ blocks, turnEnds }: WorkState): readonly TaskEntry[] | null {
-  const plan = mainPlan(blocks)
+function tasksOf({ items, turnEnds }: WorkState): readonly TaskEntry[] | null {
+  const plan = mainPlan(items)
   if (plan !== undefined && plan.entries.length > 0) return entriesOf(plan.entries, turnEnds.slice(plan.turn))
-  const index = blocks.findLastIndex((block) => block.type === 'tool' && block.parent === undefined && block.title === 'todowrite')
-  const tool = blocks[index]
+  const index = items.findLastIndex((entry) => entry.type === 'tool' && entry.parent === undefined && entry.title === 'todowrite')
+  const tool = items[index]
   if (tool?.type !== 'tool') return null
-  const items = todowriteItems(tool)
-  return items.length === 0 ? null : entriesOf(items, turnEnds.slice(turnEnds.filter((end) => end.items <= index).length))
+  const written = todowriteItems(tool)
+  return written.length === 0 ? null : entriesOf(written, turnEnds.slice(turnEnds.filter((end) => end.items <= index).length))
 }
 
 const isoPlus = (iso: string, ms: number): string => new Date(Date.parse(iso) + ms).toISOString()
@@ -131,8 +131,8 @@ function closing(end: ItemTurnEnd | undefined, failed: boolean): Closing {
   return { state: failed || end.outcome === 'failed' ? 'failed' : 'done', endedAt: end.at }
 }
 
-function subagentEntry(blocks: readonly WorkEntry[], turnEnds: readonly ItemTurnEnd[], tool: WorkTool, index: number): SubagentEntry {
-  const childTools = blocks.flatMap((block) => ('parent' in block && block.parent === tool.toolCallId && block.type === 'tool' ? [block] : []))
+function subagentEntry(items: readonly WorkEntry[], turnEnds: readonly ItemTurnEnd[], tool: WorkTool, index: number): SubagentEntry {
+  const childTools = items.flatMap((entry) => ('parent' in entry && entry.parent === tool.toolCallId && entry.type === 'tool' ? [entry] : []))
   const handback = childTools.find((child) => child.title === HANDBACK)
   const facts = tool.subagent
   const background = field(tool.rawInput, 'run_in_background') === true || facts?.background === true
@@ -174,22 +174,22 @@ interface CodexRun {
   readonly finish?: Closing
 }
 
-function codexEntries(blocks: readonly WorkEntry[], turnEnds: readonly ItemTurnEnd[]): SubagentEntry[] {
+function codexEntries(items: readonly WorkEntry[], turnEnds: readonly ItemTurnEnd[]): SubagentEntry[] {
   const threads = new Map<string, CodexRun>()
-  blocks.forEach((block, index) => {
-    if (block.type !== 'tool') return
-    const thread = text(block.rawInput, 'agentThreadId')
+  items.forEach((entry, index) => {
+    if (entry.type !== 'tool') return
+    const thread = text(entry.rawInput, 'agentThreadId')
     if (thread === undefined) return
-    const kind = text(block.rawInput, 'activityKind')
+    const kind = text(entry.rawInput, 'activityKind')
     const run = threads.get(thread)
     if (run === undefined) {
-      if (kind === 'started') threads.set(thread, { spawn: block, startedAt: block.startedAt, turnEnd: turnEndOf(turnEnds, index) })
+      if (kind === 'started') threads.set(thread, { spawn: entry, startedAt: entry.startedAt, turnEnd: turnEndOf(turnEnds, index) })
       return
     }
     if (kind === 'interacted' && (run.finish !== undefined || (run.turnEnd !== undefined && index >= run.turnEnd.items))) {
-      threads.set(thread, { spawn: run.spawn, startedAt: block.startedAt, turnEnd: turnEndOf(turnEnds, index) })
+      threads.set(thread, { spawn: run.spawn, startedAt: entry.startedAt, turnEnd: turnEndOf(turnEnds, index) })
     } else if (run.finish === undefined && (kind === 'completed' || kind === 'interrupted')) {
-      threads.set(thread, { ...run, finish: { state: kind === 'completed' ? 'done' : 'stopped', endedAt: block.startedAt } })
+      threads.set(thread, { ...run, finish: { state: kind === 'completed' ? 'done' : 'stopped', endedAt: entry.startedAt } })
     }
   })
   return [...threads.values()].map(({ spawn, startedAt, turnEnd, finish }) => {
@@ -212,15 +212,15 @@ function codexEntries(blocks: readonly WorkEntry[], turnEnds: readonly ItemTurnE
 }
 
 export function deriveAgentWork(state: WorkState): AgentWork {
-  const { blocks, turnEnds } = state
+  const { items, turnEnds } = state
   const tasks = tasksOf(state)
   const parents = new Set<string>()
-  for (const block of blocks) {
-    const parent = 'parent' in block ? block.parent : undefined
-    if (parent !== undefined && !(block.type === 'tool' && parent === block.toolCallId)) parents.add(parent)
+  for (const entry of items) {
+    const parent = 'parent' in entry ? entry.parent : undefined
+    if (parent !== undefined && !(entry.type === 'tool' && parent === entry.toolCallId)) parents.add(parent)
   }
-  const native = blocks.flatMap((block, index) => (block.type === 'tool' && text(block.rawInput, 'activityKind') === undefined && (isSubagentTool(block) || parents.has(block.toolCallId)) ? [subagentEntry(blocks, turnEnds, block, index)] : []))
-  const subagents = [...native, ...codexEntries(blocks, turnEnds)]
+  const native = items.flatMap((entry, index) => (entry.type === 'tool' && text(entry.rawInput, 'activityKind') === undefined && (isSubagentTool(entry) || parents.has(entry.toolCallId)) ? [subagentEntry(items, turnEnds, entry, index)] : []))
+  const subagents = [...native, ...codexEntries(items, turnEnds)]
   return tasks === null && subagents.length === 0 ? NONE : { tasks, subagents }
 }
 

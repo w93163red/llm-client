@@ -78,7 +78,7 @@ function build(script: readonly TurnScript[]) {
     else append(mapper.finishTurn(turn.outcome))
   })
   const { items, turnEnds } = viewOf(events)
-  return { state: { blocks: items, turnEnds }, last: script.at(-1)?.outcome }
+  return { state: { items, turnEnds }, last: script.at(-1)?.outcome }
 }
 
 describe('the agent work views over the real mapper and reducer', () => {
