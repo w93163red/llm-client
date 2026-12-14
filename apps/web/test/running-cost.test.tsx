@@ -74,7 +74,7 @@ beforeEach(() => { stubObjectUrls() })
 afterEach(() => { vi.unstubAllGlobals() })
 
 describe('the composer while the user types', () => {
-  it('does not render its toolbar again, and has no :has() rule on its frame', async () => {
+  it('does not render its toolbar again, and its frame has no :has() rule and no transition to repaint under a keystroke', async () => {
     render(
       <ApiProvider api={{ ...createMockApi(), listAgents: () => Promise.resolve([claude]) }}>
         <Composer session={session} usage={null} running={false} onSend={() => Promise.resolve()} onStop={() => undefined} />
@@ -91,5 +91,7 @@ describe('the composer while the user types', () => {
     const frame = screen.getByTestId('composer').querySelector('[data-slot="input-group"]')
     expect([...(frame?.classList ?? [])].filter((name) => name.startsWith('has-[') || name.includes('group/input-group'))).toEqual([])
     expect(frame?.querySelectorAll('.group\\/input-group').length).toBe(0)
+    expect(frame?.className.split(' ')).toContain('**:transition-none')
+    expect((frame?.className ?? '').split(' ').filter((name) => /^transition(-|$)/.test(name))).toEqual([])
   })
 })
