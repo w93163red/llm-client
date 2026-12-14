@@ -4824,6 +4824,122 @@ Task P1 `aie-perf`, branch `aie-perf`, 2026-12-12, cut from main 7baa90d. It bri
 
 | # | Finding |
 |---|---|
-| PF1 | UF1 is closed: the idle cost and the task per key of a running turn were the repaint of five `shimmer` spans. Idle 5 s at 1x on 4060 with the old shimmer 540 to 600 ms, with the sweep of PD1 80 to 100 ms in the same session (bd17da5: 72 ms). `animation-composite.ts` on the mock running session: every running animation (`spin`, `blink`, `trace-sweep-wide`, `trace-sweep-narrow`, the scroll-fade ones) is composited; the only ones that are not are the ten `visibility` transitions of Tailwind's `.transition` (`content-visibility`, `allow-discrete`), which main has as well. |
-| PF2 | Per keystroke on the idle seeds the cost was style, not script: `:has()` on the composer frame (PD2) and 33 renders more than needed (PD3). |
-| PF3 | The side panel is where the DOM grew: 128 subagent rows of 7 nodes (bd17da5) became 10 (Trace line, icon wrapper, an svg with two children, badge). The icon svg and the badge are the look of the row, so the remaining 2 nodes a row stay. |
+| PF1 | UF1 is closed: the idle cost and the task per key of a running turn were the repaint of five `shimmer` spans (4060 idle 5 s at 1x: main 604 ms, branch 96 ms, pre 75 ms). `animation-composite.ts` on 4060: every running animation (`spin`, `blink`, `trace-sweep-window`, `trace-sweep-text`) is on the compositor; the only ones that are not are the `visibility` transitions of Tailwind's `.transition` (`content-visibility`, `allow-discrete`), which main has as well. |
+| PF2 | The first design of the sweep (PD1, `clip-path`) was composited and still cost 85 ms per 5 s at 4x over a page without a sweep: Chrome ran style and paint per frame for it. The measured ablations on 4060 at 4x (task per 5 s, `ablate.ts`, 3 runs each) were as is 152, sweep off 70, narrow band only 145, wide band only 145, transform window 100, one transform window 80. So the cost is per animated element, not per band, and `transform` is the cheaper property. |
+| PF3 | Per keystroke on the idle seeds the cost was style, not script: `:has()` on the composer frame (PD2) and 33 renders more than needed (PD3). |
+| PF4 | The p95 of key to paint on fec2, aea2 and b840 was 2 to 3 times pre on the first branch battery (8 to 13 ms against 4) and the same on main (10 ms): the first two keys after focus. A trace showed no long main-thread task (the longest was 3 ms), so it was a missed frame. Turning off every transition under the composer removed it (`lat.ts`: top four latencies 4.2, 4.0, 3.7, 3.6 ms; with the transitions 10 to 12 ms on two keys of every run); the frame's focus ring and the send button turning on both transition under the first keys, and neither alone was enough (PD2). |
+| PF5 | The sidebar was the idle cost of every session that does not run a turn: `useClock()` at its top rendered all rows each second (PD5). Idle 5 s task at 4x: fec2 26 to 7 ms, aea2 27 to 7 ms, b840 49 to 23 ms (pre 20, 19, 19). The idle component renders per 5 s on b840 went from Button 100, TooltipTrigger 90, Tooltip 45 to one `Age` per row and label change. |
+| PF6 | The side panel is where the DOM grew: 128 subagent rows of 7 nodes (bd17da5) became 10 (Trace line, icon wrapper, an svg with two children, badge); the wrapper is gone (PD4). The icon svg and the badge are the look of the row, so the remaining 2 nodes a row stay. DOM nodes against pre: fec2 1.16, aea2 1.04, 4060 1.09, b840 1.14 (main 1.24, 1.05, 1.13, 1.21). |
+| PF7 | WebKit: the forced style and layout per key (PD6) is 0.7 ms on 4060 and 1.5 ms on b840 for the branch against 0.7 and 1.6 for pre, and 1.4 and 1.8 for main. No cost shows in WebKit that Chrome does not: the `:has()` cost of main is the one that WebKit showed too (1.4 against 0.7), and the branch removes it. The harness cannot see WebKit's paint (the window is occluded), so the composited sweep and the removed transitions are judged from Chrome's trace and from the property (WebKit accelerates `transform`, not `clip-path`). |
+
+### Gate
+
+**Chrome 4x, built, median of 3 interleaved runs (pre bd17da5 + load-big-session server, main 1e2b9ac, branch)**
+
+| seed | measure | pre | main | branch | branch/pre | branch/main |
+|---|---|---|---|---|---|---|
+| fec2 | key median ms | 3.9 | 6.2 | 4 | 1.03 | 0.65 |
+| fec2 | key p95 ms | 4.5 | 10.1 | 4.5 | 1.00 | 0.45 |
+| fec2 | task/key ms | 4.7 | 8.1 | 4.6 | 0.98 | 0.57 |
+| fec2 | idle 5s task ms | 20.2 | 26.2 | 7.3 | 0.36 | 0.28 |
+| fec2 | DOM nodes | 2086 | 2590 | 2422 | 1.16 | 0.94 |
+| fec2 | heap MB | 14.4 | 19.3 | 19.3 | 1.34 | 1.00 |
+| fec2 | first open ms | 410.7 | 442.9 | 430 | 1.05 | 0.97 |
+| aea2 | key median ms | 3.1 | 5.2 | 3 | 0.97 | 0.58 |
+| aea2 | key p95 ms | 3.7 | 10.6 | 3.6 | 0.97 | 0.34 |
+| aea2 | task/key ms | 3.8 | 6.8 | 3.6 | 0.95 | 0.53 |
+| aea2 | idle 5s task ms | 19.1 | 27.4 | 7.4 | 0.39 | 0.27 |
+| aea2 | DOM nodes | 1589 | 1673 | 1645 | 1.04 | 0.98 |
+| aea2 | heap MB | 9.9 | 13.6 | 13.1 | 1.32 | 0.96 |
+| aea2 | first open ms | 184 | 241.3 | 211.3 | 1.15 | 0.88 |
+| 4060 | key median ms | 12.9 | 12.8 | 12.9 | 1.00 | 1.01 |
+| 4060 | key p95 ms | 14 | 14 | 14.1 | 1.01 | 1.01 |
+| 4060 | task/key ms | 6 | 22.3 | 8.1 | 1.35 | 0.36 |
+| 4060 | idle 5s task ms | 77.6 | 566.4 | 90.6 | 1.17 | 0.16 |
+| 4060 | DOM nodes | 1206 | 1368 | 1314 | 1.09 | 0.96 |
+| 4060 | heap MB | 15.3 | 20 | 19.6 | 1.28 | 0.98 |
+| 4060 | first open ms | 253 | 301.5 | 295.4 | 1.17 | 0.98 |
+| b840 | key median ms | 4 | 6.1 | 4.1 | 1.02 | 0.67 |
+| b840 | key p95 ms | 4.5 | 7.3 | 4.7 | 1.04 | 0.64 |
+| b840 | task/key ms | 4.7 | 8 | 4.6 | 0.98 | 0.57 |
+| b840 | idle 5s task ms | 18.7 | 49.1 | 23.4 | 1.25 | 0.48 |
+| b840 | DOM nodes | 1731 | 2091 | 1968 | 1.14 | 0.94 |
+| b840 | heap MB | 25.5 | 33.1 | 33.1 | 1.30 | 1.00 |
+| b840 | first open ms | 612.2 | 603.4 | 617.3 | 1.01 | 1.02 |
+
+**Chrome 1x, built, median of 3 interleaved runs (pre bd17da5 + load-big-session server, main 1e2b9ac, branch)**
+
+| seed | measure | pre | main | branch | branch/pre | branch/main |
+|---|---|---|---|---|---|---|
+| fec2 | key median ms | 3.3 | 4.9 | 3.3 | 1.00 | 0.67 |
+| fec2 | key p95 ms | 4.2 | 8.5 | 4 | 0.95 | 0.47 |
+| fec2 | task/key ms | 3.7 | 6 | 3.5 | 0.95 | 0.58 |
+| fec2 | idle 5s task ms | 15.8 | 21.9 | 7.8 | 0.49 | 0.36 |
+| fec2 | DOM nodes | 2086 | 2590 | 2422 | 1.16 | 0.94 |
+| fec2 | heap MB | 14.7 | 19.8 | 19.3 | 1.31 | 0.97 |
+| fec2 | first open ms | 138.3 | 139.8 | 134.2 | 0.97 | 0.96 |
+| aea2 | key median ms | 2.6 | 4 | 2.6 | 1.00 | 0.65 |
+| aea2 | key p95 ms | 3.3 | 5.1 | 3.1 | 0.94 | 0.61 |
+| aea2 | task/key ms | 2.9 | 4.9 | 2.8 | 0.97 | 0.57 |
+| aea2 | idle 5s task ms | 15.2 | 20.9 | 8.8 | 0.58 | 0.42 |
+| aea2 | DOM nodes | 1589 | 1673 | 1645 | 1.04 | 0.98 |
+| aea2 | heap MB | 10 | 13.6 | 13.1 | 1.31 | 0.96 |
+| aea2 | first open ms | 79.6 | 89.8 | 82.3 | 1.03 | 0.92 |
+| 4060 | key median ms | 11.9 | 11.9 | 11.4 | 0.96 | 0.96 |
+| 4060 | key p95 ms | 13.4 | 13.6 | 13.2 | 0.99 | 0.97 |
+| 4060 | task/key ms | 5 | 20.3 | 6.4 | 1.28 | 0.32 |
+| 4060 | idle 5s task ms | 74.8 | 604.4 | 96.4 | 1.29 | 0.16 |
+| 4060 | DOM nodes | 1206 | 1368 | 1314 | 1.09 | 0.96 |
+| 4060 | heap MB | 15.5 | 20 | 19.6 | 1.26 | 0.98 |
+| 4060 | first open ms | 105.8 | 124.8 | 122.4 | 1.16 | 0.98 |
+| b840 | key median ms | 3.4 | 4.9 | 3.3 | 0.97 | 0.67 |
+| b840 | key p95 ms | 3.9 | 8.4 | 4 | 1.03 | 0.48 |
+| b840 | task/key ms | 3.9 | 5.9 | 3.5 | 0.90 | 0.59 |
+| b840 | idle 5s task ms | 18.4 | 43.5 | 29.2 | 1.59 | 0.67 |
+| b840 | DOM nodes | 1731 | 2091 | 1968 | 1.14 | 0.94 |
+| b840 | heap MB | 25.8 | 33.5 | 33.1 | 1.28 | 0.99 |
+| b840 | first open ms | 235.6 | 225.9 | 232.4 | 0.99 | 1.03 |
+
+**WebKit (WKWebView on macOS, window occluded, so ratios only), median of 3 interleaved runs [min-max]**
+
+| seed | measure | pre | main | branch | branch/pre | branch/main |
+|---|---|---|---|---|---|---|
+| 4060 | forced style+layout per key ms | 0.7 [0.7-0.8] | 1.4 [1.4-1.5] | 0.7 [0.6-0.8] | 1.00 | 0.50 |
+| 4060 | key to paint median ms | 0 [0-0] | 1 [1-1] | 0 [0-0] | n/a | 0.00 |
+| 4060 | key to paint p95 ms | 3 [2-3] | 3 [3-3] | 3 [3-4] | 1.00 | 1.00 |
+| 4060 | idle 5 s DOM mutations | 21 [21-21] | 21 [21-21] | 12 [12-18] | 0.57 | 0.57 |
+| 4060 | DOM nodes | 1206 [1206-1206] | 1368 [1368-1368] | 1314 [1314-1314] | 1.09 | 0.96 |
+| 4060 | switch first settled ms | 162 [161-184] | 199 [186-255] | 186 [66-196] | 1.15 | 0.93 |
+| 4060 | switch revisit settled ms | 302 [251-323] | 257 [238-325] | 336 [279-387] | 1.11 | 1.31 |
+| b840 | forced style+layout per key ms | 1.6 [1.6-1.7] | 1.8 [1.7-2.1] | 1.5 [1.5-1.6] | 0.94 | 0.83 |
+| b840 | key to paint median ms | 1 [1-1] | 1 [1-2] | 1 [1-1] | 1.00 | 1.00 |
+| b840 | key to paint p95 ms | 4 [4-4] | 5 [5-5] | 4 [4-5] | 1.00 | 0.80 |
+| b840 | idle 5 s DOM mutations | 6 [6-6] | 6 [6-6] | 0 [0-0] | 0.00 | 0.00 |
+| b840 | DOM nodes | 1731 [1731-1731] | 2091 [2091-2091] | 1968 [1968-1968] | 1.14 | 0.94 |
+| b840 | switch first settled ms | 600 [592-628] | 640 [544-668] | 685 [670-771] | 1.14 | 1.07 |
+| b840 | switch revisit settled ms | 551 [527-574] | 633 [554-649] | 603 [232-649] | 1.09 | 0.95 |
+
+What is not within pre's noise at the end, with the reason:
+
+| Measure | Branch against pre | Why |
+|---|---|---|
+| Task per key, 4060 (a running turn), 4x and 1x | 8.1 against 6.0 ms (1.35), 6.4 against 5.0 (1.28) | Ablations of the same session: sweeps off, 5.7 to 6.0 ms per key at 4x (pre 5.7 to 6.0); the blink caret of the streaming text (not in pre's page) is 1.2 ms of it. Five composited sweeps still cost main-thread style per frame. Going lower needs fewer animated elements, for example sweeping only the newest running title. |
+| Idle 5 s, 4060 | 91 against 78 ms at 4x (1.17), 96 against 75 at 1x | The same five sweeps, about 30 ms per 5 s at 4x (PF2). |
+| Idle 5 s, b840 at 1x | 29 against 18 ms | A trace of the main thread of the same session at 1x gives 4.8 and 3.8 ms for the branch and 11 ms for pre, and the clock no longer ticks, so the rest of the harness figure is not main-thread script or style. Not explained. |
+| DOM nodes | 1.04 to 1.16 | PF6. |
+| JS heap | 1.28 to 1.34 | The AI SDK `Chat` message store and the parts it keeps; the same on main. |
+| First open | 1.01 to 1.17 at 4x, no worse than main on any seed | The `Chat` replay (S1 to S3b), not touched here. |
+| Revisit of b840 | 262 against 243 ms (main) at 4x, 91 against 76 at 1x | Main's own runs span 228 to 258 ms at 4x. Not investigated further. |
+
+### Verification
+
+| # | Check | Result |
+|---|---|---|
+| PV1 | `bun run lint`, `bun run typecheck`, `bun run test` | pass (3572 tests, 2 skipped). `test/package.test.ts` timed out under the full parallel run once earlier in the session and passed alone, as on main |
+| PV2 | Mock: `streaming-chat failed-turn approval-card shell-layout` | pass |
+| PV3 | Built: `real-reload real-bfcache real-scroll-follow attachments`; `real-big-session` on a generated 20 MB seed | pass |
+| PV4 | Real: `real-work-group real-subagent-session real-agent-work real-send-queue` (`MISHU_DEV_FAKE_MODES=1`) | pass after PV5 (142 checks) |
+| PV5 | Scenario repairs: `real-work-group` rewrote the title with `textContent`, which removed the React-owned sweep child and crashed the tree when the turn stopped (it now sets the text node); `real-subagent-session`, `real-agent-work` and `real-send-queue` failed the same way on main because the app remembers a closed side panel (they now open it again, and `real-send-queue` closes it only if it is open) | main as it stood: the last three fail, `real-work-group` passes |
+| PV6 | Breaks by hand, each red then restored: `picker` rebuilt every render (toolbar renders 3), a `left` keyframe in place of `transform`, the sweep child on every title, a clock call back in `Sidebar` (2 row renders), the age label turning every second (`compact-age`), a transition back on the composer frame | red |
+| PV7 | Screenshots in `.work/aie-perf/`: `before/` (main) and `after/` of `chat-running` and `work-group-open` in light and dark at 1440x900, 720x900 and 390x844, `composer-typing--<theme>--<desktop or phone>` (the composer focused while typing) and `sweep-frame0..5--<theme>--desktop` (a frame series of the running title; the highlight moves across "Claude Code is working" between frames) | sweep visible |
+| PV8 | Comment Sicko (sonnet) on `git diff origin/main...HEAD` | no comment to delete; two code findings fixed: the unused `TraceIcon` is deleted and `traceIcon()` returns the slot and the classes together |
