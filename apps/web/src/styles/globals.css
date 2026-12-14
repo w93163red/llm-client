@@ -96,21 +96,20 @@
   [data-slot="markdown"][data-variant="chat"] button[data-image-preview] { max-width: 100%; border-radius: var(--radius-md); vertical-align: middle; cursor: zoom-in; }
   [data-slot="markdown"][data-variant="chat"] button[data-image-preview] img { display: block; border-radius: inherit; }
 
-  [data-slot="trace-line"][data-status="running"] > [data-slot="trace-title"][data-text] { position: relative; }
-  [data-slot="trace-line"][data-status="running"] > [data-slot="trace-title"][data-text]::before,
-  [data-slot="trace-line"][data-status="running"] > [data-slot="trace-title"][data-text]::after {
-    content: attr(data-text); position: absolute; inset: 0; overflow: inherit; text-overflow: inherit; white-space: inherit; overflow-wrap: inherit;
-    color: var(--label-shimmer); pointer-events: none; clip-path: inset(0 100% 0 0);
-    animation: trace-sweep-wide 2s linear infinite;
+  [data-slot="trace-line"][data-status="running"] > [data-slot="trace-title"] { position: relative; }
+  [data-slot="trace-sweep"] {
+    position: absolute; inset: 0; overflow: hidden; pointer-events: none; will-change: transform;
+    mask-image: linear-gradient(90deg, transparent, rgb(0 0 0 / .3) 30%, #000 50%, rgb(0 0 0 / .3) 70%, transparent);
+    mask-size: 128px 100%; mask-repeat: no-repeat; mask-position: center;
+    animation: trace-sweep-window 2s linear infinite;
   }
-  [data-slot="trace-line"][data-status="running"] > [data-slot="trace-title"][data-text]::before { opacity: .3; }
-  [data-slot="trace-line"][data-status="running"] > [data-slot="trace-title"][data-text]::after { animation-name: trace-sweep-narrow; opacity: .8; }
-  @media (prefers-reduced-motion: reduce) {
-    [data-slot="trace-line"][data-status="running"] > [data-slot="trace-title"][data-text]::before,
-    [data-slot="trace-line"][data-status="running"] > [data-slot="trace-title"][data-text]::after { content: none; animation: none; }
+  [data-slot="trace-sweep"]::before {
+    content: attr(data-text); position: absolute; top: 0; left: 0; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--label-shimmer); will-change: transform;
+    animation: trace-sweep-text 2s linear infinite;
   }
-  @keyframes trace-sweep-wide { from { clip-path: inset(0 100% 0 -112px); } to { clip-path: inset(0 -112px 0 100%); } }
-  @keyframes trace-sweep-narrow { from { clip-path: inset(0 calc(100% + 32px) 0 -80px); } to { clip-path: inset(0 -80px 0 calc(100% + 32px)); } }
+  @media (prefers-reduced-motion: reduce) { [data-slot="trace-sweep"] { display: none; } }
+  @keyframes trace-sweep-window { from { transform: translateX(calc(-50% - 64px)); } to { transform: translateX(calc(50% + 64px)); } }
+  @keyframes trace-sweep-text { from { transform: translateX(calc(50% + 64px)); } to { transform: translateX(calc(-50% - 64px)); } }
 
   [data-slot="transcript"] [data-anchor]:focus-visible { outline: 2px solid var(--focus-halo); outline-offset: 3px; border-radius: var(--radius-md); }
   [data-jumped] { animation: jumped 1.6s ease-out; border-radius: var(--radius-md); }

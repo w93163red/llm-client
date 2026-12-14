@@ -1,13 +1,14 @@
 import { useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { SessionView } from '@mishu/protocol'
-import { formatCompact, secondsBetween } from '../lib/format.ts'
 import { cn } from '../lib/utils.ts'
 import { activeEntries, activeGroup, activeSubtitle } from '../sessions/active.ts'
 import type { ActiveGroup } from '../sessions/active.ts'
 import { dotKind } from '../sessions/dots.ts'
 import { useSurfaceMenus } from '../state/session-menus.tsx'
 import { useHeightPane } from '../state/usePane.ts'
+import { Age } from './Age.tsx'
 import { AgentTile } from './AgentTile.tsx'
 import { ResizeHandle } from './ResizeHandle.tsx'
 import { StateDot } from './StateDot.tsx'
@@ -21,18 +22,15 @@ const TITLES: Record<ActiveGroup, string> = {
   unseen: 'Finished, not opened yet',
 }
 
-function statusText(session: SessionView, group: ActiveGroup, now: number): { text: string; tone: 'warn' | 'err' | null } {
+function statusText(session: SessionView, group: ActiveGroup): { text: ReactNode; tone: 'warn' | 'err' | null } {
   if (group === 'needs-you') return { text: session.waitingFor === undefined ? 'needs you' : `waiting, ${session.waitingFor}`, tone: 'warn' }
-  if (group === 'running') {
-    return { text: session.runningSince === undefined ? '' : formatCompact(secondsBetween(session.runningSince, now)), tone: null }
-  }
+  if (group === 'running') return { text: session.runningSince === undefined ? '' : <Age since={session.runningSince} />, tone: null }
   return session.status === 'failed' ? { text: 'failed', tone: 'err' } : { text: 'done', tone: null }
 }
 
 export interface ActiveListProps {
   sessions: readonly SessionView[]
   selectedId: string | null
-  now: number
   onSelect: (id: string) => void
 }
 
@@ -42,13 +40,12 @@ interface RowProps {
   subtitle: string
   nested: boolean
   selected: boolean
-  now: number
   onSelect: (id: string) => void
 }
 
-function Row({ session, group, subtitle, nested, selected, now, onSelect }: RowProps) {
+function Row({ session, group, subtitle, nested, selected, onSelect }: RowProps) {
   const { onSession } = useSurfaceMenus()
-  const status = statusText(session, group, now)
+  const status = statusText(session, group)
   const tone = status.tone === 'warn' ? 'text-(--warn-label)' : status.tone === 'err' ? 'text-destructive' : 'text-muted-foreground'
   const tint = 'bg-[color-mix(in_srgb,var(--warn)_9%,transparent)] hover:bg-[color-mix(in_srgb,var(--warn)_9%,transparent)]'
   return (
@@ -86,7 +83,7 @@ function Row({ session, group, subtitle, nested, selected, now, onSelect }: RowP
   )
 }
 
-export function ActiveList({ sessions, selectedId, now, onSelect }: ActiveListProps) {
+export function ActiveList({ sessions, selectedId, onSelect }: ActiveListProps) {
   const entries = activeEntries(sessions)
   const [unfolded, setUnfolded] = useState<Readonly<Record<string, boolean>>>({})
   const section = useRef<HTMLElement>(null)
@@ -111,11 +108,10 @@ export function ActiveList({ sessions, selectedId, now, onSelect }: ActiveListPr
                 subtitle={activeSubtitle(root, sessions, entry.descendants)}
                 nested={false}
                 selected={root.id === selectedId}
-                now={now}
                 onSelect={onSelect}
               />
               {kids.map((kid) => (
-                <Row key={kid.id} session={kid} group={activeGroup(kid) ?? 'unseen'} subtitle={activeSubtitle(kid, sessions)} nested selected={kid.id === selectedId} now={now} onSelect={onSelect} />
+                <Row key={kid.id} session={kid} group={activeGroup(kid) ?? 'unseen'} subtitle={activeSubtitle(kid, sessions)} nested selected={kid.id === selectedId} onSelect={onSelect} />
               ))}
               {entry.folded.length > 0 && (
                 <button

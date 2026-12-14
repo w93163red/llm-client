@@ -34,27 +34,28 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe('the running Trace title', () => {
-  it('carries its own text for the sweep and none for a title that is not plain text', () => {
+  it('carries a sweep copy of its text only while it runs and only when the title is plain text', () => {
     render(
       <Trace>
         <TraceLine status="running"><TraceTitle>Run tests</TraceTitle></TraceLine>
         <TraceLine status="running"><TraceTitle>{12}</TraceTitle></TraceLine>
         <TraceLine status="running"><TraceTitle><b>Run</b> tests</TraceTitle></TraceLine>
+        <TraceLine status="pending"><TraceTitle>Waiting</TraceTitle></TraceLine>
+        <TraceLine><TraceTitle>Done</TraceTitle></TraceLine>
       </Trace>,
     )
-    expect([...document.querySelectorAll('[data-slot="trace-title"]')].map((title) => title.getAttribute('data-text'))).toEqual(['Run tests', '12', null])
+    expect([...document.querySelectorAll('[data-slot="trace-title"]')].map((title) => title.querySelector('[data-slot="trace-sweep"]')?.getAttribute('data-text') ?? null)).toEqual(['Run tests', '12', null, null, null])
+    expect(screen.getAllByText('Run tests')).toHaveLength(1)
   })
 
-  it('sweeps by a property the compositor animates, in both layers and under reduced motion', () => {
-    const rule = (selector: string) => css.slice(css.indexOf(selector))
-    const running = css.match(/\[data-slot="trace-line"\]\[data-status="running"\] > \[data-slot="trace-title"\]\[data-text\]::after \{[^}]*\}/g) ?? []
-    expect(running.length).toBeGreaterThan(0)
-    for (const name of ['trace-sweep-wide', 'trace-sweep-narrow']) {
-      const body = rule(`@keyframes ${name}`).match(/@keyframes [\w-]+ \{(.*)\}/)?.[1] ?? ''
-      expect([...body.matchAll(/([\w-]+):/g)].map((match) => match[1])).toEqual(['clip-path', 'clip-path'])
+  it('sweeps by transform alone, in both layers, and not at all under reduced motion', () => {
+    const body = (name: string) => css.slice(css.indexOf(`@keyframes ${name}`)).match(/@keyframes [\w-]+ \{(.*)\}/)?.[1] ?? ''
+    for (const name of ['trace-sweep-window', 'trace-sweep-text']) {
+      expect([...body(name).matchAll(/([\w-]+):/g)].map((match) => match[1])).toEqual(['transform', 'transform'])
     }
-    expect(css).toContain('@media (prefers-reduced-motion: reduce)')
-    expect(css).toMatch(/prefers-reduced-motion: reduce\) \{[^@]*content: none; animation: none;/)
+    expect(css).toMatch(/\[data-slot="trace-sweep"\] \{[^}]*animation: trace-sweep-window/)
+    expect(css).toMatch(/\[data-slot="trace-sweep"\]::before \{[^}]*animation: trace-sweep-text/)
+    expect(css).toMatch(/prefers-reduced-motion: reduce\) \{ \[data-slot="trace-sweep"\] \{ display: none; \}/)
   })
 
   it('has no running row that repaints text on the main thread', () => {

@@ -374,7 +374,7 @@ describe('the Active list handle', () => {
   function active(fake: ReturnType<typeof recordingLayout>) {
     const view = render(
       <LayoutProvider api={fake.api}>
-        <ActiveList sessions={[]} selectedId={null} now={0} onSelect={() => undefined} />
+        <ActiveList sessions={[]} selectedId={null} onSelect={() => undefined} />
       </LayoutProvider>,
     )
     return { view, section: screen.getByTestId('active-list'), handle: handleOf('active') }

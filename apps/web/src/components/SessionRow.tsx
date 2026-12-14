@@ -1,9 +1,9 @@
 import { GitBranch, Workflow } from 'lucide-react'
 import type { SessionView } from '@mishu/protocol'
-import { formatCompact, secondsBetween } from '../lib/format.ts'
 import { cn } from '../lib/utils.ts'
 import { dotKind } from '../sessions/dots.ts'
 import { useSurfaceMenus } from '../state/session-menus.tsx'
+import { Age } from './Age.tsx'
 import { AgentTile } from './AgentTile.tsx'
 import { DeleteSessionButton } from './DeleteSessionButton.tsx'
 import { StateDot } from './StateDot.tsx'
@@ -21,13 +21,12 @@ export interface SessionRowProps {
   session: SessionView
   selected: boolean
   subagents: readonly SessionView[]
-  now: number
   onSelect: (id: string) => void
   onOpenChildren: (parent: SessionView) => void
   onDelete: (session: SessionView) => void
 }
 
-export function SessionRow({ session, selected, subagents, now, onSelect, onOpenChildren, onDelete }: SessionRowProps) {
+export function SessionRow({ session, selected, subagents, onSelect, onOpenChildren, onDelete }: SessionRowProps) {
   const { onSession } = useSurfaceMenus()
   const { waitingFor } = session
   return (
@@ -66,7 +65,7 @@ export function SessionRow({ session, selected, subagents, now, onSelect, onOpen
       {waitingFor !== undefined ? (
         <span className="flex-none text-[11px] leading-4 text-(--warn-label)" title={`Waiting for you: ${waitingFor}`} data-testid="session-waiting">{waitingFor}</span>
       ) : (
-        <span className="flex-none text-[11px] leading-4 text-muted-foreground tabular-nums group-focus-within/row:hidden group-hover/row:hidden group-data-[selected]/row:hidden">{formatCompact(secondsBetween(session.updatedAt, now))}</span>
+        <span className="flex-none text-[11px] leading-4 text-muted-foreground tabular-nums group-focus-within/row:hidden group-hover/row:hidden group-data-[selected]/row:hidden"><Age since={session.updatedAt} /></span>
       )}
       <DeleteSessionButton
         session={session}

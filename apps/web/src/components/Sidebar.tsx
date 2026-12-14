@@ -5,7 +5,6 @@ import type { SessionView } from '@mishu/protocol'
 import { cn } from '../lib/utils.ts'
 import { childrenByParent } from '../sessions/dots.ts'
 import { groupByFolder } from '../sessions/folders.ts'
-import { useClock } from '../state/clock.ts'
 import { useSurfaceMenus } from '../state/session-menus.tsx'
 import type { FolderGroup } from '../sessions/folders.ts'
 import { ActiveList } from './ActiveList.tsx'
@@ -40,7 +39,6 @@ export interface SidebarProps {
 
 export function Sidebar({ sessions, error, selectedId, drafting, showChildren, onNewSession, onSelect, onOpenChildren, onCollapse, onDismissOverlay, onDelete }: SidebarProps) {
   const { onFolder } = useSurfaceMenus()
-  const now = useClock()
   const [query, setQuery] = useState('')
   const [folderOpen, setFolderOpen] = useState<Readonly<Record<string, boolean>>>({})
   const [olderOpen, setOlderOpen] = useState<Readonly<Record<string, boolean>>>({})
@@ -63,7 +61,6 @@ export function Sidebar({ sessions, error, selectedId, drafting, showChildren, o
       session={session}
       selected={session.id === selectedId}
       subagents={showChildren ? (children.get(session.id) ?? []) : []}
-      now={now}
       onSelect={onSelect}
       onOpenChildren={onOpenChildren}
       onDelete={onDelete}
@@ -191,7 +188,7 @@ export function Sidebar({ sessions, error, selectedId, drafting, showChildren, o
           </Collapsible>
         )}
       </div>
-      <ActiveList sessions={sessions} selectedId={selectedId} now={now} onSelect={onSelect} />
+      <ActiveList sessions={sessions} selectedId={selectedId} onSelect={onSelect} />
     </aside>
   )
 }

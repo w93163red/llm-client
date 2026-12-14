@@ -21,6 +21,8 @@ function Trace({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
+const RunningContext = React.createContext(false)
+
 function TraceLine({
   className,
   status,
@@ -29,15 +31,17 @@ function TraceLine({
   status?: "running" | "error" | "pending"
 }) {
   return (
-    <span
-      data-slot="trace-line"
-      data-status={status}
-      className={cn(
-        "flex w-fit max-w-full min-w-0 items-center gap-2 text-sm text-muted-foreground transition-colors in-[a,button]:cursor-pointer in-[a:hover,button:hover]:text-foreground data-[status=error]:text-destructive data-[status=error]:in-[a:hover,button:hover]:text-destructive data-[status=pending]:opacity-60",
-        className
-      )}
-      {...props}
-    />
+    <RunningContext.Provider value={status === "running"}>
+      <span
+        data-slot="trace-line"
+        data-status={status}
+        className={cn(
+          "flex w-fit max-w-full min-w-0 items-center gap-2 text-sm text-muted-foreground transition-colors in-[a,button]:cursor-pointer in-[a:hover,button:hover]:text-foreground data-[status=error]:text-destructive data-[status=error]:in-[a:hover,button:hover]:text-destructive data-[status=pending]:opacity-60",
+          className
+        )}
+        {...props}
+      />
+    </RunningContext.Provider>
   )
 }
 
@@ -68,14 +72,16 @@ function plainText(children: React.ReactNode): string | undefined {
 }
 
 function TraceTitle({ className, children, ...props }: React.ComponentProps<"span">) {
+  const running = React.useContext(RunningContext)
+  const text = plainText(children)
   return (
     <span
       data-slot="trace-title"
-      data-text={plainText(children)}
       className={cn("min-w-0 truncate", className)}
       {...props}
     >
       {children}
+      {running && text !== undefined && <span data-slot="trace-sweep" aria-hidden="true" data-text={text} />}
     </span>
   )
 }

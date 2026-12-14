@@ -21,7 +21,7 @@ describe('a session a plugin marks as waiting for the user', () => {
   })
 
   it('reads waiting with the reason on the Active row, and a warning dot', () => {
-    render(<ActiveList sessions={[summary('run', 'Paper run: gated.pdf', 'idle', { unseen: true, waitingFor: 'new data' })]} selectedId={null} now={NOW} onSelect={() => undefined} />)
+    render(<ActiveList sessions={[summary('run', 'Paper run: gated.pdf', 'idle', { unseen: true, waitingFor: 'new data' })]} selectedId={null} onSelect={() => undefined} />)
     const row = screen.getByTestId('active-row')
     expect(row.textContent).toBe('Paper run: gated.pdfwaiting, new dataClaude Code, relay-sdk')
     expect(row.getAttribute('data-group')).toBe('needs-you')
@@ -30,14 +30,14 @@ describe('a session a plugin marks as waiting for the user', () => {
 
   it('reads the reason in the folder list in place of the age', () => {
     const run = summary('run', 'Paper run: gated.pdf', 'idle', { waitingFor: 'input changed' })
-    render(<SessionRow session={run} selected={false} subagents={[]} now={NOW} onSelect={() => undefined} onOpenChildren={() => undefined} onDelete={() => undefined} />)
+    render(<SessionRow session={run} selected={false} subagents={[]} onSelect={() => undefined} onOpenChildren={() => undefined} onDelete={() => undefined} />)
     expect(screen.getByTestId('session-waiting').textContent).toBe('input changed')
     expect(screen.getByTestId('session-waiting').getAttribute('title')).toBe('Waiting for you: input changed')
     expect(dotKind(run)).toBe('warn')
   })
 
   it('keeps the age on a session that is not waiting', () => {
-    render(<SessionRow session={summary('plain', 'Plain', 'idle')} selected={false} subagents={[]} now={NOW} onSelect={() => undefined} onOpenChildren={() => undefined} onDelete={() => undefined} />)
+    render(<SessionRow session={summary('plain', 'Plain', 'idle')} selected={false} subagents={[]} onSelect={() => undefined} onOpenChildren={() => undefined} onDelete={() => undefined} />)
     expect(screen.queryByTestId('session-waiting')).toBeNull()
   })
 })

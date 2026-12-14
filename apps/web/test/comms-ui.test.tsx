@@ -81,7 +81,7 @@ describe('agent-comms in the app, against the mock backend', () => {
 describe('child-count chip', () => {
   const kids = [summary('c1', 'Child one', 'running', { parent: 'main' }), summary('c2', 'Child two', 'failed', { parent: 'main' })]
   const row = (subagents: typeof kids) => (
-    <SessionRow session={summary('main', 'Main', 'running')} selected={false} subagents={subagents} now={NOW} onSelect={() => undefined} onOpenChildren={() => undefined} onDelete={() => undefined} />
+    <SessionRow session={summary('main', 'Main', 'running')} selected={false} subagents={subagents} onSelect={() => undefined} onOpenChildren={() => undefined} onDelete={() => undefined} />
   )
 
   it('shows the count with a tooltip of states, and nothing when there are no children', () => {
