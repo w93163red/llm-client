@@ -18,6 +18,7 @@ async function begin(context: ScenarioContext, message: string): Promise<void> {
   const { page, base, run } = context
   await page.goto(`${base}?theme=light#/new`)
   await startSessionFromWelcome({ page, message, folder: run.workspace, agent: 'fake' })
+  if ((await page.count('button[aria-label="Show side panel"]')) > 0) await page.click('button[aria-label="Show side panel"]')
 }
 
 async function openWork(page: Page): Promise<void> {
@@ -42,6 +43,7 @@ async function inAllLooks(context: ScenarioContext, label: string): Promise<void
   await page.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
   await sleep(200)
   if ((await page.count('button[aria-label="Show sidebar"]')) > 0) await page.click('button[aria-label="Show sidebar"]')
+  if ((await page.count('button[aria-label="Show side panel"]')) > 0) await page.click('button[aria-label="Show side panel"]')
 }
 
 async function finishedTurn(context: ScenarioContext): Promise<void> {

@@ -25,6 +25,7 @@ async function begin(context: ScenarioContext, message: string): Promise<void> {
   const { page, base, run } = context
   await page.goto(`${base}?theme=light#/new`)
   await startSessionFromWelcome({ page, message, folder: run.workspace, agent: 'fake' })
+  if ((await page.count('button[aria-label="Show side panel"]')) > 0) await page.click('button[aria-label="Show side panel"]')
 }
 
 async function looks(context: ScenarioContext, label: string, scroller: string): Promise<void> {
@@ -44,6 +45,7 @@ async function looks(context: ScenarioContext, label: string, scroller: string):
   await page.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
   await sleep(200)
   if ((await page.count('button[aria-label="Show sidebar"]')) > 0) await page.click('button[aria-label="Show sidebar"]')
+  if ((await page.count('button[aria-label="Show side panel"]')) > 0) await page.click('button[aria-label="Show side panel"]')
 }
 
 async function parentTranscript(context: ScenarioContext): Promise<void> {

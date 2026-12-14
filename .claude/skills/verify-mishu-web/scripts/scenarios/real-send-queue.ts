@@ -40,7 +40,7 @@ const HINT_FACTS = `(() => {
 })()`
 
 async function inNarrowWindow({ page, check, shot }: Pick<ScenarioContext, 'page' | 'check' | 'shot'>, label: string): Promise<void> {
-  await page.click('[aria-label="Close side panel"]')
+  if ((await page.count('[aria-label="Close side panel"]')) > 0) await page.click('[aria-label="Close side panel"]')
   await page.send('Emulation.setDeviceMetricsOverride', { width: 820, height: 700, deviceScaleFactor: 1, mobile: false })
   try {
     await sleep(300)

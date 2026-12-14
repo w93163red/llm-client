@@ -167,7 +167,7 @@ async function stopMidGroup(context: ScenarioContext): Promise<void> {
   await shot('e-running')
   const header = await page.eval<{ children: number; clipped: boolean; description: string | null }>(`(() => {
     const title = document.querySelector(${JSON.stringify(GROUP)}).querySelector('span[title]');
-    title.textContent = 'cd workspace/some/deeply/nested/folder/of/evidence/20261128-12142 && rg -n something'.repeat(4);
+    title.firstChild.nodeValue = 'cd workspace/some/deeply/nested/folder/of/evidence/20261128-12142 && rg -n something'.repeat(4);
     return { children: title.parentElement.childElementCount, clipped: title.scrollWidth > title.clientWidth, description: title.closest('button').getAttribute('aria-description') };
   })()`)
   check('e: the running step is a single title that truncates a long command and keeps its status description', header.children === 2 && header.clipped && header.description === 'Running', header)
