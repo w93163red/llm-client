@@ -4678,3 +4678,32 @@ The branch is inside main's range or better on all twelve measures: first open i
 | UV14 | Mock: `streaming-chat failed-turn approval-card shell-layout`; built: `real-welcome real-pong real-reload real-bfcache real-resume-on-return`; real: `real-work-group`, `real-subagent-session`, `real-agent-work`, `real-shells`, `real-edit`, `attachments`, `real-send-queue` (`MISHU_DEV_FAKE_MODES=1`), `real-stop`, `real-keep-collapsed`, `stop-during-permission` | all pass except the ones in UF2, which fail the same way on main |
 | UV15 | State matrix, 66 shots (light and dark, 1440x900, 720x900, 390x844) of main and this branch, `before/states`, `after/states`, `diff/` | at most 0.10 percent changed pixels, all spinner and shimmer phases |
 | UV16 | Breaks by hand, each red then restored: the drain, the empty-queue rule, the reset handler, the watched prompt, the keys, the late-call rule, the golden turn-end count, the registry keeping one Chat per session, pagehide and pageshow. `breaks-streams.ts` runs the stream ones. | red |
+
+## AI Elements P1 workstream
+
+Task P1 `aie-perf`, branch `aie-perf`, 2026-12-12, cut from main 7baa90d. It brings the running-turn cost and the per-row cost back toward the level of bd17da5, the last main before the AI SDK `Chat`. Read first: the U1 section above (UF1, UQ1, UV1 to UV12) and `.work/briefs/ai-elements/P1.md`.
+
+### Prior art read
+
+| Source | What it does | Taken or not |
+|---|---|---|
+| vercel/ai-elements `packages/elements/src/shimmer.tsx` | `motion` animates `backgroundPosition` of a `bg-clip-text` gradient | Not taken. It is the main-thread repaint that UF1 measured (the shadcn `shimmer` utility animates the same property). |
+| anomalyco/opencode `packages/ui/src/typography/text-shimmer/text-shimmer.css` | The sweep is a second copy of the text in the peak colour inside a soft window; the window and the text inside it move by the same amount in opposite directions, both with `translate`, so the compositor runs them | The mechanism of a copy of the text revealed by a moving window. Not taken as built (extra elements per character). |
+| pingdotgg/t3code `apps/web/src/index.css` (`live-activity-focus`, `live-activity-focus-counter`) and `components/chat/TimelineRowParts.tsx` (`ActivityShimmerOverlay`) | An aria-hidden overlay with the text again, a masked window moved by `transform: translateX`, the text inside counter-moved; paused while off screen | Same mechanism, one extra element per title. Not taken as built. |
+
+### Decisions
+
+| # | Decision |
+|---|---|
+| PD1 | **The running Trace title sweeps with a copy of its text revealed by a composited `clip-path`.** `TraceTitle` writes its plain-text children into `data-text`; `globals.css` draws that text again in `--label-shimmer` in the `::before` and `::after` of a title inside a running `trace-line`, each clipped to a band that a `clip-path: inset()` keyframe moves across the title (the wide band at 0.3 opacity, the narrow band at 0.8, same centre). The copy has the title's `overflow`, `text-overflow` and `white-space`, so it ellipsizes where the title does. No extra element, no `shimmer` utility on a running row. Reduced motion removes the copy (`content: none`). A title whose children are not a string or a number (the math task titles) has no sweep, only its spinner. | The opencode and t3code mechanism needs one or two more elements per title and a translate pair that must stay in step. A `clip-path` keyframe composites in Chrome 158 (proved by `animation-composite.ts`) and keeps the DOM as it was. The look: the same light sweep, with a harder edge (two bands, three steps), and in light mode it darkens the text (`--label-shimmer` is the token the pre-Chat sweep used) where the shadcn utility dimmed it. |
+| PD2 | **The composer frame is a plain element, not the shadcn `InputGroup`.** `ComposerFrame` (used by `Composer` and `NewSession`) has the same classes without `group/input-group` and without every `has-[...]`, and a `focus-within` ring in place of `has-[...:focus-visible]`. `InputGroup` stays for the other inputs. | Every keystroke mutates the textarea's UA shadow tree, and `InputGroup` is the subject of `:has()` rules, so Blink invalidated the group's whole subtree on each key (trace: 20 "Affected by :has()", 17 "invalidates subtree" for 15 keys, `UpdateLayoutTree` 6.1 ms against 1.0 ms on bd17da5; 2.1 ms with the frame). Pre-Chat had no ring at all. Difference: clicking a button in the composer shows the ring while it has focus. |
+| PD3 | **The composer toolbar does not render on a keystroke.** `ComposerTools` (attach, agent badge, delivery hint, context meter, config settings) is `memo` with a comparator on the fields it reads, and `useAttachments` memoizes `support`, so `add` keeps its identity (it was a new function every render, which also broke any memo on it). Components rendered per keystroke, 1x dev, fec2: 66.7 to 32.6. | `running-cost.test.tsx` counts the renders of `ConfigSettings` over three keystrokes. |
+| PD4 | **Trace icons are drawn without the wrapper span.** `traceIcon(className)` gives the icon its size, `shrink-0` and `pointer-events-none`; the lucide svg carries it with `data-slot="trace-icon"`, and the state icons carry `role="img"` and their label themselves. The chevron of a collapsible trigger the same. `TraceIcon` stays exported. | One node per row less (side panel rows 9 nodes, were 10; fec2 2575 to 2407). The testids did not change. |
+
+### Findings
+
+| # | Finding |
+|---|---|
+| PF1 | UF1 is closed: the idle cost and the task per key of a running turn were the repaint of five `shimmer` spans. Idle 5 s at 1x on 4060 with the old shimmer 540 to 600 ms, with the sweep of PD1 80 to 100 ms in the same session (bd17da5: 72 ms). `animation-composite.ts` on the mock running session: every running animation (`spin`, `blink`, `trace-sweep-wide`, `trace-sweep-narrow`, the scroll-fade ones) is composited; the only ones that are not are the ten `visibility` transitions of Tailwind's `.transition` (`content-visibility`, `allow-discrete`), which main has as well. |
+| PF2 | Per keystroke on the idle seeds the cost was style, not script: `:has()` on the composer frame (PD2) and 33 renders more than needed (PD3). |
+| PF3 | The side panel is where the DOM grew: 128 subagent rows of 7 nodes (bd17da5) became 10 (Trace line, icon wrapper, an svg with two children, badge). The icon svg and the badge are the look of the row, so the remaining 2 nodes a row stay. |
